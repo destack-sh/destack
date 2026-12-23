@@ -1,4 +1,4 @@
-import { type MessagePart, t } from "@destack/locale";
+import { argument, type MessagePart, t } from "@destack/locale";
 import { canonicalize, type JsonValue } from "@destack/schema";
 import {
     ActionInput,
@@ -14,7 +14,6 @@ import { Subject } from "@destack/sync";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Value } from "../value-field/index.ts";
-import { VisuallyHidden } from "../visually-hidden/index.ts";
 import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -42,11 +41,11 @@ import {
 import { state } from "@destack/theme/state";
 import { LineText } from "../line-text/index.ts";
 
-/** What happened to a field's value: replaced, or items of its list added or removed. */
-const STEPS = {
-    changed: { icon: "arrow-right", title: t.context("label")`changed to` },
-    added: { icon: "plus", title: t.context("label")`added` },
-    removed: { icon: "minus", title: t.context("label")`removed` },
+/** What happened to the items of a field's list: added, removed or replaced. */
+const ITEM_MESSAGES = {
+    added: t`added ${argument("after")} to ${argument("field")}`,
+    removed: t`removed ${argument("before")} from ${argument("field")}`,
+    changed: REVISION_MESSAGES.changed,
 } as const;
 
 /** The icon of each kind of change, beside its line. */
@@ -502,116 +501,50 @@ export interface ActivityChangeProperties {
     readonly properties: Readonly<Record<string, Field>>;
 }
 
-/** Render one change of a revision: a field's name and values, else its words. */
+/** Render one change of a revision as a sentence, its values as their fields draw them. */
 export function ActivityChange(properties: ActivityChangeProperties): JSX.Element {
     // write in the reader's language
     const locale = useLocale();
 
-    // read the changed field's name and type, where the change is to a field
-    const fieldChange = () => {
-        // skip a change that sets no field, such as a creation
-        const { line } = properties;
-        if (!("field" in line) || !("after" in line)) {
-            return undefined;
+    // read what changed: the items a list gained or lost, else the line as it is
+    const change = () => {
+        // take a line without values as it is, such as a creation
+        const { line, object, properties: fields } = properties;
+        if (!("before" in line)) {
+            return { line, message: line.message };
         }
 
-        // read its name from the property, else the type
-        const label =
-            properties.properties[line.field]?.label ?? properties.object.label(line.field);
-        const type = properties.object.valueType(line.field, properties.properties);
-
         // write a change of members, or of a list of them, as an edit
+        const { values } = line.message;
+        const type = object.valueType(line.field, fields);
         if (ValueType.isStructure(ActionInput.item(type) ?? type)) {
-            return undefined;
+            return { line, message: { ...REVISION_MESSAGES.edited, values } };
+        }
+        // write a change of one value as it is
+        else if (!Array.isArray(line.before ?? line.after)) {
+            return { line, message: line.message };
         }
 
         // leave out the items of a list that stay
-        const { before, after } = line;
-        const own = { before: left(before, after), after: left(after, before) };
+        const before = left(line.before, line.after) ?? null;
+        const after = left(line.after, line.before) ?? null;
+        const did =
+            before === null
+                ? ITEM_MESSAGES.added
+                : after === null
+                  ? ITEM_MESSAGES.removed
+                  : ITEM_MESSAGES.changed;
 
-        return label === undefined
-            ? undefined
-            : { ...own, line, type, label: locale().capitalize(locale().render(label)) };
+        return { line: { ...line, before, after }, message: { ...did, values } };
     };
-
-    // read the words of any other change, one of a field's members as an edit of the field
-    const words = () => {
-        const { message } = properties.line;
-
-        return "before" in properties.line && "field" in properties.line
-            ? { ...REVISION_MESSAGES.edited, values: message.values }
-            : message;
-    };
-
-    // tell a value taken away, given or replaced
-    const step = (changed: NonNullable<ReturnType<typeof fieldChange>>) =>
-        !Array.isArray(changed.line.before ?? changed.line.after)
-            ? STEPS.changed
-            : changed.before === undefined
-              ? STEPS.added
-              : changed.after === undefined
-                ? STEPS.removed
-                : STEPS.changed;
 
     return (
         <span data-slot="activity-change" {...style.attrs(styles.change)}>
-            <Show
-                when={fieldChange()}
-                fallback={
-                    <For each={[...locale().renderToParts(words())]} keyed={false}>
-                        {(part) => (
-                            <>
-                                {placed(
-                                    part(),
-                                    properties.object,
-                                    properties.line,
-                                    properties.properties,
-                                )}
-                            </>
-                        )}
-                    </For>
-                }
-            >
-                {(changed) => (
-                    <>
-                        {/* Field */}
-                        <span {...style.attrs(styles.quiet)}>{changed().label}</span>{" "}
-                        {/* Value before, if any, ahead of what replaces it */}
-                        <Show when={step(changed()) === STEPS.changed && changed().before}>
-                            {(before) => (
-                                <>
-                                    <ActivityValue>
-                                        <ChangedValue
-                                            object={properties.object}
-                                            field={changed().line.field}
-                                            type={changed().type}
-                                            value={before()}
-                                        />
-                                    </ActivityValue>{" "}
-                                </>
-                            )}
-                        </Show>
-                        {/* Icon that reads as "changed to", "added" or "removed" */}
-                        <Icon icon={step(changed()).icon} xstyle={styles.quiet} />
-                        <VisuallyHidden>
-                            {locale().render(step(changed()).title)}
-                        </VisuallyHidden>{" "}
-                        {/* Value after, else what was removed */}
-                        <ActivityValue>
-                            <ChangedValue
-                                object={properties.object}
-                                field={changed().line.field}
-                                type={changed().type}
-                                value={
-                                    step(changed()) === STEPS.removed
-                                        ? changed().before
-                                        : changed().after
-                                }
-                            />
-                        </ActivityValue>
-                    </>
+            <For each={[...locale().renderToParts(change().message)]} keyed={false}>
+                {(part) => (
+                    <>{placed(part(), properties.object, change().line, properties.properties)}</>
                 )}
-            </Show>
+            </For>
         </span>
     );
 }
