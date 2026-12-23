@@ -1721,11 +1721,14 @@ function actionCommand(
     const [lone, ...others] = asked().filter((input) => input.presence === "required");
     const positional = isHosted && others.length === 0 ? lone : undefined;
 
+    // take a title as the argument otherwise
+    const title = positional === undefined ? call.title : undefined;
+
     return {
         description: TERMINAL_SOURCE.render(action.title),
         isJson: true,
         ...(positional === undefined ? {} : { rest: { name: positional.name } }),
-        ...titleArgument(call.title),
+        ...titleArgument(title),
         get options() {
             return {
                 ...CommandFlagSet.options(flags()),
@@ -1763,7 +1766,7 @@ function actionCommand(
             const words = positional === undefined ? [] : given.rest;
             const runs =
                 words.length === 0
-                    ? [titledOptions(call.title, given)]
+                    ? [titledOptions(title, given)]
                     : words.map((each) => ({ ...given.options, [positional?.name ?? ""]: each }));
             for (const options of runs) {
                 // fill the inputs from the JSON option, the flags and the object, refusing a missing one
