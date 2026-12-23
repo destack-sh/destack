@@ -42,7 +42,7 @@ import {
     useSelection,
 } from "@destack/view";
 import { BoundaryFailure } from "../boundary/index.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
@@ -223,27 +223,24 @@ export function InspectorTitle(properties: {
     // read its type, which stays while its row changes
     const type = untrack(() => properties.object.type);
     const appearance = useAppearance(type);
-    const shown = () => appearance(properties.object.row);
 
     return (
         <>
-            {/* Icon, where its type shows one */}
-            <Show when={shown().icon !== undefined && shown()} keyed>
-                {(each) => (
-                    <HeaderIcon>
-                        <ChoiceIcon
-                            choice={{
-                                value: properties.object.row.id,
-                                title: each.title,
-                                icon: each.icon,
-                                color: each.color,
-                            }}
-                        />
-                    </HeaderIcon>
-                )}
+            {/* Icon, where it has one */}
+            <Show when={appearance(properties.object.row).icon !== undefined}>
+                <HeaderIcon>
+                    <ObjectRowIcon object={type} row={properties.object.row} />
+                </HeaderIcon>
             </Show>
+
+            {/* Title, set here unless another object titles it */}
             <HeaderTitle>
-                <ObjectTitleInput object={type} row={properties.object.row} />
+                <Show
+                    when={type.titling(properties.object.row)}
+                    fallback={<ObjectTitleInput object={type} row={properties.object.row} />}
+                >
+                    <ObjectRowTitle object={type} row={properties.object.row} />
+                </Show>
             </HeaderTitle>
             <ObjectTypeLink object={type} xstyle={styles.headerType} />
         </>

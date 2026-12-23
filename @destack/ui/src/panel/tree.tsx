@@ -27,7 +27,7 @@ import { FrameBadge, useShell } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
@@ -49,7 +49,6 @@ import {
 } from "../tree/index.ts";
 import { PanelMenuEnd } from "./end.tsx";
 import { usePanelMenuListing } from "./listing.tsx";
-import { LineText } from "../line-text/index.ts";
 
 /** The identifiers of the rows open in a tree, as local storage stores them. */
 const Expanded = schema.array(schema.string());
@@ -433,17 +432,15 @@ function ObjectTree(properties: {
                                 when={properties.toggle === "always"}
                                 fallback={
                                     <TreeItemIcon>
-                                        <ChoiceIcon
-                                            choice={{ value: row().id, ...appearance(row()) }}
-                                        />
+                                        <ObjectRowIcon object={type} row={row()} />
                                     </TreeItemIcon>
                                 }
                             >
                                 <TreeItemToggle />
-                                <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
+                                <ObjectRowIcon object={type} row={row()} />
                             </Show>
                             <TreeItemTitle>
-                                <LineText text={appearance(row()).title} />
+                                <ObjectRowTitle object={type} row={row()} />
                             </TreeItemTitle>
                             <PanelMenuEnd
                                 presences={presencesOn(row().id)}
