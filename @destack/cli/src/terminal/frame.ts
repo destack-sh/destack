@@ -368,20 +368,27 @@ export class Frame {
                 return this.attachedCell(attached, row);
             }
 
-            // write a reference as its object's label, any other value by its meaning
+            // write references, periods and plain values
             const value = type.value(row, column);
             const id = this.#identifier(type, column, value);
             const referenced = id === undefined ? undefined : this.references.get(column, id);
             const tone = ObjectAppearance.tone(type, column, row, this.context);
+            const { moment } = this.context;
+            const period =
+                terminal.isTerminal && value !== undefined
+                    ? type.timed?.title(column, value, terminal.localization, moment)
+                    : undefined;
             const drawn =
-                referenced === undefined
-                    ? Cell.of(
-                          this.relations.valueType(type, column, this.properties),
-                          value,
-                          terminal,
-                          this.context.moment.now,
-                      )
-                    : Cell.plain(this.references.label(referenced));
+                referenced !== undefined
+                    ? Cell.plain(this.references.label(referenced))
+                    : period !== undefined
+                      ? Cell.plain(period)
+                      : Cell.of(
+                            this.relations.valueType(type, column, this.properties),
+                            value,
+                            terminal,
+                            moment.now,
+                        );
             const cell =
                 tone === undefined
                     ? drawn

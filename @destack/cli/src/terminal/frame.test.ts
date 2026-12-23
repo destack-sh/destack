@@ -915,3 +915,37 @@ test("draw groups inside groups", () => {
 function referencedOf(type: ObjectType, row: JsonObject): Referenced {
     return { type, row, address: undefined };
 }
+
+test("write a period as its time", () => {
+    // draw a visit with a timed period
+    const visit = defineObject({
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            when: field.variant({
+                days: {
+                    title: t`All day`,
+                    members: { startsOn: field.date(), endsOn: field.date() },
+                },
+            }),
+        },
+        traits: [
+            timed({ in: "when", kinds: { days: { start: "startsOn", end: "endsOn" } } }),
+            presentable({ title: "title" }),
+        ],
+    });
+    const when = { kind: "days", startsOn: "2026-12-23", endsOn: "2026-12-23" };
+    const frame = new Frame(
+        TestCli.terminal(TerminalSize.VT100),
+        CONTEXT,
+        new Map(),
+        RELATIONS,
+        {},
+    );
+    const cells = frame.cells(visit, { id: "visit-1", title: "Ada", when }, ["when"]);
+
+    expect(cells.map(({ text }) => text)).toEqual(["Wed, Dec 23"]);
+});
