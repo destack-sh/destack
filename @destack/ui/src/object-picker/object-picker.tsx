@@ -29,6 +29,7 @@ import {
     CommandInput,
     CommandItem,
     CommandItemIcon,
+    CommandItemSkeleton,
     CommandItemMeta,
     CommandItemTitle,
     CommandList,
@@ -159,6 +160,11 @@ export function ObjectPickerList(properties: {
                         : locale().render(t.context("title")`No results`)}
                 </CommandEmpty>
                 {properties.children}
+
+                {/* A scope still searching */}
+                <Show when={found.choices() !== undefined && !found.isComplete()}>
+                    <CommandItemSkeleton />
+                </Show>
             </Loading>
         </CommandList>
     );
@@ -186,16 +192,18 @@ export function ObjectPickerCreate(properties: {
     /** Create the object titled by the text. */
     readonly onCreate: (title: string) => void;
 }): JSX.Element {
-    // offer the text typed, unless empty or an object found has it as its title
+    // offer the text typed once objects are found, unless empty or one of them has it as its title
     const locale = useLocale();
     const command = useCommand();
     const { found } = useObjectPicker();
     const typed = () => command.search.value().trim();
     const isOffered = () => {
         const text = typed().toLocaleLowerCase();
-        const choices = found.choices() ?? [];
+        const isTaken = found
+            .choices()
+            ?.some((choice) => choice.title.toLocaleLowerCase() === text);
 
-        return text !== "" && !choices.some((each) => each.title.toLocaleLowerCase() === text);
+        return text !== "" && isTaken === false;
     };
 
     return (
