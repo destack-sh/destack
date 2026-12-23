@@ -37,9 +37,30 @@ const PACKAGE_DECLARATION = "src/package.ts";
 const PACKAGE_PRELOAD = "@destack/package/bun/preload";
 
 /** Describe the package's default export as a host does, writing why an object is invalid. */
-const DESCRIBE_SCRIPT = `const { describePackage } = await import("@destack/object/inspect");
+const DESCRIBE_SCRIPT = `const { describeObject, describePackage } = await import("@destack/object/inspect");
+const { ObjectType } = await import("@destack/object");
+const scan = (pattern) => Array.fromAsync(new Bun.Glob(pattern).scan("."));
 try {
-    describePackage((await import("./${PACKAGE_DECLARATION}")).default);
+    // describe the package and its object types
+    const handle = (await import("./${PACKAGE_DECLARATION}")).default;
+    describePackage(handle);
+    Object.values(handle.objects)
+        .filter((type) => type instanceof ObjectType)
+        .forEach((type) => describeObject(type));
+
+    // require a package's server to list each handler of its object types
+    const servers = await Promise.all(
+        [...(await scan("src/server.ts")), ...(await scan("src/server/**/*.ts"))].map((path) =>
+            Bun.file(path).text(),
+        ),
+    );
+    for (const path of servers.length === 0 ? [] : await scan("src/**/*.handler.ts")) {
+        const { object } = (await import("./" + path)).default;
+        const isServed = Object.values(handle.objects).some((type) => type.same(object));
+        if (isServed && !servers.some((text) => text.includes("/" + path.split("/").at(-1)))) {
+            throw new TypeError("server is invalid: must list the handler '" + path + "'");
+        }
+    }
 } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
@@ -993,7 +1014,7 @@ export class Project {
         );
     }
 
-    /** Describe the package's declarations as a host does, refusing an object it cannot serve. */
+    /** Describe the package as a host does, refusing an object or a server it cannot run. */
     async #declarations(): Promise<Diagnostic[]> {
         // skip a package that declares nothing
         const declaration = join(this.directory, PACKAGE_DECLARATION);

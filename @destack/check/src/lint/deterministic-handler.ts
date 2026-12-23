@@ -122,8 +122,8 @@ function handlerOf(node: Node): Handler | undefined {
         ) {
             return "method";
         }
-        // take a workflow's function, the first argument of its implementation
-        else if (isFunction(current) && isCallOf(parent, "implement", current, 0)) {
+        // take a workflow's function
+        else if (isFunction(current) && isRun(current, parent)) {
             return "workflow";
         }
         current = parent;
@@ -132,13 +132,8 @@ function handlerOf(node: Node): Handler | undefined {
     return undefined;
 }
 
-/** Decide whether a node calls a member with an argument, anywhere or at a place. */
-function isCallOf(
-    node: Node | null | undefined,
-    member: string,
-    argument: Node,
-    at?: number,
-): boolean {
+/** Decide whether a node calls a member with an argument. */
+function isCallOf(node: Node | null | undefined, member: string, argument: Node): boolean {
     // read the call's callee and arguments
     if (
         node === undefined ||
@@ -152,13 +147,49 @@ function isCallOf(
     }
     const called: readonly unknown[] = node.arguments;
 
+    return isMember(node.callee, member) && called.includes(argument);
+}
+
+/** Decide whether a function is the `run` of a `workflowServer(workflow, { run })` call. */
+function isRun(function_: Node, property: Node | null | undefined): boolean {
     return (
-        isMember(node.callee, member) &&
-        (at === undefined ? called.includes(argument) : called[at] === argument)
+        isPropertyOf(property, "run", function_) && isArgumentOf(property?.parent, "workflowServer")
     );
 }
 
-/** Decide whether a function handles or authorizes a method in `.implement({ methods })`. */
+/** Decide whether a node is the second argument of a call to a function by name. */
+function isArgumentOf(argument: Node | null | undefined, name: string): boolean {
+    // read the call around the argument
+    const call = argument?.parent;
+    if (
+        call === undefined ||
+        call === null ||
+        call.type !== "CallExpression" ||
+        !("callee" in call) ||
+        !("arguments" in call) ||
+        !Array.isArray(call.arguments)
+    ) {
+        return false;
+    }
+    const called: readonly unknown[] = call.arguments;
+
+    return isIdentifier(call.callee) && call.callee.name === name && called[1] === argument;
+}
+
+/** Decide whether a node is an object's property by name, with a value when given. */
+function isPropertyOf(node: Node | null | undefined, name: string, value?: Node): boolean {
+    return (
+        node !== undefined &&
+        node !== null &&
+        node.type === "Property" &&
+        "key" in node &&
+        isIdentifier(node.key) &&
+        node.key.name === name &&
+        (value === undefined || ("value" in node && node.value === value))
+    );
+}
+
+/** Decide whether a function handles or authorizes a method of a handler or a server. */
 function isHandler(function_: Node, property: Node): boolean {
     // read the object the function's property sits in
     if (property.type !== "Property" || !("value" in property) || property.value !== function_) {
@@ -183,27 +214,35 @@ function isHandler(function_: Node, property: Node): boolean {
     return isImplemented(object) || isTransactionPhase;
 }
 
-/** Decide whether an object is the `methods` of an `.implement({...})` call's argument. */
+/** Decide whether an object has a type's methods: a handler's, or the `methods` of a server. */
 function isImplemented(object: Node | null | undefined): boolean {
-    // read the methods property and the implementation with it
+    // take the methods of `defineHandler(type, { … })`
+    if (isArgumentOf(object, "defineHandler")) {
+        return true;
+    }
+
+    // take the methods of an object's server: named `…Server`, or listed in a package's objects
     const property = object?.parent;
-    const implementation = property?.parent;
-    const call = implementation?.parent;
-    const isMethods =
-        property !== undefined &&
-        property !== null &&
-        property.type === "Property" &&
-        "key" in property &&
-        isIdentifier(property.key) &&
-        property.key.name === "methods";
+    const server = property?.parent;
+    const around = server?.parent;
 
     return (
-        isMethods &&
-        call !== undefined &&
-        call !== null &&
-        call.type === "CallExpression" &&
-        "callee" in call &&
-        isMember(call.callee, "implement")
+        isPropertyOf(property, "methods") &&
+        (isServer(around) || isPropertyOf(around?.parent?.parent, "objects"))
+    );
+}
+
+/** Decide whether a node declares or returns an object's server, a name ending in `Server`. */
+function isServer(node: Node | null | undefined): boolean {
+    // read the constant, or the function returning it
+    const declared = node?.type === "ReturnStatement" ? node.parent?.parent : node;
+
+    return (
+        declared !== undefined &&
+        declared !== null &&
+        "id" in declared &&
+        isIdentifier(declared.id) &&
+        declared.id.name.endsWith("Server")
     );
 }
 

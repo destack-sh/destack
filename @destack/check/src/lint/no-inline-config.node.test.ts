@@ -363,19 +363,19 @@ tester.run("error-message-style", rules["error-message-style"], {
 
 tester.run("deterministic-handler", rules["deterministic-handler"], {
     valid: [
-        "task.implement({ methods: { archive: (call) => call.update({ archivedAt: call.now }) } });",
-        "task.implement({ methods: { export: { prepare: async () => fetch(url), handle: (call) => call.prepared } } });",
+        "defineHandler(task, { archive: (call) => call.update({ archivedAt: call.now }) });",
+        "const taskServer = { methods: { export: { prepare: async () => fetch(url), handle: (call) => call.prepared } } };",
         "const startedAt = Date.now();",
-        "task.implement({ methods: { archive: (call) => call.update({ at: new Date(call.now) }) } });",
-        'digest.implement(async (step) => step.run("roll", schema.number(), async () => Math.random()));',
+        "defineHandler(task, { archive: (call) => call.update({ at: new Date(call.now) }) });",
+        'workflowServer(digest, { run: async (step) => step.run("roll", schema.number(), async () => Math.random()) });',
     ],
     invalid: [
         {
-            code: "task.implement({ methods: { archive: (call) => call.update({ archivedAt: Date.now() }) } });",
+            code: "defineHandler(task, { archive: (call) => call.update({ archivedAt: Date.now() }) });",
             errors: [{ messageId: "call", data: { name: "Date.now()", replacement: "call.now" } }],
         },
         {
-            code: "task.implement({ methods: { draw: { handle: async () => Math.random() } } });",
+            code: "function taskServer() { return { methods: { draw: { handle: async () => Math.random() } } }; }",
             errors: [
                 {
                     messageId: "call",
@@ -384,13 +384,13 @@ tester.run("deterministic-handler", rules["deterministic-handler"], {
             ],
         },
         {
-            code: "task.implement({ methods: { check: { authorize: async () => { await fetch(url); } } } });",
+            code: "defineServer(tasks, { objects: { task: { methods: { check: { authorize: async () => { await fetch(url); } } } } } });",
             errors: [
                 { messageId: "call", data: { name: "fetch()", replacement: "a prepare phase" } },
             ],
         },
         {
-            code: "task.implement({ methods: { create: (call, next) => next(call.with({ id: crypto.randomUUID(), at: new Date() })) } });",
+            code: "defineHandler(task, { create: (call, next) => next(call.with({ id: crypto.randomUUID(), at: new Date() })) });",
             errors: [
                 {
                     messageId: "call",
@@ -403,7 +403,7 @@ tester.run("deterministic-handler", rules["deterministic-handler"], {
             ],
         },
         {
-            code: "digest.implement(async (step) => { const at = Date.now(); await fetch(url); return new Date(); });",
+            code: "workflowServer(digest, { run: async (step) => { const at = Date.now(); await fetch(url); return new Date(); } });",
             errors: [
                 {
                     messageId: "step",
