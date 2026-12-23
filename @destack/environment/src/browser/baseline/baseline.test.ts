@@ -24,6 +24,47 @@ function compare(run: () => unknown): { native: unknown; installed: unknown } {
     return { native, installed: run() };
 }
 
+/** Read the names and messages of what a call throws, the suppressed error's included. */
+function caught(call: () => void): unknown {
+    try {
+        call();
+
+        return undefined;
+    } catch (error) {
+        return error instanceof SuppressedError
+            ? { name: error.name, error: named(error.error), suppressed: named(error.suppressed) }
+            : error instanceof Error
+              ? error.name
+              : error;
+    }
+}
+
+/** Read an error's message. */
+function named(error: unknown): unknown {
+    return error instanceof Error ? error.message : error;
+}
+
+/** Dispose a moved stack of a resource, a value and two callbacks that fail. */
+function disposeStack() {
+    // fill a stack
+    const ran: string[] = [];
+    const fail = (name: string) => () => {
+        ran.push(name);
+        throw new Error(name);
+    };
+    const stack = new DisposableStack();
+    stack.use({ [Symbol.dispose]: () => void ran.push("resource") });
+    stack.use(null);
+    stack.adopt("value", (value) => void ran.push(value));
+    stack.defer(fail("first"));
+    stack.defer(fail("second"));
+
+    // move it, then dispose the one it moved to
+    const moved = stack.move();
+
+    return { stack, moved, ran, thrown: caught(() => moved.dispose()) };
+}
+
 test("encode hex and base64", () => {
     const bytes = Uint8Array.from([0, 1, 127, 128, 250, 251, 252, 253, 254, 255]);
     const { native, installed } = compare(() => [
@@ -123,4 +164,30 @@ test("refuse invalid set-likes", () => {
 
     // the order follows the side each member walks, and both refuse the same set-likes with the same errors
     expect(installed).toEqual(native);
+});
+
+test("dispose resources in reverse, a later error suppressing the earlier", async () => {
+    // dispose a moved stack of a resource, a value and callbacks, two of them failing
+    const { native, installed } = compare(() => {
+        const { stack, moved, ran, thrown } = disposeStack();
+
+        return {
+            ran,
+            thrown,
+            isDisposed: [stack.disposed, moved.disposed],
+            refused: caught(() => stack.defer(() => undefined)),
+        };
+    });
+
+    // wait for each asynchronous disposal before the one below it
+    const ran: string[] = [];
+    const stack = new AsyncDisposableStack();
+    stack.use({ [Symbol.dispose]: () => void ran.push("sync") });
+    stack.defer(async () => {
+        await Promise.resolve();
+        ran.push("async");
+    });
+    await stack.disposeAsync();
+
+    expect({ installed, ran }).toEqual({ installed: native, ran: ["async", "sync"] });
 });
