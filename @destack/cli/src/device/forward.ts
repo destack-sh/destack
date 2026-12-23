@@ -56,6 +56,12 @@ type DaemonFrame =
     | { readonly stderr: string }
     | { readonly exit: number };
 
+/** The exit status of an interrupted command, 128 and the number of SIGINT, as shells report. */
+const INTERRUPTED = 130;
+
+/** The code of a connection nothing listens for, as the runtime's fetch reports it. */
+const REFUSED = "ConnectionRefused";
+
 /** Forward CLI invocations to an already-running local machine over full-duplex loopback HTTP. */
 export const DaemonClient = {
     /** Try forwarding a command to the local machine; return undefined to fall back in-process. */
@@ -96,7 +102,12 @@ export const DaemonClient = {
                 rows: stderr.rows,
             },
         })}\n`;
-        const body = stdin.isTerminal ? header : createRequestStream(header, stdin.readable);
+        const piped = stdin.isTerminal ? undefined : stdin.readable.getReader();
+        const accepted = Promise.withResolvers<boolean>();
+        const body =
+            piped === undefined
+                ? header
+                : createRequestStream(header, () => piped.read(), accepted.promise);
 
         // send the invocation to the local machine loopback server
         let response: Response;
@@ -113,41 +124,65 @@ export const DaemonClient = {
                     signal: controller.signal,
                 }),
             );
-        } catch {
-            // fall back in-process when the daemon is stopped or unreachable
+        } catch (error) {
+            // end an interrupted command, and one a daemon may have started
+            accepted.resolve(false);
+            piped?.releaseLock();
+            if (controller.signal.aborted) {
+                return INTERRUPTED;
+            }
+            const code: unknown = error instanceof Error ? Reflect.get(error, "code") : undefined;
+            if (code !== REFUSED) {
+                throw error;
+            }
+
+            // fall back in-process where no daemon listens
             return undefined;
         }
 
         // fall back in-process on version skew or an older daemon lacking the route
         if (!response.ok || response.body === null) {
+            accepted.resolve(false);
+            piped?.releaseLock();
+
             return undefined;
         }
 
         // stream NDJSON frames to standard output and error until the exit frame arrives
-        return await streamFrames(response.body, environment);
+        accepted.resolve(true);
+        try {
+            return await streamFrames(response.body, environment);
+        } catch (error) {
+            if (controller.signal.aborted) {
+                return INTERRUPTED;
+            }
+            throw error;
+        } finally {
+            // stop reading an input the command left open, which would keep this process running
+            await piped?.cancel();
+        }
     },
 };
 
 /** Stream the request header followed by live stdin chunks encoded as NDJSON frames. */
 function createRequestStream(
     header: string,
-    readable: ReadableStream<Uint8Array>,
+    read: () => Promise<{ readonly value?: Uint8Array | undefined; readonly done: boolean }>,
+    accepted: Promise<boolean>,
 ): ReadableStream<Uint8Array> {
     // send the header line immediately so the daemon can start executing before stdin closes
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    const reader = readable.getReader();
 
     return new ReadableStream<Uint8Array>({
         async start(controller) {
-            // enqueue the header frame first, then pump live stdin chunks until EOF
+            // send the header, then pump live stdin until its end once the daemon takes the command
             controller.enqueue(encoder.encode(header));
+            let isRead = !(await accepted);
             try {
-                while (true) {
-                    const { value, done } = await reader.read();
-                    if (done) {
-                        break;
-                    }
+                while (!isRead) {
+                    const { value, done } = await read();
+                    isRead = done;
                     const text = decoder.decode(value, { stream: true });
                     if (text.length > 0) {
                         controller.enqueue(encoder.encode(`${JSON.stringify({ stdin: text })}\n`));
@@ -157,19 +192,11 @@ function createRequestStream(
                 if (tail.length > 0) {
                     controller.enqueue(encoder.encode(`${JSON.stringify({ stdin: tail })}\n`));
                 }
-            } catch {
-                // stop pumping when stdin closes or aborts
-            } finally {
-                reader.releaseLock();
-                try {
-                    controller.close();
-                } catch {
-                    // ignore close after stream cancel
-                }
+                controller.close();
+            } catch (error) {
+                // fail the request, as the command would take half an input for the whole
+                controller.error(error);
             }
-        },
-        async cancel() {
-            await reader.cancel();
         },
     });
 }
@@ -291,7 +318,6 @@ async function streamFrames(
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let exitCode = 1;
     try {
         while (true) {
             const { value, done } = await reader.read();
@@ -310,7 +336,7 @@ async function streamFrames(
                     } else if ("stderr" in frame) {
                         await environment.process.stderr.write(frame.stderr);
                     } else {
-                        exitCode = frame.exit;
+                        return frame.exit;
                     }
                 }
                 newline = buffer.indexOf("\n");
@@ -320,5 +346,6 @@ async function streamFrames(
         reader.releaseLock();
     }
 
-    return exitCode;
+    // fail a response that ends without an exit
+    return 1;
 }
