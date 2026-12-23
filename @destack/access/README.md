@@ -138,7 +138,7 @@ Permissions are expressions over relations.
 | `union(…)`, `intersection(…)`              | whoever any, or every, expression permits                           |
 | `exclusion(include, exclude)`              | whoever one permits and the other does not                          |
 | `through(relation, permission)`            | whoever has a permission on the related object                      |
-| `within(permission)`                       | whoever has any role on the scope around the object, but the root's |
+| `place()`                                  | whoever belongs to the scope the object lives in, by any role on it |
 | `contained(…)`                             | the principals inside a scope and its enclosed scopes               |
 | `subjectSet(…)`                            | the members of an object's subject set, such as a group             |
 | `self()`                                   | the principal the object is                                         |

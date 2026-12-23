@@ -181,9 +181,10 @@ export class Lookup {
                 return this.#hasSet(expression.relation) ? "all" : sql`false`;
             case "self":
                 return this.#self(mapping, row);
-            // reach every row by conditions on the request and by references to other objects
+            // reach every row by conditions on the caller, and by references to other objects
             case "context":
             case "granters":
+            case "place":
             case "readers":
                 return "all";
         }

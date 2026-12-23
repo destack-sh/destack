@@ -9,7 +9,7 @@ import { Elevation } from "../context/elevation.ts";
 /** Serialized permission expressions with no executable callbacks. */
 export const AccessExpressionDescription: schema.Schema<AccessExpression> = schema.lazy(() =>
     schema.union([
-        schema.object({ kind: schema.enum(["none", "self"]) }),
+        schema.object({ kind: schema.enum(["none", "place", "self"]) }),
         schema.object({
             kind: schema.literal("contained"),
             principals: schema.array(ObjectTypeReference).exactOptional(),
@@ -36,7 +36,6 @@ export const AccessExpressionDescription: schema.Schema<AccessExpression> = sche
             relation: AccessName,
             permission: AccessName,
             transitive: schema.boolean(),
-            roles: schema.literal(true).exactOptional(),
         }),
         schema.object({ kind: schema.literal("granters"), reference: AccessName }),
         schema.object({

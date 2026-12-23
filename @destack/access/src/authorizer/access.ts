@@ -920,8 +920,19 @@ export class Access {
         );
     }
 
-    /** Report whether the caller has any role on the scope, or above it below the root. */
+    /** Report whether the caller belongs to the scope: inside it, or by a role up to the root. */
     hasPlace(): boolean {
+        // allow a principal inside the scope, and who may read it
+        const [scope] = this.scopes;
+        if (
+            scope !== undefined &&
+            (this.authority.isMember({ ...scope, relation: CONTAINED }) ||
+                this.has({ packageId: scope.packageId, type: scope.type, name: "read" }))
+        ) {
+            return true;
+        }
+
+        // else require any role on the scope, or on one above it below the root
         const places = Scope.places(this.scopes);
 
         return this.bindings.some((binding) => Access.#isOn(binding, places));

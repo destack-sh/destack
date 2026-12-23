@@ -86,12 +86,12 @@ export type ExplanationNode =
           readonly failure?: TupleFailure;
       }
     | {
-          /** Allow by a condition over the row or the request. */
+          /** Allow by a condition over the row or the request, or by a place in the scope. */
           readonly kind: "condition";
           /** Whether the node allows the caller. */
           readonly isAllowed: boolean;
           /** What the condition reads. */
-          readonly on: "resource" | "context";
+          readonly on: "resource" | "context" | "place";
       };
 
 /** One node of an explained permission tree, as access decides it. */
@@ -118,7 +118,7 @@ export const ExplanationNode: schema.Schema<ExplanationNode> = schema.lazy(() =>
         schema.object({
             kind: schema.literal("condition"),
             isAllowed: schema.boolean(),
-            on: schema.enum(["resource", "context"]),
+            on: schema.enum(["resource", "context", "place"]),
         }),
     ]),
 );

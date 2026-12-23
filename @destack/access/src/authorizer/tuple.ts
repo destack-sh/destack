@@ -67,6 +67,12 @@ export type Tree =
           readonly exclude: Tree;
       }
     | {
+          /** Allow every caller who belongs to the scope the row lives in. */
+          readonly kind: "place";
+          /** The scope's relations that let a caller read it, beside its roles. */
+          readonly related: Tree;
+      }
+    | {
           /** Allow every caller whose request meets a condition over the row's attributes. */
           readonly kind: "resource";
           /** The condition over the row's columns. */
@@ -567,6 +573,16 @@ export class Reader {
                 return await this.#subjectSet(expression, mapping, row, trail);
             case "self":
                 return Reader.#self(mapping, row, trail);
+            case "place":
+                return {
+                    kind: "place",
+                    related: await this.#enclosing(
+                        READING_SCOPE,
+                        mapping,
+                        TableMapping.scope(mapping, row),
+                        trail,
+                    ),
+                };
         }
     }
 
@@ -1125,21 +1141,7 @@ export class Reader {
                 ),
         );
 
-        // grant to the subjects of any role on the scopes below the root where it counts them
-        const bindings =
-            expression.roles === true ? await this.#scopeBindings(Scope.places(chain)) : [];
-        const roles = bindings.map((entry) => ({
-            subject: entry.subject,
-            condition: new TupleCondition(entry),
-            object: entry.object,
-            path: [
-                ...trail.path,
-                { kind: "role" as const, name: entry.roleId, object: entry.object },
-            ],
-            arrows: trail.arrows,
-        }));
-
-        return Tree.some([Tree.any([...tuples.flat(), ...roles]), ...contained]);
+        return Tree.some([Tree.any(tuples.flat()), ...contained]);
     }
 
     /** Collect the role bindings and scope owners granting a permission on the row or its chain. */
@@ -1672,6 +1674,14 @@ export class Reader {
     }
 }
 
+/** The way to who may read the scope around an object. */
+const READING_SCOPE = {
+    kind: "through",
+    relation: "scope",
+    permission: "read",
+    transitive: false,
+} as const satisfies AccessExpression;
+
 /** The explanation of a tree with nothing for the caller, which refuses. */
 const EMPTY: ExplanationNode = { kind: "some", isAllowed: false, nodes: [] };
 
@@ -1689,6 +1699,7 @@ export const Tree = {
                 return [...Tree.flatten(tree.include), ...Tree.flatten(tree.exclude)];
             case "resource":
             case "context":
+            case "place":
                 return [];
         }
     },
@@ -1742,10 +1753,13 @@ export const Tree = {
 
             return Tree.union(nodes);
         }
-        // keep every branch of an intersection
+        // keep every branch of an intersection that gives the caller more than conditions
         else if (tree.kind === "all") {
             const nodes = tree.trees.map((branch) => Tree.explain(branch, access, roles));
-            if (nodes.every((node) => Tree.isEmpty(node))) {
+            if (
+                nodes.some((node) => Tree.isEmpty(node)) &&
+                nodes.every((node) => Tree.isEmpty(node) || node.kind === "condition")
+            ) {
                 return EMPTY;
             }
 
@@ -1833,6 +1847,9 @@ function permitsTree(tree: Tree, access: Access, memo: Map<Tree, boolean> | unde
         case "except":
             result =
                 permitsTree(tree.include, access, memo) && !permitsTree(tree.exclude, access, memo);
+            break;
+        case "place":
+            result = access.hasPlace() || permitsTree(tree.related, access, memo);
             break;
         case "resource":
         case "context": {

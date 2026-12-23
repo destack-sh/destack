@@ -38,6 +38,7 @@ const ROWLESS_EXPRESSIONS: ReadonlySet<AccessExpression["kind"]> = new Set([
     "none",
     "context",
     "contained",
+    "place",
     "subjectSet",
 ]);
 
@@ -1882,6 +1883,7 @@ export class AccessSchema {
                 case "granters":
                 case "readers":
                 case "contained":
+                case "place":
                     break;
                 case "subjectSet":
                     this.relation(this.policy(expression.object), expression.relation);
