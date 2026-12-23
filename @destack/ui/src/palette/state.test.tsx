@@ -167,7 +167,7 @@ test("limit long groups", () => {
     ]);
 });
 
-test("reserve the rows of a pending group", () => {
+test("wait for a pending group on an empty search", () => {
     // list recent notes the owner still searches, above an action
     const [notes, setNotes] = createSignal<readonly string[]>([]);
     const [isPending, setPending] = createSignal(true);
@@ -183,7 +183,6 @@ test("reserve the rows of a pending group", () => {
                     items: () => notes().map((note) => entryOf(note, note, [])),
                     ranking: "owner",
                     isPending,
-                    limit: 3,
                 },
                 {
                     id: "actions",
@@ -202,34 +201,28 @@ test("reserve the rows of a pending group", () => {
             close: () => undefined,
         });
 
-        return createMemo(() =>
-            palette
-                .results()
-                .groups.map(({ group, items, reserved }) => [group.id, items.length, reserved]),
-        );
+        return palette;
     });
 
-    // find one note, then end the search
-    const waiting = result();
-    setNotes(["Lisbon"]);
+    // wait at first, not once a person types, and not after the search
+    const waiting = result.isOpening();
+    result.command.search.type("new");
     flush();
-    const finding = result();
+    const typing = result.isOpening();
+    result.command.search.type("");
+    setNotes(["Lisbon"]);
     setPending(false);
     flush();
+    const found = result.results().groups.map(({ group, items }) => [group.id, items.length]);
 
-    expect({ waiting, finding, found: result() }).toEqual({
-        waiting: [
-            ["recent", 0, 3],
-            ["actions", 1, 0],
-        ],
-        finding: [
-            ["recent", 1, 2],
-            ["actions", 1, 0],
-        ],
+    expect({ waiting, typing, found, isOpening: result.isOpening() }).toEqual({
+        waiting: true,
+        typing: false,
         found: [
-            ["recent", 1, 0],
-            ["actions", 1, 0],
+            ["recent", 1],
+            ["actions", 1],
         ],
+        isOpening: false,
     });
 });
 

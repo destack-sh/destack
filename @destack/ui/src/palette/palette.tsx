@@ -20,7 +20,6 @@ import {
     PageMenu,
     palette,
     place,
-    Repeat,
     Show,
     submit,
     untrack,
@@ -45,7 +44,6 @@ import {
     CommandItemLabel,
     CommandItemTitle,
     CommandItemMeta,
-    CommandItemSkeleton,
     CommandList,
     CommandShortcut,
     useCommand,
@@ -60,6 +58,7 @@ import { Accessory } from "../accessory/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
+import { Loader } from "../loader/index.ts";
 import { useListBox } from "../list-box/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { type PaletteItem, PaletteState, type PalettePage, type PaletteResults } from "./state.ts";
@@ -240,10 +239,10 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         close: properties.close,
     });
 
-    // rank the shown page's entries while open, and leave the last ones as it closes
+    // rank the entries once all are there
     const isOpen = useContext(OpenContext);
     const results = createMemo<PaletteResults>((last) =>
-        isOpen() ? state.results() : (last ?? NONE),
+        isOpen() && !state.isOpening() ? state.results() : (last ?? NONE),
     );
     const entries = createMemo(
         () => [...results().recent, ...results().groups.flatMap((result) => result.items)],
@@ -427,7 +426,14 @@ export function PaletteList(): JSX.Element {
     return (
         <CommandBody>
             <CommandList xstyle={transition.arrival}>
-                <Show when={content.results().groups.every(({ reserved }) => reserved === 0)}>
+                <Show
+                    when={!content.state.isOpening()}
+                    fallback={
+                        <Show when={content.entries().length === 0}>
+                            <Loader />
+                        </Show>
+                    }
+                >
                     <CommandEmpty>
                         {content.state.isPending()
                             ? locale().render(t.context("option")`Searching…`)
@@ -446,10 +452,7 @@ export function PaletteList(): JSX.Element {
                 </Show>
                 <For each={content.results().groups} keyed={({ group }) => group.id}>
                     {(result) => (
-                        <CommandGroup
-                            forceMount={result().reserved > 0}
-                            aria-busy={result().reserved > 0 ? "true" : undefined}
-                        >
+                        <CommandGroup>
                             <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
                             <For each={result().items} keyed={(item) => item.id}>
                                 {(item) => (
@@ -460,9 +463,6 @@ export function PaletteList(): JSX.Element {
                                     />
                                 )}
                             </For>
-                            <Repeat count={result().reserved}>
-                                {() => <CommandItemSkeleton />}
-                            </Repeat>
                         </CommandGroup>
                     )}
                 </For>
