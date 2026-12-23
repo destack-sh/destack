@@ -1,8 +1,42 @@
-import { type JSX, useLocale } from "@destack/view";
+import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+
+/** The properties of a part that loads and fails by itself. */
+export interface AsyncBoundaryProperties {
+    /** What shows while the children load, two lines by default, null for nothing. */
+    readonly fallback?: JSX.Element;
+    /** What draws a failure of the children, a mark that retries by default. */
+    readonly failure?: Component<ViewErroredProperties>;
+    /** Whether a missing grant goes to the view to ask the person, the default, or shows here. */
+    readonly ungranted?: "ask" | "show";
+    /** The children, which read their own data. */
+    readonly children: JSX.Element;
+}
+
+/** Load children and show their failure in place, so what is around them stays as it is. */
+export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element {
+    // show two lines and a mark unless its caller gives others
+    const shown = merge(
+        {
+            ungranted: "ask" as const,
+            failure: BoundaryFailure,
+            get fallback(): JSX.Element {
+                return <SkeletonText lines={2} />;
+            },
+        },
+        properties,
+    );
+
+    return (
+        <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
+            <Loading fallback={shown.fallback}>{properties.children}</Loading>
+        </Boundary>
+    );
+}
 
 /** Render a boundary's failure as a mark that retries its children. */
 export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element {

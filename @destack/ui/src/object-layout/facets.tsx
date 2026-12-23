@@ -1,7 +1,7 @@
-import { Boundary, For, type JSX, type LayoutQuery, Loading, useQuery } from "@destack/view";
+import { For, type JSX, type LayoutQuery, useQuery } from "@destack/view";
+import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectRow } from "@destack/object";
 import { SkeletonText } from "../skeleton/index.ts";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { ObjectFilterFacet, useObjectFilter } from "../object-filter/index.ts";
 
 /** The properties of a layout's facets. */
@@ -40,10 +40,8 @@ export function ObjectLayoutFacet<Row extends ObjectRow>(
     );
 
     return (
-        <Boundary ungranted="ask" fallback={BoundaryFailure}>
-            <Loading fallback={<SkeletonText lines={3} />}>
-                <ObjectFilterFacet facet={facet()} />
-            </Loading>
-        </Boundary>
+        <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+            <ObjectFilterFacet facet={facet()} />
+        </AsyncBoundary>
     );
 }

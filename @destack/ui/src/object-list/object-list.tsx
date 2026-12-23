@@ -1,4 +1,5 @@
 import { ObjectNavigationContext } from "../object-chip/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { argument, t } from "@destack/locale";
 import {
     type Action,
@@ -26,7 +27,6 @@ import {
     createContext,
     createMemo,
     type JSX,
-    Loading,
     merge,
     omit,
     onCleanup,
@@ -1113,13 +1113,13 @@ export function ObjectListGroupTotal(properties: {
 
     // load the total without holding back the rows, and leave out one the group has no value for
     return (
-        <Loading fallback={null}>
+        <AsyncBoundary fallback={null}>
             <Show when={value() !== undefined}>
                 <span data-slot="object-list-group-total" {...style.attrs(styles.count)}>
                     <Value type={properties.totals.type(properties.name)} value={value()} />
                 </span>
             </Show>
-        </Loading>
+        </AsyncBoundary>
     );
 }
 

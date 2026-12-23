@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { size, space } from "@destack/theme/tokens.stylex";
-import { type JSX, Loading, type Presence, Show } from "@destack/view";
+import { type JSX, type Presence, Show } from "@destack/view";
 import { type FrameBadge } from "@destack/view/frame";
 import { CounterBadge } from "../counter-badge/index.ts";
 import { PresenceFaces } from "../object-presence/index.ts";
@@ -44,14 +45,14 @@ export function PanelMenuEnd(properties: {
             data-slot="panel-menu-end"
             {...style.attrs(styles.end, properties.isBesideAction === true && styles.beside)}
         >
-            <Loading fallback={null}>
+            <AsyncBoundary fallback={null}>
                 <PresenceFaces presences={properties.presences} limit={SHOWN} size="xs" />
                 <Show when={properties.badge}>
                     <span {...style.attrs(styles.badge)}>
                         <CounterBadge badge={properties.badge} />
                     </span>
                 </Show>
-            </Loading>
+            </AsyncBoundary>
         </span>
     );
 }

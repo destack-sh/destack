@@ -1,4 +1,5 @@
 import { type Message } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { color, size, space } from "@destack/theme/tokens.stylex";
@@ -12,7 +13,6 @@ import {
     useContext,
     useLocale,
     useObjectAppearance,
-    Loading,
 } from "@destack/view";
 import { type ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
@@ -86,7 +86,7 @@ export interface ObjectLinkItemProperties {
 /** Render the link to an object as its face, opened where the frame opens it, nothing unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
     return (
-        <Loading
+        <AsyncBoundary
             fallback={
                 <Item size="xs" xstyle={styles.row}>
                     <SkeletonText lines={1} />
@@ -94,7 +94,7 @@ export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Elemen
             }
         >
             <FoundLinkItem {...properties} />
-        </Loading>
+        </AsyncBoundary>
     );
 }
 

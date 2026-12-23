@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { text } from "@destack/theme/text";
 import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
@@ -8,7 +9,6 @@ import {
     For,
     isServer,
     type JSX,
-    Loading,
     omit,
     onSettled,
     Show,
@@ -114,9 +114,9 @@ export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement
     return (
         <OverflowHiddenContext value={() => overflow()?.hidden() ?? []}>
             {/* Actions: all at once, without holding back the view around them */}
-            <Loading fallback={null}>
+            <AsyncBoundary fallback={null}>
                 <HeaderActionList {...properties} onOverflow={setOverflow} />
-            </Loading>
+            </AsyncBoundary>
         </OverflowHiddenContext>
     );
 }

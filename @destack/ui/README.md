@@ -1027,6 +1027,42 @@ A page imports each descendant stylesheet once.
 
 ## Conventions
 
+### Loading and failure
+
+Each part of a page loads and fails by itself, so the rest stays readable.
+Read the data inside the boundary: a condition around the boundary that reads it waits and fails with the page.
+
+| What reads the data                                      | What waits and fails   |
+| -------------------------------------------------------- | ---------------------- |
+| a route's main object or list                            | the route, by `Outlet` |
+| a panel, a rail, a dialog, a popover, a menu, a combobox | the part itself        |
+| anything else beside it, such as a task's subtasks       | an `AsyncBoundary`     |
+
+An `AsyncBoundary` shows two lines while its children load, and a mark that retries once they fail.
+A large part, such as a text or a chart, takes `ViewErrored` as its `failure`.
+
+```tsx
+import { AsyncBoundary } from "@destack/ui/boundary";
+import type { JSX } from "@destack/view";
+
+/** Render a page's comments apart from the page. */
+export function Comments(properties: { readonly children: JSX.Element }): JSX.Element {
+    return <AsyncBoundary>{properties.children}</AsyncBoundary>;
+}
+```
+
+### Loading indicators
+
+Nothing shows for the first 300 ms, then one indicator fades in, and the content takes its place without a motion.
+An overlay stays hidden for those 300 ms, so it never opens empty.
+
+| While this loads                              | Show                                     |
+| --------------------------------------------- | ---------------------------------------- |
+| text, rows or fields, whose shape is known    | `SkeletonText`, or `Skeleton` in a shape |
+| a whole page, a board, a canvas or an overlay | `Loader`                                 |
+| what an action does                           | the `Button`'s own spinner               |
+| what may not be there at all, such as a badge | nothing: `fallback={null}`               |
+
 ### Properties and children
 
 Every component splits properties and children by the same rules.

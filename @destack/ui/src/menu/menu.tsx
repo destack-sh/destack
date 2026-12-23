@@ -18,7 +18,6 @@ import {
     flush,
     useActions,
     type Accessor,
-    Boundary,
     createContext,
     createEffect,
     createSignal,
@@ -35,7 +34,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { OverlayFailure } from "../overlay-failure/index.ts";
+import { OverlayBoundary } from "../overlay-failure/index.ts";
 import { present } from "@destack/schema";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Hover, type HoverEvent, SafePolygon } from "../interaction/index.ts";
@@ -1131,7 +1130,11 @@ export const MenuContent = defineComponent({
                                         />
                                     </Show>
                                     <OverlaySheetContext value={sheet}>
-                                        <MenuEntries menu={menu}>{properties.children}</MenuEntries>
+                                        <OverlayBoundary>
+                                            <MenuEntries menu={menu}>
+                                                {properties.children}
+                                            </MenuEntries>
+                                        </OverlayBoundary>
                                     </OverlaySheetContext>
                                 </Show>
                             );
@@ -1143,7 +1146,7 @@ export const MenuContent = defineComponent({
     },
 });
 
-/** Render a present menu's entries, telling the menu once they are in the page and gone. */
+/** Render a present menu's entries, telling the menu once they loaded and once they are gone. */
 function MenuEntries(properties: {
     /** The menu. */
     readonly menu: MenuState;
@@ -1158,11 +1161,7 @@ function MenuEntries(properties: {
         return () => menu.settle(false);
     });
 
-    return (
-        <Boundary ungranted="show" fallback={OverlayFailure}>
-            {properties.children}
-        </Boundary>
-    );
+    return <>{properties.children}</>;
 }
 
 /** The properties of a menu's content, its anchor and placement included. */

@@ -1,4 +1,5 @@
 import { argument, plural, t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import {
     Choice,
     customizable,
@@ -19,12 +20,10 @@ import { space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
-    Boundary,
     createMemo,
     createUniqueId,
     For,
     type JSX,
-    Loading,
     usePermission,
     type LookupObject,
     ObjectLookupContext,
@@ -42,7 +41,6 @@ import {
     useQuery,
     useSelection,
 } from "@destack/view";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
@@ -69,7 +67,6 @@ import {
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
 import { ActionButton } from "../action/index.ts";
 import {
     ObjectReactionButton,
@@ -280,13 +277,7 @@ function InspectorSection(properties: {
 
     return (
         <For each={objects()} keyed={(object) => object.row.id}>
-            {(object) => (
-                <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                    <Loading fallback={<SkeletonText lines={2} />}>
-                        {properties.children(object)}
-                    </Loading>
-                </Boundary>
-            )}
+            {(object) => <AsyncBoundary>{properties.children(object)}</AsyncBoundary>}
         </For>
     );
 }

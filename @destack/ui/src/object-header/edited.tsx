@@ -1,10 +1,11 @@
 import { argument, t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectRow } from "@destack/object";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
-import { type JSX, Show, useLocale, useObjectAppearance, Loading } from "@destack/view";
+import { type JSX, Show, useLocale, useObjectAppearance } from "@destack/view";
 import { RelativeTime } from "../relative-time/index.ts";
 
 /** An edit's time alone. */
@@ -38,26 +39,20 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
     const locale = useLocale();
     const edited = (when: string) => locale().render(EDITED, { when });
 
+    // show the time alone until its editor is read, and where that fails
+    const time = () => (
+        <RelativeTime value={properties.row.updatedAt} length="short">
+            {edited}
+        </RelativeTime>
+    );
+
     return (
         <span {...style.attrs(text.chrome, styles.edited)}>
-            <Show
-                when={properties.row.updatedBy}
-                fallback={
-                    <RelativeTime value={properties.row.updatedAt} length="short">
-                        {edited}
-                    </RelativeTime>
-                }
-            >
+            <Show when={properties.row.updatedBy} fallback={time()}>
                 {(editor) => (
-                    <Loading
-                        fallback={
-                            <RelativeTime value={properties.row.updatedAt} length="short">
-                                {edited}
-                            </RelativeTime>
-                        }
-                    >
+                    <AsyncBoundary fallback={time()} failure={time}>
                         <ObjectEditedBy editor={editor()} at={properties.row.updatedAt} />
-                    </Loading>
+                    </AsyncBoundary>
                 )}
             </Show>
         </span>

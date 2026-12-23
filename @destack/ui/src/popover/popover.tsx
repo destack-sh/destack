@@ -6,7 +6,6 @@ import { media } from "@destack/style/media.stylex";
 import { color, radius, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
-    Boundary,
     createContext,
     createEffect,
     createSignal,
@@ -22,7 +21,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { OverlayFailure } from "../overlay-failure/index.ts";
+import { OverlayBoundary } from "../overlay-failure/index.ts";
 import { transition } from "@destack/theme/motion";
 import {
     createCover,
@@ -327,9 +326,7 @@ export const PopoverContent = defineComponent({
                     />
                 </Show>
                 <OverlaySheetContext value={sheet}>
-                    <Boundary ungranted="show" fallback={OverlayFailure}>
-                        {properties.children}
-                    </Boundary>
+                    <OverlayBoundary>{properties.children}</OverlayBoundary>
                 </OverlaySheetContext>
             </Show>
         );

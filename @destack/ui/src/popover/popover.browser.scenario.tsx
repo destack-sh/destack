@@ -1,6 +1,14 @@
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
-import { createSignal, For, type JSX, onCleanup, Show, useEnvironment } from "@destack/view";
+import {
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    onCleanup,
+    Show,
+    useEnvironment,
+} from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { Press } from "../interaction/index.ts";
 import { OpenChange } from "../layer/index.ts";
@@ -9,6 +17,9 @@ import { PopoverState } from "./state.ts";
 
 /** The farthest a popover below its trigger may sit from it, in pixels. */
 const GAP = 32;
+
+/** The milliseconds after which the content of a popover arrives, past the loading delay. */
+const ARRIVAL = 600;
 
 /** The styles of the triggers past the ends of the screen. */
 const styles = style.create({
@@ -37,6 +48,19 @@ export const popoverOpenFirstFrame = defineScenario({
     render: () => <FirstFrame />,
     when: [{ click: { role: "button", name: "Share" } }],
     then: [{ count: { text: "Anchored on its first frame" }, is: 1 }],
+});
+
+/** A popover whose content arrives after it opened, in place of its loading indicator. */
+export const popoverLoad = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "load",
+    render: () => <Loaded />,
+    when: [{ click: { role: "button", name: "Share" } }],
+    then: [
+        { texts: { css: "[data-slot=popover-content]:popover-open" }, is: ["Three people"] },
+        { count: { css: "[data-slot=loader]" }, is: 0 },
+    ],
 });
 
 /** A popover opened from a toolbar that keeps its words on one line, wrapping its own. */
@@ -234,4 +258,28 @@ function CutOffTriggers(): JSX.Element {
             <Show when={placed()}>{(text) => <p role="status">{text()}</p>}</Show>
         </>
     );
+}
+
+/** Render a popover whose text arrives a while after it opened. */
+function Loaded(): JSX.Element {
+    // let the text arrive after the popover opened
+    const { clock } = useEnvironment();
+    const { promise, resolve } = Promise.withResolvers<string>();
+    const load = () => void clock.setTimeout(() => resolve("Three people"), ARRIVAL);
+
+    return (
+        <Popover onOpenChange={load}>
+            <PopoverTrigger>Share</PopoverTrigger>
+            <PopoverContent>
+                <Arriving text={promise} />
+            </PopoverContent>
+        </Popover>
+    );
+}
+
+/** Show a text once it arrives. */
+function Arriving(properties: { readonly text: Promise<string> }): JSX.Element {
+    const text = createMemo(() => properties.text);
+
+    return <p>{text()}</p>;
 }

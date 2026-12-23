@@ -1,10 +1,9 @@
 import { Cover, type ObjectRow, type ObjectType, Presentation, preview } from "@destack/object";
+import { AsyncBoundary } from "../boundary/index.ts";
 import * as style from "@destack/style";
 import {
-    Boundary,
     createSignal,
     type JSX,
-    Loading,
     ObjectLookupContext,
     Show,
     useClient,
@@ -13,7 +12,6 @@ import {
 } from "@destack/view";
 import { usePreviewScheme } from "@destack/view/media";
 import { present } from "@destack/schema";
-import { BoundaryFailure } from "../boundary/index.ts";
 
 /** The styles of an object's picture. */
 const styles = style.create({
@@ -72,43 +70,41 @@ export function ObjectPicture(properties: ObjectPictureProperties): JSX.Element 
 
     return (
         <span data-slot="object-picture-holder" ref={setHolder} {...style.attrs(styles.holder)}>
-            <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                <Loading fallback={<span data-slot="loading" aria-busy="true" />}>
-                    <Show
-                        when={cover()}
-                        fallback={
-                            <Show when={stored()} fallback={properties.children}>
-                                {(shown) => (
-                                    <img
-                                        data-slot="object-picture"
-                                        src={lookup.address(
-                                            { type: preview, row: shown() },
-                                            scheme(),
-                                            shown()[scheme()],
-                                        )}
-                                        alt=""
-                                        {...style.attrs(styles.image)}
-                                    />
-                                )}
-                            </Show>
-                        }
-                    >
-                        {(image) => (
-                            <img
-                                data-slot="object-picture"
-                                src={lookup.address(
-                                    { type: properties.object, row: properties.row },
-                                    present(properties.object.presentation.cover, "a cover field")
-                                        .field,
-                                    image().file,
-                                )}
-                                alt=""
-                                {...style.attrs(styles.image, styles.focus(image().focus))}
-                            />
-                        )}
-                    </Show>
-                </Loading>
-            </Boundary>
+            <AsyncBoundary fallback={<span data-slot="loading" aria-busy="true" />}>
+                <Show
+                    when={cover()}
+                    fallback={
+                        <Show when={stored()} fallback={properties.children}>
+                            {(shown) => (
+                                <img
+                                    data-slot="object-picture"
+                                    src={lookup.address(
+                                        { type: preview, row: shown() },
+                                        scheme(),
+                                        shown()[scheme()],
+                                    )}
+                                    alt=""
+                                    {...style.attrs(styles.image)}
+                                />
+                            )}
+                        </Show>
+                    }
+                >
+                    {(image) => (
+                        <img
+                            data-slot="object-picture"
+                            src={lookup.address(
+                                { type: properties.object, row: properties.row },
+                                present(properties.object.presentation.cover, "a cover field")
+                                    .field,
+                                image().file,
+                            )}
+                            alt=""
+                            {...style.attrs(styles.image, styles.focus(image().focus))}
+                        />
+                    )}
+                </Show>
+            </AsyncBoundary>
         </span>
     );
 }

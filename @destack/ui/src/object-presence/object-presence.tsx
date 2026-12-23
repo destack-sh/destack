@@ -1,4 +1,5 @@
 import { argument, t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -7,7 +8,6 @@ import {
     createMemo,
     For,
     type JSX,
-    Loading,
     omit,
     type Presence,
     type PresenceStatus,
@@ -90,9 +90,9 @@ export interface ObjectPresenceProperties {
 /** Render the other people on an object as overlapping avatars, dimmed while they are away. */
 export function ObjectPresence(properties: ObjectPresenceProperties): JSX.Element {
     return (
-        <Loading fallback={null}>
+        <AsyncBoundary fallback={null}>
             <People reference={properties.reference} />
-        </Loading>
+        </AsyncBoundary>
     );
 }
 

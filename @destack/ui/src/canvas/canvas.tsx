@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
@@ -42,7 +43,6 @@ import {
     createSignal,
     flush,
     For,
-    Loading,
     type JSX,
     Match,
     omit,
@@ -1105,9 +1105,9 @@ export interface CanvasPresenceProperties {
 export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Element {
     return (
         <div data-slot="canvas-presence" {...style.attrs(styles.overlay)}>
-            <Loading fallback={null}>
+            <AsyncBoundary fallback={null}>
                 <CanvasPointers reference={properties.reference} />
-            </Loading>
+            </AsyncBoundary>
         </div>
     );
 }
@@ -1512,7 +1512,9 @@ function BoxView(properties: {
             {/* Embedded content, which loads without holding back the canvas */}
             <Show when={kind() === "embed" ? properties.embed : undefined} keyed>
                 {(embed) => (
-                    <Loading fallback={<Loader />}>{embed(() => properties.shape)}</Loading>
+                    <AsyncBoundary fallback={<Loader />}>
+                        {embed(() => properties.shape)}
+                    </AsyncBoundary>
                 )}
             </Show>
 

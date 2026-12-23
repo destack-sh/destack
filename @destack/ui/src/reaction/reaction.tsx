@@ -1,11 +1,12 @@
 import { contentOr } from "../render/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, Show, useLocale, Loading } from "@destack/view";
+import { type JSX, omit, Show, useLocale } from "@destack/view";
 import { Toggle, type ToggleProperties } from "../toggle/index.ts";
 import { Toolbar, type ToolbarProperties } from "../toolbar/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -131,7 +132,7 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
             <Tooltip>
                 <TooltipTrigger render={(attributes) => toggle(attributes)} />
                 <TooltipContent>
-                    <Loading fallback={counted()}>{people()}</Loading>
+                    <AsyncBoundary fallback={counted()}>{people()}</AsyncBoundary>
                 </TooltipContent>
             </Tooltip>
         </Show>

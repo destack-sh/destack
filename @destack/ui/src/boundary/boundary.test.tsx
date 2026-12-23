@@ -1,8 +1,8 @@
 import { Failure } from "@destack/error";
 import { expect, test } from "@destack/test";
-import { Errored, Boundary, type JSX } from "@destack/view";
+import { Boundary, createMemo, Errored, flush, type JSX } from "@destack/view";
 import { render } from "@destack/view/test";
-import { BoundaryFailure } from "./index.ts";
+import { AsyncBoundary, BoundaryFailure } from "./index.ts";
 import { OverlayFailure } from "../overlay-failure/index.ts";
 
 /** Fail with a failure of a code, as a refused call does. */
@@ -79,4 +79,44 @@ test("keep an overlay's missing grant in it, and pass on a sign-out", () => {
         container.querySelector("[data-slot=view-failure]"),
         signedOut.querySelector("[data-slot=view-failure]")?.textContent,
     ]).toEqual(["No accessTry again", null, "UNAUTHORIZED"]);
+});
+
+/** Show a text once it arrives. */
+function Arriving(properties: { readonly text: Promise<string> }): JSX.Element {
+    const text = createMemo(() => properties.text);
+
+    return <p>{text()}</p>;
+}
+
+/** Read an element's text and whether it shows lines in place of it. */
+function read(element: Element) {
+    return [element.textContent, element.querySelector("[data-slot=skeleton-text]") !== null];
+}
+
+test("load and fail in place, with what is around it as it was", async () => {
+    // load a text beside another, then fail one
+    const { promise, resolve } = Promise.withResolvers<string>();
+    const { container } = render(() => (
+        <>
+            <p>Around </p>
+            <AsyncBoundary>
+                <Arriving text={promise} />
+            </AsyncBoundary>
+            <AsyncBoundary>
+                <Refused code="FORBIDDEN" />
+            </AsyncBoundary>
+        </>
+    ));
+    const before = read(container);
+    resolve("arrived");
+    await promise;
+    flush();
+
+    // expect the failure's mark all along, and the text once it is there
+    const marks = container.querySelectorAll("[data-slot=boundary-failure]").length;
+    expect({ before, after: read(container), marks }).toEqual({
+        before: ["Around ", true],
+        after: ["Around arrived", false],
+        marks: 1,
+    });
 });

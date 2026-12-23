@@ -1,9 +1,10 @@
 import { ObjectAppearance, type ObjectType } from "@destack/object";
+import { AsyncBoundary } from "../boundary/index.ts";
 import type { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
-import { createMemo, type JSX, Loading, Show, useLink, useLocale, useObject } from "@destack/view";
+import { createMemo, type JSX, Show, useLink, useLocale, useObject } from "@destack/view";
 import { useApp } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
@@ -53,9 +54,9 @@ export function ObjectTrail<State extends schema.Object>(
 ): JSX.Element {
     // show the steps all at once, without holding back the view around them
     return (
-        <Loading fallback={null}>
+        <AsyncBoundary fallback={null}>
             <ObjectTrailSteps view={properties.view} reference={properties.reference} />
-        </Loading>
+        </AsyncBoundary>
     );
 }
 

@@ -22,7 +22,7 @@ import {
     useQuery,
 } from "@destack/view";
 import { FrameBadge, useShell } from "@destack/view/frame";
-import { BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 import { useFrame } from "../frame/context.ts";
@@ -135,7 +135,9 @@ export function PanelMenuListing(properties: {
                     <Show when={properties.children}>
                         {(children) => (
                             <PanelMenuNest>
-                                <Loading fallback={<PanelMenuSkeleton />}>{children()}</Loading>
+                                <AsyncBoundary fallback={<PanelMenuSkeleton />}>
+                                    {children()}
+                                </AsyncBoundary>
                             </PanelMenuNest>
                         )}
                     </Show>

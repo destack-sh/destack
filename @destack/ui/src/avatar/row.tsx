@@ -1,14 +1,7 @@
 import type { ObjectRow, ObjectType } from "@destack/object";
+import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectReference } from "@destack/sync";
-import {
-    Boundary,
-    type JSX,
-    Loading,
-    Show,
-    untrack,
-    useAppearance,
-    useObjectAppearance,
-} from "@destack/view";
+import { type JSX, Show, untrack, useAppearance, useObjectAppearance } from "@destack/view";
 import { ChoiceIcon, ObjectIcon } from "../choice-icon/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTitle } from "./object.tsx";
@@ -32,11 +25,9 @@ export function ObjectRowIcon(properties: ObjectRowProperties): JSX.Element {
     return (
         <Show when={properties.object.titleReference(properties.row)} fallback={own()}>
             {(reference) => (
-                <Boundary ungranted="ask" fallback={own}>
-                    <Loading fallback={own()}>
-                        <ReferenceIcon reference={reference()} />
-                    </Loading>
-                </Boundary>
+                <AsyncBoundary fallback={own()} failure={own}>
+                    <ReferenceIcon reference={reference()} />
+                </AsyncBoundary>
             )}
         </Show>
     );

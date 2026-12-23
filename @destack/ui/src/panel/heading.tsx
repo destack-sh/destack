@@ -1,4 +1,5 @@
 import { TextSpan, type ObjectType } from "@destack/object";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
@@ -7,8 +8,6 @@ import {
     createProjection,
     For,
     type JSX,
-    Loading,
-    Boundary,
     Show,
     untrack,
     useLocationState,
@@ -16,7 +15,6 @@ import {
     useLocation,
     useTextBlocks,
 } from "@destack/view";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { CollapsibleContent } from "../collapsible/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { useFrame } from "../frame/context.ts";
@@ -51,11 +49,9 @@ export function PanelHeadings(properties: PanelHeadingsProperties): JSX.Element 
     return (
         <For each={[open()].filter((each) => each !== undefined)} keyed={(each) => each.id}>
             {(object) => (
-                <Boundary ungranted="show" fallback={BoundaryFailure}>
-                    <Loading fallback={null}>
-                        <HeadingList {...properties} object={object()} />
-                    </Loading>
-                </Boundary>
+                <AsyncBoundary fallback={null} ungranted="show">
+                    <HeadingList {...properties} object={object()} />
+                </AsyncBoundary>
             )}
         </For>
     );

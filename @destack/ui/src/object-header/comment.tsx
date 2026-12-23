@@ -1,14 +1,13 @@
 import { t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { comment, type ObjectType, type TextAnchor, type TextSpan } from "@destack/object";
 import { present } from "@destack/schema";
 import {
-    Boundary,
     createEffect,
     createMemo,
     createSignal,
     handle,
     type JSX,
-    Loading,
     Show,
     untrack,
     useActions,
@@ -19,7 +18,6 @@ import {
 } from "@destack/view";
 import type { AnchorBox } from "../position/index.ts";
 import { ActionButton } from "../action/index.ts";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { ComposerFooter, ComposerFrame, ComposerSubmit } from "../composer/index.ts";
 import { ActivityCommentForm, ActivityCommentInput, THREAD_HUE } from "../activity/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
@@ -156,11 +154,9 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
     return (
         <>
             {/* Open threads over the text */}
-            <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                <Loading fallback={null}>
-                    <TextEditorHighlights ranges={ranges()} onActiveChange={point} />
-                </Loading>
-            </Boundary>
+            <AsyncBoundary fallback={null}>
+                <TextEditorHighlights ranges={ranges()} onActiveChange={point} />
+            </AsyncBoundary>
 
             {/* The first comment of a new thread, below the selected text */}
             <Popover

@@ -1,4 +1,5 @@
 import { principal, anyone, Contact, type RoleName, Role } from "@destack/access";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -15,7 +16,6 @@ import {
 import { JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import {
-    Boundary,
     Loading,
     createMemo,
     createSignal,
@@ -35,7 +35,6 @@ import {
 import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Avatar, AvatarFallback, ObjectAvatar } from "../avatar/index.ts";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -232,11 +231,9 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
         <Show when={Shareable.is(properties.object)}>
             <Show when={isAsked()}>
                 {/* Wait and fail apart from the header around it */}
-                <Boundary ungranted="show" fallback={BoundaryFailure}>
-                    <Loading fallback={null}>
-                        <ObjectViewer object={properties.object} row={properties.row} />
-                    </Loading>
-                </Boundary>
+                <AsyncBoundary fallback={null} ungranted="show">
+                    <ObjectViewer object={properties.object} row={properties.row} />
+                </AsyncBoundary>
             </Show>
             <Popover>
                 <PopoverTrigger

@@ -1,16 +1,7 @@
 import { t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { favorite } from "@destack/object";
-import {
-    Boundary,
-    For,
-    type JSX,
-    Loading,
-    Show,
-    useClient,
-    useLocale,
-    useQuery,
-} from "@destack/view";
-import { BoundaryFailure } from "../boundary/index.ts";
+import { For, type JSX, Show, useClient, useLocale, useQuery } from "@destack/view";
 import { CollapsibleContent } from "../collapsible/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { PanelGroupCollapsible } from "./group.tsx";
@@ -27,23 +18,21 @@ export function PanelFavorites(): JSX.Element {
     const favorites = () => starred().filter((row) => row.object.packageId === view.package.id);
 
     return (
-        <Boundary ungranted="ask" fallback={BoundaryFailure}>
-            <Loading fallback={null}>
-                <Show when={favorites().length > 0}>
-                    <PanelGroupCollapsible name="favorites">
-                        <PanelGroupTrigger>
-                            {locale().render(t.context("title")`Favorites`)}
-                        </PanelGroupTrigger>
-                        <CollapsibleContent>
-                            <PanelMenu>
-                                <For each={favorites()}>
-                                    {(row) => <PanelMenuObject reference={row.object} />}
-                                </For>
-                            </PanelMenu>
-                        </CollapsibleContent>
-                    </PanelGroupCollapsible>
-                </Show>
-            </Loading>
-        </Boundary>
+        <AsyncBoundary fallback={null}>
+            <Show when={favorites().length > 0}>
+                <PanelGroupCollapsible name="favorites">
+                    <PanelGroupTrigger>
+                        {locale().render(t.context("title")`Favorites`)}
+                    </PanelGroupTrigger>
+                    <CollapsibleContent>
+                        <PanelMenu>
+                            <For each={favorites()}>
+                                {(row) => <PanelMenuObject reference={row.object} />}
+                            </For>
+                        </PanelMenu>
+                    </CollapsibleContent>
+                </PanelGroupCollapsible>
+            </Show>
+        </AsyncBoundary>
     );
 }

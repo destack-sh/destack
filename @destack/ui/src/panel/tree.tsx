@@ -1,4 +1,5 @@
 import type { Message } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { type Action, ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { isSameList, present, schema } from "@destack/schema";
@@ -6,14 +7,12 @@ import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { color, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
-    Boundary,
     createEffect,
     createMemo,
     createSignal,
     createUniqueId,
     For,
     type JSX,
-    Loading,
     onCleanup,
     Show,
     useActions,
@@ -32,7 +31,6 @@ import { FrameBadge, useShell } from "@destack/view/frame";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { CollapsibleContent } from "../collapsible/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
@@ -134,11 +132,9 @@ export function PanelOutline(properties: PanelOutlineProperties): JSX.Element {
     return (
         <For each={[open()].filter((each) => each !== undefined)} keyed={(each) => each.id}>
             {(object) => (
-                <Boundary ungranted="show" fallback={BoundaryFailure}>
-                    <Loading fallback={null}>
-                        <Outline {...properties} object={object()} />
-                    </Loading>
-                </Boundary>
+                <AsyncBoundary fallback={null} ungranted="show">
+                    <Outline {...properties} object={object()} />
+                </AsyncBoundary>
             )}
         </For>
     );

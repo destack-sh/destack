@@ -1,10 +1,10 @@
 import { definePlaceKey, Place, TextSelection } from "@destack/object";
+import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectReference } from "@destack/sync";
 import {
     createEffect,
     createMemo,
     type JSX,
-    Loading,
     mapArray,
     type Presence,
     useActions,
@@ -41,9 +41,9 @@ export function ObjectTextPresence(properties: ObjectTextPresenceProperties): JS
     });
 
     return (
-        <Loading fallback={null}>
+        <AsyncBoundary fallback={null}>
             <ObjectTextCarets {...properties} />
-        </Loading>
+        </AsyncBoundary>
     );
 }
 

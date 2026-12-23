@@ -1,4 +1,5 @@
 import type { IconName } from "@destack/icon";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
@@ -24,7 +25,6 @@ import {
     createSignal,
     For,
     type JSX,
-    Loading,
     merge,
     omit,
     onCleanup,
@@ -1109,9 +1109,9 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
             {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
             <Show when={{ value: list.activeValue() }} keyed>
                 {({ value }) => (
-                    <Loading fallback={<SkeletonText lines={3} />}>
+                    <AsyncBoundary fallback={<SkeletonText lines={3} />}>
                         {properties.children(value)}
-                    </Loading>
+                    </AsyncBoundary>
                 )}
             </Show>
         </div>

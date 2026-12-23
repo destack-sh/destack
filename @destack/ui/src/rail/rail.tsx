@@ -17,7 +17,6 @@ import { edges, plate } from "../tile/plate.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
-    Boundary,
     createContext,
     createUniqueId,
     type JSX,
@@ -35,7 +34,7 @@ import type { SwatchName } from "@destack/style";
 import { Icon } from "../icon/index.ts";
 import { CounterBadge } from "../counter-badge/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
-import { BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Hint, Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
@@ -421,11 +420,7 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
                 return isOver() && isFolded();
             },
             get children() {
-                return (
-                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                        {properties.children}
-                    </Boundary>
-                );
+                return <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>;
             },
         }),
         () => [
@@ -444,11 +439,7 @@ export function RailHeader(properties: RailElementProperties<HTMLDivElement>): J
         "rail-header",
         merge(properties, {
             get children() {
-                return (
-                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                        {properties.children}
-                    </Boundary>
-                );
+                return <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>;
             },
         }),
         styles.header,
@@ -462,11 +453,7 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
         "rail-content",
         merge(properties, {
             get children() {
-                return (
-                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                        {properties.children}
-                    </Boundary>
-                );
+                return <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>;
             },
         }),
         styles.content,
@@ -480,11 +467,7 @@ export function RailFooter(properties: RailElementProperties<HTMLDivElement>): J
         "rail-footer",
         merge(properties, {
             get children() {
-                return (
-                    <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                        {properties.children}
-                    </Boundary>
-                );
+                return <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>;
             },
         }),
         styles.footer,

@@ -1,4 +1,5 @@
 import type { LogPosition } from "@destack/db";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { t } from "@destack/locale";
 import { checkpoint, type ObjectType, Place, revision } from "@destack/object";
 import * as style from "@destack/style";
@@ -7,14 +8,12 @@ import { color, space, stroke, weight, width } from "@destack/theme/tokens.style
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
-    Boundary,
     createContext,
     createMemo,
     createSignal,
     For,
     handle,
     type JSX,
-    Loading,
     omit,
     place,
     Show,
@@ -25,7 +24,6 @@ import {
     useQuery,
 } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { EntryScrollContext } from "../scroll-area/anchor.ts";
 import { Loader } from "../loader/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
@@ -305,13 +303,11 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
             return (
                 <Show when={history.version()} keyed>
                     {(version) => (
-                        <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                            <Loading fallback={<Loader />}>
-                                <EntryScrollContext value={false}>
-                                    {properties.children(version.at)}
-                                </EntryScrollContext>
-                            </Loading>
-                        </Boundary>
+                        <AsyncBoundary fallback={<Loader />}>
+                            <EntryScrollContext value={false}>
+                                {properties.children(version.at)}
+                            </EntryScrollContext>
+                        </AsyncBoundary>
                     )}
                 </Show>
             );
@@ -367,26 +363,24 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
 
     return renderElement("div", "history-list", properties, styles.list, {
         children: (
-            <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                <Loading fallback={<SkeletonText lines={4} />}>
-                    <ListBox
-                        aria-label={locale().render(t.context("title")`Versions`)}
-                        selectionBehavior="replace"
-                        selection={{ value: history.version().key, onValueChange: select }}
-                    >
-                        <For each={days()}>
-                            {([day, each]) => (
-                                <ListBoxGroup>
-                                    <ListBoxGroupLabel>{day}</ListBoxGroupLabel>
-                                    <For each={each}>
-                                        {(version) => <HistoryItem version={version} />}
-                                    </For>
-                                </ListBoxGroup>
-                            )}
-                        </For>
-                    </ListBox>
-                </Loading>
-            </Boundary>
+            <AsyncBoundary fallback={<SkeletonText lines={4} />}>
+                <ListBox
+                    aria-label={locale().render(t.context("title")`Versions`)}
+                    selectionBehavior="replace"
+                    selection={{ value: history.version().key, onValueChange: select }}
+                >
+                    <For each={days()}>
+                        {([day, each]) => (
+                            <ListBoxGroup>
+                                <ListBoxGroupLabel>{day}</ListBoxGroupLabel>
+                                <For each={each}>
+                                    {(version) => <HistoryItem version={version} />}
+                                </For>
+                            </ListBoxGroup>
+                        )}
+                    </For>
+                </ListBox>
+            </AsyncBoundary>
         ),
     });
 }

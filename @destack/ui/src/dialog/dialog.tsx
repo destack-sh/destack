@@ -18,7 +18,6 @@ import {
 import * as typography from "@destack/theme/text";
 import {
     type Accessor,
-    Boundary,
     createContext,
     createEffect,
     createUniqueId,
@@ -30,7 +29,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { OverlayFailure } from "../overlay-failure/index.ts";
+import { OverlayBoundary } from "../overlay-failure/index.ts";
 import { Button } from "../button/index.ts";
 import {
     stateOf,
@@ -448,9 +447,7 @@ export const DialogContent = defineComponent({
                                         <OverlaySheetHeader sheet={sheet} title={undefined} />
                                     </Show>
                                     <OverlaySheetContext value={sheet}>
-                                        <Boundary ungranted="show" fallback={OverlayFailure}>
-                                            {properties.children}
-                                        </Boundary>
+                                        <OverlayBoundary>{properties.children}</OverlayBoundary>
                                     </OverlaySheetContext>
                                     <Show when={properties.showCloseButton}>
                                         <Button

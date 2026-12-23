@@ -1,4 +1,6 @@
 import { Loader } from "../loader/index.ts";
+import { ViewErrored } from "../view-state/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import "./chart.css";
@@ -12,7 +14,6 @@ import {
     createUniqueId,
     For,
     type JSX,
-    Loading,
     omit,
     onSettled,
     Show,
@@ -144,9 +145,9 @@ export function Chart<
     Row = Datum,
 >(properties: ChartProperties<Datum, XValue, YValue, Row>): JSX.Element {
     return (
-        <Loading fallback={<Loader />}>
+        <AsyncBoundary fallback={<Loader />} failure={ViewErrored}>
             <ChartScene {...properties} />
-        </Loading>
+        </AsyncBoundary>
     );
 }
 

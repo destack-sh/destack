@@ -1,3 +1,4 @@
+import { AsyncBoundary } from "../boundary/index.ts";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -6,6 +7,7 @@ import { type JSX, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Loader } from "../loader/index.ts";
 
 /** The styles of an overlay's failure. */
 const styles = style.create({
@@ -46,5 +48,17 @@ export function OverlayFailure(properties: ViewErroredProperties): JSX.Element {
                 {locale().render(t.context("action")`Try again`)}
             </Button>
         </div>
+    );
+}
+
+/** Load an overlay's content, and show its failure in the overlay. */
+export function OverlayBoundary(properties: {
+    /** The content. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <AsyncBoundary fallback={<Loader />} ungranted="show" failure={OverlayFailure}>
+            {properties.children}
+        </AsyncBoundary>
     );
 }

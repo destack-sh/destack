@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { space } from "@destack/theme/tokens.stylex";
-import { createMemo, type JSX, Loading } from "@destack/view";
+import { createMemo, type JSX } from "@destack/view";
 import { Loader } from "../loader/index.ts";
 
 /** The code language of diagrams, as in Mermaid fences. */
@@ -67,9 +68,9 @@ export function TextDiagram(properties: {
             contenteditable="false"
             {...style.attrs(styles.diagram)}
         >
-            <Loading fallback={<Loader />}>
+            <AsyncBoundary fallback={<Loader />}>
                 <div>{drawn()}</div>
-            </Loading>
+            </AsyncBoundary>
         </div>
     );
 }

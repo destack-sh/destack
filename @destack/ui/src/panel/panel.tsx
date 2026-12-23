@@ -1,4 +1,5 @@
 import { type Action, type ActionInputs, field, type ValuesOf } from "@destack/object";
+import { AsyncBoundary } from "../boundary/index.ts";
 import type { IconName } from "@destack/icon";
 import { state } from "@destack/theme/state";
 import { t } from "@destack/locale";
@@ -10,12 +11,10 @@ import { color, icon, radius, size, space, stroke, weight } from "@destack/theme
 import { bands, bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
-    Boundary,
     createContext,
     createSignal,
     createUniqueId,
     type JSX,
-    Loading,
     merge,
     omit,
     onSettled,
@@ -30,7 +29,6 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { BoundaryFailure } from "../boundary/index.ts";
 import { CollapsibleIndicator, CollapsibleTrigger } from "../collapsible/index.ts";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
@@ -705,9 +703,9 @@ function bounded(
     return merge(properties, {
         get children() {
             return (
-                <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                    <Loading fallback={<SkeletonText lines={3} />}>{properties.children}</Loading>
-                </Boundary>
+                <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+                    {properties.children}
+                </AsyncBoundary>
             );
         },
     });

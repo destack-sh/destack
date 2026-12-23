@@ -1,9 +1,8 @@
 import { argument, t } from "@destack/locale";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { creating, type ObjectRow, Place } from "@destack/object";
 import {
-    Boundary,
     type JSX,
-    Loading,
     Match,
     type LayoutQuery,
     onCleanup,
@@ -56,29 +55,27 @@ export function ObjectLayoutContent<Row extends ObjectRow>(
     );
 
     return (
-        <Boundary ungranted="ask" fallback={ViewErrored}>
-            <Loading fallback={<Loader />}>
-                <Switch>
-                    {/* Rows, or the empty groups the layout keeps */}
-                    <Match when={!query().isEmpty()}>{properties.children}</Match>
+        <AsyncBoundary fallback={<Loader />} failure={ViewErrored}>
+            <Switch>
+                {/* Rows, or the empty groups the layout keeps */}
+                <Match when={!query().isEmpty()}>{properties.children}</Match>
 
-                    {/* Waiting for the server, which may still send rows */}
-                    <Match when={query().groups.status() === "pending"}>
-                        <Loader />
-                    </Match>
+                {/* Waiting for the server, which may still send rows */}
+                <Match when={query().groups.status() === "pending"}>
+                    <Loader />
+                </Match>
 
-                    {/* Offline before the server answered */}
-                    <Match when={query().groups.status() === "offline"}>
-                        <ObjectLayoutOffline />
-                    </Match>
+                {/* Offline before the server answered */}
+                <Match when={query().groups.status() === "offline"}>
+                    <ObjectLayoutOffline />
+                </Match>
 
-                    {/* None */}
-                    <Match when={true}>
-                        <ObjectLayoutEmpty query={query()} />
-                    </Match>
-                </Switch>
-            </Loading>
-        </Boundary>
+                {/* None */}
+                <Match when={true}>
+                    <ObjectLayoutEmpty query={query()} />
+                </Match>
+            </Switch>
+        </AsyncBoundary>
     );
 }
 

@@ -1,4 +1,6 @@
 import { t } from "@destack/locale";
+import { ViewErrored } from "../view-state/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { type LogPosition, Search } from "@destack/db";
 import {
     Choice,
@@ -17,7 +19,6 @@ import {
     createContext,
     For,
     type JSX,
-    Loading,
     Show,
     untrack,
     useLocale,
@@ -108,9 +109,9 @@ export interface ObjectTextProperties {
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // load the text without holding back the view around it
     return (
-        <Loading fallback={<SkeletonText lines={3} />}>
+        <AsyncBoundary fallback={<SkeletonText lines={3} />} failure={ViewErrored}>
             <ObjectTextEditor {...properties} />
-        </Loading>
+        </AsyncBoundary>
     );
 }
 
