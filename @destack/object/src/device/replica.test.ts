@@ -962,6 +962,77 @@ test("read through a device restart", async () => {
     expect({ before, reopened }).toEqual({ before: [], reopened: [] });
 });
 
+test("keep changes through a device restart, each once", async () => {
+    // serve a device over one database, its home answering pushes once told
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection, connect } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const answering = Promise.withResolvers<void>();
+    const serve = async () =>
+        await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) =>
+                holdRemote(connection(alice).at(scope), answering.promise, new Set(["push"])),
+            environment,
+        })(() => undefined, new AbortController().signal);
+    let stop = await serve();
+    onTestFinished(() => stop());
+    const restart = async () => {
+        await stop();
+        stop = await serve();
+    };
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.declare(spaceId, [notebook.typeReference]);
+
+    // restart while a call is on its way
+    const early = party.mutate(spaceId, notebook, "create", { name: "Early" });
+    await restart();
+    const created = await early.predicted;
+
+    // restart between two calls of one change, and before it is committed
+    const several = party.mutation(spaceId, async ({ call }) => {
+        const first = await call(notebook, "create", { name: "First" });
+        await restart();
+        const second = await call(notebook, "create", { name: "Second" });
+        await restart();
+
+        return [first, second];
+    });
+    const both = await several.predicted;
+
+    // restart once each is predicted, then let the home answer
+    await restart();
+    answering.resolve();
+    const answered = [await early, ...(await several)];
+
+    // expect each change once at its home, as it was predicted
+    const listed = await connect(alice).notebook.findMany({
+        scope: spaceId,
+        orderBy: { name: "asc" },
+    });
+    const identified = schema.array(
+        schema.looseObject({ id: schema.string(), name: schema.string() }),
+    );
+    const read = (values: unknown) => identified.parse(values).map(({ id, name }) => [id, name]);
+    const home = read(listed);
+    expect(home.map(([, name]) => name)).toEqual(["Early", "First", "Second"]);
+    expect({ predicted: read([created, ...both]), answered: read(answered) }).toEqual({
+        predicted: home,
+        answered: home,
+    });
+});
+
 test("reopen a device with waiting and refused changes of another scope's type", async () => {
     // serve a device of drafts in alice's own scope, over one database
     const simulation = testSimulation();

@@ -2573,9 +2573,11 @@ export class DeviceReplica<
         };
     }
 
-    /** Wait for a mutation's outcome, failing with the server's rejection. */
-    async $outcome(id: string): Promise<void> {
-        await this.#outbox.outcome(id);
+    /** Wait for a mutation's results, none where they came before, failing with its rejection. */
+    async $outcome(id: string): Promise<readonly unknown[] | undefined> {
+        const results = await this.#outbox.outcome(id);
+
+        return results === undefined ? undefined : CALL_RESULTS.parse(results);
     }
 
     /** Remove a refused or a failing change once its person dismisses it. */
