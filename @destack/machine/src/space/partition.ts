@@ -2882,10 +2882,13 @@ export class SpacePartition {
     }
 
     /** List the images open pages of the space may run, the replaced ones for some days. */
-    served(): Promise<ServedImage[]> {
+    async served(): Promise<ServedImage[]> {
+        // read what the space ran, then leave out the images the machine deleted since
         const since = this.machine.clock.now() - SERVED_MILLISECONDS;
+        const served = await InstallationRevision.served(this.database, this.id, since);
+        const isKept = await Promise.all(served.map(({ image }) => this.isLoadable(image)));
 
-        return InstallationRevision.served(this.database, this.id, since);
+        return served.filter((_, position) => isKept[position] === true);
     }
 
     /** Apply a primary's installed set and report it, answering the failure of any start. */
