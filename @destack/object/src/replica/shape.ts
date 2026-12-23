@@ -1,7 +1,14 @@
 import { Failure } from "@destack/error";
-import { ReplicaSet, Subject, Subscription, type SubscriptionRecord } from "@destack/sync";
+import {
+    replicaPosition,
+    ReplicaSet,
+    replicaSubscription,
+    Subject,
+    Subscription,
+    type SubscriptionRecord,
+} from "@destack/sync";
 import type { RecordImage, Table, TableCondition } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import { canonicalize, present, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import {
@@ -162,6 +169,17 @@ export const Shape = {
                 ...(isEphemeral ? { writerId: present(writerId, "the ephemeral writer") } : {}),
             },
         };
+    },
+
+    /** Watch the records `isSynced` reads of a publication's replicas, listing a job again. */
+    watches(publication: string, subject?: Subject): readonly Watch[] {
+        const where = { name: Shape.replicaName(publication, subject) };
+
+        return [
+            // watch the first position alone, as each later commit moves only the sequence
+            { table: replicaPosition, where, fields: ["log", "epoch"], isListing: true },
+            { table: replicaSubscription, where, fields: ["parameters"], isListing: true },
+        ];
     },
 
     /** Report whether a database's synced replicas follow each query of a shape. */
