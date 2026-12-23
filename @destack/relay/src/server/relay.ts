@@ -61,6 +61,8 @@ export interface RelayOptions {
     readonly view: Snapshot;
     /** Call managed machines at their published endpoints. */
     readonly fetch: Fetch;
+    /** Answer a request for a name the relay refuses: a call, or a person's page load. */
+    readonly refuse: (request: Request, error: unknown) => Response;
     /** The clock tokens and endpoints lapse on, and the WebCrypto verifying the tokens. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">;
     /** Wait until the replicas synced and reached some watermarks. */
@@ -106,6 +108,9 @@ export class Relay {
     /** Call managed machines. */
     readonly #fetch: Fetch;
 
+    /** Answer a request for a name the relay refuses. */
+    readonly #refuse: RelayOptions["refuse"];
+
     /** The telemetry the relay's refused requests are captured on. */
     readonly #telemetry: Environment["telemetry"];
 
@@ -135,6 +140,7 @@ export class Relay {
         this.#itself = options.itself;
         this.#origin = new URL(options.origin);
         this.#fetch = options.fetch;
+        this.#refuse = options.refuse;
     }
 
     /** The URL machines open their tunnels at. */
@@ -330,7 +336,7 @@ export class Relay {
                 throw error;
             }
 
-            return CallError.response(error, this.#telemetry);
+            return this.#refuse(request, error);
         }
     }
 

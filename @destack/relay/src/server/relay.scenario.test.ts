@@ -230,6 +230,8 @@ test("refuse invalid handshakes", async () => {
         itself: { url: relay.origin, fetch: async () => new Response(null) },
         view: computer.universe.storage.database.snapshot(),
         fetch: async () => new Response(null),
+        refuse: (_request: Request, error: unknown) =>
+            CallError.response(error, computer.environment.telemetry),
         synced: async () => {},
         isSynced: async () => true,
         environment: computer.environment,
@@ -344,6 +346,8 @@ test("refuse other regions", async () => {
         itself: { url: us.origin, fetch: async () => new Response(null) },
         view: (await us.memory()).snapshot(),
         fetch: async () => new Response(null),
+        refuse: (_request: Request, error: unknown) =>
+            CallError.response(error, computer.environment.telemetry),
         synced: async () => {},
         isSynced: async () => true,
         environment: computer.environment,
@@ -818,6 +822,8 @@ test("close moved tunnels", async () => {
         },
         view: computer.universe.storage.database.snapshot(),
         fetch: async () => new Response(null),
+        refuse: (_request: Request, error: unknown) =>
+            CallError.response(error, computer.environment.telemetry),
         synced: async () => {},
         isSynced: async () => true,
         environment: computer.environment,

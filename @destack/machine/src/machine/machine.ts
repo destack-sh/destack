@@ -1261,6 +1261,8 @@ export class Machine {
             memory,
             hibernation,
             send: (request, options) => this.send(request, options),
+            refuse: (request, error) =>
+                OriginView.refuse(request, error, this.environment.telemetry),
             environment: this.environment,
         });
     }

@@ -43,6 +43,7 @@ import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
 import { MachineError } from "../error/index.ts";
+import { OriginView } from "../gateway/view.ts";
 import type { MachineEnrollment } from "../machine/enrollment.ts";
 import { BuildCache, DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
 
@@ -445,6 +446,8 @@ export class CloudflareMachine {
             publisher: () => publisher,
             tunnels: (request) => this.relayObject(RelayHost.partition(request)).fetch(request),
             send: (request, options) => this.environment.network.fetch(request, options),
+            refuse: (request, error) =>
+                OriginView.refuse(request, error, this.environment.telemetry),
             environment: this.environment,
         });
     }

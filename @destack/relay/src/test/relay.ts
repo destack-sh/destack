@@ -5,7 +5,7 @@ import accountPackage from "@destack/account/package";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import type { Environment, Listener } from "@destack/environment";
-import { PackageMount } from "@destack/object";
+import { CallError, PackageMount } from "@destack/object";
 import { ObjectConnection, type ObjectRemote } from "@destack/object/client";
 import { HibernationHost, PARTITION_HEADER } from "@destack/object/workload";
 import { present } from "@destack/schema";
@@ -123,6 +123,7 @@ export class TestRelay implements AsyncDisposable {
             memory,
             hibernation: sockets,
             send: (request, given) => environment.network.fetch(request, given),
+            refuse: (_request, error) => CallError.response(error, environment.telemetry),
             environment,
         });
 
