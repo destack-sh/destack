@@ -1,3 +1,4 @@
+import { UpgradeSocket } from "./upgrade.ts";
 import { waitAborted } from "../clock/wait.ts";
 import { NetworkError } from "./error.ts";
 import type { WebSocketClosure } from "./websocket.ts";
@@ -300,7 +301,7 @@ export const Network: {
         },
     },
 
-    /** The web's network on workerd, whose fetch reads a response as stored when asked. */
+    /** The web's network on workerd, whose fetch reads bodies as stored and opens upgrades. */
     workerd: {
         origin: undefined,
         fetch: async (request, options) => {
@@ -318,7 +319,7 @@ export const Network: {
         },
         connect: (address, options) => Network.system.connect(address, options),
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
-        forward: (upgrade, url) => Network.system.forward(upgrade, url),
+        forward: (upgrade, url) => new UpgradeSocket(url, upgrade),
         resolve: (hostname) => Network.system.resolve(hostname),
         online: (signal) => Network.system.online(signal),
         get isOnline() {
