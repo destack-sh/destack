@@ -98,6 +98,8 @@ export interface PaletteGroup {
     readonly text?: Accessor<string | undefined>;
     /** Whether the owner still searches, which an empty palette says. */
     readonly isPending?: Accessor<boolean>;
+    /** The most entries the owner searches for, whose rows a pending group reserves. */
+    readonly limit?: number;
 }
 
 /** A page of a palette: its groups of entries and its search's placeholder. */
@@ -120,13 +122,15 @@ export interface PaletteResult {
     readonly group: PaletteGroup;
     /** Its entries that match, best first. */
     readonly items: readonly PaletteItem[];
+    /** The rows left for entries the owner still searches for, none once it is done. */
+    readonly reserved: number;
 }
 
 /** The shown page's entries as a search ranks them: the recent ones, then each group's. */
 export interface PaletteResults {
     /** The most frecent entries, listed first on an empty root search. */
     readonly recent: readonly PaletteItem[];
-    /** Each group's other matching entries, groups without any left out. */
+    /** Each group's other matching entries, groups without any entry or reserved row left out. */
     readonly groups: readonly PaletteResult[];
 }
 
@@ -155,7 +159,7 @@ export class PaletteState {
     /** Read the time now, in milliseconds since the epoch. */
     readonly #now: () => number;
     /** The shown page's groups with their entries, listed once per change to them. */
-    readonly #listed: Accessor<readonly PaletteResult[]>;
+    readonly #listed: Accessor<readonly Pick<PaletteResult, "group" | "items">[]>;
 
     /** Create a palette over a command, its root page and the uses its owner keeps. */
     constructor(options: {
@@ -301,11 +305,14 @@ export class PaletteState {
         const shown = new Set(recent.map((item) => item.id));
         const limit = search.isEmpty ? GROUP_SHOWN : SEARCH_SHOWN;
         const groups = ranked
-            .map((result) => ({
-                group: result.group,
-                items: result.items.filter((item) => !shown.has(item.id)).slice(0, limit),
-            }))
-            .filter((result) => result.items.length > 0);
+            .map(({ group, items: matching }) => {
+                // reserve rows for the entries a pending group still finds
+                const items = matching.filter((item) => !shown.has(item.id)).slice(0, limit);
+                const expected = group.isPending?.() === true ? (group.limit ?? 0) : 0;
+
+                return { group, items, reserved: Math.max(0, expected - matching.length) };
+            })
+            .filter(({ items, reserved }) => items.length + reserved > 0);
 
         return { recent, groups };
     }

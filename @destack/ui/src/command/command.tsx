@@ -35,7 +35,7 @@ import {
     untrack,
     useLocale,
 } from "@destack/view";
-import { SkeletonText } from "../skeleton/index.ts";
+import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import {
     AutocompleteContext,
     AutocompleteState,
@@ -183,6 +183,23 @@ const styles = style.create({
     item: {
         // keep each option on one line
         whiteSpace: "nowrap",
+    },
+    // size a loading option's row as an option
+    placeholder: {
+        display: "flex",
+        alignItems: "center",
+        gap: space.rowGap,
+        minHeight: size.row,
+        paddingBlock: space.rowBlock,
+        paddingInline: space.rowInset,
+    },
+    placeholderIcon: {
+        width: icon.base,
+        height: icon.base,
+    },
+    placeholderTitle: {
+        width: "40%",
+        height: space[3],
     },
     // set the title and its description on one baseline, shrinking before the row's end
     itemLabel: {
@@ -756,6 +773,24 @@ export function CommandItemLabel(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     return renderElement("span", "command-item-label", properties, styles.itemLabel);
+}
+
+/** Render a row in place of an option the owner still loads, which no key reaches. */
+export function CommandItemSkeleton(): JSX.Element {
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
+
+    return (
+        <div
+            data-slot="command-item-skeleton"
+            aria-hidden="true"
+            {...style.attrs(styles.placeholder, isDialog && dialogStyles.item)}
+        >
+            <CommandItemIcon>
+                <Skeleton xstyle={styles.placeholderIcon} />
+            </CommandItemIcon>
+            <Skeleton xstyle={styles.placeholderTitle} />
+        </div>
+    );
 }
 
 /** Render an option's title on one line, shortened where its row ends. */

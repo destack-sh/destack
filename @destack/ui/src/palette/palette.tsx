@@ -18,6 +18,7 @@ import {
     onSettled,
     PageMenu,
     place,
+    Repeat,
     Show,
     untrack,
     useContext,
@@ -41,6 +42,7 @@ import {
     CommandItemLabel,
     CommandItemTitle,
     CommandItemMeta,
+    CommandItemSkeleton,
     CommandList,
     CommandShortcut,
     useCommand,
@@ -413,11 +415,13 @@ export function PaletteList(): JSX.Element {
     return (
         <CommandBody>
             <CommandList xstyle={transition.arrival}>
-                <CommandEmpty>
-                    {content.state.isPending()
-                        ? locale().render(t.context("option")`Searching…`)
-                        : locale().render(t.context("title")`No results`)}
-                </CommandEmpty>
+                <Show when={content.results().groups.every(({ reserved }) => reserved === 0)}>
+                    <CommandEmpty>
+                        {content.state.isPending()
+                            ? locale().render(t.context("option")`Searching…`)
+                            : locale().render(t.context("title")`No results`)}
+                    </CommandEmpty>
+                </Show>
                 <Show when={content.results().recent.length > 0}>
                     <CommandGroup>
                         <CommandGroupLabel>
@@ -430,7 +434,10 @@ export function PaletteList(): JSX.Element {
                 </Show>
                 <For each={content.results().groups} keyed={({ group }) => group.id}>
                     {(result) => (
-                        <CommandGroup>
+                        <CommandGroup
+                            forceMount={result().reserved > 0}
+                            aria-busy={result().reserved > 0 ? "true" : undefined}
+                        >
                             <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
                             <For each={result().items} keyed={(item) => item.id}>
                                 {(item) => (
@@ -441,6 +448,9 @@ export function PaletteList(): JSX.Element {
                                     />
                                 )}
                             </For>
+                            <Repeat count={result().reserved}>
+                                {() => <CommandItemSkeleton />}
+                            </Repeat>
                         </CommandGroup>
                     )}
                 </For>
