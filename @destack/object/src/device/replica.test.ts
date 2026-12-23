@@ -1091,6 +1091,48 @@ test("keep a follow whole through a device restart", async () => {
     });
 });
 
+test("keep the follows of another scope's types through a device restart", async () => {
+    // serve a device in alice's own scope, following notebooks of the space
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const serve = async () => {
+        const served: BrowserDevice[] = [];
+        const stop = await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            scope: alice,
+            remote: (scope: string) => connection(alice).at(scope),
+            served: (opened) => served.push(opened),
+            environment,
+        })(() => undefined, new AbortController().signal);
+
+        return { client: nth(served, 0).client, stop };
+    };
+    const first = await serve();
+    await (await first.client.$at(spaceId)).$declare([notebook.typeReference]);
+    await first.client.$store.follow("client:tab", [
+        { scope: spaceId, queries: [{ object: "notebook", package: notebook.package.id }] },
+    ]);
+
+    // stop it, and run the next one before any tab asks for the space
+    await first.stop();
+    const next = await serve();
+    onTestFinished(() => next.stop());
+    await next.client.$store.idle();
+
+    // expect the follow, still asked of the space's home
+    const followers = (await next.client.$store.followers())
+        .filter(({ scope }) => scope === spaceId)
+        .flatMap(({ queries }) => queries.map(({ object }) => object));
+    expect(followers).toEqual(["notebook"]);
+});
+
 test("keep what people write out of telemetry", async () => {
     // serve a device to a tab, its home in the same world
     const simulation = testSimulation();

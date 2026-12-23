@@ -643,8 +643,8 @@ export class DeviceReplica<
         const client = new DeviceReplica(options);
         await client.#redeclare();
 
-        // declare the types of the changes the outbox has, before it reads them
-        await client.#declareQueued();
+        // declare the types stored changes and follows name, before the store reads them
+        await client.#declareStored();
 
         // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
         await client.#unfollowLeft();
@@ -883,26 +883,31 @@ export class DeviceReplica<
         }
     }
 
-    /** Declare the types of the changes the outbox has, which other scopes' clients declared. */
-    async #declareQueued(): Promise<void> {
-        // read the types the queued and refused changes call, which the store lacks
+    /** Declare the types stored changes and follows name, which other scopes' clients declared. */
+    async #declareStored(): Promise<void> {
+        // read the types the queued and refused changes call and the follows query
         const view = this.$database.snapshot();
         const mutations = await view.read(sync.mutation).findMany({});
+        const followers = await this.$store.followers();
+        const named = [
+            ...mutations.flatMap(({ calls }) => calls.map(({ type }) => type)),
+            ...followers.flatMap(({ queries }) =>
+                queries.map((query) => ({ packageId: query.package, type: query.object })),
+            ),
+        ];
+
+        // take the ones the store lacks
         const served = new Set(
             this.#types.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
         );
         const lacking = [
-            ...new Set(
-                mutations.flatMap(({ calls }) =>
-                    calls.map((call) => sync.ObjectTypeReference.key(call.type)),
-                ),
-            ),
+            ...new Set(named.map((type) => sync.ObjectTypeReference.key(type))),
         ].filter((key) => !served.has(key));
         if (lacking.length === 0) {
             return;
         }
 
-        // declare the stored types of every scope, then serve the ones the changes call
+        // declare the stored types of every scope, then serve the named ones
         const stored = await view.read(typeDeclaration).findMany({});
         const described = new Map(
             stored.flatMap((row) => {
@@ -930,7 +935,7 @@ export class DeviceReplica<
         }
         await this.#serve([...new Set(types)]);
 
-        // report the types no earlier client stored whole, whose changes wait for their description
+        // report the types no earlier client stored whole
         if (missing.length > 0) {
             this.#instruments.log.warn("destack.client.undescribed", {
                 "destack.object.types": missing,
