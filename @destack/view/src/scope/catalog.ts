@@ -549,11 +549,14 @@ export class LayoutQuery<Row extends ObjectRow> {
         return this.count() === 0 && !(isKept && this.groups().length > 0);
     }
 
-    /** List the fields the rows show, without those every object within shares. */
+    /** List the fields of a row, without those all rows share. */
     fields(): readonly string[] {
-        return (this.layout().fields ?? []).filter(
-            (name) => !Object.hasOwn(this.#properties.within, name),
-        );
+        // put a timeline's times first
+        const { fields = [], display } = this.layout();
+        const times = this.catalog.type.timed?.inputs ?? [];
+        const shown = display.kind === "timeline" ? [...new Set([...times, ...fields])] : fields;
+
+        return shown.filter((name) => !Object.hasOwn(this.#properties.within, name));
     }
 
     /** Show the objects by another layout, by its name. */
