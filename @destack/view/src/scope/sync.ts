@@ -68,12 +68,10 @@ export function useSync(): ViewSync {
             );
             const failing =
                 all.map((each) => each.push.failing).find((each) => each !== null) ?? null;
-            const isPending = all.some((each) => each.pull.isPending);
 
             return {
                 connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
                 push: { waiting: [...waiting], refusals: [...refusals.values()], failing },
-                pull: { isPending },
             };
         },
         { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },
