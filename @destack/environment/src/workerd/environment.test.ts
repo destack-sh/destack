@@ -101,7 +101,7 @@ test("forward an upgrade with its headers on workerd", async () => {
     // expect the closed one closed at the server too
     expect({ opened, refused, code: await closed.promise }).toEqual({
         opened: ["open notes", "message host=notes.test hello", "close 4001 done"],
-        refused: ["error the server answered with status '503'", "close 1006 "],
+        refused: ["error busy", "close 1006 "],
         code: 4001,
     });
 });
