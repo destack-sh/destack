@@ -2156,7 +2156,7 @@ export class CanvasState {
     duplicate(): readonly string[] {
         const roots = untrack(() => this.movable(this.selection()));
 
-        return this.#place(this.#gather(roots), COPY_OFFSET);
+        return this.#place(this.#gather(roots), true);
     }
 
     /** Write the selected shapes to a clipboard, answering whether there were any. */
@@ -2214,7 +2214,7 @@ export class CanvasState {
             throw new TypeError("file is invalid: not the JSON of a canvas");
         }
 
-        return this.#place(clip.shapes, 0);
+        return this.#place(clip.shapes, false);
     }
 
     /** Read a canvas's JSON, absent for other text. */
@@ -2426,7 +2426,7 @@ export class CanvasState {
         const copied = html.querySelector(`[${CLIP_ATTRIBUTE}]`)?.getAttribute(CLIP_ATTRIBUTE);
         const clip = CanvasState.clipOf(copied ?? text);
         if (clip !== undefined) {
-            this.#place(clip.shapes, COPY_OFFSET);
+            this.#place(clip.shapes, true);
 
             return true;
         }
@@ -2467,21 +2467,11 @@ export class CanvasState {
         return roots.flatMap(gather);
     }
 
-    /** Create copies of shapes, those at the top shifted past the shapes there by a step. */
-    #place(shapes: readonly CanvasShape[], step: number): readonly string[] {
+    /** Create copies of shapes, those at the top shifted past the shapes there if asked. */
+    #place(shapes: readonly CanvasShape[], isShifted: boolean): readonly string[] {
         // shift the roots past the copies already there
         const roots = CanvasState.#roots(shapes);
-        const placed = new Set(
-            untrack(this.shapes).map(({ parent, x, y }) => JSON.stringify([parent, x, y])),
-        );
-        let shift = step;
-        const isTaken = ({ parent, x, y }: CanvasShape) =>
-            placed.has(JSON.stringify([parent, x + shift, y + shift]));
-        if (step > 0) {
-            while (roots.some(isTaken)) {
-                shift += step;
-            }
-        }
+        const shift = isShifted ? this.#shift(roots, COPY_OFFSET) : 0;
 
         // copy the roots there, the others where they stood in their copied parent
         const isRoot = new Set(roots.map((shape) => shape.id));
@@ -2491,6 +2481,24 @@ export class CanvasState {
                 isRoot.has(shape.id) ? { ...shape, x: shape.x + shift, y: shape.y + shift } : shape,
             ),
         );
+    }
+
+    /** Read how far shapes shift from a start until none stands where a shape does. */
+    #shift(shapes: readonly Pick<CanvasShape, "parent" | "x" | "y">[], start: number): number {
+        // step on while one of their places has a shape
+        const placed = new Set(
+            untrack(this.shapes).map(({ parent, x, y }) => JSON.stringify([parent, x, y])),
+        );
+        let shift = start;
+        while (
+            shapes.some(({ parent, x, y }) =>
+                placed.has(JSON.stringify([parent, x + shift, y + shift])),
+            )
+        ) {
+            shift += COPY_OFFSET;
+        }
+
+        return shift;
     }
 
     /** Create copies of shapes where they stand, select those at the top and answer them. */
@@ -2556,10 +2564,14 @@ export class CanvasState {
                 form: { kind: "embed" as const, ...each },
             };
         });
-        this.#write(CanvasChange.of({ added }));
+
+        // shift them past the shapes already there
+        const shift = this.#shift(added, 0);
+        const shifted = added.map((each) => ({ ...each, x: each.x + shift, y: each.y + shift }));
+        this.#write(CanvasChange.of({ added: shifted }));
 
         // select the embeds
-        const ids = added.map((shape) => shape.id);
+        const ids = shifted.map((shape) => shape.id);
         this.#setSelection(ids);
 
         return ids;

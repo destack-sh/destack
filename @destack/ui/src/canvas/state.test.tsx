@@ -713,6 +713,26 @@ test("paste past the copies already there", () => {
     ]);
 });
 
+test("embed an object beside the one already there", () => {
+    // embed one object after another at one point, each settled before the next
+    const { canvas, drafts } = canvasOf([]);
+    const at = { x: 200, y: 100 };
+    const object = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "task",
+        scope: "space-01996ab0-0000-7000-8000-000000000320",
+        id: "task-01996ab0-0000-7000-8000-000000000002",
+    });
+    const embed = { object, width: 240, height: 56 };
+    canvas.embed([embed], at);
+    canvas.embed([embed], at);
+
+    expect(drafts.map(({ x, y }) => ({ x, y }))).toEqual([
+        { x: 80, y: 72 },
+        { x: 88, y: 80 },
+    ]);
+});
+
 test("touch the shapes in a frame with a box, and the frame once the box covers it", () => {
     // place a frame with a box in it
     const frame = shapeOf("frame", null, { kind: "frame", width: 400, height: 400 });
