@@ -89,6 +89,7 @@ async function stored(
     role: "app" | "library",
     crypto: Crypto,
     runtime: BuildBundleRuntime = "browser",
+    views: PackageOutput["views"] = {},
 ): Promise<Digest> {
     // write the modules, then the manifest with one output
     const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -112,7 +113,7 @@ async function stored(
         runtime,
         emit: true,
         workloads: runtime === "workerd" ? { main: workload } : {},
-        views: {},
+        views,
         directory: runtime,
         exports: Object.fromEntries(
             Object.entries(fixture.exports).map(([subpath, path]) => [
@@ -1332,6 +1333,61 @@ test("keep app device workers out of the views shared chunk", async () => {
         hasUiInDevice: deviceCode.includes("UI_ONLY_MARKER"),
         hasUiInView: viewCode.includes("UI_ONLY_MARKER"),
     }).toEqual({ hasUiInDevice: false, hasUiInView: true });
+});
+
+/** Write a view's module, importing a loader and a value its package shares. */
+function sharing(name: string): string {
+    return `import { load } from "./load.js";\nimport { shared } from "./shared.js";\nexport const ${name} = [load, shared];\n`;
+}
+
+test("start a page before the code its views share", async () => {
+    // link an app whose page and two views share a loader
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const fixture = {
+        name: APP.name,
+        version: APP.version,
+        modules: {
+            "browser/load.js": "export const load = (start) => start();\n",
+            "browser/shared.js": 'export const shared = "SHARED_MARKER";\n',
+            "browser/page.js":
+                'import { load } from "./load.js";\nawait load(() => import("./main.js"));\n',
+            "browser/main.js": sharing("main"),
+            "browser/other.js": sharing("other"),
+        },
+        exports: { "./view/main": "browser/page.js", "./view/other": "browser/other.js" },
+        imports: [],
+        stylesheets: [],
+    };
+    const view = {
+        entrypoint: "browser/page.js",
+        stylesheets: [],
+        sandbox: {},
+        routes: [],
+        panels: [],
+        actions: [],
+        opens: [],
+        categories: [],
+        audience: "person" as const,
+        packages: [],
+        render: { mode: "client" as const, module: "browser/main.js" },
+    };
+    const build = await stored(store, fixture, "app", crypto, "browser", { main: view });
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+
+    // follow the page's static imports, then read the view's
+    const read = async (key: string) => {
+        const { chunk } = found(linked.exports, key);
+        const chunks = [chunk, ...found(linked.chunks, chunk).imports];
+
+        return (await Promise.all(chunks.map((each) => linked.code(each)))).join("\n");
+    };
+    expect({
+        page: (await read("@example/app/view/main")).includes("SHARED_MARKER"),
+        view: (await read("@example/app/view/other")).includes("SHARED_MARKER"),
+    }).toEqual({ page: false, view: true });
 });
 
 test("cache static bundles without attaching them to their first image", async () => {

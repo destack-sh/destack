@@ -1138,6 +1138,20 @@ class BuildLink {
         return reached;
     }
 
+    /** Give a chunk's name to the modules some entries reach, read once the graph is complete. */
+    static #reaching(
+        name: string,
+        entries: readonly string[],
+    ): (id: string, context: ChunkingContext) => string | null {
+        let reached: ReadonlySet<string> | undefined;
+
+        return (id, context) => {
+            reached ??= BuildLink.#reached(entries, context);
+
+            return reached.has(id) ? name : null;
+        };
+    }
+
     /** Split shared browser modules by runtime stratum, keeping device and view worlds disjoint. */
     #codeSplitting(resolution: ModuleResolution, entries: ReadonlyMap<string, string>) {
         // skip splitting outside the browser runtime
@@ -1159,7 +1173,7 @@ class BuildLink {
                 : { name: reader.manifest.package.name, path: located.path };
         };
 
-        // split an app into what its device worker loads, and what its views share beside it
+        // split an app into what starts its pages, what its device worker loads, and what else it shares
         if (this.linkage === "dynamic") {
             const isShared = (id: string) => {
                 const module = locate(id);
@@ -1167,28 +1181,35 @@ class BuildLink {
                 return module !== undefined && !EXCLUDED_SHARED_MODULE.test(module.path);
             };
 
-            // find the modules the packages' device entries load, once the graph is complete
-            const devices = [...entries].flatMap(([key, url]) => {
-                // compare the entry with its package's device specifier
-                const id = BuildLink.#id(url);
-                const module = locate(id);
-                const isDevice =
-                    module !== undefined &&
-                    key === BuildBundle.specifier(module.name, DEVICE_ENTRYPOINT);
+            // list the entries of the packages' client pages and device workers
+            const keys = this.roots.map((root) => {
+                const { name } = BuildManifest.package(root);
+                const pages = BuildManifest.outputs(root, "browser")
+                    .flatMap((output) => Object.values(output.views))
+                    .filter((view) => view.render.mode === "client")
+                    .map((view) => BuildBundle.path(name, view.entrypoint));
 
-                return isDevice ? [id] : [];
+                return { pages, device: BuildBundle.specifier(name, DEVICE_ENTRYPOINT) };
             });
-            let reached: ReadonlySet<string> | undefined;
+            const located = (key: string) => {
+                const url = entries.get(key);
+
+                return url === undefined ? [] : [BuildLink.#id(url)];
+            };
+            const pages = keys.flatMap((each) => each.pages.flatMap(located));
+            const devices = keys.flatMap((each) => located(each.device));
 
             return {
                 codeSplitting: {
                     groups: [
                         {
-                            name: (id: string, context: ChunkingContext) => {
-                                reached ??= BuildLink.#reached(devices, context);
-
-                                return reached.has(id) ? "device" : null;
-                            },
+                            name: BuildLink.#reaching("page", pages),
+                            priority: 30,
+                            minShareCount: 2,
+                            test: isShared,
+                        },
+                        {
+                            name: BuildLink.#reaching("device", devices),
                             priority: 20,
                             minShareCount: 2,
                             test: isShared,
