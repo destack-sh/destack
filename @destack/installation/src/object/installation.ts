@@ -1248,21 +1248,6 @@ export const Installation = {
             : { scope: fenced.object.id, machine: fenced.movedTo };
     },
 
-    /** Refuse a call into a space still being created, whose installations come with its scope. */
-    async requireCreated(
-        database: DatabaseConnection,
-        spaceId: Identifier<"space">,
-    ): Promise<void> {
-        const [scope] = await Scope.read(database.snapshot(), [spaceId]);
-        if (scope === undefined) {
-            throw InstallationError.of(
-                "INSTALLATION_UNAVAILABLE",
-                `space '${spaceId}' is unavailable: still being created`,
-                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
-            );
-        }
-    },
-
     /** Read an installation a machine serves in a call's space by its identifier or name. */
     async requireServed(
         database: DatabaseConnection,
@@ -1309,12 +1294,26 @@ export const Installation = {
         }
         // refuse an installation this machine does not have
         else {
-            await Installation.requireCreated(database, spaceId);
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation '${installed.installation}' served by this machine in this space not found`,
             );
         }
+    },
+
+    /** Find an installation deploying in a space for the first time, its protocols unknown. */
+    async deploying(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+    ): Promise<Installation | undefined> {
+        // read the installations that never served
+        const installed = await Installation.read(database.snapshot(), spaceId);
+        const unserved = installed.filter((row) => row.deletedAt === null && row.current === null);
+
+        // leave out the failed ones and those waiting on a person
+        return unserved.find((row) =>
+            InstallationError.is(Installation.unavailable(row), "INSTALLATION_UNAVAILABLE"),
+        );
     },
 
     /** Read the one installation a machine serves of a package, or of one serving its protocols. */
@@ -1341,9 +1340,18 @@ export const Installation = {
             );
         const [only] = installed;
 
+        // retry a package which an installation still deploying may serve
+        const deploying =
+            only === undefined ? await Installation.deploying(database, spaceId) : undefined;
+        if (deploying !== undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `package '${packageId}' is unavailable: installation '${deploying.name}' still deploys`,
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
+            );
+        }
         // refuse a package no installation in the space serves
-        if (only === undefined) {
-            await Installation.requireCreated(database, spaceId);
+        else if (only === undefined) {
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation serving package '${packageId}' in this space not found`,
