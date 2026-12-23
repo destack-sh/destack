@@ -68,19 +68,24 @@ async function claim(
     // relate the person the same way, and the address no longer
     for (const row of shared.filter((each) => ends(each) > now)) {
         const revoke = relationship.call("delete", { ...relationship.in(row.scope), id: row.id });
-        const isRelated = owned.some(
+        const own = owned.find(
             (each) =>
                 ObjectReference.key(each.object) === ObjectReference.key(row.object) &&
                 each.relation === row.relation &&
-                each.roleId === row.roleId &&
-                ends(each) >= ends(row),
+                each.roleId === row.roleId,
         );
 
-        // keep the person's own relationship where it lasts as long
-        if (isRelated) {
+        // move it to a person without one of their own
+        if (own === undefined) {
+            await mutate([
+                relationship.call("claim", { ...relationship.in(row.scope), id: row.id, subject }),
+            ]);
+        }
+        // keep the person's own where it lasts as long
+        else if (ends(own) >= ends(row)) {
             await mutate([revoke]);
         }
-        // relate them until the same time otherwise
+        // let their own last as long otherwise
         else {
             const via =
                 row.relation === null
