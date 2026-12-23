@@ -289,6 +289,8 @@ export interface DialogContentAttributes extends Omit<
 > {
     /** Where it stands: in the window or a compact one's sheet by default, else by its styles. */
     readonly placement?: "window" | "custom";
+    /** Whether the content stays rendered while the dialog is closed, for opening it at once. */
+    readonly keepMounted?: boolean;
     /** The StyleX styles applied after the dialog's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -379,7 +381,7 @@ export const DialogContent = defineComponent({
         // read the dialog and store its element for the effect below
         const dialog = useDialog();
         const locale = useLocale();
-        const rest = omit(properties, "showCloseButton", "placement", "children");
+        const rest = omit(properties, "showCloseButton", "placement", "keepMounted", "children");
         let element: HTMLDialogElement | undefined;
         onCleanup(() => {
             // leave the stack when the dialog unmounts open
@@ -444,9 +446,13 @@ export const DialogContent = defineComponent({
                             dialog.state.unmount(event.currentTarget);
                         },
                         get children() {
-                            // mount the parts only while on the page, as most dialogs stay closed
+                            // mount the parts while on the page, or for its whole life
                             return (
-                                <Show when={dialog.state.isPresent()}>
+                                <Show
+                                    when={
+                                        properties.keepMounted === true || dialog.state.isPresent()
+                                    }
+                                >
                                     <Show when={sheet.isShown()}>
                                         <OverlaySheetHeader sheet={sheet} title={undefined} />
                                     </Show>
