@@ -38,7 +38,7 @@ import { undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
-import { type SearchResult, Subscription } from "@destack/object/client";
+import { type SearchResult, Submission, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
@@ -2238,6 +2238,38 @@ test("ask again while creating more", async () => {
     });
 });
 
+test("ask again for a refused creation with what the person gave", async () => {
+    // refuse a card, then cancel the second question
+    const { actions, clients, state } = await openPage();
+    const refused = ObjectError.of("CALL_BLOCKED", "cannot add card: the board is full");
+    vi.spyOn(clients[0], "$perform").mockImplementationOnce(() => {
+        const answered = Promise.reject<readonly unknown[]>(refused);
+        answered.catch(() => undefined);
+
+        return new Submission(answered, answered);
+    });
+    const told: string[] = [];
+    onTestFinished(actions.report(({ kind }) => told.push(kind)));
+    const questions: unknown[] = [];
+    actions.prompt(async ({ values, isAgain }: ActionQuestion) => {
+        questions.push([values, isAgain]);
+
+        return questions.length === 1 ? { values: { title: "Dates" }, again: null } : undefined;
+    });
+    const result = await actions.run(add, null);
+
+    // expect the title again and no card
+    expect({ questions, told, result, state: await state() }).toEqual({
+        questions: [
+            [{}, false],
+            [{ title: "Dates" }, false],
+        ],
+        told: ["failed"],
+        result: undefined,
+        state: [["Apples open", "Bread open"], ["Cheese open"]],
+    });
+});
+
 test("confirm permanent removal", async () => {
     // remove the page's card by its own method, first with nobody to ask
     const { actions, cards, state } = await openPage();
@@ -2332,10 +2364,12 @@ test("title a chosen object by its row", async () => {
     const [after] = actions.asked(follow, null);
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const chosen = await actions.choice(
+        follow,
         present(after, "the input 'after'"),
         present(bread, "bread"),
         [],
         localization,
+        { now: 0, timeZone: "UTC" },
     );
 
     // expect the card's title and its card, read from its row

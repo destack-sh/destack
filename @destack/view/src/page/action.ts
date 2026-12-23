@@ -73,6 +73,7 @@ import {
     Subscription,
 } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
+import { ViewError } from "../error/index.ts";
 import { ViewState } from "../declare/state.ts";
 import {
     canonicalize,
@@ -136,8 +137,14 @@ const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
 
-/** The error families of the layers every page calls: objects, access, sync and OAuth. */
-const BUILTIN_ERRORS: readonly PackageErrors[] = [ObjectError, AccessError, SyncError, OAuthError];
+/** The error families of every page. */
+const BUILTIN_ERRORS: readonly PackageErrors[] = [
+    ObjectError,
+    AccessError,
+    SyncError,
+    OAuthError,
+    ViewError,
+];
 
 /** One run of a handled action: where the person was, and its inputs' values. */
 export interface ActionEvent<Inputs extends ActionInputs = ActionInputs> {
@@ -554,8 +561,8 @@ export interface ActionRegistryOptions {
     readonly errors?: readonly PackageErrors[];
 }
 
-/** When a run asks the person for inputs: for missing ones, again after an answer, or never. */
-type Asking = "missing" | "again";
+/** Why a run asks for inputs: missing values, another object, or a refusal. */
+type Asking = "missing" | "again" | "refused";
 
 /** The actions a running page's components handle, and the objects the person selects in it. */
 export class ActionRegistry {
@@ -1593,20 +1600,22 @@ export class ActionRegistry {
         return this.#handling(key, element)?.handler.choices?.(input.name, element) ?? [];
     }
 
-    /** Read a value of an input as a choice, one of the handler's where it lists the value. */
+    /** Read an input's value as a choice. */
     async choice(
+        action: Action,
         input: ActionInput,
         value: JsonValue,
         handled: readonly Choice[],
         localization: Localization,
+        moment: Moment,
     ): Promise<Choice> {
-        // take the handler's choice, else the input's title of a value other than an object
+        // find the handler's choice, or write the value
         const listed = handled.find((each) => JSON.stringify(each.value) === JSON.stringify(value));
         const { kind } = input.type;
         if (listed !== undefined) {
             return listed;
         } else if (kind !== "object" && kind !== "person") {
-            return input.choice(value, localization);
+            return action.choice(input, value, localization, moment);
         }
 
         // title an object by its row, opening its scope's replica
@@ -2665,7 +2674,7 @@ export class ActionRegistry {
                   (await this.#isDiffering(action, element, first.values, fields)));
         const isAsked =
             (asking === "missing" && isLacking) ||
-            asking === "again" ||
+            asking !== "missing" ||
             (handler === undefined && call?.isDestructive === true);
         const isNested = this.#questions > 0;
 
@@ -2704,6 +2713,20 @@ export class ActionRegistry {
             return await this.#run(action, element, answered, asking, trigger);
         }
 
+        // prepare the form for a refusal
+        const change = ActionRegistry.change(action, resolved.values, null);
+        const reopen =
+            isAsked && isCreating
+                ? () =>
+                      this.#run(
+                          action,
+                          element,
+                          answered,
+                          answer.again === null ? "refused" : "again",
+                          trigger,
+                      )
+                : undefined;
+
         // span the run from its settled inputs to the frame painting its result
         const ran = this.#span(key);
         try {
@@ -2716,13 +2739,14 @@ export class ActionRegistry {
             if (handler === undefined) {
                 const called = present(call, "the call of an action without a handler");
                 const title = await this.#title(called, resolved.values);
-                const change = ActionRegistry.change(action, resolved.values, title);
+                const titled = ActionRegistry.change(action, resolved.values, title);
                 results = await this.#perform(
                     action,
                     called,
                     present(client, "the client of an action without a handler"),
                     resolved,
-                    change,
+                    titled,
+                    () => void reopen?.().catch((error: unknown) => this.fail(change, error)),
                 );
 
                 // enter a plain object, never a link or an attachment
@@ -2738,7 +2762,7 @@ export class ActionRegistry {
                 const [made, ...others] = called.created(results);
                 const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
                 const next = isOne ? (made ?? null) : null;
-                void this.#succeed(change, run, next).catch((error: unknown) =>
+                void this.#succeed(titled, run, next).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
             }
@@ -2758,7 +2782,14 @@ export class ActionRegistry {
 
             return results;
         } catch (error: unknown) {
+            // show the refusal and ask again
             ran?.reject(error);
+            if (reopen !== undefined && ActionRegistry.#isAnswerable(error)) {
+                this.fail(change, error);
+
+                return await reopen();
+            }
+
             throw error;
         } finally {
             ran?.resolve();
@@ -2947,11 +2978,12 @@ export class ActionRegistry {
         client: ObjectReplica,
         resolved: ActionResolution,
         change: ActionChange,
+        onRefused: () => void,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
         const { target } = call;
         if (target === undefined) {
-            return this.#predicted(action, client.$perform(action, resolved), change);
+            return this.#predicted(action, client.$perform(action, resolved), change, onRefused);
         }
 
         // call it for each space's targets together
@@ -2978,11 +3010,18 @@ export class ActionRegistry {
                 const settle = () => settling.abort();
                 void Promise.resolve(submission).then(settle, settle);
 
-                return await this.#predicted(action, submission, change);
+                return await this.#predicted(action, submission, change, onRefused);
             }),
         );
 
         return results.flat();
+    }
+
+    /** Report whether other values can fix a refusal. */
+    static #isAnswerable(error: unknown): boolean {
+        const state = ViewState.of(Failure.of(error));
+
+        return Failure.isRefusal(error) && state !== "unauthorized" && state !== "ungranted";
     }
 
     /** Answer a submission's prediction if any, and tell the person once it is refused. */
@@ -2990,6 +3029,7 @@ export class ActionRegistry {
         action: Action,
         submission: Submission<readonly unknown[]>,
         change: ActionChange,
+        onRefused: () => void,
     ): Promise<readonly unknown[]> {
         // wait for the home's answer of a call only the home decides
         const { call } = action;
@@ -3003,6 +3043,9 @@ export class ActionRegistry {
             // ask the person to lift a refusal of their own change, else tell it
             if (!this.#request(error)) {
                 this.refuse(change, error);
+                if (ActionRegistry.#isAnswerable(error)) {
+                    onRefused();
+                }
             }
         };
         void predicted.then(

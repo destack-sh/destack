@@ -6,6 +6,7 @@ import {
     type PermissionCheck,
     type ValuesOf,
 } from "@destack/object";
+import { Moment } from "@destack/db";
 import { canonicalize, JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../solid/reactive.ts";
 import { createEffect } from "../solid/effect.ts";
 import { useActions } from "./action.ts";
+import { useEnvironment } from "./context.ts";
 import { useLocale } from "./locale.ts";
 
 /** An action, and where it runs. */
@@ -95,6 +97,7 @@ export function useAction<Inputs extends ActionInputs>(
     // read whether it runs, and whether what it turns on is on
     const actions = useActions();
     const locale = useLocale();
+    const environment = useEnvironment();
     const isEnabled = createMemo(() => {
         // run nothing without a place
         const own = place();
@@ -234,12 +237,22 @@ export function useAction<Inputs extends ActionInputs>(
                 asked?.type.kind === "choice" &&
                 asked.type.choices.some((choice) => choice.value === null);
             const set = values().filter((value) => value !== null || isNoneListed);
-            if (asked === undefined || set.length === 0) {
+            const own = place();
+            if (own === undefined || asked === undefined || set.length === 0) {
                 return [];
             }
 
             return Promise.all(
-                set.map((value) => actions.choice(asked, value, offered(), locale())),
+                set.map((value) =>
+                    actions.choice(
+                        own.action,
+                        asked,
+                        value,
+                        offered(),
+                        locale(),
+                        Moment.of(environment),
+                    ),
+                ),
             );
         },
         { equals: (one, other) => Choice.reuse(one, other) === one },
