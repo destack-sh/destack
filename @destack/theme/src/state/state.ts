@@ -85,6 +85,23 @@ export const state = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
+    /** A filled element that takes the hover layer over its fill. */
+    hoverFill: {
+        backgroundImage: {
+            default: null,
+            ":hover": {
+                default: null,
+                [media.hover]: `linear-gradient(${color.hover}, ${color.hover})`,
+            },
+        },
+    },
+    /** Muted words or a muted icon that take the full color under a pointer. */
+    hoverText: {
+        color: {
+            default: color.mutedForeground,
+            ":hover": { default: null, [media.hover]: color.foreground },
+        },
+    },
     /** A control among many whose frame high contrast leaves out, such as a day or a row. */
     unframed: {
         borderColor: { default: "transparent", [media.forcedColors]: "Canvas" },
