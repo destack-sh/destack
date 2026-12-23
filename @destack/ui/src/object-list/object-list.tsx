@@ -126,11 +126,11 @@ const styles = style.create({
         flexShrink: 0,
         color: color.mutedForeground,
     },
-    // stack the value over its column's widest, taking the wider width
+    // stack the value over its column's widest, leaving the title the room on a phone
     column: {
         display: {
             default: "inline-grid",
-            "@container object-list (max-width: 20rem)": "none",
+            "@container object-list (max-width: 28rem)": "none",
         },
     },
     columnValue: {
