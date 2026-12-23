@@ -20,6 +20,7 @@ import {
 import {
     Build,
     InstallationRevision,
+    type ServedImage,
     InstallationView,
     Installation,
     installation,
@@ -328,6 +329,21 @@ export class Origin {
         );
 
         return mounts.flat();
+    }
+
+    /** List the images a page's app and the apps it mounts ran, for pages open since then. */
+    async #replaced(page: Page): Promise<ServedImage[]> {
+        // leave out an app no longer trusted, whose code runs in frames of its own
+        const { database, id } = this.#space;
+        const installations = await Installation.read(database.snapshot(), id);
+        const mounted = new Set(
+            installations
+                .filter((each) => each.id === page.installation.id || each.trust !== "untrusted")
+                .map((each) => each.id),
+        );
+        const served = await this.#space.served();
+
+        return served.filter((each) => mounted.has(each.installationId));
     }
 
     /** Open the build of a package the space has installed, undefined without one that serves. */
@@ -1821,8 +1837,11 @@ export class Origin {
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#views.describe(page.image, path, () =>
-                this.#mounts(page),
+            const { file, load } = await this.#views.describe(
+                page.image,
+                path,
+                () => this.#mounts(page),
+                () => this.#replaced(page),
             );
 
             // revalidate a host module, which follows the machine's platform
@@ -2329,6 +2348,7 @@ export class Origin {
             page.image,
             BuildBundle.published(name),
             () => this.#mounts(page),
+            () => this.#replaced(page),
         );
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 

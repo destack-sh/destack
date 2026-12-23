@@ -9,6 +9,7 @@ import {
     instance,
     installationRevision,
     InstallationRevision,
+    type ServedImage,
     Installation,
     type PackageRequirement,
     ObjectBindingKind,
@@ -2873,13 +2874,15 @@ export class SpacePartition {
         installed: readonly InstallationBuild[],
         unavailable: readonly Digest[],
     ): Promise<void> {
+        // read the images it runs, and those open pages may run
         const images = installed.map((each) => each.image);
         const served = await this.served();
-        await this.machine.cache.retain(this.id, [...images, ...unavailable, ...served]);
+        const replaced = served.map((each) => each.image);
+        await this.machine.cache.retain(this.id, [...images, ...unavailable, ...replaced]);
     }
 
     /** List the images open pages of the space may run, the replaced ones for some days. */
-    served(): Promise<Digest[]> {
+    served(): Promise<ServedImage[]> {
         const since = this.machine.clock.now() - SERVED_MILLISECONDS;
 
         return InstallationRevision.served(this.database, this.id, since);

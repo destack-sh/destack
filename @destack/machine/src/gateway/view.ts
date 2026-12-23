@@ -49,11 +49,12 @@ export class OriginView {
         this.#space = space;
     }
 
-    /** Describe a bundle file from a page's image, an image it mounts now, or an earlier layer. */
+    /** Describe a bundle file from a page's image, those it mounts, or what those replaced. */
     async describe(
         image: Digest,
         path: string,
         mounts: () => Promise<readonly { readonly image: Digest }[]>,
+        replaced: () => Promise<readonly { readonly image: Digest }[]>,
     ): Promise<BundleFile> {
         // find the file in the page's image, then in each image it mounts
         let file = await this.#describe(image, path);
@@ -63,8 +64,8 @@ export class OriginView {
 
         // find it among those an open page of an earlier version still loads
         file ??= await this.#earlier(path);
-        for (const each of file === undefined ? await this.#space.served() : []) {
-            file ??= await this.#describe(each, path);
+        for (const each of file === undefined ? await replaced() : []) {
+            file ??= await this.#describe(each.image, path);
         }
 
         // refuse a file none of them has

@@ -141,5 +141,11 @@ test("list the images open pages may run", async () => {
 
     // expect those since the tenth hour, and each app's last built one before
     const served = await InstallationRevision.served(database, ids.space, 10 * HOUR);
-    expect(served.toSorted()).toEqual(["b", "c", "d", "f"].map(imageOf));
+    const listed = served.map((each) => [each.installationId === board, each.image]);
+    expect(listed.toSorted((left, right) => String(left).localeCompare(String(right)))).toEqual([
+        [false, imageOf("b")],
+        [false, imageOf("c")],
+        [false, imageOf("d")],
+        [true, imageOf("f")],
+    ]);
 });
