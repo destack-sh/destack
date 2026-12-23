@@ -514,6 +514,7 @@ export class TestUniverse implements AsyncDisposable {
             origin: TEST_ORIGIN,
             fetch: (request: Request) => this.simulation.network.of(CLIENT_NODE).fetch(request),
             environment: this.environment,
+            simulation: this.simulation,
             regionId: TEST_REGION,
         };
     }
@@ -670,6 +671,7 @@ export class TestUniverse implements AsyncDisposable {
             (request) => this.simulation.network.of(CLIENT_NODE).fetch(request),
             BROWSER_LANGUAGE,
             this.environment,
+            this.simulation,
         );
     }
 
