@@ -36,8 +36,11 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
     cloud: ["browser"],
 };
 
+/** A native library: a Node addon, or a system's shared library. */
+const NATIVE_FILE = /\.(?:node|dylib|dll|so(?:\.\d+)*)$/u;
+
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 20;
+export const LAYER_CACHE_KEY = 21;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -407,6 +410,11 @@ export class BuildLayer {
                 `output file '${path}' not found: layer of machine '${machine}' drops it`,
             );
         }
+    }
+
+    /** Report whether a file is native code, which a layer leaves to the signed toolchain. */
+    static isNative(path: string): boolean {
+        return NATIVE_FILE.test(path);
     }
 
     /** Report whether a machine's layer ships an output's file. */

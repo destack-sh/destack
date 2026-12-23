@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { Digest } from "@destack/schema";
-import { BuildLayerTable, type BuildLayerFile } from "./layer.ts";
+import { BuildLayer, BuildLayerTable, type BuildLayerFile } from "./layer.ts";
 
 /** Draw a digest from a seed, as a layer keys its files. */
 function digestOf(seed: number): Digest {
@@ -37,4 +37,19 @@ test("find files by digest", () => {
         outside: [undefined, undefined],
         empty: undefined,
     });
+});
+
+test("tell native files from others", () => {
+    // take an addon, each system's libraries, and files named alike
+    const paths = [
+        "binding.darwin-arm64.node",
+        "lib/libdestack.dylib",
+        "destack.dll",
+        "libdestack.so.1.2",
+        "node.js",
+        "browser/dll.css",
+        "also",
+    ];
+
+    expect(paths.filter((path) => BuildLayer.isNative(path))).toEqual(paths.slice(0, 4));
 });
