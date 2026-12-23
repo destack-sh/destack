@@ -10,7 +10,6 @@ import {
     motion,
     radius,
     shadow,
-    size,
     space,
     stroke,
     swatch,
@@ -18,6 +17,7 @@ import {
 import { autofocus } from "@destack/view/primitives/focus";
 import {
     copyImage,
+    embedObject,
     exportShapes,
     importShapes,
     lockTool,
@@ -25,6 +25,7 @@ import {
     OUTLINES,
     pasteShapes,
     pointer,
+    viewport,
     snapToGrid,
     TOOLS,
     useTool,
@@ -45,6 +46,7 @@ import {
     type JSX,
     Match,
     omit,
+    onCleanup,
     onSettled,
     Show,
     Switch,
@@ -61,11 +63,14 @@ import type { Network } from "@destack/environment";
 import type { Display } from "@destack/environment/browser";
 import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboard";
 import { loopFrames } from "@destack/view/primitives/raf";
+import { isMotionReduced } from "@destack/view/motion";
+import { followPerson } from "../object-presence/action.ts";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
+import { Loader } from "../loader/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
-import { present } from "@destack/schema";
+import { isSameList, present } from "@destack/schema";
 import {
     resetZoom,
     selectAll,
@@ -87,7 +92,9 @@ import {
 } from "../dropdown-menu/index.ts";
 import { MenuAction } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
+import { Zoom } from "../interaction/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { Slider } from "../slider/index.ts";
 import { Toggle } from "../toggle/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
@@ -123,7 +130,7 @@ import {
     type CanvasStyle,
     type CanvasTool,
     useCanvas,
-    isSameList,
+    EMBED_CARD,
 } from "./state.ts";
 import { FILES_TYPE } from "../drag/item.ts";
 import { surface } from "@destack/theme/surface";
@@ -132,17 +139,17 @@ import { surfaces } from "@destack/theme/surface.stylex";
 /** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
-/** The widths where the centred 470 pixel toolbar covers the 132 pixel zoom, with 16 pixel gaps. */
-const NARROW_QUERY = "@container canvas (max-width: 50rem)";
-
-/** The widths without room for the toolbar and the zoom beside each other. */
-const STACKED_QUERY = "@container canvas (max-width: 40rem)";
+/** The widths without room for the 558 pixel toolbar beside the 142 pixel zoom, 16 pixels apart. */
+const STACKED_QUERY = "@container canvas (max-width: 47rem)";
 
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
+
+/** The milliseconds a followed view glides, as long as the next takes to arrive. */
+const FOLLOW_DURATION = 200;
 
 /** The canvas pixels across the laser pointer's line. */
 const LASER_WIDTH = 4;
@@ -172,6 +179,9 @@ const BEND_OFFSET = 20;
 
 /** The screen pixels around a handle that still press it, for a target of 22 px. */
 const HANDLE_MARGIN = 6;
+
+/** The shortest arrow on screen with room for a bend handle: three targets of 22 px. */
+const BEND_LENGTH = 66;
 
 /** The least screen pixels of a side of the selection, with room for three handles and a press. */
 const HANDLE_ROOM = 40;
@@ -382,6 +392,8 @@ const styles = style.create({
         pointerEvents: "auto",
         cursor: "default",
     },
+    // size an icon as the toolbar's toggles do
+    tool: { [icons.size]: "1em" },
     embed: {
         overflow: "hidden",
         borderRadius: radius[4],
@@ -434,6 +446,32 @@ const styles = style.create({
         transitionProperty: "transform",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: "linear",
+    }),
+    // frame the view in the color of the person it follows
+    following: (hue: string) => ({
+        position: "absolute",
+        inset: 0,
+        borderWidth: stroke.ring,
+        borderStyle: "solid",
+        borderColor: hue,
+    }),
+    // stop following from the top of the frame
+    followingName: (fill: string, label: string) => ({
+        position: "absolute",
+        insetBlockStart: space[2],
+        insetInlineStart: "50%",
+        transform: "translateX(-50%)",
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        paddingInline: space[2],
+        paddingBlock: 2,
+        borderWidth: 0,
+        borderRadius: radius.full,
+        backgroundColor: fill,
+        color: label,
+        whiteSpace: "nowrap",
+        pointerEvents: "auto",
     }),
     // size the pointer's arrow
     pointerArrow: {
@@ -562,23 +600,34 @@ const styles = style.create({
         borderColor: color.border,
         boxShadow: shadow.overlay,
     },
-    // centre the toolbar, else end it where the centre would cover the zoom
-    bottom: {
+    // lay the zoom out before the toolbar, which stays centred while the sides have room
+    controls: {
+        position: "absolute",
+        insetInline: space[4],
         insetBlockEnd: space[4],
-        insetInlineStart: { default: "50%", [NARROW_QUERY]: "auto" },
-        insetInlineEnd: { default: "auto", [NARROW_QUERY]: space[4] },
-        transform: { default: "translateX(-50%)", [NARROW_QUERY]: "none" },
-        maxInlineSize: `calc(100% - 2 * ${space[4]})`,
+        display: "grid",
+        gridTemplateColumns: {
+            default: "minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr)",
+            [STACKED_QUERY]: "minmax(0, 1fr)",
+        },
+        justifyItems: "start",
+        gap: space[4],
+        pointerEvents: "none",
+    },
+    // scroll the tools a narrow canvas has no room for
+    tools: {
+        position: "relative",
+        gridColumn: { default: 2, [STACKED_QUERY]: 1 },
+        justifySelf: "center",
+        maxInlineSize: "100%",
         overflowX: "auto",
         scrollbarWidth: "none",
+        pointerEvents: "auto",
     },
-    corner: {
-        // move above the toolbar when both do not fit in a row
-        insetBlockEnd: {
-            default: space[4],
-            [STACKED_QUERY]: `calc(2 * ${space[4]} + ${size[2]} + 2 * ${space[1]})`,
-        },
-        insetInlineStart: space[4],
+    zoom: {
+        position: "relative",
+        gridColumn: 1,
+        pointerEvents: "auto",
     },
     // sit at the top start corner
     start: {
@@ -609,7 +658,7 @@ const styles = style.create({
         backgroundColor: fill,
         backgroundClip: "content-box",
         padding: 2,
-        cursor: "pointer",
+        cursor: "default",
     }),
     // draw a fill's preview as a small rounded square
     preview: {
@@ -657,6 +706,8 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
 
 /** The properties of a canvas's viewport. */
 export interface CanvasViewportProperties extends CanvasElementProperties {
+    /** The object the canvas shows, which nobody embeds in itself. */
+    readonly object?: ObjectReference | undefined;
     /** Take files dropped or pasted on the canvas, embedding the objects they become. */
     readonly onFiles?: (
         files: readonly File[],
@@ -674,10 +725,28 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     const [isSpaceHeld, setSpaceHeld] = createSignal(false, { ownedWrite: true });
     let pressed: string | undefined;
 
-    // track the fingers and the pen on the view, and create the ground's menu
-    const fingers = new Map<number, CanvasPoint>();
+    // follow the pen on the view, and create the ground's menu
     let pen: "unused" | "up" | "down" = "unused";
     const menu = new MenuState(null, {}, useMenuSearch(null));
+
+    // pan and zoom by two fingers or a pinch, dropping what the first finger started
+    let isPinched = false;
+    const pinch = new Zoom({
+        isDisabled: () => pen === "down",
+        onZoomStart: ({ pointerType }) => {
+            isPinched = pointerType === "touch";
+            if (isPinched) {
+                canvas.cancel();
+                pressed = undefined;
+            }
+        },
+        onZoom: ({ scale, clientX, clientY, panX, panY }) => {
+            const box = element?.getBoundingClientRect();
+            const point = { x: clientX - (box?.left ?? 0), y: clientY - (box?.top ?? 0) };
+            canvas.zoomBy(scale, point, { x: panX, y: panY });
+        },
+        onZoomEnd: () => (isPinched = false),
+    });
 
     // share where the pointer rests on the canvas
     const actions = useActions();
@@ -717,19 +786,21 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
             // share the pointer and the laser's line
             const trail = canvas.trail();
-            const place = at === null ? new Place() : new Place().with(pointer, at);
+            const pointed = at === null ? new Place() : new Place().with(pointer, at);
+
+            // share the view, unless it is another person's
+            const seen = canvas.following() === null ? canvas.seen() : undefined;
+            const place = seen === undefined ? pointed : pointed.with(viewport, { ...seen });
 
             return trail.length === 0 ? place : place.with(laser, [...trail]);
         }, view);
 
-        // pan by the wheel, and zoom by it with Control or a pinch
+        // pan by the wheel, leaving one that zooms to the zoom
         view.addEventListener(
             "wheel",
             (event) => {
-                event.preventDefault();
-                if (event.ctrlKey || event.metaKey) {
-                    canvas.wheel(event.deltaY, pointOf(event, view));
-                } else {
+                if (!event.ctrlKey && !event.metaKey) {
+                    event.preventDefault();
                     canvas.pan({ x: -event.deltaX, y: -event.deltaY });
                 }
             },
@@ -760,6 +831,15 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             },
         });
 
+        // embed the object a person picks, as a card in the middle of the view
+        const unembed = actions.handle(embedObject, {
+            isEnabled: () => canvas.isEditable(),
+            excludes: () => (properties.object === undefined ? [] : [properties.object]),
+            run: ({ values }) => {
+                canvas.embed([{ object: values.object, ...EMBED_CARD }], canvas.middle());
+            },
+        });
+
         // copy a picture
         const uncopy = actions.handle(copyImage, {
             isEnabled: () => canvas.exportable().length > 0,
@@ -773,6 +853,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             // stop following the view, and any gesture on it
             canvas.cancel();
             unpaste();
+            unembed();
             uncopy();
             resizes.disconnect();
             listening.abort();
@@ -803,19 +884,12 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         // cancel what a palm started before the pen came down
         if (event.pointerType === "pen") {
             canvas.cancel();
-            fingers.clear();
             pen = "down";
         }
 
-        // cancel the first finger's gesture once a second finger is down
-        if (isFinger) {
-            fingers.set(event.pointerId, pointOf(event, event.currentTarget));
-            if (fingers.size > 1) {
-                canvas.cancel();
-                pressed = undefined;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                return;
-            }
+        // leave two fingers to the zoom
+        if (isPinched) {
+            return;
         }
 
         // remember the pressed shape, as a double click only gives the view
@@ -841,26 +915,8 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         }
     };
 
-    // pan and zoom by two fingers
-    const pinch = (event: PointerEvent & { readonly currentTarget: HTMLElement }): void => {
-        // follow the fingers that are down
-        const from = fingers.get(event.pointerId);
-        if (from === undefined) {
-            return;
-        }
-        const to = pointOf(event, event.currentTarget);
-        const others = [...fingers].flatMap(([id, at]) => (id === event.pointerId ? [] : [at]));
-        fingers.set(event.pointerId, to);
-
-        // move the view with the pair
-        const [other, ...rest] = others;
-        if (other !== undefined && rest.length === 0) {
-            canvas.pinch([from, other], [to, other]);
-        }
-    };
+    // raise the pen
     const lift = (event: PointerEvent): void => {
-        // forget the finger, or raise the pen
-        fingers.delete(event.pointerId);
         if (event.pointerType === "pen") {
             pen = "up";
         }
@@ -977,34 +1033,43 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     };
 
     // render the plane the shapes lie on
-    const plane = renderElement("div", "canvas-viewport", omit(properties, "onFiles"), placed, {
-        // take the focus so tool keys work
-        ref: [(created: HTMLElement) => (element = created), autofocus()],
-        autofocus: true,
-        tabindex: 0,
-        get "aria-label"() {
-            return locale().render(t.context("label")`Canvas`);
-        },
-        onPointerDown: press,
-        onPointerMove: pinch,
-        onPointerUp: lift,
-        onPointerCancel: lift,
-        onContextMenu: openGround,
-        onDblClick: doubleClick,
-        onCopy: copy,
-        onCut: copy,
-        onPaste: paste,
-        onDragOver: dragOver,
-        onDrop: drop,
-        onKeyDown: keyDown,
-        onKeyUp: (event: KeyboardEvent) => {
-            if (event.key === " ") {
-                setSpaceHeld(false);
-            }
-        },
-        // reset Space on blur, as the view then misses its keyup
-        onFocusOut: () => setSpaceHeld(false),
-    });
+    const plane = renderElement(
+        "div",
+        "canvas-viewport",
+        omit(properties, "onFiles", "object"),
+        placed,
+        // run the pinch first, which takes a second finger from the tools
+        mergeProperties(
+            {
+                // take the focus so tool keys work
+                ref: [(created: HTMLElement) => (element = created), autofocus()],
+                autofocus: true,
+                tabindex: 0,
+                get "aria-label"() {
+                    return locale().render(t.context("label")`Canvas`);
+                },
+                onPointerDown: press,
+                onPointerUp: lift,
+                onPointerCancel: lift,
+                onContextMenu: openGround,
+                onDblClick: doubleClick,
+                onCopy: copy,
+                onCut: copy,
+                onPaste: paste,
+                onDragOver: dragOver,
+                onDrop: drop,
+                onKeyDown: keyDown,
+                onKeyUp: (event: KeyboardEvent) => {
+                    if (event.key === " ") {
+                        setSpaceHeld(false);
+                    }
+                },
+                // reset Space on blur, as the view then misses its keyup
+                onFocusOut: () => setSpaceHeld(false),
+            },
+            pinch.attributes(),
+        ),
+    );
 
     return (
         <>
@@ -1047,6 +1112,36 @@ export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Elemen
     );
 }
 
+/** Render the frame of a followed person's view, with what stops following them. */
+function Following(properties: {
+    /** The person. */
+    readonly person: ObjectReference;
+}): JSX.Element {
+    // read the person's color
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const appearance = useObjectAppearance(() => properties.person);
+    const tint = () => swatches[appearance()?.color ?? "gray"];
+
+    return (
+        <div data-slot="canvas-following" {...style.attrs(styles.following(tint().solid))}>
+            <button
+                type="button"
+                aria-label={locale().render(t.context("action")`Stop following`)}
+                onClick={() => canvas.follow(null)}
+                {...style.attrs(
+                    text.xs,
+                    state.focus,
+                    styles.followingName(tint().solid, tint().label),
+                )}
+            >
+                <ObjectTitle reference={properties.person} />
+                <Icon icon="x" />
+            </button>
+        </div>
+    );
+}
+
 /** Render the pointers once the presences on the object load. */
 function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     // read the presences in view on the canvas
@@ -1054,107 +1149,192 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     const presences = usePresences(() => properties.reference);
     const inView = () => presences().filter(({ status }) => status !== "idle");
 
+    // read what the followed person sees, from their first view that shares it
+    const viewOf = (person: string | null) =>
+        inView()
+            .filter(({ principal }) => principal.id === person)
+            .map(({ place }) => viewport.read([place]))
+            .find((box) => box !== undefined);
+    const followed = () => presences().find(({ principal }) => principal.id === canvas.following());
+
+    // follow a person from their face, or stop
+    const actions = useActions();
+    onCleanup(
+        actions.handle(followPerson, {
+            isEnabled: () => canvas.following() !== null || inView().length > 0,
+            accepts: ({ person }) =>
+                person !== undefined &&
+                (person.id === canvas.following() || viewOf(person.id) !== undefined),
+            run: ({ values: { person } }) =>
+                canvas.follow(person.id === canvas.following() ? null : person.id),
+        }),
+    );
+
+    // glide to where they look, as their view arrives a few times a second
+    const { display } = useEnvironment();
+    let holder: HTMLElement | undefined;
+    const target = createMemo(
+        () => {
+            const box = viewOf(canvas.following());
+
+            return box === undefined ? undefined : canvas.cameraOf(box);
+        },
+        { equals: (one, other) => JSON.stringify(one) === JSON.stringify(other) },
+    );
+    createEffect(target, (camera) => {
+        // jump for a person who prefers less motion
+        if (camera === undefined) {
+            return undefined;
+        } else if (holder !== undefined && isMotionReduced(holder)) {
+            canvas.approach(camera, 1);
+            return undefined;
+        }
+
+        // move an even share of the rest each frame
+        let started: number | undefined;
+        let last = 0;
+        const cancel = loopFrames((time) => {
+            // count the time since the first frame
+            started ??= time;
+            const elapsed = Math.min(1, (time - started) / FOLLOW_DURATION);
+
+            // stop once there
+            canvas.approach(camera, elapsed === 1 ? 1 : (elapsed - last) / (1 - last));
+            last = elapsed;
+            if (elapsed === 1) {
+                cancel();
+            }
+        }, display);
+
+        return cancel;
+    });
+
+    // stop once they leave
+    createEffect(
+        () => canvas.following() !== null && followed() === undefined,
+        (isGone) => {
+            if (isGone) {
+                canvas.follow(null);
+            }
+        },
+    );
+
     return (
-        <For each={inView()} keyed={(presence) => presence.id}>
-            {(presence) => {
-                // read the person's color
-                const appearance = useObjectAppearance(() => presence().principal);
-                const own = () => {
-                    const shown = appearance()?.color;
+        <>
+            {/* Frame of the person followed */}
+            <span hidden ref={(created) => (holder = created)} />
+            <Show when={followed()}>
+                {(presence) => <Following person={presence().principal} />}
+            </Show>
 
-                    return shown === undefined ? undefined : swatches[shown];
-                };
+            {/* Each person's pointer, laser and selection */}
+            <For each={inView()} keyed={(presence) => presence.id}>
+                {(presence) => {
+                    // read the person's color
+                    const appearance = useObjectAppearance(() => presence().principal);
+                    const own = () => {
+                        const shown = appearance()?.color;
 
-                // place the pointer and the selection
-                const at = () => pointer.read([presence().place]);
-                const trail = () =>
-                    (laser.read([presence().place]) ?? []).map((point) =>
-                        canvas.toScreen({ ...point, width: 0, height: 0 }),
-                    );
-                const boxes = () =>
-                    Place.selection([presence().place]).flatMap((reference) => {
-                        const shape = canvas.byId().get(reference.id);
+                        return shown === undefined ? undefined : swatches[shown];
+                    };
 
-                        return shape === undefined ? [] : [canvas.toScreen(canvas.box(shape))];
-                    });
+                    // place the pointer and the selection
+                    const at = () => pointer.read([presence().place]);
+                    const trail = () =>
+                        (laser.read([presence().place]) ?? []).map((point) =>
+                            canvas.toScreen({ ...point, width: 0, height: 0 }),
+                        );
+                    const boxes = () =>
+                        Place.selection([presence().place]).flatMap((reference) => {
+                            const shape = canvas.byId().get(reference.id);
 
-                return (
-                    <Show when={own()}>
-                        {(tint) => (
-                            <>
-                                {/* Selected shapes */}
-                                <For each={boxes()}>
-                                    {(box) => (
-                                        <div
-                                            data-slot="canvas-presence-selection"
-                                            {...style.attrs(
-                                                styles.presenceSelection(
-                                                    `${String(box.x)}px`,
-                                                    `${String(box.y)}px`,
-                                                    `${String(box.width)}px`,
-                                                    `${String(box.height)}px`,
-                                                    tint().mark,
-                                                ),
-                                            )}
-                                        />
-                                    )}
-                                </For>
+                            return shape === undefined ? [] : [canvas.toScreen(canvas.box(shape))];
+                        });
 
-                                {/* Line of the laser */}
-                                <LaserView trail={trail()} fill={tint().solid} />
-
-                                {/* Pointer */}
-                                <Show when={at()}>
-                                    {(point) => {
-                                        const screen = () =>
-                                            canvas.toScreen({ ...point(), width: 0, height: 0 });
-
-                                        return (
+                    return (
+                        <Show when={own()}>
+                            {(tint) => (
+                                <>
+                                    {/* Selected shapes */}
+                                    <For each={boxes()}>
+                                        {(box) => (
                                             <div
-                                                data-slot="canvas-pointer"
+                                                data-slot="canvas-presence-selection"
                                                 {...style.attrs(
-                                                    styles.pointerAt(
-                                                        `${String(screen().x)}px`,
-                                                        `${String(screen().y)}px`,
+                                                    styles.presenceSelection(
+                                                        `${String(box.x)}px`,
+                                                        `${String(box.y)}px`,
+                                                        `${String(box.width)}px`,
+                                                        `${String(box.height)}px`,
+                                                        tint().mark,
                                                     ),
                                                 )}
-                                            >
-                                                {/* Arrow */}
-                                                <svg
-                                                    viewBox="0 0 20 20"
-                                                    {...style.attrs(styles.pointerArrow)}
-                                                >
-                                                    <path
-                                                        d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
-                                                        fill={tint().solid}
-                                                        stroke={color.background}
-                                                        stroke-width="1.5"
-                                                        stroke-linejoin="round"
-                                                    />
-                                                </svg>
+                                            />
+                                        )}
+                                    </For>
 
-                                                {/* Name */}
-                                                <span
+                                    {/* Line of the laser */}
+                                    <LaserView trail={trail()} fill={tint().solid} />
+
+                                    {/* Pointer */}
+                                    <Show when={at()}>
+                                        {(point) => {
+                                            const screen = () =>
+                                                canvas.toScreen({
+                                                    ...point(),
+                                                    width: 0,
+                                                    height: 0,
+                                                });
+
+                                            return (
+                                                <div
+                                                    data-slot="canvas-pointer"
                                                     {...style.attrs(
-                                                        text.xs,
-                                                        styles.pointerName(
-                                                            tint().solid,
-                                                            tint().label,
+                                                        styles.pointerAt(
+                                                            `${String(screen().x)}px`,
+                                                            `${String(screen().y)}px`,
                                                         ),
                                                     )}
                                                 >
-                                                    <ObjectTitle reference={presence().principal} />
-                                                </span>
-                                            </div>
-                                        );
-                                    }}
-                                </Show>
-                            </>
-                        )}
-                    </Show>
-                );
-            }}
-        </For>
+                                                    {/* Arrow */}
+                                                    <svg
+                                                        viewBox="0 0 20 20"
+                                                        {...style.attrs(styles.pointerArrow)}
+                                                    >
+                                                        <path
+                                                            d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                                            fill={tint().solid}
+                                                            stroke={color.background}
+                                                            stroke-width="1.5"
+                                                            stroke-linejoin="round"
+                                                        />
+                                                    </svg>
+
+                                                    {/* Name */}
+                                                    <span
+                                                        {...style.attrs(
+                                                            text.xs,
+                                                            styles.pointerName(
+                                                                tint().solid,
+                                                                tint().label,
+                                                            ),
+                                                        )}
+                                                    >
+                                                        <ObjectTitle
+                                                            reference={presence().principal}
+                                                        />
+                                                    </span>
+                                                </div>
+                                            );
+                                        }}
+                                    </Show>
+                                </>
+                            )}
+                        </Show>
+                    );
+                }}
+            </For>
+        </>
     );
 }
 
@@ -1331,7 +1511,9 @@ function BoxView(properties: {
 
             {/* Embedded content, which loads without holding back the canvas */}
             <Show when={kind() === "embed" ? properties.embed : undefined} keyed>
-                {(embed) => <Loading fallback={null}>{embed(() => properties.shape)}</Loading>}
+                {(embed) => (
+                    <Loading fallback={<Loader />}>{embed(() => properties.shape)}</Loading>
+                )}
             </Show>
 
             {/* Label, or its editor */}
@@ -1835,6 +2017,13 @@ export function CanvasSelection(properties: {
         );
     };
 
+    // measure an arrow between its ends on screen
+    const lengthOf = (shape: CanvasShape): number => {
+        const { start, end } = canvas.arrow(shape);
+
+        return Math.hypot(end.x - start.x, end.y - start.y) * canvas.camera().zoom;
+    };
+
     return (
         <div data-slot="canvas-selection" {...style.attrs(styles.overlay)}>
             {/* Selection box */}
@@ -1913,7 +2102,7 @@ export function CanvasSelection(properties: {
             {/* Arrow ends, and the middle that bends a curve */}
             <For each={isArrow() ? singles() : []} keyed={(shape) => shape.id}>
                 {(arrow) => (
-                    <For each={knobsOf(arrow())}>
+                    <For each={knobsOf(arrow(), lengthOf(arrow()))}>
                         {(end) => {
                             const at = () => {
                                 // place the knob on the arrow's end, on screen
@@ -2005,7 +2194,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
         "div",
         "canvas-toolbar",
         properties,
-        [[surface.popover, styles.dock], styles.bottom],
+        [[surface.popover, styles.dock], styles.tools],
         {
             ref: (created: HTMLElement) => (element = created),
             role: "toolbar" as const,
@@ -2079,6 +2268,35 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
                                 }}
                             </For>
                         </ToggleGroup>
+
+                        {/* Object to embed */}
+                        <Show when={canvas.isEditable()}>
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={(attributes) => (
+                                        <Button
+                                            {...attributes}
+                                            size="sm"
+                                            isIconOnly
+                                            variant="ghost"
+                                            aria-label={locale().render(embedObject.title)}
+                                            onClick={(event) =>
+                                                actions.start(embedObject, event.currentTarget, {})
+                                            }
+                                            xstyle={styles.tool}
+                                        >
+                                            <Icon icon={embedObject.icon} />
+                                        </Button>
+                                    )}
+                                />
+                                <TooltipContent>
+                                    {locale().render(embedObject.title)}
+                                    <Show when={actions.shortcut(embedObject, {})}>
+                                        {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                                    </Show>
+                                </TooltipContent>
+                            </Tooltip>
+                        </Show>
 
                         {/* Lock of the tool */}
                         <Show when={canvas.isEditable()}>
@@ -2408,6 +2626,11 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
     );
 }
 
+/** Lay the zoom and the toolbar out in a row at the bottom, one above the other when narrow. */
+export function CanvasFooter(properties: CanvasElementProperties): JSX.Element {
+    return renderElement("div", "canvas-footer", properties, styles.controls);
+}
+
 /** Render the zoom: out, the menu of zoom actions under its percent, and in. */
 export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
     const canvas = useCanvas();
@@ -2417,7 +2640,7 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
         "div",
         "canvas-zoom",
         properties,
-        [[surface.popover, styles.dock], styles.corner],
+        [[surface.popover, styles.dock], styles.zoom],
         {
             get children() {
                 return (
@@ -3335,11 +3558,11 @@ function textOf(look: CanvasStyle): style.Styles {
     );
 }
 
-/** List the knobs of a selected arrow: its ends, and the middle of a curve. */
-function knobsOf(arrow: CanvasShape): readonly ("start" | "bend" | "end")[] {
+/** List the knobs of a selected arrow by its screen length: its ends, and a long curve's middle. */
+function knobsOf(arrow: CanvasShape, length: number): readonly ("start" | "bend" | "end")[] {
     const isCurve = arrow.form.kind === "arrow" && arrow.form.route === "arc";
 
-    return isCurve ? ["start", "bend", "end"] : ["start", "end"];
+    return isCurve && length >= BEND_LENGTH ? ["start", "bend", "end"] : ["start", "end"];
 }
 
 /** List the handles of a selection: the sides of a text, else every side and corner. */

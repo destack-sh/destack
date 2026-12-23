@@ -4,6 +4,7 @@ import { createSignal, type JSX, Show } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { Canvas } from "./canvas.tsx";
 import { canvasMenu, EDITOR, Plan, PLANE } from "./canvas.scenario.tsx";
+import { CanvasSearch } from "./search.tsx";
 import { useCanvas } from "./state.ts";
 import { CanvasSvg } from "./svg.ts";
 
@@ -18,6 +19,40 @@ export const canvasPaste = defineScenario({
         {
             click: { role: "menuitem", name: "Paste" },
             then: [{ count: { text: "Reviewed?" }, is: 2 }],
+        },
+    ],
+});
+
+/** Search the plan for a word two shapes have, step through them, and close the bar. */
+export const canvasSearch = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "search",
+    layout: "fullscreen",
+    render: () => (
+        <Plan>
+            <CanvasSearch />
+        </Plan>
+    ),
+    when: [
+        { focus: PLANE },
+        { press: "ControlOrMeta+f", then: [{ count: { role: "search" }, is: 1 }] },
+        {
+            fill: { css: "[data-slot=canvas-search] input" },
+            value: "ship",
+            then: [{ texts: { css: "[data-slot=canvas-search] [role=status]" }, is: ["1 of 3"] }],
+        },
+        {
+            press: "Enter",
+            then: [{ texts: { css: "[data-slot=canvas-search] [role=status]" }, is: ["2 of 3"] }],
+        },
+        {
+            click: { role: "button", name: "Previous" },
+            then: [{ texts: { css: "[data-slot=canvas-search] [role=status]" }, is: ["1 of 3"] }],
+        },
+        {
+            click: { role: "button", name: "Close" },
+            then: [{ count: { role: "search" }, is: 0 }],
         },
     ],
 });

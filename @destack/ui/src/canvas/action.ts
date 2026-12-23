@@ -48,6 +48,20 @@ export const OUTLINES = {
 /** Where a person's pointer rests on a canvas, which the others on its object see. */
 export const pointer = definePlaceKey({ name: "pointer", schema: CanvasPoint, isShared: true });
 
+/** The box of a canvas a person sees, which the others on its object follow. */
+export const viewport = definePlaceKey({
+    name: "viewport",
+    schema: CanvasPoint.unwrap()
+        .extend({
+            /** The width. */
+            width: schema.number().positive(),
+            /** The height. */
+            height: schema.number().positive(),
+        })
+        .readonly(),
+    isShared: true,
+});
+
 /** The line a person's laser pointer leaves on a canvas, which the others on its object see. */
 export const laser = definePlaceKey({
     name: "laser",
@@ -146,6 +160,25 @@ export const pasteShapes = defineAction({
     title: t.context("action")`Paste`,
     icon: "clipboard-paste",
     category: t.context("title")`Edit`,
+});
+
+/** Find shapes by their text. */
+export const searchShapes = defineAction({
+    name: "canvas.search",
+    title: t.context("action")`Find on canvas`,
+    icon: "search",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+f",
+});
+
+/** Embed an object in the middle of the view. */
+export const embedObject = defineAction({
+    name: "canvas.embed",
+    title: t.context("action")`Add object`,
+    icon: "app-window",
+    category: t.context("title")`Canvas`,
+    input: { object: field.reference().labeled(t.context("label")`object`) },
+    keybinding: [{ keys: "shift+i", input: {} }],
 });
 
 /** Move the selected shapes a step in a direction. */

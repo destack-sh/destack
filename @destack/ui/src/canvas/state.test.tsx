@@ -2,6 +2,7 @@ import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
+import { ObjectPath } from "@destack/view/declare";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { Outline } from "./outline.ts";
 import {
@@ -557,6 +558,32 @@ test("show a box in the middle of the view, no closer than its own size", () => 
     });
 });
 
+test("follow another view whole, until the person moves the camera", () => {
+    // see a wider view's box from a narrower one
+    const { canvas } = canvasOf([]);
+    canvas.measure({ x: 0, y: 0, width: 500, height: 400 });
+    canvas.follow("ada");
+    canvas.approach(canvas.cameraOf({ x: 100, y: 200, width: 1000, height: 400 }), 1);
+    flush();
+    const whole = { following: canvas.following(), seen: canvas.seen() };
+
+    // pan, which stops following
+    canvas.pan({ x: 10, y: 0 });
+    flush();
+    const panned = canvas.following();
+
+    // show a box, as a found text does, which stops it too
+    canvas.follow("ada");
+    canvas.show({ x: 0, y: 0, width: 40, height: 40 });
+    flush();
+
+    expect({ whole, panned, shown: canvas.following() }).toEqual({
+        whole: { following: "ada", seen: { x: 100, y: 0, width: 1000, height: 800 } },
+        panned: null,
+        shown: null,
+    });
+});
+
 test("lock the selection, and unlock it once all of it is locked", () => {
     const free = shapeOf("free", null, BOX);
     const held = { ...shapeOf("held", null, BOX), isLocked: true };
@@ -643,6 +670,30 @@ test("copy shapes to a clipboard and paste them a step on, or text in the middle
     });
 });
 
+test("paste links to objects as cards, and a link in a sentence as text", () => {
+    // copy the links of two tasks, one per line, then one inside a sentence
+    const tasks = ["1", "2"].map((id) =>
+        ObjectReference.parse({
+            packageId: "package-01996ab0-0000-7000-8000-000000000009",
+            type: "task",
+            scope: "space-01996ab0-0000-7000-8000-000000000001",
+            id: `task-01996ab0-0000-7000-8000-00000000000${id}`,
+        }),
+    );
+    const links = tasks.map((task) => `https://ada.space.test${ObjectPath.of(task)}`);
+    const { canvas, drafts } = canvasOf([]);
+    const paste = (text: string) =>
+        canvas.paste({ getData: (type) => (type === "text/plain" ? text : "") });
+    paste(links.join("\n"));
+    paste(`See ${String(links[0])}`);
+
+    expect(drafts.map(({ x, label, form }) => ({ x, label, form }))).toEqual([
+        { x: -252, label: "", form: { kind: "embed", object: tasks[0], width: 240, height: 56 } },
+        { x: 12, label: "", form: { kind: "embed", object: tasks[1], width: 240, height: 56 } },
+        { x: -120, label: `See ${String(links[0])}`, form: { kind: "text", width: 240 } },
+    ]);
+});
+
 test("paste past the copies already there", () => {
     // copy a box and paste it twice onto the canvas it came from
     const { canvas, drafts } = canvasOf([shapeOf("a", null, BOX)]);
@@ -659,6 +710,26 @@ test("paste past the copies already there", () => {
     expect(drafts.map(({ x, y }) => ({ x, y }))).toEqual([
         { x: 8, y: 8 },
         { x: 16, y: 16 },
+    ]);
+});
+
+test("embed an object beside the one already there", () => {
+    // embed one object after another at one point, each settled before the next
+    const { canvas, drafts } = canvasOf([]);
+    const at = { x: 200, y: 100 };
+    const object = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "task",
+        scope: "space-01996ab0-0000-7000-8000-000000000320",
+        id: "task-01996ab0-0000-7000-8000-000000000002",
+    });
+    const embed = { object, width: 240, height: 56 };
+    canvas.embed([embed], at);
+    canvas.embed([embed], at);
+
+    expect(drafts.map(({ x, y }) => ({ x, y }))).toEqual([
+        { x: 80, y: 72 },
+        { x: 88, y: 80 },
     ]);
 });
 
@@ -764,19 +835,10 @@ test("bend an arrow by a drag across its line, straight again near it", () => {
     });
 });
 
-test("pan and zoom by two fingers, around their middle", () => {
-    // spread two fingers to twice their distance, their middle moving on by 10
+test("pan and zoom at once around a point", () => {
+    // double the zoom around a point the view moved to by 10
     const { canvas } = canvasOf([]);
-    canvas.pinch(
-        [
-            { x: 100, y: 100 },
-            { x: 200, y: 100 },
-        ],
-        [
-            { x: 60, y: 100 },
-            { x: 260, y: 100 },
-        ],
-    );
+    canvas.zoomBy(2, { x: 160, y: 100 }, { x: 10, y: 0 });
 
     expect(canvas.camera()).toEqual({ x: -140, y: -100, zoom: 2 });
 });

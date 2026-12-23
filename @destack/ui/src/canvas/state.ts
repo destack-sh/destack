@@ -1,7 +1,9 @@
 import { Opacity, SwatchName } from "@destack/style";
-import { JsonValue, present, schema } from "@destack/schema";
+import { Search } from "@destack/db";
+import { isSameList, JsonValue, present, schema } from "@destack/schema";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
+import { ObjectPath } from "@destack/view/declare";
 import { placeItems } from "../action/place.ts";
 import { Scroll } from "../position/index.ts";
 import { Outline } from "./outline.ts";
@@ -51,6 +53,12 @@ import {
     useContext,
 } from "@destack/view";
 
+/** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
+export const EMBED_CARD = { width: 240, height: 56 };
+
+/** The breaks between lines of text. */
+const LINES = /\s*\n\s*/u;
+
 /** The least zoom, a tenth, where a wall of diagrams fits one screen. */
 const LEAST_ZOOM = 0.1;
 
@@ -59,9 +67,6 @@ const MOST_ZOOM = 8;
 
 /** The step of the zoom buttons and keys, a quarter more or less each press. */
 const ZOOM_STEP = 1.25;
-
-/** The zoom a wheel's pixel gives with Control or a pinch, as in common canvas tools. */
-const WHEEL_ZOOM = 0.01;
 
 /** The canvas pixels a resize leaves on a shape's shortest side. */
 const LEAST_SIDE = 8;
@@ -597,6 +602,10 @@ export class CanvasState {
     readonly #writes: Accessor<ReadonlyMap<string, CanvasWrite>>;
     /** Tell the owner a change, shown until the owner shows it. */
     readonly #tell: (change: CanvasChange) => Promise<void>;
+    /** The identifier of the person whose view the camera follows, null for none. */
+    readonly following: Accessor<string | null>;
+    /** Set the person the camera follows. */
+    readonly #setFollowing: (person: string | null) => void;
     /** What the camera fits: the shapes as they arrive, then each size of the view, or nothing. */
     #fitting: "shapes" | "sizes" | "none" = "shapes";
     /** Set the camera. */
@@ -676,8 +685,11 @@ export class CanvasState {
         const [isToolLocked, setToolLocked] = createSignal(false, owned);
         const [isGridOn, setGridOn] = createSignal(false, owned);
         const [trail, setTrail] = createSignal<readonly CanvasPoint[]>([], owned);
+        const [following, setFollowing] = createSignal<string | null>(null, owned);
         const told: (readonly string[])[] = [];
         this.options = options;
+        this.following = following;
+        this.#setFollowing = (next) => void setFollowing(next);
         this.sketch = sketch;
         this.pointer = pointer;
         this.#setPointer = (next) => void setPointer(next);
@@ -1221,9 +1233,62 @@ export class CanvasState {
         }
     }
 
-    /** Stop fitting the camera to shapes and sizes, once a person works on the canvas. */
+    /** Leave the camera to the person, once they work on the canvas. */
     stopFitting(): void {
         this.#fitting = "none";
+        this.#setFollowing(null);
+    }
+
+    /** Follow the view of another person on the canvas, null to stop. */
+    follow(person: string | null): void {
+        this.stopFitting();
+        this.#setFollowing(person);
+    }
+
+    /** Read the box of the canvas in view, in whole canvas pixels, none before it has a size. */
+    seen(): CanvasBox | undefined {
+        // read nothing without a size
+        const { width, height } = this.view();
+        if (width === 0 || height === 0) {
+            return undefined;
+        }
+
+        // read the view's corner and size on the canvas
+        const from = this.toCanvas({ x: 0, y: 0 });
+        const { zoom } = this.camera();
+
+        return {
+            x: Math.round(from.x),
+            y: Math.round(from.y),
+            width: Math.max(1, Math.round(width / zoom)),
+            height: Math.max(1, Math.round(height / zoom)),
+        };
+    }
+
+    /** Read the camera that shows a whole box edge to edge in the middle of the view. */
+    cameraOf(box: CanvasBox): CanvasCamera {
+        // fit the box in the view
+        const { width, height } = this.view();
+        const fitting = Math.min(width / box.width, height / box.height);
+        const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, fitting));
+
+        return {
+            x: width / 2 - (box.x + box.width / 2) * zoom,
+            y: height / 2 - (box.y + box.height / 2) * zoom,
+            zoom,
+        };
+    }
+
+    /** Move the camera a share of the way to another, all of it at one. */
+    approach(camera: CanvasCamera, share: number): void {
+        // move each part by the same share
+        const from = untrack(this.camera);
+        const between = (start: number, end: number) => start + (end - start) * share;
+        this.#setCamera({
+            x: between(from.x, camera.x),
+            y: between(from.y, camera.y),
+            zoom: between(from.zoom, camera.zoom),
+        });
     }
 
     /** Move the camera by screen pixels. */
@@ -1248,23 +1313,6 @@ export class CanvasState {
             y: point.y - (point.y - camera.y) * scale,
             zoom,
         });
-    }
-
-    /** Zoom by a wheel's turn around a screen point. */
-    wheel(delta: number, around: CanvasPoint): void {
-        this.zoomBy(Math.exp(-delta * WHEEL_ZOOM), around);
-    }
-
-    /** Pan and zoom by two fingers, from where they were to where they are. */
-    pinch(
-        before: readonly [CanvasPoint, CanvasPoint],
-        after: readonly [CanvasPoint, CanvasPoint],
-    ): void {
-        // follow the middle, and zoom around it by the spread
-        const [from, to] = [middleOf(before), middleOf(after)];
-        const [near, far] = [spreadOf(before), spreadOf(after)];
-        const factor = near > 0 && far > 0 ? far / near : 1;
-        this.zoomBy(factor, to, { x: to.x - from.x, y: to.y - from.y });
     }
 
     /** Read the pixels a drag from one screen point scrolls the view each frame at another. */
@@ -1318,6 +1366,9 @@ export class CanvasState {
 
     /** Fit every shape in a view, the viewport's by default, at most at their own size. */
     fit(view: CanvasBox = untrack(this.view)): void {
+        // leave the view of another person
+        this.#setFollowing(null);
+
         // center the camera when there is nothing to fit
         const top = untrack(this.children).get(null) ?? [];
         if (top.length === 0 || view.width === 0) {
@@ -1329,6 +1380,9 @@ export class CanvasState {
 
     /** Move the camera to show a box in the middle of the view, no closer than its own size. */
     show(box: CanvasBox, view: CanvasBox = untrack(this.view)): void {
+        // leave the view of another person
+        this.#setFollowing(null);
+
         // fit sizes from now on, unless a person moved the camera
         if (this.#fitting === "shapes") {
             this.#fitting = "sizes";
@@ -2082,7 +2136,7 @@ export class CanvasState {
     duplicate(): readonly string[] {
         const roots = untrack(() => this.movable(this.selection()));
 
-        return this.#place(this.#gather(roots), COPY_OFFSET);
+        return this.#place(this.#gather(roots), true);
     }
 
     /** Write the selected shapes to a clipboard, answering whether there were any. */
@@ -2140,7 +2194,7 @@ export class CanvasState {
             throw new TypeError("file is invalid: not the JSON of a canvas");
         }
 
-        return this.#place(clip.shapes, 0);
+        return this.#place(clip.shapes, false);
     }
 
     /** Read a canvas's JSON, absent for other text. */
@@ -2322,7 +2376,29 @@ export class CanvasState {
         }
     }
 
-    /** Draw copied shapes a step on, or text in the middle, answering whether it drew any. */
+    /** List the shapes whose text a person looks for, from the top down, none for no text. */
+    search(typed: string): readonly CanvasShape[] {
+        // match the words as every search does
+        const search = Search.of(typed);
+        const found = search.isEmpty
+            ? []
+            : this.shapes().filter(({ label }) => search.isIn([label]));
+
+        // read them as a page is, by where each stands on the canvas
+        return found
+            .map((shape) => ({ shape, box: this.bounds(shape) }))
+            .toSorted((one, other) => one.box.y - other.box.y || one.box.x - other.box.x)
+            .map(({ shape }) => shape);
+    }
+
+    /** Read the canvas point in the middle of the view. */
+    middle(): CanvasPoint {
+        const view = untrack(this.view);
+
+        return this.toCanvas({ x: view.width / 2, y: view.height / 2 });
+    }
+
+    /** Draw copied shapes, linked objects or text, answering whether it drew any. */
     paste(transfer: Pick<DataTransfer, "getData">): boolean {
         // place copied shapes or pasted JSON
         const text = transfer.getData("text/plain").trim();
@@ -2330,14 +2406,24 @@ export class CanvasState {
         const copied = html.querySelector(`[${CLIP_ATTRIBUTE}]`)?.getAttribute(CLIP_ATTRIBUTE);
         const clip = CanvasState.clipOf(copied ?? text);
         if (clip !== undefined) {
-            this.#place(clip.shapes, COPY_OFFSET);
+            this.#place(clip.shapes, true);
+
+            return true;
+        }
+        // embed the objects of copied links as cards
+        const lines = text === "" ? [] : text.split(LINES);
+        const linked = lines.flatMap((line) => ObjectPath.from(line) ?? []);
+        if (lines.length > 0 && linked.length === lines.length) {
+            this.embed(
+                linked.map((object) => ({ object, ...EMBED_CARD })),
+                this.middle(),
+            );
 
             return true;
         }
         // write text in a text shape in the middle of the view
         else if (text !== "") {
-            const view = untrack(this.view);
-            const middle = this.toCanvas({ x: view.width / 2, y: view.height / 2 });
+            const middle = this.middle();
             const draft = untrack(() => this.draft("text", middle));
             const id = this.options.newId();
             const added = [{ ...CanvasState.#settle(draft), id, label: text }];
@@ -2361,21 +2447,11 @@ export class CanvasState {
         return roots.flatMap(gather);
     }
 
-    /** Create copies of shapes, those at the top shifted past the shapes there by a step. */
-    #place(shapes: readonly CanvasShape[], step: number): readonly string[] {
+    /** Create copies of shapes, those at the top shifted past the shapes there if asked. */
+    #place(shapes: readonly CanvasShape[], isShifted: boolean): readonly string[] {
         // shift the roots past the copies already there
         const roots = CanvasState.#roots(shapes);
-        const placed = new Set(
-            untrack(this.shapes).map(({ parent, x, y }) => JSON.stringify([parent, x, y])),
-        );
-        let shift = step;
-        const isTaken = ({ parent, x, y }: CanvasShape) =>
-            placed.has(JSON.stringify([parent, x + shift, y + shift]));
-        if (step > 0) {
-            while (roots.some(isTaken)) {
-                shift += step;
-            }
-        }
+        const shift = isShifted ? this.#shift(roots, COPY_OFFSET) : 0;
 
         // copy the roots there, the others where they stood in their copied parent
         const isRoot = new Set(roots.map((shape) => shape.id));
@@ -2385,6 +2461,24 @@ export class CanvasState {
                 isRoot.has(shape.id) ? { ...shape, x: shape.x + shift, y: shape.y + shift } : shape,
             ),
         );
+    }
+
+    /** Read how far shapes shift from a start until none stands where a shape does. */
+    #shift(shapes: readonly Pick<CanvasShape, "parent" | "x" | "y">[], start: number): number {
+        // step on while one of their places has a shape
+        const placed = new Set(
+            untrack(this.shapes).map(({ parent, x, y }) => JSON.stringify([parent, x, y])),
+        );
+        let shift = start;
+        while (
+            shapes.some(({ parent, x, y }) =>
+                placed.has(JSON.stringify([parent, x + shift, y + shift])),
+            )
+        ) {
+            shift += COPY_OFFSET;
+        }
+
+        return shift;
     }
 
     /** Create copies of shapes where they stand, select those at the top and answer them. */
@@ -2436,8 +2530,8 @@ export class CanvasState {
         const added = embeds.map((each) => {
             // put each in the frame its middle lands in
             const box = {
-                x: left,
-                y: at.y - each.height / 2,
+                x: Math.round(left),
+                y: Math.round(at.y - each.height / 2),
                 width: each.width,
                 height: each.height,
             };
@@ -2450,10 +2544,14 @@ export class CanvasState {
                 form: { kind: "embed" as const, ...each },
             };
         });
-        this.#write(CanvasChange.of({ added }));
+
+        // shift them past the shapes already there
+        const shift = this.#shift(added, 0);
+        const shifted = added.map((each) => ({ ...each, x: each.x + shift, y: each.y + shift }));
+        this.#write(CanvasChange.of({ added: shifted }));
 
         // select the embeds
-        const ids = added.map((shape) => shape.id);
+        const ids = shifted.map((shape) => shape.id);
         this.#setSelection(ids);
 
         return ids;
@@ -3303,11 +3401,6 @@ export class CanvasState {
 /** The canvas around its parts. */
 export const CanvasContext = createContext<CanvasState | null>(null);
 
-/** Report whether two lists have the same items in the same order. */
-export function isSameList<Value>(one: readonly Value[], other: readonly Value[]): boolean {
-    return one.length === other.length && one.every((item, index) => item === other[index]);
-}
-
 /** Read the canvas around a part, refusing a part outside one. */
 export function useCanvas(): CanvasState {
     const canvas = useContext(CanvasContext);
@@ -3316,14 +3409,4 @@ export function useCanvas(): CanvasState {
     }
 
     return canvas;
-}
-
-/** Read the middle between two points. */
-function middleOf([one, other]: readonly [CanvasPoint, CanvasPoint]): CanvasPoint {
-    return { x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 };
-}
-
-/** Read the distance between two points. */
-function spreadOf([one, other]: readonly [CanvasPoint, CanvasPoint]): number {
-    return Math.hypot(other.x - one.x, other.y - one.y);
 }
