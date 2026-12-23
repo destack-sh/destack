@@ -159,13 +159,13 @@ test("render shell regions and toaster", async () => {
 
     // the server renders the shown start region with its handle, the content, and an empty stack
     expect(html.replaceAll(CLASS_ATTRIBUTE, "").replaceAll(ICON_BODY, "$1$2")).toBe(
-        '<div _hk=00000300000010040 data-slot="shell">' +
-            '<aside _hk=0000030000001004140 data-slot="shell-start"><div _hk=000003000000100414140 data-slot="panel-content">Notebooks</div>' +
-            '<div _hk=00000300000010041460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
-            '<main _hk=0000030000001004190 data-slot="shell-content"></main>' +
-            '<section _hk=00000300000010041l1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+        '<div _hk=00000400000010040 data-slot="shell">' +
+            '<aside _hk=0000040000001004140 data-slot="shell-start"><div _hk=000004000000100414140 data-slot="panel-content">Notebooks</div>' +
+            '<div _hk=00000400000010041460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
+            '<main _hk=0000040000001004190 data-slot="shell-content"></main>' +
+            '<section _hk=00000400000010041l1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section>' +
-            '<div _hk=00000300000010045 data-slot="shell-scrim" aria-hidden="true"></div></div>',
+            '<div _hk=00000400000010045 data-slot="shell-scrim" aria-hidden="true"></div></div>',
     );
 });
 
