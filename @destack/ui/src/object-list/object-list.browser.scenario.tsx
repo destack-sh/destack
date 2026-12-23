@@ -1,10 +1,29 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
+import { ObjectListItemEnd } from "./end.tsx";
 import { ObjectList, ObjectListItemMeta } from "./object-list.tsx";
-import { objectListMany, objectListNotes } from "./object-list.scenario.tsx";
+import { objectListMany, objectListNotes, objectListWidths } from "./object-list.scenario.tsx";
 
 /** The checked boxes of the rows. */
 const PICKED = { css: "[data-slot=object-list-item-check] [data-checked][role=checkbox]" } as const;
+
+/** How a value at a row's end shows: with its words, as its icon alone, or hidden. */
+type Shown = "words" | "icon" | "none";
+
+/** Expect how each value of the row in one of the lists shows. */
+function shown(list: number, values: Readonly<Record<string, Shown>>) {
+    return Object.entries(values).flatMap(([name, is]) => {
+        const value = { css: `[data-value=${name}]`, nth: list } as const;
+        const label = { css: `[data-label=${name}]`, nth: list } as const;
+
+        return [
+            { style: "display", of: value, is: is === "none" ? "none" : "flex" },
+            ...(is === "none"
+                ? []
+                : [{ style: "clip-path", of: label, is: is === "icon" ? "inset(50%)" : "none" }]),
+        ];
+    });
+}
 
 /** Open, move, rename, fold and scroll through ten thousand notes. */
 export const objectListWorkMany = defineScenario({
@@ -133,4 +152,28 @@ export const objectListNestByDrag = defineScenario({
         { pointerUp: {} },
     ],
     then: [{ count: { role: "button", name: "Pricing page" }, is: 1 }],
+});
+
+/** A row whose tag, place and day give way to its title, from a wide list to a narrow one. */
+export const objectListItemEndNarrow = defineScenario({
+    of: ObjectListItemEnd,
+    interaction: viewInteraction,
+    name: "narrow",
+    from: objectListWidths,
+    parameters: {},
+    when: [
+        {
+            pointerMove: { role: "gridcell", nth: 0 },
+            then: [
+                // show every value in a wide list
+                ...shown(0, { tag: "words", place: "words", day: "words" }),
+                // show the tag as an icon alone, hiding the day, which has none
+                ...shown(1, { tag: "icon", place: "words", day: "none" }),
+                // show icons alone
+                ...shown(2, { tag: "icon", place: "icon", day: "none" }),
+                // show the title and the last value alone
+                ...shown(3, { tag: "none", place: "none", day: "none" }),
+            ],
+        },
+    ],
 });

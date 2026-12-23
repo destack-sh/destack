@@ -60,6 +60,7 @@ import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
 import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
+import { ObjectListItemEnd } from "./end.tsx";
 import { bandMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
@@ -108,10 +109,11 @@ const styles = style.create({
         flexShrink: 0,
         inlineSize: icon.base,
     },
+    // shrink before the values do, down to a least width
     itemTitle: {
         flexGrow: 1,
-        flexShrink: 1,
-        minWidth: 0,
+        flexShrink: 999,
+        minWidth: "min(12rem, 30%)",
         overflow: "hidden",
         textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
@@ -119,12 +121,17 @@ const styles = style.create({
     },
     // set the values a step below the title, as dense lists do
     itemMeta: {
+        // leave the title the room in the narrowest lists
+        display: { default: null, "@container object-list (max-width: 20rem)": "none" },
         flexShrink: 0,
         color: color.mutedForeground,
     },
     // stack the value over its column's widest, taking the wider width
     column: {
-        display: "inline-grid",
+        display: {
+            default: "inline-grid",
+            "@container object-list (max-width: 20rem)": "none",
+        },
     },
     columnValue: {
         gridArea: "1 / 1",
@@ -143,6 +150,8 @@ const styles = style.create({
     },
     // line up each row's first icon with the header's
     viewport: {
+        containerType: "inline-size",
+        containerName: "object-list",
         flexGrow: 1,
         minHeight: 0,
         height: "auto",
@@ -897,9 +906,9 @@ export function ObjectListItemValue(properties: ObjectListItemValueProperties): 
 
     return (
         <Show when={isSet()}>
-            <ObjectListItemMeta>
+            <ObjectListItemEnd>
                 <ObjectFieldValue {...properties} />
-            </ObjectListItemMeta>
+            </ObjectListItemEnd>
         </Show>
     );
 }

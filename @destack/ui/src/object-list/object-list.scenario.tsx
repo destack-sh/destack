@@ -20,6 +20,7 @@ import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import { ObjectGroupIcon } from "../object-group/index.ts";
+import { ObjectListItemEnd, ObjectListItemLabel } from "./end.tsx";
 import {
     ObjectList,
     ObjectListActionBar,
@@ -33,6 +34,7 @@ import {
     ObjectListItemCheck,
     ObjectListItemFold,
     ObjectListItemIcon,
+    ObjectListItemMeta,
     ObjectListItemTitle,
     ObjectListRows,
     ObjectListGroupTitle,
@@ -54,6 +56,8 @@ const styles = style.create({
         borderRadius: radius[4],
         overflow: "hidden",
     },
+    ends: { display: "flex", height: "7rem" },
+    width: (width: string) => ({ width }),
 });
 
 /** The scope the notes live in. */
@@ -173,6 +177,14 @@ const VIEW: Layout = {
     groupBy: ["stage"],
     hasEmptyGroups: true,
     children: "tree",
+    display: { kind: "list" },
+};
+
+/** The layout of one note's row, under its stage. */
+const ENDS_VIEW: Layout = {
+    name: "all",
+    title: t.context("title")`Notes`,
+    groupBy: ["stage"],
     display: { kind: "list" },
 };
 
@@ -327,6 +339,75 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         </div>
     );
 }
+
+/** Render a note's row in a list of a width, with a tag, a place, a day and a mark at its end. */
+function NoteEnds(properties: { readonly width: string }): JSX.Element {
+    // list the one note
+    const list = new ObjectListState({
+        object: note,
+        layout: () => ENDS_VIEW,
+        groups: () => note.groups(ENDS_VIEW, NOTES.slice(0, 1), [STAGES], {}),
+        onLayoutChange: () => {},
+    });
+
+    return (
+        <div {...style.attrs(styles.ends, styles.width(properties.width))}>
+            <ObjectList state={list}>
+                <ObjectListViewport>
+                    <ObjectListRows
+                        state={list}
+                        heading={(section) => (
+                            <ObjectListGroupHeader state={list} {...section}>
+                                <ObjectListGroupTitle />
+                            </ObjectListGroupHeader>
+                        )}
+                    >
+                        {(cell) => (
+                            <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
+                                <ObjectListItemCheck />
+                                <ObjectListItemMeta>NOTE-128</ObjectListItemMeta>
+                                <ObjectListItemTitle>
+                                    {`${cell.item.title} with a plan for every team`}
+                                </ObjectListItemTitle>
+                                <ObjectListItemEnd data-value="day">
+                                    <span data-label="day">Jan 14</span>
+                                </ObjectListItemEnd>
+                                <ObjectListItemEnd data-value="tag">
+                                    <Icon icon="tag" />
+                                    <ObjectListItemLabel data-label="tag">
+                                        Urgent
+                                    </ObjectListItemLabel>
+                                </ObjectListItemEnd>
+                                <ObjectListItemEnd data-value="place">
+                                    <Icon icon="box" />
+                                    <ObjectListItemLabel data-label="place">
+                                        Launch
+                                    </ObjectListItemLabel>
+                                </ObjectListItemEnd>
+                                <Icon icon="user" />
+                            </ObjectListItem>
+                        )}
+                    </ObjectListRows>
+                </ObjectListViewport>
+            </ObjectList>
+        </div>
+    );
+}
+
+/** One note in lists from wide to narrow. */
+export const objectListWidths = defineScenario({
+    of: ObjectList,
+    name: "widths",
+    layout: "padded",
+    render: () => (
+        <>
+            <NoteEnds width="56rem" />
+            <NoteEnds width="36rem" />
+            <NoteEnds width="30rem" />
+            <NoteEnds width="24rem" />
+        </>
+    ),
+});
 
 /** A launch's notes by stage, with the quotes nested under the post. */
 export const objectListNotes = defineScenario({
