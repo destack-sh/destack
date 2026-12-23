@@ -388,10 +388,9 @@ export class Palette {
                 keybinding: bound.get(DeclarationReference.key(action.reference)) ?? null,
                 call: null,
                 creates:
-                    action.call?.isCreation === true &&
-                    action.call.object.definition.presentable !== undefined
-                        ? action.call.object.typeReference
-                        : null,
+                    action.call?.title === undefined
+                        ? null
+                        : { type: action.call.object.typeReference, title: action.call.title },
             }));
     }
 }

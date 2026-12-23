@@ -56,8 +56,15 @@ export const ActionEntry = schema.object({
     keybinding: Shortcut.nullable(),
     /** The method it calls, null for an action the page under the palette handles. */
     call: ActionCallEntry.nullable(),
-    /** The object type it creates with a title, null for an action that creates none. */
-    creates: ObjectTypeReference.nullable(),
+    /** What it creates with a title, null for an action without. */
+    creates: schema
+        .object({
+            /** The object type. */
+            type: ObjectTypeReference,
+            /** The name of the input titling the object. */
+            title: schema.string().min(1),
+        })
+        .nullable(),
 });
 /** An action as the palette offers it. */
 export type ActionEntry = schema.Infer<typeof ActionEntry>;
