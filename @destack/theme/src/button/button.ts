@@ -15,6 +15,9 @@ import {
 /** A button short of room, which shows its icon and clips its words. */
 const COMPACT = ":is([data-compact])";
 
+/** The last button of a row that ends at a panel's edge, where its icon or words end too. */
+const END = ":is([data-edge=end] > :nth-last-child(1 of :not([popover])))";
+
 /** The look every button shares, after shadcn/ui. */
 export const button = style.create({
     /** A button's box: its icon and words in a row, at the control radius. */
@@ -119,6 +122,7 @@ export const buttonSizes = style.create({
             default: `calc(${space.controlSm} - ${stroke.border})`,
             [COMPACT]: `calc((${size[1]} - ${icon.base}) / 2 - ${stroke.border})`,
         },
+        marginInlineEnd: { default: null, [END]: `calc(-1 * ${space.controlSm})` },
     },
     default: {
         width: { default: null, [COMPACT]: size[2] },
@@ -127,6 +131,7 @@ export const buttonSizes = style.create({
             default: `calc(${space.controlBase} - ${stroke.border})`,
             [COMPACT]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
         },
+        marginInlineEnd: { default: null, [END]: `calc(-1 * ${space.controlBase})` },
     },
     lg: {
         width: { default: null, [COMPACT]: size[3] },
@@ -135,12 +140,28 @@ export const buttonSizes = style.create({
             default: `calc(${space.controlLg} - ${stroke.border})`,
             [COMPACT]: `calc((${size[3]} - ${icon.base}) / 2 - ${stroke.border})`,
         },
+        marginInlineEnd: { default: null, [END]: `calc(-1 * ${space.controlLg})` },
     },
 });
 
 /** The square of each size, for a button showing only its icon. */
 export const buttonSquares = style.create({
-    sm: { width: size[1], height: size[1], paddingInline: 0 },
-    default: { width: size[2], height: size[2], paddingInline: 0 },
-    lg: { width: size[3], height: size[3], paddingInline: 0 },
+    sm: {
+        width: size[1],
+        height: size[1],
+        paddingInline: 0,
+        marginInlineEnd: { default: null, [END]: `calc((${icon.base} - ${size[1]}) / 2)` },
+    },
+    default: {
+        width: size[2],
+        height: size[2],
+        paddingInline: 0,
+        marginInlineEnd: { default: null, [END]: `calc((${icon.base} - ${size[2]}) / 2)` },
+    },
+    lg: {
+        width: size[3],
+        height: size[3],
+        paddingInline: 0,
+        marginInlineEnd: { default: null, [END]: `calc((${icon.base} - ${size[3]}) / 2)` },
+    },
 });
