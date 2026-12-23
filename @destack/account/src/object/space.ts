@@ -106,7 +106,7 @@ export const space = defineObject(
         scope: account,
         fields: {
             /** The unique address within the account. */
-            name: field.string(SpaceName).labeled(t.context("label")`name`),
+            name: field.string(SpaceName).labeled(t.context("label")`address`),
             /** The display text. */
             title: field
                 .string(schema.string().min(1).max(TITLE_LENGTH))
@@ -124,6 +124,7 @@ export const space = defineObject(
                 .enum(HOSTINGS)
                 .optional()
                 .labeled(t.context("label")`hosting`)
+                .labeledNone(t.context("option")`Automatic`)
                 .described(t`Where the space's apps and data run.`),
             /** What the space is for: a local or sandbox space stays on its machine. */
             role: field
