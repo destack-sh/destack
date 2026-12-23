@@ -190,23 +190,23 @@ function ObjectTree(properties: {
     const byParent = createMemo(() => Map.groupBy(listed(), parentOf));
     const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
 
-    // list the rows above the shown row
-    const ancestors = createMemo(
+    // list the shown row and the rows above it
+    const path = createMemo(
         (): string[] => {
             // walk up from the shown row
             const found: string[] = [];
             const id = shown();
-            const row = id === undefined ? undefined : byId().get(id);
-            let parent = row === undefined ? null : parentOf(row);
-            while (parent !== null) {
-                found.push(parent);
-                parent = parentOf(rowOf(parent));
+            let row = id === undefined ? undefined : byId().get(id);
+            while (row !== undefined) {
+                found.push(row.id);
+                const parent = parentOf(row);
+                row = parent === null ? undefined : rowOf(parent);
             }
 
             return found;
         },
         {
-            // keep the list while the same rows are above
+            // keep the path while it has the same rows
             equals: (one, other) =>
                 one.length === other.length && one.every((id, at) => id === other[at]),
         },
@@ -220,7 +220,8 @@ function ObjectTree(properties: {
     const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(
         (previous) => {
             const opened = previous ?? new Set(initial);
-            const closed = ancestors().filter((id) => !opened.has(id));
+            const [, ...ancestors] = path();
+            const closed = ancestors.filter((id) => !opened.has(id));
 
             return closed.length === 0 ? opened : new Set([...opened, ...closed]);
         },

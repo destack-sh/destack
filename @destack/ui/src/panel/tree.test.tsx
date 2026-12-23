@@ -78,6 +78,9 @@ const GUIDE = "page-01996ab0-0000-7000-8000-000000000001";
 /** The identifier of the setup inside the guide. */
 const SETUP = "page-01996ab0-0000-7000-8000-000000000002";
 
+/** The identifier of a second page inside the guide. */
+const INSTALL = "page-01996ab0-0000-7000-8000-000000000005";
+
 /** The wiki's pages: a guide with its setup, the changelog, then the questions. */
 const PAGES: readonly Page[] = [
     { id: GUIDE, scope: SCOPE, title: "Guide", parent: null },
@@ -299,35 +302,49 @@ test("lift a row, carry it in, and drop it", () => {
 });
 
 test("open the rows above each row shown, leaving them as a person folds them", () => {
-    // outline the pages, whose selection and titles the test sets
+    // outline the pages with a second one in the guide, as the test selects and rewrites them
+    const install: Page = {
+        id: INSTALL,
+        scope: SCOPE,
+        title: "Install",
+        parent: page.reference(SCOPE, GUIDE),
+    };
     let select: (id: string) => void = refuse;
-    let retitle: (title: string) => void = refuse;
+    let rewrite: () => void = refuse;
     const element = renderTree(() => {
-        const [rows, setRows] = createSignal<readonly Page[]>(PAGES);
+        const [rows, setRows] = createSignal<readonly Page[]>([...PAGES, install]);
         const selection = useSelection();
         select = (id) => selection.select([page.reference(SCOPE, id)]);
-        retitle = (title) => void setRows((all) => all.map((each) => ({ ...each, title })));
+        rewrite = () => void setRows((all) => all.map((each) => ({ ...each })));
 
         return <PanelOutline view={view} type={page} rows={rows()} order="ascending" />;
     });
-    const folded = rowsOf(element);
+    const start = rowsOf(element);
 
     // select the setup inside the guide, then fold the guide
     select(SETUP);
     flush();
-    const opened = rowsOf(element);
+    const selected = rowsOf(element);
     const caret = element.querySelector<HTMLElement>("[data-slot=tree-item-toggle]");
     present(caret, "the guide's caret").click();
     flush();
-    const closed = rowsOf(element);
+    const folded = rowsOf(element);
 
-    // write every page anew, which keeps the guide folded
-    retitle("Page");
+    // write every page anew, then select the other page inside the guide
+    rewrite();
     flush();
-    expect({ folded, opened, closed, retitled: rowsOf(element).length }).toEqual({
-        folded: ["Guide", "Changelog", "FAQ"],
-        opened: ["Guide", "  Setup", "Changelog", "FAQ"],
-        closed: ["Guide", "Changelog", "FAQ"],
-        retitled: 3,
+    const rewritten = rowsOf(element);
+    select(INSTALL);
+    flush();
+
+    const closed = ["Guide", "Changelog", "FAQ"];
+    const opened = ["Guide", "  Setup", "  Install", "Changelog", "FAQ"];
+    expect({ start, selected, folded, rewritten, sibling: rowsOf(element) }).toEqual({
+        start: closed,
+        selected: opened,
+        folded: closed,
+        // the guide stays folded while the same page is shown
+        rewritten: closed,
+        sibling: opened,
     });
 });
