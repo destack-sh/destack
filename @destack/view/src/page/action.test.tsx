@@ -37,14 +37,13 @@ import { undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
-import { Subscription } from "@destack/object/client";
+import { type SearchResult, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
 import { type SearchState, useSearch } from "../scope/index.ts";
-import { type SearchResult, Subscription } from "@destack/object/client";
 import { useAction } from "./state.ts";
 
 /** Bold the selected text of an editor. */
