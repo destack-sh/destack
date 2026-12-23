@@ -4,7 +4,7 @@ import { defineObject, field, verifiable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
-import { ObjectVerification, ObjectVerificationBadge } from "./object-verification.tsx";
+import { ObjectVerification, ObjectVerificationValue } from "./object-verification.tsx";
 
 /** The person who verified or flagged the guides. */
 const AUTHOR = ObjectReference.parse({
@@ -84,12 +84,12 @@ export const objectVerificationFlagged = defineScenario({
     ),
 });
 
-/** The badge of a guide flagged as outdated, as a row of pages to review shows it. */
-export const objectVerificationBadgeFlagged = defineScenario({
-    of: ObjectVerificationBadge,
+/** An outdated guide in a list. */
+export const objectVerificationValueFlagged = defineScenario({
+    of: ObjectVerificationValue,
     name: "flagged",
     render: () => (
-        <ObjectVerificationBadge
+        <ObjectVerificationValue
             row={{ verifiedBy: null, verifiedUntil: null, flaggedBy: AUTHOR }}
         />
     ),

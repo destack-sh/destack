@@ -22,7 +22,6 @@ import {
     useLocale,
     useNow,
 } from "@destack/view";
-import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
@@ -32,6 +31,8 @@ import {
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ObjectListItemEnd, ObjectListItemLabel } from "../object-list/index.ts";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** The days a person verifies an object for from its menu: a month and a quarter. */
 const VERIFY_DAYS = [30, 90] as const;
@@ -39,34 +40,41 @@ const VERIFY_DAYS = [30, 90] as const;
 /** The milliseconds of a day. */
 const DAY = 24 * 60 * 60 * 1000;
 
-/** The states a badge shows, as an unverified object has nothing to tell. */
-type BadgeState = Exclude<VerificationState, "unverified">;
+/** The states with a mark. */
+type ShownState = Exclude<VerificationState, "unverified">;
 
-/** The hue each badge state shows in. */
-const STATE_HUES: { readonly [State in BadgeState]: Hue } = {
+/** The color of each state. */
+const STATE_HUES: { readonly [State in ShownState]: Hue } = {
     verified: "green",
     expired: "orange",
     flagged: "red",
 };
 
-/** The icon each badge state shows by its words in a header. */
-const STATE_ICONS: { readonly [State in BadgeState]: IconName } = {
+/** The icon of each state. */
+const STATE_ICONS: { readonly [State in ShownState]: IconName } = {
     verified: "badge-check",
     expired: "timer-off",
     flagged: "flag",
 };
 
-/** The styles of a verification: its icon in its state's hue. */
+/** The styles of a verification. */
 const styles = style.create({
-    icon: (hue: string) => ({
+    state: (hue: string) => ({
         color: hue,
     }),
 });
 
 /** The words each state shows, the verified one apart since it may run until a date. */
-const STATE_TITLES: { readonly [State in Exclude<BadgeState, "verified">]: Message } = {
+const STATE_TITLES: { readonly [State in Exclude<ShownState, "verified">]: Message } = {
     expired: t.context("label")`Verification expired`,
     flagged: t.context("label")`Flagged as outdated`,
+};
+
+/** The label of each state in a row. */
+const STATE_WORDS: { readonly [State in ShownState]: Message } = {
+    verified: t.context("label")`Verified`,
+    expired: t.context("label")`Expired`,
+    flagged: t.context("label")`Outdated`,
 };
 
 /** The properties of an object's verification. */
@@ -79,7 +87,7 @@ export interface ObjectVerificationProperties {
 
 /** Render an object's verification as a header button, which opens a menu to change it. */
 export function ObjectVerification(properties: ObjectVerificationProperties): JSX.Element {
-    // read the state once the time is known, and run each method where the badge is
+    // read the state and the methods
     const locale = useLocale();
     const actions = useActions();
     const { clock } = useEnvironment();
@@ -91,7 +99,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
         Place.current(properties.object.reference(properties.row.scope, properties.row.id)),
     );
     const state = () => Verifiable.state(properties.row, now());
-    const badge = () => badgeState(state());
+    const shown = () => shownState(state());
     const anchor = (element: HTMLElement) => {
         current(element);
         setTrigger(element);
@@ -102,7 +110,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
         locale().render(properties.object.message(method, "title", properties.object.amount(1)));
 
     return (
-        <Show when={badge()}>
+        <Show when={shown()}>
             {(each) => (
                 <DropdownMenu>
                     {/* State */}
@@ -111,7 +119,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                             <Button {...attributes} ref={anchor} variant="ghost" size="sm">
                                 <Icon
                                     icon={STATE_ICONS[each()]}
-                                    xstyle={styles.icon(swatches[STATE_HUES[each()]].text)}
+                                    xstyle={styles.state(swatches[STATE_HUES[each()]].text)}
                                 />
                                 {titleOf(each(), properties.row, locale())}
                             </Button>
@@ -155,40 +163,60 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
     );
 }
 
-/** The properties of an object's verification as it stands. */
-export interface ObjectVerificationBadgeProperties {
+/** The properties of a verification in a row. */
+export interface ObjectVerificationValueProperties {
     /** The object's verification and flag. */
     readonly row: VerificationRow;
 }
 
-/** Render where an object's verification stands as a badge, such as in a row of a list. */
-export function ObjectVerificationBadge(
-    properties: ObjectVerificationBadgeProperties,
+/** Render a verification in a row. */
+export function ObjectVerificationValue(
+    properties: ObjectVerificationValueProperties,
 ): JSX.Element {
     // read the state once the time is known
     const locale = useLocale();
     const now = useNow();
-    const badge = () => badgeState(Verifiable.state(properties.row, now()));
+    const state = () => shownState(Verifiable.state(properties.row, now()));
 
     // show a state that tells something, none for an unverified object
     return (
-        <Show when={badge()}>
-            {(each) => (
-                <Badge variant="soft" color={STATE_HUES[each()]}>
-                    {titleOf(each(), properties.row, locale())}
-                </Badge>
-            )}
+        <Show when={state()}>
+            {(each) => {
+                // show the full text in a tooltip
+                const said = () => titleOf(each(), properties.row, locale());
+
+                return (
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={(attributes) => (
+                                <ObjectListItemEnd
+                                    {...attributes}
+                                    role="img"
+                                    aria-label={said()}
+                                    xstyle={styles.state(swatches[STATE_HUES[each()]].text)}
+                                >
+                                    <Icon icon={STATE_ICONS[each()]} />
+                                    <ObjectListItemLabel>
+                                        {locale().render(STATE_WORDS[each()])}
+                                    </ObjectListItemLabel>
+                                </ObjectListItemEnd>
+                            )}
+                        />
+                        <TooltipContent>{said()}</TooltipContent>
+                    </Tooltip>
+                );
+            }}
         </Show>
     );
 }
 
-/** Read the state a badge shows, none for an unverified object. */
-function badgeState(state: VerificationState): BadgeState | undefined {
+/** Read the state to mark, absent for an unverified object. */
+function shownState(state: VerificationState): ShownState | undefined {
     return state === "unverified" ? undefined : state;
 }
 
 /** Write a verification's state, a verification's end date where it has one. */
-function titleOf(state: BadgeState, row: VerificationRow, locale: Localization): string {
+function titleOf(state: ShownState, row: VerificationRow, locale: Localization): string {
     // expired or flagged
     if (state !== "verified") {
         return locale.render(STATE_TITLES[state]);
