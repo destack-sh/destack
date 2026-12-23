@@ -12,6 +12,9 @@ import { Show } from "../solid/flow.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 import { Preview, type PreviewScheme } from "./preview.ts";
 
+/** The elements a person edits with, which a picture has none of. */
+const CONTROLS = "[role=toolbar], input, textarea, [contenteditable=true]";
+
 /** How long edits pause before a preview draws anew, so a burst of edits draws once. */
 export const PREVIEW_PAUSE = 2000;
 
@@ -121,6 +124,13 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
         const element = holder.firstElementChild;
         if (!(element instanceof HTMLElement)) {
             throw new TypeError("cannot capture a preview: its picture is no element");
+        }
+
+        // refuse an editor in place of a picture
+        const control = element.querySelector(CONTROLS);
+        if (control !== null) {
+            const kind = control.getAttribute("role") ?? control.localName;
+            throw new TypeError(`cannot capture a preview: its picture has a '${kind}'`);
         }
 
         // draw and upload it in a scheme
