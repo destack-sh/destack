@@ -122,21 +122,29 @@ body:not(:has(> :not([data-sprite])))::before {
 @keyframes destack-start-show { from { opacity: 0; } }
 @keyframes destack-start-turn { to { transform: rotate(1turn); } }`;
 
+/**
+ * How soon a page asks again a server that named no time, in milliseconds.
+ *
+ * A new space knows its app's release one to two seconds after it answers.
+ */
+const REFUSED_RETRY_MILLISECONDS = 2000;
+
 /** The page a document shows in place of a view its server refused, which loads no module. */
 export const FailurePage = {
-    /** Write the state a failure leaves the page in, loading it again when it says when. */
+    /** Write the state a failure leaves the page in, loading it again while the failure passes. */
     document(failure: Failure): string {
-        // read the state's words, which contain no markup
-        const state = ViewState.of(failure);
+        // load the page again after a second at least, the shortest wait a refresh counts in
+        const isPassing = Failure.isTransient(failure);
+        const wait = failure.retryAfter ?? REFUSED_RETRY_MILLISECONDS;
+        const seconds = Math.max(1, Math.ceil(wait / 1000));
+        const refresh = isPassing ? `\n<meta http-equiv="refresh" content="${seconds}">` : "";
+
+        // read the words of its state, which contain no markup: a page that asks again is starting
+        const read = ViewState.of(failure);
+        const state = isPassing && read === "unavailable" ? "starting" : read;
         const described = ViewState.describe(state);
         const title = SOURCE_LOCALIZATION.render(described.title);
         const description = SOURCE_LOCALIZATION.render(described.description);
-
-        // load the page again after a second at least, the shortest wait a refresh counts in
-        const wait = Failure.isTransient(failure) ? failure.retryAfter : undefined;
-        const seconds = Math.max(1, Math.ceil((wait ?? 0) / 1000));
-        const refresh =
-            wait === undefined ? "" : `\n<meta http-equiv="refresh" content="${seconds}">`;
 
         return `<!doctype html>
 <html lang="${SOURCE_LOCALE}">

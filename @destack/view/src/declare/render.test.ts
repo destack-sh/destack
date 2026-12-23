@@ -58,17 +58,18 @@ test("post a frame's failure to its host's origin alone", () => {
     });
 });
 
-test("show a failure's state, loading the page again when it says when", () => {
-    // write the page of a starting space, and of a missing one, whose message stays out
+test("show a failure's state, loading the page again while it passes", () => {
+    // write the page of a starting space, of one that says no time, and of a missing one
     const starting = Failure.http("SERVICE_UNAVAILABLE", "space '<b>' is unavailable: starting");
     const missing = Failure.http("NOT_FOUND", "space '<b>' not found");
-    expect([pageOf({ ...starting, retryAfter: 1500 }), pageOf(missing)]).toEqual([
-        {
-            refresh: "2",
-            role: "status",
-            title: ["Starting", "Starting"],
-            description: "The app opens in a moment.",
-        },
+    const page = {
+        role: "status",
+        title: ["Starting", "Starting"],
+        description: "The app opens in a moment.",
+    };
+    expect([pageOf({ ...starting, retryAfter: 2500 }), pageOf(starting), pageOf(missing)]).toEqual([
+        { refresh: "3", ...page },
+        { refresh: "2", ...page },
         {
             refresh: undefined,
             role: "alert",
