@@ -1,5 +1,5 @@
 import type { SelectRecord } from "@destack/db";
-import { BATCH_LIMIT, type MethodCallOf, type Fetch } from "@destack/object";
+import { BATCH_LIMIT, type Fetch, type MethodCallOf, type ObjectServer } from "@destack/object";
 import type { Runner } from "@destack/connection/server";
 import { type Lease, type LeaseMode, SecretReading } from "@destack/resource";
 import { ForgeError } from "../error/index.ts";
@@ -42,9 +42,9 @@ export interface RepositoryOptions {
     readonly vault: ObjectReference;
 }
 
-/** Implement repositories over where they are hosted. */
-export function implementRepository(hosting: RepositoryHosting): typeof repository {
-    return repository.implement({
+/** Serve repositories over where they are hosted. */
+export function repositoryServer(hosting: RepositoryHosting): ObjectServer<typeof repository> {
+    return {
         methods: {
             create: {
                 prepare: async (context) => {
@@ -148,7 +148,7 @@ export function implementRepository(hosting: RepositoryHosting): typeof reposito
                 },
             },
         },
-    });
+    };
 }
 
 /** Where the forge's repositories store their Git data: its storage or a Git remote. */

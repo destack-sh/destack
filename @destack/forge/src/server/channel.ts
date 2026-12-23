@@ -1,12 +1,18 @@
-import { LATEST_CHANNEL, type MethodCallOf, type NextOf, type ResultOf } from "@destack/object";
+import {
+    LATEST_CHANNEL,
+    type MethodCallOf,
+    type NextOf,
+    type ObjectServer,
+    type ResultOf,
+} from "@destack/object";
 import { channel, release } from "@destack/registry/object";
 import type { Identifier } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
 
-/** Implement channels: pointing only at unyanked releases, and keeping latest while any is left. */
-export function implementChannel(): typeof channel {
-    return channel.implement({ methods: { create, update, delete: remove } });
-}
+/** Serve channels: pointing only at unyanked releases, and keeping latest while any is left. */
+export const channelServer: ObjectServer<typeof channel> = {
+    methods: { create, update, delete: remove },
+};
 
 /** Create a channel, or move an existing one, at an unyanked release. */
 async function create(

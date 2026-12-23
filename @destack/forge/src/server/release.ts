@@ -1,16 +1,20 @@
-import { LATEST_CHANNEL, type MethodCallOf, type NextOf, type ResultOf } from "@destack/object";
+import {
+    LATEST_CHANNEL,
+    type MethodCallOf,
+    type NextOf,
+    type ObjectServer,
+    type ResultOf,
+} from "@destack/object";
 import { Vocabulary } from "@destack/resource";
 import { Version } from "@destack/schema";
 import { ForgeError } from "../error/index.ts";
 import { Forge } from "./forge.ts";
 import { type Candidate, channel, packageObject, release } from "@destack/registry/object";
 
-/** Implement releases. */
-export function implementRelease(): typeof release {
-    return release.implement({
-        methods: { create, deprecate, yank },
-    });
-}
+/** Serve releases. */
+export const releaseServer: ObjectServer<typeof release> = {
+    methods: { create, deprecate, yank },
+};
 
 /** Insert a release of an unused version, or answer this image's. */
 async function create(

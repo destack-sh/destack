@@ -13,12 +13,11 @@ import {
     Claim,
     claimTable,
     type MethodCall,
-    type ObjectType,
     type Fetch,
     PackageMount,
     CallError,
 } from "@destack/object";
-import type { ObjectStore, PackageImplementation, RequestContext } from "@destack/object/server";
+import type { ObjectStore, ServerDefinition, RequestContext } from "@destack/object/server";
 import { type Distribution, PackageName } from "@destack/package";
 import { type Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
@@ -29,10 +28,10 @@ import forgePackage from "../package.ts";
 import { credentialVault, repositoryStorage } from "../stack/index.ts";
 import type { GitStorage } from "@destack/git";
 import { ForgeError, type ForgeReason } from "../error/index.ts";
-import { implementPackageObject } from "./package.ts";
-import { implementChannel } from "./channel.ts";
-import { implementRelease } from "./release.ts";
-import { implementRepository, RepositoryHosting } from "./repository.ts";
+import { packageObjectServer } from "./package.ts";
+import { channelServer } from "./channel.ts";
+import { releaseServer } from "./release.ts";
+import { repositoryServer, RepositoryHosting } from "./repository.ts";
 
 /** How long the forge follows a read name: an hour, at most 2 renewals and 300 B per name. */
 const CLAIM_TTL = { hours: 1 } as const;
@@ -81,8 +80,6 @@ const NPM_PATH = /\/@([^/]+)\/([^/]+?)(\/-\/[^/]+?-(\d[^/]*)\.tgz)?$/u;
 
 /** The forge's repositories and packages as objects. */
 export class Forge {
-    /** The handled types the forge serves. */
-    readonly handled: readonly ObjectType[];
     /** The store of builds and npm archives. */
     readonly store: BuildStore;
     /** The forge's options: its home, storage and endpoint. */
@@ -102,13 +99,6 @@ export class Forge {
             fetch: options.fetch,
             vault: options.vault,
         });
-        this.handled = [
-            implementRepository(this.#repositories),
-            reference,
-            implementPackageObject(this.store, options.distribution),
-            implementRelease(),
-            implementChannel(),
-        ];
     }
 
     /** Run a read, reporting a refusal or a missing object as missing with a message. */
@@ -147,9 +137,18 @@ export class Forge {
     }
 
     /** Define the forge's server: its objects, follows and mounts. */
-    definition(): PackageImplementation<typeof forgePackage> {
+    definition(): ServerDefinition<typeof forgePackage> {
         return {
-            objects: this.handled,
+            // serve the registry's types, whose protocol the forge implements
+            types: [
+                repository.implement(repositoryServer(this.#repositories)),
+                reference,
+                packageObject.implement(
+                    packageObjectServer(this.store, this.#options.distribution),
+                ),
+                release.implement(releaseServer),
+                channel.implement(channelServer),
+            ],
             follows: [claim, space],
             // answer builds, npm and Git
             mounts: {

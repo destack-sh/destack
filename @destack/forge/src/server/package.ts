@@ -7,7 +7,12 @@ import {
     PackageName,
     PublishConfiguration,
 } from "@destack/package";
-import { type MethodCallOf, PackageDescription, type ResultOf } from "@destack/object";
+import {
+    type MethodCallOf,
+    type ObjectServer,
+    PackageDescription,
+    type ResultOf,
+} from "@destack/object";
 import { Digest, found, present, schema, Version } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { NpmTarball } from "@destack/registry/npm";
@@ -39,19 +44,19 @@ const PackageAccess = schema.looseObject({
 /** A package a publish releases, checked before its transaction. */
 type Publication = MethodCallOf<typeof packageObject, "publish">["prepared"][number];
 
-/** Implement packages of the forge's space. */
-export function implementPackageObject(
+/** Serve packages of the forge's space. */
+export function packageObjectServer(
     store: BuildStore,
     distribution: Distribution,
-): typeof packageObject {
-    return packageObject.implement({
+): ObjectServer<typeof packageObject> {
+    return {
         methods: {
             publish: {
                 prepare: (context) => prepare(context, store, distribution),
                 handle: publish,
             },
         },
-    });
+    };
 }
 
 /** Check and copy up each of the account's packages in pushed images, required ones first. */
