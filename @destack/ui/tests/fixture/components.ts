@@ -5,6 +5,7 @@ const STATE = new Set([
     "action",
     "build",
     "collection",
+    "disclosure",
     "drag",
     "focus",
     "interaction",
