@@ -18,11 +18,15 @@ const styles = style.create({
         borderStyle: { default: null, [media.forcedColors]: "dashed" },
         borderRadius: radius[3],
         backgroundColor: `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
-        // show it only once loading takes a while, by the fade
-        opacity: 0,
-        animationName: pulse,
-        animationDelay: loading.delay,
-        animationFillMode: "forwards",
+        // fade it in once loading takes a while, as the loading indicator
+        opacity: { default: 1, "@starting-style": 0 },
+        transitionProperty: "opacity",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+        transitionDelay: loading.delay,
+        // then pulse, and rest for people who prefer less motion
+        animationName: { default: pulse, "@media (prefers-reduced-motion: reduce)": "none" },
+        animationDelay: `calc(${loading.delay} + ${motion.durationShort})`,
         animationDuration: `calc(4 * ${motion.durationLong})`,
         animationTimingFunction: motion.easingStandard,
         animationIterationCount: "infinite",
