@@ -159,7 +159,8 @@ test("project mentions across computers", async () => {
         ],
     ]);
 
-    // list it as its recipient in the home, as their inbox does
+    // list it a minute later as its recipient in the home, as their inbox does
+    await world.simulation.jump(world.simulation.clock.now() + 60_000);
     const login = await home.signIn(OWNER_EMAIL);
     const { credential } = await home.device.session(login.id);
     const partition = { partition: world.owner.home };
