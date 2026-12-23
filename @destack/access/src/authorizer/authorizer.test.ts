@@ -1096,6 +1096,45 @@ databaseTest("keep a cached access past commits that miss its reads", async ({ f
     ]);
 });
 
+databaseTest("read the log once for every cached access after a commit", async ({ fixture }) => {
+    // let a stranger join three times, and resolve 20 other callers after each
+    const { database, authorizer, bob, simulation } = fixture;
+    const callers = Array.from({ length: 20 }, (_, index) => ({
+        ...bob,
+        subject: userSubject(`caller-${String(index)}`),
+    }));
+    const reads: number[] = [];
+    for (const name of ["one", "two", "three"]) {
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({
+                    table: accessRelationship,
+                    before: null,
+                    after: Table.complete(accessRelationship, {
+                        ...Relationship.encode({
+                            id: Identifier.create("relationship", fixture.environment),
+                            object: node.reference("personal", name),
+                            relation: "editor",
+                            subject: userSubject(name),
+                            createdAt: bob.now,
+                            expiresAt: null,
+                        }),
+                        ...Manager.values(null),
+                    }),
+                }),
+        );
+        const before = simulation.telemetry.spans.length;
+        for (const caller of callers) {
+            await authorizer.resolve(database.snapshot(), "personal", caller);
+        }
+        const spans = simulation.telemetry.spans.slice(before);
+        reads.push(spans.filter((span) => span.name === "destack.log.read").length);
+    }
+
+    // read nothing to cache them, then once after each commit
+    expect(reads).toEqual([0, 1, 1]);
+});
+
 databaseTest("reuse a cached access as a replica advances", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);

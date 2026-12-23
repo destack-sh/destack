@@ -1,4 +1,11 @@
-import { type LogPosition, type Select, type RecordImage, TABLE, type Table } from "@destack/db";
+import {
+    type Change,
+    type LogPosition,
+    type Select,
+    type RecordImage,
+    TABLE,
+    type Table,
+} from "@destack/db";
 import { type DatabaseConnection, ReadSet, type Snapshot } from "@destack/db/database";
 import { nth, zip } from "@destack/schema";
 import type { accessRelationship } from "../relationship/table.ts";
@@ -61,6 +68,16 @@ export class AuthorizerCache {
             readonly until?: undefined;
         }>
     >();
+
+    /** The log's changes up to one position, which every entry checks its reads against. */
+    #changes:
+        | {
+              /** The position. */
+              readonly through: LogPosition;
+              /** The changes to some tables after a sequence, by both. */
+              readonly ranges: Map<string, Promise<readonly Change[]>>;
+          }
+        | undefined;
 
     /** Read a cached access current at the snapshot, before its expiry, adding its reads. */
     async get(key: string, snapshot: Snapshot, now: number): Promise<CacheAnswer> {
@@ -188,7 +205,7 @@ export class AuthorizerCache {
         const isCurrent =
             from === undefined ||
             (head !== undefined &&
-                (await AuthorizerCache.#isUntouched(reads, reads.tables, from, head, database)));
+                (await this.#isUntouched(reads, reads.tables, from, head, database)));
         if (!isCurrent) {
             return false;
         }
@@ -263,7 +280,7 @@ export class AuthorizerCache {
         // widen one forward to the head no change since touched in a changed table, at the head's versions
         else if (snapshot.position === undefined) {
             const tables = reads.tables.filter((table) => changed.includes(table[TABLE].sqlName));
-            const isUntouched = await AuthorizerCache.#isUntouched(
+            const isUntouched = await this.#isUntouched(
                 reads,
                 tables,
                 positions[1],
@@ -278,7 +295,7 @@ export class AuthorizerCache {
         // take one at a later position no change since touched in a changed table
         else {
             const tables = reads.tables.filter((table) => changed.includes(table[TABLE].sqlName));
-            const isUntouched = await AuthorizerCache.#isUntouched(
+            const isUntouched = await this.#isUntouched(
                 reads,
                 tables,
                 positions[1],
@@ -291,7 +308,7 @@ export class AuthorizerCache {
     }
 
     /** Report whether no logged change to some tables between two positions touches reads. */
-    static async #isUntouched(
+    async #isUntouched(
         reads: ReadSet,
         tables: readonly Table[],
         after: LogPosition,
@@ -312,11 +329,36 @@ export class AuthorizerCache {
         if (tables.length === 0 || after.sequence >= through.sequence) {
             return true;
         }
-        const changes = await database.log.range(
-            { tables, after: after.sequence },
-            through.sequence,
-        );
+        const changes = await this.#changesBetween(tables, after.sequence, through, database);
 
         return !changes.some((change) => reads.touches(change));
+    }
+
+    /** Read the logged changes to some tables after a sequence, once for all entries. */
+    #changesBetween(
+        tables: readonly Table[],
+        after: number,
+        through: LogPosition,
+        database: DatabaseConnection,
+    ): Promise<readonly Change[]> {
+        // start again at another position
+        const known = this.#changes;
+        const isKnown =
+            known !== undefined &&
+            known.through.log === through.log &&
+            known.through.epoch === through.epoch &&
+            known.through.sequence === through.sequence;
+        const { ranges } = isKnown ? known : (this.#changes = { through, ranges: new Map() });
+
+        // take the range another entry reads, else read it
+        const names = tables.map((table) => table[TABLE].sqlName).toSorted();
+        const key = JSON.stringify([after, names]);
+        const range = ranges.get(key) ?? database.log.range({ tables, after }, through.sequence);
+        ranges.set(key, range);
+
+        // let the next entry read it again once it fails
+        range.catch(() => ranges.delete(key));
+
+        return range;
     }
 }
