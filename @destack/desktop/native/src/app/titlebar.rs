@@ -1,4 +1,5 @@
-use tauri::{LogicalPosition, Runtime, WebviewWindow};
+use tauri::utils::config::LogicalPosition;
+use tauri::{Runtime, WebviewWindow};
 
 /// The height of the row a page draws in place of a title bar, in logical pixels.
 const HEIGHT: f64 = 36.0;
@@ -6,8 +7,11 @@ const HEIGHT: f64 = 36.0;
 /// The room the window's buttons take at the row's start, in logical pixels.
 const BUTTONS: f64 = 72.0;
 
-/// Where the window's buttons sit from its top left corner, in the middle of the row.
-pub const BUTTON_POSITION: LogicalPosition<f64> = LogicalPosition::new(10.0, 18.0);
+/// The position of the window's buttons.
+pub const BUTTON_POSITION: LogicalPosition = LogicalPosition {
+    x: 9.0,
+    y: 20.0,
+};
 
 /// Move the window by the free places of the page's top row, and zoom it by a double click.
 ///

@@ -205,6 +205,8 @@ export const Event = schema.discriminatedUnion("action", [
         id: schema.string().min(1),
         /** The location. */
         url: schema.string().min(1),
+        /** The place the page asks for, absent for none. */
+        bounds: WindowBounds.exactOptional(),
     }),
     schema.object({
         /** The person moved or resized a window. */

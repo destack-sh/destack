@@ -9,7 +9,8 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use tauri::ipc::CapabilityBuilder;
-use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::utils::config::{BackgroundThrottlingPolicy, WindowConfig};
+use tauri::webview::{NewWindowFeatures, NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -17,9 +18,10 @@ use tauri::{
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
 
-/// The commands a page shows, moves and zooms its own window with, all it may ask of the desktop.
-const PERMISSIONS: [&str; 4] = [
+/// The window commands a page may run.
+const PERMISSIONS: [&str; 5] = [
     "core:window:allow-show",
+    "core:window:allow-close",
     "core:window:allow-set-focus",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
@@ -64,8 +66,32 @@ const SHOW_SCRIPT: &str = r#"(() => {
     const late = setTimeout(show, 1000);
 })()"#;
 
+/// Report the window's place to its page, as WebKit reports zeros.
+#[cfg(target_os = "macos")]
+const PLACE_SCRIPT: &str = r#"if (window === top) {
+    // update the place
+    let place = { x: 0, y: 0, width: 0, height: 0 };
+    addEventListener("destack:placed", ({ detail }) => (place = detail));
+
+    // define the web's own properties
+    const getters = {
+        screenX: () => place.x,
+        screenLeft: () => place.x,
+        screenY: () => place.y,
+        screenTop: () => place.y,
+        outerWidth: () => place.width,
+        outerHeight: () => place.height,
+    };
+    for (const [name, get] of Object.entries(getters)) {
+        Object.defineProperty(window, name, { get, configurable: true });
+    }
+}"#;
+
 /// The page event a standard action the Edit menu chooses arrives as, the action's name its detail.
 const ACTION_EVENT: &str = "destack:action";
+
+/// The query parameter with the origin of the framing page.
+const HOST_PARAMETER: &str = "host";
 
 /// The host suffix of the views a device host serves, as RFC 6761 reserves it for loopback.
 const LOCAL_SUFFIX: &str = ".localhost";
@@ -104,6 +130,31 @@ pub struct Bounds {
     pub width: f64,
     /// The height.
     pub height: f64,
+}
+
+impl Bounds {
+    /// Read the place a page asks for, if it sets a corner and a size.
+    fn of(features: &NewWindowFeatures) -> Option<Self> {
+        let (corner, size) = (features.position()?, features.size()?);
+
+        Some(Self {
+            x: corner.x,
+            y: corner.y,
+            width: size.width,
+            height: size.height,
+        })
+    }
+
+    /// Send the window's place to its page.
+    #[cfg(target_os = "macos")]
+    fn send(self, window: &WebviewWindow) -> Result<(), Box<dyn Error>> {
+        let detail = serde_json::to_string(&self)?;
+        window.eval(format!(
+            "window.dispatchEvent(new CustomEvent('destack:placed', {{ detail: {detail} }}))"
+        ))?;
+
+        Ok(())
+    }
 }
 
 /// A window of one view or of the command palette, as its origin serves it.
@@ -168,26 +219,37 @@ impl Window {
             .map(tauri::Url::origin)
             .collect();
         allow(app, &self.id, &self.url)?;
+        let location = self.url.clone();
         let navigation = input.clone();
         let opening = input.clone();
         let (id, kind) = (self.id.clone(), self.kind);
         let (navigated, opened) = (id.clone(), id.clone());
         let script = identify(&self.id, &self.url)?;
-        let builder = WebviewWindowBuilder::new(app, &self.id, WebviewUrl::External(self.url))
+        // keep covered windows awake
+        let configuration = WindowConfig {
+            label: self.id.clone(),
+            url: WebviewUrl::External(self.url),
+            background_throttling: Some(BackgroundThrottlingPolicy::Disabled),
+            // place the native buttons
+            #[cfg(target_os = "macos")]
+            traffic_light_position: (kind == WindowKind::View).then_some(titlebar::BUTTON_POSITION),
+            ..WindowConfig::default()
+        };
+        let builder = WebviewWindowBuilder::from_config(app, &configuration)?
             .title(self.title)
             .visible(false)
             .initialization_script(SHOW_SCRIPT)
             .initialization_script(script)
             .on_navigation(move |destination| {
-                if origins.contains(&destination.origin()) {
+                if origins.contains(&destination.origin()) || is_frame(&location, destination) {
                     return true;
                 }
-                navigate(&navigation, &navigated, destination);
+                navigate(&navigation, &navigated, destination, None);
 
                 false
             })
-            .on_new_window(move |destination, _| {
-                navigate(&opening, &opened, &destination);
+            .on_new_window(move |destination, features| {
+                navigate(&opening, &opened, &destination, Bounds::of(&features));
 
                 NewWindowResponse::Deny
             })
@@ -225,14 +287,15 @@ impl Window {
                 .skip_taskbar(true),
         };
 
-        // let a view draw to the window's top edge, around the native buttons
+        // draw to the top edge
         #[cfg(target_os = "macos")]
         let builder = if kind == WindowKind::View {
             builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
-                .traffic_light_position(titlebar::BUTTON_POSITION)
+                .accept_first_mouse(true)
                 .initialization_script(titlebar::script())
+                .initialization_script(PLACE_SCRIPT)
         } else {
             builder
         };
@@ -269,7 +332,7 @@ impl Window {
     }
 }
 
-/// Write the script that tells the pages of a window's origin which window they are in.
+/// Write the script that identifies the window to its pages.
 fn identify(id: &str, url: &tauri::Url) -> serde_json::Result<String> {
     let id = serde_json::to_string(id)?;
     let origin = serde_json::to_string(&url.origin().ascii_serialization())?;
@@ -277,6 +340,7 @@ fn identify(id: &str, url: &tauri::Url) -> serde_json::Result<String> {
     Ok(format!(
         r#"if (window === top && location.origin === {origin}) {{
     sessionStorage.setItem("destack.window", {id});
+    window.close = () => void window.__TAURI_INTERNALS__.invoke("plugin:window|close");
 }}"#
     ))
 }
@@ -350,7 +414,12 @@ fn settle(window: &WebviewWindow, event: PageLoadEvent) -> Result<(), Box<dyn Er
     drop(pages);
 
     #[cfg(target_os = "macos")]
-    titlebar::tell(window)?;
+    {
+        titlebar::tell(window)?;
+        if let Some(bounds) = bounds(window)? {
+            bounds.send(window)?;
+        }
+    }
 
     // take the location once the window is on its origin
     let origin = window.url()?.origin();
@@ -399,7 +468,7 @@ fn show(window: &WebviewWindow) -> tauri::Result<()> {
     window.show()
 }
 
-/// Allow the pages of a window's own origin to show, move and zoom it.
+/// Allow a window's own pages to control it.
 fn allow(app: &AppHandle, id: &str, url: &tauri::Url) -> tauri::Result<()> {
     let capability = CapabilityBuilder::new(format!("window-{id}"))
         .local(false)
@@ -420,8 +489,8 @@ fn observe(
 ) {
     let id = id.to_owned();
     match (kind, event) {
-        // report a view the person closes, which a host's close never does
-        (WindowKind::View, WindowEvent::CloseRequested { .. }) => {
+        // report a closed window
+        (_, WindowEvent::CloseRequested { .. }) => {
             Event::WindowClosed { id }.report(app, input);
         }
         // report where the person placed a view, and tell its page the room a resize leaves the buttons
@@ -433,7 +502,13 @@ fn observe(
                 Event::failed("window.titlebar", error).report(app, input);
             }
             match bounds(window) {
-                Ok(Some(bounds)) => Event::WindowMoved { id, bounds }.report(app, input),
+                Ok(Some(bounds)) => {
+                    #[cfg(target_os = "macos")]
+                    if let Err(error) = bounds.send(window) {
+                        Event::failed("window.moved", error).report(app, input);
+                    }
+                    Event::WindowMoved { id, bounds }.report(app, input);
+                }
                 Ok(None) => {}
                 Err(error) => Event::failed("window.moved", error).report(app, input),
             }
@@ -470,11 +545,39 @@ fn bounds(window: &WebviewWindow) -> tauri::Result<Option<Bounds>> {
     }))
 }
 
+/// Report whether a page of this account frames the destination.
+fn is_frame(location: &tauri::Url, destination: &tauri::Url) -> bool {
+    // read the framing page
+    let host = destination
+        .query_pairs()
+        .find(|(name, _)| name == HOST_PARAMETER)
+        .and_then(|(_, value)| tauri::Url::parse(&value).ok());
+
+    host.is_some_and(|host| is_beside(location, &host) && is_beside(location, destination))
+}
+
+/// Report whether two locations belong to one account.
+fn is_beside(one: &tauri::Url, other: &tauri::Url) -> bool {
+    // read the account and its host
+    let place = |url: &tauri::Url| {
+        let (label, parent) = url.domain()?.split_once('.')?;
+        let account = label.rsplit("--").next()?;
+
+        Some((account.to_owned(), parent.to_owned()))
+    };
+
+    place(one).is_some()
+        && place(one) == place(other)
+        && one.scheme() == other.scheme()
+        && one.port_or_known_default() == other.port_or_known_default()
+}
+
 /// Ask the host to open a location a window navigated to off its origin.
-fn navigate(input: &Input, id: &str, url: &tauri::Url) {
+fn navigate(input: &Input, id: &str, url: &tauri::Url, bounds: Option<Bounds>) {
     let event = Event::WindowNavigated {
         id: id.to_owned(),
         url: url.to_string(),
+        bounds,
     };
     if let Err(error) = event.send(input) {
         eprintln!("{error}");
@@ -552,6 +655,30 @@ pub fn browse(app: &AppHandle, input: &Input, url: &tauri::Url) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Allow framed views of the same account only.
+    #[test]
+    fn test_frame_views() {
+        let location = "https://florian.space.destack.app/pages/pages"
+            .parse()
+            .unwrap();
+        let host = "host=https%3A%2F%2Fflorian.space.destack.app";
+        let nested = "host=https%3A%2F%2Fpages--home--florian.space.destack.app";
+        let foreign = "host=https%3A%2F%2Fexample.com";
+        for (url, expected) in [
+            (format!("https://pages--home--florian.space.destack.app/pages?{host}"), true),
+            (format!("https://tasks--home--florian.space.destack.app/tasks?{nested}"), true),
+            ("https://pages--home--florian.space.destack.app/pages".to_owned(), false),
+            (format!("https://pages--home--florian.space.destack.app/pages?{foreign}"), false),
+            (format!("https://mallory.space.destack.app/?{host}"), false),
+            (format!("https://pages--home--mallory.space.destack.app/pages?{host}"), false),
+            (format!("https://example.com/?{host}"), false),
+            (format!("http://pages--home--florian.space.destack.app/pages?{host}"), false),
+            (format!("https://pages--home--florian.space.destack.app:8443/pages?{host}"), false),
+        ] {
+            assert_eq!(is_frame(&location, &url.parse().unwrap()), expected, "{url}");
+        }
+    }
 
     /// Accept encrypted origins and loopback views, rejecting other schemes and credentials.
     #[test]

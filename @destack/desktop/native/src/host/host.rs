@@ -44,6 +44,8 @@ impl Host {
                 "--no-env-file",
                 concat!(env!("CARGO_MANIFEST_DIR"), "/../../cli/src/main.ts"),
             ]);
+            // run in the package directory
+            command.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../cli"));
             command
         } else {
             process::Command::new(directory.join(name))

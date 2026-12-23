@@ -236,6 +236,9 @@ pub enum Event {
         id: String,
         /// The location.
         url: String,
+        /// The place the page asks for, absent for none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bounds: Option<Bounds>,
     },
     /// The person moved or resized a window.
     #[serde(rename = "window.moved")]
@@ -450,6 +453,12 @@ mod tests {
             Event::WindowNavigated {
                 id: "window-1".into(),
                 url: "http://notes--personal--florian.localhost:7470/editor".into(),
+                bounds: None,
+            },
+            Event::WindowNavigated {
+                id: "window-1".into(),
+                url: "http://notes--personal--florian.localhost:7470/board".into(),
+                bounds: Some(bounds),
             },
             Event::WindowMoved {
                 id: "window-1".into(),
@@ -486,6 +495,7 @@ mod tests {
             [
                 r#"{"action":"window.closed","id":"window-1"}"#,
                 r#"{"action":"window.navigated","id":"window-1","url":"http://notes--personal--florian.localhost:7470/editor"}"#,
+                r#"{"action":"window.navigated","id":"window-1","url":"http://notes--personal--florian.localhost:7470/board","bounds":{"x":10.0,"y":20.0,"width":800.0,"height":600.0}}"#,
                 r#"{"action":"window.moved","id":"window-1","bounds":{"x":10.0,"y":20.0,"width":800.0,"height":600.0}}"#,
                 r#"{"action":"window.focused","id":"window-1"}"#,
                 r#"{"action":"banner.acted","id":"delivery-1","name":"reply","text":"on it"}"#,
