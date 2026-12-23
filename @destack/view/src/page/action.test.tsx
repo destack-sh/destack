@@ -920,12 +920,14 @@ test("report failed actions", async () => {
         told: [
             {
                 kind: "failed",
+                isKept: false,
                 key: `action-${bold.package.id}/bold`,
                 description: ObjectError.reasons.CALL_BLOCKED.description,
                 arguments: {},
             },
             {
                 kind: "failed",
+                isKept: false,
                 key: `action-${bold.package.id}/bold`,
                 description: null,
                 arguments: {},
@@ -967,6 +969,7 @@ test("ask the person to lift a refusal they can lift", async () => {
         told: [
             {
                 kind: "failed",
+                isKept: false,
                 key: `action-${bold.package.id}/bold`,
                 description: ObjectError.reasons.GRANT_DENIED.description,
                 arguments: { permission, scope: "space-1", objectId: null, grant },
@@ -986,7 +989,7 @@ test("tell a background refusal without leaving the page", () => {
         data: { permission, scope: "space-1", objectId: null, grant },
     });
     actions.report(({ message: _message, ...result }) => void told.push(result));
-    actions.refuse({ key: "call-note.create", message: () => t`Create note` }, denied);
+    actions.refuse({ key: "call-note.create", message: () => t`Create note` }, denied, true);
 
     // expect the page to stay, with the refusal told
     expect({ asked, told }).toEqual({
@@ -994,6 +997,7 @@ test("tell a background refusal without leaving the page", () => {
         told: [
             {
                 kind: "failed",
+                isKept: true,
                 key: "call-note.create",
                 description: ObjectError.reasons.GRANT_DENIED.description,
                 arguments: { permission, scope: "space-1", objectId: null, grant },
@@ -1011,7 +1015,7 @@ test("leave a revoked session's failed changes to the page", () => {
         Failure.http("UNAUTHORIZED", "authentication required: the person's session revoked"),
     );
     actions.fail({ key: "call-presence.create", message: () => t`Create presence` }, revoked);
-    actions.refuse({ key: "call-receipt.create", message: () => t`Create receipt` }, revoked);
+    actions.refuse({ key: "call-receipt.create", message: () => t`Create receipt` }, revoked, true);
 
     // expect no part told
     expect(told).toEqual([]);

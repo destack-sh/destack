@@ -483,6 +483,8 @@ export type ActionResult = ActionChange &
               readonly description: Message | null;
               /** The failure's data, which the description renders with. */
               readonly arguments: Readonly<Record<string, JsonValue>>;
+              /** Whether the sync keeps the change, listed in its status until dismissed. */
+              readonly isKept: boolean;
           }
         | {
               readonly kind: "succeeded";
@@ -501,6 +503,11 @@ export type ActionResult = ActionChange &
               readonly isSharer: boolean;
           }
     );
+
+/** Check whether the sync queues the changes of an object type, keeping one its home refuses. */
+export function isQueued({ storage }: ObjectType): boolean {
+    return storage !== "ephemeral" && storage !== "local";
+}
 
 /** Tell a person how a change they made ended. */
 export type ActionReport = (result: ActionResult) => void;
@@ -2830,7 +2837,7 @@ export class ActionRegistry {
         const refuse = (error: unknown): void => {
             // ask the person to lift a refusal of their own change, else tell it
             if (!this.#request(error)) {
-                this.refuse(change, error);
+                this.refuse(change, error, call === undefined || isQueued(call.object));
             }
         };
         void predicted.then(
@@ -2973,7 +2980,7 @@ export class ActionRegistry {
         // report it through the latest part
         const report = this.#reports.at(-1);
         const described = this.describe(Failure.of(error), []);
-        report?.({ ...change, kind: "failed", ...described });
+        report?.({ ...change, kind: "failed", ...described, isKept: false });
 
         // leave a declared failure its caller heard of
         if (report !== undefined && reason !== undefined) {
@@ -2993,8 +3000,8 @@ export class ActionRegistry {
         }
     }
 
-    /** Tell the person of a predicted change its home refused, without leaving the page. */
-    refuse(change: ActionChange, error: unknown): void {
+    /** Tell the person of a change its home refused, and whether the sync keeps it, on the page. */
+    refuse(change: ActionChange, error: unknown, isKept: boolean): void {
         // leave a page-wide refusal to the page
         if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
             return;
@@ -3003,7 +3010,7 @@ export class ActionRegistry {
         // tell a refusal through the latest part
         if (Failure.isRefusal(error)) {
             const described = this.describe(Failure.of(error), []);
-            this.#reports.at(-1)?.({ ...change, kind: "failed", ...described });
+            this.#reports.at(-1)?.({ ...change, kind: "failed", ...described, isKept });
         }
         // fail anything else
         else {

@@ -472,6 +472,7 @@ test("tell of a refused change", async () => {
         [
             {
                 kind: "failed",
+                isKept: true,
                 key: `call-${card.package.id}/card.update`,
                 description: ObjectError.reasons.OBJECT_NOT_FOUND.description,
                 arguments: {},

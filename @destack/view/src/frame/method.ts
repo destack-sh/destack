@@ -16,7 +16,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 42, oldest: 42 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 43, oldest: 43 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -114,7 +114,7 @@ export const FrameToast = schema.object({
     /** The id of the toast, which a later toast with the same id replaces. */
     id: schema.string().min(1),
     /** The kind of the toast. */
-    type: schema.enum(["default", "error"]),
+    type: schema.enum(["default", "warning", "error"]),
     /** The main text. */
     title: schema.string().min(1),
     /** The text under the title, null without one. */

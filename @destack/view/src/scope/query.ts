@@ -26,7 +26,7 @@ import {
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
-import type { ActionChange } from "../page/action.ts";
+import { type ActionChange, isQueued } from "../page/action.ts";
 import {
     ActionRegistryContext,
     useEnvironment,
@@ -288,7 +288,9 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             // tell the person of a change its home refused
             const key = `call-${object.package.id}/${object.name}.${name}`;
             const message = (which: MethodMessage) => object.message(name, which, object.amount(1));
-            answered.catch((error: unknown) => actions.refuse({ key, message }, error));
+            answered.catch((error: unknown) =>
+                actions.refuse({ key, message }, error, isQueued(object)),
+            );
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),
@@ -336,7 +338,9 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
             // tell the person of a mutation its home refused
             const submission = replica.$mutation(run);
-            Promise.resolve(submission).catch((error: unknown) => actions.refuse(change, error));
+            Promise.resolve(submission).catch((error: unknown) =>
+                actions.refuse(change, error, true),
+            );
 
             return { submission };
         });
