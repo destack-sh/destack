@@ -173,6 +173,8 @@ const styles = style.create({
     },
     // push an action's keys to the end of its entry
     menuKeys: {
+        // leave out what a finger cannot press
+        display: { default: null, [media.pointerCoarse]: "none" },
         marginInlineStart: "auto",
     },
     menuBadge: {
