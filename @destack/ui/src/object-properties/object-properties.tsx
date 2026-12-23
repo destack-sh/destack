@@ -257,13 +257,11 @@ const styles = style.create({
         justifyContent: "flex-start",
         // line its icon up with the values around, its padding outside their column
         marginInlineStart: `calc(-1 * ${space[2]})`,
-        // leave an empty value blank until a person points at it, focuses it or opens its menu
-        opacity: {
+        // mute an empty value
+        color: {
             default: null,
-            ":is([data-empty]):not(:hover, :focus-visible, [aria-expanded=true])": {
-                default: null,
-                [media.hover]: 0,
-            },
+            ":is([data-empty]):not(:hover, :focus-visible, [aria-expanded=true])":
+                color.mutedForeground,
         },
     },
     // give an inline input the value column, with room above and below
@@ -686,17 +684,22 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
     );
 }
 
-/** Render the properties a type declares, a line each. */
+/** Render an object's properties, one line each. */
 export function ObjectPropertyLines(
-    properties: Omit<ObjectPropertyProperties, "name">,
+    properties: Omit<ObjectPropertyProperties, "name"> & {
+        /** Choose the shown fields by name, all by default. */
+        readonly filter?: (name: string) => boolean;
+    },
 ): JSX.Element {
     // show the fields every object meets the condition of
     const context = useActionContext();
     const names = (): readonly string[] =>
-        properties.object.properties.filter((name) =>
-            properties.rows.every((row) =>
-                ObjectAppearance.isShown(properties.object, name, row, context()),
-            ),
+        properties.object.properties.filter(
+            (name) =>
+                properties.filter?.(name) !== false &&
+                properties.rows.every((row) =>
+                    ObjectAppearance.isShown(properties.object, name, row, context()),
+                ),
         );
 
     // split the fields into lines, keyed by their fields
@@ -826,6 +829,8 @@ function ObjectPropertySelect(properties: {
 export interface ObjectCustomPropertiesProperties {
     /** The type whose properties it shows, set on the object its place gives. */
     readonly object: ObjectType;
+    /** Choose the shown properties by key, all by default. */
+    readonly filter?: (key: string) => boolean;
 }
 
 /** Render the properties people add to a type in the space, each label and pill setting it. */
@@ -838,11 +843,12 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
             field,
         }));
     const keys = () => keyed().map((each) => each.key);
+    const kept = () => keyed().filter((each) => properties.filter?.(each.key) !== false);
 
     return (
-        <Show when={keyed().length > 0}>
+        <Show when={kept().length > 0}>
             <ObjectPropertiesValues>
-                <For each={keyed()} keyed={(each) => each.key}>
+                <For each={kept()} keyed={(each) => each.key}>
                     {(each) => (
                         <ObjectCustomProperty
                             object={properties.object}

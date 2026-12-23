@@ -17,6 +17,8 @@ import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space } from "@destack/theme/tokens.stylex";
 import {
     ActionRegistry,
+    createEffect,
+    createMemo,
     createSignal,
     type JSX,
     ObjectLookupContext,
@@ -30,8 +32,16 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    useLocationState,
+    usePageWindow,
     usePermission,
 } from "@destack/view";
+import { AsyncBoundary } from "../boundary/index.ts";
+import { ObjectDetailLines, ObjectDetails } from "../object-properties/index.ts";
+import { contentOr } from "../render/index.ts";
+import { createNarrow } from "../position/index.ts";
+import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
+import { ObjectReference } from "@destack/sync";
 import { Editable } from "../editable/index.ts";
 import { Glyph } from "../glyph/index.ts";
 import { ObjectText } from "./text.tsx";
@@ -42,6 +52,7 @@ import {
     PageHeader,
     PageIcon,
     PageTitle,
+    PageTitleContext,
     type PageElementProperties,
 } from "../page/index.ts";
 import { Button } from "../button/index.ts";
@@ -140,9 +151,15 @@ export type ObjectHeaderProperties = PageElementProperties & {
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
+    /** The details of a narrow page, the type's properties by default. */
+    readonly children?: JSX.Element;
 };
 
-/** Render an object's page header: its cover, icon, title and description, each set in place. */
+/**
+ * Render an object's icon, title, description and cover.
+ *
+ * A narrow page also shows its details.
+ */
 export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     // read how the type presents its objects, which stays for the header's lifetime
     const object = untrack(() => properties.object);
@@ -218,9 +235,44 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const isIconAddable = () => iconField !== undefined && properties.row[iconField] == null;
     const isCoverAddable = () => isCoverStored && !isLocked() && shown() === undefined;
 
+    // detect a type with a long text
+    const isDocument =
+        subtitle === undefined &&
+        !("children" in properties) &&
+        Object.values(object.fields).some((field) => field.type === "text");
+
+    // decide whether to show the details
+    const isNarrow = createNarrow(header);
+    const location = useLocationState();
+    const pageWindow = usePageWindow();
+    const isOwn = createMemo(
+        () =>
+            isNarrow() &&
+            Object.values(location.state().objects).some((each) =>
+                ObjectReference.isSame(each, reference()),
+            ),
+    );
+    const isDetailed = () => isOwn() && !isDocument && !pageWindow.isInspecting();
+    const details = createMemo(() => (isDetailed() ? reference() : null), {
+        equals: (one, other) => ObjectReference.isSame(one ?? undefined, other ?? undefined),
+    });
+    createEffect(
+        () => ({ key: location.key(), details: details() }),
+        (read) => location.change({ details: read.details }),
+    );
+
+    // report where the title shows
+    const pageTitle = useContext(PageTitleContext);
+    const [title, setTitle] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const isTitled = createVisibilityObserver(title, { initialValue: true });
+    const isBelow = () => isOwn() && pageWindow.size() === "compact";
+    pageTitle?.follow(() => (!isBelow() ? "beside" : isTitled() ? "below" : "scrolled"));
+
     return (
         <PageHeader
-            {...omit(properties, "object", "row", "xstyle")}
+            {...omit(properties, "object", "row", "children", "xstyle")}
             xstyle={[headerMarker, styles.header, properties.xstyle]}
             ref={(element: HTMLElement) => {
                 current(element);
@@ -296,13 +348,27 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
             )}
 
             {/* Title, read-only while locked */}
-            <PageTitle aria-label={TITLE_LINE.plain(appearance(properties.row).title)}>
+            <PageTitle
+                ref={setTitle}
+                aria-label={TITLE_LINE.plain(appearance(properties.row).title)}
+            >
                 <ObjectTitleInput
                     object={object}
                     row={properties.row}
                     autofocus={untrack(() => appearance(properties.row).isUntitled)}
                 />
             </PageTitle>
+
+            {/* Details of a narrow page */}
+            <Show when={isDetailed()}>
+                <AsyncBoundary>
+                    <ObjectDetails>
+                        {contentOr(properties, () => (
+                            <ObjectDetailLines object={object} row={properties.row} />
+                        ))}
+                    </ObjectDetails>
+                </AsyncBoundary>
+            </Show>
 
             {/* Description: a text field's characters, else a string, asked for by its label */}
             {subtitle !== undefined && (

@@ -36,6 +36,7 @@ import {
     useContext,
     useLocale,
     useLocation,
+    useLocationState,
     useObjectAppearance,
     useObjects,
     useQuery,
@@ -291,6 +292,10 @@ export function InspectorProperties(properties: {
 }): JSX.Element {
     // find the objects, and the one whose type takes another, such as tags
     const found = useObjects(() => properties.references);
+    const { state } = useLocationState();
+    const isDetailed = () =>
+        properties.references.length === 1 &&
+        ObjectReference.isSame(properties.references[0], state().details ?? undefined);
     const attached = (type: ObjectType): LookupObject | undefined => {
         const [first] = found();
 
@@ -299,9 +304,12 @@ export function InspectorProperties(properties: {
 
     return (
         <Show when={found().length > 0}>
-            {contentOr(properties, () => (
-                <InspectorPropertiesValues objects={found()} />
-            ))}
+            {/* The properties, hidden while the page shows them */}
+            <Show when={!isDetailed()}>
+                {contentOr(properties, () => (
+                    <InspectorPropertiesValues objects={found()} />
+                ))}
+            </Show>
 
             {/* One object's tags and files, where its type takes them */}
             <InspectorSection object={attached(tagging)}>

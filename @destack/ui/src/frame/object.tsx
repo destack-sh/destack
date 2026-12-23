@@ -1,7 +1,7 @@
 import { type ObjectRow, type ObjectType, toggleFavorite } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import type { JSX } from "@destack/view";
-import { copyLink } from "@destack/view/frame";
+import { type JSX, Show, usePageWindow } from "@destack/view";
+import { copyLink, useShell } from "@destack/view/frame";
 import { ActionButton, ActionMenuButton } from "../action/index.ts";
 import { HeaderActions } from "../header/index.ts";
 import { ObjectEdited } from "../object-header/index.ts";
@@ -23,14 +23,22 @@ export interface FrameObjectActionsProperties {
 
 /** Render the actions of an object's page, the type's own beside those of every object. */
 export function FrameObjectActions(properties: FrameObjectActionsProperties): JSX.Element {
+    // hide the link and the star on phones
+    const pageWindow = usePageWindow();
+    const shell = useShell();
+
     return (
         <HeaderActions>
             <ObjectEdited row={properties.row} />
             {properties.children}
             <FramePresence />
             <ObjectShareButton object={properties.object} row={properties.row} />
-            <ActionButton action={copyLink} variant="ghost" size="sm" isIconOnly />
-            <ActionButton action={toggleFavorite} variant="ghost" size="sm" isIconOnly />
+            <Show when={pageWindow.size() !== "compact"}>
+                <Show when={shell !== null}>
+                    <ActionButton action={copyLink} variant="ghost" size="sm" isIconOnly />
+                </Show>
+                <ActionButton action={toggleFavorite} variant="ghost" size="sm" isIconOnly />
+            </Show>
             <ActionMenuButton />
         </HeaderActions>
     );
