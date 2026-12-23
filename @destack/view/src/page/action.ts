@@ -149,6 +149,8 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
     readonly current?: (input: string, element: Element | null) => readonly JsonValue[];
+    /** List the objects an input leaves out where the person is, such as a canvas on itself. */
+    readonly excludes?: (input: string, element: Element | null) => readonly ObjectReference[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
@@ -1356,12 +1358,18 @@ export class ActionRegistry {
             conditions.push(shared ?? { id: { in: [] } });
         }
 
-        // leave out the action's targets, and the objects other inputs have, such as a link's parent
+        // leave out the action's targets, the objects other inputs have, such as a link's parent,
+        //  and what its handler leaves out
         const others = action.inputs
             .filter((other) => other.name !== input.name && other.type.kind === "object")
             .flatMap((other) => [values[other.name] ?? []].flat())
             .map((each) => ObjectReference.parse(each));
-        const excluded = [...this.targets(action, element), ...others].map(({ id }) => id);
+        const key = DeclarationReference.key(action.reference);
+        const handler = this.#handling(key, element)?.handler;
+        const refused = handler?.excludes?.(input.name, element) ?? [];
+        const excluded = [...this.targets(action, element), ...others, ...refused].map(
+            ({ id }) => id,
+        );
         if (excluded.length > 0) {
             conditions.push({ id: { notIn: excluded } });
         }
