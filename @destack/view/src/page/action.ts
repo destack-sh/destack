@@ -2322,10 +2322,16 @@ export class ActionRegistry {
         return isLooseTarget(target) ? this.#pointer : target instanceof Element ? target : null;
     }
 
+    /** Report whether a press spares a destroying action, as only the pointer is on its object. */
+    spares(action: Action, event: KeyboardEvent): boolean {
+        const isPointed = isLooseTarget(event.target) && this.target(event) !== null;
+
+        return isPointed && action.isDestructive;
+    }
+
     /** Run the innermost action a key press binds, of a part where one asks. */
     press(event: KeyboardEvent, part?: Element): boolean {
-        // bind the actions at the focus, sparing destroying ones at the pointer
-        const isLoose = isLooseTarget(event.target);
+        // bind the actions at the focus
         const focus = this.target(event);
         const isField = isTextField(event.target);
         const bindings = this.actions(focus).flatMap((action) => {
@@ -2333,11 +2339,8 @@ export class ActionRegistry {
             const key = DeclarationReference.key(action.reference);
             const handler = this.#handling(key, focus)?.element;
             const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
-            const isPointed = isLoose && focus !== null;
             const isBound =
-                isOwn &&
-                (action.focus === "any" || !isField) &&
-                !(isPointed && action.isDestructive);
+                isOwn && (action.focus === "any" || !isField) && !this.spares(action, event);
 
             return !isBound
                 ? []

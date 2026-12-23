@@ -56,6 +56,15 @@ const archive = defineAction({
 /** Bold the text of an editor. */
 const bold = defineAction({ name: "bold", title: t`Bold`, icon: "letter-b" });
 
+/** Drop an object, which its key does only at the focus. */
+const drop = defineAction({
+    name: "drop",
+    title: t`Drop`,
+    icon: "circle",
+    keybinding: "d",
+    isDestructive: true,
+});
+
 /** Open a palette over a page with a selected note, three handled actions and an archive. */
 function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     // handle the actions and listen on the page
@@ -236,6 +245,23 @@ test("run a mounted view's keys where the pointer rests", () => {
         ran: ["bold"],
         isOpen: false,
     });
+});
+
+test("spare what a destroying key would act on under the pointer", () => {
+    // handle a destroying action on a row of the page
+    const { actions, ran } = palette();
+    const row = document.createElement("button");
+    document.body.append(row);
+    onTestFinished(() => row.remove());
+    actions.handle(drop, { run: () => void ran.push("drop") }, row);
+
+    // press its key with only the pointer on the row, then with the focus on it
+    row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+    const spared = [...ran];
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+
+    expect({ spared, ran }).toEqual({ spared: [], ran: ["drop"] });
 });
 
 test("offer the page's actions around a mounted view's", async () => {

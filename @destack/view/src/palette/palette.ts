@@ -93,9 +93,12 @@ export class Palette {
             // run the view's action for the keys, else open the palette at it
             const focus = this.#actions.target(event);
             const isField = Palette.#isField(event.target);
-            const bindings = this.keybindings(focus).filter(
-                ({ focus: allowed }) => allowed === "any" || !isField,
-            );
+            const bindings = this.keybindings(focus).filter(({ action, focus: allowed }) => {
+                const actions = this.#at(action, focus);
+                const isSpared = actions?.spares(actions.require(action), event) === true;
+
+                return (allowed === "any" || !isField) && !isSpared;
+            });
             this.#actions.nearest(focus).type(event, bindings, undefined, (binding) => {
                 const actions = this.#at(binding.action, focus);
                 const action = actions?.require(binding.action);
