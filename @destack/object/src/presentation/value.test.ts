@@ -2,7 +2,17 @@ import { through } from "@destack/access";
 import { argument, LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { Hours, type JsonValue, Repeat, schema, TimeZone, Timing } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
+import {
+    Cover,
+    defineObject,
+    field,
+    grant,
+    Icon,
+    invitation,
+    ObjectFile,
+    type ObjectType,
+    relationship,
+} from "../index.ts";
 import { space } from "../test/space.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { PLAIN_TEXT } from "../sequence/schema.ts";
@@ -368,4 +378,28 @@ test("write weekly hours in words", () => {
         "Every week on weekdays from 9:00 AM to 5:00 PM, Every week on Monday from 6:00 PM to 7:00 PM",
         "Every day from 10:00 AM to 4:30 PM",
     ]);
+});
+
+/** Type fields of an object type, each by its whole name. */
+function kinds(object: ObjectType, names: readonly string[]) {
+    return names.map((name) => [`${object.name}.${name}`, object.valueType(name)]);
+}
+
+test("type the references a mapped type reads over its columns", () => {
+    // read the object and the people of each type of access
+    expect([
+        ...kinds(relationship, ["object", "subject"]),
+        ...kinds(invitation, ["object", "inviter", "subject"]),
+        ...kinds(grant, ["delegator", "delegate"]),
+    ]).toEqual(
+        [
+            "relationship.object",
+            "relationship.subject",
+            "invitation.object",
+            "invitation.inviter",
+            "invitation.subject",
+            "grant.delegator",
+            "grant.delegate",
+        ].map((name) => [name, { kind: "object", types: "any" }]),
+    );
 });

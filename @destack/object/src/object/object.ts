@@ -2692,8 +2692,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         else if (this.isRecordTime(name)) {
             return { kind: "time", unit: "millisecond", precision: "minute" };
         }
-        // read a relation as objects
-        else if (Object.hasOwn(this.mapping.relations, name)) {
+        // read a relation, or a reference a mapped table reads over its columns, as objects
+        else if (
+            Object.hasOwn(this.mapping.relations, name) ||
+            Object.hasOwn(this.table[TABLE].composites, name)
+        ) {
             return { kind: "object", types: "any" };
         }
 
