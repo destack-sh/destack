@@ -13,7 +13,7 @@ import {
     Shareable,
 } from "@destack/object";
 import { JsonValue, present, schema } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
+import { ObjectReference, Scope, Subject } from "@destack/sync";
 import {
     Boundary,
     Loading,
@@ -303,9 +303,12 @@ export function ObjectAccess(properties: {
             : locale().render(ROLE_TITLES[predefined.name]);
     };
     const custom = () =>
-        // leave out the roles an app manages for itself
+        // leave out the roles an app manages for itself, and the universe's
         defined()
-            .filter(({ managerInstallationId }) => managerInstallationId === null)
+            .filter(
+                ({ managerInstallationId, scope }) =>
+                    managerInstallationId === null && scope !== Scope.universe.id,
+            )
             .map((each) => RoleId.parse(each.id))
             .filter((id) => Role.predefined(id) === undefined);
 
