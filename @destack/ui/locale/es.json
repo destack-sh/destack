@@ -7700,6 +7700,16 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "audio"
         },
+        "bedtxhd7lio1": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} person}}",
+                "* {{{$p0} people}}"
+            ],
+            "locations": ["src/reaction/reaction.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} persona}} * {{{$p0} personas}}"
+        },
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",

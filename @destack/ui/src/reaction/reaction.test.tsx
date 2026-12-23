@@ -1,7 +1,12 @@
 import { expect, test } from "@destack/test";
-import { flush } from "@destack/view";
+import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { Reaction, ReactionGroup } from "./index.ts";
+
+/** Read the text of the tooltip shown. */
+function tooltip(): string | undefined {
+    return document.querySelector("[data-slot=tooltip-content]")?.textContent;
+}
 
 test("toggle one's reaction", () => {
     const given: boolean[] = [];
@@ -52,7 +57,29 @@ test("list who reacted", () => {
     container.querySelector<HTMLElement>("[data-slot=reaction]")?.focus();
     flush();
 
-    expect(document.querySelector("[data-slot=tooltip-content]")?.textContent).toBe(
-        `${people.slice(0, 10).join(", ")}, and 2 others`,
-    );
+    expect(tooltip()).toBe(`${people.slice(0, 10).join(", ")}, and 2 others`);
+});
+
+test("keep the button as the names of who reacted arrive", () => {
+    // focus a reaction whose people have no names yet
+    stubPopovers();
+    const [people, setPeople] = createSignal<readonly string[]>([]);
+    const { container } = render(() => (
+        <ReactionGroup>
+            <Reaction emoji="🎉" count={2} people={people()} />
+        </ReactionGroup>
+    ));
+    const button = container.querySelector<HTMLElement>("[data-slot=reaction]");
+    button?.focus();
+    flush();
+    const counted = tooltip();
+
+    // name them
+    setPeople(["Ada", "Alan"]);
+    flush();
+    expect({ counted, named: tooltip(), isFocused: document.activeElement === button }).toEqual({
+        counted: "2 people",
+        named: "Ada and Alan",
+        isFocused: true,
+    });
 });
