@@ -284,7 +284,7 @@ export const ValueType = {
         }
         // write a date in the locale
         else if (type.kind === "date") {
-            return localization.plainDate(PlainDate.parse(value));
+            return localization.plainDate(PlainDate.parse(value), { dateStyle: "medium" });
         }
         // write a boolean as yes or no
         else if (type.kind === "boolean") {
