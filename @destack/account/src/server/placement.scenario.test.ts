@@ -598,7 +598,16 @@ test("move to a standing machine", async () => {
         await move(fixture, local, target, 1, disabled.subject.id),
         await move(fixture, local, target, 1, deleted.subject.id),
     ];
+    const candidates = [local, cloud, rival].map(({ subject }) =>
+        schema.identifier("machine").parse(subject.id),
+    );
+    const at = async () =>
+        await Promise.all(
+            candidates.map((id) => Placement.isAt(fixture.database.snapshot(), laptop, id)),
+        );
+    const before = await at();
     await move(fixture, local, target, 1, cloud.subject.id);
+    const moving = await at();
 
     // serve it at the next epoch as the managed machine alone
     expect([
@@ -606,6 +615,7 @@ test("move to a standing machine", async () => {
         await serve(fixture, cloud, accountId, laptop, 2),
         await serve(fixture, local, accountId, laptop, 3),
         await locate(local, accountId, laptop),
+        { before, moving, after: await at() },
     ]).toEqual([
         [
             unknownMachine(outsider),
@@ -616,6 +626,12 @@ test("move to a standing machine", async () => {
         "done",
         denied(local.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
         { space: laptop, scope: accountId, machine: cloud.subject.id, epoch: 2 },
+        // at both machines while it moves, never at the other account's
+        {
+            before: [true, false, false],
+            moving: [true, true, false],
+            after: [false, true, false],
+        },
     ]);
 });
 
