@@ -4,6 +4,7 @@ import { McpServer } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
 import {
     InstallationOrigin,
+    SpaceOrigin,
     ObjectPermalink,
     SpaceAddress,
     type UniverseLink,
@@ -728,12 +729,17 @@ export class Universe implements AsyncDisposable {
 
     /** Redirect an app link to its installation, or forward a repository link to its registry. */
     async #open(link: UniverseLink, request: Request): Promise<Response> {
-        // redirect an app's link to its origin
+        // redirect an app's link to its origin, and Home's to its place at the space's
         if (link.kind === "app") {
             const { domains } = this.origin;
-            const hostname = InstallationOrigin.format(link.installation, domains.space);
+            const { name, ...home } = link.installation;
+            const isHome = name === HOME_INSTALLATION;
+            const hostname = isHome
+                ? SpaceOrigin.format(home, domains.space)
+                : InstallationOrigin.format(link.installation, domains.space);
             const { search } = new URL(request.url);
-            const path = link.path === "" ? "/" : link.path;
+            const below = link.path === "" ? "/" : link.path;
+            const path = isHome ? `/${HOME_INSTALLATION}${link.path}` : below;
 
             return new Response(null, {
                 status: 303,

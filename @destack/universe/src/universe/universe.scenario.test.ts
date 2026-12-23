@@ -461,9 +461,18 @@ test("redirect app links", async () => {
         return [response.status, response.headers.get("location"), await response.text()];
     };
 
-    // open her app, and her bare handle, which names no link
-    expect([await open(`/@${ada.handle}/home/notes`), await open(`/@${ada.handle}`)]).toEqual([
-        [303, `https://notes--home--${ada.handle}.${TEST_UNIVERSE.domains.space}/`, ""],
+    // open her app, Home in her home and in another space, and her bare handle, which names no link
+    const object = "/object/package-01996ab0-0000-7000-8000-0000000000aa/page/space-01/page-01";
+    const below = TEST_UNIVERSE.domains.space;
+    expect([
+        await open(`/@${ada.handle}/home/notes`),
+        await open(`/@${ada.handle}/home/home`),
+        await open(`/@${ada.handle}/trip/home${object}?at=1`),
+        await open(`/@${ada.handle}`),
+    ]).toEqual([
+        [303, `https://notes--home--${ada.handle}.${below}/`, ""],
+        [303, `https://${ada.handle}.${below}/home`, ""],
+        [303, `https://trip--${ada.handle}.${below}/home${object}?at=1`, ""],
         [404, null, ""],
     ]);
 });
