@@ -305,6 +305,11 @@ export const ApplyResult = schema.object({
 /** The position a target's replica reached once it applied pushed pages. */
 export type ApplyResult = schema.Infer<typeof ApplyResult>;
 
+/** What a client checks a permission on: an object, or a new one in the scope without an id. */
+export const CheckTarget = ObjectReference.extend({ id: schema.string().min(1).nullable() });
+/** What a client checks a permission on: an object, or a new one in the scope without an id. */
+export type CheckTarget = schema.Infer<typeof CheckTarget>;
+
 /** A check of one permission on one object, with why it holds or fails. */
 export const CheckRequest = schema.object({
     /** The scope with the object. */

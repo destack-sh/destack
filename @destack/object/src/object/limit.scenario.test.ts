@@ -1,12 +1,14 @@
 import { principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { Table } from "@destack/db";
+import { TestDatabase } from "@destack/db/test";
+import { TaskGroup } from "@destack/environment";
 import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { Identifier, PlainDate, TimeZone } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { createRouterClient } from "@orpc/server";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     authored,
     comment,
@@ -19,6 +21,8 @@ import {
     templated,
 } from "../index.ts";
 import { role } from "../access/index.ts";
+import { Subscription } from "../client/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import objectPackage from "../package.ts";
 import { implementPackage } from "../server/implementation.ts";
 import {
@@ -283,6 +287,78 @@ test("create a page only where the space or the parent page allows it", async ()
     );
 });
 
+test("check on a device whether its person may create a page", async () => {
+    const { objects, scope } = await openLimited();
+    await using _objects = objects;
+
+    // follow the pages on a device of an editor, a viewer and a stranger
+    const { environment } = objects;
+    const open = async (user: "carol" | "dave" | "frank") => {
+        const storage = await TestDatabase.create(DeviceReplica.tables({ page }), {
+            environment,
+            dialect: "sqlite",
+            storage: "file",
+        });
+        await DeviceReplica.migrate(storage.database, scope, { page });
+        const device = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { page },
+            scope,
+            caller: principal.user.reference(Scope.universe.id, users[user]),
+            remote: objects.as(users[user]).connect(wikiPackage),
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => device.$push(signal));
+        tasks.run((signal) => device.$follow(signal));
+        onTestFinished(async () => {
+            await tasks.close();
+            await device.$close();
+            await storage.close();
+        });
+
+        return device;
+    };
+    const [carol, dave, frank] = [await open("carol"), await open("dave"), await open("frank")];
+
+    // check a new page in the space on each
+    const checked = {
+        carol: await carol.$check(page, null, "write").read(),
+        dave: await dave.$check(page, null, "write").read(),
+        frank: await frank.$check(page, null, "write").read(),
+    };
+
+    // follow the check of the viewer as they become an editor of the space
+    const following = Subscription.watch(
+        dave.$check(page, null, "write"),
+        objects.clock.timeout(5000),
+    );
+    const first = await following.next();
+    const before = first.done === true ? undefined : first.value.value;
+    await new TestAccess(objects.database, environment).relate({
+        id: Identifier.create("relationship", environment),
+        object: principal.space.reference(Scope.universe.id, scope),
+        role: Role.EDITOR.id,
+        subject: principal.user.reference(Scope.universe.id, users.dave),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    let after: boolean | undefined;
+    for await (const { value } of following) {
+        after = value;
+        if (value) {
+            break;
+        }
+    }
+
+    // expect the answers the home gives a creation
+    expect({ checked, before, after }).toEqual({
+        checked: { carol: true, dave: false, frank: false },
+        before: false,
+        after: true,
+    });
+});
+
 test("move a sub-page to the top only for a person who may create there", async () => {
     const { objects, scope, id, as, see } = await openLimited();
     await using _objects = objects;
@@ -309,7 +385,11 @@ test("move a sub-page to the top only for a person who may create there", async 
 
     // expect the space and the other page to refuse the guest
     expect({ moved, bob: (await see())["bob"] }).toEqual({
-        moved: { top: hidden, unseen: missing("page", id), editor: "done" },
+        moved: {
+            top: hidden,
+            unseen: missing("page", id),
+            editor: "done",
+        },
         bob: seen("secret pay", "secret plan"),
     });
 });

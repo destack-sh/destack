@@ -35,7 +35,7 @@ import type {
     FindOptions,
     FindResult,
 } from "../query/item.ts";
-import type { ObjectQueryInput } from "../replica/replica.ts";
+import type { CheckTarget, ObjectQueryInput } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
@@ -114,10 +114,10 @@ export interface ObjectSource {
     ) => Promise<unknown>;
     /** Start sending a file to the store keeping an object type's objects. */
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
-    /** Follow whether the caller has a permission on an object. */
+    /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
     readonly check: (
         object: ObjectType,
-        target: ObjectReference,
+        target: CheckTarget,
         permission: string,
     ) => Subscription<boolean>;
 }

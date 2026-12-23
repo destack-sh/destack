@@ -95,6 +95,7 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
+    type CheckTarget,
     DurableParameters,
     EPHEMERAL_PUBLICATION,
     EphemeralParameters,
@@ -1621,17 +1622,17 @@ export class DeviceReplica<
         }
     }
 
-    /** Follow whether the caller has a permission on an object, over the client's replica. */
+    /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
     $check<Object extends ObjectType>(
         object: Object,
-        id: string,
+        id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$permits(object.reference(this.$scope, id), permission);
+        return this.$permits({ ...object.typeReference, scope: this.$scope, id }, permission);
     }
 
-    /** Follow whether the caller has a permission on the scope or an object in it. */
-    $permits(object: ObjectReference, name: string): Subscription<boolean> {
+    /** Follow whether the caller has a permission on the scope, an object in it or a new one. */
+    $permits(object: CheckTarget, name: string): Subscription<boolean> {
         // refuse an object another scope decides
         if (object.scope !== this.$scope && object.id !== this.$scope) {
             throw new TypeError(
@@ -1640,7 +1641,7 @@ export class DeviceReplica<
         }
 
         // decide in the store over the replicated access rows
-        const { packageId, type } = object;
+        const { packageId, type, scope, id } = object;
         const permission = PermissionReference.parse({ packageId, type, name });
         const database = this.$database;
         const decide = async (): Promise<boolean> => {
@@ -1651,9 +1652,24 @@ export class DeviceReplica<
             const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
             // check the permission on the object
-            const decision = await authorization.check(permission, object);
+            if (id !== null) {
+                const decision = await authorization.check(permission, { ...object, id });
 
-            return decision.isAllowed;
+                return decision.isAllowed;
+            }
+
+            // else check it on the row of a new object, which no caller of another kind creates
+            const created = this.$type({ packageId, type });
+            const reference = created.reference(scope, created.generateId(this.$environment));
+            const row = created.candidate(caller.subject, scope, reference.id);
+            if (row === undefined) {
+                return false;
+            }
+            const reader = await authorization.reader(scope);
+            reader.creating(reference, row, []);
+            const { permitted } = await authorization.checkRows(permission, scope, [row], reader);
+
+            return permitted.has(0);
         };
 
         // decide again at each change of the access rows
