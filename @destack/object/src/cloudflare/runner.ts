@@ -60,8 +60,6 @@ export interface DurableObjectRunnerStorage extends DurableObjectStorage {
 export interface DurableObjectRunnerState {
     /** The object's storage. */
     readonly storage: DurableObjectRunnerStorage;
-    /** Block the object's other events until a closure settles. */
-    readonly blockConcurrencyWhile: <Value>(closure: () => Promise<Value>) => Promise<Value>;
 }
 
 /** The bindings an instance's facet reads. */
@@ -84,10 +82,10 @@ export class DurableObjectRunner {
     readonly #runner: Omit<WorkloadRunnerOptions, "ephemeral">;
     /** The object's databases. */
     readonly #databases: DurableObjectDatabaseHost;
-    /** The running workload, absent before a start and after a stop. */
-    #running: Promise<WorkloadRunner | undefined>;
+    /** The running workload, none after a stop, and absent until a request starts or resumes it. */
+    #running: Promise<WorkloadRunner | undefined> | undefined;
 
-    /** Resume the stored start before the object takes any event. */
+    /** Host a workload in the object, resuming its stored start at the first request for it. */
     constructor(
         state: DurableObjectRunnerState,
         bindings: DurableObjectRunnerBindings,
@@ -114,9 +112,6 @@ export class DurableObjectRunner {
         );
         this.#runner = { ...runner, environment, log };
         this.#databases = new DurableObjectDatabaseHost(state.storage, environment);
-
-        // resume the stored start
-        this.#running = state.blockConcurrencyWhile(() => this.#resume());
     }
 
     /** Answer the hosting object's database operations, starts, stops and rings. */
@@ -159,13 +154,13 @@ export class DurableObjectRunner {
             // run the due controllers until the ring's deadline
             else if (pathname === WorkloadPath.alarm) {
                 const { at } = DurableObjectAlarm.parse(await request.json());
-                await (await this.#running)?.alarm(at ?? this.#runner.environment.clock.now());
+                await (await this.#workload())?.alarm(at ?? this.#runner.environment.clock.now());
 
                 return Response.json({});
             }
 
             // serve the workload
-            const running = await this.#running;
+            const running = await this.#workload();
             if (running === undefined) {
                 throw ObjectError.of(
                     "WORKLOAD_UNAVAILABLE",
@@ -177,6 +172,13 @@ export class DurableObjectRunner {
         } catch (error) {
             return CallError.response(error, this.#runner.environment.telemetry);
         }
+    }
+
+    /** Read the running workload, resuming the stored start once. */
+    #workload(): Promise<WorkloadRunner | undefined> {
+        this.#running ??= this.#resume();
+
+        return this.#running;
     }
 
     /** Run the stored start, forgetting one that no longer runs, such as one its host replaced. */
