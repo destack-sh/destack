@@ -8,7 +8,7 @@ import type { FamilyError } from "@destack/error";
 import { defineTable, eq, Table, text, integer, defineDatabase, asc, type Row } from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
-import { type ObjectReference, replica, Scope, Subject } from "@destack/sync";
+import { type ObjectReference, replica, replicaPosition, Scope, Subject } from "@destack/sync";
 import {
     AccessError,
     type AccessExpression,
@@ -1093,6 +1093,49 @@ databaseTest("keep a cached access past commits that miss its reads", async ({ f
         [0, "1 absent"],
         [1, ""],
         [0, "1 version destack__access__relationship"],
+    ]);
+});
+
+databaseTest("reuse a cached access as a replica advances", async ({ fixture }) => {
+    const { database, authorizer, bob, simulation } = fixture;
+    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+    const advance = async (sequence: number) => {
+        const key = { name: "notes", scope: "personal" };
+        const reached = { log: "home", epoch: "1", sequence };
+        await database.transaction((transaction) =>
+            transaction
+                .insert(replicaPosition)
+                .values({ ...key, ...reached })
+                .onConflictDoUpdate({
+                    target: [replicaPosition.name, replicaPosition.scope],
+                    set: reached,
+                })
+                .execute(),
+        );
+    };
+    const resolve = async () =>
+        await scope.span("test.resolve", {}, async () => {
+            await authorizer.resolve(database.snapshot(), "personal", bob);
+        });
+
+    // resolve once, then after each of two pages of a replica
+    await resolve();
+    await advance(1);
+    await resolve();
+    await advance(2);
+    await resolve();
+
+    // miss the first alone
+    const counted = simulation.telemetry.spans
+        .filter((span) => span.name === "test.resolve")
+        .map((span) => [
+            span.attributes["destack.access.cache.hits"] ?? 0,
+            span.attributes["destack.access.cache.misses"] ?? "",
+        ]);
+    expect(counted).toEqual([
+        [0, "1 absent"],
+        [1, ""],
+        [1, ""],
     ]);
 });
 

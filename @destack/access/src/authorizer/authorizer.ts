@@ -1,7 +1,9 @@
 import {
+    replica,
     replicaKey,
+    replicaScope,
+    replicaSubscription,
     type ReplicaRecord,
-    replicaRecordTables,
     ReplicaSet,
     Scope,
     type ScopeLink,
@@ -55,8 +57,10 @@ import { ScopeChain } from "./chain.ts";
 import { CHAIN_PUBLICATION } from "../replica/replica.ts";
 import { AccessSchema, LAG_BEATS } from "./schema.ts";
 
-/** The SQL names of the replica tables a live check reads, which a cached access reads too. */
-const REPLICA_TABLES = [...replicaRecordTables, replicaKey].map((table) => table[TABLE].sqlName);
+/** The SQL names of the tables that list the replicas of a chain. */
+const REPLICA_TABLES = [replica, replicaScope, replicaSubscription, replicaKey].map(
+    (table) => table[TABLE].sqlName,
+);
 
 /** The span total counting resolutions the cache answered. */
 const CACHE_HITS = "destack.access.cache.hits";
@@ -172,9 +176,7 @@ export class Authorizer {
     ): Promise<readonly ReplicaRecord[]> {
         const including = await new ReplicaSet(database).including(chain);
 
-        return including.filter(
-            (replica) => replica.subscription?.publication === CHAIN_PUBLICATION,
-        );
+        return including.filter((each) => each.subscription?.publication === CHAIN_PUBLICATION);
     }
 
     /** Refuse a stale replica of a chain to every subject except the server. */
@@ -470,7 +472,7 @@ export class Authorizer {
         const recorded = snapshot.tracking(tables).recording(reads);
         const inside = await Authorizer.#inside(recorded, context, within);
         const access = await Access.resolve(recorded, scope, inside, this, options);
-        await this.#keep(snapshot, { tables, reads, generation }, [[key, access]], counted);
+        await this.#put(snapshot, { tables, reads, generation }, [[key, access]], counted);
 
         return access;
     }
@@ -528,7 +530,7 @@ export class Authorizer {
                 ([enclosed, each]) =>
                     [present(missing.get(enclosed), `the key of ${enclosed}`), each] as const,
             );
-            await this.#keep(snapshot, { tables, reads, generation }, keyed, counted);
+            await this.#put(snapshot, { tables, reads, generation }, keyed, counted);
             for (const [enclosed, each] of descended) {
                 found.set(enclosed, each);
             }
@@ -542,7 +544,7 @@ export class Authorizer {
     }
 
     /** Cache accesses by key, unless read at a position, past a commit, unversioned or written. */
-    async #keep(
+    async #put(
         snapshot: Snapshot,
         recorded: {
             /** The SQL names of the tables read. */
@@ -559,7 +561,7 @@ export class Authorizer {
         const { tables, reads, generation } = recorded;
         snapshot.reads?.add(reads);
 
-        // keep them, else count why not: a position reads no commit or write since
+        // cache the accesses, or count why not
         const { commits } = snapshot.database.state;
         const read = [
             ...new Set([
