@@ -102,9 +102,8 @@ export class SocketRegistry implements AsyncDisposable {
                     updatedAt: now,
                     updatedBy: null,
                 };
-                await transaction
-                    .insert(socket.table)
-                    .values(Table.completeRow(socket.table, Table.values(socket.table, record)));
+                const after = Table.complete(socket.table, record);
+                await transaction.write({ table: socket.table, before: null, after });
             });
         } catch (error) {
             release();
@@ -120,10 +119,14 @@ export class SocketRegistry implements AsyncDisposable {
             beat: async () => {
                 const beaten = this.#environment.clock.now();
                 await this.storage.write(id, async (transaction) => {
-                    await transaction
-                        .update(socket.table)
-                        .set({ lastActiveAt: beaten, updatedAt: beaten })
-                        .where(eq(socket.table.id, id));
+                    const before = await transaction
+                        .view()
+                        .read(socket.table)
+                        .findFirst({ where: { id } });
+                    if (before !== undefined) {
+                        const after = { ...before, lastActiveAt: beaten, updatedAt: beaten };
+                        await transaction.write({ table: socket.table, before, after });
+                    }
                 });
             },
             close: async () => {
@@ -134,7 +137,13 @@ export class SocketRegistry implements AsyncDisposable {
                 isClosed = true;
                 try {
                     await this.storage.write(id, async (transaction) => {
-                        await transaction.delete(socket.table).where(eq(socket.table.id, id));
+                        const before = await transaction
+                            .view()
+                            .read(socket.table)
+                            .findFirst({ where: { id } });
+                        if (before !== undefined) {
+                            await transaction.write({ table: socket.table, before, after: null });
+                        }
                     });
                 } finally {
                     const remaining = (this.#open.get(spaceId) ?? 1) - 1;
