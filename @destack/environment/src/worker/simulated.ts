@@ -8,8 +8,12 @@ export interface WorkerScope {
     readonly name: string;
     /** Send the starting node a message. */
     readonly postMessage: (message: unknown) => void;
-    /** Take each message the starting node sends. */
-    readonly addEventListener: (type: "message", listener: (event: MessageEvent) => void) => void;
+    /** Take each message the starting node sends, or only the next one. */
+    readonly addEventListener: (
+        type: "message",
+        listener: (event: MessageEvent) => void,
+        options?: { readonly once: boolean },
+    ) => void;
 }
 
 /** What a worker's module does in a world, given its scope and its node's environment. */
@@ -96,7 +100,15 @@ export class SimulatedWorkerHost {
         const scope: WorkerScope = {
             name: name ?? url.href,
             postMessage: (message) => this.#deliver(toParent.message, message, () => isTerminated),
-            addEventListener: (_type, listener) => toWorker.add(listener),
+            addEventListener: (_type, listener, options) => {
+                const take = (event: MessageEvent) => {
+                    if (options?.once === true) {
+                        toWorker.delete(take);
+                    }
+                    listener(event);
+                };
+                toWorker.add(take);
+            },
         };
         this.#start(node, async (environment, signal) => {
             // tell the parent of a failure as later work, surfacing one no parent listens for
