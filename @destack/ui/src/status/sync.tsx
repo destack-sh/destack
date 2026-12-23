@@ -98,7 +98,7 @@ export function SyncStatus(): JSX.Element {
 
     // describe what asks for the person, and nothing of a calm sync
     const content = (): StatusContent | undefined => {
-        // read the refusals, waiting changes, pending queries and connection
+        // read the refusals, waiting changes and connection
         const state = viewSync.sync();
         const refusals = state.push.refusals;
         const count = state.push.waiting.length;
