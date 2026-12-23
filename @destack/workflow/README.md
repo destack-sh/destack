@@ -7,13 +7,13 @@ Run durable functions step by step as objects of the space they run in.
 `@destack/workflow` is Destack's workflow engine, like DBOS with each run an object of its space.
 You write a workflow as steps, and a run resumes where it stopped after a crash or a deploy.
 
-1. **Workflows**: declare a workflow with `defineWorkflow`, and serve it with `workflowServer`.
+1. **Workflows**: declare a workflow with `defineWorkflow`, and implement it with `workflowServer`.
 2. **Jobs**: declare placed work with `defineJob`, and run it on runner machines through `job`.
 3. **Steps**: call objects, place jobs on runners, start child runs and ask for approval, each step recorded once.
 4. **Triggers**: start runs per change, on a schedule, or per webhook delivery.
 5. **Limits**: limit, retry and bound runs.
 
-For example, this is how you declare a workflow, give it its code, and start a run.
+For example, this is how you declare a workflow, implement it, and start a run.
 
 ```ts
 import { t } from "@destack/locale";
@@ -48,7 +48,7 @@ export function startSummary(actor: Subject) {
 
 ### Workflows
 
-A package declares a workflow with `defineWorkflow`, and its server gives the workflow its code with `workflowServer`, so clients start runs without the code.
+A package declares a workflow with `defineWorkflow`, and its server implements the workflow with `workflowServer`, so clients start runs without the code.
 
 ```ts
 import { t } from "@destack/locale";
@@ -219,7 +219,7 @@ const draft = defineWorkflow({
     waits: [note],
 });
 
-export const drafting = workflowServer(draft, {
+export const draftServer = workflowServer(draft, {
     run: async (step, input, context) => {
         const { scope } = context;
         const written = await step.call(
@@ -259,7 +259,7 @@ const render = defineWorkflow({
     output: schema.object({ bytes: schema.number() }),
 });
 
-export const rendering = workflowServer(render, {
+export const renderServer = workflowServer(render, {
     run: (step, input) =>
         step.place("render", renderPage, {
             input: { page: input.page },
@@ -284,7 +284,7 @@ const sum = defineWorkflow({
     waits: [double.run],
 });
 
-export const summing = workflowServer(sum, {
+export const sumServer = workflowServer(sum, {
     run: async (step, input) => {
         const left = await step.invoke("left", double, { value: input.left });
         const right = await step.invoke("right", double, { value: input.right });
