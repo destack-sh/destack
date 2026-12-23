@@ -161,10 +161,12 @@ impl Window {
         let opening = input.clone();
         let (id, kind) = (self.id.clone(), self.kind);
         let (navigated, opened) = (id.clone(), id.clone());
+        let script = identify(&self.id, &self.url)?;
         let builder = WebviewWindowBuilder::new(app, &self.id, WebviewUrl::External(self.url))
             .title(self.title)
             .visible(false)
             .initialization_script(SHOW_SCRIPT)
+            .initialization_script(script)
             .on_navigation(move |destination| {
                 if origins.contains(&destination.origin()) {
                     return true;
@@ -250,6 +252,24 @@ impl Window {
 
         Ok(())
     }
+}
+
+/// Write the script that tells the first page of a window's origin which window opens again.
+fn identify(id: &str, url: &tauri::Url) -> serde_json::Result<String> {
+    let id = serde_json::to_string(id)?;
+    let origin = serde_json::to_string(&url.origin().ascii_serialization())?;
+
+    Ok(format!(
+        r#"if (window === top && location.origin === {origin}) {{
+    const isFirst = sessionStorage.getItem("destack.window") === null;
+    if (isFirst) {{
+        sessionStorage.setItem("destack.window", {id});
+        sessionStorage.setItem("destack.window.opening", "again");
+    }} else {{
+        sessionStorage.removeItem("destack.window.opening");
+    }}
+}}"#
+    ))
 }
 
 /// Show a window its page has not shown yet, and tell the page, which then leaves it.
