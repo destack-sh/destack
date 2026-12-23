@@ -15,3 +15,9 @@ test("reserve a person's receipts from the roles of their space", () => {
     // reserve every way to read or write one
     expect(reserved).toEqual([true, true, true]);
 });
+
+test("leave a receipt of opening an object out of undo", () => {
+    // undo a manual mark
+    const { create, open } = receipt.methods;
+    expect([create.inverse === undefined, open.inverse]).toEqual([false, undefined]);
+});

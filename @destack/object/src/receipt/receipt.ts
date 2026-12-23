@@ -35,6 +35,11 @@ export const receipt = defineObject(
     (method) => ({
         /** Mark the object read now, once per person. */
         create: method.create({ onConflict: { key: "owner", update: ["readAt"] } }),
+        /** Mark an object read when a person opens it. */
+        open: method.create({
+            isUndoable: false,
+            onConflict: { key: "owner", update: ["readAt"] },
+        }),
         list: method.list(),
         delete: method.delete(),
     }),
