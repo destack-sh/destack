@@ -6,8 +6,8 @@ const Busy = dynamic(() => "span");
 
 /** The properties of a loading boundary. */
 export interface LoadingProperties {
-    /** What shows while the children load, nothing when absent. */
-    readonly fallback?: JSX.Element;
+    /** What shows while the children load, null for a decoration that needs no sign. */
+    readonly fallback: JSX.Element;
     /** The value whose change shows the fallback again, as Solid's `on` does. */
     readonly on?: unknown;
     /** The children, which may load. */

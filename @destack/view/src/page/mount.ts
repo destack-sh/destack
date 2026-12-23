@@ -430,6 +430,7 @@ export function renderView(
     return renderRoot(
         () =>
             createComponent(Loading, {
+                fallback: null,
                 get children() {
                     // follow no build
                     return createComponent(ViewRoot, {

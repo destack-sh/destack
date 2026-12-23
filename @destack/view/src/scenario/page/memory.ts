@@ -214,6 +214,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     });
 
     return createComponent(Loading, {
+        fallback: null,
         get children() {
             // mount the view as a page does, under its package's telemetry and the person's language
             const { component, mount, localization } = opened();
