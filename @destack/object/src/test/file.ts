@@ -15,7 +15,7 @@ export interface TestFileClient {
 
 /** Make a file client whose store takes parts and makes files of them in memory. */
 export function testFileClient(
-    environment: Pick<Environment, "clock" | "crypto">,
+    environment: Pick<Environment, "clock" | "crypto" | "scheduler">,
     answer: (request: Request, count: number) => Response | Error | undefined = () => undefined,
 ): TestFileClient {
     const requests: string[] = [];

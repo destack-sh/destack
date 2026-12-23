@@ -29,8 +29,8 @@ export interface Endpoint {
 
 /** The server a client sends files to, and the effects it sends them with. */
 export interface ObjectFileClientOptions extends Endpoint {
-    /** The clock retries wait on, and the crypto parts are hashed with. */
-    readonly environment: Pick<Environment, "clock" | "crypto">;
+    /** The clock of retries, the crypto of hashes, and the scheduler counting the work. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "scheduler">;
 }
 
 /** The bytes of a file to send, as a Blob has them. */
@@ -242,7 +242,7 @@ class PartUpload implements Upload {
             body: JSON.stringify({ ...this.input, parts } satisfies ObjectFileInput),
         });
 
-        return ObjectFile.parse(await answer.json());
+        return ObjectFile.parse(answer);
     }
 
     /** Send parts until none waits. */
@@ -256,29 +256,34 @@ class PartUpload implements Upload {
                 return;
             }
 
-            // hash and send it
+            // read and hash it, in flight as the page's work
+            const { crypto, scheduler } = this.#options.environment;
             const start = place * PART_BYTES;
-            const bytes = await this.#body
-                .slice(start, Math.min(start + PART_BYTES, this.size))
-                .bytes();
-            const digest = await Digest.of(bytes, this.#options.environment.crypto);
+            const part = this.#body.slice(start, Math.min(start + PART_BYTES, this.size));
+            const { bytes, digest } = await scheduler.task(async () => {
+                const read = await part.bytes();
+
+                return { bytes: read, digest: await Digest.of(read, crypto) };
+            });
+
+            // send it
             const address = ObjectFilePart.address(this.#options.url, digest);
             const answer = await this.#request(address, { method: "PUT", body: bytes });
-            this.#parts[place] = ObjectFilePart.parse(await answer.json());
+            this.#parts[place] = ObjectFilePart.parse(answer);
             this.#tell();
         }
     }
 
-    /** Send a request to an address, again while the server may take it later. */
+    /** Send a request and read its answer, again while the server may take it later. */
     async #request(
         address: string,
         options: {
             readonly method: string;
             readonly body: string | Uint8Array<ArrayBuffer>;
         },
-    ): Promise<Response> {
+    ): Promise<unknown> {
         // send as the options say, until the upload is cancelled
-        const { clock } = this.#options.environment;
+        const { clock, scheduler } = this.#options.environment;
         const { signal } = this.#cancelling;
 
         // try it, counting the attempts the server did not ask to wait for
@@ -295,9 +300,9 @@ class PartUpload implements Upload {
 
             this.#isLost = answer === undefined;
 
-            // answer a success
+            // read a success, in flight as the page's work
             if (answer?.ok === true) {
-                return answer;
+                return await scheduler.task(async (): Promise<unknown> => await answer.json());
             }
 
             // refuse what no retry changes, a server over its rate saying when one does
