@@ -3,7 +3,7 @@ import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { defineObject, field, nested, orderable } from "@destack/object";
 import { ViewDescription } from "@destack/package/manifest";
-import { Digest, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { space } from "@destack/theme/tokens.stylex";
@@ -17,6 +17,7 @@ import {
     type JSX,
     onCleanup,
     useActions,
+    useSelection,
     ViewMount,
 } from "@destack/view";
 import { defineRoute, defineView, ViewContext } from "@destack/view/declare";
@@ -24,7 +25,7 @@ import { renderView, testBrowser } from "@destack/view/test";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { PanelMenu } from "./panel.tsx";
 import { PanelMenuListing } from "./listing.tsx";
-import { PanelMenuTree } from "./tree.tsx";
+import { PanelMenuTree, PanelOutline } from "./tree.tsx";
 
 /** The scope the pages live in. */
 const SCOPE = "wiki-1";
@@ -74,11 +75,14 @@ type Page = {
 /** The guide's identifier. */
 const GUIDE = "page-01996ab0-0000-7000-8000-000000000001";
 
+/** The identifier of the setup inside the guide. */
+const SETUP = "page-01996ab0-0000-7000-8000-000000000002";
+
 /** The wiki's pages: a guide with its setup, the changelog, then the questions. */
 const PAGES: readonly Page[] = [
     { id: GUIDE, scope: SCOPE, title: "Guide", parent: null },
     {
-        id: "page-01996ab0-0000-7000-8000-000000000002",
+        id: SETUP,
         scope: SCOPE,
         title: "Setup",
         parent: page.reference(SCOPE, GUIDE),
@@ -116,7 +120,7 @@ function refuse(): never {
 }
 
 /** Render the pages' tree in the wiki's view, moving each page where the type's move places it. */
-function renderTree(): HTMLElement {
+function renderTree(shown: () => JSX.Element = Tree): HTMLElement {
     // lay every element out a row high, the indent probe an indent wide
     const measure = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
     Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -154,7 +158,7 @@ function renderTree(): HTMLElement {
         attaching.signal,
     );
     onTestFinished(
-        renderView(() => <Tree />, element, {
+        renderView(shown, element, {
             package: import.meta.destack.package,
             actions,
             theme: destackTheme,
@@ -292,4 +296,38 @@ test("lift a row, carry it in, and drop it", () => {
     press(element, "FAQ", { key: " " });
 
     expect(rowsOf(element)).toEqual(["Guide", "Changelog", "  FAQ"]);
+});
+
+test("open the rows above each row shown, leaving them as a person folds them", () => {
+    // outline the pages, whose selection and titles the test sets
+    let select: (id: string) => void = refuse;
+    let retitle: (title: string) => void = refuse;
+    const element = renderTree(() => {
+        const [rows, setRows] = createSignal<readonly Page[]>(PAGES);
+        const selection = useSelection();
+        select = (id) => selection.select([page.reference(SCOPE, id)]);
+        retitle = (title) => void setRows((all) => all.map((each) => ({ ...each, title })));
+
+        return <PanelOutline view={view} type={page} rows={rows()} order="ascending" />;
+    });
+    const folded = rowsOf(element);
+
+    // select the setup inside the guide, then fold the guide
+    select(SETUP);
+    flush();
+    const opened = rowsOf(element);
+    const caret = element.querySelector<HTMLElement>("[data-slot=tree-item-toggle]");
+    present(caret, "the guide's caret").click();
+    flush();
+    const closed = rowsOf(element);
+
+    // write every page anew, which keeps the guide folded
+    retitle("Page");
+    flush();
+    expect({ folded, opened, closed, retitled: rowsOf(element).length }).toEqual({
+        folded: ["Guide", "Changelog", "FAQ"],
+        opened: ["Guide", "  Setup", "Changelog", "FAQ"],
+        closed: ["Guide", "Changelog", "FAQ"],
+        retitled: 3,
+    });
 });

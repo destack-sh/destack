@@ -190,14 +190,42 @@ function ObjectTree(properties: {
     const byParent = createMemo(() => Map.groupBy(listed(), parentOf));
     const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
 
-    // store the rows a person opens in this view
+    // list the rows above the shown row
+    const ancestors = createMemo(
+        (): string[] => {
+            // walk up from the shown row
+            const found: string[] = [];
+            const id = shown();
+            const row = id === undefined ? undefined : byId().get(id);
+            let parent = row === undefined ? null : parentOf(row);
+            while (parent !== null) {
+                found.push(parent);
+                parent = parentOf(rowOf(parent));
+            }
+
+            return found;
+        },
+        {
+            // keep the list while the same rows are above
+            equals: (one, other) =>
+                one.length === other.length && one.every((id, at) => id === other[at]),
+        },
+    );
+
+    // store the rows a person opens in this view, and open those above each row shown
     const { storage } = useEnvironment();
     const key = `${view.name}.${type.name}.tree.expanded`;
     const stored = storage.local.getItem(key);
     const initial = stored === null ? [] : Expanded.parse(JSON.parse(stored));
-    const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set(initial), {
-        ownedWrite: true,
-    });
+    const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(
+        (previous) => {
+            const opened = previous ?? new Set(initial);
+            const closed = ancestors().filter((id) => !opened.has(id));
+
+            return closed.length === 0 ? opened : new Set([...opened, ...closed]);
+        },
+        { ownedWrite: true },
+    );
     const expand = (id: string, isExpanded: boolean) => {
         // add or remove the row
         setExpanded((previous) => {
@@ -215,24 +243,6 @@ function ObjectTree(properties: {
         });
     };
     createEffect(expanded, (next) => storage.local.setItem(key, JSON.stringify([...next])));
-
-    // open the rows above the shown row, so it shows in place
-    createEffect(
-        () => {
-            // walk up from the shown row
-            const above: string[] = [];
-            const id = shown();
-            const row = id === undefined ? undefined : byId().get(id);
-            let parent = row === undefined ? null : parentOf(row);
-            while (parent !== null) {
-                above.push(parent);
-                parent = parentOf(rowOf(parent));
-            }
-
-            return above;
-        },
-        (above) => above.forEach((id) => expand(id, true)),
-    );
 
     // lay the shown rows out flat
     const rows = createMemo(() => {
