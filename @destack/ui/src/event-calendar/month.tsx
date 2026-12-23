@@ -2,7 +2,8 @@ import { state } from "@destack/theme/state";
 import { plural, t } from "@destack/locale";
 import { type DateSpan, nth, PlainDate, WEEK_DAYS, MonthGrid, Segment } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -16,6 +17,7 @@ import {
     untrack,
     useContext,
     useLocale,
+    useEnvironment,
 } from "@destack/view";
 import { Draggable, Droppable } from "../drag/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
@@ -40,6 +42,9 @@ const WEEK_HEIGHT = `calc(22 * ${space[1]})`;
 
 /** The droppable of a month's days. */
 const MONTH = "event-calendar-month";
+
+/** The most dots under a date, as many as fit under its number. */
+const DOTS = 3;
 
 /** The views the part shows. */
 const MONTH_VIEWS: readonly EventCalendarView[] = ["month"];
@@ -121,6 +126,76 @@ const styles = style.create({
         textAlign: "center",
         zIndex: 1,
     },
+    // take the height of the weeks alone, without lines, over the day's events
+    dotted: {
+        flexGrow: 0,
+        flexShrink: 0,
+        overflowY: "visible",
+        gridAutoRows: size[4],
+        borderBlockWidth: 0,
+    },
+    // center a date over its dots, as wide as a finger's touch
+    dottedNumber: {
+        display: "grid",
+        placeItems: "center",
+        justifySelf: "center",
+        inlineSize: size[2],
+        blockSize: size[2],
+        marginInline: 0,
+        marginBlockStart: 0,
+    },
+    plain: {
+        alignContent: "start",
+        borderBlockEndWidth: 0,
+        rowGap: 0,
+        paddingBlockEnd: 0,
+    },
+    // set apart today where another day is chosen
+    dottedToday: {
+        color: swatch.accentText,
+        fontWeight: weight.semibold,
+    },
+    dots: {
+        gridRow: 2,
+        display: "flex",
+        justifyContent: "center",
+        gap: stroke.ring,
+        pointerEvents: "none",
+        zIndex: 1,
+    },
+    dot: {
+        inlineSize: space[1],
+        blockSize: space[1],
+        borderRadius: radius.full,
+    },
+    // scroll the day's events in the room below the month
+    list: {
+        flexGrow: 1,
+        minHeight: 0,
+        overflowY: "auto",
+        display: "flex",
+        flexDirection: "column",
+        gap: space[1],
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
+        paddingBlockStart: space[3],
+    },
+    listDate: {
+        margin: 0,
+        fontWeight: weight.semibold,
+    },
+    listEvents: {
+        display: "flex",
+        flexDirection: "column",
+        margin: 0,
+        padding: 0,
+        listStyleType: "none",
+    },
+    listEmpty: {
+        margin: 0,
+        color: color.mutedForeground,
+    },
     outside: {
         color: color.mutedForeground,
     },
@@ -134,7 +209,15 @@ const styles = style.create({
         borderRadius: radius[2],
         color: color.mutedForeground,
         fontWeight: weight.medium,
+        whiteSpace: "nowrap",
         zIndex: 1,
+    },
+    // count in full where a day has room, else by the number alone
+    full: {
+        display: { default: "inline", [NARROW_QUERY]: "none" },
+    },
+    short: {
+        display: { default: "none", [NARROW_QUERY]: "inline" },
     },
 });
 
@@ -150,6 +233,7 @@ const places = style.create({
         gridColumn: `${String(column)} / span ${String(span)}`,
         gridRow: "1 / -1",
     }),
+    fill: (hue: string) => ({ backgroundColor: hue }),
     rows: (events: number) => ({
         gridTemplateRows: `repeat(${String(events + 2)}, auto) 1fr`,
     }),
@@ -320,7 +404,11 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     );
 
     // turn the pages by a finger's swipe
-    const swipe = new EventCalendarSwipe(calendar, () => locale().direction === "rtl");
+    const swipe = new EventCalendarSwipe(
+        calendar,
+        () => locale().direction === "rtl",
+        useEnvironment().clock,
+    );
 
     return (
         <EventCalendarMonthContext value={month}>
@@ -328,7 +416,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                 "div",
                 "event-calendar-month",
                 rest,
-                () => [styles.month, swipe.style()],
+                () => [styles.month, calendar.isDotted() && styles.dotted, swipe.style()],
                 mergeProperties(
                     {
                         role: "grid" as const,
@@ -353,6 +441,11 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                     },
                 ),
             )}
+
+            {/* The chosen day's events, below a month of dots */}
+            <Show when={calendar.isDotted()}>
+                <EventCalendarDayList />
+            </Show>
         </EventCalendarMonthContext>
     );
 }
@@ -438,7 +531,11 @@ export function EventCalendarWeek(
         "div",
         "event-calendar-week",
         rest,
-        () => [styles.week, places.columns(days.length), places.rows(calendar.dayMaxEvents())],
+        () => [
+            styles.week,
+            places.columns(days.length),
+            calendar.isDotted() ? styles.plain : places.rows(calendar.dayMaxEvents()),
+        ],
         {
             role: "row" as const,
             get children() {
@@ -518,9 +615,9 @@ export function EventCalendarMonthDay(properties: EventCalendarPartProperties): 
                 () => [
                     state.focusInset,
                     styles.day,
-                    index() > 0 && styles.divided,
+                    index() > 0 && !calendar.isDotted() && styles.divided,
                     places.column(index() + 1),
-                    calendar.isRestDay(day) && styles.weekend,
+                    calendar.isRestDay(day) && !calendar.isDotted() && styles.weekend,
                     month.isTarget(day) && state.target,
                 ],
                 mergeProperties(
@@ -541,7 +638,9 @@ export function EventCalendarMonthDay(properties: EventCalendarPartProperties): 
             {contentOr(properties, () => (
                 <>
                     <EventCalendarDate />
-                    <EventCalendarDayContent />
+                    <Show when={calendar.isDotted()} fallback={<EventCalendarDayContent />}>
+                        <EventCalendarDots />
+                    </Show>
                     <EventCalendarMore />
                 </>
             ))}
@@ -563,6 +662,7 @@ export function EventCalendarDate(
     const { day, index } = useEventCalendarDay();
     const rest = omit(properties, "children");
     const isToday = () => PlainDate.equals(day, calendar.today());
+    const isChosen = () => calendar.isDotted() && PlainDate.equals(day, calendar.date());
     let date: HTMLElement | undefined;
     calendar.focus.bind(
         () => day,
@@ -574,12 +674,14 @@ export function EventCalendarDate(
         "event-calendar-date",
         rest,
         () => [
-            text.xs,
+            calendar.isDotted() ? text.base : text.xs,
             state.hover,
             styles.number,
+            calendar.isDotted() && styles.dottedNumber,
             places.column(index() + 1),
             MonthGrid.isOutside(month.grid(), day) && styles.outside,
-            isToday() && [state.checked, styles.today],
+            isToday() && (calendar.isDotted() ? styles.dottedToday : [state.checked, styles.today]),
+            isChosen() && [state.checked, styles.today],
         ],
         mergeProperties(
             {
@@ -625,6 +727,73 @@ export function EventCalendarDayContent(): JSX.Element {
     );
 }
 
+/** Render a dot for each color of a day's events, up to three. */
+export function EventCalendarDots(): JSX.Element {
+    // read the colors of the events on the day, each once
+    const calendar = useEventCalendar();
+    const { day, index } = useEventCalendarDay();
+    const hues = () =>
+        [...new Set(calendar.eventsOn(day).map((event) => calendar.colorOf(event)))].slice(0, DOTS);
+
+    return (
+        <span
+            data-slot="event-calendar-dots"
+            aria-hidden="true"
+            {...style.attrs(styles.dots, places.column(index() + 1))}
+        >
+            <For each={hues()}>
+                {(hue) => <span {...style.attrs(styles.dot, places.fill(swatches[hue].mark))} />}
+            </For>
+        </span>
+    );
+}
+
+/** Render the events of the calendar's date in order, below a month of dots. */
+export function EventCalendarDayList(): JSX.Element {
+    // list the day's events as an agenda does
+    const calendar = useEventCalendar();
+    const locale = useLocale();
+    const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
+    const events = createMemo(() => calendar.eventsOn(calendar.date()));
+
+    return (
+        <section
+            data-slot="event-calendar-day-list"
+            aria-live="polite"
+            {...style.attrs(text.sm, styles.list)}
+        >
+            {/* Date */}
+            <h3 {...style.attrs(text.sm, styles.listDate)}>
+                {locale().plainDate(calendar.date(), {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                })}
+            </h3>
+
+            {/* Events */}
+            <Show
+                when={events().length > 0}
+                fallback={
+                    <p {...style.attrs(text.sm, styles.listEmpty)}>
+                        {locale().render(t.context("label")`No events`)}
+                    </p>
+                }
+            >
+                <ul {...style.attrs(styles.listEvents)}>
+                    <For each={events()} keyed={(event) => event.key}>
+                        {(event) => (
+                            <li>
+                                <Render event={event()} layout="list" isStart isEnd />
+                            </li>
+                        )}
+                    </For>
+                </ul>
+            </Show>
+        </section>
+    );
+}
+
 /** Render the link to a day's events past the limit, opening the day. */
 export function EventCalendarMore(
     properties: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class"> & {
@@ -638,7 +807,13 @@ export function EventCalendarMore(
     const { day, index } = useEventCalendarDay();
     const { segments } = useEventCalendarWeek();
     const rest = omit(properties, "children");
-    const hidden = () => Segment.hidden(segments(), day, calendar.dayMaxEvents());
+    const hidden = () =>
+        calendar.isDotted() ? 0 : Segment.hidden(segments(), day, calendar.dayMaxEvents());
+
+    // count them in full, and by the number for a narrow day
+    const full = () =>
+        locale().render(t`${plural(hidden(), { one: "+# more", other: "+# more" })}`);
+    const short = () => `+${locale().number(hidden())}`;
 
     return (
         <Show when={hidden() > 0}>
@@ -655,12 +830,16 @@ export function EventCalendarMore(
                 mergeProperties(
                     {
                         type: "button" as const,
+                        get "aria-label"() {
+                            return full();
+                        },
                         get children() {
-                            return contentOr(properties, () =>
-                                locale().render(
-                                    t`${plural(hidden(), { one: "+# more", other: "+# more" })}`,
-                                ),
-                            );
+                            return contentOr(properties, () => (
+                                <>
+                                    <span {...style.attrs(styles.full)}>{full()}</span>
+                                    <span {...style.attrs(styles.short)}>{short()}</span>
+                                </>
+                            ));
                         },
                     },
                     { onClick: () => calendar.open(day) },

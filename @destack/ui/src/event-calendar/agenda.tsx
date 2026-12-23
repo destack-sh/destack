@@ -6,7 +6,6 @@ import { text } from "@destack/theme/text";
 import { createMemo, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./state.ts";
 import { OfferedView } from "./view.tsx";
-import { CalendarEvent } from "./event.ts";
 import { EventCalendarEvent } from "./chip.tsx";
 
 /** The width of an agenda day's date, room for a date such as "Wed, 18 Nov". */
@@ -80,26 +79,10 @@ function AgendaView(): JSX.Element {
     const state = useEventCalendar();
     const locale = useLocale();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
-    const spans = createMemo(() =>
-        state
-            .events()
-            .filter((event) => !CalendarEvent.isBackground(event))
-            .toSorted((left, right) => startOf(left) - startOf(right))
-            .map((event) => ({ event, span: CalendarEvent.span(event, state.timeZone()) })),
-    );
     const days = createMemo(() =>
         state
             .days()
-            .map((day) => ({
-                day,
-                events: spans()
-                    .filter(
-                        ({ span }) =>
-                            PlainDate.compare(span.start, day) <= 0 &&
-                            PlainDate.compare(span.end, day) >= 0,
-                    )
-                    .map(({ event }) => event),
-            }))
+            .map((day) => ({ day, events: state.eventsOn(day) }))
             .filter((entry) => entry.events.length > 0),
     );
 
@@ -144,9 +127,4 @@ function AgendaView(): JSX.Element {
             </ul>
         </Show>
     );
-}
-
-/** Read an event's order in a day: all-day events first, then timed ones by start. */
-function startOf(event: CalendarEvent): number {
-    return CalendarEvent.isTimed(event) ? event.start : Number.NEGATIVE_INFINITY;
 }

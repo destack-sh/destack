@@ -103,6 +103,11 @@ export const CalendarEvent = {
         return event.display === "background";
     },
 
+    /** Read an event's order in a day: whole-day events first, then timed ones by start. */
+    order(event: CalendarEvent): number {
+        return CalendarEvent.isTimed(event) ? event.start : Number.NEGATIVE_INFINITY;
+    },
+
     /** Read an event's days in a zone, its last day included. */
     span(event: CalendarEvent, timeZone: string): DateSpan {
         // read a timed event's days, or an all-day event's dates

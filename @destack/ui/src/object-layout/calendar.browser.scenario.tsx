@@ -60,6 +60,81 @@ export const objectLayoutCalendarMonth = defineScenario({
     then: [{ count: { css: "[data-slot=event-calendar-event]" }, is: 12 }],
 });
 
+/** The events of the day chosen in a phone's month. */
+const CHOSEN = {
+    css: "[data-slot=event-calendar-event]",
+    within: { css: "[data-slot=event-calendar-day-list]" },
+};
+
+/** The month on a phone: dots under its dates, and the events of the day a press chooses. */
+export const objectLayoutCalendarPhone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    globals: { device: "phone" },
+    name: "phone",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    then: [
+        { count: { css: "[data-slot=event-calendar-event]" }, is: 0 },
+        {
+            text: { css: "[data-slot=event-calendar-day-list]" },
+            is: "Saturday, 10 OctoberNo events",
+        },
+    ],
+    when: [
+        {
+            click: { role: "button", name: "Monday, 5 October 2026" },
+            then: [{ count: CHOSEN, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Thursday, 8 October 2026" },
+            then: [{ count: CHOSEN, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Saturday, 10 October 2026" },
+            then: [{ count: CHOSEN, is: 0 }],
+        },
+    ],
+});
+
+/** The sessions' table on a phone, whose rows stand in for its columns. */
+export const objectLayoutTablePhone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    globals: { device: "phone" },
+    name: "tablePhone",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        {
+            set: { path: "/sessions", query: { layout: "table" } },
+            then: [
+                { count: { css: "table" }, is: 0 },
+                { count: { css: "[data-slot=object-list-item-title]" }, is: 3 },
+            ],
+        },
+    ],
+});
+
+/** The sessions' timeline on a phone, whose rows stand in for its bars. */
+export const objectLayoutTimelinePhone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    globals: { device: "phone" },
+    name: "timelinePhone",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        {
+            set: { path: "/sessions", query: { layout: "timeline" } },
+            then: [
+                { count: { css: "[data-slot=timeline]" }, is: 0 },
+                { count: { css: "[data-slot=object-list-item-title]" }, is: 3 },
+            ],
+        },
+    ],
+});
+
 /** Find the events shown on a day of the month. */
 const eventsOn = (date: string) => ({
     css: "[data-slot=event-calendar-event]",
@@ -255,5 +330,179 @@ export const objectLayoutCalendarDeleteAll = defineScenario({
         { texts: eventsOn("2026-10-05"), is: [] },
         { texts: eventsOn("2026-10-12"), is: [] },
         { texts: eventsOn("2026-10-26"), is: [] },
+    ],
+});
+
+/** Retitle the sync of a date in its card, which asks which dates it means as the card closes. */
+const retitle = (date: string) =>
+    [
+        { click: { css: `[data-event$="@${date}"]` } },
+        { click: { role: "textbox", name: "Title", within: { role: "dialog" } } },
+        { press: "End" },
+        { compose: [" in Bern"] },
+        // leave the title, then the card
+        { press: "Escape" },
+        { press: "Escape" },
+    ] as const;
+
+/** Retitle one weekly sync from its card, which leaves the others. */
+export const objectLayoutCalendarEditOne = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "editOne",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...retitle("2026-10-12"),
+        {
+            focus: { role: "button", name: "This one" },
+            then: [
+                { text: { css: "[data-slot=dialog-title]" }, is: "Change “Team sync”?" },
+                {
+                    text: { css: "[data-slot=dialog-description]" },
+                    is: "Mon, 12 Oct, 11:00–12:00",
+                },
+            ],
+        },
+        {
+            click: { role: "button", name: "This one" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: ["11:00Team sync in Bern"] },
+        { texts: eventsOn("2026-10-19"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-26"), is: ["10:00Team sync"] },
+    ],
+});
+
+/** Retitle a weekly sync and the later ones from its card, which leaves the earlier ones. */
+export const objectLayoutCalendarEditFollowing = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "editFollowing",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...retitle("2026-10-19"),
+        {
+            click: { role: "button", name: "This and following" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-19"), is: ["11:00Team sync in Bern"] },
+        { texts: eventsOn("2026-10-26"), is: ["10:00Team sync in Bern"] },
+    ],
+});
+
+/** Retitle every weekly sync from the card of one, which moves none. */
+export const objectLayoutCalendarEditAll = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "editAll",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...retitle("2026-10-12"),
+        {
+            click: { role: "button", name: "All" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync in Bern"] },
+        { texts: eventsOn("2026-10-12"), is: ["11:00Team sync in Bern"] },
+        { texts: eventsOn("2026-10-26"), is: ["10:00Team sync in Bern"] },
+    ],
+});
+
+/** Retitle a weekly sync, then leave every date as it was. */
+export const objectLayoutCalendarEditNone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "editNone",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...retitle("2026-10-12"),
+        { focus: { role: "button", name: "This one" } },
+        { press: "Escape", then: [{ count: { role: "dialog" }, is: 0 }] },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: ["11:00Team sync"] },
+    ],
+});
+
+/** Delete one weekly sync from its card's menu, which asks which dates it means. */
+export const objectLayoutCalendarDeleteCard = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "deleteCard",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        { click: { css: `[data-event$="@2026-10-12"]` } },
+        { click: { role: "button", name: "More actions", within: { role: "dialog" } } },
+        { click: { role: "menuitem", name: "Delete" } },
+        {
+            click: { role: "button", name: "This one" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: [] },
+        { texts: eventsOn("2026-10-19"), is: ["11:00Team sync"] },
+    ],
+});
+
+/** Give one weekly sync the whole day from its card, then choose every date. */
+export const objectLayoutCalendarEditTime = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "editTime",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        { click: { css: `[data-event$="@2026-10-12"]` } },
+        { click: { role: "radio", name: "All day", within: { role: "dialog" } } },
+        { press: "Escape" },
+        {
+            click: { role: "button", name: "All" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: ["Team sync"] },
+        { texts: eventsOn("2026-10-26"), is: ["Team sync"] },
+    ],
+});
+
+/** Give one weekly sync the whole day from its card, which leaves the others at their time. */
+export const objectLayoutCalendarEditTimeOne = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "editTimeOne",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        { click: { css: `[data-event$="@2026-10-12"]` } },
+        { click: { role: "radio", name: "All day", within: { role: "dialog" } } },
+        { press: "Escape" },
+        {
+            click: { role: "button", name: "This one" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: ["Team sync"] },
+        { texts: eventsOn("2026-10-19"), is: ["11:00Team sync"] },
     ],
 });

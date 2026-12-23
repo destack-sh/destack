@@ -5,6 +5,7 @@ import {
     ObjectGroup,
     type ObjectRow,
     type ObjectType,
+    Place,
     type Timed,
     TITLE_LINE,
 } from "@destack/object";
@@ -14,28 +15,35 @@ import { ObjectReference } from "@destack/sync";
 import type { Moment } from "@destack/db";
 import type { TypeLayout } from "@destack/object/client";
 import {
+    isSameList,
     type JsonObject,
     PlainDate,
     present,
     type Repeat,
     schema,
-    TimeZone,
     type TimeScale,
+    TimeZone,
 } from "@destack/schema";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import {
     type Accessor,
+    ActionRegistry,
     createContext,
     createEffect,
     createMemo,
     createSignal,
     For,
+    handle,
     type JSX,
     type LayoutQuery,
+    Loading,
     mapArray,
     omit,
+    place,
     Show,
+    untrack,
     useActionContext,
     useActions,
     useAppearance,
@@ -43,6 +51,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    usePageWindow,
     useObjects,
     useQuery,
     useSelection,
@@ -53,11 +62,12 @@ import {
     ActionBarClear,
     ActionBarCount,
     ActionBarMenu,
+    removeItems,
 } from "../action/index.ts";
 import * as board from "../board/index.ts";
 import {
     CalendarEvent,
-    type CalendarRepeatChange,
+    CalendarRepeatChange,
     type CalendarRepeatExtent,
     CalendarRepeatRemoval,
     EventCalendar,
@@ -130,6 +140,7 @@ import {
 } from "../timeline/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
 import { LineText } from "../line-text/index.ts";
 
@@ -148,6 +159,9 @@ const CARD_HEIGHT = 104;
 /** The height of a feed's entry, in pixels, until it is measured: a line between its paddings. */
 const ENTRY_HEIGHT = 36;
 
+/** The lines shown while a pressed object's card loads: its title, its time and its place. */
+const CARD_LINES = 3;
+
 /** The length of an event placed by a single time, an hour as calendars create one by default. */
 const HOUR = 60 * 60 * 1000;
 
@@ -163,7 +177,8 @@ const styles = style.create({
         flexGrow: 1,
         minHeight: 0,
         overflowY: "auto",
-        padding: space[4],
+        paddingBlock: space[4],
+        paddingInline: bar.inset,
     },
     board: {
         display: "flex",
@@ -192,7 +207,7 @@ const styles = style.create({
         flexDirection: "column",
         flexGrow: 1,
         minHeight: 0,
-        paddingInline: space[3],
+        paddingInline: bar.inset,
         paddingBlockEnd: space[3],
     },
     // fill the layout's height in place of the calendar's own
@@ -209,7 +224,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         paddingBlock: space[2],
-        paddingInline: space[4],
+        paddingInline: bar.inset,
     },
     // stack a card's title over its values
     card: {
@@ -318,8 +333,7 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
                     group.walk().flatMap((each) => (each.groups.length === 0 ? each.rows : [])),
                 ),
         {
-            equals: (one, other) =>
-                one.length === other.length && one.every((row, index) => row === other[index]),
+            equals: isSameList,
         },
     );
 
@@ -355,6 +369,13 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
             </Show>
         </ObjectLayoutDisplayContext>
     );
+}
+
+/** Report whether the window is compact, where rows stand in for columns and time. */
+function useIsCompact(): Accessor<boolean> {
+    const window = usePageWindow();
+
+    return () => window.size() === "compact";
 }
 
 /** Report whether the layout shows a display kind. */
@@ -540,68 +561,79 @@ export function ObjectLayoutTableColumn(properties: {
     );
 }
 
-/** Render the objects as a table, a column per value the layout shows, while it shows a table. */
+/** Render the objects as a table while the layout shows one, and as rows in a compact window. */
 export function ObjectLayoutTable(properties: {
     /** The columns after those of the layout. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // follow the display while it shows a table
-    const display = useDisplay();
     const shows = useShows("table");
-    const locale = useLocale();
+    const isCompact = useIsCompact();
 
     return (
         <Show when={shows()}>
-            <div {...style.attrs(styles.table)}>
-                <ObjectTable object={display.object}>
-                    {/* Columns */}
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>
-                                {locale().capitalize(
-                                    locale().render(display.object.declared.title, { count: 1 }),
-                                )}
-                            </TableHead>
-                            <For each={display.query.fields()}>
-                                {(name) => (
-                                    <TableHead>
-                                        <ObjectFieldLabel object={display.object} name={name} />
-                                    </TableHead>
-                                )}
-                            </For>
-                            {properties.children}
-                        </TableRow>
-                    </TableHeader>
+            <Show when={isCompact()} fallback={<ObjectLayoutColumns {...properties} />}>
+                <ObjectLayoutRows />
+            </Show>
+        </Show>
+    );
+}
 
-                    {/* Objects */}
-                    <TableBody>
-                        <For each={display.rows()} keyed={(row) => row.id}>
-                            {(row) => (
-                                <ObjectTableRow object={display.object} row={row()}>
-                                    <TableCell>
-                                        <ObjectTableTitle object={display.object} row={row()} />
-                                    </TableCell>
-                                    <For each={display.query.fields()}>
-                                        {(name) => (
-                                            <TableCell>
-                                                <ObjectTableValue
-                                                    object={display.object}
-                                                    row={row()}
-                                                    name={name}
-                                                />
-                                            </TableCell>
-                                        )}
-                                    </For>
-                                    <TableRowContext value={row}>
-                                        {properties.children}
-                                    </TableRowContext>
-                                </ObjectTableRow>
+/** Render a column per value the layout shows, and a row per object. */
+function ObjectLayoutColumns(properties: {
+    /** The columns after those of the layout. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    const display = useDisplay();
+    const locale = useLocale();
+
+    return (
+        <div {...style.attrs(styles.table)}>
+            <ObjectTable object={display.object}>
+                {/* Columns */}
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>
+                            {locale().capitalize(
+                                locale().render(display.object.declared.title, { count: 1 }),
+                            )}
+                        </TableHead>
+                        <For each={display.query.fields()}>
+                            {(name) => (
+                                <TableHead>
+                                    <ObjectFieldLabel object={display.object} name={name} />
+                                </TableHead>
                             )}
                         </For>
-                    </TableBody>
-                </ObjectTable>
-            </div>
-        </Show>
+                        {properties.children}
+                    </TableRow>
+                </TableHeader>
+
+                {/* Objects */}
+                <TableBody>
+                    <For each={display.rows()} keyed={(row) => row.id}>
+                        {(row) => (
+                            <ObjectTableRow object={display.object} row={row()}>
+                                <TableCell>
+                                    <ObjectTableTitle object={display.object} row={row()} />
+                                </TableCell>
+                                <For each={display.query.fields()}>
+                                    {(name) => (
+                                        <TableCell>
+                                            <ObjectTableValue
+                                                object={display.object}
+                                                row={row()}
+                                                name={name}
+                                            />
+                                        </TableCell>
+                                    )}
+                                </For>
+                                <TableRowContext value={row}>{properties.children}</TableRowContext>
+                            </ObjectTableRow>
+                        )}
+                    </For>
+                </TableBody>
+            </ObjectTable>
+        </div>
     );
 }
 
@@ -967,6 +999,16 @@ interface CalendarObject {
 /** An object's title, color and icon. */
 type CalendarLooks = Pick<ObjectAppearance, "title" | "color" | "icon">;
 
+/** What a person changes in the card of one repeat, until they say which dates it means. */
+interface CalendarDraft {
+    /** The key of the repeating object. */
+    readonly key: string;
+    /** The date of the repeat. */
+    readonly date: PlainDate;
+    /** The changed values, by field. */
+    readonly values: JsonObject;
+}
+
 /** How a type's objects stand on a calendar: over their periods, or by one date or time. */
 class CalendarPlacement {
     /** The type. */
@@ -1005,12 +1047,53 @@ class CalendarPlacement {
         return found === undefined ? undefined : this.type.action(found[0]);
     }
 
-    /** Find the update that takes an object's period and its repeat. */
-    #updater(times: Timed) {
+    /** Find the update that takes an object's period, its repeat and some more fields. */
+    #updater(times: Timed, names: readonly string[] = []) {
         return this.type.updater([
             ...times.inputs,
             ...(times.repeat === undefined ? [] : [times.repeat]),
+            ...names,
         ]);
+    }
+
+    /** List the fields people change on one date of a repeating object. */
+    get dated(): readonly string[] {
+        // take no field of a type whose repeats never split
+        const { times, type } = this;
+        if (times === undefined || type.methods["split"] === undefined) {
+            return [];
+        }
+
+        return Object.keys(type.fields).filter(
+            (name) =>
+                name !== times.repeat &&
+                type.isSettable(name) &&
+                this.#updater(times, [name]) !== undefined,
+        );
+    }
+
+    /** Read the values that place a repeating object on one of its dates, none for another date. */
+    on(row: ObjectRow, date: PlainDate, moment: Moment): JsonObject {
+        // find the date's occurrence
+        const { times } = this;
+        const occurrence = times?.on(row, date, moment);
+
+        return times === undefined || occurrence === undefined
+            ? {}
+            : times.move(row, occurrence.start, moment);
+    }
+
+    /** Write the change that gives an object some values. */
+    write(
+        reference: ObjectReference,
+        values: JsonObject,
+    ): { readonly action: Action; readonly values: JsonObject } {
+        // find the update that takes every value
+        const { name } = this.type;
+        const times = present(this.times, `the times of ${name}`);
+        const action = present(this.#updater(times, Object.keys(values)), `the update of ${name}`);
+
+        return { action, values: { ...action.on([reference]), ...values } };
     }
 
     /** Say how an object repeats: a move splits its series, and a removal changes it. */
@@ -1088,16 +1171,21 @@ class CalendarPlacement {
     ): { readonly action: Action; readonly values: JsonObject } {
         // set the one field of an object without a period
         const { times } = this;
-        const targets = [this.type.reference(row.scope, row.id)];
+        const target = this.type.reference(row.scope, row.id);
         if (times === undefined) {
             const setter = this.type.setter(this.by);
 
-            return { action: setter, values: { ...setter.on(targets), [this.by]: event.start } };
+            return { action: setter, values: { ...setter.on([target]), [this.by]: event.start } };
         }
 
-        // move a period and its repeat, a day's end through its last instant
-        const update = present(this.#updater(times), `the update of ${this.type.name}'s time`);
+        return this.write(target, this.period(row, event, moment));
+    }
+
+    /** Write the values that place an object where an event stands, with the event's repeat. */
+    period(row: ObjectRow, event: CalendarEvent, moment: Moment): JsonObject {
+        // read the period, a day's end through its last instant
         const { timeZone } = moment;
+        const times = present(this.times, `the times of ${this.type.name}`);
         const period = CalendarEvent.isTimed(event)
             ? { start: event.start, end: event.end }
             : {
@@ -1107,14 +1195,10 @@ class CalendarPlacement {
         const { repeat } = times;
 
         return {
-            action: update,
-            values: {
-                ...update.on(targets),
-                ...times.values(row, period, moment),
-                ...(repeat === undefined || event.repeat === undefined
-                    ? {}
-                    : { [repeat]: event.repeat }),
-            },
+            ...times.values(row, period, moment),
+            ...(repeat === undefined || event.repeat === undefined
+                ? {}
+                : { [repeat]: event.repeat }),
         };
     }
 }
@@ -1295,7 +1379,102 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
         actions.start(action, element ?? null, action.on([reference(event.key)]));
     };
 
-    // ask how many repeats a move or a removal takes
+    // open the card beside the pressed object
+    const card = new PopoverState<{ readonly key: string; readonly date: PlainDate | undefined }>();
+
+    // collect what the person changes in the card of a repeat
+    const [draft, setDraft] = createSignal<CalendarDraft | undefined>(undefined);
+    const draftOf = (key: string, date: PlainDate): JsonObject => {
+        const given = draft();
+
+        return given?.key === key && given.date === date ? given.values : {};
+    };
+    const carded = createMemo(() => {
+        // find the pressed object
+        const { key, date } = card.state.payload() ?? {};
+        const row = display.rows().find((each) => each.id === key);
+        if (row === undefined || date === undefined) {
+            return row;
+        }
+
+        // show a repeat on its date, with what the person changed
+        return { ...row, ...placed().on(row, date, moment()), ...draftOf(row.id, date) };
+    });
+
+    // ask which dates the changes mean once the card closes or shows another object
+    const edit = createMemo((): CalendarRepeatChange | undefined => {
+        // wait while the person changes the card
+        const given = draft();
+        const payload = card.state.payload();
+        const isShown =
+            card.isOpen() && payload?.key === given?.key && payload?.date === given?.date;
+        const found = given === undefined ? undefined : objects().get(given.key);
+        if (given === undefined || isShown || found === undefined) {
+            return undefined;
+        }
+
+        // place the repeat as it stands, and as the person left it
+        const { placement, row, looks } = found;
+        const { date, values } = given;
+        const [event] = placement.event(row, looks, moment());
+        const placedRow = { ...row, ...placement.on(row, date, moment()), ...values };
+        const [moved] = placement.event(placedRow, looks, moment());
+        if (event === undefined || moved === undefined) {
+            return undefined;
+        }
+        const { timeZone } = moment();
+        const repeat = CalendarEvent.repeatOn(event, date, timeZone);
+
+        return new CalendarRepeatChange(event, date, repeat, omit(moved, "repeat"), timeZone);
+    });
+
+    // write the changes of a card to the dates the person means
+    const save = (
+        extent: CalendarRepeatExtent,
+        chosen: CalendarRepeatChange,
+        { key, date, values }: CalendarDraft,
+    ) => {
+        // give every date the values, its period moved as the repeat's
+        setDraft(undefined);
+        const { placement, row } = objectOf(key);
+        const { type, times } = placement;
+        const isTimeChanged = times?.inputs.some((name) => Object.hasOwn(values, name)) === true;
+        if (extent === "all") {
+            const placedRow = { ...row, ...values };
+            const moved = isTimeChanged ? placement.period(placedRow, chosen.all(), moment()) : {};
+            const written = placement.write(reference(key), { ...values, ...moved });
+            actions.start(written.action, element ?? null, written.values);
+            return;
+        }
+
+        // split the series at the repeat, at its new time where it stays timed or daily
+        const { repeat, moved } = chosen;
+        const isSameKind = CalendarEvent.isTimed(repeat) === CalendarEvent.isTimed(moved);
+        const { start, end } = moved;
+        const split = type.action("split");
+        const given = {
+            ...split.on([reference(key)]),
+            date,
+            take: extent,
+            ...(isSameKind ? { period: { start, end } } : {}),
+        };
+
+        // give the new object the values
+        actions
+            .run(split, element ?? null, given)
+            .then(async (results) => {
+                const created = schema.array(ObjectReference).parse(results ?? []);
+                for (const each of created) {
+                    const written = placement.write(each, values);
+                    await actions.run(written.action, element ?? null, written.values);
+                }
+            })
+            .catch((error: unknown) =>
+                actions.fail(ActionRegistry.change(split, given, null), error),
+            );
+    };
+
+    // ask how many repeats a change or a removal takes
     const [change, setChange] = createSignal<
         CalendarRepeatChange | CalendarRepeatRemoval | undefined
     >(undefined);
@@ -1303,6 +1482,13 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
         extent: CalendarRepeatExtent,
         chosen: CalendarRepeatChange | CalendarRepeatRemoval,
     ) => {
+        // write what the person changed in a card
+        const given = draft();
+        if (chosen instanceof CalendarRepeatChange && chosen === edit() && given !== undefined) {
+            save(extent, chosen, given);
+            return;
+        }
+
         // delete the object, or leave the removed dates out of its repeat
         setChange(undefined);
         if (chosen instanceof CalendarRepeatRemoval) {
@@ -1341,9 +1527,71 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
         actions.start(present(creation, "the creation"), element ?? null, values);
     };
 
-    // open the card beside the pressed object, else the object's page
-    const card = new PopoverState<{ readonly key: string; readonly date: PlainDate | undefined }>();
-    const carded = () => display.rows().find((row) => row.id === card.state.payload()?.key);
+    // take the changes and the deletion of the repeat a card shows
+    const pressedRepeat = () => {
+        const { key, date } = card.state.payload() ?? {};
+
+        return key === undefined || date === undefined ? undefined : { key, date };
+    };
+    const isRepeat = () => pressedRepeat() !== undefined;
+    const { dated, deletion } = untrack(placed);
+    const taking = [
+        ...dated.map((name) =>
+            handle(object.setter(name), {
+                isEnabled: isRepeat,
+                current: () => [carded()?.[name] ?? null],
+                run: ({ values }) => {
+                    const { key, date } = present(pressedRepeat(), "the repeat of the card");
+                    const value = values[name] ?? null;
+                    setDraft({ key, date, values: { ...draftOf(key, date), [name]: value } });
+                },
+            }),
+        ),
+        ...(deletion === undefined
+            ? []
+            : [
+                  handle(deletion, {
+                      isEnabled: isRepeat,
+                      run: () => {
+                          // drop the changes, and ask which dates it deletes
+                          const { key, date } = present(pressedRepeat(), "the repeat of the card");
+                          const { placement, row, looks } = objectOf(key);
+                          const [event] = placement.event(row, looks, moment());
+                          setDraft(undefined);
+                          card.close();
+                          setChange(
+                              new CalendarRepeatRemoval(
+                                  present(event, `the event of '${key}'`),
+                                  date,
+                                  locale().timeZone,
+                              ),
+                          );
+                      },
+                  }),
+              ]),
+    ];
+
+    // ask which dates a deletion of a repeat in the calendar means, as its removal does
+    const removing =
+        deletion === undefined
+            ? []
+            : [
+                  handle(deletion, {
+                      isEnabled: (target) => {
+                          const pressed = target?.closest<HTMLElement>("[data-event]");
+                          const key = pressed?.dataset["event"];
+
+                          return (
+                              key !== undefined &&
+                              !objects().has(key) &&
+                              actions.has(removeItems, target)
+                          );
+                      },
+                      run: ({ element: target }) => actions.start(removeItems, target),
+                  }),
+              ];
+
+    // open the pressed object's card, else its page
     const onAction = (key: string, date: PlainDate | undefined, pressed: HTMLElement | null) => {
         const { placement, row } = objectOf(key);
         const isOwn = placement.type === object;
@@ -1356,7 +1604,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     };
 
     return (
-        <div {...style.attrs(styles.calendar)} ref={(each) => (element = each)}>
+        <div {...style.attrs(styles.calendar)} ref={[(each) => (element = each), ...removing]}>
             <EventCalendar
                 xstyle={styles.days}
                 aria-label={locale().render(query.layout().title)}
@@ -1386,17 +1634,27 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
             <Popover state={card}>
                 <PopoverContent side="right" align="start">
                     <Show when={carded()}>
-                        {(row) => properties.children?.(row, () => card.state.payload()?.date)}
+                        {(row) => (
+                            <div ref={[place(() => Place.current(reference(row().id))), ...taking]}>
+                                {/* Open at once, before the card's own objects are read */}
+                                <Loading fallback={<SkeletonText lines={CARD_LINES} />}>
+                                    {properties.children?.(row, () => card.state.payload()?.date)}
+                                </Loading>
+                            </div>
+                        )}
                     </Show>
                 </PopoverContent>
             </Popover>
 
-            {/* How many repeats a move or a removal takes */}
+            {/* How many repeats a change or a removal takes */}
             <EventCalendarRepeatDialog
-                change={change()}
+                change={change() ?? edit()}
                 timeZone={locale().timeZone}
                 onChoose={choose}
-                onCancel={() => setChange(undefined)}
+                onCancel={() => {
+                    setChange(undefined);
+                    setDraft(undefined);
+                }}
             />
         </div>
     );
@@ -1429,16 +1687,19 @@ function ObjectLayoutCalendarWindow(properties: {
 // Timeline
 // ================================================================================
 
-/** Render the objects as bars over their periods, while the layout shows a timeline. */
+/** Render the objects as bars over a timeline while it shows one, as rows in a compact window. */
 export function ObjectLayoutTimeline(): JSX.Element {
     // wait for the rows, whose span the timeline opens at
     const display = useDisplay();
     const shows = useShows("timeline");
+    const isCompact = useIsCompact();
     const rows = () => (shows() ? display.rows() : undefined);
 
     return (
         <Show when={rows()}>
-            <ObjectLayoutTimelineBars />
+            <Show when={isCompact()} fallback={<ObjectLayoutTimelineBars />}>
+                <ObjectLayoutRows />
+            </Show>
         </Show>
     );
 }

@@ -19,7 +19,7 @@ export type CalendarRepeatExtent = "one" | "following" | "all";
 export interface EventCalendarRepeatDialogProperties<
     Change extends CalendarRepeatChange | CalendarRepeatRemoval = CalendarRepeatChange,
 > {
-    /** The moved or removed repeat, absent while there is no question. */
+    /** The changed or removed repeat, absent while there is no question. */
     readonly change: Change | undefined;
     /** The time zone the times are written in. */
     readonly timeZone: string;
@@ -29,7 +29,7 @@ export interface EventCalendarRepeatDialogProperties<
     readonly onCancel: () => void;
 }
 
-/** Ask how many repeats a move or a removal takes, with the event's title and times. */
+/** Ask how many repeats a change or a removal takes, with the event's title and times. */
 export function EventCalendarRepeatDialog<
     Change extends CalendarRepeatChange | CalendarRepeatRemoval,
 >(properties: EventCalendarRepeatDialogProperties<Change>): JSX.Element {
@@ -50,16 +50,21 @@ export function EventCalendarRepeatDialog<
     const title = (change: Change) => {
         if (!(change instanceof CalendarRepeatChange)) {
             return t.context("title")`Delete “${change.event.title}”?`;
-        } else if (change.isResize) {
+        } else if (change.kind === "resize") {
             return t.context("title")`Resize “${change.event.title}”?`;
-        } else {
+        } else if (change.kind === "move") {
             return t.context("title")`Move “${change.event.title}”?`;
+        } else {
+            return t.context("title")`Change “${change.event.title}”?`;
         }
     };
-    const span = (change: Change) =>
-        change instanceof CalendarRepeatChange
-            ? `${times(change.repeat)} → ${times(change.moved)}`
-            : times(change.repeat);
+    const span = (change: Change) => {
+        // write both times of a repeat that takes place at another one
+        const before = times(change.repeat);
+        const after = change instanceof CalendarRepeatChange ? times(change.moved) : before;
+
+        return before === after ? before : `${before} → ${after}`;
+    };
 
     return (
         <Dialog
@@ -92,7 +97,10 @@ export function EventCalendarRepeatDialog<
                                         {locale().render(t.context("option")`This and following`)}
                                     </Button>
                                 </Show>
-                                <Button onClick={() => properties.onChoose("one", change())}>
+                                <Button
+                                    autofocus
+                                    onClick={() => properties.onChoose("one", change())}
+                                >
                                     {locale().render(t.context("option")`This one`)}
                                 </Button>
                             </DialogFooter>

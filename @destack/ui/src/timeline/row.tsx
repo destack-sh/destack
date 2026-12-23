@@ -3,7 +3,7 @@ import { Icon } from "@destack/ui/icon";
 import { nth } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type Accessor, For, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import { Draggable } from "../drag/index.ts";
@@ -69,7 +69,6 @@ const styles = style.create({
         flexShrink: 0,
         justifyContent: "center",
         width: space[4],
-        color: color.mutedForeground,
     },
     grip: {
         position: "absolute",
@@ -79,7 +78,6 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         width: space[4],
-        color: color.mutedForeground,
         cursor: { default: "grab", ":active": "grabbing" },
         opacity: {
             default: 0,
@@ -293,7 +291,7 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
         "span",
         "timeline-row-grip",
         properties,
-        [text.xs, styles.grip],
+        [text.xs, state.hoverText, styles.grip],
         mergeProperties(
             mergeProperties({ ref: (created: HTMLElement) => (element = created) }, grip),
             {
@@ -347,7 +345,12 @@ export function TimelineRowToggle(
                     "button",
                     "timeline-row-toggle",
                     properties,
-                    () => [styles.toggle, indicator.base, !isFolded() && indicator.open],
+                    () => [
+                        state.hoverText,
+                        styles.toggle,
+                        indicator.base,
+                        !isFolded() && indicator.open,
+                    ],
                     {
                         type: "button" as const,
                         tabindex: -1,

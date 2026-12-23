@@ -125,7 +125,7 @@ function weeksOf(container: HTMLElement): string[][] {
                 ),
             ].map((element) =>
                 element.dataset["slot"] === "event-calendar-more"
-                    ? (element.textContent ?? "")
+                    ? (element.getAttribute("aria-label") ?? "")
                     : `${plain(element.textContent)} ${element.dataset["start"] ?? ""}..${element.dataset["end"] ?? ""}`,
             ),
         )
@@ -1088,13 +1088,17 @@ function daysIn(view: EventCalendarView, room: number, resources: readonly strin
 
 test("fit days and resources", () => {
     expect([
-        daysIn("week", 7, []),
-        daysIn("week", 3, []),
-        daysIn("days", 3, []),
-        daysIn("week", 3, ["ada", "grace"]),
-        daysIn("month", 3, []).slice(0, 2),
+        daysIn("week", 35, []),
+        daysIn("week", 28, []),
+        daysIn("week", 27, []),
+        daysIn("week", 15, []),
+        daysIn("days", 15, []),
+        daysIn("week", 15, ["ada", "grace"]),
+        daysIn("month", 15, []).slice(0, 2),
     ]).toEqual([
         [7, "2026-11-15", "2026-11-22"],
+        [7, "2026-11-15", "2026-11-22"],
+        [5, "2026-11-18", "2026-11-23"],
         [3, "2026-11-18", "2026-11-21"],
         [3, "2026-11-18", "2026-11-21"],
         [1, "2026-11-18", "2026-11-19"],
@@ -1105,14 +1109,14 @@ test("fit days and resources", () => {
 /** Swipe an element by a finger, from one place to another. */
 function swipe(element: Element, from: readonly [number, number], to: readonly [number, number]) {
     // send each step with the finger's place
-    const send = (type: string, places: readonly (readonly [number, number])[]) => {
-        const touches = places.map(([clientX, clientY]) => ({ clientX, clientY }));
-        element.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches }));
+    const send = (type: string, [clientX, clientY]: readonly [number, number]) => {
+        const finger = { bubbles: true, pointerId: 1, pointerType: "touch" };
+        element.dispatchEvent(new PointerEvent(type, { ...finger, clientX, clientY }));
         flush();
     };
-    send("touchstart", [from]);
-    send("touchmove", [to]);
-    send("touchend", []);
+    send("pointerdown", from);
+    send("pointermove", to);
+    send("pointerup", to);
 }
 
 test("page by swipes", () => {
@@ -2101,17 +2105,53 @@ test("change all repeats from a move", () => {
     expect({
         all: [wall(all), all.repeat],
         isFirst: [change.isFirst, first.isFirst, removal.isFirst],
-        isResize: [change.isResize, first.isResize],
+        kind: [change.kind, first.kind],
         refusals,
     }).toEqual({
         // the series moves to four, as long as Wednesday's repeat
         all: ["2026-11-16 16:00-17:30", repeating({ frequency: "daily" })],
         isFirst: [false, true, true],
-        isResize: [true, false],
+        kind: ["resize", "edit"],
         refusals: [
             new TypeError("calendar repeat '2026-11-16' is its series' first"),
             new TypeError("calendar repeat '2026-11-16' is its series' first"),
         ],
+    });
+});
+
+test("change all repeats between times and whole days", () => {
+    // a daily meeting from Monday, Wednesday's made to take Thursday and Friday
+    const timed: CalendarEvent = {
+        key: "sync",
+        title: "Sync",
+        start: zurich("2026-11-16", "09:00"),
+        end: zurich("2026-11-16", "10:00"),
+        repeat: repeating({ frequency: "daily" }),
+    };
+    const repeat = CalendarEvent.repeatOn(timed, "2026-11-18", ZONE);
+    const days: CalendarEvent = {
+        key: "sync",
+        title: "Sync",
+        start: "2026-11-19",
+        end: "2026-11-20",
+    };
+    const daily = new CalendarRepeatChange(timed, "2026-11-18", repeat, days, ZONE).all();
+
+    // whole days from Monday, Wednesday's made an hour at nine
+    const { start: _start, end: _end, ...rest } = timed;
+    const whole: CalendarEvent = { ...rest, start: "2026-11-16", end: "2026-11-16" };
+    const day = CalendarEvent.repeatOn(whole, "2026-11-18", ZONE);
+    const hourly = new CalendarRepeatChange(whole, "2026-11-18", day, repeat, ZONE).all();
+
+    // the first follows the repeat's day later, the second starts where it did
+    expect({ daily, hourly: [wall(hourly), hourly.repeat] }).toEqual({
+        daily: {
+            ...days,
+            start: "2026-11-17",
+            end: "2026-11-18",
+            repeat: repeating({ frequency: "daily" }),
+        },
+        hourly: ["2026-11-16 09:00-10:00", repeating({ frequency: "daily" })],
     });
 });
 

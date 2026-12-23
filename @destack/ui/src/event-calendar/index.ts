@@ -54,6 +54,8 @@ export {
     EventCalendarMonthState,
     EventCalendarMonthDay,
     EventCalendarMore,
+    EventCalendarDots,
+    EventCalendarDayList,
     type CalendarWeek,
     EventCalendarWeek,
     EventCalendarWeekdayHeader,

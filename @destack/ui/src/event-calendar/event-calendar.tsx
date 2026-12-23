@@ -384,6 +384,7 @@ export function EventCalendarViewMenu(properties: ButtonProperties): JSX.Element
                     <Button
                         {...attributes}
                         variant="outline"
+                        size="sm"
                         {...properties}
                         xstyle={[styles.narrow, styles.tight, properties.xstyle]}
                     />

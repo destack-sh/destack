@@ -211,7 +211,7 @@ const styles = style.create({
         display: { default: null, [SLIM_QUERY]: "none" },
     },
     clipped: {
-        textOverflow: { default: "ellipsis", [NARROW_QUERY]: "clip" },
+        textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
         fontWeight: { default: weight.medium, [NARROW_QUERY]: weight.regular },
     },
@@ -225,6 +225,7 @@ const styles = style.create({
     lead: {
         flexShrink: 0,
         maxWidth: "100%",
+        whiteSpace: { default: null, [SHORT_QUERY]: "nowrap" },
     },
     background: {
         display: "flex",
@@ -331,6 +332,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
         () => [
             text.xs,
             state.focus,
+            state.hoverFill,
             styles.event,
             layouts[properties.layout],
             isTinted() && !isBusy() && fills.tint(swatches[hue()].tint, swatches[hue()].tintText),
@@ -353,6 +355,9 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                 },
                 get "data-busy"() {
                     return isBusy() ? "" : undefined;
+                },
+                get "data-preview"() {
+                    return isBusy() ? undefined : "";
                 },
                 get "data-selected"() {
                     return calendar.selection.isSelected(properties.event.key) ? "" : undefined;

@@ -16,6 +16,7 @@ import {
     WorkWeek,
     PlainTime,
     present,
+    isSameList,
 } from "@destack/schema";
 import { type Message, plural, t } from "@destack/locale";
 import type * as style from "@destack/style";
@@ -33,6 +34,8 @@ import {
     createMemo,
     createSignal,
     createUniqueId,
+    type PageWindow,
+    usePageWindow,
 } from "@destack/view";
 import type { Action } from "@destack/object";
 import {
@@ -124,6 +127,12 @@ export const DAY_MILLISECONDS = DAY_MINUTES * MINUTE;
 
 /** The milliseconds of an hour. */
 const HOUR = Duration.milliseconds({ hours: 1 });
+
+/** The least width of a day's column in root text sizes, four beside the hours on a phone. */
+const COLUMN_WIDTH = 5;
+
+/** The least width of a whole week's columns, which fit beside two panels at 1280 pixels. */
+const WEEK_COLUMN_WIDTH = 4;
 
 /** The group of the time grid's day columns, which a keyboard drag crosses between. */
 export const COLUMNS = "event-calendar-columns";
@@ -328,12 +337,14 @@ export class EventCalendarState {
     readonly setHiddenSources: (keys: readonly string[]) => void;
     /** The views the calendar's parts offer, in the order of the calendar's views. */
     readonly views: Accessor<readonly EventCalendarView[]>;
-    /** The columns the day views have room for, without bound until they are measured. */
+    /** The width of the day views' columns in root text sizes, without bound until measured. */
     readonly #room: Accessor<number>;
+    /** The window around the page, whose size sets how a month shows. */
+    readonly #window: PageWindow;
     /** The reader's locale. */
     readonly #locale: ReturnType<typeof useLocale>;
-    /** Set the columns the day views have room for. */
-    readonly setRoom: (columns: number) => void;
+    /** Set the width of the day views' columns in root text sizes. */
+    readonly setRoom: (width: number) => void;
     /** The views each mounted view part offers. */
     readonly #offered: CollectionBuilder<readonly EventCalendarView[]>;
     /** The drags of the events. */
@@ -350,6 +361,10 @@ export class EventCalendarState {
     readonly #events: Accessor<readonly CalendarEvent[]>;
     /** The keys of the shown events. */
     readonly #shown: Accessor<ReadonlySet<string>>;
+    /** The shown events with their days, in the order a day lists them. */
+    readonly #ordered: Accessor<
+        readonly { readonly event: CalendarEvent; readonly span: DateSpan }[]
+    >;
     /** The shown timed events within days, by day and resource, which each column reads. */
     readonly #timed: Accessor<ReadonlyMap<string, readonly TimedCalendarEvent[]>>;
     /** The working hours of each weekday, the owner's or the locale's weekdays whole. */
@@ -398,7 +413,8 @@ export class EventCalendarState {
         this.setHovered = setHovered;
         const [room, setRoom] = createSignal(Infinity, { ownedWrite: true });
         this.#room = room;
-        this.setRoom = (columns) => void setRoom(columns);
+        this.#window = usePageWindow();
+        this.setRoom = (width) => void setRoom(width);
         this.availability = new CalendarAvailability(options, locale, this.timeZone);
         [this.hiddenSources, this.setHiddenSources] = createControllableSignal<readonly string[]>({
             isControlled: () => options.hiddenSources !== undefined,
@@ -460,14 +476,23 @@ export class EventCalendarState {
         this.#occurrences = () => expansion().byKey;
 
         // leave out the events of hidden calendars, and bucket the timed ones by day and resource
-        this.#events = createMemo(() => {
-            const hidden = new Set(this.hiddenSources());
+        this.#events = createMemo(
+            () => {
+                const hidden = new Set(this.hiddenSources());
 
-            return [...this.#occurrences().values()]
-                .map((occurrence) => occurrence.event)
-                .filter((event) => event.source === undefined || !hidden.has(event.source));
-        });
+                return [...this.#occurrences().values()]
+                    .map((occurrence) => occurrence.event)
+                    .filter((event) => event.source === undefined || !hidden.has(event.source));
+            },
+            { equals: isSameList },
+        );
         this.#shown = createMemo(() => new Set(this.#events().map((event) => event.key)));
+        this.#ordered = createMemo(() =>
+            this.#events()
+                .filter((event) => !CalendarEvent.isBackground(event))
+                .toSorted((left, right) => CalendarEvent.order(left) - CalendarEvent.order(right))
+                .map((event) => ({ event, span: CalendarEvent.span(event, this.timeZone()) })),
+        );
         this.#timed = createMemo(() => {
             const buckets = new Map<string, TimedCalendarEvent[]>();
             for (const event of this.#events().filter(
@@ -513,14 +538,17 @@ export class EventCalendarState {
 
     /** Read the days the days view shows, as many as it has room for. */
     dayCount(): number {
-        return Math.min(this.options.dayCount ?? DAY_COUNT, this.#roomForDays());
+        return Math.min(
+            this.options.dayCount ?? DAY_COUNT,
+            Math.max(1, this.#daysOf(COLUMN_WIDTH)),
+        );
     }
 
-    /** Read the days there is room for, each with a column for every resource. */
-    #roomForDays(): number {
+    /** Count the days there is room for at a column width, with a column for every resource. */
+    #daysOf(width: number): number {
         const resources = Math.max(1, this.options.resources?.length ?? 0);
 
-        return Math.max(1, Math.floor(this.#room() / resources));
+        return Math.floor(this.#room() / (width * resources));
     }
 
     /** Read the days a view shows from the date on: some days, or a week without room for it. */
@@ -531,10 +559,11 @@ export class EventCalendarState {
             return this.dayCount();
         }
 
-        // count those of a week that has no room for them all
-        const room = this.#roomForDays();
+        // count those of a week that has no room for them all, even in narrow columns
+        const isPartial =
+            view === "week" && this.#daysOf(WEEK_COLUMN_WIDTH) < this.#weekDays().length;
 
-        return view === "week" && room < this.#weekDays().length ? room : undefined;
+        return isPartial ? Math.max(1, this.#daysOf(COLUMN_WIDTH)) : undefined;
     }
 
     /** Read the weeks of the reader's locale. */
@@ -557,10 +586,17 @@ export class EventCalendarState {
         return this.options.scrollTime ?? SCROLL_TIME;
     }
 
-    /** Open a day in the day view, as a press on its date does. */
+    /** Whether the calendar shows a month's events as dots, with those of its date listed below. */
+    isDotted(): boolean {
+        return this.view() === "month" && this.#window.size() === "compact";
+    }
+
+    /** Open a day as a press on its date does: in the day view, or below a month of dots. */
     open(day: PlainDate): void {
         this.setDate(day);
-        this.setView("day");
+        if (!this.isDotted()) {
+            this.setView("day");
+        }
     }
 
     /** Show today, read from the clock the moment the person asks. */
@@ -571,6 +607,17 @@ export class EventCalendarState {
     /** List the times the events happen in the shown range, each repeat a separate event. */
     events(): readonly CalendarEvent[] {
         return this.#events();
+    }
+
+    /** List a day's shown events in order: whole-day ones first, then by start. */
+    eventsOn(day: PlainDate): readonly CalendarEvent[] {
+        return this.#ordered()
+            .filter(
+                ({ span }) =>
+                    PlainDate.compare(span.start, day) <= 0 &&
+                    PlainDate.compare(span.end, day) >= 0,
+            )
+            .map(({ event }) => event);
     }
 
     /** List the shown timed events within days that touch a day and a resource's column. */
