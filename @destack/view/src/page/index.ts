@@ -25,7 +25,8 @@ export {
     type MenuSource,
     PageMenu,
 } from "./menu.ts";
-export { type ActionPlace, type ActionState, useAction } from "./state.ts";
+export { type ActionPlace, type ActionState, useAction, usePermitted } from "./state.ts";
+export { PermissionNeed } from "./need.ts";
 export { useNow } from "./now.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";
 export { useConnect, useOrigin, usePackage } from "./view.ts";

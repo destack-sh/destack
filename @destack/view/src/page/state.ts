@@ -11,6 +11,7 @@ import { type Accessor, createMemo, createSignal, untrack } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import { useActions } from "./action.ts";
 import { useLocale } from "./locale.ts";
+import { PermissionNeed } from "./need.ts";
 
 /** An action, and where it runs. */
 export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
@@ -32,6 +33,8 @@ export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
 export interface ActionState {
     /** Report whether it runs. */
     readonly isEnabled: Accessor<boolean>;
+    /** Report whether the person may run it, undefined until it is known. */
+    readonly isPermitted: Accessor<boolean | undefined>;
     /** Report whether what it turns on is on, undefined for nothing. */
     readonly isOn: Accessor<boolean | undefined>;
     /** Read the one input left, undefined for none or several. */
@@ -50,6 +53,35 @@ export interface ActionState {
     readonly start: (value?: JsonValue) => void;
 }
 
+/** Follow whether the person has the permissions of some needs, undefined until both are known. */
+export function usePermitted(
+    read: Accessor<readonly PermissionNeed[] | undefined>,
+): Accessor<boolean | undefined> {
+    // follow the needs, anew only when they differ
+    const actions = useActions();
+    const needs = createMemo(read, { equals: (one, other) => PermissionNeed.isSame(one, other) });
+    const [decided, setDecided] = createSignal<{
+        readonly needs: readonly PermissionNeed[] | undefined;
+        readonly isPermitted: boolean | undefined;
+    }>({ needs: undefined, isPermitted: undefined }, { ownedWrite: true });
+    createEffect(needs, (current) =>
+        current === undefined || current.length === 0
+            ? undefined
+            : actions.permit(current, (isPermitted) => setDecided({ needs: current, isPermitted })),
+    );
+
+    // permit what needs nothing, and answer the needs followed now alone
+    return createMemo(() => {
+        const current = needs();
+        const answer = decided();
+
+        return (
+            current?.length === 0 ||
+            (current !== undefined && answer.needs === current ? answer.isPermitted : undefined)
+        );
+    });
+}
+
 /** Follow what an action does at a place, nothing while there is none. */
 export function useAction<Inputs extends ActionInputs>(
     place: () => ActionPlace<Inputs> | undefined,
@@ -65,6 +97,14 @@ export function useAction<Inputs extends ActionInputs>(
             own !== undefined &&
             actions.has(own.action, own.element, JsonValue.object(own.given ?? {}))
         );
+    });
+    const isPermitted = usePermitted(() => {
+        // need nothing without a place
+        const own = place();
+
+        return own === undefined
+            ? []
+            : actions.needs(own.action, own.element, JsonValue.object(own.given ?? {}));
     });
     const isOn = createMemo(() => {
         // tell nothing of one that does not run
@@ -201,6 +241,7 @@ export function useAction<Inputs extends ActionInputs>(
 
     return {
         isEnabled,
+        isPermitted,
         isOn,
         input,
         isListed,

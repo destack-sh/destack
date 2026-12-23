@@ -329,6 +329,11 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Non disponibile"
         },
+        "36ktv3q3vvzhh": {
+            "source": "You cannot create {$objects} here.",
+            "locations": ["src/page/action.ts"],
+            "translation": "Qui non puoi creare {$objects}."
+        },
         "3buvqbckmz6q1": {
             "source": "Reduced stops animations.",
             "locations": ["src/setting/display.ts"],

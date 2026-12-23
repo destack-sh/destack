@@ -84,9 +84,13 @@ import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, unmounted } from "./context.ts";
 import { ShortcutSequence } from "./sequence.ts";
 import type { MenuEntry, MenuEntryOrigin, MenuEntryState } from "./menu.ts";
+import { PermissionNeed } from "./need.ts";
 
 /** What a person reads once they name someone on an object who cannot see it. */
 const CANNOT_SEE = t.context("title")`${argument("name")} cannot see this`;
+
+/** Why a person's creation does not start. */
+const CANNOT_CREATE = t`You cannot create ${argument("objects")} here.`;
 
 /** The principals a person shares an object with by naming them on it. */
 const NAMED = [principal.user, principal.agent];
@@ -771,7 +775,39 @@ export class ActionRegistry {
 
     /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]> {
-        return this.#allowed(this.actions(element), this.places(element));
+        // leave out the creations the person may not run, as the rows leave out the calls on them
+        const listed = await this.#allowed(this.actions(element), this.places(element));
+        const isPermitted = await Promise.all(
+            listed.map(
+                async (action) =>
+                    action.call?.isCreation !== true ||
+                    (await this.#isPermitted(this.needs(action, element))),
+            ),
+        );
+
+        return listed.filter((_action, index) => isPermitted[index] === true);
+    }
+
+    /** Decide once whether the person has every permission of some needs. */
+    async #isPermitted(needs: readonly PermissionNeed[] | undefined): Promise<boolean> {
+        // permit nothing before the page has a host
+        if (needs === undefined) {
+            return false;
+        }
+
+        // check each on its scope's client
+        const host = present(this.#host, "the page's host");
+        const checking = new AbortController();
+        const checked = await Promise.all(
+            needs.map(async ({ type, scope, id, permission }) => {
+                const client = await host.client(scope, checking.signal);
+                await client.$declare([type]);
+
+                return await client.$check(client.$type(type), id, permission).read();
+            }),
+        ).finally(() => checking.abort());
+
+        return checked.every(Boolean);
     }
 
     /** List the actions on what is nearest around an element, before its rows are read. */
@@ -1708,6 +1744,107 @@ export class ActionRegistry {
         return () => closing.abort();
     }
 
+    /** List the permissions an action's call takes, undefined before the page has a host. */
+    needs(
+        action: Action,
+        element: Element | null,
+        given: JsonObject = {},
+    ): readonly PermissionNeed[] | undefined {
+        // need nothing for a page's own action, or a type without access rows
+        const { call } = action;
+        this.#revision();
+        if (call === undefined || call.object.storage !== "durable") {
+            return [];
+        }
+        // know nothing before the page has a host
+        else if (this.#host === undefined) {
+            return undefined;
+        }
+
+        // need the method's permission on each target
+        const { object } = call;
+        const { values } = this.#resolve(action, element, given);
+        if (call.target !== undefined) {
+            const { permission } = object.method(call.method);
+
+            return this.#opened(values[call.target]).map((target) =>
+                PermissionNeed.on(target, permission),
+            );
+        }
+        // need to add to each parent of an attachment
+        else if (call.parent !== undefined) {
+            return this.#opened(values[call.parent]).flatMap((parent) =>
+                this.adding(object, parent),
+            );
+        }
+        // need nothing for another method on the scope
+        else if (!call.isCreation) {
+            return [];
+        }
+
+        // need to add to the parent of a new object, or to create it in the space
+        const parents = this.#opened(values["parent"]);
+        const isPlaceless = object.parent !== undefined && !object.parent.optional;
+
+        return parents.length > 0
+            ? parents.flatMap((parent) => this.adding(object, parent))
+            : isPlaceless
+              ? []
+              : this.creating(object, call.method);
+    }
+
+    /** List the permissions adding an object of a type under a parent takes. */
+    adding(object: ObjectType, parent: ObjectReference): readonly PermissionNeed[] {
+        return this.#opened(parent).map((each) => PermissionNeed.under(each, object));
+    }
+
+    /** List the permissions creating an object of a type in the page's space takes. */
+    creating(object: ObjectType, method = "create"): readonly PermissionNeed[] {
+        this.#revision();
+        const client = this.#clientOf(object.typeReference, this.#host?.scope);
+
+        return client === undefined ? [] : [PermissionNeed.creating(object, method, client.$scope)];
+    }
+
+    /** Read the references in an input's value whose scope the page opens. */
+    #opened(value: JsonValue | undefined): ObjectReference[] {
+        const references = [value].flat().flatMap((each) => {
+            const { data } = ObjectReference.safeParse(each);
+
+            return data === undefined ? [] : [data];
+        });
+
+        return references.filter(({ scope }) => this.#host?.clients.has(scope) === true);
+    }
+
+    /** Follow whether the person has every permission of some needs, until it stops. */
+    permit(needs: readonly PermissionNeed[], tell: (isPermitted: boolean) => void): () => void {
+        // follow each need on its scope's client, telling once every one is decided
+        const host = present(this.#host, "the page's host");
+        const decided = new Map<PermissionNeed, boolean>();
+        const closing = new AbortController();
+        const tasks = TaskGroup.detached(closing.signal);
+        for (const need of needs) {
+            tasks.run(async (stopping) => {
+                // open the scope with the type, then follow the check
+                const { type, scope, id, permission } = need;
+                const client = await host.client(scope, stopping);
+                await client.$declare([type]);
+                const checked = client.$check(client.$type(type), id, permission);
+
+                // tell each answer once every need has one
+                for await (const isPermitted of Subscription.values(checked, stopping)) {
+                    decided.set(need, isPermitted);
+                    if (decided.size === needs.length) {
+                        tell([...decided.values()].every(Boolean));
+                    }
+                }
+            });
+        }
+
+        return () => closing.abort();
+    }
+
     /** Write the command that runs an action with values, a line for each target or parent. */
     async command(
         action: Action,
@@ -2490,6 +2627,21 @@ export class ActionRegistry {
             "destack.action.key": key,
             "destack.action.runner": handler === undefined ? "call" : "handler",
         });
+
+        // tell a person who may not create there, before asking them for anything
+        const isCreating = handler === undefined && call?.isCreation === true;
+        if (isCreating && !(await this.#isPermitted(this.needs(action, element, given)))) {
+            const objects: Message = { ...call.object.source.title, values: { count: 2 } };
+            this.#reports.at(-1)?.({
+                ...ActionRegistry.change(action, given, null),
+                kind: "failed",
+                description: { ...CANNOT_CREATE, values: { objects } },
+                arguments: {},
+                isKept: false,
+            });
+
+            return undefined;
+        }
 
         // resolve the inputs, and ask for those left, while creating more, or before a call
         //  removes for good

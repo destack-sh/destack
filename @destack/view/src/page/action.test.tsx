@@ -37,6 +37,7 @@ import { undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
+import { Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
@@ -1254,6 +1255,117 @@ async function openPage() {
 
     return { actions, cards, clients: [first, second] as const, state };
 }
+
+test("follow whether the person may run an action", async () => {
+    // answer each permission when the test does
+    const { actions, cards, clients } = await openPage();
+    const [client] = clients;
+    const apples = present(cards[0], "the first card");
+    const asked: unknown[] = [];
+    const answers = new Map<string | null, WritableStreamDefaultWriter<boolean>>();
+    vi.spyOn(client, "$check").mockImplementation((object, id, permission) => {
+        // keep the question, and answer it from a stream
+        asked.push([object.name, id, permission]);
+        const { readable, writable } = new TransformStream<boolean, boolean>();
+        answers.set(id, writable.getWriter());
+
+        return Subscription.from({
+            ready: Promise.resolve(),
+            read: () => new Promise(() => {}),
+            latest: () => undefined,
+            watch: async function* () {
+                for await (const value of readable) {
+                    const position = { log: "board", epoch: "first", sequence: 0 };
+                    yield { value, position, isComplete: true };
+                }
+            },
+            close: async () => {},
+        });
+    });
+
+    // follow a creation, a change of a card, and an action without a call
+    const states: (() => boolean | undefined)[] = [];
+    const Followed = () => {
+        states.push(
+            useAction(() => ({ action: add, element: null })).isPermitted,
+            useAction(() => ({ action: finish, element: null, given: finish.on([apples]) }))
+                .isPermitted,
+            useAction(() => ({ action: bold, element: null })).isPermitted,
+        );
+
+        return <p>{states.map((state) => String(state())).join(" ")}</p>;
+    };
+    const { container } = render(() => <Followed />, { actions });
+    flush();
+    const shown = () => container.textContent;
+    await expect.poll(() => answers.size).toBe(2);
+    const unknown = shown();
+
+    // allow one and refuse the other, then the reverse as the access changes
+    const answer = async (creation: boolean, change: boolean) => {
+        await answers.get(null)?.write(creation);
+        await answers.get(apples.id)?.write(change);
+    };
+    await answer(true, false);
+    await expect.poll(shown).toBe("true false true");
+    await answer(false, true);
+    await expect.poll(shown).toBe("false true true");
+
+    expect({ unknown, asked }).toEqual({
+        unknown: "undefined undefined true",
+        asked: [
+            ["card", null, card.method("create").permission],
+            ["card", apples.id, card.method("update").permission],
+        ],
+    });
+});
+
+test("tell a person who may not create, asking nothing", async () => {
+    // refuse every new card
+    const { actions, clients, state } = await openPage();
+    vi.spyOn(clients[0], "$check").mockImplementation(() =>
+        Subscription.from({
+            ready: Promise.resolve(),
+            read: async () => false,
+            latest: () => undefined,
+            watch: async function* () {},
+            close: async () => {},
+        }),
+    );
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const told: unknown[] = [];
+    onTestFinished(
+        actions.report((result) => {
+            const { kind, message } = result;
+            const description = kind === "failed" ? result.description : null;
+            told.push([
+                kind,
+                localization.render(message("failure")),
+                description === null ? null : localization.render(description),
+            ]);
+        }),
+    );
+
+    // press the creation's key, whose question nobody would answer
+    const closing = new AbortController();
+    actions.listen(closing.signal);
+    onTestFinished(() => closing.abort());
+    document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true }),
+    );
+    await expect.poll(() => told.length).toBe(1);
+
+    expect({ told, state: await state() }).toEqual({
+        told: [
+            [
+                "failed",
+                "Could not create \u2068card\u2069",
+                "You cannot create \u2068cards\u2069 here.",
+            ],
+        ],
+        state: [["Apples open", "Bread open"], ["Cheese open"]],
+    });
+});
 
 test("title a lone target and count several", async () => {
     // select two cards in one part, and one in another
