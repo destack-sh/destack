@@ -216,7 +216,10 @@ export function InspectorType(properties: {
 }
 
 /** Render a found object's icon and title in a header, then its type. */
-function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Element {
+export function InspectorTitle(properties: {
+    /** The object. */
+    readonly object: LookupObject;
+}): JSX.Element {
     // read its type, which stays while its row changes
     const type = untrack(() => properties.object.type);
     const appearance = useAppearance(type);

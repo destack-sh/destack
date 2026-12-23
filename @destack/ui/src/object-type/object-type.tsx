@@ -48,7 +48,7 @@ export function ObjectTypeLink(properties: ObjectTypeLinkProperties): JSX.Elemen
     const listing = () => {
         const route = view?.listing(properties.object);
 
-        return view === undefined || route === undefined ? undefined : { view, route };
+        return view === null || route === undefined ? undefined : { view, route };
     };
 
     return (

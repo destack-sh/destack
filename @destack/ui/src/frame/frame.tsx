@@ -503,7 +503,7 @@ function framedAddress(): URL {
 /** Read the view of the nearest frame. */
 function useFrame(): View {
     const view = useContext(FrameContext);
-    if (view === undefined) {
+    if (view === null) {
         throw new TypeError("a frame's part needs a frame around it");
     }
 
