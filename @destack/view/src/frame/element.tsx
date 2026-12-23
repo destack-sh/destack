@@ -510,9 +510,13 @@ function appendHeadLinks(
             (existing) => new URL(existing.href, document.baseURI).pathname,
         ),
     );
+
+    // load them with CORS, so the page reads the rules of an app's origin, as a preview does
     const links = hrefs
         .filter((href) => !loaded.has(new URL(href, document.baseURI).pathname))
-        .map((href) => Object.assign(document.createElement("link"), { rel, href }));
+        .map((href) =>
+            Object.assign(document.createElement("link"), { rel, crossOrigin: "anonymous", href }),
+        );
     if (links.length > 0) {
         document.head.append(...links);
         signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {

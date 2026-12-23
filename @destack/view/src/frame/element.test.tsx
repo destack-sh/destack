@@ -82,6 +82,7 @@ function showBoard(options: {
     readonly address?: string;
     readonly preload?: string;
     readonly panel?: string;
+    readonly attach?: ViewMount["attach"];
 }) {
     // answer each call of the page's origin with the next answer
     const { answers = [] } = options;
@@ -106,7 +107,7 @@ function showBoard(options: {
         consent: (refusal) => consented.push(refusal.reason) > 0,
         connect: unreached,
         host: null,
-        attach: null,
+        attach: options.attach ?? null,
     };
 
     // show the board at a movable address
@@ -183,6 +184,34 @@ test("exchange once for a view at another query", async () => {
         calls: [`${ORIGIN}${OriginPath.token}`],
         source: `${origin}/command?focus=notes&host=${encodeURIComponent(ORIGIN)}&category=main`,
     });
+});
+
+test("link a mounted view's styles with CORS, for the page to read their rules", async () => {
+    // mount the board, whose styles its own origin serves
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const attached: string[] = [];
+    const head = {
+        script: `${origin}/board.js`,
+        stylesheets: [`${origin}/board.css`],
+        preloads: [`${origin}/chunk.js`],
+        context: { ...CONTEXT, view: "board" },
+    };
+    showBoard({
+        answers: [Response.json({ access_token: "session", head })],
+        attach: async (script) => void attached.push(script),
+    });
+    await expect.poll(() => attached).toEqual([head.script]);
+
+    // read the links it added to the page
+    const links = [...document.head.querySelectorAll("link")].map((link) => ({
+        rel: link.rel,
+        href: link.href,
+        crossOrigin: link.crossOrigin,
+    }));
+    expect(links).toEqual([
+        { rel: "stylesheet", href: `${origin}/board.css`, crossOrigin: "anonymous" },
+        { rel: "modulepreload", href: `${origin}/chunk.js`, crossOrigin: "anonymous" },
+    ]);
 });
 
 test("frame another space's view through its universe", async () => {
