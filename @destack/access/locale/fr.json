@@ -17,11 +17,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Seul un propriétaire peut le faire."
         },
-        "2od87zvyh4jlm": {
-            "source": "This is the last owner. Make someone else an owner first.",
-            "locations": ["src/error/error.ts"],
-            "translation": "C’est le dernier propriétaire. Désignez d’abord quelqu’un d’autre comme propriétaire."
-        },
         "2rlzabtxk1deh": {
             "source": "The space is suspended.",
             "locations": ["src/error/error.ts"],
@@ -41,6 +36,11 @@
             "source": "The link is wrong or out of date.",
             "locations": ["src/error/error.ts"],
             "translation": "Le lien est faux ou périmé."
+        },
+        "3ot2or6ypx2si": {
+            "source": "Someone has to have this role. Give it to someone else first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Quelqu’un doit avoir ce rôle. Donne-le d’abord à quelqu’un d’autre."
         },
         "3qypfcdwlftff": {
             "source": "You can give only the access you have.",
