@@ -1,5 +1,6 @@
 import { LogPosition } from "@destack/db";
 import { type JsonObject, schema, Uuid } from "@destack/schema";
+import type { Call } from "@destack/sync";
 import type { ObjectType } from "../object/index.ts";
 import {
     type TextEdit,
@@ -145,16 +146,19 @@ export class TextDocument {
         return this.#rope.watch(signal);
     }
 
-    /** Run an action's edits as one transaction, applied locally and sent as one call. */
-    edit(build: (transaction: TextTransaction) => void): Submission<void> {
+    /** Run edits as one transaction, applied locally and sent with calls as one mutation. */
+    edit(
+        build: (transaction: TextTransaction) => void,
+        calls: readonly Call[] = [],
+    ): Submission<void> {
         // build the edits on this document's run
         const transaction = new TextTransaction(this.rope, this.#writer);
         build(transaction);
         this.#writer = transaction.writer;
         const { edits } = transaction;
 
-        // send nothing for no edits
-        if (edits.length === 0) {
+        // send nothing for no edits and no calls
+        if (edits.length === 0 && calls.length === 0) {
             return new Submission(Promise.resolve(), Promise.resolve());
         }
 
@@ -162,12 +166,20 @@ export class TextDocument {
         this.#pending.push(edits);
         this.#rope.set(transaction.rope);
 
-        // predict and push them as one call
-        const submission = this.#client.$call(this.#object, "edit", {
-            id: this.#id,
-            field: this.#field,
-            edits,
-        });
+        // predict and push them as one call, or as one mutation with the calls
+        const input = { id: this.#id, field: this.#field, edits };
+        const submission: Submission<unknown> =
+            calls.length === 0
+                ? this.#client.$call(this.#object, "edit", input)
+                : this.#client.$mutation(async (mutation) => {
+                      for (const call of calls) {
+                          const type = this.#client.$type(call.type);
+                          await mutation.call(type, call.method, call.input);
+                      }
+                      if (edits.length > 0) {
+                          await mutation.call(this.#object, "edit", input);
+                      }
+                  });
 
         // drop the edits once settled
         const settled = async () => {

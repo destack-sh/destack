@@ -626,6 +626,67 @@ test.for([
     expect([opened, predicted]).toEqual(["hello", "alice hello"]);
 });
 
+test("move text from a title to a body as one change", async () => {
+    // open a document of alice, which bob reads
+    const world = testSimulation().environment("test");
+    const { connect, connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const bob = await openClient(world, users.bob, connection(users.bob));
+    const created = alice.client.document.create({ title: "Hello world" });
+    const { id } = await created.predicted;
+    await created;
+    await connect(users.alice).relationship.create({
+        object: document.reference(spaceId, id),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const read = async (client: typeof alice.client, text: TextDocument) => {
+        const { title } = await client.document.get(document.reference(spaceId, id));
+
+        return [title, text.rope.read().text()];
+    };
+    const move = (text: TextDocument) =>
+        text.edit(
+            (transaction) => transaction.change({ from: 0, to: 0, insert: "world" }),
+            [document.call("update", { id, title: "Hello " })],
+        );
+
+    // move the word, then undo and redo it, each in one step
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    await move(text);
+    const moved = await read(alice.client, text);
+    await alice.client.$undoStack.undo();
+    const undone = await read(alice.client, text);
+    await alice.client.$undoStack.redo();
+    const redone = await read(alice.client, text);
+
+    expect({ moved, undone, redone }).toEqual({
+        moved: ["Hello ", "world"],
+        undone: ["Hello world", ""],
+        redone: ["Hello ", "world"],
+    });
+
+    // put both back where the home refuses the change
+    await alice.client.$undoStack.undo();
+    const theirs = bob.client.$text(document, id, "body");
+    onTestFinished(() => theirs.close());
+    await theirs.ready;
+    await expect.poll(() => read(bob.client, theirs)).toEqual(["Hello world", ""]);
+    const refused = await refusal(move(theirs));
+
+    expect({ refused, back: await read(bob.client, theirs) }).toEqual({
+        refused: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'document.write' is forbidden: user 'universe/${users.bob}' cannot write document '${spaceId}/${id}'`,
+        ],
+        back: ["Hello world", ""],
+    });
+    expect(alice.errors).toEqual([]);
+});
+
 test("type after a refused edit", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

@@ -1,3 +1,5 @@
+import type { Call } from "@destack/sync";
+import type { Submission } from "../client/submission.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import { type JsonObject, JsonValue, nth, present } from "@destack/schema";
 import { TextBlock, type TextLine } from "./block.ts";
@@ -452,20 +454,46 @@ export class TextState {
         // join an open transaction
         if (this.#transaction !== undefined) {
             build();
-
-            return;
         }
+        // run the verbs in a new one
+        else {
+            this.#submit(build, []);
+        }
+    }
 
-        // run the verbs in a new transaction, with the edges before them
-        this.#text.edit((transaction) => {
-            this.#transaction = transaction;
-            try {
-                build();
-            } finally {
-                this.#transaction = undefined;
-            }
-        }, this.#undoSelection(this.#edges));
+    /** Run verbs as one edit with a change of another text, which one undo reverts. */
+    editWith(other: TextState, change: () => void, build: () => void): void {
+        // edit after a text that stores its own edits
+        const { save } = other.#text;
+        if (save === undefined) {
+            change();
+            this.edit(build);
+        }
+        // store what the person typed there before, then the change with the edit
+        else {
+            save((calls) => this.#submit(() => undefined, calls));
+            change();
+            save((calls) => this.#submit(build, calls));
+        }
+    }
+
+    /** Run verbs in a new transaction, with the edges before them and the calls made with it. */
+    #submit(build: () => void, calls: readonly Call[]): Submission<void> {
+        const submission = this.#text.edit(
+            (transaction) => {
+                this.#transaction = transaction;
+                try {
+                    build();
+                } finally {
+                    this.#transaction = undefined;
+                }
+            },
+            this.#undoSelection(this.#edges),
+            calls,
+        );
         this.#tell("edit");
+
+        return submission;
     }
 
     /** Insert spans at an anchor's current offset, with the selection unchanged. */

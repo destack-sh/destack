@@ -1,3 +1,4 @@
+import type { Call } from "@destack/sync";
 import { Observable } from "../client/observable.ts";
 import { Submission } from "../client/submission.ts";
 import type { UndoSelection } from "../client/undo.ts";
@@ -14,11 +15,14 @@ export interface TextBuffer {
     readonly read: () => TextRope;
     /** Yield the text now and again after each change, local or remote, until aborted. */
     readonly watch: (signal: AbortSignal) => AsyncIterable<TextRope>;
-    /** Run an action's edits as one transaction, which undo reverts to a selection. */
+    /** Run edits as one transaction, which undo reverts with its calls to a selection. */
     readonly edit: (
         build: (transaction: TextTransaction) => void,
         selection: UndoSelection,
+        calls?: readonly Call[],
     ) => Submission<void>;
+    /** Store the text with an edit of another text, absent for a text that stores its own edits. */
+    readonly save?: (edit: (calls: readonly Call[]) => Submission<void>) => void;
     /** Replace the whole text with a new value as one change. */
     readonly replace: (value: string) => Submission<void>;
 }
@@ -48,8 +52,17 @@ export class LocalTextBuffer implements TextBuffer {
         return this.#rope.watch(signal);
     }
 
-    /** Run an action's edits as one transaction, applied at once, without undo. */
-    edit(build: (transaction: TextTransaction) => void): Submission<void> {
+    /** Run an action's edits as one transaction, applied at once, without undo or calls. */
+    edit(
+        build: (transaction: TextTransaction) => void,
+        _selection?: UndoSelection,
+        calls: readonly Call[] = [],
+    ): Submission<void> {
+        // refuse calls, which only a stored text sends
+        if (calls.length > 0) {
+            throw new TypeError("a text in memory cannot send calls with its edits");
+        }
+
         // build the edits where it types, then apply them
         const transaction = new TextTransaction(this.#rope.value, this.#writer);
         build(transaction);
