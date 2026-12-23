@@ -1083,8 +1083,12 @@ test("open a device with a refused change of a type nothing describes", async ()
     // open it again, listing the change with a general title
     const { client, stop } = await serve();
     onTestFinished(() => stop());
-    const titles = async () => client.$sync.value.push.refusals.map(({ title }) => title);
+    const titles = () => client.$sync.value.push.refusals.map(({ title }) => title);
     await expect.poll(titles).toEqual([t`Could not save a change`]);
+
+    // title it by its type once a client declares that
+    await (await client.$at(spaceId)).$declare([notebook.typeReference]);
+    expect(titles()).toEqual([notebook.message("create", "failure", notebook.amount(1))]);
 });
 
 test("read a principal's type through the device", async () => {

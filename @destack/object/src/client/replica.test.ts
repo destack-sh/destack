@@ -1450,30 +1450,6 @@ test("queue and rebase offline writes", async () => {
     expect(device.errors).toEqual([]);
 });
 
-test("report whether the replica pulls a query", async () => {
-    const { openDevice, simulation } = await serveNotes();
-    const device = await openDevice(users.alice, []);
-    const pending = () => device.client.$sync.value.pull.isPending;
-
-    // pend a query while offline, then until the replica has it whole
-    const notebooks = device.client.notebook.findMany({}).subscribe();
-    const offline = pending();
-    device.online();
-    await notebooks.ready;
-    await expect.poll(pending).toBe(false);
-
-    // pend a query closed before the replica has it, until its time to live passes
-    await device.offline();
-    const notes = device.client.note.findMany({}).subscribe();
-    const open = pending();
-    await notes.close();
-    const kept = pending();
-    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
-    await expect.poll(pending).toBe(false);
-    await notebooks.close();
-    expect([offline, open, kept]).toEqual([true, true, true]);
-});
-
 /** Read the title of the first note a query shows and whether its home answered. */
 async function firstTitle(
     live: Subscription<{ readonly title: string }>,

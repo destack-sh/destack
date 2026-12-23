@@ -67,7 +67,7 @@ export class ChannelReplica<
         return this.#remote.party;
     }
 
-    /** The device's sync: its connection, the changes it pushes and the queries it pulls. */
+    /** The device's sync: its connection and the changes it pushes. */
     get $sync(): Observable<ObjectSync> {
         return this.#remote.sync;
     }

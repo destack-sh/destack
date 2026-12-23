@@ -37,7 +37,7 @@ export interface ObjectReplica<
     readonly $source: ObjectSource;
     /** Settles once the replica has the caller's access rows. */
     readonly $ready: Promise<void>;
-    /** The replica's sync: its connection, the changes it pushes and the queries it pulls. */
+    /** The replica's sync: its connection and the changes it pushes. */
     readonly $sync: Observable<ObjectSync>;
     /** The party's undo and redo. */
     readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close" | "listen">;

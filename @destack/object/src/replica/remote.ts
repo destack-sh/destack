@@ -149,7 +149,7 @@ export const ObjectRefusal = Refusal.extend({
 /** A change its home refused, with its title. */
 export type ObjectRefusal = schema.Infer<typeof ObjectRefusal>;
 
-/** A node's sync: its connection, the changes it pushes and the queries it pulls. */
+/** A node's sync: its connection and the changes it pushes. */
 const objectSync = schema.object({
     /** Whether the node's remotes answer. */
     connection: connectionState,
@@ -162,22 +162,16 @@ const objectSync = schema.object({
         /** The change whose pushes keep failing, which the later ones wait for, null for none. */
         failing: ObjectRefusal.nullable(),
     }),
-    /** The queries the node pulls from their homes. */
-    pull: schema.object({
-        /** Whether the node does not yet have a followed query whole. */
-        isPending: schema.boolean(),
-    }),
 });
-/** A node's sync: its connection, the changes it pushes and the queries it pulls. */
+/** A node's sync: its connection and the changes it pushes. */
 export type ObjectSync = schema.Infer<typeof objectSync>;
 
 /** The schema and verbs of a node's sync. */
 export const ObjectSync = Object.assign(objectSync, {
-    /** The sync before a remote's first answer, with nothing to push or pull. */
+    /** The sync before a remote's first answer, with nothing to push. */
     connecting: {
         connection: CONNECTING,
         push: { waiting: [], refusals: [], failing: null },
-        pull: { isPending: false },
     } satisfies ObjectSync,
 });
 

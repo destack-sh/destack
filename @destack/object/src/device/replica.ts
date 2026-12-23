@@ -277,8 +277,6 @@ export class DeviceReplica<
     readonly $sync: Observable<ObjectSync>;
     /** The client's live queries, shared by their readers and kept live a while after the last. */
     readonly #queries: QueryCache;
-    /** The followed queries the store does not yet have whole, shared by its clients. */
-    readonly #pending: Set<Promise<void>>;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
     /** The remote's refusal of the connection for good, which fails replicated types' follows. */
@@ -376,8 +374,7 @@ export class DeviceReplica<
             stopCallerWrites();
         };
 
-        // publish the store's sync at each change of its connection, outbox and pending queries
-        this.#pending = base === undefined ? new Set() : base.#pending;
+        // publish the store's sync at each change of its connection and outbox
         this.$sync = base?.$sync ?? new Observable(this.#readSync());
         if (base === undefined) {
             const publish = () => this.$sync.set(this.#readSync());
@@ -809,8 +806,9 @@ export class DeviceReplica<
             }
         });
 
-        // tell the client's readers
+        // tell the client's readers, and title the refusals of the types served now
         this.$objects.set(this.#relations.objects);
+        this.$sync.set(base.#readSync());
         await this.#followAccess();
     }
 
@@ -1956,7 +1954,6 @@ export class DeviceReplica<
             }
         });
         ready.catch(() => {});
-        this.#pend(ready, signal);
 
         return {
             compiled,
@@ -2500,7 +2497,7 @@ export class DeviceReplica<
         );
     }
 
-    /** Read the store's sync: its connection, the changes it pushes and the queries it pulls. */
+    /** Read the store's sync: its connection and the changes it pushes. */
     #readSync(): ObjectSync {
         const failing = this.#outbox.failing.value;
 
@@ -2511,7 +2508,6 @@ export class DeviceReplica<
                 refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
                 failing: failing === null ? null : this.#title(failing),
             },
-            pull: { isPending: this.#pending.size > 0 },
         };
     }
 
@@ -2526,27 +2522,6 @@ export class DeviceReplica<
                 : type.message(call.method, "failure", type.amount(1));
 
         return { ...refusal, title };
-    }
-
-    /** Count a followed query as pending until the store has it whole or it closes. */
-    #pend(ready: Promise<void>, signal: AbortSignal): void {
-        // add it, publishing the sync as the first pends
-        const settled = Promise.race([ready.catch(() => {}), waitAborted(signal)]);
-        this.#pending.add(settled);
-        if (this.#pending.size === 1) {
-            this.$sync.set(this.#readSync());
-        }
-
-        // remove it once settled or closed, publishing the sync as the last settles while the store's client is open
-        const owner = this.#base ?? this;
-        settled
-            .then(() => {
-                this.#pending.delete(settled);
-                if (this.#pending.size === 0 && !owner.#closing.signal.aborted) {
-                    this.$sync.set(this.#readSync());
-                }
-            })
-            .catch((error: unknown) => globalThis.reportError(error));
     }
 
     /** Settle once the replica has the caller's access rows, or at once for local types. */
