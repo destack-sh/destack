@@ -4,7 +4,7 @@ import { principal, Caller, accessGrant, accessRelationship, Role } from "@desta
 import { user } from "@destack/account/object";
 import { present, Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { installation } from "@destack/installation/object";
 import {
     OWNER_EMAIL,
@@ -20,11 +20,57 @@ import type { TestPerson } from "@destack/account/test";
 import notificationPackage from "@destack/notification/package";
 import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
 import { card } from "@example/mention/object";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
+
+test("open an app of a space with a role on the space alone", async () => {
+    // serve the board, and sign two people in
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const source = await openBoard(home, world.publisher);
+    const viewer = await world.universe.signIn("viewer@example.test");
+    const stranger = await world.universe.signIn(STRANGER_EMAIL);
+
+    // let one of them view the space, and wait for the space to know
+    const { machine } = source.computer;
+    const [placed] = await accountObject.Placement.find(machine.directory.snapshot, [source.space]);
+    const object = accountObject.space.reference(
+        present(placed, "the space's placement").scope,
+        source.space,
+    );
+    const subject = principal.user.reference(Scope.universe.id, viewer.id);
+    await world.owner
+        .client(objectPackage)
+        .relationship.create({ object, role: Role.VIEWER, subject });
+    const { database } = await machine.space(source.space);
+    await source.computer.waitUntil(database, async () => {
+        const known = await database
+            .select({ id: accessRelationship.id })
+            .from(accessRelationship)
+            .where(eq(accessRelationship.subjectId, viewer.id));
+
+        return known.length === 1;
+    });
+
+    // open the board as the viewer, and list the space's apps as the stranger
+    const apps = (person: TestPerson) =>
+        spaceClient(source, person, installationPackage).installation;
+    const scope = source.space;
+    const listed = await apps(viewer).findMany({ scope, where: { name: "board" } });
+    const { id } = present(listed[0], "the board");
+    const opened = await refusal(apps(viewer).open({ scope, id, path: "/", requested: [] }));
+    const hidden = await refusal(apps(stranger).findMany({ scope }));
+
+    // expect the viewer past the permission, at a package without a view, and the stranger refused
+    expect({ opened, hidden }).toEqual({
+        opened: ["NOT_FOUND", "VIEW_NOT_FOUND", "view at '/' of 'board' not found"],
+        hidden: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${scope}' not found`],
+    });
+});
 
 /** The replicated types of a chain subscription's parameters, by scope. */
 /** The email of the person the owner shares the board's account with. */

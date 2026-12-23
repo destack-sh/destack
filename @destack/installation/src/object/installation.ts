@@ -5,6 +5,7 @@ import {
     none,
     InstallationId,
     PermissionReference,
+    place,
     principal,
     relation,
     self,
@@ -427,7 +428,7 @@ export const installation = defineObject(
             attributes: { scope: "string", rollout: "string" },
             permissions: {
                 read: union(through("scope", "read"), relation("machine")),
-                list: union(through("scope", "list"), relation("machine")),
+                list: union(through("scope", "list"), place(), relation("machine")),
                 create: none(),
                 write: none(),
                 delete: none(),
@@ -438,7 +439,7 @@ export const installation = defineObject(
                 analyze: none(),
                 reveal: none(),
                 apply: none(),
-                open: through("scope", "list"),
+                open: union(through("scope", "list"), place()),
             },
             guard: {
                 read: "read",
