@@ -9,6 +9,7 @@ import {
     numbered,
     presentable,
     tagging,
+    timed,
     type ValueType,
 } from "@destack/object";
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
@@ -215,4 +216,27 @@ test("draw a value in the tone its object meets", () => {
         ["80", "warning"],
         ["95", "danger"],
     ]);
+});
+
+/** Visits over whole days. */
+const visit = defineObject({
+    name: "visit",
+    plural: "visits",
+    title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+    scope: [principal.space],
+    fields: {
+        when: field.variant({
+            days: { title: "All day", members: { startsOn: field.date(), endsOn: field.date() } },
+        }),
+    },
+    traits: [timed({ in: "when", kinds: { days: { start: "startsOn", end: "endsOn" } } })],
+});
+
+test("draw a period as its time", () => {
+    const when = { kind: "days", startsOn: "2026-12-23", endsOn: "2026-12-23" };
+    const { container } = render(() => (
+        <ObjectFieldValue object={visit} row={{ when }} name="when" properties={{}} />
+    ));
+
+    expect(container.textContent).toEqual("Wed, Dec 23");
 });

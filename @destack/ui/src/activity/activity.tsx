@@ -13,7 +13,7 @@ import type { IconName } from "@destack/icon/name";
 import { Subject } from "@destack/sync";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Value } from "../value-field/index.ts";
+import { usePeriod, Value } from "../value-field/index.ts";
 import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -567,6 +567,10 @@ function ChangedValue(properties: {
             ? properties.value
             : undefined;
 
+    // write a period as its time
+    const read = usePeriod(() => ({ object: properties.object, name: properties.field }));
+    const period = () => read(properties.value);
+
     // write a list as text, which wraps, except one of texts, which show as badges
     const locale = useLocale();
     const list = () =>
@@ -577,6 +581,7 @@ function ChangedValue(properties: {
     return (
         <Switch fallback={<Value type={properties.type} value={properties.value} />}>
             <Match when={title()}>{(shown) => <LineText text={shown()} />}</Match>
+            <Match when={period()}>{(shown) => <>{shown()}</>}</Match>
             <Match when={list()}>{(shown) => <>{shown()}</>}</Match>
         </Switch>
     );

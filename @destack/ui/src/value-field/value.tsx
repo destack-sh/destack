@@ -18,9 +18,12 @@ import type { Localization } from "@destack/locale";
 import {
     For,
     type JSX,
+    Match,
     Show,
+    Switch,
     untrack,
     useActionContext,
+    useEnvironment,
     useLocale,
     useRelations,
 } from "@destack/view";
@@ -161,7 +164,7 @@ function TonedValue(properties: ObjectFieldValueProperties): JSX.Element {
     );
 }
 
-/** Render the value of a field the type declares or people add, a number as its identifier. */
+/** Render a field's value. */
 function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
     // read the page's relations for a value rollup alone
     const rollup = untrack(() => properties.object.fields[properties.name]?.valueRollup);
@@ -171,18 +174,44 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
             ? properties.object.valueType(properties.name, properties.properties)
             : relations().valueType(properties.object, properties.name, properties.properties);
 
+    // write a period as its time
+    const period = usePeriod(() => properties);
+
     // read the identifier of a number people use one for, such as TRK-214
     const value = () => properties.object.value(properties.row, properties.name);
     const isIdentifier = () =>
         properties.name === "number" && properties.object.isIdentified && value() !== undefined;
 
     return (
-        <Show when={isIdentifier()} fallback={<Value type={type()} value={value()} />}>
-            <span {...style.attrs(styles.number)}>
-                {ObjectAppearance.identifier(properties.object, properties.row)}
-            </span>
-        </Show>
+        <Switch fallback={<Value type={type()} value={value()} />}>
+            <Match when={isIdentifier()}>
+                <span {...style.attrs(styles.number)}>
+                    {ObjectAppearance.identifier(properties.object, properties.row)}
+                </span>
+            </Match>
+            <Match when={period(value())}>
+                {(shown) => <span {...style.attrs(styles.title)}>{shown()}</span>}
+            </Match>
+        </Switch>
     );
+}
+
+/** Read a field's period as text, absent for other fields. */
+export function usePeriod(
+    field: () => { readonly object: ObjectType; readonly name: string },
+): (value: JsonValue | undefined) => string | undefined {
+    // use the current time and locale
+    const locale = useLocale();
+    const { clock } = useEnvironment();
+
+    return (value) => {
+        const { object, name } = field();
+        const moment = { now: clock.now(), timeZone: locale().timeZone };
+
+        return value === undefined || value === null
+            ? undefined
+            : object.timed?.title(name, value, locale(), moment);
+    };
 }
 
 /** Draw a value by its type, in a reader's locale. */
