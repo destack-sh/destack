@@ -20,24 +20,31 @@ export class PageLocalization {
     /** The package whose view the page shows. */
     readonly #owner: PackageId;
     /** The page's builds, which read each catalog once. */
-    readonly #builds: PageBuilds;
+    readonly #builds: Pick<PageBuilds, "catalog">;
+    /** The packages of the page's builds, whose catalogs its context lists. */
+    readonly #packages: ReadonlySet<PackageId>;
     /** The person's language. */
     #language: Language;
     /** The catalogs read in the person's language. */
     #catalogs: readonly Catalog[];
-    /** The packages loaded in the person's language, with or without a catalog. */
+    /** The apps loaded in the person's language, with or without a catalog. */
     #loaded = new Set<PackageId>();
 
     /** Localize a page in its context's language with its own catalogs. */
     private constructor(
-        language: Language,
+        context: ViewContext,
         catalogs: readonly Catalog[],
         root: string,
         owner: PackageId,
-        builds: PageBuilds,
+        builds: Pick<PageBuilds, "catalog">,
     ) {
         // keep the language and where catalogs come from, rendering in it at once
-        this.#language = language;
+        const { locale, timeZone } = context;
+        this.#language = { locale, timeZone };
+        this.#packages = new Set([
+            owner,
+            ...context.catalogs.flatMap((path) => Catalog.at(path)?.dependency ?? []),
+        ]);
         this.#catalogs = catalogs;
         this.#root = root;
         this.#owner = owner;
@@ -52,7 +59,7 @@ export class PageLocalization {
         context: ViewContext,
         root: string,
         owner: PackageId,
-        builds: PageBuilds,
+        builds: Pick<PageBuilds, "catalog">,
     ): Promise<PageLocalization> {
         const catalogs = await PageLocalization.#own(context, context.locale, root, owner, builds);
 
@@ -100,8 +107,8 @@ export class PageLocalization {
 
     /** Load the catalogs of an app at its first message on the page. */
     #load(packageId: PackageId): void {
-        // load it once per language
-        if (this.#loaded.has(packageId)) {
+        // load it once per language, and none of the page's builds, read as it opened
+        if (this.#packages.has(packageId) || this.#loaded.has(packageId)) {
             return;
         }
         this.#loaded.add(packageId);
@@ -143,7 +150,7 @@ export class PageLocalization {
     }
 
     /** Fetch a page's own catalogs early, while its code loads. */
-    static preload(context: ViewContext, root: string, builds: PageBuilds): void {
+    static preload(context: ViewContext, root: string, builds: Pick<PageBuilds, "catalog">): void {
         for (const path of PageLocalization.#paths(context, context.locale)) {
             builds.catalog(`${root}/${path}`, path).catch(() => undefined);
         }
@@ -169,7 +176,7 @@ export class PageLocalization {
         locale: LocaleTag,
         root: string,
         owner: PackageId,
-        builds: PageBuilds,
+        builds: Pick<PageBuilds, "catalog">,
     ): Promise<Catalog[]> {
         const paths = PageLocalization.#paths(context, locale);
 
