@@ -766,3 +766,18 @@ test("copy as the type creates, guarded fields included", async () => {
         ],
     });
 });
+
+test("copy an object limited to listed people as limited", async () => {
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope } = objects;
+    const { board: boards } = objects.as(users.alice).client(workPackage);
+
+    // copy a limited board
+    const { id } = await boards.create({ scope, title: "Private", inheritance: "limit" });
+    const copied = await boards.copy({ scope, id, title: "Copy" });
+
+    expect([copied.title, copied.inheritance]).toEqual(["Copy", "limit"]);
+});
