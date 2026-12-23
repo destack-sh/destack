@@ -2483,7 +2483,8 @@ export class ActionRegistry {
             "destack.action.runner": handler === undefined ? "call" : "handler",
         });
 
-        // resolve the inputs, and ask for those left, while creating more, or before removing for good
+        // resolve the inputs, and ask for those left, while creating more, or before a call
+        //  removes for good
         const first = this.#resolve(action, element, given);
         const asked =
             first.asked.length === 0
@@ -2501,7 +2502,7 @@ export class ActionRegistry {
         const isAsked =
             (asking === "missing" && isLacking) ||
             asking === "again" ||
-            call?.isDestructive === true;
+            (handler === undefined && call?.isDestructive === true);
         const isNested = this.#questions > 0;
 
         // start an asked run at the picked objects, then at the one target's values
