@@ -496,6 +496,7 @@ test("redirect an object permalink for a person who may list its space", async (
     const unknownId = Identifier.create("space", started.environment);
     const permalink = `${origin}${ObjectPermalink.of({ ...page, scope: spaceId, id: "page-01" })}`;
     const unknown = `${origin}${ObjectPermalink.of({ ...page, scope: unknownId, id: "page-01" })}`;
+    const itself = `${origin}${ObjectPermalink.of(space.reference(florian.account, spaceId))}`;
 
     // open a permalink as a page load signed out, else signed in at the universe's pages
     const open = async (url: string, email?: string, destination = "document") => {
@@ -524,6 +525,7 @@ test("redirect an object permalink for a person who may list its space", async (
     expect({
         signedOut: await open(permalink),
         guest: await open(permalink, ada.email),
+        space: await open(itself, ada.email),
         stranger: await open(permalink, "stranger@example.test"),
         unknown: await open(unknown, ada.email),
         framed: await refusal(open(permalink, ada.email, "iframe")),
@@ -532,6 +534,10 @@ test("redirect an object permalink for a person who may list its space", async (
         guest: {
             status: 302,
             headers: { ...hidden, location: `${origin}/@${florian.handle}/work${path}` },
+        },
+        space: {
+            status: 302,
+            headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
         },
         stranger: { status: 404, headers: hidden },
         unknown: { status: 404, headers: hidden },

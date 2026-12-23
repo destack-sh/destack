@@ -763,9 +763,10 @@ export class Universe implements AsyncDisposable {
             return new Response(null, { status: 303, headers: { location, ...PAGE_LOAD_HEADERS } });
         }
 
-        // read the object's space, else answer 404 as for a space the person may not list
+        // read the object's space, a space's own itself, else answer 404 as for one hidden
         const snapshot = this.store.database.snapshot();
-        const spaceId = schema.identifier("space").safeParse(object.scope);
+        const isSpace = space.is(object);
+        const spaceId = schema.identifier("space").safeParse(isSpace ? object.id : object.scope);
         const row = spaceId.success
             ? await snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
             : undefined;
@@ -786,10 +787,10 @@ export class Universe implements AsyncDisposable {
             return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
         }
 
-        // redirect to the object's path below its space's link, at the owner's handle
+        // redirect to the object's path below its space's link, a space to its Home, at the owner's handle
         const owner = await snapshot.read(account.table).findFirst({ where: { id: row.scope } });
         const { handle } = present(owner, `the owner '${row.scope}' of space '${row.id}'`);
-        const path = `/${HOME_INSTALLATION}${ObjectPermalink.of(object)}`;
+        const path = `/${HOME_INSTALLATION}${isSpace ? "" : ObjectPermalink.of(object)}`;
         const location = `${this.origin.origin}${SpaceAddress.link({ handle, space: row.name }, path)}`;
 
         return new Response(null, { status: 302, headers: { location, ...PAGE_LOAD_HEADERS } });
