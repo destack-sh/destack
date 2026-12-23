@@ -18,6 +18,7 @@ import {
     Sandbox,
 } from "@destack/package";
 import {
+    DEVICE_ENTRYPOINT,
     type PackageOutput,
     ViewDescription,
     ViewRender,
@@ -53,9 +54,6 @@ const DEVICE_MODULE = `${GENERATED}device`;
 
 /** The generated module running a server output's view workload. */
 const WORKLOAD_MODULE = `${GENERATED}workload`;
-
-/** The entrypoint of the device module, loaded directly as the device worker. */
-const DEVICE_ENTRYPOINT = "./device";
 
 /** The generated module of a browser output's scenario page, showing one scenario. */
 const SCENARIO_MODULE = `${GENERATED}scenario`;
