@@ -19,11 +19,12 @@ import { space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
+    Boundary,
     createMemo,
     createUniqueId,
     For,
-    Loading,
     type JSX,
+    Loading,
     type LookupObject,
     ObjectLookupContext,
     place,
@@ -40,6 +41,7 @@ import {
     useQuery,
     useSelection,
 } from "@destack/view";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -65,6 +67,7 @@ import {
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { ActionButton } from "../action/index.ts";
 import {
     ObjectReactionButton,
@@ -264,7 +267,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     );
 }
 
-/** Render a section of one object, new for each object so that it loads by itself. */
+/** Render a section of one object, which loads and fails by itself, new for each object. */
 function InspectorSection(properties: {
     /** The object, none where the section does not show. */
     readonly object: LookupObject | undefined;
@@ -275,7 +278,13 @@ function InspectorSection(properties: {
 
     return (
         <For each={objects()} keyed={(object) => object.row.id}>
-            {(object) => <Loading>{properties.children(object)}</Loading>}
+            {(object) => (
+                <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                    <Loading fallback={<SkeletonText lines={2} />}>
+                        {properties.children(object)}
+                    </Loading>
+                </Boundary>
+            )}
         </For>
     );
 }

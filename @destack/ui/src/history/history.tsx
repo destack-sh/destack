@@ -7,12 +7,14 @@ import { color, space, stroke, weight, width } from "@destack/theme/tokens.style
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
+    Boundary,
     createContext,
     createMemo,
     createSignal,
     For,
     handle,
     type JSX,
+    Loading,
     omit,
     place,
     Show,
@@ -23,6 +25,9 @@ import {
     useQuery,
 } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
+import { Loader } from "../loader/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { Button } from "../button/index.ts";
 import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
 import {
@@ -294,7 +299,13 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
         get children() {
             return (
                 <Show when={history.version()} keyed>
-                    {(version) => properties.children(version.at)}
+                    {(version) => (
+                        <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                            <Loading fallback={<Loader />}>
+                                {properties.children(version.at)}
+                            </Loading>
+                        </Boundary>
+                    )}
                 </Show>
             );
         },
@@ -349,20 +360,26 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
 
     return renderElement("div", "history-list", properties, styles.list, {
         children: (
-            <ListBox
-                aria-label={locale().render(t.context("title")`Versions`)}
-                selectionBehavior="replace"
-                selection={{ value: history.version().key, onValueChange: select }}
-            >
-                <For each={days()}>
-                    {([day, each]) => (
-                        <ListBoxGroup>
-                            <ListBoxGroupLabel>{day}</ListBoxGroupLabel>
-                            <For each={each}>{(version) => <HistoryItem version={version} />}</For>
-                        </ListBoxGroup>
-                    )}
-                </For>
-            </ListBox>
+            <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <Loading fallback={<SkeletonText lines={4} />}>
+                    <ListBox
+                        aria-label={locale().render(t.context("title")`Versions`)}
+                        selectionBehavior="replace"
+                        selection={{ value: history.version().key, onValueChange: select }}
+                    >
+                        <For each={days()}>
+                            {([day, each]) => (
+                                <ListBoxGroup>
+                                    <ListBoxGroupLabel>{day}</ListBoxGroupLabel>
+                                    <For each={each}>
+                                        {(version) => <HistoryItem version={version} />}
+                                    </For>
+                                </ListBoxGroup>
+                            )}
+                        </For>
+                    </ListBox>
+                </Loading>
+            </Boundary>
         ),
     });
 }

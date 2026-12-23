@@ -17,21 +17,23 @@ import {
     type Accessor,
     type ActionChange,
     type ActionRegistry,
+    Boundary,
     createEffect,
     createMemo,
     createSignal,
     For,
     type JSX,
     LayoutCatalog,
+    Loading,
     Show,
+    untrack,
+    useActions,
     useClient,
     useEnvironment,
     useLocale,
-    useActions,
     useQuery,
     useSelection,
     useTextField,
-    untrack,
 } from "@destack/view";
 import {
     Activity,
@@ -47,6 +49,8 @@ import {
     ActivityThreadsContext,
     ActivityTimeline,
 } from "../activity/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
+import { Loader } from "../loader/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
 import { ObjectReactionProvider } from "../reaction/index.ts";
 
@@ -190,25 +194,29 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
     return (
         <ActivityMentionMenuContext value={mentions}>
             {/* Comments and changes */}
-            <Activity aria-label={locale().render(t.context("title")`Activity`)}>
-                <ObjectActivityProvider
-                    object={properties.object}
-                    row={properties.row}
-                    activity={activity}
-                >
-                    <ActivityTimeline>
-                        <For each={activity.entries()} keyed={(entry) => entry.key}>
-                            {(entry) => (
-                                <ObjectActivityEntry
-                                    object={properties.object}
-                                    activity={activity}
-                                    entry={entry()}
-                                />
-                            )}
-                        </For>
-                    </ActivityTimeline>
-                </ObjectActivityProvider>
-            </Activity>
+            <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <Loading fallback={<Loader />}>
+                    <Activity aria-label={locale().render(t.context("title")`Activity`)}>
+                        <ObjectActivityProvider
+                            object={properties.object}
+                            row={properties.row}
+                            activity={activity}
+                        >
+                            <ActivityTimeline>
+                                <For each={activity.entries()} keyed={(entry) => entry.key}>
+                                    {(entry) => (
+                                        <ObjectActivityEntry
+                                            object={properties.object}
+                                            activity={activity}
+                                            entry={entry()}
+                                        />
+                                    )}
+                                </For>
+                            </ActivityTimeline>
+                        </ObjectActivityProvider>
+                    </Activity>
+                </Loading>
+            </Boundary>
 
             {/* Comment field, while the object takes comments */}
             <Show when={activity.isCommentable()}>
