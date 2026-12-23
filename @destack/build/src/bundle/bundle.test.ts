@@ -39,6 +39,7 @@ const IDS: ReadonlyMap<string, PackageId> = new Map([
     ["@example/reactive", PackageId.parse("package-00000000-0000-7000-8000-00000000b003")],
     ["@example/cyclic", PackageId.parse("package-00000000-0000-7000-8000-00000000b004")],
     ["@example/worker", PackageId.parse("package-00000000-0000-7000-8000-00000000b005")],
+    ["@destack/environment", PackageId.parse("package-00000000-0000-7000-8000-00000000b006")],
 ]);
 
 /** A view library's modules that import a reactive library. */
@@ -459,6 +460,58 @@ test("refuse two builds of one package, even with a bundle of the same code cach
     ).rejects.toThrow(
         `image of '${reactive}' is invalid: it has two builds of package '${found(IDS, "@example/reactive")}'`,
     );
+});
+
+test("run the baseline before the core", async () => {
+    // link an environment whose core reads a global as it loads, and a baseline installing it
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const build = await stored(
+        store,
+        {
+            name: "@destack/environment",
+            version: "2026.12.0",
+            modules: {
+                "browser/context/context.js": "export const realm = { name: 'realm' };\n",
+                "browser/baseline/install.js":
+                    'import { realm } from "../context/context.js";\nglobalThis.installed = realm;\n',
+                "browser/core.js":
+                    'import { realm } from "./context/context.js";\nexport const core = [globalThis.installed, realm];\n',
+                "browser/index.js": 'export { core } from "./core.js";\n',
+                "browser/device.js":
+                    'import { core } from "./core.js";\nexport const device = [core];\n',
+            },
+            exports: {
+                ".": "browser/index.js",
+                "./device": "browser/device.js",
+                "./baseline": "browser/baseline/install.js",
+            },
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "static");
+
+    // find the chunk running each, and what the core's imports
+    const codes = new Map<string, string>();
+    for (const digest of linked.chunks.keys()) {
+        codes.set(digest, await linked.code(digest));
+    }
+    const running = (code: string) =>
+        [...codes].filter(([, source]) => source.includes(code)).map(([digest]) => digest);
+    const baseline = running("globalThis.installed=");
+    const core = running("[globalThis.installed,");
+    const imports = await importsOf(linked);
+
+    // expect the core to import the baseline alone, so the global is there as it loads
+    expect({ core: core.map((digest) => imports[digest]), baseline: baseline.length }).toEqual({
+        core: [[`./${nth(baseline, 0)}.js`]],
+        baseline: 1,
+    });
 });
 
 test("digest chunks that import each other", async () => {

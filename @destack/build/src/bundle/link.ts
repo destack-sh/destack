@@ -63,6 +63,9 @@ const EXCLUDED_SHARED_MODULE =
 /** App paths kept out of the views' shared chunk so device workers never pull in UI code. */
 const APP_DEVICE_MODULE = /(?:^|\/)(?:object\/|objects\.js$|device\.js$)/u;
 
+/** Paths in `@destack/environment` installing what a browser lacks before other modules run. */
+const BASELINE_MODULE = /(?:^|\/)browser\/(?:baseline|context)\//u;
+
 /** Paths in `@destack/object` running the local SQLite replica in the device stratum. */
 const OBJECT_DEVICE_MODULE = /(?:^|\/)(?:device|replica)\//u;
 
@@ -1172,10 +1175,23 @@ class BuildLink {
             };
         }
 
-        // split the platform bundle into headless core, worker-only device, and view-only ui strata
+        // split the platform bundle into baseline, headless core, worker-only device, and view-only ui
         return {
             codeSplitting: {
                 groups: [
+                    {
+                        name: "baseline",
+                        priority: 40,
+                        minShareCount: 1,
+                        test: (id: string) => {
+                            const module = locate(id);
+
+                            return (
+                                module?.name === "@destack/environment" &&
+                                BASELINE_MODULE.test(module.path)
+                            );
+                        },
+                    },
                     {
                         name: "core",
                         priority: 30,
