@@ -12,6 +12,7 @@ import { notice } from "./notice.ts";
 
 test("ask for an approval in the inbox, and approve it there", async () => {
     await using fixture = await TestNotification.open();
+    await fixture.join("alice");
     const { scope } = fixture;
 
     // share a draft of alice with bob and carol
@@ -73,6 +74,7 @@ test("ask for an approval in the inbox, and approve it there", async () => {
 
 test("let only the asked decide, a manager for the managers", async () => {
     await using fixture = await TestNotification.open();
+    await fixture.join("alice");
     const { scope } = fixture;
     const spaceScope = approval.in(scope.spaceId);
 
