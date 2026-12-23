@@ -79,6 +79,9 @@ const SHARED = "clamp(12rem, calc((100cqw - 28rem) / 2), 50cqw)";
 /** A shell with a region on each side. */
 const BOTH = ":has(> [data-slot=shell-start]):has(> [data-slot=shell-end])";
 
+/** A shell whose panes show their tabs. */
+const TABBED = ":has([data-slot=pane-header])";
+
 /** The regions beside a shell's content. */
 const REGIONS: readonly PanelRegion[] = ["start", "end"];
 
@@ -110,14 +113,14 @@ const styles = style.create({
             ":has(> [data-slot=rail])": "0px",
         },
     },
-    // draw the panes as cards
+    // draw panes with tabs as cards
     cards: {
-        [bands.gap]: space[2],
+        [bands.gap]: { default: "0px", [TABBED]: space[2] },
         [bands.edge]: stroke.border,
-        [bands.corner]: radius[4],
+        [bands.corner]: { default: "0px", [TABBED]: radius[4] },
         // add a gap at the window's edge
         [bands.lead]: {
-            default: space[2],
+            default: bands.gap,
             ":has(> [data-slot=rail])": "0px",
             ":has(> [data-slot=shell-start]:not([inert]):not([data-sheet]))": "0px",
         },
@@ -242,8 +245,7 @@ const styles = style.create({
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
-        // add gaps around the panes
-        paddingBlockStart: { default: bands.gap, ":has([data-slot=pane-header])": 0 },
+        // add gaps beside and below the panes
         paddingBlockEnd: bands.gap,
         paddingInlineStart: bands.lead,
         paddingInlineEnd: bands.gap,
