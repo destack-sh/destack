@@ -18,6 +18,7 @@ import {
     useContext,
     useLocale,
     useSearch,
+    useMount,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
@@ -256,14 +257,16 @@ export function ObjectPickerValues(properties: {
     /** The object. */
     readonly choice: Choice;
 }): JSX.Element {
-    // find the object's type among the picker's, none for another app's
-    const picker = useObjectPicker();
+    // find the object's type among the view's, none for another app's, whose icons the view lacks
+    const mount = useMount();
     const type = () => {
         // read a group's choice as the group
         const reference = Subject.object(Subject.parse(properties.choice.value));
         const key = ObjectTypeReference.key(reference);
 
-        return picker.types.find((each) => ObjectTypeReference.key(each.typeReference) === key);
+        return mount().relations.objects.find(
+            (each) => ObjectTypeReference.key(each.typeReference) === key,
+        );
     };
     const shown = () =>
         Object.entries(properties.choice.card ?? {}).flatMap(([name, value]) => {
