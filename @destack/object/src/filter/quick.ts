@@ -56,7 +56,7 @@ export class QuickFilter {
             field.none === undefined || field.valueType.kind !== "person"
                 ? []
                 : [
-                      new QuickFilter(`${name}-missing`, field.none, "user-x", {
+                      new QuickFilter(`${name}-missing`, field.none, "circle-user-dashed", {
                           [name]: { isNull: true },
                           ...unfinished,
                       }),
