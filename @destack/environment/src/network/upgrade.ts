@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import type { ClientSocket, Network } from "./network.ts";
 import { WebSocketClosure, WebSocketUpgrade } from "./websocket.ts";
 
@@ -39,7 +40,7 @@ export class UpgradeSocket implements ClientSocket {
         // open it, failing it as a browser's socket fails
         this.url = url;
         this.#open(request, send).catch((error: unknown) =>
-            this.#fail(error instanceof Error ? error.message : String(error)),
+            this.#fail(error instanceof Error ? error : new Error(String(error))),
         );
     }
 
@@ -108,8 +109,13 @@ export class UpgradeSocket implements ClientSocket {
         const response = (await send(request)) as UpgradeResponse;
         const socket = response.webSocket;
         if (socket === null) {
-            await response.body?.cancel();
-            this.#fail(`the server answered with status '${response.status}'`);
+            // state the refusal's failure, or the status of an answer that opens nothing
+            if (Failure.isFailed(response)) {
+                this.#fail(Failure.error(await Failure.read(response)));
+            } else {
+                await response.body?.cancel();
+                this.#fail(new Error(`the server answered with status '${response.status}'`));
+            }
 
             return;
         }
@@ -138,8 +144,8 @@ export class UpgradeSocket implements ClientSocket {
     }
 
     /** Tell of a failure, then of the close without a close frame. */
-    #fail(message: string): void {
-        this.#events.dispatchEvent(new ErrorEvent("error", { message }));
+    #fail(error: Error): void {
+        this.#events.dispatchEvent(new ErrorEvent("error", { message: error.message, error }));
         this.#end(new CloseEvent("close", { code: WebSocketClosure.abnormal }));
     }
 
