@@ -37,6 +37,11 @@ export function nth<Item>(list: readonly Item[], index: number): Item {
     return item;
 }
 
+/** Report whether two lists have the same items in the same order. */
+export function isSameList<Item>(one: readonly Item[], other: readonly Item[]): boolean {
+    return one.length === other.length && one.every((item, index) => item === other[index]);
+}
+
 /** Pick the item of a key by its hash. */
 export function pick<Item>(list: readonly Item[], key: string): Item {
     // hash the key's code units with 32-bit FNV-1a
