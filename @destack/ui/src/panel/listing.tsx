@@ -2,11 +2,13 @@ import { type ObjectRow, type ObjectType, Place, type QueryPhase } from "@destac
 import { present } from "@destack/schema";
 import {
     type Accessor,
+    Boundary,
     createContext,
     createSignal,
     For,
     type JSX,
     LayoutCatalog,
+    Loading,
     place,
     Show,
     useAppearance,
@@ -18,6 +20,7 @@ import {
 } from "@destack/view";
 import { FrameBadge, useShell } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 import { Icon } from "../icon/index.ts";
@@ -27,6 +30,7 @@ import {
     PanelMenuButton,
     PanelMenuItem,
     PanelMenuNest,
+    PanelMenuSkeleton,
     PanelMenuSub,
     PanelMenuSubButton,
     PanelMenuSubItem,
@@ -100,33 +104,40 @@ export function PanelMenuListing(properties: {
 
     return (
         <PanelMenuListingContext value={{ view, type, own: (ids) => void setOwned({ ids }) }}>
-            <PanelMenuSortableItem name={type.name} title={title()}>
-                <PanelMenuSortableHeader>
-                    <PanelMenuButton
-                        active={isActive()}
-                        data-drag-face
-                        {...link({
-                            route,
-                            parameters: {},
-                            query: { layout: undefined, phase: undefined },
-                        })}
-                    >
-                        <Icon icon={glyph} />
-                        {title()}
-                        <PanelMenuEnd
-                            presences={[]}
-                            badge={rest()}
-                            isBesideAction={creation !== undefined}
-                        />
-                    </PanelMenuButton>
-                    <Show when={creation}>
-                        {(action) => <PanelMenuAction action={action()} icon="plus" />}
+            {/* Fail and load apart from the other listings, the row before what nests below */}
+            <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <PanelMenuSortableItem name={type.name} title={title()}>
+                    <PanelMenuSortableHeader>
+                        <PanelMenuButton
+                            active={isActive()}
+                            data-drag-face
+                            {...link({
+                                route,
+                                parameters: {},
+                                query: { layout: undefined, phase: undefined },
+                            })}
+                        >
+                            <Icon icon={glyph} />
+                            {title()}
+                            <PanelMenuEnd
+                                presences={[]}
+                                badge={rest()}
+                                isBesideAction={creation !== undefined}
+                            />
+                        </PanelMenuButton>
+                        <Show when={creation}>
+                            {(action) => <PanelMenuAction action={action()} icon="plus" />}
+                        </Show>
+                    </PanelMenuSortableHeader>
+                    <Show when={properties.children}>
+                        {(children) => (
+                            <PanelMenuNest>
+                                <Loading fallback={<PanelMenuSkeleton />}>{children()}</Loading>
+                            </PanelMenuNest>
+                        )}
                     </Show>
-                </PanelMenuSortableHeader>
-                <Show when={properties.children}>
-                    {(children) => <PanelMenuNest>{children()}</PanelMenuNest>}
-                </Show>
-            </PanelMenuSortableItem>
+                </PanelMenuSortableItem>
+            </Boundary>
         </PanelMenuListingContext>
     );
 }

@@ -44,14 +44,14 @@ export function PanelMenuEnd(properties: {
             data-slot="panel-menu-end"
             {...style.attrs(styles.end, properties.isBesideAction === true && styles.beside)}
         >
-            <Loading>
+            <Loading fallback={null}>
                 <PresenceFaces presences={properties.presences} limit={SHOWN} size="xs" />
+                <Show when={properties.badge}>
+                    <span {...style.attrs(styles.badge)}>
+                        <CounterBadge badge={properties.badge} />
+                    </span>
+                </Show>
             </Loading>
-            <Show when={properties.badge}>
-                <span {...style.attrs(styles.badge)}>
-                    <CounterBadge badge={properties.badge} />
-                </span>
-            </Show>
         </span>
     );
 }

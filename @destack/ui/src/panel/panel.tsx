@@ -15,6 +15,7 @@ import {
     createSignal,
     createUniqueId,
     type JSX,
+    Loading,
     merge,
     omit,
     onSettled,
@@ -45,7 +46,7 @@ import {
     type Render,
     renderElement,
 } from "../render/index.ts";
-import { Skeleton } from "../skeleton/index.ts";
+import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import { entryMarker, subEntryMarker } from "./marker.stylex.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 
@@ -685,7 +686,7 @@ export const PanelMenuSubButton = defineComponent({
 /** The properties of a nested panel entry, the native link's attributes included. */
 export type PanelMenuSubButtonProperties = ComponentProperties<typeof PanelMenuSubButton>;
 
-/** Catch a failure of a part's children inside the part. */
+/** Load a part's children, and catch their failure, inside the part. */
 function bounded(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
@@ -693,7 +694,7 @@ function bounded(
         get children() {
             return (
                 <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                    {properties.children}
+                    <Loading fallback={<SkeletonText lines={3} />}>{properties.children}</Loading>
                 </Boundary>
             );
         },
