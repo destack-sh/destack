@@ -355,9 +355,14 @@ export class DiscoveryEntry {
             );
         }
 
-        // connect to the universe, registry or space with the resolved scope as key
+        // connect to the universe, registry or space with the resolved scope as key,
+        //  and to the universe for what a space's object has outside it, such as a role on the space
         const handle = { id: packageId };
-        if (store === "universe") {
+        const isOutside =
+            store === "space" &&
+            scope !== undefined &&
+            !schema.identifier("space").safeParse(scope).success;
+        if (store === "universe" || isOutside) {
             const resolved = scope ?? Scope.universe.id;
             const key = `${store}:${packageId}:${name ?? ""}:${resolved}`;
 
