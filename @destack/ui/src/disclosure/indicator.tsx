@@ -18,8 +18,16 @@ export const indicator = style.create({
 });
 
 /** Render the caret that points along the reading direction. */
-export function DisclosureCaret(): JSX.Element {
+export function DisclosureCaret(properties: {
+    /** The styles of the icon. */
+    readonly xstyle?: style.Styles;
+}): JSX.Element {
     const locale = useLocale();
 
-    return <Icon icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"} />;
+    return (
+        <Icon
+            icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"}
+            xstyle={properties.xstyle}
+        />
+    );
 }

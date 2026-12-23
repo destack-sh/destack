@@ -18,10 +18,12 @@ import {
     useView,
     usePrincipals,
 } from "@destack/view";
+import type * as style from "@destack/style";
 import { ViewState } from "@destack/view/declare";
+import type { Address } from "@destack/object";
 import { Frame, useFramePreload, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/pane.tsx";
-import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
+import { Palette, usePalette } from "@destack/view/palette";
 import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog } from "../dialog/index.ts";
@@ -39,6 +41,7 @@ export function PaletteDialog(): JSX.Element {
     const preload = useFramePreload();
     const frames = useFrames();
     const view = useView();
+    const { navigation } = useEnvironment();
     const isReady = createMemo(() =>
         frames()
             .frames()
@@ -74,9 +77,12 @@ export function PaletteDialog(): JSX.Element {
                 <Show when={palette.opening()} keyed>
                     {(opening) => (
                         <PaletteWindow
-                            opening={opening}
+                            address={palette.address(view().address, navigation.currentEntry.url)}
+                            focus={opening.focus}
                             title={title()}
+                            onClose={() => palette.close()}
                             onLoadingChange={setLoading}
+                            xstyle={commandFrame.window}
                         />
                     )}
                 </Show>
@@ -85,26 +91,31 @@ export function PaletteDialog(): JSX.Element {
     );
 }
 
-/** Frame the palette view of the space's Home over where the person opened it. */
-function PaletteWindow(properties: {
-    /** Where the palette opened. */
-    readonly opening: PaletteOpening;
+/** Render the palette in a page or in its own window. */
+export function PaletteWindow(properties: {
+    /** The palette's address. */
+    readonly address: Address;
+    /** The element focused before, null for none. */
+    readonly focus: Element | null;
     /** The palette's title. */
     readonly title: string;
+    /** Handle the palette closing. */
+    readonly onClose: () => void;
     /** Handle the palette starting to load, and showing, failing or taking long. */
-    readonly onLoadingChange: (isLoading: boolean) => void;
+    readonly onLoadingChange?: (isLoading: boolean) => void;
+    /** The StyleX styles of the pane. */
+    readonly xstyle?: style.Styles;
 }): JSX.Element {
-    // address the palette view once, over where it opened and at the asked action
+    // read the environment and the views
     const palette = usePalette();
     const principals = usePrincipals();
     const actions = useActions();
     const toaster = useToast();
     const navigation = useContext(ObjectNavigationContext);
     const environment = useEnvironment();
-    const view = useView();
     const { focus, address } = untrack(() => ({
-        focus: properties.opening.focus,
-        address: palette.address(view().address, environment.navigation.currentEntry.url),
+        focus: properties.focus,
+        address: properties.address,
     }));
 
     // keep the palette's own history in memory, showing each entry in its frame
@@ -132,7 +143,7 @@ function PaletteWindow(properties: {
         traverse: (delta) => history.go(delta),
         leave: (url, type) => {
             // close, then leave the page for the URL
-            palette.close();
+            properties.onClose();
 
             // keep the page in the history for a push
             if (type === "push") {
@@ -144,11 +155,11 @@ function PaletteWindow(properties: {
             }
         },
         open: (object, placement) => {
-            palette.close();
+            properties.onClose();
             present(navigation, "the page's object navigation").open(object, placement);
         },
         show: (location, placement) => {
-            palette.close();
+            properties.onClose();
             present(navigation, "the page's object navigation").show(location, placement);
         },
         run: (action, input) => {
@@ -162,7 +173,7 @@ function PaletteWindow(properties: {
         start: (reference) => palette.start(reference, focus),
         toast: (toast, run) => void toaster.receive(toast, run),
         dismiss: (id) => toaster.dismiss(id),
-        close: () => palette.close(),
+        close: () => properties.onClose(),
         type: (text) => palette.type(text),
     });
 
@@ -173,10 +184,10 @@ function PaletteWindow(properties: {
     createEffect(
         () => !frame.isShown() && frame.failure() === null && !isSlow(),
         (isLoading) => {
-            properties.onLoadingChange(isLoading);
+            properties.onLoadingChange?.(isLoading);
         },
     );
-    onCleanup(() => properties.onLoadingChange(true));
+    onCleanup(() => properties.onLoadingChange?.(true));
 
     // take the focus into the palette as it opens, to its search
     onSettled(() => frame.focus("first"));
@@ -190,7 +201,7 @@ function PaletteWindow(properties: {
             category="command"
             title={properties.title}
             frame={frame}
-            xstyle={commandFrame.window}
+            xstyle={properties.xstyle}
         />
     );
 }

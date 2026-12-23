@@ -55,7 +55,7 @@ import {
 } from "../command/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { Highlight } from "../highlight/index.ts";
-import { Icon } from "../icon/index.ts";
+import { DisclosureCaret } from "../disclosure/index.ts";
 import { Accessory } from "../accessory/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
@@ -287,7 +287,7 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         return true;
     };
 
-    // open the actions with the palette's own keys, and run the second action with those that submit
+    // handle the palette's keys
     const keys = (event: KeyboardEvent) => {
         // read the highlighted entry, its second action and the action whose keys were pressed
         const item = highlighted();
@@ -296,12 +296,21 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         const shortcut = item?.actions.find(
             (action) => action.shortcut !== undefined && keyboard.matches(action.shortcut, event),
         );
+
+        // close the actions, or clear the search
         if (state.acting() !== undefined && event.key === "Escape") {
             event.preventDefault();
             state.act(undefined);
-        } else if (switchTab(event) || item === undefined) {
+        } else if (event.key === "Escape" && properties.search !== "") {
+            event.preventDefault();
+            properties.onSearchChange?.("");
+        }
+        // switch tabs
+        else if (switchTab(event) || item === undefined) {
             return;
-        } else if (isPressed(actions, palette, event)) {
+        }
+        // open or run the entry's actions
+        else if (isPressed(actions, palette, event)) {
             event.preventDefault();
             state.act(state.acting() === undefined && hasPanel(item) ? item : undefined);
         } else if (second !== undefined && isPressed(actions, submit, event)) {
@@ -657,7 +666,7 @@ function PaletteEntry(properties: {
                     {(keys) => <CommandShortcut keys={keys()} />}
                 </Show>
                 <Show when={properties.item.page !== undefined}>
-                    <Icon icon="chevron-right" xstyle={styles.drill} />
+                    <DisclosureCaret xstyle={styles.drill} />
                 </Show>
             </CommandItemMeta>
         </CommandItem>
