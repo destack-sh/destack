@@ -86,11 +86,9 @@ async function addressOf(
         absolute = Address.of({ account: origin.handle, path: [origin.space, ...path], state });
     }
 
-    // write the address of what it locates inside the view asked for, as that view's path
-    if (view === undefined) {
-        return absolute;
-    }
+    // refuse an unknown address
     const located = await context.resolve(absolute);
 
-    return await context.address({ ...located, view });
+    // address the view asked for
+    return view === undefined ? absolute : await context.address({ ...located, view });
 }
