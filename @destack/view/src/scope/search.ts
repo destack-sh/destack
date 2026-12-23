@@ -275,10 +275,16 @@ export function useSearch(
 
             // add a lone type's own filters
             const [lone, ...others] = searchable();
+            const names = new Set(shared.map(({ input }) => input.name));
 
             return lone === undefined || others.length > 0
                 ? shared
-                : [...shared, ...lone.filters({}, relations())];
+                : [
+                      ...shared,
+                      ...lone
+                          .filters({}, relations())
+                          .filter(({ input }) => !names.has(input.name)),
+                  ];
         },
         count: (name, value) => {
             // count a subject by its identifier
