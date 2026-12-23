@@ -1670,6 +1670,33 @@ test("declare the types a rollup reads", async () => {
     ]);
 });
 
+test("leave a lent connection open", async () => {
+    // replicate notebooks over a connection of alice
+    const { connection, connect, simulation } = await serveNotes();
+    const environment = simulation.environment("device");
+    const alice = Identifier.create("user", environment);
+    const caller = principal.user.reference("universe", alice);
+    const lent = connection(alice).at(spaceId);
+    const first = await connect(alice).notebook.create({ spaceId, name: "Research" });
+    const replicate = async () => {
+        await using stack = new AsyncDisposableStack();
+        const objects = { notebook, note };
+        const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+        stack.defer(() => storage.close());
+        await DeviceReplica.migrate(storage.database, spaceId, objects);
+        const { database } = storage;
+        const client = await DeviceReplica.start(
+            { environment, database, objects, scope: spaceId, caller, remote: lent },
+            stack,
+        );
+
+        return (await client.notebook.findMany({})).map(({ id }) => id);
+    };
+
+    // replicate them again over it once the first replica closed
+    expect([await replicate(), await replicate()]).toEqual([[first.id], [first.id]]);
+});
+
 test("ready space tabs after chains", async () => {
     // open a device whose machine answers only once the tab asked for the space's access rows
     const simulation = testSimulation();
