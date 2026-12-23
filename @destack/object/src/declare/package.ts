@@ -51,8 +51,6 @@ export interface ObjectDeclaration {
     readonly name: string;
     /** Its declaring package and name. */
     readonly typeReference: ObjectTypeReference;
-    /** The phases its code attaches to its methods, by method name. */
-    readonly hooks: Readonly<Record<string, readonly string[]>>;
     /** The declaration's procedures. */
     readonly procedures: ProcedureRouter;
     /** Require its members and traits valid, as describing or serving it does. */

@@ -12,7 +12,6 @@ import {
 } from "@destack/access";
 import { Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
-import type { ObjectDeclaration } from "../declare/package.ts";
 import type { Package, PackageIdentity } from "../declare/package.ts";
 
 /** The address of the oldest caller release a package serves in its release plans. */
@@ -80,7 +79,12 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         color: handle.color,
         ...(handle.category === undefined ? {} : { category: handle.category }),
         ...(handle.since === undefined ? {} : { since: handle.since }),
-        objects: describeObjects(handle.id, handle.objects),
+        objects: Object.fromEntries(
+            Object.entries(handle.objects).map(([route, { typeReference }]) => [
+                route,
+                typeReference,
+            ]),
+        ),
         protocols: handle.protocols.map((each) => each.id),
         mounts: Object.fromEntries(
             Object.values(handle.mounts).map((mount) => [mount.name, { path: mount.path }]),
@@ -89,28 +93,6 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         capabilities: handle.capabilities,
         errors: handle.errors.describe(),
     });
-}
-
-/** Describe the object types a package routes, with hooks for its declared types only. */
-export function describeObjects(
-    packageId: string,
-    objects: Readonly<Record<string, ObjectDeclaration>>,
-): Record<
-    string,
-    {
-        readonly type: ObjectDeclaration["typeReference"];
-        readonly hooks: ObjectDeclaration["hooks"];
-    }
-> {
-    return Object.fromEntries(
-        Object.entries(objects).map(([route, routed]) => [
-            route,
-            {
-                type: routed.typeReference,
-                hooks: routed.typeReference.packageId === packageId ? routed.hooks : {},
-            },
-        ]),
-    );
 }
 
 /** Plan a package's caller, mount and access changes between releases. */

@@ -668,7 +668,7 @@ Every type reads through `get` and `list`, and changes only through the methods 
 
 ```ts
 import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
+import { defineHandler, defineObject, field } from "@destack/object";
 
 export const task = defineObject(
     {
@@ -744,7 +744,7 @@ declare const scope: string;
 await client.chore.findMany({ scope, where: { isDone: false, due: { lt: "2027-01-01" } } });
 ```
 
-A method implementation takes its `MethodCall`.
+A handler gives a type's own methods their code, and takes each call as its `MethodCall`.
 
 ```ts
 export const ticket = defineObject(
@@ -756,8 +756,10 @@ export const ticket = defineObject(
         access: { permissions: ["write"] },
     },
     (method) => ({ archive: method.mutation({ title: t`Archive`, permission: "write" }) }),
-).implement({
-    methods: { archive: async (call) => call.update({ archivedAt: call.now }) },
+);
+
+export default defineHandler(ticket, {
+    archive: async (call) => call.update({ archivedAt: call.now }),
 });
 ```
 
@@ -1178,7 +1180,7 @@ export class Place {
 
 ### Packages
 
-`definePackage(definition)` declares a package and how people recognise it, and `implementPackage(handle, code)` implements it.
+`definePackage(definition)` declares a package and how people recognise it, and `defineServer(handle, definition)` declares what its server runs.
 
 ```ts
 import { t } from "@destack/locale";
@@ -1195,6 +1197,15 @@ const tasks = definePackage({
     objects: [project, task],
 });
 ```
+
+The code of a type's methods sits in one of two places.
+
+| Place                      | Declared with   | What runs it                      | What it contains                            |
+| -------------------------- | --------------- | --------------------------------- | ------------------------------------------- |
+| `object/<type>.handler.ts` | `defineHandler` | the person's device, and a server | what a device predicts                      |
+| `server/`                  | `defineServer`  | a server                          | work with keys, networks and jobs over time |
+
+A page loads neither: a build refuses a page that imports a handler.
 
 Only `title`, `description` and `icon` are required: the `PackageIdentity` that people recognise a package by.
 
@@ -1256,16 +1267,16 @@ A runner that does not read the format of a start replies with a `WorkloadRefusa
 
 `WORKLOAD_METHODS` lists the requests, each with the side that sends it.
 
-| Request  | From   | What it does                                                 |
-| -------- | ------ | ------------------------------------------------------------ |
-| `start`  | host   | starts the workload, its reply stating its format or refusal |
-| `stop`   | host   | drains the workload and forgets its start                    |
-| `alarm`  | host   | rings the instance's alarm                                   |
-| `hook`   | host   | runs one hook of a call                                      |
-| `view`   | host   | renders a view as its visitor                                |
-| `socket` | host   | hands a hibernated socket's message or close to its instance |
-| `build`  | runner | reads a file of the build through the host                   |
-| `egress` | runner | calls an address through the host as the installation        |
+| Request   | From   | What it does                                                 |
+| --------- | ------ | ------------------------------------------------------------ |
+| `start`   | host   | starts the workload, its reply stating its format or refusal |
+| `stop`    | host   | drains the workload and forgets its start                    |
+| `alarm`   | host   | rings the instance's alarm                                   |
+| `handler` | host   | runs one handler of a call                                   |
+| `view`    | host   | renders a view as its visitor                                |
+| `socket`  | host   | hands a hibernated socket's message or close to its instance |
+| `build`   | runner | reads a file of the build through the host                   |
+| `egress`  | runner | calls an address through the host as the installation        |
 
 ## Examples
 
@@ -1632,7 +1643,7 @@ A `where` condition limits the method to the objects that meet it: people see th
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, shareable } from "@destack/object";
+import { defineHandler, defineObject, field, shareable } from "@destack/object";
 
 // declare lists, archived by their own method
 export const list = defineObject(
@@ -1651,10 +1662,11 @@ export const list = defineObject(
             where: { archivedAt: { isNull: true } },
         }),
     }),
-).implement({
-    methods: {
-        archive: async (call) => call.update({ archivedAt: call.now }),
-    },
+);
+
+// archive a list, on the person's device at once and then in the space
+export default defineHandler(list, {
+    archive: async (call) => call.update({ archivedAt: call.now }),
 });
 ```
 
@@ -1664,7 +1676,7 @@ A controller deploys each site, waits on its certificate, and removes the deploy
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { controlled, defineObject, field } from "@destack/object";
+import { controlled, defineObject, field, type ObjectServer } from "@destack/object";
 
 declare function deploy(domain: string): Promise<string>;
 declare function undeploy(domain: string): Promise<void>;
@@ -1686,7 +1698,9 @@ export const site = defineObject(
         update: method.update({ fields: ["domain"] }),
         delete: method.delete(),
     }),
-).implement({
+);
+
+export const siteServer: ObjectServer<typeof site> = {
     controllers: [
         {
             name: "deploy",
@@ -1717,7 +1731,7 @@ export const site = defineObject(
             },
         },
     ],
-});
+};
 ```
 
 ### Create or update by a unique key
@@ -1753,7 +1767,7 @@ A method reserves outside work in `prepare`, records it in `handle`, and confirm
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, shareable } from "@destack/object";
+import { defineObject, field, type ObjectServer, shareable } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** A print service that reserves, confirms and cancels prints by key. */
@@ -1766,25 +1780,27 @@ interface Printer {
     readonly cancel: (key: string) => Promise<void>;
 }
 
-/** Declare labels, printed through a print service. */
-export function labels(printer: Printer) {
-    return defineObject(
-        {
-            name: "label",
-            plural: "labels",
-            title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
-            container: "scope",
-            fields: { text: field.string(), printId: field.string().optional() },
-            traits: [shareable({})],
-        },
-        (method) => ({
-            print: method.mutation({
-                title: t`Print`,
-                permission: "write",
-                prepared: schema.string(),
-            }),
+export const label = defineObject(
+    {
+        name: "label",
+        plural: "labels",
+        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        container: "scope",
+        fields: { text: field.string(), printId: field.string().optional() },
+        traits: [shareable({})],
+    },
+    (method) => ({
+        print: method.mutation({
+            title: t`Print`,
+            permission: "write",
+            prepared: schema.string(),
         }),
-    ).implement({
+    }),
+);
+
+/** Print labels through a print service, which only the server reaches. */
+export function labelServer(printer: Printer): ObjectServer<typeof label> {
+    return {
         methods: {
             print: {
                 // reserve the print outside the transaction, once per call
@@ -1798,7 +1814,7 @@ export function labels(printer: Printer) {
                 cancel: async (call) => await printer.cancel(call.idempotencyKey),
             },
         },
-    });
+    };
 }
 ```
 
@@ -1998,12 +2014,14 @@ export const setStatus = defineAction({
 
 ### Object types
 
-Put each object type in `object/<type>.ts`, and the package value in `package.ts`.
+Put each object type in `object/<type>.ts`, the code of its methods beside it, and the package value in `package.ts`.
 
-| File               | Order                                                                |
-| ------------------ | -------------------------------------------------------------------- |
-| `object/<type>.ts` | constants, then the type with its fields, derived fields and methods |
-| `package.ts`       | `definePackage` with its object types, actions, views and resources  |
+| File                       | Order                                                                |
+| -------------------------- | -------------------------------------------------------------------- |
+| `object/<type>.ts`         | constants, then the type with its fields, derived fields and methods |
+| `object/<type>.handler.ts` | the code of its methods, exported by default with `defineHandler`    |
+| `server/<type>.ts`         | the code only a server runs, an `ObjectServer` named `<type>Server`  |
+| `package.ts`               | `definePackage` with its object types, actions, views and resources  |
 
 Give a type that people refer to a `name`, and a type that people write a `title`.
 Point `presentable({ title })` at that field, so every part reads the object's title from it.

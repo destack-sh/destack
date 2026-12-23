@@ -888,9 +888,7 @@ class Position {
 
         // tag a plain object's entries, and refuse other code
         if (Method.is(value)) {
-            throw new TypeError(
-                `'${this.path}' has a handler; attach it with .implement({ methods })`,
-            );
+            throw new TypeError(`'${this.path}' has code; declare it with defineHandler`);
         } else if (typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
             return this.encodeObject(value);
         } else {

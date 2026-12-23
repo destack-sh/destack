@@ -47,7 +47,6 @@ const note: ObjectDeclaration = {
         packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141",
         type: "note",
     }),
-    hooks: {},
     procedures: { create },
     requireValid: () => {},
     permissionSet: {},

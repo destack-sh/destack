@@ -102,6 +102,9 @@
                 }
             ]
         },
+        "defineHandler": {
+            "describes": [{ "kind": "handler", "function": "./inspect#describeHandler" }]
+        },
         "defineAction": {
             "describes": [
                 {
@@ -131,6 +134,7 @@
         "defineWorkload": {
             "module": 1
         },
+        "defineHandler": { "module": 2 },
         "defineAction": {
             "module": 1
         },

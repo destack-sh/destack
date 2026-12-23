@@ -1,5 +1,5 @@
 import { TABLE } from "@destack/db";
-import { graph } from "@destack/package";
+import { graph, PackageError } from "@destack/package";
 import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { Edition, present, schema, type JsonValue } from "@destack/schema";
@@ -12,6 +12,15 @@ const METHOD_TARGET = "method";
 
 /** Describe an object type for the manifest, as the data it is declared from. */
 export function describeObject(object: ObjectType): ObjectDescription {
+    // refuse code in the declaration, which every page would load
+    const [method] = Object.keys(object.phases);
+    if (method !== undefined) {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `declaration of '${object.name}' is invalid: has code for '${method}', which belongs in its handler`,
+        );
+    }
+
     return ObjectDescription.of(object);
 }
 

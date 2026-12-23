@@ -16,6 +16,7 @@ export {
     RECORD_TIMES,
     type ObjectCall,
     type ObjectOf,
+    type ObjectServer,
     type ObjectConfiguration,
     SCOPE_READ,
     LIST_METHOD,

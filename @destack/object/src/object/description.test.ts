@@ -839,9 +839,7 @@ test("refuse unexported handled methods", () => {
 
     // refuse describing it, and refuse resolving a path no module exports
     expect(() => ObjectDescription.of(handled)).toThrow(
-        new TypeError(
-            "'handled.methods.update' has a handler; attach it with .implement({ methods })",
-        ),
+        new TypeError("'handled.methods.update' has code; declare it with defineHandler"),
     );
     expect(() =>
         ExportIndex.root().resolve({ package: "@destack/object", path: ["nothing"] }),

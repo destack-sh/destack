@@ -63,7 +63,6 @@ const query = (procedures: ProcedureRouter): ObjectDeclaration => ({
     package: PACKAGE,
     name: "query",
     typeReference: { packageId: PACKAGE.id, type: "query" },
-    hooks: {},
     procedures,
     requireValid: () => {},
     permissionSet: {},
@@ -289,8 +288,8 @@ test("plan a widened condition", () => {
 });
 
 test("describe a package", () => {
-    // route the package's query with hooks
-    const custom = { ...query({}), hooks: { create: ["authorize"] } };
+    // route the package's query
+    const custom = query({});
     const user = new Policy(MODULE.package, { name: "user", permissions: { notify: none() } });
     const handle = definePackage(
         {
@@ -327,7 +326,7 @@ test("describe a package", () => {
     expect(describePackage(handle)).toEqual({
         ...testIdentity,
         objects: {
-            query: { type: custom.typeReference, hooks: { create: ["authorize"] } },
+            query: custom.typeReference,
         },
         mounts: { npm: { path: "/npm" } },
         protocols: [],
@@ -396,7 +395,6 @@ test("refuse mounts on routes", async () => {
             packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141",
             type: "note",
         }),
-        hooks: {},
         procedures: { create: procedure.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
         permissionSet: {},
@@ -463,8 +461,8 @@ function create(type: ObjectType, title: string) {
     return type.call("create", { ...type.in(spaceId), title });
 }
 
-/** Open the isolate of an installation in a world, whose types have no hooks. */
-async function unhooked(
+/** Open the isolate of an installation in a world, whose types do not have handlers. */
+async function isolated(
     owner: PackageVersion,
     id: Identifier<"installation">,
     declarations: readonly Declaration[],
@@ -473,7 +471,7 @@ async function unhooked(
     return new Isolate({
         server: { ...(await testServerContext(owner, spaceId, environment)), installation: id },
         declarations,
-        send: () => Promise.reject(new TypeError("the installation has no hooks")),
+        send: () => Promise.reject(new TypeError("the installation does not have handlers")),
     });
 }
 
@@ -512,7 +510,7 @@ test("serve two packages from one store", async () => {
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
     const isolates = [
-        await unhooked(
+        await isolated(
             notebooks,
             schema
                 .identifier("installation")
@@ -520,7 +518,7 @@ test("serve two packages from one store", async () => {
             declarationsOf(notebooks, named("notebook", "notebooks"), "notebook"),
             world,
         ),
-        await unhooked(
+        await isolated(
             tasks,
             schema
                 .identifier("installation")

@@ -899,8 +899,8 @@ export type ObjectAssembly<Configuration extends ObjectConfiguration = ObjectCon
         readonly indexes: Readonly<Record<string, ObjectIndex>>;
     };
 
-/** An object type's code: method handlers by name, its controllers and its stack handler. */
-export interface ObjectImplementation<Self extends ObjectType = ObjectType> {
+/** The code of an object type only its server runs: methods, controllers and its declaration. */
+export interface ObjectServer<Self extends ObjectType = ObjectType> {
     /** The handler of each method, by method name. */
     readonly methods?: {
         readonly [Name in keyof Self["methods"]]?: Handler<
@@ -912,7 +912,11 @@ export interface ObjectImplementation<Self extends ObjectType = ObjectType> {
     /** Fold other types' events into the objects, each event once, over the store. */
     readonly cursors?: readonly ((store: ObjectStore) => Cursor)[];
     /** How a stack's declarations of the objects become their managed records. */
-    readonly declaration?: DeclarationHandler<Self>;
+    readonly declaration?: ObjectType extends Self
+        ? DeclarationHandler<Self>
+        : Self["table"] extends ManagedTable
+          ? DeclarationHandler<Self>
+          : never;
 }
 
 /** The key the objects are also addressed by within a scope, and what a rename does to it. */
@@ -5503,18 +5507,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Implement the type: attach method handlers, its controllers and its stack handler. */
-    implement<Self extends ObjectType>(
-        this: Self,
-        implementation: ObjectImplementation<Self> &
-            (Self["table"] extends ManagedTable ? unknown : { readonly declaration?: never }),
-    ): Self;
+    /** Attach code to the type, as `defineHandler` and `defineServer` do: methods and jobs. */
+    implement<Self extends ObjectType>(this: Self, implementation: ObjectServer<Self>): Self;
     /**
      * Implement the type, the replica sharing its table, methods and policy, adding handlers.
      *
      * NOTE #Architecture: the one stated type of handler maps, as oRPC's router implementation.
      */
-    implement(this: ObjectType, implementation: ObjectImplementation): ObjectType {
+    implement(this: ObjectType, implementation: ObjectServer): ObjectType {
         // leave ephemeral and external objects off the controllers
         const { controllers, cursors, declaration } = implementation;
         const isReactive = controllers !== undefined || cursors !== undefined;
@@ -5552,7 +5552,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         for (const [name, handler] of Object.entries(handlers)) {
             const declared = methods[name];
             if (declared === undefined) {
-                throw new TypeError(`object '${type.name}' has no method '${name}'`);
+                throw new TypeError(`object '${type.name}' does not have a method '${name}'`);
             } else if (handler !== undefined) {
                 methods[name] = Method.handled(declared, handler);
             }
@@ -5561,8 +5561,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return methods;
     }
 
-    /** The phases implementations attach to the type's methods, by method name. */
-    get hooks(): Readonly<Record<string, readonly MethodPhase[]>> {
+    /** The phases with code attached to the type's methods, by method name. */
+    get phases(): Readonly<Record<string, readonly MethodPhase[]>> {
         return Object.fromEntries(
             Object.entries(this.methods).flatMap(([name, declared]) => {
                 const phases = Method.phases(declared);

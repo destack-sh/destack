@@ -32,7 +32,6 @@ const note = <Router extends ProcedureRouter>(owner: PackageVersion, procedures:
         package: owner,
         name: "note" as const,
         typeReference: { packageId: owner.id, type: "note" },
-        hooks: {},
         procedures,
         shared: {},
         requireValid: () => {},

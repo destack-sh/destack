@@ -260,3 +260,12 @@ test("describe callable methods", () => {
         },
     });
 });
+
+test("refuse code in a declaration", () => {
+    // attach a handler to the type a package would declare
+    const coded = task.implement({ methods: { update: async (_call, next) => next() } });
+
+    expect(() => describeObject(coded)).toThrow(
+        "declaration of 'task' is invalid: has code for 'update', which belongs in its handler",
+    );
+});

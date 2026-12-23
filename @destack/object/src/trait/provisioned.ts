@@ -10,6 +10,7 @@ import { ObjectError } from "../error/error.ts";
 import { Scope } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { method, MethodBuilder } from "../method/builder.ts";
+import { Method } from "../method/method.ts";
 import {
     ObjectPermissions,
     type ObjectDefinition,
@@ -394,13 +395,15 @@ function stateMethods() {
 const provisionedMethod = new MethodBuilder<ResourceTable<unknown>>();
 
 /** Cancel a retiring resource's deletion, as its declaration declares it again. */
-const restore = provisionedMethod
-    .mutation({
-        title: t.context("action")`Restore`,
-        permission: "declare",
-        visibility: "installation",
-    })
-    .handle((context) => context.update({ deletedAt: null }));
+const restore = Method.declared(
+    provisionedMethod
+        .mutation({
+            title: t.context("action")`Restore`,
+            permission: "declare",
+            visibility: "installation",
+        })
+        .handle((context) => context.update({ deletedAt: null })),
+);
 
 /** Write the desired states and the approval threshold. */
 const specify = provisionedMethod

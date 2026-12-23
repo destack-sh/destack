@@ -5,6 +5,7 @@ export * from "./egress.ts";
 export * from "./description.ts";
 export * from "./fetch.ts";
 export * from "./action.ts";
+export * from "./handler.ts";
 export * from "./keybinding.ts";
 export * from "./number.ts";
 export * from "./call.ts";

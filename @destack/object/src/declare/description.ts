@@ -71,16 +71,6 @@ export const ProcedureDescription = schema.object({
 /** A procedure's address, payloads and errors. */
 export type ProcedureDescription = schema.Infer<typeof ProcedureDescription>;
 
-/** A route to an object type, with the phases the package's code attaches by method. */
-export const ObjectRoute = schema.object({
-    /** The object type. */
-    type: ObjectTypeReference,
-    /** The phases the package's code attaches to the type's methods, by method name. */
-    hooks: schema.record(schema.string().min(1), schema.array(schema.string().min(1))),
-});
-/** A route to an object type, with the phases the package's code attaches by method. */
-export type ObjectRoute = schema.Infer<typeof ObjectRoute>;
-
 /** The path below a package's path a mount answers, one or more segments such as /npm. */
 export const MountPath = schema.string().regex(/^(\/[^/]+)+$/u);
 
@@ -161,8 +151,8 @@ const packageDescription = schema.object({
     category: PackageCategory.exactOptional(),
     /** The oldest caller release the package serves, every release when absent. */
     since: Version.exactOptional(),
-    /** The object types it serves with its code's phases, by route name. */
-    objects: schema.record(schema.string().min(1), ObjectRoute),
+    /** The object types it serves, by route name. */
+    objects: schema.record(schema.string().min(1), ObjectTypeReference),
     /** The packages whose protocols it implements, whose tables its installation owns. */
     protocols: schema.array(PackageId),
     /** The mounts of protocols others define, by name. */
@@ -227,6 +217,19 @@ export const PackageDescription = Object.assign(packageDescription, {
 });
 /** A declared package: its API, objects, mounts, views and requested permissions. */
 export type PackageDescription = schema.Infer<typeof PackageDescription>;
+
+/** The code of an object type's methods, by the phases it attaches to each. */
+export const HandlerDescription = schema.object({
+    /** The object type. */
+    type: ObjectTypeReference,
+    /** The phases with code, by method name. */
+    phases: schema.record(schema.string().min(1), schema.array(schema.string().min(1))),
+});
+/** The code of an object type's methods, by the phases it attaches to each. */
+export type HandlerDescription = schema.Infer<typeof HandlerDescription>;
+
+/** The handler declaration kind, which object defines. */
+export const HANDLER_KIND = defineKind({ name: "handler", description: HandlerDescription });
 
 /** An operation people invoke, as menus and the command palette offer it. */
 export const ActionDescription = schema.object({
