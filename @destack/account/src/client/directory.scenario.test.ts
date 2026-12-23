@@ -331,7 +331,7 @@ test("locate many spaces at once", async () => {
                         kind: "stay",
                         condition: {
                             status: "true",
-                            reason: "Unset",
+                            reason: "Automatic",
                             message: "placed by the test",
                         },
                     } as const,

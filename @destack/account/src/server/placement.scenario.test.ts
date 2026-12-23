@@ -23,7 +23,7 @@ import {
     Placement,
     placement,
     space,
-    type Tenancy,
+    type Space,
 } from "../object/index.ts";
 import { ACCESS_TOKEN_TYPE } from "../oauth/index.ts";
 import accountPackage from "../package.ts";
@@ -975,7 +975,7 @@ test("pick machines stably", async () => {
 });
 
 test("schedule by tenancy", async () => {
-    // place the laptop's space on the laptop, a personal machine of the account, with no tenancy set
+    // place a space with an automatic tenancy
     const opened = await openPlacement();
     await using fixture = opened.fixture;
     const { accountId, laptop, local, owner } = opened;
@@ -987,10 +987,10 @@ test("schedule by tenancy", async () => {
 
         return present(row, "the laptop's placement").schedule;
     };
-    const unset = await decided();
+    const automatic = await decided();
 
     // set the space's tenancy as its owner, reading the decision its update records
-    const schedule = async (tenancy: Tenancy | null) => {
+    const schedule = async (tenancy: Space["tenancy"]) => {
         await fixture.served.simulation.idle();
         const row = await fixture.database
             .snapshot()
@@ -1009,12 +1009,12 @@ test("schedule by tenancy", async () => {
     // refuse any tenancy no plan of the account unlocks
     const unentitled = await schedule("self");
 
-    // keep it on the laptop once the plan unlocks its tenancy, move it to the region's managed machine, and keep it once unset
+    // decide each tenancy the plan allows
     for (const tenancy of ["shared", "dedicated", "self"] as const) {
         fixture.entitlement.allow(accountId, { kind: "tenancy", tenancy });
     }
     await decide(fixture, laptop);
-    const kept = [await decided(), await schedule("shared"), await schedule(null)];
+    const kept = [await decided(), await schedule("shared"), await schedule("automatic")];
 
     // find no dedicated machine of the account, then decide again once one and then two are declared
     const none = await schedule("dedicated");
@@ -1027,13 +1027,13 @@ test("schedule by tenancy", async () => {
 
     // compare every decision
     const machineId = local.subject.id;
-    const unsetCondition = {
+    const automaticCondition = {
         status: "true",
-        reason: "Unset",
+        reason: "Automatic",
         message: `placed self on ${machineId}`,
     };
-    expect([unset, unentitled, kept, none, one, two]).toEqual([
-        { kind: "stay", condition: unsetCondition },
+    expect([automatic, unentitled, kept, none, one, two]).toEqual([
+        { kind: "stay", condition: automaticCondition },
         stay("Unentitled", "no plan of the account grants self tenancy"),
         [
             {
@@ -1045,7 +1045,7 @@ test("schedule by tenancy", async () => {
                 },
             },
             { kind: "move", machine: ids.machine },
-            { kind: "stay", condition: unsetCondition },
+            { kind: "stay", condition: automaticCondition },
         ],
         stay("NoMachine", "the account has no managed machine"),
         { kind: "move", machine: first.machineId },
@@ -1091,9 +1091,9 @@ test("move off a draining machine", async () => {
 
     // compare each decision, and the revision a decision without change keeps
     expect([placed, draining, moved.schedule, kept.revision]).toEqual([
-        stayUnset(local.subject.id),
+        stayAutomatic(local.subject.id),
         { kind: "move", machine: peer.subject.id },
-        stayUnset(peer.subject.id),
+        stayAutomatic(peer.subject.id),
         moved.revision,
     ]);
 });
@@ -1136,9 +1136,9 @@ function stay(reason: string, message: string) {
 }
 
 /** Describe a placement staying on a machine its local tenancy leaves it on. */
-function stayUnset(machineId: string) {
+function stayAutomatic(machineId: string) {
     return {
         kind: "stay",
-        condition: { status: "true", reason: "Unset", message: `placed self on ${machineId}` },
+        condition: { status: "true", reason: "Automatic", message: `placed self on ${machineId}` },
     };
 }

@@ -154,7 +154,7 @@ export const TestDirectory = {
             transferId: move?.transferId ?? null,
             schedule: {
                 kind: "stay",
-                condition: { status: "true", reason: "Unset", message: "placed by the test" },
+                condition: { status: "true", reason: "Automatic", message: "placed by the test" },
             } as const,
         };
         await database.transaction(async (transaction) => {

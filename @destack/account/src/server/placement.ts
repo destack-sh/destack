@@ -321,9 +321,10 @@ export async function decideSchedule(
         `machine ${row.machine.id}`,
     );
 
-    // keep the serving machine's tenancy while none is set, and the machine while it stands
+    // read the tenancy the space asks for
     const current = Machine.tenancy(serving, row.scope);
-    const asked = placed.tenancy ?? current;
+    const isAutomatic = placed.tenancy === "automatic";
+    const asked = isAutomatic ? current : placed.tenancy;
     const allowed = await entitlement(row.scope).decide({
         kind: "tenancy",
         tenancy: asked,
@@ -337,12 +338,12 @@ export async function decideSchedule(
         return { kind: "stay", condition: { status: "true", reason: "Machine", message } };
     }
     // refuse a tenancy a person set that the account's plan does not unlock
-    else if (placed.tenancy !== null && allowed.status !== "true") {
+    else if (!isAutomatic && allowed.status !== "true") {
         return { kind: "stay", condition: allowed };
     }
     // leave a space on a standing machine of its tenancy, saying whether a person set it
     else if (asked === current && isStanding) {
-        const reason = placed.tenancy === null ? "Unset" : "Placed";
+        const reason = isAutomatic ? "Automatic" : "Placed";
         const message = `placed ${current} on ${row.machine.id}`;
 
         return { kind: "stay", condition: { status: "true", reason, message } };
