@@ -202,11 +202,13 @@ const styles = style.create({
         color: color.mutedForeground,
         textWrap: "balance",
     },
-    // set an inset row's description on one line, and move its actions below when both do not fit
+    // set an inset row's words whole, and move its actions below when both do not fit on a line
+    insetContent: {
+        flexBasis: "auto",
+    },
     insetDescription: {
         display: "block",
-        whiteSpace: "nowrap",
-        textWrap: "nowrap",
+        textWrap: "pretty",
     },
     // the buttons above a stretched item button
     actions: {
@@ -535,7 +537,12 @@ export type ItemMediaProperties = ComponentProperties<typeof ItemMedia>;
 
 /** Render the title and description of an item, taking the row's free width. */
 export function ItemContent(properties: ItemElementProperties): JSX.Element {
-    return renderElement("div", "item-content", properties, styles.content);
+    const group = useContext(ItemGroupContext);
+
+    return renderElement("div", "item-content", properties, () => [
+        styles.content,
+        group?.() === "inset" && styles.insetContent,
+    ]);
 }
 
 /** Render the title of an item. */

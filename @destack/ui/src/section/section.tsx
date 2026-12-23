@@ -16,6 +16,7 @@ const styles = style.create({
     header: {
         display: "flex",
         flexWrap: "wrap",
+        flexShrink: 0,
         alignItems: "center",
         columnGap: space[2],
         rowGap: space[1],

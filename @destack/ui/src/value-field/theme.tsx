@@ -20,16 +20,21 @@ import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 import { surface } from "@destack/theme/surface";
 
+/** The most cards in a row: six of 108 pixels with their gaps fill a 720 pixel row. */
+const MOST_COLUMNS = 6;
+
+/** The narrowest card: three of 96 pixels with their gaps fit a phone's 358 pixel row. */
+const CARD_WIDTH = "6rem";
+
 /** The styles of a theme's input and its cards. */
 const styles = style.create({
+    // set as many cards in a row as fit, six at most
     cards: {
         display: "grid",
+        gridTemplateColumns: `repeat(auto-fill, minmax(max(${CARD_WIDTH}, (100% - ${String(MOST_COLUMNS - 1)} * ${space[3]}) / ${String(MOST_COLUMNS)}), 1fr))`,
         gap: space[3],
         width: "100%",
     },
-    columns: (count: number) => ({
-        gridTemplateColumns: `repeat(${String(count)}, minmax(0, 1fr))`,
-    }),
     // a theme card, ringed while chosen, with its name below the preview
     card: {
         display: "flex",
@@ -84,9 +89,6 @@ const styles = style.create({
     }),
 });
 
-/** The most cards in a row: six of 108 pixels with their gaps fill a 720 pixel row. */
-const MOST_COLUMNS = 6;
-
 /** The hue marks beside a card's accent. */
 const CARD_HUES = [swatch.redMark, swatch.greenMark, swatch.blueMark];
 
@@ -115,7 +117,7 @@ export function ThemeInput(properties: ValueInputProperties): JSX.Element {
 
     return (
         <ToggleGroup
-            xstyle={[styles.cards, styles.columns(columnsOf(THEMES.length))]}
+            xstyle={styles.cards}
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             disabled={properties.disabled === true}
@@ -164,15 +166,6 @@ function ThemePreview(properties: { readonly definition: ThemeDefinition }): JSX
             </span>
         </span>
     );
-}
-
-/** Count the card columns: one row, or the most up to six that fill every row. */
-function columnsOf(count: number): number {
-    // try column counts from the most down to half
-    const counts = Array.from({ length: MOST_COLUMNS / 2 + 1 }, (_, index) => MOST_COLUMNS - index);
-    const filling = counts.find((columns) => count % columns === 0);
-
-    return count <= MOST_COLUMNS ? count : (filling ?? MOST_COLUMNS);
 }
 
 /** Write a theme's name as its title. */

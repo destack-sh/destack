@@ -36,6 +36,9 @@ import type { ValueInputProperties } from "./value-field.tsx";
 /** The columns of a keybinding's row: its action, its keys and its reset. */
 const COLUMNS = 3;
 
+/** The narrowest search beside the buttons, room for its placeholder in every language. */
+const SEARCH_WIDTH = "14rem";
+
 /** The styles of the keybindings' input. */
 const styles = style.create({
     keybindings: {
@@ -44,13 +47,16 @@ const styles = style.create({
         gap: space[6],
         width: "100%",
     },
+    // move the buttons below the search when they do not fit beside it
     toolbar: {
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
         gap: space[2],
     },
     search: {
         flexGrow: 1,
+        flexBasis: SEARCH_WIDTH,
     },
     // let the action fill the free width, and truncate it
     action: {
