@@ -82,3 +82,21 @@ test("tell each load of a new document until disposed", () => {
         ],
     });
 });
+
+test("hand the person's way back to the latest handler", () => {
+    // go back with two handlers, with one, then with none
+    const navigation = new MemoryNavigation("https://tasks.example.test/views/all");
+    navigation.navigate("/release-notes");
+    const log: string[] = [];
+    const listening = navigation.on(({ entry }) => log.push(new URL(entry.url).pathname));
+    const menu = navigation.onBack(() => log.push("menu"));
+    const sheet = navigation.onBack(() => log.push("sheet"));
+    navigation.goBack();
+    sheet[Symbol.dispose]();
+    navigation.goBack();
+    menu[Symbol.dispose]();
+    navigation.goBack();
+    listening[Symbol.dispose]();
+
+    expect(log).toEqual(["sheet", "menu", "/views/all"]);
+});

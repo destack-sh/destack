@@ -56,6 +56,44 @@ export interface Navigation {
     readonly back: () => void;
     /** Call a listener on each change of the current entry until the subscription disposes. */
     readonly on: (listener: (change: NavigationChange) => void) => Disposable;
+    /**
+     * Take the person's way back in place of the history until disposed, as a `CloseWatcher` does.
+     *
+     * The latest handler goes first, and the current entry stays.
+     */
+    readonly onBack: (handler: () => void) => Disposable;
+}
+
+/** What the person's way back closes before the page goes back, the latest first. */
+class BackStack {
+    /** The handlers, oldest first. */
+    readonly #handlers: (() => void)[] = [];
+
+    /** Whether nothing takes the way back. */
+    get isEmpty(): boolean {
+        return this.#handlers.length === 0;
+    }
+
+    /** Add a handler until disposed. */
+    add(handler: () => void): Disposable {
+        // keep each addition apart, as a handler may be added twice
+        const added = () => handler();
+        this.#handlers.push(added);
+
+        return {
+            [Symbol.dispose]: () => {
+                const index = this.#handlers.indexOf(added);
+                if (index !== -1) {
+                    this.#handlers.splice(index, 1);
+                }
+            },
+        };
+    }
+
+    /** Run the latest handler. */
+    run(): void {
+        this.#handlers.at(-1)?.();
+    }
 }
 
 /** The key of a server render's one entry. */
@@ -75,8 +113,16 @@ interface StampedState {
 class BrowserNavigation implements Navigation {
     /** The listeners of entry changes. */
     readonly #listeners = new Set<(change: NavigationChange) => void>();
+    /** What takes the person's way back. */
+    readonly #backs = new BackStack();
     /** The position of the last entry this document added or left. */
     #last = 0;
+    /** The position of the entry the document shows. */
+    #index = 0;
+    /** The step under way: the document's own, or one that undoes the person's, null for none. */
+    #step: "own" | "undo" | null = null;
+    /** The listener of the browser's steps, absent while nothing follows them. */
+    #listening: AbortController | undefined;
 
     /** The current entry. */
     get currentEntry(): NavigationEntry {
@@ -97,6 +143,7 @@ class BrowserNavigation implements Navigation {
             const pushed = { key: crypto.randomUUID(), index: index + 1, state: options.state };
             history.pushState(pushed, "", url);
             this.#last = pushed.index;
+            this.#index = pushed.index;
         }
         this.#emit(options.history ?? "push");
     }
@@ -125,7 +172,13 @@ class BrowserNavigation implements Navigation {
 
     /** Move through history by a number of entries at once. */
     go(delta: number): void {
-        this.#last = Math.max(this.#last, BrowserNavigation.#read().index);
+        // note the step where the browser has an entry to go to, as it tells of no other
+        const { index } = BrowserNavigation.#read();
+        this.#last = Math.max(this.#last, index);
+        const target = index + delta;
+        if (delta !== 0 && target >= 0 && target <= this.#last) {
+            this.#step = "own";
+        }
         history.go(delta);
     }
 
@@ -146,20 +199,71 @@ class BrowserNavigation implements Navigation {
 
     /** Call a listener on each change of the current entry until the subscription disposes. */
     on(listener: (change: NavigationChange) => void): Disposable {
-        // listen to traversals, stamping an entry other code wrote, and to this navigation's own moves
-        const traverse = () => {
-            BrowserNavigation.#stamp();
-            listener({ entry: this.currentEntry, type: "traverse" });
-        };
         this.#listeners.add(listener);
-        addEventListener("popstate", traverse);
+        this.#listen();
 
         return {
             [Symbol.dispose]: () => {
                 this.#listeners.delete(listener);
-                removeEventListener("popstate", traverse);
+                this.#listen();
             },
         };
+    }
+
+    /** Take the person's way back in place of the history until disposed. */
+    onBack(handler: () => void): Disposable {
+        const added = this.#backs.add(handler);
+        this.#listen();
+
+        return {
+            [Symbol.dispose]: () => {
+                added[Symbol.dispose]();
+                this.#listen();
+            },
+        };
+    }
+
+    /** Listen to the browser's steps while something follows them. */
+    #listen(): void {
+        // start from the entry the document shows
+        const isFollowed = this.#listeners.size > 0 || !this.#backs.isEmpty;
+        if (isFollowed && this.#listening === undefined) {
+            BrowserNavigation.#stamp();
+            this.#index = BrowserNavigation.#read().index;
+            this.#listening = new AbortController();
+            const { signal } = this.#listening;
+            addEventListener("popstate", () => this.#follow(), { signal });
+        }
+        // stop with the last follower
+        else if (!isFollowed) {
+            this.#listening?.abort();
+            this.#listening = undefined;
+            this.#step = null;
+        }
+    }
+
+    /** Follow a step of the browser, which the History API tells of only once it is done. */
+    #follow(): void {
+        // read where it went, stamping an entry other code wrote
+        BrowserNavigation.#stamp();
+        const { index } = BrowserNavigation.#read();
+        const step = this.#step;
+        this.#step = null;
+
+        // hand the person's way back to its handler, once the browser is where it was
+        if (step === "undo") {
+            this.#backs.run();
+        }
+        // undo the person's step back that a handler takes
+        else if (step === null && index < this.#index && !this.#backs.isEmpty) {
+            this.#step = "undo";
+            history.go(this.#index - index);
+        }
+        // tell the listeners of any other step
+        else {
+            this.#index = index;
+            this.#emit("traverse");
+        }
     }
 
     /** Tell each listener the current entry and how it became current. */
@@ -215,6 +319,8 @@ export class MemoryNavigation implements Navigation {
     #changes = 0;
     /** The listeners of entry changes. */
     readonly #listeners = new Set<(change: NavigationChange) => void>();
+    /** What takes the person's way back. */
+    readonly #backs = new BackStack();
     /** The URLs loaded as new documents, oldest first. */
     readonly #loads: string[] = [];
     /** The listeners of loads of new documents. */
@@ -308,6 +414,20 @@ export class MemoryNavigation implements Navigation {
         return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
     }
 
+    /** Take the person's way back in place of the history until disposed. */
+    onBack(handler: () => void): Disposable {
+        return this.#backs.add(handler);
+    }
+
+    /** Go back as a person does with their browser: by the latest handler, else one entry. */
+    goBack(): void {
+        if (this.#backs.isEmpty) {
+            this.back();
+        } else {
+            this.#backs.run();
+        }
+    }
+
     /** Call a listener on each load of a new document until the subscription disposes. */
     onLoad(listener: (url: string) => void): Disposable {
         this.#loaders.add(listener);
@@ -372,6 +492,7 @@ export const Navigation = {
             canGoForward: false,
             back: refuse,
             on: () => ({ [Symbol.dispose]: () => {} }),
+            onBack: () => ({ [Symbol.dispose]: () => {} }),
         };
     },
 };
