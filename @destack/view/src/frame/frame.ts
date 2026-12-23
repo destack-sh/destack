@@ -370,20 +370,13 @@ export class Frame {
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
-    /** Read the attributes of the frame's records: its element's kind and title. */
+    /** Read the attributes of the frame's records: its element's kind. */
     #attributes(): Record<string, string> {
-        // read an iframe's title
-        const element = this.#element;
-        if (element instanceof HTMLIFrameElement) {
-            return { "destack.frame.kind": "frame", "destack.frame.title": element.title };
-        }
-        // read a mounted region's label
-        else if (element !== undefined) {
-            const label = element.ariaLabel;
+        // tell an iframe from a mounted region
+        if (this.#element !== undefined) {
+            const isFrame = this.#element instanceof HTMLIFrameElement;
 
-            return label === null
-                ? { "destack.frame.kind": "mount" }
-                : { "destack.frame.kind": "mount", "destack.frame.title": label };
+            return { "destack.frame.kind": isFrame ? "frame" : "mount" };
         }
         // read nothing before an element
         else {

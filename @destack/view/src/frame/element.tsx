@@ -249,7 +249,6 @@ function useView(
     const address = createMemo(() => properties.address);
     const trust = createMemo(() => properties.installation?.trust);
     const revision = createMemo(() => properties.installation?.revision);
-    const title = createMemo(() => properties.title);
     const category = createMemo(() => properties.category);
     const panel = createMemo(() => properties.panel);
     let loading = new AbortController();
@@ -263,7 +262,6 @@ function useView(
         // log the load and its reason
         const target = untrack(() => ({
             address: address(),
-            title: title(),
             category: category(),
             panel: panel(),
         }));
@@ -271,7 +269,6 @@ function useView(
         const installation: FrameInstallation | undefined =
             trusted === undefined ? undefined : { trust: trusted, revision: untrack(revision) };
         log.info("destack.frame.loading", {
-            "destack.frame.title": target.title,
             "destack.frame.category": target.category,
             "destack.frame.panel": target.panel ?? "",
             "destack.frame.reason": reason,

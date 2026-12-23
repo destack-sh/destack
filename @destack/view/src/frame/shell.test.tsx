@@ -623,13 +623,10 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 
-    // log the opened channel as a mount under the region's label
+    // log the opened channel as a mount, without its title
     expect({ opened, logged: logged.mock.calls[0] }).toEqual({
         opened: [{ object: NOTE, placement: BESIDE }],
-        logged: [
-            "destack.frame.opened",
-            { "destack.frame.kind": "mount", "destack.frame.title": "Tasks" },
-        ],
+        logged: ["destack.frame.opened", { "destack.frame.kind": "mount" }],
     });
 
     // type into the next focused field

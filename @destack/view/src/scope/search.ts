@@ -8,7 +8,7 @@ import {
     type SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
-import { type JsonCondition, Search } from "@destack/db";
+import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { type JsonValue, zip } from "@destack/schema";
 import { useContext } from "solid-js";
@@ -162,7 +162,7 @@ export function useSearch(
             "destack.search.length": typed.length,
             "destack.search.scopes": replicas.map((replica) => replica.$scope),
             "destack.search.clients": actions.clients().map((replica) => replica.$scope),
-            "destack.search.where": JSON.stringify(condition ?? null),
+            "destack.search.where": Condition.mask(condition ?? {}),
             ...(types === undefined ? {} : { "destack.search.types": types.length }),
         });
 
