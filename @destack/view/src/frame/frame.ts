@@ -8,6 +8,7 @@ import { createContext, useContext } from "../solid/context.ts";
 import {
     type Accessor,
     createEffect,
+    createMemo,
     createRoot,
     createSignal,
     getOwner,
@@ -648,8 +649,8 @@ export class FrameRegistry {
     /** Change the frames from the last ones written. */
     readonly #change: (change: (frames: readonly Frame[]) => readonly Frame[]) => void;
 
-    /** The view's actions, their keybindings run in the view after each frame's own. */
-    readonly #actions: ActionRegistry;
+    /** The view's keybindings, run in the view after each frame's own. */
+    readonly #keybindings: Accessor<readonly Keybinding[]>;
     /** The view's previewed setting values, which each frame shows too. */
     readonly #preview: SettingPreview;
     /** The mounted views resolved for this page, deduplicated by target URL. */
@@ -661,15 +662,23 @@ export class FrameRegistry {
         const [frames, setFrames] = createSignal<readonly Frame[]>([], { ownedWrite: true });
         this.frames = frames;
         this.#change = (change) => void setFrames(change);
-        this.#actions = actions;
         this.#preview = preview;
+
+        // read the view's keybindings once for every frame, while it has one
+        this.#keybindings = createMemo(
+            () => actions.actions(null).flatMap((action) => actions.keybindings(action)),
+            {
+                equals: (before, after) =>
+                    before !== undefined && canonicalize(before) === canonicalize(after),
+                lazy: true,
+            },
+        );
     }
 
     /** Add a frame until the signal aborts, forwarding it the view's keybindings and previews. */
     adopt(frame: Frame, signal: AbortSignal): void {
         // forward the keybindings as they change
-        const actions = this.#actions;
-        createEffect(() => actions.actions(null).flatMap((action) => actions.keybindings(action)), {
+        createEffect(this.#keybindings, {
             effect: (keybindings) => frame.forward(keybindings),
             error: (error) => {
                 ViewState.report(error);

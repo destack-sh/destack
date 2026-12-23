@@ -676,6 +676,49 @@ test("list a view's frames until they go", () => {
     });
 });
 
+test("forward changed keybindings alone to each frame", () => {
+    // adopt two frames beside an action with a key
+    const mark = defineAction({
+        name: "mark",
+        title: t`Mark`,
+        icon: "circle",
+        keybinding: "mod+k",
+    });
+    const move = defineAction({
+        name: "move",
+        title: t`Move`,
+        icon: "circle",
+        keybinding: "mod+m",
+    });
+    const actions = new ActionRegistry();
+    actions.handle(mark, { run: () => undefined });
+    const forwarded: [string, string[]][] = [];
+    renderHook(() => {
+        const registry = new FrameRegistry(actions, new SettingPreview());
+        for (const name of ["first", "second"]) {
+            const { frame } = frameApp();
+            vi.spyOn(frame, "forward").mockImplementation(
+                (keybindings) => void forwarded.push([name, keybindings.flatMap(({ key }) => key)]),
+            );
+            registry.adopt(frame, new AbortController().signal);
+        }
+    });
+    flush();
+
+    // place an object, which leaves the keys as they are, then handle another action
+    actions.place(() => Place.current(TASK));
+    flush();
+    actions.handle(move, { run: () => undefined });
+    flush();
+
+    expect(forwarded).toEqual([
+        ["first", ["mod+k"]],
+        ["second", ["mod+k"]],
+        ["first", ["mod+k", "mod+m"]],
+        ["second", ["mod+k", "mod+m"]],
+    ]);
+});
+
 test("forward the keybindings on beside a place that fails, which its part shows", () => {
     // place the task while its part finds it, with a key to mark it
     const errors = vi.spyOn(console, "error");
