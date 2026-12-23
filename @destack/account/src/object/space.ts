@@ -199,7 +199,13 @@ export const space = defineObject(
             }),
             shareable({ isPublic: true }),
             suspendable({ by: "manage" }),
-            presentable({ title: "title", icon: true, color: true, card: ["name", "tenancy"] }),
+            presentable({
+                title: "title",
+                icon: true,
+                color: true,
+                card: ["name", "tenancy"],
+                properties: ["name", "tenancy"],
+            }),
         ],
     },
     (method) => ({
