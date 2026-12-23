@@ -340,6 +340,12 @@ export class TestNotification implements AsyncDisposable {
             await TestNotification.#relate(space, person, { relation: "guest" });
         }
 
+        // let them own what they create in the space, by a role that reads nothing
+        const subjects = PEOPLE.map(
+            (name) => space.universe.person(TestNotification.#email(name)).subject,
+        );
+        await space.role("author", [account.space.permission("list")], subjects);
+
         // wait for the people's profiles
         await space.simulation.idle();
 

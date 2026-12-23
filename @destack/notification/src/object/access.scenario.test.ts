@@ -126,7 +126,6 @@ test("ask for an object one cannot see, and get it from the inbox", async () => 
 test("settle a request once its object is shared or deleted", async () => {
     // ask to edit alice's draft, and to view a meeting
     await using fixture = await TestNotification.open();
-    await fixture.join("alice");
     const { scope } = fixture;
     const { spaceId } = scope;
     const { accessRequest: requests } = fixture.space
