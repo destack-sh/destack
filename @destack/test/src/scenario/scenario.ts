@@ -108,6 +108,8 @@ export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisp
     readonly fingerprint: () => number;
     /** Stop a step past its limit, and write where it ran. */
     readonly halt?: () => Promise<string>;
+    /** Whether the driver profiles its own steps, as they run in another process. */
+    readonly isProfiling?: boolean;
     /** Flush the telemetry of processes outside the world into it, such as a browser page's. */
     readonly flush?: () => Promise<void>;
 }
@@ -371,9 +373,9 @@ export const Driver = {
             const { times = 1, warmup = 0 } = Operation.of(entry);
             const limit = options.limit * (times + warmup);
             try {
-                // profile the step when the run profiles
+                // profile the step when the run profiles and the step runs here
                 const profiler =
-                    Driver.isProfiling() && tier !== "bench"
+                    Driver.isProfiling() && driver.isProfiling !== true && tier !== "bench"
                         ? await CpuProfiler.start()
                         : undefined;
                 let taken: Awaited<ReturnType<typeof take>> | undefined;
