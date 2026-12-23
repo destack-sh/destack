@@ -32,6 +32,15 @@ export const retryChange = defineAction({
     input: { id: refusal },
 });
 
+/** Ask for what a refused change lacks, such as an app's permission, and send it then. */
+export const allowChange = defineAction({
+    name: "sync.allow",
+    title: t.context("action")`Continue`,
+    icon: "shield-check",
+    category: t.context("title")`Sync`,
+    input: { id: refusal },
+});
+
 /** Copy the text of a change that is not saved. */
 export const copyChange = defineAction({
     name: "sync.copy",
@@ -65,6 +74,7 @@ export function SyncStatus(): JSX.Element {
     const handlers = [
         actions.handle(discardChange, { run: async ({ values: { id } }) => viewSync.dismiss(id) }),
         actions.handle(retryChange, { run: async ({ values: { id } }) => viewSync.retry(id) }),
+        actions.handle(allowChange, { run: async ({ values: { id } }) => viewSync.allow(id) }),
         actions.handle(copyChange, {
             run: async ({ values: { id } }) => writeClipboard(find(id)?.text ?? ""),
         }),
@@ -76,11 +86,18 @@ export function SyncStatus(): JSX.Element {
         text: change.title,
         detail,
         actions: [
-            {
-                title: locale().render(retryChange.title),
-                action: retryChange.reference,
-                input: { id: change.id },
-            },
+            // ask first for what the change lacks
+            ViewState.request(change.error) === undefined
+                ? {
+                      title: locale().render(retryChange.title),
+                      action: retryChange.reference,
+                      input: { id: change.id },
+                  }
+                : {
+                      title: locale().render(allowChange.title),
+                      action: allowChange.reference,
+                      input: { id: change.id },
+                  },
             ...(change.text === ""
                 ? []
                 : [
