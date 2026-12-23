@@ -2,7 +2,7 @@ import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
 import { Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { present } from "@destack/schema";
+import { isSameList, present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
@@ -242,10 +242,10 @@ export function Palette(properties: PaletteProperties): JSX.Element {
     const results = createMemo<PaletteResults>((last) =>
         isOpen() ? state.results() : (last ?? NONE),
     );
-    const entries = createMemo(() => [
-        ...results().recent,
-        ...results().groups.flatMap((result) => result.items),
-    ]);
+    const entries = createMemo(
+        () => [...results().recent, ...results().groups.flatMap((result) => result.items)],
+        { equals: isSameList },
+    );
     const highlighted = createMemo((): PaletteItem | undefined => {
         const value = list.activeValue();
 

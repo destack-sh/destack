@@ -1,6 +1,6 @@
 import { Opacity, SwatchName } from "@destack/style";
 import { Search } from "@destack/db";
-import { JsonValue, present, schema } from "@destack/schema";
+import { isSameList, JsonValue, present, schema } from "@destack/schema";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "@destack/view/declare";
@@ -3420,11 +3420,6 @@ export class CanvasState {
 
 /** The canvas around its parts. */
 export const CanvasContext = createContext<CanvasState | null>(null);
-
-/** Report whether two lists have the same items in the same order. */
-export function isSameList<Value>(one: readonly Value[], other: readonly Value[]): boolean {
-    return one.length === other.length && one.every((item, index) => item === other[index]);
-}
 
 /** Read the canvas around a part, refusing a part outside one. */
 export function useCanvas(): CanvasState {

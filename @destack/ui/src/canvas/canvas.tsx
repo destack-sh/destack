@@ -70,7 +70,7 @@ import type { ObjectReference } from "@destack/sync";
 import { Loader } from "../loader/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
-import { present } from "@destack/schema";
+import { isSameList, present } from "@destack/schema";
 import {
     resetZoom,
     selectAll,
@@ -129,7 +129,6 @@ import {
     type CanvasStyle,
     type CanvasTool,
     useCanvas,
-    isSameList,
     EMBED_CARD,
 } from "./state.ts";
 import { FILES_TYPE } from "../drag/item.ts";
