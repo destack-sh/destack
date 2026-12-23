@@ -46,7 +46,7 @@ test("start a universe", async () => {
     ]);
 });
 
-test("apply a definition once", async () => {
+test("apply a definition once per release", async () => {
     // store the universe's database across starts in one world
     const simulation = testSimulation();
     onTestFinished(() => simulation[Symbol.asyncDispose]());
@@ -62,12 +62,13 @@ test("apply a definition once", async () => {
             .length,
         invitations: (await storage.database.snapshot().read(accessInvitation).findMany()).length,
     });
-    const start = async (options: Pick<TestUniverseOptions, "regions"> = {}) =>
+    const start = async (options: Pick<TestUniverseOptions, "regions" | "builtins"> = {}) =>
         (await TestUniverse.open({ simulation, storage, world, ...options }))[
             Symbol.asyncDispose
         ]();
 
-    // start again, then once the operator's invitation lapsed, then over a changed definition
+    // start again, then once the operator's invitation lapsed, then as another release, whose code
+    //  may change the roles, then over a changed definition
     const first = await TestUniverse.open({ simulation, storage });
     const world = await first.world();
     await first[Symbol.asyncDispose]();
@@ -76,6 +77,8 @@ test("apply a definition once", async () => {
     await simulation.jump(simulation.clock.now() + INVITATION_LIFETIME_MILLISECONDS);
     await start();
     const later = await counts();
+    await start({ builtins: { sideEffects: [] } });
+    const released = await counts();
     await start({
         regions: [
             {
@@ -92,10 +95,11 @@ test("apply a definition once", async () => {
             },
         ],
     });
-    expect({ again, later, changed: await counts() }).toEqual({
+    expect({ again, later, released, changed: await counts() }).toEqual({
         again: { applies: 1, invitations: 1 },
         later: { applies: 2, invitations: 2 },
-        changed: { applies: 3, invitations: 2 },
+        released: { applies: 3, invitations: 2 },
+        changed: { applies: 4, invitations: 2 },
     });
 });
 

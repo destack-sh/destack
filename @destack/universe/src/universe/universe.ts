@@ -100,7 +100,7 @@ const universeRow = defineTable("universe", {
     scope: text("scope").primaryKey(),
     /** The universe's identifier, which a reset universe draws anew. */
     id: text("id").notNull(),
-    /** The digest of the definition last applied, absent before the first apply. */
+    /** The digest of the definition and the release last applied, absent before the first apply. */
     applied: text("applied"),
 });
 
@@ -413,9 +413,13 @@ export class Universe implements AsyncDisposable {
             },
         });
 
-        // apply the definition unless already applied and the operator stays invited
+        // apply the definition unless this release already did and the operator stays invited
         const platform = new Platform(store, definition.platform);
-        const digest = await Digest.json(definition, options.environment.crypto);
+        const { image } = present(
+            PackageRelease.newest(releases.distribution, accountPackage.id),
+            `the release of builtin '${accountPackage.name}'`,
+        );
+        const digest = await Digest.json({ definition, image }, options.environment.crypto);
         const isApplied = applied === digest && (await platform.isOperatorInvited(now));
         if (!isApplied) {
             await Region.apply(store, definition.regions);
