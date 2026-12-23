@@ -29,6 +29,7 @@ import {
     deployments,
     ExitingRuntime,
     FailingRuntime,
+    StalledRuntime,
     installations,
     installNotes,
     instances,
@@ -414,6 +415,26 @@ test("serve again after a restart", async () => {
         after: [nth(recorded, 0).id],
         instances: [[nth(recorded, 0).id, "running"]],
     });
+});
+
+test("open a space while an app's start never ends", async () => {
+    // run notes, then restart the machine with a runtime that never ends a start
+    const { fixture } = await openSpace(TestRuntime);
+    const notes = await installNotes(fixture);
+    await fixture.simulation.idle();
+    const stalled = new StalledRuntime({
+        scheduler: fixture.environment.scheduler,
+        builds: await fixture.builds(),
+    });
+    await fixture.restart({ runtimes: () => [stalled] });
+
+    // answer the owner's calls while the start of notes still runs
+    const listed = await installations(fixture).findMany({ scope: ids.space });
+    expect({
+        health: (await fixture.space).health.status,
+        listed: listed.map((each) => each.name).toSorted(),
+        started: stalled.started.map((run) => run.installationId),
+    }).toEqual({ health: "up", listed: ["home", "notes"], started: [notes.id] });
 });
 
 test("replace a running deployment", async () => {
