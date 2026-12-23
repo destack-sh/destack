@@ -3,6 +3,9 @@ import { schema } from "@destack/schema";
 /** The workerd compatibility date Destack's Workers and workloads run at. */
 export const WORKERD_COMPATIBILITY_DATE = "2026-07-30";
 
+/** The workerd flags they run with: Node's modules, and fetches of their zone as public ones. */
+export const WORKERD_COMPATIBILITY_FLAGS = ["nodejs_compat", "global_fetch_strictly_public"];
+
 /** The memory Cloudflare bills an active Durable Object at, in GB: 128 MB / 1 GB. */
 export const DURABLE_OBJECT_GIGABYTES = 0.128;
 
