@@ -935,11 +935,15 @@ export class ComputerDevice<
         );
     }
 
-    /** Resolve an address to its page's URL at its space's origin, signed in once granted. */
-    async url(
-        session: Session<UserIdentity>,
-        address: Address,
-    ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
+    /** Address a view's or an object's page at its space's origin, for who is signed in there. */
+    async page(session: Session<UserIdentity>, address: Address): Promise<string> {
+        const { url } = await this.#page(session, address);
+
+        return url.href;
+    }
+
+    /** Resolve an address to its page's URL, its view and where its space lives. */
+    async #page(session: Session<UserIdentity>, address: Address) {
         // resolve the address to its location and page
         const location = await session.resolve(address, undefined, (space) => this.locate(space));
         const place = await this.locate(ComputerDevice.#scope(location));
@@ -949,6 +953,17 @@ export class ComputerDevice<
 
         // write the page's path at its space's origin
         const url = new URL(`${origin}${ViewAddress.path(view)}`);
+
+        return { url, view, place };
+    }
+
+    /** Resolve an address to its page's URL at its space's origin, signed in once granted. */
+    async url(
+        session: Session<UserIdentity>,
+        address: Address,
+    ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
+        // address the page
+        const { url, view, place } = await this.#page(session, address);
 
         // sign the shell in to Home with a launch token
         const home = { space: view.space, installation: HOME_INSTALLATION, path: "/" };
