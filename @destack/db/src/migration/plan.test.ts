@@ -946,6 +946,14 @@ const labelTwo = defineTable(
     NEXT_RELEASE,
 );
 
+/** Labels without their name. */
+const labelThree = defineTable(
+    "label",
+    { id: text("id").primaryKey(), taskId: text("task_id").notNull() },
+    {},
+    CURRENT_RELEASE,
+);
+
 /** Declare tasks whose deletion cascades into a table of labels. */
 function labeledTask(label: Table, module: typeof CURRENT_RELEASE) {
     return defineTable(
@@ -981,6 +989,29 @@ test("rebuild a converted table another one cascades into", async () => {
         ],
         [{ id: "2", taskId: "b", title: "Later" }],
     ]);
+});
+
+test.each([
+    { name: "converted", label: labelTwo, kept: { title: "Later" } },
+    { name: "narrowed", label: labelThree, kept: {} },
+])("rebuild a $name table that a package not declared cascades into", async ({ label, kept }) => {
+    // store two tasks of another package with their labels
+    const task = labeledTask(labelOne, ATTACHMENT_RELEASE);
+    const database = await open([task, labelOne]);
+    await database.migrate([task, labelOne], { scope: TEST_SCOPE });
+    await database.insert(task).values([{ id: "a" }, { id: "b" }]);
+    await database.insert(labelOne).values([
+        { id: "1", taskId: "a", name: "Urgent" },
+        { id: "2", taskId: "b", name: "Later" },
+    ]);
+
+    // migrate the labels alone, then delete a task
+    await database.migrate([label], { scope: TEST_SCOPE });
+    await database.delete(task).where(eq(task.id, "a"));
+
+    // expect the labels of the other task alone
+    const labels = await database.all(sql`SELECT * FROM ${sql.relation(table(label))}`);
+    expect(labels).toEqual([{ id: "2", task_id: "b", ...kept }]);
 });
 
 test("convert JSON columns", async () => {

@@ -108,7 +108,7 @@ export interface PlanInput {
     readonly changed: ReadonlySet<string>;
     /** The applied tables with no rows, whose changes convert and fill nothing. */
     readonly empty: ReadonlySet<string>;
-    /** The applied tables of other managers, which rebuild with a declared table they reference. */
+    /** The applied tables of other managers, kept valid as a declared table they use rebuilds. */
     readonly others?: readonly TableState[];
     /** The packages whose kept tables drop although no declaration names the package, by id. */
     readonly purged?: ReadonlySet<string>;
@@ -144,15 +144,21 @@ export function planTables(input: PlanInput): TablePlan {
         detail: conflict.reason,
     }));
 
+    // draft the changes, and find the tables of packages not declared here, which stay as they are
+    const unmatched = new Map(remaining);
+    const drafted = planDeclared(input, unmatched, [], new Set());
+    const purged = input.purged ?? new Set<string>();
+    const leaving = new Set(droppedTables(declared, unmatched, purged).ordered);
+    const staying = [...unmatched.values()].filter((state) => !leaving.has(state.table.name));
+
     // rebuild each table referencing a rebuilt one with it, as SQLite enforces their foreign keys
-    const others = input.others ?? [];
-    const drafted = planDeclared(input, new Map(remaining), [], new Set());
+    const others = [...(input.others ?? []), ...staying];
     const following = referencingTables(
         drafted.steps.flatMap((each) => (each.rebuild === undefined ? [] : [each.rebuild.table])),
         [...declared, ...others].map((state) => state.table),
     );
 
-    // plan each agreeing table, and rebuild the other managers' tables referencing a rebuilt one
+    // plan each agreeing table, and rebuild the tables not declared here that reference a rebuilt one
     const planned = planDeclared(input, remaining, problems, following);
     const { created } = planned;
     const followed = others.filter((state) => following.has(state.table.name));
@@ -194,7 +200,7 @@ export function planTables(input: PlanInput): TablePlan {
     steps.push(...declared.flatMap((state) => globalIndexSteps(state, applied, input.namespace)));
 
     // drop applied tables a declared package leaves out, except a newer release's tables
-    const dropped = droppedTables(declared, remaining, input.purged ?? new Set());
+    const dropped = droppedTables(declared, remaining, purged);
     steps.push(...(dialect === "postgresql" ? cyclicKeySteps(dropped.cyclic) : []));
     for (const name of dropped.ordered) {
         const previous = present(remaining.get(name), `the applied state of ${name}`);
@@ -212,6 +218,15 @@ export function planTables(input: PlanInput): TablePlan {
         throw unreachablePlan(problems);
     }
 
+    // find the other tables whose triggers read or write a rebuilt table
+    const replaced = new Set(rebuilds.map(({ table }) => table.name));
+    const isTriggering = (state: TableState) =>
+        TRIGGERS.some((set) => set.tables(state).some((name) => replaced.has(name)));
+    const triggered = others.filter(
+        (state) => !following.has(state.table.name) && isTriggering(state),
+    );
+    const removed = applied.filter((state) => leaving.has(state.table.name) && isTriggering(state));
+
     // reinstall the changed tables' triggers around the steps, leaving lazy SQLite log triggers out
     const log = input.log ?? "durable";
     const isSession = dialect === "sqlite" && log === "session";
@@ -220,8 +235,8 @@ export function planTables(input: PlanInput): TablePlan {
     const isLegacyLog = isSession && input.existing.includes(relation(LOG, input.namespace));
     const installedTriggers = isLazyLog ? TRIGGERS.filter((set) => set !== logTriggers) : TRIGGERS;
     const triggers = reinstallTriggers(
-        [...applied, ...followed],
-        [...declared, ...followed],
+        [...applied, ...(input.others ?? [])],
+        [...declared, ...followed, ...triggered],
         dialect,
         steps,
         isCreated,
@@ -239,7 +254,7 @@ export function planTables(input: PlanInput): TablePlan {
                 : [],
         ),
     );
-    const triggering = [...declared, ...followed].filter((state) =>
+    const triggering = [...declared, ...followed, ...triggered].filter((state) =>
         [state.table.name, ...installedTriggers.flatMap((set) => set.tables(state))].some((name) =>
             contracted.has(name),
         ),
@@ -262,6 +277,10 @@ export function planTables(input: PlanInput): TablePlan {
         dialect,
         steps: ordered,
         ...triggers,
+        before: [
+            ...triggers.before,
+            ...removed.flatMap((state) => TRIGGERS.flatMap((set) => set.remove(state, dialect))),
+        ],
         released,
         restored,
         state: declared,
