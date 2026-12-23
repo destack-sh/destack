@@ -2820,6 +2820,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Sous-regroupement"
         },
+        "267chja2jo2if": {
+            "source": "Private",
+            "context": "option",
+            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "translation": "Privée"
+        },
         "2694cocbn0ig1": {
             "source": "Tokens",
             "context": "title",
@@ -4395,6 +4401,12 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Exact"
+        },
+        "2qmnighdbwo7j": {
+            "source": "published",
+            "context": "label",
+            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "translation": "publiée"
         },
         "2qogb3d19lowr": {
             "source": "Rename",
@@ -6924,6 +6936,12 @@
             "context": "option",
             "locations": ["src/date-picker/content.tsx"],
             "translation": "Aujourd’hui"
+        },
+        "3rezech5tcsu6": {
+            "source": "Published",
+            "context": "option",
+            "locations": ["src/object-filter/facet.scenario.tsx"],
+            "translation": "Publiée"
         },
         "3rmius9myh70d": {
             "source": "Top right",

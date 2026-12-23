@@ -1,5 +1,11 @@
 import { t } from "@destack/locale";
-import { Choice, type ObjectFacet, type ObjectFacetValue, type QuickFilter } from "@destack/object";
+import {
+    Choice,
+    ChoiceValue,
+    type ObjectFacet,
+    type ObjectFacetValue,
+    type QuickFilter,
+} from "@destack/object";
 import { canonicalize, type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -242,7 +248,7 @@ function FacetLabel(properties: {
 
         return value === null
             ? Choice.none(locale(), field())
-            : field().choice(scalarOf(value), locale());
+            : field().choice(ChoiceValue.parse(value), locale());
     };
 
     return (
@@ -271,13 +277,4 @@ function FacetLabel(properties: {
             )}
         </Show>
     );
-}
-
-/** Read a facet's value as the scalar of a field's choice. */
-function scalarOf(value: JsonValue): string | number {
-    if (typeof value !== "string" && typeof value !== "number") {
-        throw new TypeError(`facet value is invalid: ${JSON.stringify(value)} is no scalar`);
-    }
-
-    return value;
 }
