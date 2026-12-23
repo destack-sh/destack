@@ -1,9 +1,10 @@
+import type { ObjectServer } from "@destack/object";
 import { checkoutSession, Customer } from "../object/index.ts";
 import { Billing } from "./billing.ts";
 
-/** Implement checkout sessions, which the provider's webhook settles. */
-export function implementCheckoutSession(billing: Billing): typeof checkoutSession {
-    return checkoutSession.implement({
+/** Open checkout sessions at the provider, and settle them. */
+export function checkoutSessionServer(billing: Billing): ObjectServer<typeof checkoutSession> {
+    return {
         methods: {
             create: {
                 authorize: (context) => Customer.require(context.input.account.id, context),
@@ -13,5 +14,5 @@ export function implementCheckoutSession(billing: Billing): typeof checkoutSessi
             },
             settle: (context) => Billing.settle(context),
         },
-    });
+    };
 }

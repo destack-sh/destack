@@ -1,15 +1,17 @@
-import { Customer, subscription, Subscription } from "../object/index.ts";
+import type { ObjectServer } from "@destack/object";
+import { Customer, type subscription, Subscription } from "../object/index.ts";
 import { Billing } from "./billing.ts";
 
-/** Implement subscriptions: they follow the provider, change products and close periods. */
-export function implementSubscription(billing: Billing): typeof subscription {
-    return subscription.implement({
+/** Change subscriptions at the provider, and close their periods. */
+export function subscriptionServer(billing: Billing): ObjectServer<typeof subscription> {
+    return {
         methods: {
             create: async (call, next) => {
                 await Customer.require(call.input.account.id, call);
 
                 return next();
             },
+            sync: (call) => Subscription.sync(call),
             closePeriod: {
                 prepare: (context) => billing.prepareClose(context),
                 handle: (context) => Billing.close(context),
@@ -19,7 +21,6 @@ export function implementSubscription(billing: Billing): typeof subscription {
                 handle: (context) => billing.change(context),
                 confirm: (context, work) => billing.confirmChange(context, work),
             },
-            sync: (call) => Subscription.sync(call),
         },
-    });
+    };
 }

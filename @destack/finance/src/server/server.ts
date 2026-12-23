@@ -1,31 +1,31 @@
 import { EVERY_SCOPE } from "@destack/object";
-import { implementCustomer } from "./customer.ts";
+import { customerServer } from "./customer.ts";
 import { FinanceError } from "../error/error.ts";
-import { implementCharge } from "./charge.ts";
-import { implementCheckoutSession } from "./checkout-session.ts";
-import { implementPrice } from "./price.ts";
-import { implementProduct } from "./product.ts";
-import { implementProductFeature } from "./product-feature.ts";
-import { implementSeller } from "./seller.ts";
-import { implementSubscription } from "./subscription.ts";
+import { chargeServer } from "./charge.ts";
+import { checkoutSessionServer } from "./checkout-session.ts";
+import { priceServer } from "./price.ts";
+import { productServer } from "./product.ts";
+import { productFeatureServer } from "./product-feature.ts";
+import { sellerServer } from "./seller.ts";
+import { subscriptionServer } from "./subscription.ts";
 import { account, machine } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { Billing } from "./billing.ts";
 import type { Metering } from "./metering.ts";
-import type { PackageImplementation } from "@destack/object/server";
+import type { ServerDefinition } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { stripeWebhook } from "../declare/webhook.ts";
-import financePackage from "../package.ts";
+import type financePackage from "../package.ts";
 import { type PaymentProvider, ProviderEvent } from "../provider/provider.ts";
 import { WebhookServer } from "@destack/workflow/server";
 
-/** Implement the finance package in a home: its types, the provider's webhook, its cursors. */
-export function implementFinance(
+/** Serve finance in a home: its objects, the provider's webhook and what they follow. */
+export function serveFinance(
     home: string,
     metering: Metering,
     charging: PaymentProvider | undefined,
     server: Pick<ServerContext, "resources">,
-): PackageImplementation<typeof financePackage> {
+): ServerDefinition<typeof financePackage> {
     // take the provider's verified deliveries, and refuse them without a provider
     const billing = new Billing(charging, home);
     const webhook =
@@ -38,16 +38,16 @@ export function implementFinance(
               ).fetch;
 
     return {
-        objects: [
-            implementSeller(billing),
-            implementProduct(),
-            implementProductFeature(metering),
-            implementPrice(metering),
-            implementSubscription(billing),
-            implementCheckoutSession(billing),
-            implementCustomer(home, metering),
-            implementCharge(home, metering),
-        ],
+        objects: {
+            seller: sellerServer(billing),
+            product: productServer,
+            productFeature: productFeatureServer(metering),
+            price: priceServer(metering),
+            subscription: subscriptionServer(billing),
+            checkoutSession: checkoutSessionServer(billing),
+            customer: customerServer(home, metering),
+            charge: chargeServer(home, metering),
+        },
 
         mounts: {
             stripe:

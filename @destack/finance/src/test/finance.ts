@@ -12,7 +12,7 @@ import type { EventStore } from "@destack/event/store";
 import { publishBuild } from "@destack/forge/test";
 import { notification } from "@destack/notification/object";
 import { TestNotification } from "@destack/notification/test";
-import { EventView, implementPackage, type ObjectStore } from "@destack/object/server";
+import { EventView, defineServer, type ObjectStore } from "@destack/object/server";
 import { describeMeter } from "@destack/telemetry/inspect";
 import { Meter, METER_KIND } from "@destack/telemetry/meter";
 import { PackageName, PackageVersion } from "@destack/package";
@@ -51,7 +51,7 @@ import type { PaymentProvider } from "../provider/index.ts";
 import type { Period } from "../rate/index.ts";
 import { CustomerQuota } from "../server/quota.ts";
 import { Metering } from "../server/metering.ts";
-import { implementFinance } from "../server/server.ts";
+import { serveFinance } from "../server/server.ts";
 import { Sku } from "../sku/index.ts";
 
 /** The region whose home finance serves in. */
@@ -120,7 +120,7 @@ const FINANCE: TestPackage = {
         ],
         outputs: {},
     }),
-    server: financeServer(undefined),
+    server: testServer(undefined),
     connectors: [],
     providers: [],
 };
@@ -215,7 +215,7 @@ export class TestFinance {
         // copy the home with finance billing through the provider and metering against the releases
         const charging = options.provider;
         const implemented = Promise.withResolvers<FinanceDefinition>();
-        const server = financeServer(charging, (definition) => implemented.resolve(definition));
+        const server = testServer(charging, (definition) => implemented.resolve(definition));
         const { space: home, world } = await TestSpace.copy(TestFinance.fixture(releases), {
             ...HOME_OPTIONS,
             servers: HOME_OPTIONS.servers.map((each) =>
@@ -640,23 +640,23 @@ export class TestFinance {
 /** What finance's server implements in a home, with the home and the metering it runs with. */
 interface FinanceDefinition {
     /** The implementation. */
-    readonly definition: ReturnType<typeof implementFinance>;
+    readonly definition: ReturnType<typeof serveFinance>;
     /** The home finance runs in. */
     readonly home: string;
     /** The metering it rates against. */
     readonly metering: Metering;
 }
 
-/** Implement finance in a home, billing through a provider and metering published releases. */
-function financeServer(
+/** Serve finance in a home, billing through a provider and metering published releases. */
+function testServer(
     charging: FinanceFixtureOptions["provider"],
     implemented: (definition: FinanceDefinition) => void = () => {},
 ) {
-    return implementPackage(financePackage, (context) => {
+    return defineServer(financePackage, (context) => {
         // implement finance, handing the definition to the fixture that steps its cursors
         const provider = charging === undefined ? undefined : charging(context.scope);
         const metered = new Metering(context);
-        const definition = implementFinance(context.scope, metered, provider, context);
+        const definition = serveFinance(context.scope, metered, provider, context);
         implemented({ definition, home: context.scope, metering: metered });
 
         return definition;

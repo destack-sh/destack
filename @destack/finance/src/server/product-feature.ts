@@ -1,9 +1,10 @@
+import type { ObjectServer } from "@destack/object";
 import { product, productFeature, ProductFeature } from "../object/index.ts";
 import type { Metering } from "./metering.ts";
 
-/** Implement product features: a product grants only declared features of its seller's packages. */
-export function implementProductFeature(metering: Metering): typeof productFeature {
-    return productFeature.implement({
+/** Record what each granted feature's declaration grants. */
+export function productFeatureServer(metering: Metering): ObjectServer<typeof productFeature> {
+    return {
         declaration: {
             // apply after the product
             after: [product],
@@ -32,5 +33,5 @@ export function implementProductFeature(metering: Metering): typeof productFeatu
                 return next(context.with({ input: { ...context.input, ...declared } }));
             },
         },
-    });
+    };
 }

@@ -1,10 +1,11 @@
+import type { ObjectServer } from "@destack/object";
 import { Table } from "@destack/db";
 import { price, Price, product } from "../object/index.ts";
 import type { Metering } from "./metering.ts";
 
-/** Implement prices: their terms are checked, and new declared terms replace the declared price. */
-export function implementPrice(metering: Metering): typeof price {
-    return price.implement({
+/** Check the terms of new prices, and archive an undeclared one. */
+export function priceServer(metering: Metering): ObjectServer<typeof price> {
+    return {
         methods: {
             create: {
                 authorize: (context) =>
@@ -21,5 +22,5 @@ export function implementPrice(metering: Metering): typeof price {
             after: [product],
             retire: "archived",
         },
-    });
+    };
 }

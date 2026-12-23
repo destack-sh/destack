@@ -1,6 +1,6 @@
 import { account } from "@destack/account/object";
 import type { Relation } from "@destack/db";
-import { LATEST_CHANNEL } from "@destack/object";
+import { LATEST_CHANNEL, type ObjectServer } from "@destack/object";
 import { channel } from "@destack/registry/object";
 import { usage } from "@destack/installation/object";
 import {
@@ -30,9 +30,9 @@ const FEATURE_DEFAULT_PRODUCT: Relation = {
     where: { isDefault: true },
 };
 
-/** Implement customers: derive each account's quotas. */
-export function implementCustomer(home: string, metering: Metering): typeof customer {
-    return customer.implement({
+/** Derive each account's quotas. */
+export function customerServer(home: string, metering: Metering): ObjectServer<typeof customer> {
+    return {
         controllers: [
             {
                 // derive each replicated account's quotas
@@ -88,5 +88,5 @@ export function implementCustomer(home: string, metering: Metering): typeof cust
                 reconcile: ({ key, store }) => new CustomerQuota(store, home, metering).derive(key),
             },
         ],
-    });
+    };
 }

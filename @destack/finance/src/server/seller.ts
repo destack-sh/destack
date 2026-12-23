@@ -1,11 +1,11 @@
-import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { FinanceError } from "../error/error.ts";
 import { seller } from "../object/index.ts";
 import type { Billing } from "./billing.ts";
 
-/** Implement sellers: the platform's own sells at once, others through connected accounts. */
-export function implementSeller(billing: Billing): typeof seller {
-    return seller.implement({
+/** Open sellers at the provider: the platform's own at once, others by onboarding. */
+export function sellerServer(billing: Billing): ObjectServer<typeof seller> {
+    return {
         // retain a seller its stack stops declaring
         declaration: { retire: "retained" },
         methods: {
@@ -15,7 +15,7 @@ export function implementSeller(billing: Billing): typeof seller {
                 handle: onboard,
             },
         },
-    });
+    };
 }
 
 /** Create a seller, activating the platform's own at once. */

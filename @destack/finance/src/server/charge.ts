@@ -1,12 +1,13 @@
+import type { ObjectServer } from "@destack/object";
 import { account } from "@destack/account/object";
 import { RequestId } from "@destack/sync";
 import { usage } from "@destack/installation/object";
 import { charge } from "../object/index.ts";
 import type { Metering } from "./metering.ts";
 
-/** Implement charges: rating each claimed page of an account's usage into its lines. */
-export function implementCharge(home: string, metering: Metering): typeof charge {
-    return charge.implement({
+/** Rate each claimed page of an account's usage into charges. */
+export function chargeServer(home: string, metering: Metering): ObjectServer<typeof charge> {
+    return {
         cursors: [
             // rate each payer's usage at the home, held thirty days past any rating outage
             usage.cursor(
@@ -44,5 +45,5 @@ export function implementCharge(home: string, metering: Metering): typeof charge
                 return {};
             },
         },
-    });
+    };
 }
