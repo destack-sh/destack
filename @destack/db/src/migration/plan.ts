@@ -203,9 +203,22 @@ export function planTables(input: PlanInput): TablePlan {
     const dropped = droppedTables(declared, remaining, purged);
     steps.push(...(dialect === "postgresql" ? cyclicKeySteps(dropped.cyclic) : []));
     for (const name of dropped.ordered) {
+        // refuse the drop while a staying table references the table
+        const target = Address.join("table", name);
+        const referencing = [...declared, ...others].filter(({ table }) =>
+            table.constraints.some((key) => key.kind === "foreignKey" && key.table === name),
+        );
+        problems.push(
+            ...referencing.map(({ table }) => ({
+                target,
+                detail: `table '${table.name}' stays and references it`,
+            })),
+        );
+
+        // drop the table with its full text and its state
         const previous = present(remaining.get(name), `the applied state of ${name}`);
         steps.push(
-            step("delete", Address.join("table", name), "destructive", "drop table", [
+            step("delete", target, "destructive", "drop table", [
                 ...(previous.fullText === undefined ? [] : FullTextIndex.drop(previous, dialect)),
                 statement.dropTable(name),
                 deleteState(name, input.namespace),
@@ -688,7 +701,7 @@ function foreignKeySteps(created: readonly TableDescription[]): TableStep[] {
 }
 
 /** List the applied tables to drop, each before the tables it references, a cycle's tables last. */
-function droppedTables(
+export function droppedTables(
     declared: readonly TableState[],
     remaining: ReadonlyMap<string, TableState>,
     purged: ReadonlySet<string>,

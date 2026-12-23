@@ -757,6 +757,38 @@ test("drop referencing tables first", async () => {
     ]);
 });
 
+test("refuse dropping a table that a staying table references", async () => {
+    // apply the documents as one manager, and the attachments referencing them as another
+    const tables = [folderOne, document, attachment];
+    const database = await open([]);
+    const documented = {
+        manager: "documents",
+        packages: [folderOne[TABLE].package.id, document[TABLE].package.id],
+        scope: TEST_SCOPE,
+    };
+    const attached = {
+        manager: "attachments",
+        packages: [attachment[TABLE].package.id],
+        scope: TEST_SCOPE,
+    };
+    await database.migrate(tables, documented);
+    await database.migrate(tables, attached);
+
+    // purge the documents, leaving the attachments
+    const purged = [document[TABLE].package.id];
+    const dropping = await refusal(database.migrate([folderOne], { ...documented, purged }));
+
+    // refuse the plan with both tables, and keep them applied
+    expect({ dropping, unapplied: await database.unapplied(tables) }).toEqual({
+        dropping: [
+            "PRECONDITION_FAILED",
+            "PLAN_BLOCKED",
+            `cannot reach the desired state: table/${table(document)}: table '${table(attachment)}' stays and references it`,
+        ],
+        unapplied: [],
+    });
+});
+
 test("drop mutually referencing tables", async () => {
     // apply the albums and the photos referencing each other, then leave both out of a release keeping the labels
     const database = await open([]);
