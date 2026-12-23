@@ -56,12 +56,14 @@ import {
     useLocale,
     useObjectAppearance,
     usePresences,
+    usePageWindow,
 } from "@destack/view";
 import { Preview } from "@destack/view/media";
 import { FileDialog } from "@destack/view/primitives/dialog";
 import type { Network } from "@destack/environment";
 import type { Display } from "@destack/environment/browser";
 import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboard";
+import { createMediaQuery } from "@destack/view/primitives/media";
 import { loopFrames } from "@destack/view/primitives/raf";
 import { isMotionReduced } from "@destack/view/motion";
 import { followPerson } from "../object-presence/action.ts";
@@ -90,10 +92,12 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
-import { MenuAction } from "../action/index.ts";
+import { ActionButton, MenuAction } from "../action/index.ts";
+import { Overflow, OverflowMenu, useOverflow } from "../overflow/index.ts";
+import { undo } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
-import { Zoom } from "../interaction/index.ts";
+import { TOUCH, Zoom } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { Slider } from "../slider/index.ts";
 import { Toggle } from "../toggle/index.ts";
@@ -141,6 +145,9 @@ const HIGHLIGHT_OVER = 30;
 
 /** The widths without room for the 558 pixel toolbar beside the 142 pixel zoom, 16 pixels apart. */
 const STACKED_QUERY = "@container canvas (max-width: 47rem)";
+
+/** The tools a narrow canvas hides last. */
+const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"]);
 
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
@@ -614,14 +621,13 @@ const styles = style.create({
         gap: space[4],
         pointerEvents: "none",
     },
-    // scroll the tools a narrow canvas has no room for
+    // shrink below the tools' width
     tools: {
         position: "relative",
         gridColumn: { default: 2, [STACKED_QUERY]: 1 },
         justifySelf: "center",
+        minInlineSize: 0,
         maxInlineSize: "100%",
-        overflowX: "auto",
-        scrollbarWidth: "none",
         pointerEvents: "auto",
     },
     zoom: {
@@ -2184,13 +2190,12 @@ export function CanvasSelection(properties: {
     );
 }
 
-/** Render the tools a person picks from, each with its key. */
+/** Render the canvas tools, with a menu for those that do not fit. */
 export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element {
-    // pick a tool through its action, from the toolbar
+    // show Undo on phones
     const canvas = useCanvas();
     const locale = useLocale();
-    const actions = useActions();
-    let element: HTMLElement | undefined;
+    const pageWindow = usePageWindow();
 
     return renderElement(
         "div",
@@ -2198,141 +2203,184 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
         properties,
         [[surface.popover, styles.dock], styles.tools],
         {
-            ref: (created: HTMLElement) => (element = created),
             role: "toolbar" as const,
             get "aria-label"() {
                 return locale().render(t.context("label")`Tools`);
             },
             get children() {
                 return (
-                    <>
-                        <ToggleGroup
-                            value={canvas.tool()}
-                            disallowEmptySelection
-                            onValueChange={(value: string) =>
-                                pickFrom(value, CANVAS_TOOLS, (tool) => {
-                                    actions.start(useTool, element ?? null, { tool });
-                                })
-                            }
-                        >
-                            <For each={canvas.tools()}>
-                                {(tool) => {
-                                    // say each tool's title and its keys in a tooltip
-                                    const choice = TOOLS[tool];
-                                    const keys = () => actions.shortcut(useTool, { tool });
-
-                                    // show the box in the outline it draws
-                                    const icon = () =>
-                                        tool === "box"
-                                            ? OUTLINES[canvas.outline()].icon
-                                            : choice.icon;
-
-                                    return (
-                                        <>
-                                            <Tooltip>
-                                                <TooltipTrigger
-                                                    render={(attributes) => (
-                                                        <ToggleGroupItem
-                                                            {...attributes}
-                                                            value={tool}
-                                                            isIconOnly
-                                                            aria-label={locale().render(
-                                                                choice.title,
-                                                            )}
-                                                        >
-                                                            <Icon icon={icon()} />
-                                                        </ToggleGroupItem>
-                                                    )}
-                                                />
-                                                <TooltipContent>
-                                                    {locale().render(choice.title)}
-                                                    <Show when={keys()}>
-                                                        {(shortcut) => (
-                                                            <KbdShortcut keys={shortcut()} />
-                                                        )}
-                                                    </Show>
-                                                </TooltipContent>
-                                            </Tooltip>
-
-                                            {/* Outlines of the box */}
-                                            <Show when={tool === "box"}>
-                                                <OutlineMenu
-                                                    onPick={(outline) =>
-                                                        actions.start(useTool, element ?? null, {
-                                                            tool,
-                                                            outline,
-                                                        })
-                                                    }
-                                                />
-                                            </Show>
-                                        </>
-                                    );
-                                }}
-                            </For>
-                        </ToggleGroup>
-
-                        {/* Object to embed */}
+                    <Overflow>
+                        <CanvasToolGroup />
                         <Show when={canvas.isEditable()}>
-                            <Tooltip>
-                                <TooltipTrigger
-                                    render={(attributes) => (
-                                        <Button
-                                            {...attributes}
-                                            size="sm"
-                                            isIconOnly
-                                            variant="ghost"
-                                            aria-label={locale().render(embedObject.title)}
-                                            onClick={(event) =>
-                                                actions.start(embedObject, event.currentTarget, {})
-                                            }
-                                            xstyle={styles.tool}
-                                        >
-                                            <Icon icon={embedObject.icon} />
-                                        </Button>
-                                    )}
-                                />
-                                <TooltipContent>
-                                    {locale().render(embedObject.title)}
-                                    <Show when={actions.shortcut(embedObject, {})}>
-                                        {(shortcut) => <KbdShortcut keys={shortcut()} />}
-                                    </Show>
-                                </TooltipContent>
-                            </Tooltip>
+                            {/* Undo */}
+                            <Show when={pageWindow.size() === "compact"}>
+                                <CanvasUndo />
+                            </Show>
+                            <CanvasEmbedButton />
+                            <CanvasToolLock />
                         </Show>
-
-                        {/* Lock of the tool */}
-                        <Show when={canvas.isEditable()}>
-                            <Tooltip>
-                                <TooltipTrigger
-                                    render={(attributes) => (
-                                        <Toggle
-                                            {...attributes}
-                                            size="sm"
-                                            isIconOnly
-                                            pressed={canvas.isToolLocked()}
-                                            aria-label={locale().render(lockTool.title)}
-                                            onPressedChange={() =>
-                                                actions.start(lockTool, element ?? null, {})
-                                            }
-                                        >
-                                            <Icon
-                                                icon={canvas.isToolLocked() ? "lock" : "lock-open"}
-                                            />
-                                        </Toggle>
-                                    )}
-                                />
-                                <TooltipContent>
-                                    {locale().render(lockTool.title)}
-                                    <Show when={actions.shortcut(lockTool, {})}>
-                                        {(shortcut) => <KbdShortcut keys={shortcut()} />}
-                                    </Show>
-                                </TooltipContent>
-                            </Tooltip>
-                        </Show>
-                    </>
+                        <OverflowMenu />
+                    </Overflow>
                 );
             },
         },
+    );
+}
+
+/** Render the tools as one group. */
+function CanvasToolGroup(): JSX.Element {
+    // measure again when the tool changes
+    const canvas = useCanvas();
+    const actions = useActions();
+    const overflow = useOverflow();
+    let element: HTMLElement | undefined;
+    createEffect(
+        () => canvas.tool(),
+        () => overflow.measure(),
+    );
+
+    return (
+        <ToggleGroup
+            ref={(created: HTMLElement) => (element = created)}
+            value={canvas.tool()}
+            disallowEmptySelection
+            onValueChange={(value: string) =>
+                pickFrom(value, CANVAS_TOOLS, (tool) => {
+                    actions.start(useTool, element ?? null, { tool });
+                })
+            }
+        >
+            <For each={canvas.tools()}>
+                {(tool) => (
+                    <>
+                        <CanvasToolItem tool={tool} />
+                        <Show when={tool === "box"}>
+                            <OutlineMenu
+                                onPick={(outline) =>
+                                    actions.start(useTool, element ?? null, { tool, outline })
+                                }
+                            />
+                        </Show>
+                    </>
+                )}
+            </For>
+        </ToggleGroup>
+    );
+}
+
+/** Render one tool with its tooltip. */
+function CanvasToolItem(properties: {
+    /** The tool. */
+    readonly tool: CanvasTool;
+}): JSX.Element {
+    // hide the current tool last
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const actions = useActions();
+    const tool = untrack(() => properties.tool);
+    const choice = TOOLS[tool];
+    const keys = () => actions.shortcut(useTool, { tool });
+    let element: HTMLElement | undefined;
+    useOverflow().add({
+        kind: "item",
+        element: () => element,
+        priority: () => (canvas.tool() === tool ? 2 : FIRST_TOOLS.has(tool) ? 1 : 0),
+    });
+
+    // draw the box in its outline
+    const icon = () => (tool === "box" ? OUTLINES[canvas.outline()].icon : choice.icon);
+
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                ref={(created: HTMLElement) => (element = created)}
+                render={(attributes) => (
+                    <ToggleGroupItem
+                        {...attributes}
+                        value={tool}
+                        isIconOnly
+                        aria-label={locale().render(choice.title)}
+                    >
+                        <Icon icon={icon()} />
+                    </ToggleGroupItem>
+                )}
+            />
+            <TooltipContent>
+                {locale().render(choice.title)}
+                <Show when={keys()}>{(shortcut) => <KbdShortcut keys={shortcut()} />}</Show>
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
+/** Render the Undo button. */
+function CanvasUndo(): JSX.Element {
+    // hide Undo after other tools
+    let element: HTMLElement | undefined;
+    useOverflow().add({ kind: "item", element: () => element, priority: () => 1 });
+
+    return (
+        <ActionButton
+            ref={(created: HTMLElement) => (element = created)}
+            action={undo}
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            xstyle={styles.tool}
+        />
+    );
+}
+
+/** Render the button that embeds an object. */
+function CanvasEmbedButton(): JSX.Element {
+    let element: HTMLElement | undefined;
+    useOverflow().add({ kind: "item", element: () => element });
+
+    return (
+        <ActionButton
+            ref={(created: HTMLElement) => (element = created)}
+            action={embedObject}
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            xstyle={styles.tool}
+        />
+    );
+}
+
+/** Render the button that locks the current tool. */
+function CanvasToolLock(): JSX.Element {
+    // hide the lock when it does not fit
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const actions = useActions();
+    let element: HTMLElement | undefined;
+    useOverflow().add({ kind: "item", element: () => element });
+
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                ref={(created: HTMLElement) => (element = created)}
+                render={(attributes) => (
+                    <Toggle
+                        {...attributes}
+                        size="sm"
+                        isIconOnly
+                        pressed={canvas.isToolLocked()}
+                        aria-label={locale().render(lockTool.title)}
+                        onPressedChange={() => actions.start(lockTool, element ?? null, {})}
+                    >
+                        <Icon icon={canvas.isToolLocked() ? "lock" : "lock-open"} />
+                    </Toggle>
+                )}
+            />
+            <TooltipContent>
+                {locale().render(lockTool.title)}
+                <Show when={actions.shortcut(lockTool, {})}>
+                    {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                </Show>
+            </TooltipContent>
+        </Tooltip>
     );
 }
 
@@ -2341,12 +2389,16 @@ function OutlineMenu(properties: {
     /** Draw boxes in an outline. */
     readonly onPick: (outline: CanvasOutline) => void;
 }): JSX.Element {
+    // hide the button when it does not fit
     const canvas = useCanvas();
     const locale = useLocale();
+    let element: HTMLElement | undefined;
+    useOverflow().add({ kind: "item", element: () => element });
 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
+                ref={(created: HTMLElement) => (element = created)}
                 render={(trigger) => <Button variant="ghost" isIconOnly size="sm" {...trigger} />}
                 aria-label={locale().render(t.context("label")`Outline`)}
             >
@@ -2633,64 +2685,74 @@ export function CanvasFooter(properties: CanvasElementProperties): JSX.Element {
     return renderElement("div", "canvas-footer", properties, styles.controls);
 }
 
-/** Render the zoom: out, the menu of zoom actions under its percent, and in. */
+/** Render the zoom buttons, except on touch screens. */
 export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
+    // hide the buttons on touch screens
     const canvas = useCanvas();
     const locale = useLocale();
-
-    return renderElement(
-        "div",
-        "canvas-zoom",
-        properties,
-        [[surface.popover, styles.dock], styles.zoom],
-        {
-            get children() {
-                return (
-                    <>
-                        <Button
-                            variant="ghost"
-                            isIconOnly
-                            aria-label={locale().render(t.context("action")`Zoom out`)}
-                            onClick={() => canvas.step(-1)}
-                        >
-                            <Icon icon="minus" />
-                        </Button>
-                        {/* Zoom menu */}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger
-                                render={(trigger) => (
-                                    <Button variant="ghost" xstyle={styles.percent} {...trigger} />
-                                )}
-                                aria-label={locale().render(t.context("label")`Zoom`)}
+    const isTouch = createMediaQuery(TOUCH);
+    const buttons = () =>
+        renderElement(
+            "div",
+            "canvas-zoom",
+            properties,
+            [[surface.popover, styles.dock], styles.zoom],
+            {
+                get children() {
+                    return (
+                        <>
+                            <Button
+                                variant="ghost"
+                                isIconOnly
+                                aria-label={locale().render(t.context("action")`Zoom out`)}
+                                onClick={() => canvas.step(-1)}
                             >
-                                {locale().number(canvas.camera().zoom, { style: "percent" })}
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="center" side="top">
-                                <MenuAction action={zoomIn} />
-                                <MenuAction action={zoomOut} />
-                                <MenuAction action={resetZoom} />
-                                <MenuAction action={zoomToFit} />
-                                <MenuAction action={zoomToSelection} />
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <Button
-                            variant="ghost"
-                            isIconOnly
-                            aria-label={locale().render(t.context("action")`Zoom in`)}
-                            onClick={() => canvas.step(1)}
-                        >
-                            <Icon icon="plus" />
-                        </Button>
-                    </>
-                );
+                                <Icon icon="minus" />
+                            </Button>
+                            {/* Zoom menu */}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger
+                                    render={(trigger) => (
+                                        <Button
+                                            variant="ghost"
+                                            xstyle={styles.percent}
+                                            {...trigger}
+                                        />
+                                    )}
+                                    aria-label={locale().render(t.context("label")`Zoom`)}
+                                >
+                                    {locale().number(canvas.camera().zoom, { style: "percent" })}
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="center" side="top">
+                                    <MenuAction action={zoomIn} />
+                                    <MenuAction action={zoomOut} />
+                                    <MenuAction action={resetZoom} />
+                                    <MenuAction action={zoomToFit} />
+                                    <MenuAction action={zoomToSelection} />
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            <Button
+                                variant="ghost"
+                                isIconOnly
+                                aria-label={locale().render(t.context("action")`Zoom in`)}
+                                onClick={() => canvas.step(1)}
+                            >
+                                <Icon icon="plus" />
+                            </Button>
+                        </>
+                    );
+                },
             },
-        },
-    );
+        );
+
+    return <Show when={!isTouch()}>{buttons()}</Show>;
 }
 
 /** Render the canvas's file menu. */
 export function CanvasMenu(properties: CanvasElementProperties): JSX.Element {
+    // add zoom actions on touch screens
     const locale = useLocale();
+    const isTouch = createMediaQuery(TOUCH);
 
     return renderElement(
         "div",
@@ -2708,6 +2770,11 @@ export function CanvasMenu(properties: CanvasElementProperties): JSX.Element {
                             <Icon icon="menu" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" side="bottom">
+                            <Show when={isTouch()}>
+                                <MenuAction action={zoomToFit} />
+                                <MenuAction action={resetZoom} />
+                                <DropdownMenuSeparator />
+                            </Show>
                             <MenuAction action={snapToGrid} />
                             <DropdownMenuSeparator />
                             <MenuAction action={importShapes} />

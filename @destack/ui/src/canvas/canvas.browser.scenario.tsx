@@ -219,3 +219,26 @@ export const canvasSvg = defineScenario({
         },
     ],
 });
+
+/** Pick a tool from the overflow menu on a phone. */
+export const canvasPhone = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "phone",
+    layout: "fullscreen",
+    globals: { device: "phone" },
+    render: () => <Plan />,
+    then: [
+        { count: { role: "radio", name: "Select" }, is: 1 },
+        { count: { role: "radio", name: "Draw" }, is: 1 },
+        { count: { role: "radio", name: "Note" }, is: 1 },
+        { count: { role: "button", name: "Undo" }, is: 1 },
+    ],
+    when: [
+        { click: { role: "button", name: "More" } },
+        {
+            click: { role: "menuitemcheckbox", name: "Laser pointer" },
+            then: [{ count: { role: "radio", name: "Laser pointer", checked: true }, is: 1 }],
+        },
+    ],
+});
