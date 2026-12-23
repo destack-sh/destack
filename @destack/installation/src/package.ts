@@ -27,8 +27,8 @@ export const HANDOFF_PATH = "/handoff";
 /** The path of machines' build uploads below the stack package's mount. */
 export const PUSH_PATH = "/push";
 
-/** The path of installations' hook sessions below the stack package's mount. */
-export const HOOK_PATH = "/hooks";
+/** The path of installations' handler sessions below the stack package's mount. */
+export const HANDLER_PATH = "/handlers";
 
 /** The handle spaces serve their stack through, and machines and people call it by. */
 export default definePackage({
@@ -60,7 +60,7 @@ export default definePackage({
     mounts: [
         defineMount({ name: "handoff", path: HANDOFF_PATH, callers: [principal.machine] }),
         defineMount({ name: "push", path: PUSH_PATH, callers: [principal.machine] }),
-        defineMount({ name: "hook", path: HOOK_PATH, callers: [principal.installation] }),
+        defineMount({ name: "handler", path: HANDLER_PATH, callers: [principal.installation] }),
     ],
     capabilities: [
         {

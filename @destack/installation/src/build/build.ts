@@ -17,9 +17,9 @@ import { DeclarationReference } from "@destack/package/declare";
 import { WorkloadDefinition, WorkloadDescription } from "@destack/package/manifest";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { WORKLOAD_KIND, WorkloadModule } from "@destack/object/workload";
-import { PACKAGE_KIND, PackageDescription } from "@destack/object";
+import { HANDLER_KIND, PACKAGE_KIND } from "@destack/object";
 import { InstallationError } from "../error/index.ts";
-import { HOOK_WORKLOAD } from "../workload/hook.ts";
+import { HANDLER_WORKLOAD } from "../workload/handler.ts";
 
 /** The prefix of the generated modules running each workload. */
 const PREFIX = "virtual:@destack/installation/workload/";
@@ -36,12 +36,12 @@ export const stackBuild: BuildExtension = {
         return [workloadPlugin(workloads)];
     },
     describeOutput(compilation, bundle) {
-        // describe each declared workload by the declarations its entry imports, and the hook workload by its own
+        // describe each declared workload by the declarations its entry imports, and the handler workload by its own
         const workloads: Record<string, WorkloadDescription> = {};
         for (const workload of runnable(compilation)) {
             workloads[workload.name] =
-                workload.name === HOOK_WORKLOAD
-                    ? describeHooks(workload, compilation)
+                workload.name === HANDLER_WORKLOAD
+                    ? describeHandlers(workload, compilation)
                     : describe(workload, compilation, bundle);
         }
 
@@ -61,7 +61,7 @@ interface Runnable {
     readonly code: string;
 }
 
-/** List the workloads a server output runs: the package's own, and one serving its hooks. */
+/** List the workloads a server output runs: the package's own, and one running its handlers. */
 function runnable(compilation: Compilation): Runnable[] {
     // run workloads only in Bun and workerd outputs
     const { runtime } = compilation;
@@ -80,12 +80,12 @@ function runnable(compilation: Compilation): Runnable[] {
         module: compilation.locate(declaration),
     }));
 
-    // run each declared workload, refusing one under the hook workload's name
+    // run each declared workload, refusing one under the handler workload's name
     const declared = declarations.filter(({ kind, package: { id } }) => WORKLOAD_KIND.is(kind, id));
-    if (declared.some((workload) => workload.name === HOOK_WORKLOAD)) {
+    if (declared.some((workload) => workload.name === HANDLER_WORKLOAD)) {
         throw InstallationError.of(
             "DEFINITION_INVALID",
-            `workload name '${HOOK_WORKLOAD}' is invalid: reserved for a package's hook workload`,
+            `workload name '${HANDLER_WORKLOAD}' is invalid: reserved for a package's handlers`,
         );
     }
     const workloads = declared.map((workload) => ({
@@ -100,34 +100,39 @@ function runnable(compilation: Compilation): Runnable[] {
         ),
     }));
 
-    // serve the hooks of the types the package routes with code
-    const hooks = hookWorkload(compilation, declarations, runtime);
+    // run the handlers of the package's object types
+    const handlers = handlerWorkload(compilation, declarations, runtime);
 
-    return hooks === undefined ? workloads : [...workloads, hooks];
+    return handlers === undefined ? workloads : [...workloads, handlers];
 }
 
-/** Derive the workload serving the hooks of the types a package routes, if any. */
-function hookWorkload(
+/** Derive the workload running the handlers of the package's object types, if any. */
+function handlerWorkload(
     compilation: Compilation,
     declarations: readonly DeclarationDescription[],
     runtime: ServerRuntime,
 ): Runnable | undefined {
-    // derive none for a package routing no types with code
-    const hooked = declarations.filter(hasHooks);
-    if (hooked.length === 0) {
+    // derive none for a package without handlers
+    const handlers = declarations.filter(({ kind, package: { id } }) => HANDLER_KIND.is(kind, id));
+    if (handlers.length === 0) {
         return undefined;
     }
 
-    // start the hooks' server over the package's routes
-    const routing = hooked.map((_, index) => `routing${index}`).join(", ");
+    // start the handlers' server over the types the package serves
+    const packages = declarations.filter(({ kind, package: { id } }) => PACKAGE_KIND.is(kind, id));
+    const handling = handlers.map((_, index) => `handler${index}`).join(", ");
+    const serving = packages.map((_, index) => `package${index}`).join(", ");
     const code = WorkloadModule.write(
         [
-            'import { defineWorkload, serveHooks } from "@destack/installation/workload";',
+            'import { defineWorkload, serveHandlers } from "@destack/installation/workload";',
             PackageModule.import(compilation.package.id),
-            ...hooked.map((declaration, index) =>
-                WorkloadModule.import(compilation.locate(declaration), `routing${index}`),
+            ...handlers.map((declaration, index) =>
+                WorkloadModule.import(compilation.locate(declaration), `handler${index}`),
             ),
-            `const workload = defineWorkload({ name: ${JSON.stringify(HOOK_WORKLOAD)}, start: serveHooks([${routing}]) }, { package: ${PackageModule.binding} });`,
+            ...packages.map((declaration, index) =>
+                WorkloadModule.import(compilation.locate(declaration), `package${index}`),
+            ),
+            `const workload = defineWorkload({ name: ${JSON.stringify(HANDLER_WORKLOAD)}, start: serveHandlers([${handling}], [${serving}]) }, { package: ${PackageModule.binding} });`,
         ],
         "workload",
         [],
@@ -135,27 +140,17 @@ function hookWorkload(
     );
 
     return {
-        name: HOOK_WORKLOAD,
-        entrypoint: `./workload/${HOOK_WORKLOAD}`,
-        definition: { name: HOOK_WORKLOAD },
+        name: HANDLER_WORKLOAD,
+        entrypoint: `./workload/${HANDLER_WORKLOAD}`,
+        definition: { name: HANDLER_WORKLOAD },
         code,
     };
 }
 
-/** Decide whether a declaration is a package handle routing types with code. */
-function hasHooks(declaration: DeclarationDescription): boolean {
-    if (declaration.kind !== "package") {
-        return false;
-    }
-    const { objects } = PackageDescription.parse(declaration.description);
-
-    return Object.values(objects).some((routed) => Object.keys(routed.hooks).length > 0);
-}
-
-/** Describe the hook workload: serving hooks, with no packages, bindings or sandbox abilities. */
-function describeHooks(workload: Runnable, compilation: Compilation): WorkloadDescription {
+/** Describe the handler workload, which imports neither resources nor secrets. */
+function describeHandlers(workload: Runnable, compilation: Compilation): WorkloadDescription {
     return WorkloadDescription.parse({
-        kind: "hook",
+        kind: "handler",
         entrypoint: workload.entrypoint,
         packages: [],
         resources: [],

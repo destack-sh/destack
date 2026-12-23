@@ -49,7 +49,7 @@ export const InstallationError = defineErrorFamily({
 
         // denied
         DATABASE_DENIED: {},
-        HOOKS_DENIED: {},
+        HANDLERS_DENIED: {},
         KEY_DENIED: {},
         NETWORK_DENIED: {},
         PARTITION_TOKEN_DENIED: {},
@@ -66,8 +66,8 @@ export const InstallationError = defineErrorFamily({
         DEPENDENT_BLOCKED: {},
         EDIT_BLOCKED: {},
         FENCE_BLOCKED: {},
+        HANDLER_BLOCKED: {},
         HOME_BLOCKED: {},
-        HOOK_BLOCKED: {},
         HOSTNAME_BLOCKED: {},
         INSTALLATION_BLOCKED: { description: t`The app cannot run. Open Apps to check it.` },
         OUTPUT_ENTRY_BLOCKED: {},

@@ -129,11 +129,7 @@ export const transfer = defineObject(
             visibility: "package",
         }),
     }),
-).implement({
-    methods: {
-        complete: (call) => call.update({ completedAt: call.now, outcome: "succeeded" }),
-    },
-});
+);
 
 /** A transfer of a space between machines. */
 export type Transfer = SelectRecord<typeof transfer.table>;
