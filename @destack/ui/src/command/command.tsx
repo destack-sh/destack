@@ -191,6 +191,13 @@ const styles = style.create({
         gap: space[2],
         minWidth: 0,
     },
+    // shorten the title at the row's end
+    itemTitle: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        unicodeBidi: "plaintext",
+    },
     meta: {
         display: "flex",
         flexShrink: 0,
@@ -749,6 +756,13 @@ export function CommandItemLabel(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     return renderElement("span", "command-item-label", properties, styles.itemLabel);
+}
+
+/** Render an option's title on one line, shortened where its row ends. */
+export function CommandItemTitle(
+    properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    return renderElement("span", "command-item-title", properties, styles.itemTitle);
 }
 
 /** Render an option's icon, below the search's in a dialog. */

@@ -82,6 +82,7 @@ import {
     CommandInput,
     CommandItem,
     CommandItemMeta,
+    CommandItemTitle,
     CommandList,
     CommandShortcut,
     CommandItemIcon,
@@ -703,7 +704,9 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
                                 <CommandItemIcon>
                                     <ChoiceIcon choice={choice} />
                                 </CommandItemIcon>
-                                <Highlight text={choice.title} />
+                                <CommandItemTitle>
+                                    <Highlight text={choice.title} />
+                                </CommandItemTitle>
                                 <CommandItemMeta>
                                     <ActionChoiceMarks
                                         choice={choice}

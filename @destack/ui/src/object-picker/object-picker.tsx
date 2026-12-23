@@ -30,6 +30,7 @@ import {
     CommandItem,
     CommandItemIcon,
     CommandItemMeta,
+    CommandItemTitle,
     CommandList,
     useCommand,
 } from "../command/index.ts";
@@ -243,10 +244,14 @@ export function ObjectPickerItem(properties: {
             <CommandItemIcon>
                 <ChoiceIcon choice={properties.choice} />
             </CommandItemIcon>
-            <LineText
-                text={properties.choice.title}
-                search={picker.isSearched ? searchOf(picker.found.text()) : autocomplete?.search()}
-            />
+            <CommandItemTitle>
+                <LineText
+                    text={properties.choice.title}
+                    search={
+                        picker.isSearched ? searchOf(picker.found.text()) : autocomplete?.search()
+                    }
+                />
+            </CommandItemTitle>
             <CommandItemMeta>{properties.children}</CommandItemMeta>
         </CommandItem>
     );

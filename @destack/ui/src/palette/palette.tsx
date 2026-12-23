@@ -39,6 +39,7 @@ import {
     CommandItem,
     CommandItemDescription,
     CommandItemLabel,
+    CommandItemTitle,
     CommandItemMeta,
     CommandList,
     CommandShortcut,
@@ -581,7 +582,9 @@ function PaletteEntry(properties: {
         >
             <CommandItemIcon>{drawIcon(properties.item.icon)}</CommandItemIcon>
             <CommandItemLabel>
-                <Highlight text={properties.item.title} search={search()} />
+                <CommandItemTitle>
+                    <Highlight text={properties.item.title} search={search()} />
+                </CommandItemTitle>
                 <Show when={properties.item.subtitle}>
                     {(subtitle) => (
                         <CommandItemDescription>
