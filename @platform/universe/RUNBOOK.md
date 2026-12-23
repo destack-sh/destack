@@ -2,17 +2,6 @@
 
 Deploy the platform Destack operates: its universe and managed machines on Cloudflare over OpenTofu roots, or the local universe on this computer.
 
-## Recipes
-
-The `just` recipes check and test the package, and run the local universe.
-
-```sh
-just check-package @platform/universe
-just test @platform/universe
-just local universe
-just local reset
-```
-
 ## Commands
 
 `src/main.ts` runs every deployment command as `<noun> <verb> [arguments]`, which the recipes and the release workflow call.
@@ -155,7 +144,11 @@ bun run src/main.ts platform deploy production us     # plan and apply one root
 Each root's state and plans are encrypted under the KMS key `alias/destack-state` in `eu-central-1` with OpenTofu's `aes_gcm` over `aws_kms`, which only the deploy role and the operator may use.
 The operator applies the universe and region roots first, which creates their keys, and the deploy role applies them afterwards.
 Only an operator applies the access root, which holds every platform identity, the workflows' roles and the people's permission sets.
-A state written before encryption moves under the key once: the operator adds the fallback beside `state` in the root's `encryption.tf`, applies, then removes both blocks.
+A state written before encryption moves under the key once.
+
+1. Add the blocks below beside `state` in the root's `encryption.tf`.
+2. Apply the root as the operator.
+3. Remove both blocks.
 
 ```hcl
 method "unencrypted" "migrate" {}
@@ -182,12 +175,4 @@ production:
             MICROSOFT_CLIENT_SECRET,
         ]
     variables: [DESTACK_OPERATOR]
-```
-
-## Tests
-
-The tests declare both deployments' universes, select the roots and their state, and seal and open custody records with disposable keys.
-
-```sh
-just test @platform/universe
 ```
