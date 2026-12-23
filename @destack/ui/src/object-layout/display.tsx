@@ -36,6 +36,7 @@ import {
     handle,
     type JSX,
     type LayoutQuery,
+    Loading,
     mapArray,
     omit,
     place,
@@ -136,6 +137,7 @@ import {
 } from "../timeline/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
 import { LineText } from "../line-text/index.ts";
 
@@ -153,6 +155,9 @@ const CARD_HEIGHT = 104;
 
 /** The height of a feed's entry, in pixels, until it is measured: a line between its paddings. */
 const ENTRY_HEIGHT = 36;
+
+/** The lines shown while a pressed object's card loads: its title, its time and its place. */
+const CARD_LINES = 3;
 
 /** The length of an event placed by a single time, an hour as calendars create one by default. */
 const HOUR = 60 * 60 * 1000;
@@ -1610,7 +1615,10 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                     <Show when={carded()}>
                         {(row) => (
                             <div ref={[place(() => Place.current(reference(row().id))), ...taking]}>
-                                {properties.children?.(row, () => card.state.payload()?.date)}
+                                {/* Open at once, before the card's own objects are read */}
+                                <Loading fallback={<SkeletonText lines={CARD_LINES} />}>
+                                    {properties.children?.(row, () => card.state.payload()?.date)}
+                                </Loading>
                             </div>
                         )}
                     </Show>
