@@ -18,10 +18,11 @@ import { LinkSecret } from "./link.ts";
 import { Manager } from "../manager/manager.ts";
 import { accessRelationship, type RelationshipColumnMap, type RoleBinding } from "./table.ts";
 
-/** A relationship as its row encodes it, before a manager and revision apply. */
+/** A relationship as its row encodes it, before a creator, manager and revision apply. */
 type EncodedRelationship = Omit<
     SelectRecord<typeof accessRelationship>,
     | "revision"
+    | "createdBy"
     | "managerInstallationId"
     | "managerPackageId"
     | "managerName"
@@ -630,9 +631,10 @@ export const Relationship = {
         authorization.authorizer.validate(request, context.now);
         const relationship = Relationship.of(request, context.now, authorization.environment);
 
-        // insert it unless the same relationship exists
+        // insert it for the caller unless the same relationship exists
         const row = {
             ...Relationship.encode(relationship, scope, request.link),
+            createdBy: Subject.object(context.subject),
             isMemberShare: await authorization.isMemberShare(request),
             ...Manager.values(authorization.manager),
         };

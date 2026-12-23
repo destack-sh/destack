@@ -25,6 +25,14 @@ export const accessRelationship = defineTable(
         createdAt: integer("created_at").notNull(),
         /** Last modification time in UTC epoch milliseconds. */
         updatedAt: integer("updated_at").notNull(),
+        /** The package of the principal whose call created it, absent for the platform's writes. */
+        createdByPackageId: identifier("created_by_package_id", "package"),
+        /** The type of the principal whose call created it. */
+        createdByType: text("created_by_type"),
+        /** The scope of the principal whose call created it. */
+        createdByScope: text("created_by_scope"),
+        /** The identifier of the principal whose call created it. */
+        createdById: text("created_by_id"),
         /** The revision a declaration's reconciliation advances. */
         revision: integer("revision").notNull().default(1),
         ...Manager.columns(),
@@ -71,6 +79,7 @@ export const accessRelationship = defineTable(
         log: { retention: "history" },
         // read each reference as one value over its columns
         composites: {
+            createdBy: ObjectReference.composite("createdBy"),
             object: ObjectReference.composite("object"),
             subject: Subject.composite("subject"),
         },

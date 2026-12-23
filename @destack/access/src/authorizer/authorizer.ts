@@ -289,6 +289,7 @@ export class Authorizer {
             return [
                 {
                     ...Relationship.encode(relationship),
+                    createdBy: null,
                     revision: 1,
                     ...Manager.values(null),
                 },
