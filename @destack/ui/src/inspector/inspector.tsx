@@ -608,7 +608,7 @@ export function InspectorActivity(properties: {
     );
 }
 
-/** Follow whether the person may add an object of a type under an inspected one. */
+/** Follow whether an inspected object takes one of a type, and the person may add it. */
 function useAdding(added: ObjectType, read: () => LookupObject): () => boolean {
     const actions = useActions();
     const isPermitted = usePermitted(() => {
@@ -617,7 +617,7 @@ function useAdding(added: ObjectType, read: () => LookupObject): () => boolean {
         return actions.adding(added, type.reference(row.scope, row.id));
     });
 
-    return () => isPermitted() === true;
+    return () => read().type.attaches(added) && isPermitted() === true;
 }
 
 /** Render one object's tags, with a button to add one. */
