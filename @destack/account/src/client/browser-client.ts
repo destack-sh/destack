@@ -14,6 +14,9 @@ const DATABASE = "destack-client";
 /** The IndexedDB version of the database, which the browser creates its store at. */
 const DATABASE_VERSION = 1;
 
+/** The key of the browser's device in the store. */
+const DEVICE = "device";
+
 /** The key of the client in the store. */
 const RECORD = "client";
 
@@ -48,8 +51,6 @@ const USER_AGENT_PLATFORMS: readonly (readonly [RegExp, Platform])[] = [
 export const ClientRecord = schema.object({
     /** The client's identifier, which a person's sign-in registers. */
     id: schema.identifier("client"),
-    /** The browser's device, the principal its local objects partition by. */
-    device: schema.identifier("device"),
     /** The ECDSA P-256 key pair, its private half unextractable. */
     keys: schema.object({
         /** The private half, which signs proofs. */
@@ -65,9 +66,11 @@ export const ClientRecord = schema.object({
 /** The browser's client as its keystore stores it. */
 export type ClientRecord = schema.Infer<typeof ClientRecord>;
 
-/** Where a browser stores its client across visits. */
+/** Where a browser stores its device and its client across visits. */
 export interface ClientStore {
-    /** Read the stored client, absent before the first visit. */
+    /** Store a device unless one is stored already, answering the one stored. */
+    readonly device: (created: Identifier<"device">) => Promise<Identifier<"device">>;
+    /** Read the stored client, absent before it registers or once its key is unreadable. */
     readonly load: () => Promise<ClientRecord | undefined>;
     /** Create a client unless another tab created one first, answering the one stored. */
     readonly createIfAbsent: (created: ClientRecord) => Promise<ClientRecord>;
@@ -130,21 +133,36 @@ export class BrowserClient {
     /** Store the client in the browser's IndexedDB. */
     static indexedStore(): ClientStore {
         return {
+            device: async (created) => {
+                // store the created device unless one exists
+                const device: unknown = await transact("readwrite", (store, settle) => {
+                    const read = store.get(DEVICE);
+                    read.addEventListener("success", () => {
+                        const existing: unknown = read.result ?? undefined;
+                        if (existing === undefined) {
+                            store.put(created, DEVICE);
+                        }
+                        settle(existing ?? created);
+                    });
+                });
+
+                return schema.identifier("device").parse(device);
+            },
             load: async () => {
-                // read the record, refusing one of another shape
+                // read the record, null where the browser cannot decrypt its key
                 const read: unknown = await transact("readonly", (store, settle) => {
                     const request = store.get(RECORD);
                     request.addEventListener("success", () => settle(request.result));
                 });
 
-                return read === undefined ? undefined : ClientRecord.parse(read);
+                return read === undefined || read === null ? undefined : ClientRecord.parse(read);
             },
             createIfAbsent: async (created) => {
                 // store the created record unless one exists
                 const record: unknown = await transact("readwrite", (store, settle) => {
                     const read = store.get(RECORD);
                     read.addEventListener("success", () => {
-                        const existing: unknown = read.result;
+                        const existing: unknown = read.result ?? undefined;
                         if (existing === undefined) {
                             store.put(created, RECORD);
                         }
@@ -172,9 +190,10 @@ export class BrowserClient {
 
     /** Read this browser's device as the principal its local objects partition by. */
     async device(): Promise<Subject> {
-        const record = await this.#record();
+        const created = Identifier.create("device", this.#environment);
+        const device = await this.#store.device(created);
 
-        return principal.device.reference(Scope.universe.id, record.device);
+        return principal.device.reference(Scope.universe.id, device);
     }
 
     /** Bind the page's credential to this browser's client. */
@@ -198,7 +217,7 @@ export class BrowserClient {
         return again;
     }
 
-    /** Read the stored client, generating its identifier and key pair on the first visit. */
+    /** Read the stored client, generating its identifier and key pair as it first registers. */
     async #record(): Promise<ClientRecord> {
         // read the client an earlier visit stored
         const record = await this.#store.load();
@@ -216,7 +235,6 @@ export class BrowserClient {
 
         return this.#store.createIfAbsent({
             id: Identifier.create("client", this.#environment),
-            device: Identifier.create("device", this.#environment),
             keys,
             publicKey,
             isRegistered: false,

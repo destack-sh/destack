@@ -1,8 +1,8 @@
 import { OriginPath } from "@destack/package";
 import { testSimulation } from "@destack/object/test";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { Proof } from "@destack/identity";
-import { present } from "@destack/schema";
+import { type Identifier, present } from "@destack/schema";
 import { ClientRegistration } from "../object/client.ts";
 import { KeyRegistration } from "../object/key.ts";
 import { BrowserClient, type ClientRecord, type ClientStore } from "./browser-client.ts";
@@ -16,8 +16,10 @@ const PATH = OriginPath.session;
 /** Keep a browser's client in memory, as its IndexedDB keeps it across visits. */
 function memoryStore(): ClientStore {
     let stored: ClientRecord | undefined;
+    let device: Identifier<"device"> | undefined;
 
     return {
+        device: async (created) => (device ??= created),
         load: async () => stored,
         createIfAbsent: async (created) => (stored ??= created),
         save: async (record) => {
@@ -28,6 +30,23 @@ function memoryStore(): ClientStore {
         },
     };
 }
+
+test("read the browser's device without a key", async () => {
+    // count the key pairs made, as an app's web view asks its person before it stores one
+    const world = testSimulation().environment("test");
+    const made = vi.spyOn(world.crypto, "generateKeyPair");
+    const browser = new BrowserClient({
+        path: PATH,
+        origin: ORIGIN,
+        store: memoryStore(),
+        environment: world,
+    });
+
+    // read the same device on each visit
+    const first = await browser.device();
+    const second = await browser.device();
+    expect([first.type, second, made.mock.calls.length]).toEqual(["device", first, 0]);
+});
 
 test("register the browser client once", async () => {
     // answer as a host would: register, take the key, bind until the person removes the client
