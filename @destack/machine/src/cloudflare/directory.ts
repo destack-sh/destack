@@ -53,7 +53,7 @@ export const directoryWorkload = defineWorkload({
         });
         const store = new ObjectStore({
             servers: [{ kind: "local", implementation: server }],
-            chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
+            chain: async () => undefined,
             principal: principal.machine.reference(Scope.universe.id, machineId),
             publisher: () => publisher,
             blobs: new BlobStore({ storage: blobs, database, environment: context.environment }),
