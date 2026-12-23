@@ -4,7 +4,6 @@ import type { SelectRecord } from "@destack/db";
 import type { Message } from "@destack/message/object";
 import { defineObject, field } from "@destack/object";
 import { Identifier, Instant, schema } from "@destack/schema";
-import { NotificationError } from "../error/error.ts";
 import { notice } from "./notice.ts";
 import { expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -90,23 +89,7 @@ export const notification = defineObject(
             inverse: "archive",
         }),
     }),
-).implement({
-    methods: {
-        snooze: async (call) => {
-            // require a snooze ending later
-            if (call.input.until <= call.now) {
-                throw NotificationError.of(
-                    "SNOOZE_IN_PAST_INVALID",
-                    "snooze end is invalid: a snooze cannot end in the past",
-                );
-            }
-
-            return call.update({ snoozedUntil: call.input.until });
-        },
-        archive: async (call) => call.update({ archivedAt: call.now }),
-        unarchive: async (call) => call.update({ archivedAt: null }),
-    },
-});
+);
 
 /** A notification as its table stores it. */
 export type Notification = SelectRecord<typeof notification.table>;

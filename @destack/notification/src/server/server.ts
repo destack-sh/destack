@@ -21,7 +21,7 @@ import { principal } from "@destack/access";
 import { Account, account, agent, space, user } from "@destack/account/object";
 import { notice } from "../object/notice.ts";
 import { subscription } from "../object/subscription.ts";
-import type { PackageImplementation } from "@destack/object/server";
+import type { ServerDefinition } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
 import { Localization } from "@destack/locale";
@@ -34,14 +34,15 @@ import {
 } from "../notification/notification.ts";
 import { Recipient } from "../message/recipient.ts";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
+import notificationHandler from "../object/notification.handler.ts";
 import type notificationPackage from "../package.ts";
-import { implementNotice } from "./notice.ts";
-import { implementNotification } from "./notification.ts";
-import { implementReminder } from "./reminder.ts";
-import { implementSummary } from "./summary.ts";
+import { noticeServer } from "./notice.ts";
+import { notificationServer } from "./notification.ts";
+import { reminderServer } from "./reminder.ts";
+import { summaryServer } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
 import { controlState } from "./state.ts";
-import { implementSubscription } from "./subscription.ts";
+import { subscriptionServer } from "./subscription.ts";
 
 /** The engine's rules, which every package takes after the rules its release declares. */
 export const ENGINE_RULES = [
@@ -175,15 +176,16 @@ export class NotificationServer {
     }
 
     /** Define the package's server: its types, their delivery and summaries, and home follows. */
-    definition(): PackageImplementation<typeof notificationPackage> {
+    definition(): ServerDefinition<typeof notificationPackage> {
         return {
-            objects: [
-                implementNotice(this),
-                implementSubscription(),
-                implementNotification(this),
-                implementSummary(this),
-                implementReminder(),
-            ],
+            handlers: [notificationHandler],
+            objects: {
+                notice: noticeServer(this),
+                subscription: subscriptionServer,
+                notification: notificationServer(this),
+                summary: summaryServer(this),
+                reminder: reminderServer,
+            },
             kinds: [
                 {
                     kind: NOTIFICATION_KIND,

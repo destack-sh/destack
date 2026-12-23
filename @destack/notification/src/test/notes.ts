@@ -3,7 +3,6 @@ import { relation, through, union } from "@destack/access";
 import { now } from "@destack/db";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
-    RICH_TEXT,
     approval,
     archivable,
     defineAction,
@@ -11,11 +10,13 @@ import {
     definePackage,
     field,
     nested,
+    type ObjectServer,
+    RICH_TEXT,
     selected,
     timed,
     tracked,
 } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { testBuild, testIdentity } from "@destack/object/test";
 import type { Crypto } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
@@ -321,12 +322,12 @@ export const talk = defineObject(
 );
 
 /** The documents' calls: approving and answering one. */
-export const documentHandlers = document.implement({
+const documentServer: ObjectServer<typeof document> = {
     methods: {
         approve: async (call) => call.update({ approvedBy: Subject.object(call.caller.subject) }),
         answer: async (call) => call.update({ reply: call.input.text }),
     },
-});
+};
 
 /** Write a message of the documents' package, which its catalogs translate. */
 const write = t.withModule({ package: NOTES });
@@ -641,7 +642,7 @@ export const notesPackage = definePackage(
 );
 
 /** The documents package's server. */
-export const notesServer = implementPackage(notesPackage, { objects: [documentHandlers] });
+export const notesServer = defineServer(notesPackage, { objects: { document: documentServer } });
 
 /** Write the documents' build: its package, notifications and German catalog, on notification. */
 export function openNotesBuild(crypto: Crypto, notification: BuildReader): Promise<BuildReader> {

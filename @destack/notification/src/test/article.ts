@@ -3,7 +3,7 @@ import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Subscription } from "../object/index.ts";
 import { defineObject, definePackage, field, RICH_TEXT, tracked } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { comment, presence, reaction } from "@destack/object";
@@ -57,9 +57,9 @@ export const articlesPackage = definePackage(
 );
 
 /** The articles package's server, subscribing each article's creator to it. */
-export const articlesServer = implementPackage(articlesPackage, {
-    objects: [
-        article.implement({
+export const articlesServer = defineServer(articlesPackage, {
+    objects: {
+        article: {
             methods: {
                 create: async (call, next) => {
                     // subscribe the creator to the article
@@ -72,6 +72,6 @@ export const articlesServer = implementPackage(articlesPackage, {
                     return row;
                 },
             },
-        }),
-    ],
+        },
+    },
 });

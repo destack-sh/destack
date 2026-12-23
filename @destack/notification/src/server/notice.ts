@@ -5,8 +5,9 @@ import {
     Chunk,
     type MethodCall,
     type MethodCallOf,
-    ObjectError,
     ObjectAppearance,
+    ObjectError,
+    type ObjectServer,
     type ObjectType,
     Property,
     type ResultOf,
@@ -51,9 +52,9 @@ function labeled(line: RevisionLine): RevisionLine {
         : line;
 }
 
-/** Implement notices. */
-export function implementNotice(server: NotificationServer): typeof notice {
-    return notice.implement({
+/** Serve notices. */
+export function noticeServer(server: NotificationServer): ObjectServer<typeof notice> {
+    return {
         methods: {
             notify: (call) => notify(call, server),
             tell: (call) => tell(call, server),
@@ -119,7 +120,7 @@ export function implementNotice(server: NotificationServer): typeof notice {
                 },
             },
         ],
-    });
+    };
 }
 
 /** Notify each rule of a revision from a position on. */

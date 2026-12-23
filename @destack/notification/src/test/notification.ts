@@ -12,7 +12,7 @@ import { MAIL_PROVIDER, subscribeBrowser, TestMessage, type Browser } from "@des
 import { message, SENT_CONDITION } from "@destack/message/object";
 import { MethodCall, receipt, ViewSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { testBuild, type TestCaller } from "@destack/object/test";
 import type { BuildReader } from "@destack/package/manifest";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -213,10 +213,7 @@ export class TestNotification implements AsyncDisposable {
         const servers = SPACE_OPTIONS.servers.map((server) =>
             batch === undefined || server.package.id !== notificationPackage.id
                 ? server
-                : implementPackage(
-                      notificationPackage,
-                      new NotificationServer({ batch }).definition(),
-                  ),
+                : defineServer(notificationPackage, new NotificationServer({ batch }).definition()),
         );
         const { space, spaces } = await TestSpace.copy(TestNotification.fixture(), {
             ...SPACE_OPTIONS,
@@ -255,10 +252,7 @@ export class TestNotification implements AsyncDisposable {
             {
                 handle: notificationPackage,
                 build: await TestNotification.build(crypto),
-                server: implementPackage(
-                    notificationPackage,
-                    new NotificationServer({}).definition(),
-                ),
+                server: defineServer(notificationPackage, new NotificationServer({}).definition()),
                 connectors: [],
                 providers: [],
             },

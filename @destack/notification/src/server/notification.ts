@@ -7,6 +7,7 @@ import {
     availability,
     type MethodCallOf,
     type ObjectReconciliation,
+    type ObjectServer,
     type ResultOf,
 } from "@destack/object";
 import { type Identifier, nth, present, schema } from "@destack/schema";
@@ -18,9 +19,9 @@ import { summary } from "../object/summary.ts";
 import { compose, createMessage, readMessageKey } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
-/** Implement a home's notifications: deliver each occurrence to the destinations due. */
-export function implementNotification(server: NotificationServer): typeof notification {
-    return notification.implement({
+/** Serve a home's notifications: deliver each occurrence to the destinations due. */
+export function notificationServer(server: NotificationServer): ObjectServer<typeof notification> {
+    return {
         methods: { deliver: (context) => deliver(context, server) },
         controllers: [
             {
@@ -47,7 +48,7 @@ export function implementNotification(server: NotificationServer): typeof notifi
             // deliver a home's due notifications in one mutation, one home at a time
             { when: { deliveryAt: { lte: now } }, by: ["scope"], call: "deliver" },
         ],
-    });
+    };
 }
 
 /** Plan the delivery of a notice's notification once it occurs again, creating it first. */

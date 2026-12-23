@@ -1,6 +1,6 @@
 import { now } from "@destack/db";
 import { t } from "@destack/locale";
-import type { MethodCallOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { nth, TimeZone } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import type { NotificationContent } from "../notification/content.ts";
@@ -11,9 +11,9 @@ import { summary } from "../object/summary.ts";
 import { compose, createMessage, readMessageKey } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
-/** Implement a home's scheduled summaries: send each once due. */
-export function implementSummary(server: NotificationServer): typeof summary {
-    return summary.implement({
+/** Serve a home's scheduled summaries: send each once due. */
+export function summaryServer(server: NotificationServer): ObjectServer<typeof summary> {
+    return {
         methods: {
             findOrCreate: async (context, next) => {
                 // answer the summary scheduled at the time, or schedule it
@@ -29,7 +29,7 @@ export function implementSummary(server: NotificationServer): typeof summary {
             // send each summary once its time comes
             { when: { sentAt: { isNull: true }, at: { lte: now } }, call: "send" },
         ],
-    });
+    };
 }
 
 /** Send a scheduled summary to each summary destination, once. */

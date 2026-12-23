@@ -1,89 +1,83 @@
 import { now, Row, TABLE, Table } from "@destack/db";
-import { type MethodCallOf, revision, type ResultOf } from "@destack/object";
+import { type MethodCallOf, type ObjectServer, type ResultOf, revision } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { Recipient } from "../message/recipient.ts";
 import { Reminder, reminder, REMINDER_PAGE } from "../object/reminder.ts";
 
-/** Implement reminders: each due before its object starts, wherever the object moves. */
-export function implementReminder(): typeof reminder {
-    return reminder.implement({
-        methods: { schedule, cover, spread },
-        controllers: [
-            // remind once due
-            { name: "remind", when: { dueAt: { lte: now } }, call: "schedule" },
-            {
-                name: "schedule",
-                // follow changes of the object
-                reads: [
-                    {
-                        table: revision.table,
-                        fields: ["changes"],
-                        path: [
-                            {
-                                table: reminder.table,
-                                cardinality: "many",
-                                on: { kind: "key", column: "parentId", parent: "parentId" },
-                            },
-                        ],
-                    },
-                ],
-                reconcile: async ({ rows, mutate }) => {
-                    await mutate(
-                        rows.map((row) => reminder.call("schedule", reminder.target(row))),
-                    );
-
-                    // extend each reminder without a start of its own to the objects in its parent
-                    for (const row of rows.filter((each) => each.source === null)) {
-                        let after: string | undefined;
-                        do {
-                            const [result] = await mutate([
-                                reminder.call("spread", {
-                                    ...reminder.target(row),
-                                    ...(after === undefined ? {} : { after }),
-                                }),
-                            ]);
-                            after = result.after;
-                        } while (after !== undefined);
-                    }
+/** Serve reminders: each due before its object starts, wherever the object moves. */
+export const reminderServer: ObjectServer<typeof reminder> = {
+    methods: { schedule, cover, spread },
+    controllers: [
+        // remind once due
+        { name: "remind", when: { dueAt: { lte: now } }, call: "schedule" },
+        {
+            name: "schedule",
+            // follow changes of the object
+            reads: [
+                {
+                    table: revision.table,
+                    fields: ["changes"],
+                    path: [
+                        {
+                            table: reminder.table,
+                            cardinality: "many",
+                            on: { kind: "key", column: "parentId", parent: "parentId" },
+                        },
+                    ],
                 },
-            },
-            {
-                name: "cover",
-                // extend the reminders of the parent to each new or moved object
-                reads: [
-                    {
-                        table: revision.table,
-                        fields: ["changes"],
-                        on: { parentId: "parentId" },
-                    },
-                ],
-                by: ["parent"],
-                for: { table: revision.table, column: "parentId" },
-                reconcile: async ({ key, database, store, mutate }) => {
-                    // find the changed object
-                    const session = await database
-                        .snapshot()
-                        .read(revision.table)
-                        .findFirst({ where: { parent: { id: key } } });
-                    if (session === undefined) {
-                        return;
-                    }
+            ],
+            reconcile: async ({ rows, mutate }) => {
+                await mutate(rows.map((row) => reminder.call("schedule", reminder.target(row))));
 
-                    // extend the reminders to an object with times in a parent
-                    const type = store.requireType(session.parent);
-                    if (type.timed === undefined || type.parent === undefined) {
-                        return;
-                    }
-                    const object = type.reference(session.scope, key);
-                    await mutate([
-                        reminder.call("cover", { ...reminder.in(session.scope), object }),
-                    ]);
-                },
+                // extend each reminder without a start of its own to the objects in its parent
+                for (const row of rows.filter((each) => each.source === null)) {
+                    let after: string | undefined;
+                    do {
+                        const [result] = await mutate([
+                            reminder.call("spread", {
+                                ...reminder.target(row),
+                                ...(after === undefined ? {} : { after }),
+                            }),
+                        ]);
+                        after = result.after;
+                    } while (after !== undefined);
+                }
             },
-        ],
-    });
-}
+        },
+        {
+            name: "cover",
+            // extend the reminders of the parent to each new or moved object
+            reads: [
+                {
+                    table: revision.table,
+                    fields: ["changes"],
+                    on: { parentId: "parentId" },
+                },
+            ],
+            by: ["parent"],
+            for: { table: revision.table, column: "parentId" },
+            reconcile: async ({ key, database, store, mutate }) => {
+                // find the changed object
+                const session = await database
+                    .snapshot()
+                    .read(revision.table)
+                    .findFirst({ where: { parent: { id: key } } });
+                if (session === undefined) {
+                    return;
+                }
+
+                // extend the reminders to an object with times in a parent
+                const type = store.requireType(session.parent);
+                if (type.timed === undefined || type.parent === undefined) {
+                    return;
+                }
+                const object = type.reference(session.scope, key);
+                await mutate([reminder.call("cover", { ...reminder.in(session.scope), object })]);
+            },
+        },
+    ],
+};
 
 /** Remind of the start that came due, and find the next. */
 async function schedule(
