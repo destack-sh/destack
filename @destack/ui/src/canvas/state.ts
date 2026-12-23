@@ -605,6 +605,10 @@ export class CanvasState {
     readonly #writes: Accessor<ReadonlyMap<string, CanvasWrite>>;
     /** Tell the owner a change, shown until the owner shows it. */
     readonly #tell: (change: CanvasChange) => Promise<void>;
+    /** The identifier of the person whose view the camera follows, null for none. */
+    readonly following: Accessor<string | null>;
+    /** Set the person the camera follows. */
+    readonly #setFollowing: (person: string | null) => void;
     /** What the camera fits: the shapes as they arrive, then each size of the view, or nothing. */
     #fitting: "shapes" | "sizes" | "none" = "shapes";
     /** Set the camera. */
@@ -684,8 +688,11 @@ export class CanvasState {
         const [isToolLocked, setToolLocked] = createSignal(false, owned);
         const [isGridOn, setGridOn] = createSignal(false, owned);
         const [trail, setTrail] = createSignal<readonly CanvasPoint[]>([], owned);
+        const [following, setFollowing] = createSignal<string | null>(null, owned);
         const told: (readonly string[])[] = [];
         this.options = options;
+        this.following = following;
+        this.#setFollowing = (next) => void setFollowing(next);
         this.sketch = sketch;
         this.pointer = pointer;
         this.#setPointer = (next) => void setPointer(next);
@@ -1229,9 +1236,62 @@ export class CanvasState {
         }
     }
 
-    /** Stop fitting the camera to shapes and sizes, once a person works on the canvas. */
+    /** Leave the camera to the person, once they work on the canvas. */
     stopFitting(): void {
         this.#fitting = "none";
+        this.#setFollowing(null);
+    }
+
+    /** Follow the view of another person on the canvas, null to stop. */
+    follow(person: string | null): void {
+        this.stopFitting();
+        this.#setFollowing(person);
+    }
+
+    /** Read the box of the canvas in view, in whole canvas pixels, none before it has a size. */
+    seen(): CanvasBox | undefined {
+        // read nothing without a size
+        const { width, height } = this.view();
+        if (width === 0 || height === 0) {
+            return undefined;
+        }
+
+        // read the view's corner and size on the canvas
+        const from = this.toCanvas({ x: 0, y: 0 });
+        const { zoom } = this.camera();
+
+        return {
+            x: Math.round(from.x),
+            y: Math.round(from.y),
+            width: Math.max(1, Math.round(width / zoom)),
+            height: Math.max(1, Math.round(height / zoom)),
+        };
+    }
+
+    /** Read the camera that shows a whole box edge to edge in the middle of the view. */
+    cameraOf(box: CanvasBox): CanvasCamera {
+        // fit the box in the view
+        const { width, height } = this.view();
+        const fitting = Math.min(width / box.width, height / box.height);
+        const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, fitting));
+
+        return {
+            x: width / 2 - (box.x + box.width / 2) * zoom,
+            y: height / 2 - (box.y + box.height / 2) * zoom,
+            zoom,
+        };
+    }
+
+    /** Move the camera a share of the way to another, all of it at one. */
+    approach(camera: CanvasCamera, share: number): void {
+        // move each part by the same share
+        const from = untrack(this.camera);
+        const between = (start: number, end: number) => start + (end - start) * share;
+        this.#setCamera({
+            x: between(from.x, camera.x),
+            y: between(from.y, camera.y),
+            zoom: between(from.zoom, camera.zoom),
+        });
     }
 
     /** Move the camera by screen pixels. */
@@ -1648,7 +1708,12 @@ export class CanvasState {
             // zoom in, out, to fit, or to the selection
             handle(zoomIn, { run: () => this.step(1) }),
             handle(zoomOut, { run: () => this.step(-1) }),
-            handle(zoomToFit, { run: () => this.fit() }),
+            handle(zoomToFit, {
+                run: () => {
+                    this.stopFitting();
+                    this.fit();
+                },
+            }),
             handle(resetZoom, { run: () => this.zoomBy(1 / untrack(this.camera).zoom) }),
             handle(zoomToSelection, {
                 isEnabled: isSelected,

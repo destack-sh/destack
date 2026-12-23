@@ -48,6 +48,20 @@ export const OUTLINES = {
 /** Where a person's pointer rests on a canvas, which the others on its object see. */
 export const pointer = definePlaceKey({ name: "pointer", schema: CanvasPoint, isShared: true });
 
+/** The box of a canvas a person sees, which the others on its object follow. */
+export const viewport = definePlaceKey({
+    name: "viewport",
+    schema: CanvasPoint.unwrap()
+        .extend({
+            /** The width. */
+            width: schema.number().positive(),
+            /** The height. */
+            height: schema.number().positive(),
+        })
+        .readonly(),
+    isShared: true,
+});
+
 /** The line a person's laser pointer leaves on a canvas, which the others on its object see. */
 export const laser = definePlaceKey({
     name: "laser",

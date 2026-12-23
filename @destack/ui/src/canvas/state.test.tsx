@@ -558,6 +558,25 @@ test("show a box in the middle of the view, no closer than its own size", () => 
     });
 });
 
+test("follow another view whole, until the person moves the camera", () => {
+    // see a wider view's box from a narrower one
+    const { canvas } = canvasOf([]);
+    canvas.measure({ x: 0, y: 0, width: 500, height: 400 });
+    canvas.follow("ada");
+    canvas.approach(canvas.cameraOf({ x: 100, y: 200, width: 1000, height: 400 }), 1);
+    flush();
+    const whole = { following: canvas.following(), seen: canvas.seen() };
+
+    // pan, which stops following
+    canvas.pan({ x: 10, y: 0 });
+    flush();
+
+    expect({ whole, following: canvas.following() }).toEqual({
+        whole: { following: "ada", seen: { x: 100, y: 0, width: 1000, height: 800 } },
+        following: null,
+    });
+});
+
 test("lock the selection, and unlock it once all of it is locked", () => {
     const free = shapeOf("free", null, BOX);
     const held = { ...shapeOf("held", null, BOX), isLocked: true };

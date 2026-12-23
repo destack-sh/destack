@@ -2300,7 +2300,7 @@
         "1xtu0pasq4lsa": {
             "source": "person",
             "context": "label",
-            "locations": ["src/action/action.scenario.tsx"],
+            "locations": ["src/action/action.scenario.tsx", "src/object-presence/action.ts"],
             "translation": "Person"
         },
         "1xy4z66zrq5js": {
@@ -3721,6 +3721,12 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Zusammen"
         },
+        "2hy9spw7n01lk": {
+            "source": "Follow",
+            "context": "action",
+            "locations": ["src/object-presence/action.ts"],
+            "translation": "Folgen"
+        },
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
@@ -4378,6 +4384,12 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Filter entfernen"
         },
+        "2qk3e4rb3ze8m": {
+            "source": "Stop following",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Nicht mehr folgen"
+        },
         "2qlkqtqh0rq3j": {
             "source": "Exact",
             "context": "option",
@@ -4833,6 +4845,12 @@
             "context": "label",
             "locations": ["src/action/action.ts"],
             "translation": "Abschnitt"
+        },
+        "2ybp241aiq6zp": {
+            "source": "Follow {$person}",
+            "context": "action",
+            "locations": ["src/object-presence/object-presence.tsx"],
+            "translation": "{$person} folgen"
         },
         "2yeityv9zgp2v": {
             "source": "Success",
@@ -7381,6 +7399,7 @@
             "locations": [
                 "src/action/action.ts",
                 "src/object-layout/actions.ts",
+                "src/object-presence/action.ts",
                 "src/shell/actions.ts",
                 "src/timeline/actions.ts"
             ],

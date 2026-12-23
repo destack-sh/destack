@@ -26,6 +26,7 @@ import {
     OUTLINES,
     pasteShapes,
     pointer,
+    viewport,
     snapToGrid,
     TOOLS,
     useTool,
@@ -46,6 +47,7 @@ import {
     type JSX,
     Match,
     omit,
+    onCleanup,
     onSettled,
     Show,
     Switch,
@@ -62,6 +64,8 @@ import type { Network } from "@destack/environment";
 import type { Display } from "@destack/environment/browser";
 import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboard";
 import { loopFrames } from "@destack/view/primitives/raf";
+import { isMotionReduced } from "@destack/view/motion";
+import { followPerson } from "../object-presence/action.ts";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { Loader } from "../loader/index.ts";
@@ -147,6 +151,9 @@ type InkLayer = "under" | "over";
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
+
+/** The milliseconds a followed view glides, as long as the next takes to arrive. */
+const FOLLOW_DURATION = 200;
 
 /** The canvas pixels across the laser pointer's line. */
 const LASER_WIDTH = 4;
@@ -441,6 +448,32 @@ const styles = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: "linear",
     }),
+    // frame the view in the color of the person it follows
+    following: (hue: string) => ({
+        position: "absolute",
+        inset: 0,
+        borderWidth: stroke.ring,
+        borderStyle: "solid",
+        borderColor: hue,
+    }),
+    // stop following from the top of the frame
+    followingName: (fill: string, label: string) => ({
+        position: "absolute",
+        insetBlockStart: space[2],
+        insetInlineStart: "50%",
+        transform: "translateX(-50%)",
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        paddingInline: space[2],
+        paddingBlock: 2,
+        borderWidth: 0,
+        borderRadius: radius.full,
+        backgroundColor: fill,
+        color: label,
+        whiteSpace: "nowrap",
+        pointerEvents: "auto",
+    }),
     // size the pointer's arrow
     pointerArrow: {
         inlineSize: 20,
@@ -723,7 +756,11 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
             // share the pointer and the laser's line
             const trail = canvas.trail();
-            const place = at === null ? new Place() : new Place().with(pointer, at);
+            const pointed = at === null ? new Place() : new Place().with(pointer, at);
+
+            // share the view, unless it is another person's
+            const seen = canvas.following() === null ? canvas.seen() : undefined;
+            const place = seen === undefined ? pointed : pointed.with(viewport, { ...seen });
 
             return trail.length === 0 ? place : place.with(laser, [...trail]);
         }, view);
@@ -1062,6 +1099,36 @@ export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Elemen
     );
 }
 
+/** Render the frame of a followed person's view, with what stops following them. */
+function Following(properties: {
+    /** The person. */
+    readonly person: ObjectReference;
+}): JSX.Element {
+    // read the person's color
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const appearance = useObjectAppearance(() => properties.person);
+    const tint = () => swatches[appearance()?.color ?? "gray"];
+
+    return (
+        <div data-slot="canvas-following" {...style.attrs(styles.following(tint().solid))}>
+            <button
+                type="button"
+                aria-label={locale().render(t.context("action")`Stop following`)}
+                onClick={() => canvas.follow(null)}
+                {...style.attrs(
+                    text.xs,
+                    state.focus,
+                    styles.followingName(tint().solid, tint().label),
+                )}
+            >
+                <ObjectTitle reference={properties.person} />
+                <Icon icon="x" />
+            </button>
+        </div>
+    );
+}
+
 /** Render the pointers once the presences on the object load. */
 function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     // read the presences in view on the canvas
@@ -1069,107 +1136,191 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     const presences = usePresences(() => properties.reference);
     const inView = () => presences().filter(({ status }) => status !== "idle");
 
+    // read what the followed person sees, from their first view that shares it
+    const viewOf = (person: string | null) =>
+        inView()
+            .filter(({ principal }) => principal.id === person)
+            .map(({ place }) => viewport.read([place]))
+            .find((box) => box !== undefined);
+    const followed = () => presences().find(({ principal }) => principal.id === canvas.following());
+
+    // follow a person from their face, or stop
+    const actions = useActions();
+    onCleanup(
+        actions.handle(followPerson, {
+            isEnabled: () => canvas.following() !== null || inView().length > 0,
+            accepts: ({ person }) =>
+                person !== undefined &&
+                (person.id === canvas.following() || viewOf(person.id) !== undefined),
+            run: ({ values: { person } }) =>
+                canvas.follow(person.id === canvas.following() ? null : person.id),
+        }),
+    );
+
+    // glide to where they look, as their view arrives a few times a second
+    const { display } = useEnvironment();
+    let holder: HTMLElement | undefined;
+    createEffect(
+        () => {
+            const box = viewOf(canvas.following());
+
+            return box === undefined ? undefined : canvas.cameraOf(box);
+        },
+        (camera) => {
+            // jump for a person who prefers less motion
+            if (camera === undefined) {
+                return undefined;
+            } else if (holder !== undefined && isMotionReduced(holder)) {
+                canvas.approach(camera, 1);
+                return undefined;
+            }
+
+            // move an even share of the rest each frame
+            let started: number | undefined;
+            let last = 0;
+            const cancel = loopFrames((time) => {
+                // count the time since the first frame
+                started ??= time;
+                const elapsed = Math.min(1, (time - started) / FOLLOW_DURATION);
+
+                // stop once there
+                canvas.approach(camera, elapsed === 1 ? 1 : (elapsed - last) / (1 - last));
+                last = elapsed;
+                if (elapsed === 1) {
+                    cancel();
+                }
+            }, display);
+
+            return cancel;
+        },
+    );
+
+    // stop once they leave
+    createEffect(
+        () => canvas.following() !== null && followed() === undefined,
+        (isGone) => {
+            if (isGone) {
+                canvas.follow(null);
+            }
+        },
+    );
+
     return (
-        <For each={inView()} keyed={(presence) => presence.id}>
-            {(presence) => {
-                // read the person's color
-                const appearance = useObjectAppearance(() => presence().principal);
-                const own = () => {
-                    const shown = appearance()?.color;
+        <>
+            {/* Frame of the person followed */}
+            <span hidden ref={(created) => (holder = created)} />
+            <Show when={followed()}>
+                {(presence) => <Following person={presence().principal} />}
+            </Show>
 
-                    return shown === undefined ? undefined : swatches[shown];
-                };
+            {/* Each person's pointer, laser and selection */}
+            <For each={inView()} keyed={(presence) => presence.id}>
+                {(presence) => {
+                    // read the person's color
+                    const appearance = useObjectAppearance(() => presence().principal);
+                    const own = () => {
+                        const shown = appearance()?.color;
 
-                // place the pointer and the selection
-                const at = () => pointer.read([presence().place]);
-                const trail = () =>
-                    (laser.read([presence().place]) ?? []).map((point) =>
-                        canvas.toScreen({ ...point, width: 0, height: 0 }),
-                    );
-                const boxes = () =>
-                    Place.selection([presence().place]).flatMap((reference) => {
-                        const shape = canvas.byId().get(reference.id);
+                        return shown === undefined ? undefined : swatches[shown];
+                    };
 
-                        return shape === undefined ? [] : [canvas.toScreen(canvas.box(shape))];
-                    });
+                    // place the pointer and the selection
+                    const at = () => pointer.read([presence().place]);
+                    const trail = () =>
+                        (laser.read([presence().place]) ?? []).map((point) =>
+                            canvas.toScreen({ ...point, width: 0, height: 0 }),
+                        );
+                    const boxes = () =>
+                        Place.selection([presence().place]).flatMap((reference) => {
+                            const shape = canvas.byId().get(reference.id);
 
-                return (
-                    <Show when={own()}>
-                        {(tint) => (
-                            <>
-                                {/* Selected shapes */}
-                                <For each={boxes()}>
-                                    {(box) => (
-                                        <div
-                                            data-slot="canvas-presence-selection"
-                                            {...style.attrs(
-                                                styles.presenceSelection(
-                                                    `${String(box.x)}px`,
-                                                    `${String(box.y)}px`,
-                                                    `${String(box.width)}px`,
-                                                    `${String(box.height)}px`,
-                                                    tint().mark,
-                                                ),
-                                            )}
-                                        />
-                                    )}
-                                </For>
+                            return shape === undefined ? [] : [canvas.toScreen(canvas.box(shape))];
+                        });
 
-                                {/* Line of the laser */}
-                                <LaserView trail={trail()} fill={tint().solid} />
-
-                                {/* Pointer */}
-                                <Show when={at()}>
-                                    {(point) => {
-                                        const screen = () =>
-                                            canvas.toScreen({ ...point(), width: 0, height: 0 });
-
-                                        return (
+                    return (
+                        <Show when={own()}>
+                            {(tint) => (
+                                <>
+                                    {/* Selected shapes */}
+                                    <For each={boxes()}>
+                                        {(box) => (
                                             <div
-                                                data-slot="canvas-pointer"
+                                                data-slot="canvas-presence-selection"
                                                 {...style.attrs(
-                                                    styles.pointerAt(
-                                                        `${String(screen().x)}px`,
-                                                        `${String(screen().y)}px`,
+                                                    styles.presenceSelection(
+                                                        `${String(box.x)}px`,
+                                                        `${String(box.y)}px`,
+                                                        `${String(box.width)}px`,
+                                                        `${String(box.height)}px`,
+                                                        tint().mark,
                                                     ),
                                                 )}
-                                            >
-                                                {/* Arrow */}
-                                                <svg
-                                                    viewBox="0 0 20 20"
-                                                    {...style.attrs(styles.pointerArrow)}
-                                                >
-                                                    <path
-                                                        d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
-                                                        fill={tint().solid}
-                                                        stroke={color.background}
-                                                        stroke-width="1.5"
-                                                        stroke-linejoin="round"
-                                                    />
-                                                </svg>
+                                            />
+                                        )}
+                                    </For>
 
-                                                {/* Name */}
-                                                <span
+                                    {/* Line of the laser */}
+                                    <LaserView trail={trail()} fill={tint().solid} />
+
+                                    {/* Pointer */}
+                                    <Show when={at()}>
+                                        {(point) => {
+                                            const screen = () =>
+                                                canvas.toScreen({
+                                                    ...point(),
+                                                    width: 0,
+                                                    height: 0,
+                                                });
+
+                                            return (
+                                                <div
+                                                    data-slot="canvas-pointer"
                                                     {...style.attrs(
-                                                        text.xs,
-                                                        styles.pointerName(
-                                                            tint().solid,
-                                                            tint().label,
+                                                        styles.pointerAt(
+                                                            `${String(screen().x)}px`,
+                                                            `${String(screen().y)}px`,
                                                         ),
                                                     )}
                                                 >
-                                                    <ObjectTitle reference={presence().principal} />
-                                                </span>
-                                            </div>
-                                        );
-                                    }}
-                                </Show>
-                            </>
-                        )}
-                    </Show>
-                );
-            }}
-        </For>
+                                                    {/* Arrow */}
+                                                    <svg
+                                                        viewBox="0 0 20 20"
+                                                        {...style.attrs(styles.pointerArrow)}
+                                                    >
+                                                        <path
+                                                            d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                                            fill={tint().solid}
+                                                            stroke={color.background}
+                                                            stroke-width="1.5"
+                                                            stroke-linejoin="round"
+                                                        />
+                                                    </svg>
+
+                                                    {/* Name */}
+                                                    <span
+                                                        {...style.attrs(
+                                                            text.xs,
+                                                            styles.pointerName(
+                                                                tint().solid,
+                                                                tint().label,
+                                                            ),
+                                                        )}
+                                                    >
+                                                        <ObjectTitle
+                                                            reference={presence().principal}
+                                                        />
+                                                    </span>
+                                                </div>
+                                            );
+                                        }}
+                                    </Show>
+                                </>
+                            )}
+                        </Show>
+                    );
+                }}
+            </For>
+        </>
     );
 }
 
