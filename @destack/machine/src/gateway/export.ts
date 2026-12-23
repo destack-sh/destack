@@ -68,7 +68,7 @@ export class StaticExport {
         const described = present(ViewDescription.list(reader.manifest)[view], `view '${view}'`);
         const { name } = BuildManifest.package(reader.manifest);
         const key = BuildBundle.path(name, described.entrypoint);
-        const head = bundle.head(key, "");
+        const head = bundle.head(key, "", "static");
         const page = async (text: string) => PageHead.inject(text, head);
 
         // write the build's catalogs, then the site's files

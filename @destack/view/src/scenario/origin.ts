@@ -734,7 +734,7 @@ export class ScenarioServer {
         const { manifest } = await this.#store.contents(root);
         const key = BuildBundle.path(BuildManifest.package(manifest).name, page.entrypoint);
 
-        return bundle.head(key, "");
+        return bundle.head(key, "", "static");
     }
 
     /** Answer a file of the page's bundle, unchanging under its digest. */

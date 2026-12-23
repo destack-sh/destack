@@ -41,7 +41,7 @@ export class OriginView {
     readonly #space: SpacePartition;
     /** Memoized described bundle files by image and path, absent where the image lacks one. */
     readonly #files = new Memo<BundleFile | undefined>();
-    /** Memoized page heads by image, base and path. */
+    /** Memoized page heads by image, base, path and preloaded imports. */
     readonly #heads = new Memo<PageHead>();
 
     /** Create an origin view asset server bound to a space. */
@@ -115,14 +115,23 @@ export class OriginView {
     }
 
     /** Read a page's head below a base from its bundle, once. */
-    head(image: Digest, path: string, base: string): Promise<PageHead> {
-        return this.#heads.read(`${image} ${base} ${path}`, async () => {
+    head(
+        image: Digest,
+        path: string,
+        base: string,
+        imports: "static" | "start",
+    ): Promise<PageHead> {
+        return this.#heads.read(`${image} ${base} ${path} ${imports}`, async () => {
             // resolve the page's bundle head over its host
             const { machine } = this.#space;
             const bundle = await machine.cache.store.bundle(image, "browser");
             const root = await this.#space.builds.get((await machine.builds.image(image)).root);
 
-            return bundle.head(BuildBundle.path(BuildManifest.package(root).name, path), base);
+            return bundle.head(
+                BuildBundle.path(BuildManifest.package(root).name, path),
+                base,
+                imports,
+            );
         });
     }
 

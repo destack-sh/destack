@@ -1098,7 +1098,7 @@ test("serve an app's page over the platform", async () => {
         "dynamic",
     );
     const linked = unbound.bind(base);
-    const head = linked.head("@example/app", "/base");
+    const head = linked.head("@example/app", "/base", "static");
 
     // expect the app's chunk, preloads, import map and stylesheet at their addresses below the base
     const view = found(base.exports, "@example/view");
@@ -1199,7 +1199,7 @@ test("leave a stylesheet off a page importing an empty module", async () => {
     );
 
     // expect no stylesheet
-    const head = linked.bind(base).head("@example/app", "");
+    const head = linked.bind(base).head("@example/app", "", "static");
     expect(head.stylesheets).toEqual([]);
 });
 
@@ -1335,6 +1335,11 @@ test("keep app device workers out of the views shared chunk", async () => {
     }).toEqual({ hasUiInDevice: false, hasUiInView: true });
 });
 
+/** Write the sorted addresses of some chunks at an origin's root. */
+function chunkPaths(chunks: readonly Digest[]): string[] {
+    return [...new Set(chunks)].map((each) => `/.destack/chunk/${each}.js`).toSorted();
+}
+
 /** Write a view's module, importing a loader and a value its package shares. */
 function sharing(name: string): string {
     return `import { load } from "./load.js";\nimport { shared } from "./shared.js";\nexport const ${name} = [load, shared];\n`;
@@ -1388,6 +1393,22 @@ test("start a page before the code its views share", async () => {
         page: (await read("@example/app/view/main")).includes("SHARED_MARKER"),
         view: (await read("@example/app/view/other")).includes("SHARED_MARKER"),
     }).toEqual({ page: false, view: true });
+
+    // preload the view the entry starts, which its static imports leave out
+    const entry = found(linked.exports, "@example/app/browser/page.js").chunk;
+    const { imports, dynamicImports } = found(linked.chunks, entry);
+    const started = dynamicImports.flatMap((each) => [each, ...found(linked.chunks, each).imports]);
+    const preloads = (each: "static" | "start") =>
+        linked.head("@example/app/browser/page.js", "", each).preloads.toSorted();
+    expect({
+        started: dynamicImports.length,
+        static: preloads("static"),
+        start: preloads("start"),
+    }).toEqual({
+        started: 1,
+        static: chunkPaths(imports),
+        start: chunkPaths([...imports, ...started]),
+    });
 });
 
 test("cache static bundles without attaching them to their first image", async () => {

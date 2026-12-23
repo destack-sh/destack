@@ -792,8 +792,8 @@ export class Origin {
         });
         const [catalogs, entryHead, mounted] = await Promise.all([
             this.#catalogs.read(`${image} ${base}`, () => this.#catalogPaths(reader, builds)),
-            this.#views.head(image, shown.entrypoint, base),
-            this.#views.head(image, shown.render.module, base),
+            this.#views.head(image, shown.entrypoint, base, "static"),
+            this.#views.head(image, shown.render.module, base, "static"),
         ]);
         const context: ViewContext = {
             installation: { id: target.id, name: target.name },
@@ -2019,7 +2019,7 @@ export class Origin {
             // read the head of the site view's entry
             const { name: siteName } = present(staticView, "the site's view");
             const described = present(views[siteName], `view '${siteName}'`);
-            const head = await this.#views.head(page.image, described.entrypoint, base);
+            const head = await this.#views.head(page.image, described.entrypoint, base, "static");
 
             return PageHead.inject(html, head);
         };
@@ -2206,11 +2206,16 @@ export class Origin {
                   }
                 : { user: ANONYMOUS }),
         };
-        // link the live module or the bundle
+        // link the live module or the bundle, preloading what a client view's entry starts
         const isLive = found.source.kind === "checkout";
         const head = isLive
             ? OriginView.live(base, name)
-            : await this.#views.head(page.image, shown.entrypoint, base);
+            : await this.#views.head(
+                  page.image,
+                  shown.entrypoint,
+                  base,
+                  shown.module === null ? "static" : "start",
+              );
 
         // answer a mounting Home the view's head
         if (request.headers.get("accept") === "application/json") {
@@ -2234,7 +2239,7 @@ export class Origin {
             }
 
             // answer the mount module's head
-            const mounted = await this.#views.head(page.image, shown.module, base);
+            const mounted = await this.#views.head(page.image, shown.module, base, "static");
             const answer: PageHead = {
                 script: mounted.script,
                 stylesheets: head.stylesheets.map((path) => new URL(path, url).href),

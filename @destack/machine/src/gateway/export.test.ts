@@ -96,7 +96,7 @@ test("export a static view", async () => {
 
         // read the page's head and the chunks its script loads, the head's links as view writes them
         const key = BuildBundle.path("@example/site", "browser/assets/hydrate.js");
-        const head = bundle.head(key, "");
+        const head = bundle.head(key, "", "static");
         const chunks = bundle
             .loads(key)
             .filter((path) => path.endsWith(".js"))
