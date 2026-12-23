@@ -296,7 +296,7 @@ export function ActivityThreadCard(properties: {
     return (
         <ActivityItem>
             <ActivityBadge>
-                <ObjectAvatar reference={properties.first.author} />
+                <ObjectAvatar reference={properties.first.author} size="sm" />
             </ActivityBadge>
             <ActivityBody>
                 <ActivityCard

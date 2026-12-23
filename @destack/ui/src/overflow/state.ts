@@ -166,6 +166,16 @@ export function useOverflowEntry(options: OverflowEntryOptions): OverflowEntry |
     return overflow === null || around !== null ? undefined : overflow.add(options);
 }
 
+/** The room in which the same entries fit. */
+interface OverflowFit {
+    /** How long the shown elements are. */
+    readonly length: number;
+    /** The least room that shows them. */
+    readonly least: number;
+    /** The room from which one more fits, infinite with everything shown. */
+    readonly next: number;
+}
+
 /** What fits along an axis, and what hides. */
 export class OverflowState {
     /** The entries that do not fit, in the order of their elements. */
@@ -180,6 +190,8 @@ export class OverflowState {
     readonly #setHidden: (hidden: readonly OverflowEntry[]) => void;
     /** The element they line up in. */
     #element: HTMLElement | undefined;
+    /** The room its last measure is right for, none where entries shrink to it. */
+    #fit: OverflowFit | undefined;
     /** Whether a frame is on its way. */
     #isScheduled = false;
 
@@ -244,13 +256,15 @@ export class OverflowState {
         const least = this.#length(container, overflow);
         this.#shorten(container, "");
 
-        // set the overflow's whole and least length
-        this.#size(overflow, least, whole);
+        // set the overflow's whole and least length, as a menu may outgrow what it stands for
+        this.#size(overflow, Math.min(least, whole), whole);
         const room = this.#room(overflow);
 
         // find the fewest to hide by trying, as the browser alone knows what fits
         let hidden: ReadonlySet<OverflowEntry> = new Set();
+        let next = Infinity;
         if (whole > room + ROUNDING) {
+            next = whole - ROUNDING;
             let [fewest, most] = [1, order.length];
             while (fewest < most) {
                 const middle = Math.floor((fewest + most) / 2);
@@ -259,6 +273,7 @@ export class OverflowState {
                     most = middle;
                 } else {
                     fewest = middle + 1;
+                    next = this.#length(container, overflow) - ROUNDING;
                 }
             }
             hidden = new Set(order.slice(0, fewest));
@@ -268,6 +283,12 @@ export class OverflowState {
         this.#draw(entries, hidden);
         if (hidden.size === order.length && !this.#isFitting(container, overflow)) {
             this.#shorten(container, "100%");
+            this.#fit = undefined;
+        }
+        // remember the room in which the same entries fit
+        else {
+            const length = this.#length(container, overflow);
+            this.#fit = { length, least: length - ROUNDING, next };
         }
 
         // tell what reads the others
@@ -286,16 +307,15 @@ export class OverflowState {
                 }
                 this.measure();
 
-                // follow the room with the next frame
-                const resizes = new ResizeObserver(() => this.#schedule());
-                for (
-                    let each: Element | null = container;
-                    each !== null;
-                    each = each.parentElement
-                ) {
-                    resizes.observe(each);
-                }
-                elements.forEach((element) => resizes.observe(element));
+                // measure with the next frame where other entries fit
+                const resizes = new ResizeObserver(() => {
+                    if (!this.#isFitted()) {
+                        this.#schedule();
+                    }
+                });
+                [container, container.parentElement, ...elements].forEach(
+                    (element) => element !== null && resizes.observe(element),
+                );
 
                 // follow what is active
                 const changes = new MutationObserver(() => this.measure());
@@ -315,6 +335,23 @@ export class OverflowState {
                 };
             },
         );
+    }
+
+    /** Report whether the last measure is right for the room and the entries' length. */
+    #isFitted(): boolean {
+        // measure where nothing did, or where entries shrink
+        const container = this.#element;
+        const overflow = container?.parentElement;
+        const fit = this.#fit;
+        if (container === undefined || !overflow || fit === undefined) {
+            return false;
+        }
+
+        // compare the entries' length, then the room
+        const room = this.#room(overflow);
+        const isSame = Math.abs(this.#length(container, overflow) - fit.length) < ROUNDING;
+
+        return isSame && room >= fit.least && room < fit.next;
     }
 
     /** Measure with the next frame, once. */

@@ -2,7 +2,7 @@ import { principal, anyone, Contact, type RoleName, Role } from "@destack/access
 import { AsyncBoundary } from "../boundary/index.ts";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, space, weight } from "@destack/theme/tokens.stylex";
+import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Choice,
@@ -96,7 +96,7 @@ const styles = style.create({
     },
     // line the rows' media up with the headings, their hover reaching the menu's edge
     rows: {
-        marginInline: `calc(-1 * ${space[4]})`,
+        marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
     },
     // read the access choice as the row's title, with its menu's chevron
     access: {

@@ -18,7 +18,7 @@ import {
     useLocale,
     useMount,
     useObjectAppearance,
-    usePermission,
+    useAction,
     useQuery,
     useView,
 } from "@destack/view";
@@ -82,13 +82,13 @@ function useObjectReactions(object: () => ObjectReference): () => ObjectReaction
 
 /** Follow whether the person may react to an object. */
 function useReactPermission(object: () => ObjectReference): () => boolean {
-    const isPermitted = usePermission(() => {
-        const parent = object();
+    const adding = useAction(() => ({
+        action: reaction.action("create"),
+        given: { parent: object() },
+        isFollowed: false,
+    }));
 
-        return [reaction.creationCheck(parent.scope, parent)];
-    });
-
-    return () => isPermitted() === true;
+    return () => adding.isPermitted() === true;
 }
 
 /** Read the reactions to objects of one type in one query, for the reactions shown inside. */

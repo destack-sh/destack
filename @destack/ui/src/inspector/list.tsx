@@ -5,7 +5,8 @@ import type { Layout, ObjectType, QueryPhase, QuickFilter } from "@destack/objec
 import { isSameList, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
-import { space, weight } from "@destack/theme/tokens.stylex";
+import { space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import {
     type Accessor,
     createContext,
@@ -60,7 +61,7 @@ import { Inspector } from "./inspector.tsx";
 const styles = style.create({
     // end the header's type at the edge of the rows below
     type: {
-        marginInlineEnd: space.rowInset,
+        marginInlineEnd: `calc(${bar.inset} - ${bar.end})`,
     },
     filter: {
         display: "flex",
@@ -70,7 +71,7 @@ const styles = style.create({
     },
     quick: {
         // line the icons up with the headings, the rows' padding outside it
-        marginInline: `calc(-1 * ${space[4]})`,
+        marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
     },
     trigger: {
         display: "flex",

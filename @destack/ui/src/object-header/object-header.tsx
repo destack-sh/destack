@@ -34,7 +34,7 @@ import {
     useLocale,
     useLocationState,
     usePageWindow,
-    usePermission,
+    useAction,
 } from "@destack/view";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectDetailLines, ObjectDetails } from "../object-properties/index.ts";
@@ -202,16 +202,17 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     // lock every field from a person who may not write
     const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
     const written = iconField ?? cover?.field ?? subtitle;
-    const isWriter = usePermission(() =>
-        [written].flatMap((field) =>
-            field === undefined ? [] : (object.updateCheck(field, reference()) ?? []),
-        ),
+    const writer = written === undefined ? undefined : object.updater([written]);
+    const writing = useAction(() =>
+        writer === undefined
+            ? undefined
+            : { action: writer, given: { id: reference() }, isFollowed: false },
     );
 
     // lock them while the object's phase refuses changes too, as in the trash
     const { clock } = useEnvironment();
     const isLocked = () =>
-        isWriter() === false || object.lifecycle.isLocked(properties.row, clock.now());
+        writing.isPermitted() === false || object.lifecycle.isLocked(properties.row, clock.now());
 
     // send images to the object's files, at the store of its scope
     const lookup = useContext(ObjectLookupContext);
@@ -306,7 +307,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 </Show>
 
                 {/* Add buttons */}
-                <Show when={isWriter() === true && (isIconAddable() || isCoverAddable())}>
+                <Show
+                    when={writing.isPermitted() === true && (isIconAddable() || isCoverAddable())}
+                >
                     <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
                         <Show when={isIconAddable() && iconField}>
                             {(field) => (

@@ -25,7 +25,7 @@ import {
     useSearch,
     useClient,
     useContext,
-    usePermission,
+    useAction,
     useMount,
     useTextField,
 } from "@destack/view";
@@ -139,13 +139,21 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
 
     // let the person write and comment as their access lets them
     const reference = () => object.reference(properties.scope, id);
-    const isWriter = usePermission(() => [object.updateCheck(field, reference()) ?? []].flat());
-    const isCommenter = usePermission(() => [
-        comment.creationCheck(reference().scope, reference()),
-    ]);
+    const writer = object.updater([field]);
+    const writing = useAction(() =>
+        writer === undefined
+            ? undefined
+            : { action: writer, given: { id: reference() }, isFollowed: false },
+    );
+    const commenting = useAction(() => ({
+        action: comment.action("create"),
+        given: { parent: reference() },
+        isFollowed: false,
+    }));
     const isShown = () => at !== undefined || properties.readonly === true;
-    const isReadonly = () => isShown() || isWriter() === false;
-    const isCommentable = () => !isShown() && object.attaches(comment) && isCommenter() === true;
+    const isReadonly = () => isShown() || writing.isPermitted() === false;
+    const isCommentable = () =>
+        !isShown() && object.attaches(comment) && commenting.isPermitted() === true;
     const label = object.field(field)?.label ?? field;
 
     return (

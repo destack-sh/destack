@@ -38,12 +38,11 @@ import {
     Show,
     useActionContext,
     useActions,
-    usePermission,
+    useAction,
     useEnvironment,
     useContext,
     useLocale,
     useSetting,
-    useView,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
 import { ActionSelect } from "../action/index.ts";
@@ -343,7 +342,9 @@ export function ObjectProperties(properties: ObjectPropertiesElementProperties):
 export function ObjectPropertiesHeader(
     properties: ObjectPropertiesElementProperties<HTMLDivElement>,
 ): JSX.Element {
-    return renderElement("div", "object-properties-header", properties, styles.heading);
+    return renderElement("div", "object-properties-header", properties, styles.heading, {
+        "data-edge": "end" as const,
+    });
 }
 
 /** Render the title of a group of properties, such as "Properties". */
@@ -1149,8 +1150,10 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
     const catalog = new LayoutCatalog(properties.object);
     const locale = useLocale();
     const added = useContext(AddedContext);
-    const view = useView();
-    const isPermitted = usePermission(() => [property.creationCheck(view().space)]);
+    const adder = useAction(() => ({
+        action: property.action("create"),
+        isFollowed: false,
+    }));
     const adding = handle(addProperty, {
         run: async ({ values }) => {
             // read the names taken, so the new one stands apart
@@ -1168,7 +1171,7 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
     });
 
     return (
-        <Show when={isPermitted()}>
+        <Show when={adder.isPermitted()}>
             <Autocomplete filter={null}>
                 <DropdownMenu>
                     {/* Button that opens the types */}

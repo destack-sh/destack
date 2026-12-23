@@ -2,7 +2,7 @@ import { type Message } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { color, size, space } from "@destack/theme/tokens.stylex";
+import { color, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -34,7 +34,7 @@ import { SkeletonText } from "../skeleton/index.ts";
 const styles = style.create({
     // line the icons up with the heading, the rows' padding outside it
     rows: {
-        marginInline: `calc(-1 * ${space[4]})`,
+        marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
     },
     // size each row as a control
     row: {

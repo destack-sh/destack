@@ -17,6 +17,7 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
@@ -24,7 +25,7 @@ import {
     createUniqueId,
     For,
     type JSX,
-    usePermission,
+    useAction,
     type LookupObject,
     ObjectLookupContext,
     place,
@@ -95,7 +96,7 @@ import { ObjectTypeLink } from "../object-type/index.ts";
 const styles = style.create({
     // end the header's type at the edge of the rows below
     headerType: {
-        marginInlineEnd: space.rowInset,
+        marginInlineEnd: `calc(${bar.inset} - ${bar.end})`,
     },
     // line a lone add button's icon up with the labels, as a property's
     add: {
@@ -610,13 +611,17 @@ export function InspectorActivity(properties: {
 
 /** Follow whether an inspected object takes one of a type, and the person may add it. */
 function useAddPermission(added: ObjectType, read: () => LookupObject): () => boolean {
-    const isPermitted = usePermission(() => {
+    const adding = useAction(() => {
         const { type, row } = read();
 
-        return [added.creationCheck(row.scope, type.reference(row.scope, row.id))];
+        return {
+            action: added.action("create"),
+            given: { parent: type.reference(row.scope, row.id) },
+            isFollowed: false,
+        };
     });
 
-    return () => read().type.attaches(added) && isPermitted() === true;
+    return () => read().type.attaches(added) && adding.isPermitted() === true;
 }
 
 /** Render one object's tags, with a button to add one. */

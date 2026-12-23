@@ -19,7 +19,7 @@ import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 import {
     createContext,
@@ -177,8 +177,8 @@ const styles = style.create({
     // set a comment on the page itself, in line with its avatar, and tint it under the pointer
     plain: {
         paddingBlock: `calc((${size[2]} - 1lh) / 2 - ${stroke.border})`,
-        paddingInline: space[2],
-        marginInline: `calc(-1 * ${space[2]} - ${stroke.border})`,
+        paddingInline: space[1],
+        marginInline: `calc(-1 * ${space[1]} - ${stroke.border})`,
         borderColor: "transparent",
         backgroundColor: {
             default: "transparent",
@@ -202,7 +202,7 @@ const styles = style.create({
         position: "relative",
         display: "flex",
         alignItems: "flex-start",
-        gap: space[3],
+        gap: space[2],
         minWidth: 0,
         paddingBlock: space[2],
         // run the line behind the badges, from the first to the last
@@ -210,7 +210,7 @@ const styles = style.create({
             content: "''",
             position: "absolute",
             zIndex: 0,
-            insetInlineStart: `calc((${size[2]} - ${stroke.border}) / 2)`,
+            insetInlineStart: `calc((${icon.base} - ${stroke.border}) / 2)`,
             insetBlockStart: 0,
             insetBlockEnd: 0,
             borderInlineStartWidth: stroke.border,
@@ -235,8 +235,11 @@ const styles = style.create({
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
-        width: size[2],
-        height: size[2],
+        width: size[1],
+        height: size[1],
+        // centre it in the column of the rows' icons
+        marginInline: `calc((${icon.base} - ${size[1]}) / 2)`,
+        marginBlock: `calc((${size[2]} - ${size[1]}) / 2)`,
         borderRadius: radius.full,
         // clip an avatar in it to the circle
         overflow: "hidden",
@@ -248,9 +251,7 @@ const styles = style.create({
         outlineWidth: { default: null, [media.forcedColors]: stroke.border },
     },
     condensedBadge: {
-        width: size[1],
-        height: size[1],
-        marginInline: `calc((${size[2]} - ${size[1]}) / 2)`,
+        marginBlock: 0,
     },
     condensedRow: {
         minHeight: size[1],
@@ -666,7 +667,7 @@ function ActivitySubject(properties: { readonly subject: Subject }): JSX.Element
 /** Render a change's icon: the choice it picked, such as a status, else what it did. */
 export function ActivityChangeIcon(properties: ActivityChangeProperties): JSX.Element {
     const locale = useLocale();
-    const icon = (): JSX.Element => {
+    const shown = (): JSX.Element => {
         // show a picked choice by its icon or color, where it has one
         const { line, object } = properties;
         const type =
@@ -682,5 +683,5 @@ export function ActivityChangeIcon(properties: ActivityChangeProperties): JSX.El
         return <Icon icon={CHANGE_ICONS[line.kind]} />;
     };
 
-    return <>{icon()}</>;
+    return <>{shown()}</>;
 }

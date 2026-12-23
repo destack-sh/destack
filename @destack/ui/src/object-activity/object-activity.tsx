@@ -27,7 +27,7 @@ import {
     Show,
     untrack,
     useActions,
-    usePermission,
+    useAction,
     useClient,
     useEnvironment,
     useLocale,
@@ -142,15 +142,14 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
 
     // take comments where the type does and from who may, while the object takes changes
     const actions = useActions();
-    const isCommenter = usePermission(() => [
-        comment.creationCheck(
-            properties.row.scope,
-            properties.object.reference(properties.row.scope, id()),
-        ),
-    ]);
+    const commenting = useAction(() => ({
+        action: comment.action("create"),
+        given: { parent: properties.object.reference(properties.row.scope, id()) },
+        isFollowed: false,
+    }));
     const isCommentable = () =>
         properties.object.attaches(comment) &&
-        isCommenter() === true &&
+        commenting.isPermitted() === true &&
         !properties.object.lifecycle.isLocked(properties.row, clock.now());
     const selection = useSelection();
     const threads = new ObjectActivityThreads(
