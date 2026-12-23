@@ -1982,10 +1982,13 @@ test("share a device between tabs", async () => {
     // count the frames of a synced note, then beside three lists it leaves as they are
     const advancesOf = async (title: string) => {
         const before = received("advance");
-        await alice.note.create({ spaceId, parent: parentOf(id), title });
+        const made = await alice.note.create({ spaceId, parent: parentOf(id), title });
+        await simulation.idle();
+        const advances = received("advance") - before;
+        await alice.note.delete({ spaceId, id: made.id });
         await simulation.idle();
 
-        return received("advance") - before;
+        return advances;
     };
     const alone = await advancesOf("Lima");
     const lists = ["Rome", "Oslo", "Bern"].map((name) =>
