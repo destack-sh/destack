@@ -78,6 +78,8 @@ export class Access {
     readonly #owning: readonly string[];
     /** The roles bound outside the scope chain, each with the only bindings it grants through. */
     readonly #confined: ReadonlyMap<string, ReadonlySet<string>>;
+    /** Whether the caller belongs to the scope, once asked. */
+    #isPlaced: boolean | undefined;
     /** The permissions the scope's roles give only on approval, by key. */
     readonly #waiting: ReadonlySet<string>;
     /** Whether the decision assumes an approval, as a probe of what one would lift. */
@@ -922,6 +924,14 @@ export class Access {
 
     /** Report whether the caller belongs to the scope: inside it, or by a role up to the root. */
     hasPlace(): boolean {
+        // decide it once, as every row of the scope asks
+        this.#isPlaced ??= this.#belongs();
+
+        return this.#isPlaced;
+    }
+
+    /** Decide whether the caller is inside the scope, may read it, or has a role on it. */
+    #belongs(): boolean {
         // allow a principal inside the scope, and who may read it
         const [scope] = this.scopes;
         if (
