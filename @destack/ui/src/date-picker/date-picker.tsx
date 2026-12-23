@@ -2,7 +2,7 @@ import { Icon } from "@destack/ui/icon";
 import { type Localization, plural, t } from "@destack/locale";
 import { PlainDate } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     createControllableSignal,
     createUniqueId,
@@ -11,6 +11,7 @@ import {
     Show,
     untrack,
     useLocale,
+    usePageWindow,
 } from "@destack/view";
 import { Button, type ButtonVariant } from "../button/index.ts";
 import {
@@ -52,21 +53,39 @@ const styles = style.create({
         color: color.mutedForeground,
     },
     content: {
-        display: "flex",
         width: "auto",
-        padding: 0,
+    },
+    // the presets beside the calendar, above it in a compact window
+    picker: {
+        display: "flex",
+        gap: space[4],
+    },
+    pickerSheet: {
+        flexDirection: "column",
+        gap: space[3],
     },
     presets: {
         display: "flex",
         flexDirection: "column",
         gap: space[1],
-        padding: space[3],
-        borderInlineEndStyle: "solid",
-        borderInlineEndWidth: stroke.border,
-        borderInlineEndColor: color.border,
+        // start the words on the edge the content starts on
+        marginInlineStart: `calc(-1 * ${space.controlBase})`,
+    },
+    presetsSheet: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: space[2],
+        marginInlineStart: 0,
     },
     preset: {
         justifyContent: "flex-start",
+    },
+    calendarSheet: {
+        display: "flex",
+    },
+    presetSheet: {
+        flexGrow: 1,
+        justifyContent: "center",
     },
 });
 
@@ -136,6 +155,8 @@ export function DatePicker(properties: DatePickerProperties): JSX.Element {
 function DatePickerPanel(properties: DatePickerProperties): JSX.Element {
     // read the popover and the chosen days
     const popover = usePopover();
+    const pageWindow = usePageWindow();
+    const isCompact = () => pageWindow.size() === "compact";
     const [value, setValue] = createControllableSignal<CalendarValue>({
         isControlled: () => "selected" in properties,
         value: () => properties.selected,
@@ -166,35 +187,44 @@ function DatePickerPanel(properties: DatePickerProperties): JSX.Element {
                 <DatePickerTrigger properties={properties} value={value()} />
             </Show>
             <PopoverContent align="start" data-slot="date-picker-content" xstyle={styles.content}>
-                <Show when={properties.presets}>
-                    {(presets) => (
-                        <div
-                            role="group"
-                            data-slot="date-picker-presets"
-                            {...style.attrs(styles.presets)}
-                        >
-                            <For each={presets()}>
-                                {(preset) => (
-                                    <Button
-                                        variant="ghost"
-                                        xstyle={styles.preset}
-                                        onClick={() => change(preset.value, true)}
-                                    >
-                                        {preset.label}
-                                    </Button>
-                                )}
-                            </For>
-                        </div>
-                    )}
-                </Show>
-                <Show when={popover.isOpen()}>
-                    <Calendar
-                        autoFocus
-                        {...selectionOf(properties.mode, value(), change)}
-                        {...(properties.today === undefined ? {} : { today: properties.today })}
-                        isDateUnavailable={properties.isDateUnavailable ?? (() => false)}
-                    />
-                </Show>
+                <div {...style.attrs(styles.picker, isCompact() && styles.pickerSheet)}>
+                    {/* Presets */}
+                    <Show when={properties.presets}>
+                        {(presets) => (
+                            <div
+                                role="group"
+                                data-slot="date-picker-presets"
+                                {...style.attrs(styles.presets, isCompact() && styles.presetsSheet)}
+                            >
+                                <For each={presets()}>
+                                    {(preset) => (
+                                        <Button
+                                            variant={isCompact() ? "secondary" : "ghost"}
+                                            xstyle={[
+                                                styles.preset,
+                                                isCompact() && styles.presetSheet,
+                                            ]}
+                                            onClick={() => change(preset.value, true)}
+                                        >
+                                            {preset.label}
+                                        </Button>
+                                    )}
+                                </For>
+                            </div>
+                        )}
+                    </Show>
+
+                    {/* Calendar */}
+                    <Show when={popover.isOpen()}>
+                        <Calendar
+                            autoFocus
+                            xstyle={isCompact() && styles.calendarSheet}
+                            {...selectionOf(properties.mode, value(), change)}
+                            {...(properties.today === undefined ? {} : { today: properties.today })}
+                            isDateUnavailable={properties.isDateUnavailable ?? (() => false)}
+                        />
+                    </Show>
+                </div>
             </PopoverContent>
         </>
     );

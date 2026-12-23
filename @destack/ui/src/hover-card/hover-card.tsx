@@ -53,9 +53,10 @@ const HoverCardContext = createContext<HoverCardState | null>(null);
 
 /** The styles of a hover card. */
 const styles = style.create({
-    // start icons at the text's size again, as a layer of its own whatever it opens from
+    // start icons at the text's size and wrap words again, as a layer of its own wherever it opens from
     content: {
         [icons.size]: "1em",
+        whiteSpace: "normal",
         width: "max-content",
         maxWidth: `min(${width.hoverCard}, calc(100vw - 2 * ${space[1]}))`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
@@ -161,6 +162,7 @@ export function HoverCardTrigger<Payload = unknown>(
         rest,
         [],
         mergeProperties(hover.attributes(), {
+            "data-preview": "",
             get "data-popup-open"() {
                 return card.state.isFrom(element) ? "" : undefined;
             },

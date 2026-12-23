@@ -108,7 +108,7 @@ test("move the chosen indicator", () => {
         </Combobox>
     ));
     const checked = () =>
-        [...container.querySelectorAll("[data-slot=combobox-item-indicator]")].map(
+        [...container.querySelectorAll("[data-slot=combobox-item-indicator][data-selected]")].map(
             (indicator) => indicator.closest("[role=option]")?.textContent,
         );
     const before = checked();

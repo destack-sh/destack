@@ -13,6 +13,7 @@ import { type HoverEvent, SafePolygon } from "../interaction/index.ts";
 import { Position } from "../position/index.ts";
 import { Viewport } from "./viewport.ts";
 import { CollectionBuilder } from "../collection/index.ts";
+import { isSheet } from "../position/index.ts";
 
 /** How a popover opens. */
 export interface PopoverOptions extends OpenProperties {
@@ -183,6 +184,15 @@ export class PopoverState<Payload = unknown> {
                 this.#move(content, from, beside);
             }
         }
+        // show one the platform is closing again, at another trigger
+        else if (this.isOpen() && isElsewhere) {
+            this.#focused = undefined;
+            this.state.set(true, change);
+            flush();
+            if (!change.isCanceled) {
+                this.sync(true);
+            }
+        }
         // open a closed one
         else if (!this.isOpen()) {
             this.state.set(true, change);
@@ -246,6 +256,7 @@ export class PopoverState<Payload = unknown> {
         const focused = document.activeElement;
         const isInside = event.newState === "closed" && this.#content?.contains(focused) === true;
         this.#focused = isInside && focused instanceof HTMLElement ? focused : undefined;
+        this.#isShown = this.#isShown && event.newState === "open";
 
         // leave a popover that opens by its state
         if (event.newState !== "open" || this.isOpen()) {
@@ -267,6 +278,13 @@ export class PopoverState<Payload = unknown> {
 
     /** Follow the platform opening or closing the popover, such as on Escape or a click outside. */
     follow(event: ToggleEvent): void {
+        // leave one shown again since the platform closed it
+        if (event.newState === "closed" && this.#content?.matches(":popover-open") === true) {
+            this.#dismissal.stop();
+
+            return;
+        }
+
         // place a shown popover by script where the browser lacks anchor positioning, now it has a size
         this.#isShown = event.newState === "open";
         if (this.#isShown) {
@@ -322,11 +340,12 @@ export class PopoverState<Payload = unknown> {
             return;
         }
 
-        // leave a focus already inside, else focus the first shown autofocused control or the first one
+        // focus a control unless one inside has it, and a sheet itself to keep the keyboard down
         if (!content.contains(document.activeElement)) {
             const tabbables = tabbablesIn(content);
             const autofocused = tabbables.find((element) => element.autofocus);
-            const target = this.#focused ?? autofocused ?? tabbables[0] ?? content;
+            const first = isSheet(content) ? content : tabbables[0];
+            const target = this.#focused ?? autofocused ?? first ?? content;
             target.focus({ preventScroll: true });
         }
         this.#focused = undefined;

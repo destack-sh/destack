@@ -55,16 +55,13 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { icons } from "../icon/icons.stylex.ts";
+import { ChoiceCheck, type ChoiceCheckProperties } from "../icon/index.ts";
 
 /** The combobox of the nearest combobox root, null outside one. */
 const ComboboxContext = createContext<ComboboxState | null>(null);
 
 /** The styles of a combobox's input and list. */
 const styles = style.create({
-    indicator: {
-        display: "inline-flex",
-        marginInlineStart: "auto",
-    },
     chips: {
         display: "flex",
         flexWrap: "wrap",
@@ -78,11 +75,10 @@ const styles = style.create({
         padding: { default: 0, [media.pointerCoarse]: space[2] },
         margin: { default: 0, [media.pointerCoarse]: `calc(-1 * ${space[2]})` },
         marginInlineStart: { default: 0, [media.pointerCoarse]: `calc(-1 * ${space[1]})` },
-        cursor: "pointer",
     },
     trigger: {
         display: "inline-flex",
-        cursor: { default: "pointer", ":disabled": "not-allowed" },
+        cursor: { default: null, ":disabled": "not-allowed" },
     },
     // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
@@ -645,33 +641,23 @@ export type ComboboxItemProperties = ComponentProperties<typeof ComboboxItem>;
 const ComboboxItemContext = createContext<Accessor<boolean> | null>(null);
 
 /** The properties of a combobox item's indicator, the native element's attributes included. */
-export interface ComboboxItemIndicatorProperties extends ComboboxElementProperties<
-    JSX.HTMLAttributes<HTMLSpanElement>
-> {
-    /** Whether the indicator stays rendered while its item is not chosen, for animating it. */
-    readonly keepMounted?: boolean;
-}
+export type ComboboxItemIndicatorProperties = Omit<ChoiceCheckProperties, "checked">;
 
-/** Render the check of the nearest combobox item, shown while its value is chosen. */
+/** Render the check of the nearest combobox item, in the last column its row reserves. */
 export function ComboboxItemIndicator(properties: ComboboxItemIndicatorProperties): JSX.Element {
     // read the item, refusing an indicator outside one
     const isChosen = useContext(ComboboxItemContext);
     if (isChosen === null) {
         throw new TypeError("a combobox item indicator needs a combobox item around it");
     }
-    const rest = omit(properties, "keepMounted", "children");
 
     return (
-        <Show when={properties.keepMounted === true || isChosen()}>
-            {renderElement("span", "combobox-item-indicator", rest, styles.indicator, {
-                get "data-selected"() {
-                    return isChosen() ? "" : undefined;
-                },
-                get children() {
-                    return contentOr(properties, () => <Icon icon="check" />);
-                },
-            })}
-        </Show>
+        <ChoiceCheck
+            data-slot="combobox-item-indicator"
+            data-selected={isChosen() ? "" : undefined}
+            {...properties}
+            checked={isChosen()}
+        />
     );
 }
 
@@ -804,17 +790,23 @@ export function ComboboxChipRemove(
     }
     const rest = omit(properties, "children");
 
-    return renderElement("button", "combobox-chip-remove", rest, [state.touch, styles.remove], {
-        type: "button" as const,
-        tabindex: -1,
-        get "aria-label"() {
-            return locale().render(t`Remove ${combobox.labelOf(value)}`);
+    return renderElement(
+        "button",
+        "combobox-chip-remove",
+        rest,
+        [state.touch, state.hoverText, styles.remove],
+        {
+            type: "button" as const,
+            tabindex: -1,
+            get "aria-label"() {
+                return locale().render(t`Remove ${combobox.labelOf(value)}`);
+            },
+            onClick: () => combobox.selection.toggle(value),
+            get children() {
+                return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
+            },
         },
-        onClick: () => combobox.selection.toggle(value),
-        get children() {
-            return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
-        },
-    });
+    );
 }
 
 /** Render an option that creates one from the typed text while no item has that text. */

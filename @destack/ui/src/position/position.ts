@@ -290,9 +290,9 @@ export const Position = {
 
     /** Move an overlay shown at a point to the point's other side where it leaves the screen. */
     fit(content: HTMLElement, point: Point): () => void {
-        // leave it at the point in a page without a viewport
+        // leave a sheet at its edge, and an overlay at the point in a page without a viewport
         const view = content.ownerDocument.documentElement;
-        if (view.clientWidth === 0) {
+        if (isSheet(content) || view.clientWidth === 0) {
             return () => undefined;
         }
 
@@ -353,8 +353,12 @@ export const Position = {
 
     /** Place a shown overlay beside its anchor where the browser lacks CSS anchor positioning. */
     place(content: HTMLElement, anchor: HTMLElement): () => void {
-        // leave placement to the browser where it anchors overlays itself
-        if (typeof CSS === "undefined" || CSS.supports(ANCHOR_PROPERTY, ANCHOR_AREA)) {
+        // leave a sheet at its edge, and placement to the browser where it anchors overlays itself
+        if (
+            isSheet(content) ||
+            typeof CSS === "undefined" ||
+            CSS.supports(ANCHOR_PROPERTY, ANCHOR_AREA)
+        ) {
             return () => undefined;
         }
 
@@ -445,6 +449,11 @@ export const Position = {
         };
     },
 };
+
+/** Report whether an overlay shows as a sheet at the bottom edge. */
+export function isSheet(content: HTMLElement): boolean {
+    return content.dataset["sheet"] !== undefined;
+}
 
 /** Report whether a side is above or below. */
 function isBlock(side: string): boolean {

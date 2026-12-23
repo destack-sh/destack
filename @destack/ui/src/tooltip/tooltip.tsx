@@ -52,6 +52,9 @@ const CLOSE_DELAY = 100;
 /** The time after a tooltip hides in which the next one shows at once, in milliseconds. */
 const TIMEOUT = 300;
 
+/** What closes and gives the focus back to its trigger. */
+const POPUP = "[popover], dialog";
+
 /** The widest a tooltip grows before its text wraps, 320px. */
 const WIDTH = width.tooltip;
 
@@ -189,9 +192,10 @@ export function TooltipProvider(properties: TooltipProviderProperties): JSX.Elem
 
 /** The styles of a tooltip. */
 const styles = style.create({
-    // start icons at the text's size again, as a layer of its own whatever it opens from
+    // start icons at the text's size and wrap words again, as a layer of its own wherever it opens from
     content: {
         [icons.size]: "1em",
+        whiteSpace: "normal",
         outlineStyle: { default: "none", [media.forcedColors]: "solid" },
         outlineWidth: stroke.border,
         // set its text and the keys that run it in a row, while it shows
@@ -270,6 +274,14 @@ export function Tooltip<Payload = unknown>(properties: TooltipProperties<Payload
     );
 }
 
+/** Report whether a popup that closed gave the focus back, rather than the keyboard moving it. */
+function isReturned(event: FocusEvent & { readonly currentTarget: HTMLElement }): boolean {
+    const { currentTarget, relatedTarget } = event;
+    const popup = relatedTarget instanceof Element ? relatedTarget.closest(POPUP) : null;
+
+    return popup !== null && !popup.contains(currentTarget);
+}
+
 /** Render the element that shows its tooltip on hover after the delay and on focus at once. */
 export function TooltipTrigger<Payload = unknown>(
     properties: TooltipTriggerProperties<Payload>,
@@ -317,9 +329,9 @@ export function TooltipTrigger<Payload = unknown>(
                 }
             },
             onFocus: (event: FocusEvent & { readonly currentTarget: HTMLElement }) => {
-                // show a tooltip the keyboard reaches at once and without motion, none for a pointer
+                // show a tooltip the keyboard reaches at once and without motion
                 const target = event.currentTarget;
-                if (!isPressed && target.matches(":focus-visible")) {
+                if (!isPressed && !isReturned(event) && target.matches(":focus-visible")) {
                     tooltip.open(change("trigger-focus", target, event), true);
                 }
             },

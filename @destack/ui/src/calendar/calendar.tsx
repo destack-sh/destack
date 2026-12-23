@@ -64,33 +64,33 @@ const styles = style.create({
         flexDirection: { default: "row", [NARROW_QUERY]: "column" },
         gap: space[4],
         maxWidth: "100%",
-        padding: space[3],
     },
     header: {
         position: "absolute",
-        insetBlockStart: space[3],
-        insetInline: space[3],
+        insetBlockStart: 0,
+        insetInlineEnd: `calc((${size[3]} - ${size[2]}) / 2)`,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        pointerEvents: "none",
+        minWidth: `calc(2 * ${size[2]})`,
     },
-    navigation: {
-        pointerEvents: "auto",
-    },
+    // stand the arrows over the last month's last two columns
+    above: (months: string, columns: string) => ({
+        width: `calc(((100% - (${months} - 1) * ${space[4]}) / ${months} - ${size[3]}) / (${columns} - 1) + ${size[2]})`,
+    }),
     month: {
         display: "flex",
         flexDirection: "column",
-        gap: space[3],
+        gap: space[1],
+        flexGrow: 1,
         minWidth: 0,
     },
     caption: {
         display: "flex",
         alignItems: "center",
-        justifyContent: "center",
         gap: space[1],
         height: size[2],
-        fontWeight: weight.medium,
+        fontWeight: weight.semibold,
     },
     week: {
         color: color.mutedForeground,
@@ -98,12 +98,21 @@ const styles = style.create({
         fontVariantNumeric: "tabular-nums",
     },
     grid: {
-        // shrink the days where the week does not fit
+        // shrink the days where the week does not fit, and grow them with a stretched calendar
         tableLayout: "fixed",
-        maxWidth: "100%",
+        width: "100%",
         borderCollapse: "collapse",
     },
-    columns: (count: string) => ({ width: `calc(${count} * ${size[3]})` }),
+    // size a month by its columns, whatever width its days then stretch to
+    columns: (count: string) => ({
+        contain: "inline-size",
+        containIntrinsicInlineSize: `calc(${count} * ${size[3]})`,
+    }),
+    // widen a stretched week, so its first and last days end on the edges
+    flush: {
+        width: `calc((100% - ${size[3]}) * 7 / 6)`,
+        marginInline: `calc((7 * ${size[3]} - 100%) / 12)`,
+    },
     weekday: {
         paddingBottom: space[1],
         color: color.mutedForeground,
@@ -121,6 +130,11 @@ const styles = style.create({
         height: size[3],
         fontWeight: weight.regular,
         fontVariantNumeric: "tabular-nums",
+    },
+    // keep a day that stands alone square in a wider column
+    alone: {
+        maxWidth: size[3],
+        marginInline: "auto",
     },
     outside: {
         color: color.mutedForeground,
@@ -484,6 +498,8 @@ function CalendarMonths(properties: {
                     <>
                         <CalendarHeader
                             direction={locale().direction}
+                            months={calendar.numberOfMonths}
+                            columns={calendar.showWeekNumber ? 8 : 7}
                             canMove={(step) => dates.canShift(step)}
                             onMove={(step) => dates.shift(step)}
                         />
@@ -492,6 +508,7 @@ function CalendarMonths(properties: {
                                 <CalendarMonth
                                     month={month}
                                     layout={calendar.captionLayout}
+                                    columns={calendar.showWeekNumber ? 8 : 7}
                                     min={calendar.min}
                                     max={calendar.max}
                                     onPick={(picked) =>
@@ -542,6 +559,8 @@ function CalendarMonth(properties: {
     readonly month: PlainDate;
     /** How the caption reads. */
     readonly layout: "label" | "dropdown";
+    /** The columns of the grid, its week numbers included. */
+    readonly columns: number;
     /** The earliest day allowed. */
     readonly min: PlainDate | undefined;
     /** The latest day allowed. */
@@ -574,7 +593,10 @@ function CalendarMonth(properties: {
         );
 
     return (
-        <div data-slot="calendar-month" {...style.attrs(styles.month)}>
+        <div
+            data-slot="calendar-month"
+            {...style.attrs(styles.month, styles.columns(String(properties.columns)))}
+        >
             <h2
                 id={captionId}
                 aria-live="polite"
@@ -669,7 +691,7 @@ function CalendarGrid(properties: CalendarGridProperties): JSX.Element {
             role="grid"
             aria-labelledby={properties.captionId}
             onKeyDown={(event) => properties.focus.move(event, locale().direction)}
-            {...style.attrs(styles.grid, styles.columns(properties.weekNumbers ? "8" : "7"))}
+            {...style.attrs(styles.grid, !properties.weekNumbers && styles.flush)}
         >
             <CalendarWeekdays
                 week={properties.weeks[0] ?? []}
@@ -755,6 +777,10 @@ function CalendarWeekdays(properties: {
 function CalendarHeader(properties: {
     /** The reading direction, which turns the arrows. */
     readonly direction: Direction;
+    /** The months shown side by side. */
+    readonly months: number;
+    /** The columns of a month, its week numbers included. */
+    readonly columns: number;
     /** Report whether the months can move by a number of months. */
     readonly canMove: (months: number) => boolean;
     /** Handle a move by a number of months. */
@@ -764,7 +790,13 @@ function CalendarHeader(properties: {
     const isRightToLeft = (): boolean => properties.direction === "rtl";
 
     return (
-        <div data-slot="calendar-header" {...style.attrs(styles.header)}>
+        <div
+            data-slot="calendar-header"
+            {...style.attrs(
+                styles.header,
+                styles.above(String(properties.months), String(properties.columns)),
+            )}
+        >
             <Button
                 variant="ghost"
                 isIconOnly
@@ -772,7 +804,6 @@ function CalendarHeader(properties: {
                 data-slot="calendar-previous"
                 disabled={!properties.canMove(-1)}
                 onClick={() => properties.onMove(-1)}
-                xstyle={styles.navigation}
             >
                 <Icon icon={isRightToLeft() ? "chevron-right" : "chevron-left"} />
             </Button>
@@ -783,7 +814,6 @@ function CalendarHeader(properties: {
                 data-slot="calendar-next"
                 disabled={!properties.canMove(1)}
                 onClick={() => properties.onMove(1)}
-                xstyle={styles.navigation}
             >
                 <Icon icon={isRightToLeft() ? "chevron-left" : "chevron-right"} />
             </Button>
@@ -840,6 +870,8 @@ function CalendarCell(properties: {
                 xstyle={[
                     state.unframed,
                     styles.day,
+                    (properties.state === "none" || properties.state === "selected") &&
+                        styles.alone,
                     isOutside() && styles.outside,
                     properties.isToday && styles.today,
                     isSolid() && state.checked,

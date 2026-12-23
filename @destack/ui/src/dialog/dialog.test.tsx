@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { createSignal, flush } from "@destack/view";
+import { ActionRegistry, back, createSignal, flush, For } from "@destack/view";
 import { OpenChange } from "../layer/index.ts";
 import {
     Dialog,
@@ -123,6 +123,48 @@ test("control a dialog's open state", () => {
     flush();
     states.push(dialog.open);
     expect(states).toEqual([false, true, false]);
+});
+
+test("close the latest dialog on the way back", async () => {
+    // open a dialog over another one
+    const actions = new ActionRegistry();
+    const { container } = render(
+        () => (
+            <For each={["first", "second"]}>
+                {(name) => (
+                    <Dialog>
+                        <DialogTrigger>{name}</DialogTrigger>
+                        <DialogContent>
+                            <DialogTitle>{name}</DialogTitle>
+                        </DialogContent>
+                    </Dialog>
+                )}
+            </For>
+        ),
+        { actions },
+    );
+    for (const trigger of container.querySelectorAll<HTMLElement>("[data-slot=dialog-trigger]")) {
+        trigger.click();
+        flush();
+    }
+
+    // go back until nothing is left to close
+    const read = () => [
+        actions.has(back, null),
+        ...[...container.querySelectorAll("dialog")].map((dialog) => dialog.open),
+    ];
+    const steps = [read()];
+    while (actions.has(back, null)) {
+        await actions.run(back, null);
+        flush();
+        steps.push(read());
+    }
+
+    expect(steps).toEqual([
+        [true, true, true],
+        [true, true, false],
+        [false, false, false],
+    ]);
 });
 
 test("open from a custom trigger", () => {

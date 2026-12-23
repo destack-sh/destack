@@ -55,18 +55,23 @@ import {
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { ChoiceCheck } from "../icon/index.ts";
 import { gutter } from "./gutter.stylex.ts";
 import { Field, FieldLabel, FieldSizeContext } from "../field/index.ts";
 import type { LabelProperties } from "../label/index.ts";
 import { ListState, tabbablesIn } from "../focus/index.ts";
 import {
     type Anchor,
+    OverlaySheet,
+    OverlaySheetContext,
+    OverlaySheetHeader,
     type Point,
     Position,
     PositionAnchor,
     ANCHOR_PROPERTIES,
 } from "../position/index.ts";
 import {
+    createCover,
     Dismissal,
     OpenChange,
     type OpenChildren,
@@ -81,6 +86,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The wait before a hovered trigger opens its submenu, in milliseconds. */
 const SUBMENU_DELAY = 100;
@@ -134,11 +140,8 @@ const MenuRadioContext = createContext<MenuRadioState | null>(null);
 /** The item around a shortcut, which takes the shortcut's keys. */
 const MenuItemContext = createContext<MenuItemJoin | null>(null);
 
-/** A shortcut whose item has a check, which pushes both to the end. */
-const BEFORE_CHECK = ":is(:has(~ [data-slot=menu-indicator]))";
-
-/** The width of a row's media, as wide as a small avatar so that icons and avatars share it. */
-const MEDIA_WIDTH = size[1];
+/** The width of a row's media, a large icon's, so icons and avatars start on the rows' edge. */
+const MEDIA_WIDTH = icon.lg;
 
 /** The start of a row's text: its inset, then the menu's room for media. */
 const INSET = `calc(${space.rowInset} + ${gutter.width})`;
@@ -156,11 +159,18 @@ const styles = style.create({
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowY: "auto",
         inset: "auto",
-        padding: space.popupInset,
+        [inset.size]: space.popupInset,
+        [inset.top]: space.surfaceInset,
+        padding: inset.size,
         // reserve room for the media before every row's text while any row shows some
         [gutter.width]: {
             default: "0px",
             ":is([data-media])": `calc(${MEDIA_WIDTH} + ${space.rowGap})`,
+        },
+        // reserve every row's last column while any row takes a check
+        [gutter.check]: {
+            default: "0px",
+            ":is([data-checks])": `calc(${icon.base} + ${space[3]})`,
         },
     },
     submenu: {
@@ -177,6 +187,7 @@ const styles = style.create({
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
+        paddingInlineEnd: `calc(${space.rowInset} + ${gutter.check})`,
         borderRadius: radius[2],
         outlineStyle: "none",
         backgroundColor: {
@@ -210,11 +221,6 @@ const styles = style.create({
             default: "transparent",
             ":focus": swatch.destructiveTint,
         },
-    },
-    indicator: {
-        display: "inline-flex",
-        marginInlineStart: "auto",
-        color: color.mutedForeground,
     },
     empty: {
         paddingBlock: space.rowBlock,
@@ -274,11 +280,12 @@ const styles = style.create({
         paddingInlineStart: space[6],
     },
     shortcut: {
-        // show after a check, so that the keys of every item line up
         order: 1,
-        marginInlineStart: { default: "auto", [BEFORE_CHECK]: 0 },
+        marginInlineStart: "auto",
         color: color.mutedForeground,
         letterSpacing: "0.1em",
+        // leave the keys out under a finger
+        display: { default: null, [media.pointerCoarse]: "none" },
     },
     // show a choice at the end, before a submenu's chevron
     choice: {
@@ -287,8 +294,9 @@ const styles = style.create({
         color: color.mutedForeground,
     },
     chevron: {
-        // show after the keys
+        // show after the keys, in the checks' column where the menu has one
         order: 2,
+        marginInlineEnd: `calc(-1 * ${gutter.check})`,
         marginInlineStart: {
             default: "auto",
             [AFTER_TRAILING]: 0,
@@ -461,6 +469,10 @@ export class MenuState<Payload = unknown> {
     readonly #media: Accessor<number>;
     /** Replace the count of the menu's own rows showing media. */
     readonly #setMedia: Setter<number>;
+    /** The count of the menu's own rows that can be checked. */
+    readonly #checks: Accessor<number>;
+    /** Replace the count of the menu's own rows that can be checked. */
+    readonly #setChecks: Setter<number>;
 
     /** Create a closed menu, a submenu under a parent, filtered by a given search. */
     constructor(parent: MenuState | null, options: MenuOptions = {}, search?: AutocompleteState) {
@@ -470,6 +482,7 @@ export class MenuState<Payload = unknown> {
         this.#dismissal = new Dismissal();
         const [point, setPoint] = createSignal(untrack(() => options.defaultPoint));
         const [mediaCount, setMediaCount] = createSignal(0, { ownedWrite: true });
+        const [checkCount, setCheckCount] = createSignal(0, { ownedWrite: true });
         this.parent = parent;
         this.isOpen = this.state.isOpen;
         this.point = point;
@@ -503,6 +516,8 @@ export class MenuState<Payload = unknown> {
         this.#setPoint = setPoint;
         this.#media = mediaCount;
         this.#setMedia = setMediaCount;
+        this.#checks = checkCount;
+        this.#setChecks = setCheckCount;
 
         // run the highlighted item as Enter in the search asks
         search?.connect({
@@ -527,6 +542,11 @@ export class MenuState<Payload = unknown> {
     /** Set the element the menu is placed beside in place of its trigger. */
     setAnchor(element: HTMLElement | undefined): void {
         this.#anchor = element;
+    }
+
+    /** Read the height of the menu element in pixels, none until it mounts. */
+    height(): number {
+        return this.#content?.offsetHeight ?? 0;
     }
 
     /** Set the menu element and show or hide it as the menu opens and closes. */
@@ -815,6 +835,17 @@ export class MenuState<Payload = unknown> {
         onCleanup(() => this.#setMedia((count) => count - 1));
     }
 
+    /** Report whether any of the menu's own rows can be checked. */
+    hasChecks(): boolean {
+        return this.#checks() > 0;
+    }
+
+    /** Count a row that can be checked while it shows, which opens the menu's room for checks. */
+    addCheck(): void {
+        this.#setChecks((count) => count + 1);
+        onCleanup(() => this.#setChecks((count) => count - 1));
+    }
+
     /** Add an item to the menu until it unmounts. */
     join(isDisabled: Accessor<boolean>): MenuItemJoin {
         // read the item's text for typeahead from its element
@@ -1008,11 +1039,34 @@ export const MenuContent = defineComponent({
         // show the menu once open and its content ready, and hide it as it closes
         createEffect(menu.state.visibility(clock), (isOpen) => untrack(() => menu.sync(isOpen)));
 
-        // place a context menu at its point
+        // title a sheet by its own label, else by its trigger
+        const label = (): string | undefined => {
+            const own = properties["aria-label"];
+
+            return typeof own === "string" ? own : undefined;
+        };
+
+        // rise from the bottom of a compact window, else open beside the trigger or at the point
+        const sheet = new OverlaySheet(
+            () => true,
+            () => menu.state.isPresent(),
+            () => menu.root().close(true),
+        );
+        createCover(
+            () => sheet.isShown() && menu.state.isPresent(),
+            () => menu.root().close(true),
+        );
         const position = (): style.Styles => {
             const point = menu.point();
 
-            return point === undefined ? null : Position.at(point);
+            return sheet.isShown()
+                ? sheet.styles(menu.state.isPresent() ? menu.parent?.height() : 0)
+                : [
+                      Position.beside(properties.side, properties.align),
+                      Position.offset(properties.side, properties.sideOffset),
+                      menu.parent !== null && styles.submenu,
+                      point !== undefined && Position.at(point),
+                  ];
         };
 
         return (
@@ -1025,15 +1079,7 @@ export const MenuContent = defineComponent({
                     "div",
                     "menu-content",
                     rest,
-                    () => [
-                        text.chrome,
-                        surface.overlay,
-                        styles.content,
-                        Position.beside(properties.side, properties.align),
-                        Position.offset(properties.side, properties.sideOffset),
-                        menu.parent !== null && styles.submenu,
-                        position(),
-                    ],
+                    () => [text.chrome, surface.overlay, styles.content, position()],
                     {
                         id: menu.id,
                         popover: "auto" as const,
@@ -1048,8 +1094,14 @@ export const MenuContent = defineComponent({
                         get "data-align"() {
                             return properties.align;
                         },
+                        get "data-sheet"() {
+                            return sheet.isShown() ? "" : undefined;
+                        },
                         get "data-media"() {
                             return menu.hasMedia() ? "" : undefined;
+                        },
+                        get "data-checks"() {
+                            return menu.hasChecks() ? "" : undefined;
                         },
                         ref: (element) => {
                             TopLayer.of(element).watch(element, scheduler);
@@ -1062,7 +1114,25 @@ export const MenuContent = defineComponent({
                         get children() {
                             return (
                                 <Show when={menu.state.isPresent()}>
-                                    <MenuEntries menu={menu}>{properties.children}</MenuEntries>
+                                    <Show when={sheet.isShown()}>
+                                        <OverlaySheetHeader
+                                            sheet={sheet}
+                                            title={
+                                                label() ??
+                                                (menu.point() === undefined
+                                                    ? menu.state.title()
+                                                    : undefined)
+                                            }
+                                            onBack={
+                                                menu.parent === null
+                                                    ? undefined
+                                                    : () => menu.close(true)
+                                            }
+                                        />
+                                    </Show>
+                                    <OverlaySheetContext value={sheet}>
+                                        <MenuEntries menu={menu}>{properties.children}</MenuEntries>
+                                    </OverlaySheetContext>
                                 </Show>
                             );
                         },
@@ -1180,6 +1250,7 @@ export const MenuCheckboxItem = defineComponent({
             "children",
         );
         const item = menu.join(() => properties.disabled);
+        menu.addCheck();
         const hover: Hover = new Hover({
             onHoverStart: (event) => menu.hover(event.target, () => hover.isHovered()),
         });
@@ -1238,14 +1309,7 @@ export const MenuCheckboxItem = defineComponent({
                             return (
                                 <>
                                     {properties.children}
-                                    <span
-                                        data-slot="menu-indicator"
-                                        {...style.attrs(styles.indicator)}
-                                    >
-                                        <Show when={properties.checked}>
-                                            <Icon icon="check" />
-                                        </Show>
-                                    </span>
+                                    <ChoiceCheck checked={properties.checked} />
                                 </>
                             );
                         },
@@ -1308,6 +1372,7 @@ export const MenuRadioItem = defineComponent({
         const rest = omit(properties, "value", "onSelect", "disabled", "children");
         const isChecked = (): boolean => radio.value() === properties.value;
         const item = menu.join(() => properties.disabled);
+        menu.addCheck();
 
         // preview the value while the item is highlighted, until it goes
         const value = untrack(() => properties.value);
@@ -1380,14 +1445,7 @@ export const MenuRadioItem = defineComponent({
                             return (
                                 <>
                                     {properties.children}
-                                    <span
-                                        data-slot="menu-indicator"
-                                        {...style.attrs(styles.indicator)}
-                                    >
-                                        <Show when={isChecked()}>
-                                            <Icon icon="fill/circle" size="0.5em" />
-                                        </Show>
-                                    </span>
+                                    <ChoiceCheck checked={isChecked()} />
                                 </>
                             );
                         },
@@ -1593,7 +1651,13 @@ export function MenuSubTrigger(
             "data-menu-item": "" as const,
             ref: [item.ref, (element: HTMLElement) => menu.setTrigger(element)],
             onFocus: item.onFocus,
-            onClick: () => isEnabled() && menu.open("first"),
+            onClick: (event: MouseEvent) => {
+                // highlight no item under a finger, which chooses by itself
+                const isTouch = event instanceof PointerEvent && event.pointerType === "touch";
+                if (isEnabled()) {
+                    menu.open(isTouch ? "menu" : "first");
+                }
+            },
             onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
                 // open the submenu of an enabled trigger and focus its first item
                 if (isEnabled() && opens(event.key)) {

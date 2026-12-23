@@ -238,6 +238,22 @@ export class OpenState<Payload = unknown> {
         return id === "" ? first : id;
     }
 
+    /** Read the name of the trigger that labels the overlay, undefined where none has one. */
+    title(): string | undefined {
+        // take its label, else its words without its icons, keys and choice
+        const element = this.trigger()?.element;
+        const label = element?.getAttribute("aria-label") ?? undefined;
+        if (element === undefined || label !== undefined) {
+            return label;
+        }
+        const copy = element.ownerDocument.importNode(element, true);
+        for (const hidden of copy.querySelectorAll("[aria-hidden=true]")) {
+            hidden.remove();
+        }
+
+        return copy.textContent.trim() || undefined;
+    }
+
     /** Render a root's content, for the trigger it opened from where it asks. */
     render(children: OpenChildren<Payload>): JSX.Element {
         return isAsking(children) ? untrack(() => children(this.payload)) : children;

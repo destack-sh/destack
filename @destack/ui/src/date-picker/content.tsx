@@ -2,11 +2,13 @@ import { t } from "@destack/locale";
 import { PlainDate, PlainTime, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { For, type JSX, Show, useLocale, useNow } from "@destack/view";
+import { For, type JSX, Show, useLocale, useNow, usePageWindow } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Calendar } from "../calendar/index.ts";
 import { DateField } from "../date-field/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
+import { OverlaySheetEnd } from "../position/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The days a date picker offers above its calendar, counted from today. */
 const PRESETS = [
@@ -15,22 +17,42 @@ const PRESETS = [
     { label: t.context("option")`In one week`, days: 7 },
 ] as const;
 
-/** The styles of a date picker's typed field, presets and calendar. */
+/** The styles of a date picker's blocks. */
 const styles = style.create({
-    field: {
+    // stack the blocks on the edges of the overlay around them, whatever room it keeps itself
+    picker: {
         display: "grid",
-        paddingBlockStart: space[3],
-        paddingInline: space[3],
+        gridTemplateColumns: "minmax(0, 1fr)",
+        gap: space[3],
+        padding: `max(0px, calc(${space.surfaceInset} - ${inset.size}))`,
+        paddingBlockStart: `max(0px, calc(${inset.top} - ${inset.size}))`,
+    },
+    row: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+    },
+    field: {
+        flexGrow: 1,
+        minWidth: 0,
     },
     presets: {
         display: "flex",
         flexWrap: "wrap",
-        gap: space[1],
-        paddingBlockStart: space[2],
-        paddingInline: space[3],
+        gap: space[2],
     },
+    // fill the line from edge to edge
+    preset: {
+        flexGrow: 1,
+    },
+    // end the word on the edge the other blocks end on
     clear: {
-        marginInlineStart: "auto",
+        justifySelf: "end",
+        marginInlineEnd: `calc(-1 * ${space.controlSm})`,
+    },
+    // a calendar as wide as the picker around it
+    calendar: {
+        display: "flex",
     },
 });
 
@@ -79,6 +101,10 @@ export type DatePickerContentProperties = (
 
 /** Render a date picker's content: a typed day or instant above presets and a calendar. */
 export function DatePickerContent(properties: DatePickerContentProperties): JSX.Element {
+    // type a day only where the calendar is not already under a finger
+    const pageWindow = usePageWindow();
+    const isTyped = () => properties.granularity === "minute" || pageWindow.size() !== "compact";
+
     // pick the typed value on Enter
     const enter = (event: KeyboardEvent) => {
         if (event.key === "Enter" && properties.value !== undefined) {
@@ -88,20 +114,67 @@ export function DatePickerContent(properties: DatePickerContentProperties): JSX.
     };
 
     return (
-        <>
-            {/* Typed day or instant */}
-            <div onKeyDown={enter} {...style.attrs(styles.field)}>
-                <DatePickerContentField {...properties} />
+        <DatePickerBody>
+            {/* Typed day or instant, then clearing */}
+            <div {...style.attrs(isTyped() && styles.row)}>
+                <Show when={isTyped()}>
+                    <div onKeyDown={enter} {...style.attrs(styles.field)}>
+                        <DatePickerContentField {...properties} />
+                    </div>
+                </Show>
+                <DatePickerClear {...properties} />
             </div>
 
             {/* Presets and calendar */}
-            <DatePickerCalendar {...properties} />
-        </>
+            <DatePickerDays {...properties} />
+        </DatePickerBody>
     );
 }
 
 /** Render a date picker's presets and calendar, picking a day or an instant on one. */
 export function DatePickerCalendar(properties: DatePickerCalendarProperties): JSX.Element {
+    return (
+        <DatePickerBody>
+            <DatePickerDays {...properties} />
+            <DatePickerClear {...properties} />
+        </DatePickerBody>
+    );
+}
+
+/** Render the blocks of a date picker below each other, on the same edges. */
+function DatePickerBody(properties: {
+    /** The blocks, the first on top. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <div data-slot="date-picker-body" {...style.attrs(styles.picker)}>
+            {properties.children}
+        </div>
+    );
+}
+
+/** Render the button that clears a date picker's value, beside the title of a sheet. */
+function DatePickerClear(properties: DatePickerCalendarProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Show when={properties.required !== true && properties.value !== undefined}>
+            <OverlaySheetEnd>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    xstyle={styles.clear}
+                    onClick={() => pickDay(properties, undefined, locale().timeZone)}
+                >
+                    {locale().render(t.context("action")`Clear`)}
+                </Button>
+            </OverlaySheetEnd>
+        </Show>
+    );
+}
+
+/** Render a date picker's presets above its calendar. */
+function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
     // read today in the reader's time zone once the view knows the time
     const locale = useLocale();
     const now = useNow();
@@ -111,20 +184,18 @@ export function DatePickerCalendar(properties: DatePickerCalendarProperties): JS
         return time === undefined ? undefined : TimeZone.date(locale().timeZone, time);
     };
 
-    // read the day of the value
-    const day = (): PlainDate | undefined => dayOf(properties, locale().timeZone);
-
     return (
         <>
-            {/* Presets, then clearing */}
+            {/* Presets */}
             <div data-slot="date-picker-presets" {...style.attrs(styles.presets)}>
                 <Show when={today()}>
                     {(start) => (
                         <For each={PRESETS}>
                             {(preset) => (
                                 <Button
-                                    variant="ghost"
+                                    variant="secondary"
                                     size="sm"
+                                    xstyle={styles.preset}
                                     onClick={() =>
                                         pickDay(
                                             properties,
@@ -139,21 +210,12 @@ export function DatePickerCalendar(properties: DatePickerCalendarProperties): JS
                         </For>
                     )}
                 </Show>
-                <Show when={properties.required !== true && properties.value !== undefined}>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        xstyle={styles.clear}
-                        onClick={() => pickDay(properties, undefined, locale().timeZone)}
-                    >
-                        {locale().render(t.context("action")`Clear`)}
-                    </Button>
-                </Show>
             </div>
 
             {/* Calendar */}
             <Calendar
-                selected={day()}
+                xstyle={styles.calendar}
+                selected={dayOf(properties, locale().timeZone)}
                 onSelect={(picked) => pickDay(properties, picked, locale().timeZone)}
             />
         </>

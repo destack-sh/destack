@@ -1,0 +1,305 @@
+import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
+import * as typography from "@destack/theme/text";
+import { t } from "@destack/locale";
+import { color, icon, motion, radius, size, space, weight } from "@destack/theme/tokens.stylex";
+import {
+    type Accessor,
+    createContext,
+    createMemo,
+    createSignal,
+    type JSX,
+    onCleanup,
+    type Setter,
+    Show,
+    useContext,
+    useEnvironment,
+    useLocale,
+    usePageWindow,
+} from "@destack/view";
+import { Icon } from "../icon/index.ts";
+import { Swipe } from "../interaction/index.ts";
+import { type ElementProperties, renderElement } from "../render/index.ts";
+import { createKeyboardInset } from "./keyboard.ts";
+import { inset } from "./inset.stylex.ts";
+import { gripMarker } from "./marker.stylex.ts";
+import { touch } from "./touch.ts";
+
+/** The share of a compact window a sheet grows to at most, as drawers leave content to tap. */
+const SHEET_EXTENT = "80dvh";
+
+/** The styles of a sheet at the bottom edge of the window. */
+const styles = style.create({
+    sheet: {
+        insetBlockStart: "auto",
+        insetBlockEnd: 0,
+        insetInlineStart: 0,
+        insetInlineEnd: 0,
+        marginBlock: 0,
+        marginInline: 0,
+        // take the whole width over any width its caller sets
+        minWidth: "100%",
+        maxWidth: "100%",
+        maxHeight: SHEET_EXTENT,
+        overflowY: "auto",
+        overscrollBehavior: "contain",
+        borderStartStartRadius: radius[6],
+        borderStartEndRadius: radius[6],
+        borderEndStartRadius: 0,
+        borderEndEndRadius: 0,
+        paddingBlockStart: 0,
+        [inset.top]: "0px",
+        "::backdrop": {
+            backgroundColor: color.scrim,
+            opacity: { default: 1, "@starting-style": 0 },
+            transitionProperty: "opacity",
+            transitionDuration: motion.durationMedium,
+            transitionTimingFunction: motion.easingStandard,
+        },
+    },
+    // cover the sheet it opened from, whose scrim already dims the page
+    covering: (height: string) => ({
+        minHeight: height,
+        "::backdrop": { backgroundColor: "transparent" },
+    }),
+    // stay atop the rows that scroll under it
+    header: {
+        position: "sticky",
+        insetBlockStart: 0,
+        zIndex: 1,
+        // reach the edges over the content's inset, starting on the rows' text
+        marginInline: `calc(-1 * ${inset.size})`,
+        // span the sheet whatever way its content lays out
+        alignSelf: "stretch",
+        justifySelf: "stretch",
+        paddingInline: space.surfaceInset,
+        backgroundColor: color.popover,
+        touchAction: "none",
+        userSelect: "none",
+    },
+    heading: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        minHeight: size[3],
+        paddingBlockEnd: space[1],
+    },
+    end: {
+        flexShrink: 0,
+        display: "flex",
+        marginInlineStart: "auto",
+    },
+    name: {
+        fontWeight: weight.semibold,
+    },
+    title: {
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    back: {
+        [icon.base]: icon.lg,
+        display: "inline-grid",
+        placeItems: "center",
+        flexShrink: 0,
+        width: size.row,
+        height: size.row,
+        marginInlineStart: `calc(-1 * ${space[3]})`,
+        marginInlineEnd: `calc(-1 * ${space[2]})`,
+        borderRadius: radius.full,
+        cursor: "default",
+    },
+    grip: {
+        flexShrink: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        blockSize: space[5],
+        inlineSize: "100%",
+        touchAction: "none",
+        outlineStyle: "none",
+    },
+    // show the grip's focus on its bar
+    bar: {
+        width: size[4],
+        height: space[1],
+        borderRadius: radius.full,
+        backgroundColor: {
+            default: color.border,
+            [style.when.ancestor(":focus-visible", gripMarker)]: color.ring,
+        },
+    },
+    // leave a home indicator its room
+    room: (bottom: string) => ({ paddingBlockEnd: `max(${space.surfaceInset}, ${bottom})` }),
+    // stand on a phone's keyboard
+    raised: (keyboard: string) => ({
+        insetBlockEnd: keyboard,
+        maxHeight: `calc(100dvh - ${keyboard})`,
+    }),
+});
+
+/** The sheet of the nearest overlay, null outside one. */
+export const OverlaySheetContext = createContext<OverlaySheet | null>(null);
+
+/** Read the styles of a title atop an overlay's sheet, none beside an anchor. */
+export function useSheetTitle(): Accessor<style.Styles> {
+    const sheet = useContext(OverlaySheetContext);
+
+    return () => (sheet?.isShown() === true ? [typography.text.base, styles.name] : undefined);
+}
+
+/** A sheet at the bottom edge a popover or a menu shows as in a compact window. */
+export class OverlaySheet {
+    /** Whether the overlay shows as a sheet, else beside its anchor. */
+    readonly isShown: Accessor<boolean>;
+    /** The room a home indicator takes under the sheet, in CSS pixels. */
+    readonly #bottom: Accessor<number>;
+    /** The height of a phone's keyboard under the sheet, followed while it is on the page. */
+    readonly #keyboard: Accessor<Accessor<number> | undefined>;
+    /** Render the control beside the title, undefined without one. */
+    readonly end: Accessor<(() => JSX.Element) | undefined>;
+    /** Set what renders the control beside the title. */
+    readonly #setEnd: Setter<(() => JSX.Element) | undefined>;
+    /** The drag that pulls the sheet down to close it. */
+    readonly swipe: Swipe;
+
+    /** Follow the window of an overlay that takes the focus, is on the page, and closes. */
+    constructor(isFocusing: Accessor<boolean>, isPresent: Accessor<boolean>, close: () => void) {
+        // rise in a compact window, over its keyboard
+        const pageWindow = usePageWindow();
+        this.#bottom = pageWindow.bottom;
+        this.isShown = createMemo(() => pageWindow.size() === "compact" && isFocusing());
+        this.#keyboard = createMemo(() =>
+            this.isShown() && isPresent() ? createKeyboardInset() : undefined,
+        );
+
+        // take a control beside the title from the content
+        const [end, setEnd] = createSignal<(() => JSX.Element) | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.end = end;
+        this.#setEnd = setEnd;
+
+        // close it once pulled down far or fast enough
+        this.swipe = new Swipe(
+            {
+                sides: () => ["bottom"],
+                isElastic: true,
+                onSwipeEnd: ({ side }) => {
+                    if (side !== undefined) {
+                        close();
+                    }
+                },
+            },
+            useEnvironment().clock,
+        );
+    }
+
+    /** Render a control beside the title until its owner unmounts. */
+    place(render: () => JSX.Element): void {
+        this.#setEnd(() => render);
+        onCleanup(() => this.#setEnd(undefined));
+    }
+
+    /** Return the StyleX styles of the sheet, at least as tall in pixels as one it covers. */
+    styles(covered = 0): style.Styles {
+        const keyboard = this.#keyboard()?.() ?? 0;
+
+        return [
+            transition.popoverSheet,
+            touch,
+            styles.sheet,
+            styles.room(`${String(this.#bottom())}px`),
+            covered > 0 && styles.covering(`${String(covered)}px`),
+            this.swipe.style(),
+            keyboard > 0 && styles.raised(`${String(keyboard)}px`),
+        ];
+    }
+}
+
+/** Render the row with a bar atop a sheet, which a drag moves the sheet by. */
+export function OverlaySheetGrip(
+    properties: ElementProperties & Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style">,
+): JSX.Element {
+    return renderElement("div", "sheet-grip", properties, [gripMarker, styles.grip], {
+        get children() {
+            return <span {...style.attrs(styles.bar)} />;
+        },
+    });
+}
+
+/** Render a control beside the title of the sheet around it, else in place. */
+export function OverlaySheetEnd(properties: {
+    /** The control, such as a button that clears the value. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const sheet = useContext(OverlaySheetContext);
+
+    return (
+        <Show when={sheet?.isShown()} fallback={properties.children}>
+            <OverlaySheetPlace>{properties.children}</OverlaySheetPlace>
+        </Show>
+    );
+}
+
+/** Place a control beside the title of the sheet around it for as long as it renders. */
+function OverlaySheetPlace(properties: { readonly children: JSX.Element }): JSX.Element {
+    const sheet = useContext(OverlaySheetContext);
+    sheet?.place(() => properties.children);
+
+    return null;
+}
+
+/** Render the top of an overlay's sheet: its grip, its title and the way back. */
+export function OverlaySheetHeader(properties: {
+    /** The sheet, which a drag on the header pulls down. */
+    readonly sheet: OverlaySheet;
+    /** What the sheet is for, undefined where its content says so. */
+    readonly title: string | undefined;
+    /** Go back to the sheet it opened from, undefined for the first. */
+    readonly onBack?: (() => void) | undefined;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <div
+            data-slot="sheet-header"
+            {...properties.sheet.swipe.attributes()}
+            {...style.attrs(styles.header)}
+        >
+            {/* Grip */}
+            <OverlaySheetGrip aria-hidden="true" />
+
+            {/* Title, which the overlay's label already tells a screen reader */}
+            <Show when={properties.title ?? properties.sheet.end()}>
+                <div {...style.attrs(typography.text.base, styles.name, styles.heading)}>
+                    <Show when={properties.onBack}>
+                        {(goBack) => (
+                            <span
+                                role="menuitem"
+                                tabindex={-1}
+                                aria-label={locale().render(t.context("action")`Back`)}
+                                onClick={() => goBack()()}
+                                {...style.attrs(styles.back)}
+                            >
+                                <Icon
+                                    icon={
+                                        locale().direction === "rtl"
+                                            ? "chevron-right"
+                                            : "chevron-left"
+                                    }
+                                />
+                            </span>
+                        )}
+                    </Show>
+                    <span aria-hidden="true" {...style.attrs(styles.title)}>
+                        {properties.title}
+                    </span>
+                    <Show when={properties.sheet.end()}>
+                        {(render) => <span {...style.attrs(styles.end)}>{render()()}</span>}
+                    </Show>
+                </div>
+            </Show>
+        </div>
+    );
+}

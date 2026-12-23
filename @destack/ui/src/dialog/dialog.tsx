@@ -8,6 +8,7 @@ import {
     color,
     motion,
     radius,
+    icon,
     size,
     space,
     text,
@@ -33,6 +34,7 @@ import { OverlayFailure } from "../overlay-failure/index.ts";
 import { Button } from "../button/index.ts";
 import {
     stateOf,
+    createCover,
     Dismissal,
     OpenChange,
     type OpenChildren,
@@ -54,6 +56,13 @@ import {
 import { field } from "@destack/object";
 import { icons } from "../icon/icons.stylex.ts";
 import { dialogs } from "./dialog.stylex.ts";
+import {
+    OverlaySheet,
+    OverlaySheetContext,
+    OverlaySheetHeader,
+    useSheetTitle,
+} from "../position/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The widest a dialog grows. */
 const DIALOG_WIDTH = width.dialog;
@@ -63,9 +72,10 @@ const NESTED_SCRIM = "0.5";
 
 /** The styles of a dialog and its elements. */
 const styles = style.create({
-    // start icons at the text's size again, as a layer of its own whatever it opens from
+    // start icons at the text's size and wrap words again, as a layer of its own wherever it opens from
     content: {
         [icons.size]: "1em",
+        whiteSpace: "normal",
         // stack its parts in a column, so a part with no minimum height shrinks to fit
         display: { default: "none", ":is([open])": "flex" },
         flexDirection: "column",
@@ -75,7 +85,8 @@ const styles = style.create({
         maxHeight: `calc(100dvh - ${dialogs.top} - ${space[4]})`,
         marginInline: "auto",
         marginBlock: `${dialogs.top} auto`,
-        padding: space.sheetInset,
+        [inset.size]: space.sheetInset,
+        padding: inset.size,
         borderRadius: radius[5],
         // take the focus without a ring where nothing inside takes it
         outlineStyle: "none",
@@ -94,11 +105,21 @@ const styles = style.create({
             transitionBehavior: "allow-discrete",
         },
     },
+    // start on the edge every sheet starts on
+    sheet: {
+        [inset.size]: space.surfaceInset,
+        gap: space[3],
+    },
     // center the close button on the title's line
     close: {
         position: "absolute",
         top: `calc(${space.sheetInset} + ${text.lgFontSize} * ${text.lgLineHeight} / 2 - ${size[2]} / 2)`,
-        insetInlineEnd: space[3],
+        // end the cross, half as wide as its icon, on the edge the content ends on
+        insetInlineEnd: `calc(${inset.size} - (${size[2]} - ${icon.base}) / 2 - ${icon.base} / 4)`,
+    },
+    // keep the close button on the title's line under a sheet's grip
+    closeSheet: {
+        top: `calc(${space[5]} + ${space[3]} + ${text.baseFontSize} * ${text.baseLineHeight} / 2 - ${size[2]} / 2)`,
     },
     header: {
         display: "flex",
@@ -162,6 +183,12 @@ export class DialogState<Payload = unknown> {
         this.isModal = () => options.modal !== false;
         this.#titles = new CollectionBuilder();
         this.#descriptions = new CollectionBuilder();
+
+        // cover the app while the page behind it is dimmed
+        createCover(
+            () => this.isOpen() && this.isModal(),
+            () => this.close(),
+        );
     }
 
     /** Name the dialog by its title until the title unmounts. */
@@ -258,6 +285,8 @@ export interface DialogContentAttributes extends Omit<
     JSX.DialogHtmlAttributes<HTMLDialogElement>,
     "class" | "onClose"
 > {
+    /** Where it stands: in the window or a compact one's sheet by default, else by its styles. */
+    readonly placement?: "window" | "custom";
     /** The StyleX styles applied after the dialog's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -348,7 +377,7 @@ export const DialogContent = defineComponent({
         // read the dialog and store its element for the effect below
         const dialog = useDialog();
         const locale = useLocale();
-        const rest = omit(properties, "showCloseButton", "children");
+        const rest = omit(properties, "showCloseButton", "placement", "children");
         let element: HTMLDialogElement | undefined;
         onCleanup(() => {
             // leave the stack when the dialog unmounts open
@@ -356,6 +385,13 @@ export const DialogContent = defineComponent({
                 dialog.detach(element);
             }
         });
+
+        // rise from the bottom of a compact window
+        const sheet = new OverlaySheet(
+            () => properties.placement !== "custom" && dialog.isModal(),
+            () => dialog.state.isPresent(),
+            () => dialog.close(),
+        );
 
         // show or close the dialog element as the state changes
         createEffect(
@@ -374,7 +410,11 @@ export const DialogContent = defineComponent({
                     "dialog",
                     "dialog-content",
                     rest,
-                    [surface.overlay, styles.content, transition.dialog],
+                    () => [
+                        surface.overlay,
+                        styles.content,
+                        sheet.isShown() ? [styles.sheet, sheet.styles()] : transition.dialog,
+                    ],
                     {
                         id: dialog.id,
                         get "data-open"() {
@@ -382,6 +422,9 @@ export const DialogContent = defineComponent({
                         },
                         get "data-closed"() {
                             return dialog.isOpen() ? undefined : "";
+                        },
+                        get "data-sheet"() {
+                            return sheet.isShown() ? "" : undefined;
                         },
                         closedby: "any" as const,
                         get "aria-labelledby"() {
@@ -401,9 +444,14 @@ export const DialogContent = defineComponent({
                             // mount the parts only while on the page, as most dialogs stay closed
                             return (
                                 <Show when={dialog.state.isPresent()}>
-                                    <Boundary ungranted="show" fallback={OverlayFailure}>
-                                        {properties.children}
-                                    </Boundary>
+                                    <Show when={sheet.isShown()}>
+                                        <OverlaySheetHeader sheet={sheet} title={undefined} />
+                                    </Show>
+                                    <OverlaySheetContext value={sheet}>
+                                        <Boundary ungranted="show" fallback={OverlayFailure}>
+                                            {properties.children}
+                                        </Boundary>
+                                    </OverlaySheetContext>
                                     <Show when={properties.showCloseButton}>
                                         <Button
                                             isIconOnly
@@ -414,7 +462,10 @@ export const DialogContent = defineComponent({
                                             onClick={(event) =>
                                                 dialog.close(new OpenChange("close-press", event))
                                             }
-                                            xstyle={styles.close}
+                                            xstyle={[
+                                                styles.close,
+                                                sheet.isShown() && styles.closeSheet,
+                                            ]}
                                         >
                                             <Icon icon="x" />
                                         </Button>
@@ -441,12 +492,20 @@ export function DialogFooter(properties: DialogElementProperties<HTMLDivElement>
 
 /** Render the title that names its dialog. */
 export function DialogTitle(properties: DialogElementProperties<HTMLHeadingElement>): JSX.Element {
+    // label the dialog for as long as the title renders
     const dialog = useDialog();
     dialog.title();
+    const sheetTitle = useSheetTitle();
 
-    return renderElement("h2", "dialog-title", properties, [typography.text.lg, styles.title], {
-        id: dialog.titleId,
-    });
+    return renderElement(
+        "h2",
+        "dialog-title",
+        properties,
+        () => [typography.text.lg, styles.title, sheetTitle()],
+        {
+            id: dialog.titleId,
+        },
+    );
 }
 
 /** Render the description that describes its dialog. */

@@ -109,7 +109,10 @@ export function FloatingPanelTrigger<Payload = unknown>(
 }
 
 /** The properties of a panel's content, the native dialog's attributes included. */
-export type FloatingPanelContentProperties = Omit<DialogContentProperties, "showCloseButton"> & {
+export type FloatingPanelContentProperties = Omit<
+    DialogContentProperties,
+    "showCloseButton" | "placement"
+> & {
     /** Where it is in the window, in pixels, which makes it controlled. */
     readonly bounds?: FrameBounds;
     /** Where it is at first, the middle of the window by default. */
@@ -172,6 +175,7 @@ export function FloatingPanelContent(properties: FloatingPanelContentProperties)
     return (
         <FrameContext value={frame}>
             <DialogContent
+                placement="custom"
                 data-slot="floating-panel-content"
                 closedby="closerequest"
                 {...rest}

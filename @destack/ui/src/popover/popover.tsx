@@ -25,6 +25,7 @@ import {
 import { OverlayFailure } from "../overlay-failure/index.ts";
 import { transition } from "@destack/theme/motion";
 import {
+    createCover,
     stateOf,
     OpenChange,
     type OpenChildren,
@@ -33,7 +34,16 @@ import {
     TopLayer,
     type TriggerProperties,
 } from "../layer/index.ts";
-import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
+import {
+    type Anchor,
+    ANCHOR_PROPERTIES,
+    OverlaySheet,
+    OverlaySheetContext,
+    OverlaySheetHeader,
+    useSheetTitle,
+    Position,
+    PositionAnchor,
+} from "../position/index.ts";
 import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -43,6 +53,7 @@ import {
 } from "@destack/view/declare";
 import { icons } from "../icon/icons.stylex.ts";
 import { type PopoverOptions, PopoverState } from "./state.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The properties people change in a popover's controls and inspector. */
 const POPOVER_CONTENT_PROPERTIES = {
@@ -101,19 +112,22 @@ const styles = style.create({
     // hug a few controls, as a bar beside selected words does
     fit: {
         width: "fit-content",
-        padding: space.popupInset,
+        [inset.size]: space.popupInset,
     },
     content: {
         outlineStyle: "none",
         // set its own text and icons, as its element inherits from wherever it sits in the page
         textAlign: "start",
+        whiteSpace: "normal",
         [icons.size]: "1em",
         width: width.popover,
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowWrap: "anywhere",
         inset: "auto",
-        padding: space.surfaceInset,
+        [inset.size]: space.surfaceInset,
+        [inset.top]: space.surfaceInset,
+        padding: inset.size,
     },
     modal: {
         "::backdrop": {
@@ -153,7 +167,6 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.muted },
         },
         color: color.mutedForeground,
-        cursor: "pointer",
     },
     description: {
         color: color.mutedForeground,
@@ -282,6 +295,24 @@ export const PopoverContent = defineComponent({
             "children",
         );
 
+        // rise from the bottom of a compact window where it takes the focus
+        const sheet = new OverlaySheet(
+            () => popover.isModal() || properties.popover === "auto",
+            () => popover.state.isPresent(),
+            () => popover.close(),
+        );
+        createCover(
+            () => sheet.isShown() && popover.state.isPresent(),
+            () => popover.close(),
+        );
+
+        // title a sheet by its own label, else by its trigger
+        const name = (): string | undefined => {
+            const own = properties["aria-label"];
+
+            return typeof own === "string" ? own : popover.state.title();
+        };
+
         // mount the parts while on the page, and in server markup, which opens without scripts
         const [isServed, setServed] = createSignal(isServer || isHydrating(), { ownedWrite: true });
         onSettled(() => {
@@ -289,9 +320,17 @@ export const PopoverContent = defineComponent({
         });
         const children = (): JSX.Element => (
             <Show when={isServed() || popover.state.isPresent()}>
-                <Boundary ungranted="show" fallback={OverlayFailure}>
-                    {properties.children}
-                </Boundary>
+                <Show when={sheet.isShown()}>
+                    <OverlaySheetHeader
+                        sheet={sheet}
+                        title={popover.isTitled() ? undefined : name()}
+                    />
+                </Show>
+                <OverlaySheetContext value={sheet}>
+                    <Boundary ungranted="show" fallback={OverlayFailure}>
+                        {properties.children}
+                    </Boundary>
+                </OverlaySheetContext>
             </Show>
         );
         const modalRest = omit(rest, "tabindex");
@@ -323,10 +362,14 @@ export const PopoverContent = defineComponent({
                             text.sm,
                             surface.overlay,
                             styles.content,
-                            properties.width === "fit" && styles.fit,
+                            properties.width === "fit" && !sheet.isShown() && styles.fit,
                             properties.width === "wide" && styles.wide,
-                            Position.beside(properties.side, properties.align),
-                            Position.offset(properties.side, properties.sideOffset),
+                            sheet.isShown()
+                                ? sheet.styles()
+                                : [
+                                      Position.beside(properties.side, properties.align),
+                                      Position.offset(properties.side, properties.sideOffset),
+                                  ],
                         ],
                         {
                             id: popover.id,
@@ -354,6 +397,9 @@ export const PopoverContent = defineComponent({
                             },
                             get "data-align"() {
                                 return properties.align;
+                            },
+                            get "data-sheet"() {
+                                return sheet.isShown() ? "" : undefined;
                             },
                             ref: (element) => {
                                 TopLayer.of(element).watch(element, scheduler);
@@ -386,6 +432,7 @@ export const PopoverContent = defineComponent({
                         data-closed={popover.isOpen() ? undefined : ""}
                         data-side={properties.side}
                         data-align={properties.align}
+                        data-sheet={sheet.isShown() ? "" : undefined}
                         {...modalRest}
                         ref={(element) => popover.setContent(element)}
                         children={children()}
@@ -400,11 +447,15 @@ export const PopoverContent = defineComponent({
                                 text.sm,
                                 surface.overlay,
                                 styles.content,
-                                properties.width === "fit" && styles.fit,
+                                properties.width === "fit" && !sheet.isShown() && styles.fit,
                                 properties.width === "wide" && styles.wide,
-                                transition.modalPopover,
-                                styles.modal,
-                                Position.area(properties.side, properties.align),
+                                sheet.isShown()
+                                    ? sheet.styles()
+                                    : [
+                                          transition.modalPopover,
+                                          styles.modal,
+                                          Position.area(properties.side, properties.align),
+                                      ],
                                 properties.xstyle,
                             ],
                             properties.style,
@@ -483,12 +534,19 @@ export function PopoverTitle(
     // label the popover for as long as the title renders
     const popover = usePopover();
     popover.title();
+    const sheetTitle = useSheetTitle();
 
-    return renderElement("h2", "popover-title", properties, [text.sm, styles.title], {
-        get id() {
-            return `${popover.id}-title`;
+    return renderElement(
+        "h2",
+        "popover-title",
+        properties,
+        () => [text.sm, styles.title, sheetTitle()],
+        {
+            get id() {
+                return `${popover.id}-title`;
+            },
         },
-    });
+    );
 }
 
 /** Render the description that describes its popover. */

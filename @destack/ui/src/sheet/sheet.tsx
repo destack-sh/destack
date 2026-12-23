@@ -164,6 +164,7 @@ export const SheetContent = defineComponent({
                 data-slot="sheet-content"
                 data-side={properties.side}
                 {...rest}
+                placement="custom"
                 xstyle={[
                     transition.sheet,
                     styles.sheet,

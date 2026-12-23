@@ -62,7 +62,7 @@ const styles = style.create({
             default: null,
             ":has(option[data-slot=select-placeholder]:checked)": color.mutedForeground,
         },
-        cursor: { default: "pointer", ":disabled": "not-allowed" },
+        cursor: { default: null, ":disabled": "not-allowed" },
     },
     sm: {
         height: size[1],

@@ -22,7 +22,6 @@ const styles = style.create({
     },
     content: {
         width: "auto",
-        padding: 0,
     },
 });
 
