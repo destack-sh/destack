@@ -1,3 +1,4 @@
+import { VIEWER_ROLE } from "../role/table.ts";
 import { testSimulation, TEST_START } from "@destack/test/world";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
@@ -1445,6 +1446,42 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
         .select({ delegateScope: accessGrant.delegateScope })
         .from(accessGrant);
     expect(remaining).toEqual([{ delegateScope: "space-remaining" }]);
+});
+
+test("end the relationships of a removed subject and its sets", async () => {
+    await using simulation = testSimulation();
+    const { database, authorizer, environment, close } = await openFixture(
+        Scope.universe.id,
+        simulation,
+    );
+    await using _closing = { [Symbol.asyncDispose]: close };
+
+    // give the members of two groups a role on a space, and one group itself
+    const access = new TestAccess(database, environment);
+    const object = principal.space.reference(Scope.universe.id, "space");
+    const gone = principal.group.reference("account", "group-gone");
+    const kept = principal.group.reference("account", "group-kept");
+    const members = [gone, kept].map((each) => ({ ...each, relation: "member" }));
+    for (const subject of [gone, ...members]) {
+        await access.relate({
+            id: Identifier.create("relationship", environment),
+            object,
+            role: VIEWER_ROLE.id,
+            subject,
+            createdAt: 0,
+            expiresAt: null,
+        });
+    }
+
+    // remove the first group
+    await database.commit((transaction) => authorizer.cascade(transaction, gone));
+
+    // leave only the other group's members
+    const remaining = await database
+        .select({ id: accessRelationship.subjectId, set: accessRelationship.subjectRelation })
+        .from(accessRelationship)
+        .where(eq(accessRelationship.subjectType, principal.group.name));
+    expect(remaining).toEqual([{ id: "group-kept", set: "member" }]);
 });
 
 test("merge a grant into the live one", async () => {

@@ -1720,8 +1720,23 @@ export class Authorizer {
         );
     }
 
-    /** Cascade a removed subject through the field relations that accept it. */
+    /** Cascade a removed subject through the field relations and relationships naming it. */
     async #cascade(transaction: Transaction, subject: Subject): Promise<void> {
+        // end its relationships and those of its sets, but one an object must keep
+        const named = await transaction
+            .view()
+            .select(
+                accessRelationship,
+                ["subjectPackageId", "subjectType", "subjectScope", "subjectId"],
+                [[subject.packageId, subject.type, subject.scope, subject.id]],
+            );
+        const ended = named
+            .map((row) => Table.record(accessRelationship, row))
+            .filter((row) => !this.isRequired(Relationship.decode(row)));
+        await transaction.write(
+            ...ended.map((row) => ({ table: accessRelationship, before: row, after: null })),
+        );
+
         // find the field relations that cascade and accept the subject
         const cascading = [...this.schema.tableMappings.values()].flatMap((mapping) =>
             Object.entries(mapping.policy.definition.relations ?? {})
