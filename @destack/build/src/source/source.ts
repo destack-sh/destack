@@ -24,6 +24,9 @@ const MODULE_DIRECTORIES = ["src", "test", "tests"];
 /** A test module's path within its package: a test file, or a module of a test directory. */
 const TEST_MODULE = /(?:^|[\\/])tests?[\\/]|\.test\.[cm]?[jt]sx?$/u;
 
+/** A handler module's path within its package: an object's code beside it, named after it. */
+const HANDLER_MODULE = /^src[\\/](.+\.handler)\.ts$/u;
+
 /** The module extensions a package's own sources use. */
 const SOURCE_EXTENSION = /\.(?:[cm]?ts|tsx)$/u;
 
@@ -280,6 +283,16 @@ async function readPackageSource(
         const module = selectModule(entry, conditions);
         if (module !== undefined) {
             exports[name] = resolve(directory, module);
+        }
+    }
+
+    // compile the code of the package's object types, which each store of them runs
+    if (entries === undefined) {
+        for (const file of await Project.files(directory, files)) {
+            const name = HANDLER_MODULE.exec(relative(directory, file))?.[1];
+            if (name !== undefined) {
+                exports[`./${name}`] = file;
+            }
         }
     }
 
