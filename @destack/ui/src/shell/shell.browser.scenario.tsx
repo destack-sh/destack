@@ -3,7 +3,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { SpaceFrame } from "./shell.scenario.tsx";
 import { Shell } from "./shell.tsx";
 
-/** A space's frame on a phone, its side panels laid over the shown app. */
+/** A space's frame on a phone, its rail and its side panels laid over the shown app. */
 export const shellNarrow = defineScenario({
     of: Shell,
     interaction: viewInteraction,
@@ -15,6 +15,7 @@ export const shellNarrow = defineScenario({
         {
             press: "ControlOrMeta+b",
             then: [
+                { count: { role: "navigation", name: "Apps" }, is: 1 },
                 { count: { role: "complementary", name: "Projects" }, is: 1 },
                 { count: { role: "complementary", name: "Details" }, is: 0 },
             ],
@@ -22,6 +23,7 @@ export const shellNarrow = defineScenario({
         {
             press: "ControlOrMeta+Alt+b",
             then: [
+                { count: { role: "navigation", name: "Apps" }, is: 0 },
                 { count: { role: "complementary", name: "Projects" }, is: 0 },
                 { count: { role: "complementary", name: "Details" }, is: 1 },
             ],
@@ -29,6 +31,7 @@ export const shellNarrow = defineScenario({
         { press: "Escape" },
     ],
     then: [
+        { count: { role: "navigation", name: "Apps" }, is: 0 },
         { count: { role: "complementary", name: "Projects" }, is: 0 },
         { count: { role: "complementary", name: "Details" }, is: 0 },
     ],

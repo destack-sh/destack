@@ -18,6 +18,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    untrack,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -25,7 +26,7 @@ import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
-import { bands, bar, titlebar } from "./bands.stylex.ts";
+import { bands, bar, column, titlebar } from "./bands.stylex.ts";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -93,6 +94,8 @@ const styles = style.create({
         overflow: "clip",
         // set the tab row's height while it shows
         [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": bar.height },
+        // set the width of a rail among its parts
+        [bands.rail]: { default: "0px", ":has(> [data-slot=rail])": column.rail },
         // leave the window's buttons their room in the first bar, or above the rail
         [bands.room]: { default: titlebar.start, ":has(> [data-slot=rail])": "0px" },
     },
@@ -124,6 +127,7 @@ const styles = style.create({
         gridArea: "end",
         [bands.region]: width.inspector,
         [bands.room]: "0px",
+        [bands.rail]: "0px",
         inlineSize: BESIDE,
     },
     // draw a ground under the element below the tab row
@@ -148,7 +152,7 @@ const styles = style.create({
         position: "absolute",
         insetBlock: 0,
         zIndex: 2,
-        inlineSize: `min(${bands.region}, ${String(SHEET_SHARE * 100)}cqw)`,
+        inlineSize: `min(${bands.region}, calc(${String(SHEET_SHARE * 100)}cqw - ${bands.rail}))`,
         boxShadow: shadow.overlay,
         "::before": { display: "none" },
     },
@@ -211,7 +215,7 @@ const styles = style.create({
 /** The sheet each region turns into in a narrow shell, on its own edge. */
 const sheets = style.create({
     start: {
-        insetInlineStart: 0,
+        insetInlineStart: bands.rail,
     },
     end: {
         insetInlineEnd: 0,
@@ -286,6 +290,8 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
     readonly layout: ShellLayout;
     /** Handle the person arranging the regions: a finished resize, or a fold. */
     readonly onLayoutChange: (layout: ShellLayout) => void;
+    /** What the content shows, such as its address: an open start sheet closes as it changes. */
+    readonly place?: string | undefined;
 };
 
 /** A shell's arrangement as its parts read and change it. */
@@ -342,9 +348,14 @@ export class ShellState {
     }
 }
 
+/** Read the shell around a part that stands without one too, null outside one. */
+export function useShellMaybe(): ShellState | null {
+    return useContext(ShellContext);
+}
+
 /** Read the shell around a part, refusing a part outside one. */
 export function useShell(): ShellState {
-    const shell = useContext(ShellContext);
+    const shell = useShellMaybe();
     if (shell === null) {
         throw new TypeError("a shell's parts need a shell around them");
     }
@@ -381,6 +392,17 @@ export function Shell(properties: ShellProperties): JSX.Element {
             }
         },
     );
+
+    // close the start's sheet once the content shows something else
+    createEffect(
+        () => properties.place,
+        () => {
+            if (untrack(shell.sheet) === "start") {
+                shell.close();
+            }
+        },
+        { defer: true },
+    );
     const actions = useActions();
     onCleanup(actions.handle(toggleStart, { run: () => shell.toggle("start") }));
     onCleanup(actions.handle(toggleEnd, { run: () => shell.toggle("end") }));
@@ -411,7 +433,8 @@ export function Shell(properties: ShellProperties): JSX.Element {
             if (sheet === null || root === undefined) {
                 return undefined;
             }
-            const front = new Set([`shell-${sheet}`, "shell-scrim"]);
+            const rail = sheet === "start" ? ["rail"] : [];
+            const front = new Set([`shell-${sheet}`, "shell-scrim", ...rail]);
             const behind = [...root.children].filter(
                 (child) =>
                     !front.has(child.getAttribute("data-slot") ?? "") &&
@@ -435,7 +458,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
                 {renderElement(
                     "div",
                     "shell",
-                    omit(properties, "layout", "onLayoutChange", "children"),
+                    omit(properties, "layout", "onLayoutChange", "place", "children"),
                     () => [
                         surface.sidebar,
                         styles.shell,

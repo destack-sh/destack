@@ -18,12 +18,20 @@ export const titlebar = defineConsts({
     height: "min(env(titlebar-area-x, var(--titlebar-area-x, 0px)), env(titlebar-area-height, var(--titlebar-area-height, 0px)))",
 });
 
+/** The column of a shell's rail. */
+export const column = defineConsts({
+    /** Its width: a tile between its edges, and its line. */
+    rail: "calc(var(--destack-size-3) + 2 * var(--destack-space-3) + var(--destack-stroke-border))",
+});
+
 /** The sizes of the bands along a shell's edges. */
 export const bands = defineVars({
     /** The height of the tab row, zero without tabs. */
     tabs: "0px",
     /** The room the first bar leaves the window's buttons at its start. */
     room: "0px",
+    /** The width of the rail beside a start region over the content, zero without a rail. */
+    rail: "0px",
     /** The width a side region asks for. */
     region: "0px",
     /** The most width a side region takes beside the content. */

@@ -47,6 +47,8 @@ import {
 } from "../render/index.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { surface } from "@destack/theme/surface";
+import { transition } from "@destack/theme/motion";
+import { useShellMaybe } from "../shell/shell.tsx";
 import { titlebar } from "../shell/bands.stylex.ts";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
@@ -138,6 +140,18 @@ const styles = style.create({
         borderInlineEndColor: color.border,
         // take the shell's rail column, its whole height
         gridArea: "rail",
+    },
+    // stand over the content of a narrow shell, beside its start region
+    sheet: {
+        position: "absolute",
+        insetBlockStart: 0,
+        insetInlineStart: 0,
+        zIndex: 3,
+    },
+    // wait past the shell's start edge
+    aside: {
+        opacity: 0,
+        translate: { default: "-100% 0", ":dir(rtl)": "100% 0" },
     },
     // stand the first place at the top, apart from the rest
     header: {
@@ -390,10 +404,18 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
 
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
+    // slide in and out with the start region of a narrow shell
+    const shell = useShellMaybe();
+    const isOver = () => shell?.arrangement() === "over";
+    const isFolded = () => shell?.isFolded("start") === true;
+
     return renderElement(
         "nav",
         "rail",
         merge(properties, {
+            get inert() {
+                return isOver() && isFolded();
+            },
             get children() {
                 return (
                     <Boundary ungranted="ask" fallback={BoundaryFailure}>
@@ -402,7 +424,12 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
                 );
             },
         }),
-        [surface.sidebar, styles.rail],
+        () => [
+            surface.sidebar,
+            styles.rail,
+            isOver() && [styles.sheet, transition.fold],
+            isOver() && isFolded() && [styles.aside, transition.folded],
+        ],
     );
 }
 
