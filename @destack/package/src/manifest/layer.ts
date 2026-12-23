@@ -40,7 +40,7 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
 const NATIVE_FILE = /\.(?:node|dylib|dll|so(?:\.\d+)*)$/u;
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 21;
+export const LAYER_CACHE_KEY = 22;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -77,6 +77,9 @@ export const BuildLayerBundle = schema.object({
 /** A shipped bundle with the link that finds it: its runtime, its linkage and its images. */
 export type BuildLayerBundle = schema.Infer<typeof BuildLayerBundle>;
 
+/** How long a page may stay open on a replaced version: over a weekend. */
+export const PAGE_MILLISECONDS = 3 * 24 * 60 * 60_000;
+
 /** The index of a layer directory, written once with it, so opening it reads one file. */
 export const BuildLayerIndex = schema.object({
     /** The cache key the layer was written under. */
@@ -87,6 +90,8 @@ export const BuildLayerIndex = schema.object({
     images: schema.record(Digest, BuildImage),
     /** The shipped bundles, each with its link. */
     bundles: schema.array(BuildLayerBundle),
+    /** The browser bundles of earlier layers which open pages still load, each with its end. */
+    history: schema.array(schema.object({ digest: Digest, replacedAt: schema.int() })),
     /** The files attached to each shipped image, such as its npm tarball. */
     attachments: schema.record(Digest, schema.array(PackageFile)),
     /** The byte count of each layered build's manifest, by the manifest's digest. */
@@ -266,6 +271,7 @@ export class BuildLayer {
                 releases: [],
                 images: {},
                 bundles: [],
+                history: [],
                 attachments: {},
                 builds: {},
                 sizes: {},
@@ -320,6 +326,7 @@ export class BuildLayer {
         directory: string,
         images: ReadonlyMap<Digest, BuildImage>,
         bundles: readonly BuildLayerBundle[],
+        history: BuildLayerIndex["history"],
         attachments: ReadonlyMap<Digest, readonly PackageFile[]>,
         builds: BuildLayerIndex["builds"],
         references: ReadonlyMap<Digest, readonly Pick<PackageFile, "digest" | "size">[]>,
@@ -362,6 +369,7 @@ export class BuildLayer {
             releases: [...images.keys()],
             images: Object.fromEntries(images),
             bundles: [...bundles],
+            history,
             attachments: Object.fromEntries(
                 [...attachments].map(([image, attached]) => [image, [...attached]] as const),
             ),
@@ -390,6 +398,24 @@ export class BuildLayer {
     /** List the shipped bundles, each with its link. */
     get bundles(): readonly BuildLayerBundle[] {
         return this.#index.bundles;
+    }
+
+    /** List the browser bundles of earlier layers which open pages still load. */
+    get history(): BuildLayerIndex["history"] {
+        return this.#index.history;
+    }
+
+    /** List the history of the next layer, which ships some bundles from a time on. */
+    nextHistory(bundles: readonly Digest[], time: number): BuildLayerIndex["history"] {
+        // end the browser bundles now, and leave out those whose pages closed
+        const ended = this.bundles
+            .filter((bundle) => bundle.runtime === "browser")
+            .map(({ digest }) => ({ digest, replacedAt: time }));
+
+        return [...ended, ...this.history].filter(
+            ({ digest, replacedAt }) =>
+                !bundles.includes(digest) && time - replacedAt < PAGE_MILLISECONDS,
+        );
     }
 
     /** Report whether the layer ships a bundle. */
