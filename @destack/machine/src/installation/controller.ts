@@ -912,7 +912,7 @@ export class InstallationController {
                 }
                 const after = afterById.get(row.id);
                 const condition = after?.conditions[DEPLOYED_CONDITION];
-                if (condition?.reason === "WaitingForBuild") {
+                if (condition?.reason === "WaitingForImage") {
                     failed.add(row.id);
                     firstError ??= InstallationError.of(
                         "BUILD_UNAVAILABLE",
@@ -1645,7 +1645,7 @@ export class InstallationController {
             await call.observe(
                 installation,
                 target,
-                Installation.waitingForBuild(image),
+                Installation.waitingForImage(image),
                 DEPLOYED_CONDITION,
             );
 
