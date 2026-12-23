@@ -902,7 +902,8 @@ function ObjectShareSubject(properties: {
     const reference = () => Subject.object(properties.subject);
     const appearance = useObjectAppearance(reference);
     const title = () => {
-        const name = appearance()?.title ?? "";
+        // say so where the person cannot find who it is, such as a deleted group
+        const name = appearance()?.title ?? locale().render(t.context("label")`Unknown`);
 
         return properties.isYou
             ? locale().render(t.context("label")`${argument("name")} (you)`, { name })

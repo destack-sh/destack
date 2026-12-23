@@ -9160,6 +9160,12 @@
             "locations": ["src/permission/permission.tsx"],
             "translation": "Voller Zugriff"
         },
+        "ukxyyzp2coun": {
+            "source": "Unknown",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Unbekannt"
+        },
         "us7bzt175sko": {
             "source": "Shows the value, which a person can select but not change.",
             "locations": ["src/input/input.tsx"],
