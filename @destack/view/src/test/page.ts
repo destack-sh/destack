@@ -555,6 +555,7 @@ class ScenarioTab {
             (await ScenarioTab.#open(scenario.name, kind, time, host, isReused, recordings));
         tab.name = scenario.name;
         tab.errors.length = 0;
+        await tab.#resize(scenario.globals ?? {});
 
         // trace where the page is once its test fails, from before it loads, as its load may hang
         BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
@@ -646,6 +647,7 @@ class ScenarioTab {
         // open the view at the universe, which sends the page on to its installation's origin
         const kind = scenario.globals?.pointer ?? "mouse";
         const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false, recordings);
+        await tab.#resize(scenario.globals ?? {});
         BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
         const path = ViewPath.join(ViewDescription.root(scenario.of.name, scenario.of), "/");
         const address = ViewAddress.of({
@@ -806,6 +808,12 @@ class ScenarioTab {
         }
 
         return context;
+    }
+
+    /** Make the window as wide as a scenario's globals ask, else as a laptop's. */
+    async #resize(globals: Globals): Promise<void> {
+        const width = globals.width ?? VIEWPORT.width;
+        await this.page.setViewportSize({ ...VIEWPORT, width });
     }
 
     /** Load the scenario page showing a scenario, once its screen is exposed. */

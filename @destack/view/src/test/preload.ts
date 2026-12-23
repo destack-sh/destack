@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadTransforms } from "@destack/build/local";
 import { BunEnvironment } from "@destack/environment/bun";
 import {
@@ -78,10 +79,16 @@ async function registerDomTransforms(): Promise<void> {
     const plugins: TransformPlugin[] = [];
     await collectPlugins(raw, root, isServer, plugins);
 
-    // ignore CSS imports and compile `?font` imports as fontPlugin does
+    // resolve the framework, ignore CSS imports and compile `?font` imports as fontPlugin does
     await environment.process.runtime.plugin({
         name: "destack-dom-assets",
         setup(build) {
+            // resolve the framework from this installation, as an app's folder has none
+            build.onResolve({ filter: /^(?:solid-js|@solidjs\/web)(?:\/|$)/u }, ({ path }) => ({
+                path: fileURLToPath(import.meta.resolve(path)),
+            }));
+
+            // load styles as nothing and fonts as their metrics
             build.onLoad({ filter: /\.css$/u }, () => ({ contents: "", loader: "js" }));
             build.onResolve({ filter: /\?font$/u }, ({ path, importer }) => {
                 const specifier = path.slice(0, -"?font".length);

@@ -15,7 +15,7 @@ const DisplayGlobals = schema.object({
     locale: schema.string().min(1).exactOptional(),
     /** The text direction, the locale's own when absent. */
     direction: schema.enum(["ltr", "rtl"]).exactOptional(),
-    /** The container width in CSS pixels, the host's own when absent. */
+    /** The width of the window and the container in CSS pixels, the host's own when absent. */
     width: schema.number().int().positive().exactOptional(),
     /** What points at the scenario, a mouse when absent. */
     pointer: schema.enum(["mouse", "pen", "touch"]).exactOptional(),

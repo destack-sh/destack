@@ -409,7 +409,7 @@ export class BrowserScreen {
     /** Settle a frame's screen, finishing finite animations in the same call when asked. */
     async #settle(frame: Frame, animations?: "finish"): Promise<void> {
         // run screen.settle and finish finite animations in one page evaluation when asked
-        await frame.evaluate(
+        const settled = frame.evaluate(
             async ([global, shouldFinish]) => {
                 // settle the exposed screen, then finish finite animations when requested
                 const targets: unknown = Reflect.get(globalThis, global);
@@ -433,6 +433,10 @@ export class BrowserScreen {
             },
             [TEST_GLOBAL, animations === "finish"] as const,
         );
+
+        // pass a paused page's time meanwhile, as its work may wait for a frame
+        await this.#pass(settled);
+        await settled;
     }
 
     /** Wait for the page's work, then its transitions and animations, to end. */
@@ -686,7 +690,8 @@ export class BrowserScreen {
         });
 
         // refuse a point outside the viewport, where a pointer reaches no element
-        const isShown = to.x >= 0 && to.y >= 0 && to.x < VIEWPORT.width && to.y < VIEWPORT.height;
+        const window = this.page.viewportSize() ?? VIEWPORT;
+        const isShown = to.x >= 0 && to.y >= 0 && to.x < window.width && to.y < window.height;
         if (!isShown) {
             throw new TypeError(
                 `pointing at ${JSON.stringify(target)} is invalid: its point '${String(to.x)}', '${String(to.y)}' lies outside the viewport`,

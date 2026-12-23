@@ -222,13 +222,16 @@ export class MemoryMachine {
 
         return {
             origin: network.origin,
-            // fail fetches while offline, as a browser's fetch rejects without a network
             fetch: async (request, options) => {
+                // fail while offline, as a browser's fetch rejects without a network
                 if (isOffline()) {
                     throw new TypeError("network is invalid: the device is offline");
                 }
 
-                return await network.fetch(request, options);
+                // fetch as the world's task, which the world settles before each step
+                return await this.#environment.scheduler.task(async () =>
+                    network.fetch(request, options),
+                );
             },
             connect: (address, options) => network.connect(address, options),
             websocket: (url, protocols) => network.websocket(url, protocols),

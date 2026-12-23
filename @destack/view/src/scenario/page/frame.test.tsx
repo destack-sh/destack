@@ -4,6 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { useLocale } from "../../page/locale.ts";
 import { defineScenario } from "@destack/scenario";
 import { type ScenarioFrame, renderScenario } from "./frame.ts";
+import { MemoryPort } from "./port.ts";
 import { TEST_DECLARED } from "../../test/declared.tsx";
 
 /** The properties of a greeting. */
@@ -53,6 +54,20 @@ function frames(...rendered: ScenarioFrame[]): HTMLElement[] {
         return frame;
     });
 }
+
+test("leave a framed page the width of its frame", () => {
+    // join the space of a framing page
+    const { port1, port2 } = new MessageChannel();
+    onTestFinished(() => port2.close());
+    const [framed] = frames({
+        declared: TEST_DECLARED,
+        scenario: greetingLoud,
+        globals: { width: 320 },
+        space: new MemoryPort(port1, {}, null),
+    });
+
+    expect(framed?.style.width).toBe("");
+});
 
 test("render in the frame's globals", () => {
     const [arabic, plain, mirrored] = frames(

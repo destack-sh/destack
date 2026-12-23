@@ -776,7 +776,7 @@ function coverOf(control: HTMLElement): string | undefined {
 
     // allow layers, sticky boxes and labels
     const isLayer = hit.closest(LAYERS) !== null;
-    const isUnderSticky = hit instanceof HTMLElement && isSticky(hit);
+    const isUnderSticky = isSticky(hit);
     const isLabel = hit.closest("label")?.control === control;
 
     return isLayer || isUnderSticky || isLabel
@@ -821,8 +821,8 @@ function isSeeThrough(element: HTMLElement): boolean {
 }
 
 /** Whether an element or a box around it sticks while its container scrolls. */
-function isSticky(element: HTMLElement): boolean {
-    for (let each: HTMLElement | null = element; each !== null; each = each.parentElement) {
+function isSticky(element: Element): boolean {
+    for (let each: Element | null = element; each !== null; each = each.parentElement) {
         if (getComputedStyle(each).position === "sticky") {
             return true;
         }

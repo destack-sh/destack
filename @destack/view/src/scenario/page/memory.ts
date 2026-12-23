@@ -88,7 +88,7 @@ import {
     untrack,
 } from "../../solid/reactive.ts";
 import { type Accessor, useContext } from "solid-js";
-import { requireBrowser, useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
+import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
@@ -214,6 +214,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     });
 
     return createComponent(Loading, {
+        fallback: null,
         get children() {
             // mount the view as a page does, under its package's telemetry and the person's language
             const { component, mount, localization } = opened();
@@ -887,7 +888,8 @@ export class MemorySpace {
             localization,
             mount: {
                 describe: async () => await this.describe(context.space),
-                consent: requireBrowser("consent"),
+                // confirm nothing, as no person leaves a scenario's page
+                consent: () => false,
                 context,
                 clients: () => this.clients,
                 relations: view.relations,

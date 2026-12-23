@@ -226,8 +226,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         container.style.setProperty(name, value);
     }
 
-    // size the frame to the width given
-    if (given.width !== undefined) {
+    // size the frame to the width given, unless a framing page sizes it
+    if (given.width !== undefined && frame.space === undefined) {
         container.style.width = `${given.width}px`;
     }
 
