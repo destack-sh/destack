@@ -239,7 +239,15 @@ export const Condition = {
     matches,
     matcher,
     union,
+    mask,
 };
+
+/** Write a condition for telemetry: its fields and operators, a question mark for each value. */
+function mask(condition: OpenCondition): string {
+    return JSON.stringify(condition, (_name, value: unknown) =>
+        typeof value === "object" && value !== null ? value : "?",
+    );
+}
 
 /** Decide a condition on a table record in memory, binding its placeholders, absence as null. */
 function matches(

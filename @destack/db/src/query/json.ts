@@ -1,4 +1,4 @@
-import { JsonValue } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { literal } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
 import { dialectSQL, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
@@ -95,6 +95,21 @@ export class JsonKey implements SQLWrapper {
         return dialectSQL({
             sqlite: sql`(${this.column} ->> ${sql.raw(literal(`$.${this.key}`))})`,
             postgresql: sql`(${this.column} ->> ${sql.raw(literal(this.key))})`,
+        });
+    }
+
+    /** Render the key's value as JSON and select it as its value, null for a missing key. */
+    json(): SQL<JsonValue> {
+        const path = sql.raw(literal(`$.${this.key}`));
+        const value = dialectSQL({
+            sqlite: sql`(${this.column} -> ${path})`,
+            postgresql: sql`CAST(${this.column} -> ${sql.raw(literal(this.key))} AS text)`,
+        });
+
+        return sql`NULLIF(${value}, 'null')`.mapWith((selected): JsonValue => {
+            const text = schema.string().nullable().parse(selected);
+
+            return text === null ? null : schema.json().parse(JSON.parse(text));
         });
     }
 
