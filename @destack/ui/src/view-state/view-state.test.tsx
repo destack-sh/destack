@@ -129,7 +129,15 @@ test("load the page again for a failed device", () => {
     );
     container.querySelector("button")?.click();
 
-    expect([reloaded.mock.calls.length, retries]).toEqual([1, []]);
+    expect({
+        text: container.textContent,
+        reloads: reloaded.mock.calls.length,
+        retries,
+    }).toEqual({
+        text: "UnavailableThe database in your browser stopped. Load the page again.Try again",
+        reloads: 1,
+        retries: [],
+    });
 });
 
 test("request what the person lifts on continue", () => {
