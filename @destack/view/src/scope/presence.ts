@@ -117,10 +117,14 @@ function isSame(one: readonly Presence[], other: readonly Presence[]): boolean {
 
 /** Show the person on an object while the current scope lives, moving at most every interval. */
 export function followPresence(object: ObjectReference, state: Accessor<PresenceState>): void {
-    // write the presence in the object's scope
-    const options = { scope: () => object.scope };
-    const client = useClient({ presence }, options);
-    const opened = useReplica(presence, options);
+    // write the presence in the object's scope, leaving a refusal to the replica's log,
+    //  as the person asked for no change
+    const opened = useReplica(presence, { scope: () => object.scope });
+    const written = untrack(opened).replica.then((replica) => ({
+        party: replica.$party,
+        presences: replica.$collection(presence),
+    }));
+    written.catch(() => undefined);
     const { clock } = useEnvironment();
     let latest: PresenceState | undefined;
     let sent = "";
@@ -140,8 +144,8 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
             sent = key;
             const { packageId, type, id } = object;
             const parent = { packageId, type, id };
-            shown = untrack(opened).replica.then(({ $party: party }) =>
-                client.presence.set({ parent, party, ...next }),
+            shown = written.then(({ party, presences }) =>
+                presences.set({ parent, party, ...next }),
             );
 
             // leave a scope that cannot open to the route's queries, which show why
@@ -185,13 +189,13 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
         clock.clearTimeout(handle);
         leaving.abort();
 
-        // skip a refused set, which the client already shows
-        shown?.then(
-            (row) => {
-                void client.presence.delete({ id: row.id });
-            },
-            () => undefined,
-        );
+        // delete it, which its home did where the person lost access or it ended
+        shown
+            ?.then(async ({ id }) => {
+                const { presences } = await written;
+                await presences.delete({ id });
+            })
+            .then(undefined, () => undefined);
     });
 }
 
