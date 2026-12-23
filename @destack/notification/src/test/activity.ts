@@ -80,7 +80,7 @@ export class TestActivity implements AsyncDisposable {
     /** The principals the tests act as: people reading the space, and the app installation. */
     readonly actors: Readonly<Record<Actor, Subject>>;
     /** Each actor's caller: people with their clients' tokens, the app as its installation. */
-    readonly #callers: Readonly<Record<Actor, TestCaller>>;
+    readonly callers: Readonly<Record<Actor, TestCaller>>;
     /** The space's selection, which every call spreads. */
     readonly scope = { spaceId: ids.space };
     /** The followers reading presence, closed once the fixture closes. */
@@ -97,7 +97,7 @@ export class TestActivity implements AsyncDisposable {
         this.space = fields.space;
         this.simulation = fields.simulation;
         this.actors = fields.actors;
-        this.#callers = fields.callers;
+        this.callers = fields.callers;
     }
 
     /** Write the refusal of an actor without a permission on an object in the space. */
@@ -191,7 +191,7 @@ export class TestActivity implements AsyncDisposable {
         writerId = `writer-${actor}`,
     ): Promise<Result> {
         // call as the actor, a query, else a mutation, presence as its writer
-        const result = await this.#callers[actor].call(called, { writerId });
+        const result = await this.callers[actor].call(called, { writerId });
 
         // step the world past the call's millisecond, so the next write orders after it by time
         await this.simulation.sleep(1);
@@ -226,7 +226,7 @@ export class TestActivity implements AsyncDisposable {
     /** Follow the space's presence as an actor's client does, replicating it over HTTP. */
     async follow(actor: Actor): Promise<TestFollower> {
         // replicate presence into a local database through the actor's endpoint of objects
-        const caller = this.#callers[actor];
+        const caller = this.callers[actor];
         const environment = this.simulation.environment(`follower-${actor}`);
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables({ presence }), {
             environment,

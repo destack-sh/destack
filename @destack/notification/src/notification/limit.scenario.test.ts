@@ -1,6 +1,8 @@
 import { Role } from "@destack/access";
 import * as account from "@destack/account/object";
-import { comment, relationship } from "@destack/object";
+import { comment, relationship, role } from "@destack/object";
+import objectPackage from "@destack/object/package";
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { notice } from "../object/index.ts";
 import { type Actor, article, TestActivity } from "../test/index.ts";
@@ -68,5 +70,50 @@ test("tell a space's reader nothing from a limited article", async () => {
                 "inherit words @bob@example.test@dave@example.test",
             ],
         ],
+    });
+});
+
+test("take a member's notices of a shared article back as they leave the space", async () => {
+    // share a limited article with bob and carol, who read the space by a role
+    await using fixture = await TestActivity.open();
+    const { scope, actors, space, callers } = fixture;
+    const { id } = await fixture.call(
+        "alice",
+        article.call("create", { ...scope, title: "Plan", inheritance: "limit" }),
+    );
+    const object = article.reference(scope.spaceId, id);
+    for (const subject of [actors.bob, actors.carol]) {
+        await fixture.call(
+            "alice",
+            relationship.call("create", { object, role: Role.VIEWER, subject }),
+        );
+    }
+    await fixture.simulation.idle();
+    const told = async () => ({
+        bob: (await fixture.list("bob", notice)).map((row) => words(row.title)),
+        carol: (await fixture.list("carol", notice)).map((row) => words(row.title)),
+    });
+    const before = await told();
+
+    // leave the space as bob, through each role he has there
+    const place = account.space.reference(space.account, space.id);
+    const { relationship: relationships } = space.person(space.owner).client(objectPackage);
+    const bindings = await relationships.findMany({
+        scope: space.id,
+        where: { object: place, subject: actors.bob },
+    });
+    for (const { roleId } of bindings) {
+        await callers.bob.client(objectPackage).relationship.leave({
+            object: place,
+            role: role.reference(space.id, present(roleId, "the role")),
+        });
+    }
+    await fixture.simulation.idle();
+
+    const shared = "alice@example.test shared Plan with you";
+    expect({ left: bindings.length, before, after: await told() }).toEqual({
+        left: 1,
+        before: { bob: [shared], carol: [shared] },
+        after: { bob: [], carol: [shared] },
     });
 });
