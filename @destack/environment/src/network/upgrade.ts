@@ -1,4 +1,4 @@
-import type { ClientSocket } from "./network.ts";
+import type { ClientSocket, Network } from "./network.ts";
 import { WebSocketClosure, WebSocketUpgrade } from "./websocket.ts";
 
 /** A WebSocket of the Workers runtime, which delivers messages once accepted. */
@@ -26,8 +26,8 @@ export class UpgradeSocket implements ClientSocket {
     /** Whether it closed, or closes as it opens. */
     #isClosed = false;
 
-    /** Open a socket at a URL for a forwarded upgrade. */
-    constructor(url: string, upgrade: Request) {
+    /** Open a socket at a URL for a forwarded upgrade, sent through a fetch. */
+    constructor(url: string, upgrade: Request, send: Network["fetch"]) {
         // take the upgrade's subprotocols and its other headers
         const forwarded = WebSocketUpgrade.of(upgrade);
         if (forwarded === undefined) {
@@ -38,9 +38,18 @@ export class UpgradeSocket implements ClientSocket {
 
         // open it, failing it as a browser's socket fails
         this.url = url;
-        this.#open(request).catch((error: unknown) =>
+        this.#open(request, send).catch((error: unknown) =>
             this.#fail(error instanceof Error ? error.message : String(error)),
         );
+    }
+
+    /** Open a network's sockets through its fetch. */
+    static network(send: Network["fetch"]): Pick<Network, "websocket" | "forward"> {
+        return {
+            websocket: (url, protocols = []) =>
+                new UpgradeSocket(url, WebSocketUpgrade.to(url, [protocols].flat()).request, send),
+            forward: (upgrade, url) => new UpgradeSocket(url, upgrade, send),
+        };
     }
 
     /** The subprotocol the server chose, empty before it opens. */
@@ -93,10 +102,10 @@ export class UpgradeSocket implements ClientSocket {
     };
 
     /** Send the upgrade, then relay the opened socket's events. */
-    async #open(request: Request): Promise<void> {
+    async #open(request: Request, send: Network["fetch"]): Promise<void> {
         // read the opened socket, failing on a refusal
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the Workers runtime's fetch answers an upgrade with its socket
-        const response = (await fetch(request)) as UpgradeResponse;
+        const response = (await send(request)) as UpgradeResponse;
         const socket = response.webSocket;
         if (socket === null) {
             await response.body?.cancel();

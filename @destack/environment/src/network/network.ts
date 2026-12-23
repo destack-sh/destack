@@ -319,7 +319,7 @@ export const Network: {
         },
         connect: (address, options) => Network.system.connect(address, options),
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
-        forward: (upgrade, url) => new UpgradeSocket(url, upgrade),
+        forward: (upgrade, url) => new UpgradeSocket(url, upgrade, (request) => fetch(request)),
         resolve: (hostname) => Network.system.resolve(hostname),
         online: (signal) => Network.system.online(signal),
         get isOnline() {
