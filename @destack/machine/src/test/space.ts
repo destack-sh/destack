@@ -58,7 +58,7 @@ import {
     AccessContext,
     type Authentication,
     Caller,
-    type PermissionReference,
+    type RolePermission,
     principal,
 } from "@destack/access";
 import { Account, type Installations } from "@destack/account/object";
@@ -2660,7 +2660,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     /** Give a role in the space exactly some permissions as its owner, relating new members. */
     async role(
         name: string,
-        permissions: readonly PermissionReference[],
+        permissions: readonly RolePermission[],
         members: readonly Subject[],
     ): Promise<void> {
         // create the role as the owner stepped up, or replace the permissions of the one of that name
