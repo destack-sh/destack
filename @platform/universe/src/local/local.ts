@@ -6,7 +6,7 @@ import { Directory, IssuerCredential, MachineKey, Session } from "@destack/accou
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
 import { PostgresPool } from "@destack/db/postgres";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import {
     type Environment,
     type FileEvent,
