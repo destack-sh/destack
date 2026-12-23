@@ -40,7 +40,10 @@ export const preview = defineObject(
     },
     (method) => ({
         /** Store the parent's picture, replacing the one before. */
-        create: method.create({ onConflict: { key: "one", update: ["light", "dark"] } }),
+        create: method.create({
+            isUndoable: false,
+            onConflict: { key: "one", update: ["light", "dark"] },
+        }),
         list: method.list(),
         delete: method.delete(),
     }),
