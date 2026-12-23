@@ -3203,11 +3203,10 @@ export class DeviceReplica<
                   ? "contained"
                   : "relation";
 
-        // log the decision beside the query and the followed queries of its scope, without values
+        // log the decision, without values
         this.#instruments.log.debug("destack.query.containment", {
             "destack.query.containment": containment,
             "destack.query": maskQuery(split.query),
-            "destack.query.followed": followed.flatMap((shape) => shape.queries.map(maskQuery)),
         });
 
         return { shape: containment === "contained" ? (container ?? own) : own, containment };
