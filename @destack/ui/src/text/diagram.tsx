@@ -66,7 +66,7 @@ export function TextDiagram(properties: {
             contenteditable="false"
             {...style.attrs(styles.diagram)}
         >
-            <Loading>
+            <Loading fallback={null}>
                 <div>{drawn()}</div>
             </Loading>
         </div>

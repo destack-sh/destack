@@ -115,7 +115,7 @@ export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
                 </span>
             )}
         >
-            <Loading>
+            <Loading fallback={null}>
                 <Titled reference={properties.reference} />
             </Loading>
         </Boundary>

@@ -370,6 +370,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     const url = new URL(ViewPath.join(root(), path), navigation.currentEntry.url);
                     navigation.navigate(url.href, { history, state });
                 },
+                update: (key, change) => LocationState.update(navigation, key, change),
                 traverse: (delta) => navigation.go(delta),
                 leave: (url, history) =>
                     history === "push" ? navigation.assign(url) : navigation.replace(url),

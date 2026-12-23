@@ -47,7 +47,7 @@ export function ObjectTrail<State extends schema.Object>(
 ): JSX.Element {
     // show the steps all at once, without holding back the view around them
     return (
-        <Loading>
+        <Loading fallback={null}>
             <ObjectTrailSteps view={properties.view} reference={properties.reference} />
         </Loading>
     );

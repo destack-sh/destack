@@ -1040,7 +1040,7 @@ export interface CanvasPresenceProperties {
 export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Element {
     return (
         <div data-slot="canvas-presence" {...style.attrs(styles.overlay)}>
-            <Loading>
+            <Loading fallback={null}>
                 <CanvasPointers reference={properties.reference} />
             </Loading>
         </div>
@@ -1331,7 +1331,7 @@ function BoxView(properties: {
 
             {/* Embedded content, which loads without holding back the canvas */}
             <Show when={kind() === "embed" ? properties.embed : undefined} keyed>
-                {(embed) => <Loading>{embed(() => properties.shape)}</Loading>}
+                {(embed) => <Loading fallback={null}>{embed(() => properties.shape)}</Loading>}
             </Show>
 
             {/* Label, or its editor */}

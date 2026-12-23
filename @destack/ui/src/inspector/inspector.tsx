@@ -275,7 +275,7 @@ function InspectorSection(properties: {
 
     return (
         <For each={objects()} keyed={(object) => object.row.id}>
-            {(object) => <Loading>{properties.children(object)}</Loading>}
+            {(object) => <Loading fallback={null}>{properties.children(object)}</Loading>}
         </For>
     );
 }

@@ -79,7 +79,7 @@ export interface ObjectPresenceProperties {
 /** Render the other people on an object as overlapping avatars, dimmed while they are away. */
 export function ObjectPresence(properties: ObjectPresenceProperties): JSX.Element {
     return (
-        <Loading>
+        <Loading fallback={null}>
             <People reference={properties.reference} />
         </Loading>
     );

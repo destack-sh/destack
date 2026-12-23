@@ -143,7 +143,7 @@ export function Chart<
     Row = Datum,
 >(properties: ChartProperties<Datum, XValue, YValue, Row>): JSX.Element {
     return (
-        <Loading>
+        <Loading fallback={null}>
             <ChartScene {...properties} />
         </Loading>
     );

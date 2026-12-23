@@ -41,7 +41,7 @@ export function ObjectTextPresence(properties: ObjectTextPresenceProperties): JS
     });
 
     return (
-        <Loading>
+        <Loading fallback={null}>
             <ObjectTextCarets {...properties} />
         </Loading>
     );

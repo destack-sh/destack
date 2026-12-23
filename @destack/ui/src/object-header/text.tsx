@@ -106,7 +106,7 @@ export interface ObjectTextProperties {
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // load the text without holding back the view around it
     return (
-        <Loading>
+        <Loading fallback={null}>
             <ObjectTextEditor {...properties} />
         </Loading>
     );

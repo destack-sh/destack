@@ -107,7 +107,7 @@ export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement
     return (
         <OverflowHiddenContext value={() => overflow()?.hidden() ?? []}>
             {/* Actions: all at once, without holding back the view around them */}
-            <Loading>
+            <Loading fallback={null}>
                 <HeaderActionList {...properties} onOverflow={setOverflow} />
             </Loading>
         </OverflowHiddenContext>

@@ -1033,7 +1033,7 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
         >
             {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
             <Show when={{ value: list.activeValue() }} keyed>
-                {({ value }) => <Loading>{properties.children(value)}</Loading>}
+                {({ value }) => <Loading fallback={null}>{properties.children(value)}</Loading>}
             </Show>
         </div>
     );

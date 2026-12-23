@@ -128,6 +128,7 @@ function PaletteWindow(properties: {
                 history: type,
                 state,
             }),
+        update: (key, change) => LocationState.update(history, key, change),
         traverse: (delta) => history.go(delta),
         leave: (url, type) => {
             // close, then leave the page for the URL

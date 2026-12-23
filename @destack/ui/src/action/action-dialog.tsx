@@ -822,7 +822,7 @@ function ActionConfirm(properties: {
                     <ul {...style.attrs(typography.text.sm, styles.removed)}>
                         <For each={objects.slice(0, LISTED_REMOVALS)}>
                             {(object) => (
-                                <Loading>
+                                <Loading fallback={null}>
                                     <ActionConfirmObject object={object} />
                                 </Loading>
                             )}

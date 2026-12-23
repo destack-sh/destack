@@ -682,7 +682,7 @@ function ActionsPanel(properties: {
 
                     {/* The object's own */}
                     <Show when={properties.item.object}>
-                        <Loading>
+                        <Loading fallback={null}>
                             <ObjectActions
                                 item={properties.item}
                                 state={properties.state}
