@@ -68,6 +68,8 @@ import {
     ShellContent,
     ShellEnd,
     ShellStart,
+    ShellToggle,
+    toggleEnd,
     toggleStart,
     useShell,
 } from "../shell/index.ts";
@@ -282,9 +284,10 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
 /** Render a route's header in a frame: the start region's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
-    // toggle the start region outside a shell, where the page frames its panels itself
+    // toggle the regions outside a shell, where the page frames its panels itself
     const view = useFrame();
-    const isToggled = useHost() === null && view.panels.some(({ region }) => region === "start");
+    const isOwn = useHost() === null;
+    const isToggled = isOwn && view.panels.some(({ region }) => region === "start");
     const inset = useHeaderInset();
 
     // take the room the shell sets on a mounted app, else what it told a framed one
@@ -299,6 +302,9 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
                 <FrameToggle />
             </Show>
             {properties.children}
+            <Show when={isOwn}>
+                <FrameInspectorToggle />
+            </Show>
         </Header>
     );
 }
@@ -334,6 +340,18 @@ function FrameToggle(): JSX.Element {
         >
             <Icon icon="panel-left" />
         </Button>
+    );
+}
+
+/** Render the button opening the inspector over the content of the page's own narrow shell. */
+function FrameInspectorToggle(): JSX.Element {
+    const shellState = useShell();
+    const locale = useLocale();
+
+    return (
+        <Show when={shellState.arrangement() === "over"}>
+            <ShellToggle region="end" aria-label={locale().render(toggleEnd.title)} />
+        </Show>
     );
 }
 
@@ -470,7 +488,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     } satisfies Record<PanelRegion, typeof ShellStart>;
 
     return (
-        <Shell layout={layout()} onLayoutChange={(next) => void store(next)}>
+        <Shell layout={layout()} place={entry().path} onLayoutChange={(next) => void store(next)}>
             {/* Routes */}
             <ShellContent>
                 <div {...style.attrs(text.sm, [surface.page, styles.routes])}>
