@@ -326,7 +326,7 @@ export class TestTunnelMachine implements AsyncDisposable {
 
     /** Serve a region's managed machine at its declared origin, answering with a label. */
     managed(code: RegionCode, label: string): void {
-        // listen at the origin, answering the label and the Forwarded header, gzip-encoded at /gzip
+        // listen at the origin, answering the label, the Forwarded header and the redirect mode
         const origin = new URL(this.universe.machineOrigin(code));
         const node = `cloud-${label}`;
         const { compression } = this.simulation.environment(node);
@@ -335,7 +335,7 @@ export class TestTunnelMachine implements AsyncDisposable {
             port: Number(origin.port || "443"),
             fetch: (request) => {
                 // answer as text, else gzip-encoded
-                const text = `${label} ${request.headers.get("forwarded")}`;
+                const text = `${label} ${request.headers.get("forwarded")} ${request.redirect}`;
                 if (new URL(request.url).pathname !== "/gzip") {
                     return new Response(text);
                 }

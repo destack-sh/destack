@@ -392,14 +392,17 @@ export class Relay {
             });
         }
 
-        // send the path, query and streamed body to the endpoint's origin
+        // send it to the endpoint's origin, leaving redirects to the client
         const url = new URL(request.url);
         const target = new URL(`${url.pathname}${url.search}`, destination.url);
-        const forwarded = Forwarded.replace(new Request(target.href, request), {
-            ...Forwarded.first(request),
-            host: url.host,
-            proto: url.protocol.slice(0, -1),
-        });
+        const forwarded = Forwarded.replace(
+            new Request(target.href, new Request(request, { redirect: "manual" })),
+            {
+                ...Forwarded.first(request),
+                host: url.host,
+                proto: url.protocol.slice(0, -1),
+            },
+        );
 
         // refuse an endpoint the network cannot reach as a bad gateway
         try {

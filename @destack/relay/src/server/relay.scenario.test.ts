@@ -489,10 +489,12 @@ test("forward to managed machines", async () => {
 
     const name = "notes--site--example.destack.space";
     const s3 = S3Origin.format(site, TEST_UNIVERSE.domains.space);
+
+    // expect each at its own host, leaving a redirect to the client
     expect([
         await computer.request(relay, name, "/"),
         await computer.request(relay, s3, "/bucket-1"),
-    ]).toEqual([`cloud host=${name};proto=http`, `cloud host=${s3};proto=http`]);
+    ]).toEqual([`cloud host=${name};proto=http manual`, `cloud host=${s3};proto=http manual`]);
 });
 
 test("forward encoded bodies as the machine encoded them", async () => {
@@ -505,7 +507,9 @@ test("forward encoded bodies as the machine encoded them", async () => {
 
     // expect the caller to decode the body once, the relay passing it on encoded
     const name = "notes--site--example.destack.space";
-    expect(await computer.request(relay, name, "/gzip")).toBe(`cloud host=${name};proto=http`);
+    expect(await computer.request(relay, name, "/gzip")).toBe(
+        `cloud host=${name};proto=http manual`,
+    );
 });
 
 test("route across regions", async () => {
@@ -517,7 +521,7 @@ test("route across regions", async () => {
     await computer.waitCaughtUp(relay);
 
     const name = "notes--site--example.destack.space";
-    expect(await computer.request(relay, name, "/")).toBe(`us host=${name};proto=http`);
+    expect(await computer.request(relay, name, "/")).toBe(`us host=${name};proto=http manual`);
 });
 
 test("route eu to us personal machines", async () => {
