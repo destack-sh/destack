@@ -1125,7 +1125,21 @@ export class Reader {
                 ),
         );
 
-        return Tree.some([Tree.any(tuples.flat()), ...contained]);
+        // grant to the subjects of any role on the scopes below the root where it counts them
+        const bindings =
+            expression.roles === true ? await this.#scopeBindings(Scope.places(chain)) : [];
+        const roles = bindings.map((entry) => ({
+            subject: entry.subject,
+            condition: new TupleCondition(entry),
+            object: entry.object,
+            path: [
+                ...trail.path,
+                { kind: "role" as const, name: entry.roleId, object: entry.object },
+            ],
+            arrows: trail.arrows,
+        }));
+
+        return Tree.some([Tree.any([...tuples.flat(), ...roles]), ...contained]);
     }
 
     /** Collect the role bindings and scope owners granting a permission on the row or its chain. */

@@ -915,12 +915,25 @@ export class Access {
     #chained(permission: PermissionReference | null): boolean {
         return this.bindings.some(
             (binding) =>
-                this.scopes.some(
-                    (scope) =>
-                        scope.id === binding.object.id &&
-                        scope.type === binding.object.type &&
-                        scope.packageId === binding.object.packageId,
-                ) && this.binds({ id: binding.roleId, binding: binding.id, permission }),
+                Access.#isOn(binding, this.scopes) &&
+                this.binds({ id: binding.roleId, binding: binding.id, permission }),
+        );
+    }
+
+    /** Report whether the caller has any role on the scope, or above it below the root. */
+    hasPlace(): boolean {
+        const places = Scope.places(this.scopes);
+
+        return this.bindings.some((binding) => Access.#isOn(binding, places));
+    }
+
+    /** Report whether a binding is on one of some scopes. */
+    static #isOn(binding: RoleBinding, scopes: readonly ObjectReference[]): boolean {
+        return scopes.some(
+            (scope) =>
+                scope.id === binding.object.id &&
+                scope.type === binding.object.type &&
+                scope.packageId === binding.object.packageId,
         );
     }
 

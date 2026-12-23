@@ -1026,6 +1026,13 @@ export class Authorizer {
                 return expression.expressions.every((each) =>
                     this.#permitsExpression(each, mapping, row, access, seen),
                 );
+            case "through":
+                // allow who belongs to the scope, decided once for its rows
+                return (
+                    expression.roles === true &&
+                    TableMapping.scope(mapping, row) === access.scope &&
+                    access.hasPlace()
+                );
             case "contained":
             case "context":
             case "exclusion":
@@ -1034,7 +1041,6 @@ export class Authorizer {
             case "readers":
             case "resource":
             case "subjectSet":
-            case "through":
                 return false;
         }
     }

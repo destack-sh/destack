@@ -61,6 +61,8 @@ export type AccessExpression =
           readonly relation: string;
           readonly permission: string;
           readonly transitive: boolean;
+          /** Whether any role on the scopes below the root counts, beside their relations. */
+          readonly roles?: true;
       }
     | { readonly kind: "granters"; readonly reference: string }
     | { readonly kind: "readers"; readonly reference: string; readonly relation: string }
@@ -163,6 +165,17 @@ export function through(
         relation: AccessName.parse(relationName),
         permission: AccessName.parse(permissionName),
         transitive,
+    };
+}
+
+/** Permit who belongs to an object's scope by any role, or has a permission by a relation. */
+export function within(permissionName: string): AccessExpression {
+    return {
+        kind: "through",
+        relation: "scope",
+        permission: AccessName.parse(permissionName),
+        transitive: false,
+        roles: true,
     };
 }
 

@@ -36,6 +36,7 @@ export const AccessExpressionDescription: schema.Schema<AccessExpression> = sche
             relation: AccessName,
             permission: AccessName,
             transitive: schema.boolean(),
+            roles: schema.literal(true).exactOptional(),
         }),
         schema.object({ kind: schema.literal("granters"), reference: AccessName }),
         schema.object({
