@@ -1,11 +1,12 @@
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
-import { type OutputChunk, type Plugin, rolldown } from "rolldown";
+import { type ChunkingContext, type OutputChunk, type Plugin, rolldown } from "rolldown";
 import { DependencyName, PackageModule, SideEffects, OriginPath } from "@destack/package";
 import { isHostModule, isRuntimeModule } from "@destack/package/bun";
 import {
     BuildImage,
     BuildManifest,
+    DEVICE_ENTRYPOINT,
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
@@ -49,19 +50,9 @@ const MODULE_SUFFIX = ".mjs";
 /** The suffix of a stylesheet's path. */
 const STYLESHEET_SUFFIX = ".css";
 
-/**
- * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
- *
- * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
- */
-const WORKER_LIMIT = 67_108_864;
-
 /** Paths excluded from shared browser chunks: test, server, postgres and optional parser code. */
 const EXCLUDED_SHARED_MODULE =
     /(?:scheduler\/simulated|worker\/context|(?:^|\/)(?:server|oauth|scenario|postgres|markdown|archive)\/)/u;
-
-/** App paths kept out of the views' shared chunk so device workers never pull in UI code. */
-const APP_DEVICE_MODULE = /(?:^|\/)(?:object\/|objects\.js$|device\.js$)/u;
 
 /** Paths in `@destack/environment` installing what a browser lacks before other modules run. */
 const BASELINE_MODULE = /(?:^|\/)browser\/(?:baseline|context)\//u;
@@ -197,10 +188,9 @@ export class BuildLinker {
                 const host = await this.link(runtime, platform, "static");
                 const apps = await Promise.all(
                     images
-                        .filter((_, index) => BuildBundle.isApp(nth(roots, index), runtime))
-                        .map(async (image) =>
-                            (await this.link(runtime, [image], "dynamic")).bind(host),
-                        ),
+                        .map((image, index) => ({ image, root: nth(roots, index) }))
+                        .filter(({ root }) => BuildBundle.isApp(root, runtime))
+                        .map(({ image, root }) => this.#linkApp(runtime, image, root, host)),
                 );
 
                 return [host, ...apps];
@@ -229,9 +219,26 @@ export class BuildLinker {
                     platforms.environment.crypto,
                 );
 
-                return (await this.link(runtime, [image], "dynamic")).bind(platform);
+                return await this.#linkApp(runtime, image, root, platform);
             }),
         );
+    }
+
+    /** Link an app's image and bind it to its host, refusing a worker over the limit with it. */
+    async #linkApp(
+        runtime: BuildBundleRuntime,
+        image: Digest,
+        root: BuildManifest,
+        host: BuildBundle,
+    ): Promise<BuildBundle> {
+        // bind the image's link
+        const linked = await this.link(runtime, [image], "dynamic");
+        const bound = linked.bind(host);
+
+        // measure its workers with the host's modules
+        await bound.requireSize([root]);
+
+        return bound;
     }
 }
 
@@ -554,18 +561,12 @@ class BuildLink {
                     : [[specifier, url] as const];
             }),
         );
-        const workloads = new Set<string>();
         // export each page's files, omitting scenario pages from multi-image static platform bundles
         const hasScenarios = this.linkage === "dynamic" || this.images.length === 1;
         for (const value of members) {
             const { manifest: root } = await this.read(value.root);
             const { name } = BuildManifest.package(root);
             for (const output of BuildManifest.outputs(root, runtime)) {
-                // collect the workloads' exports
-                for (const workload of Object.values(output.workloads)) {
-                    workloads.add(BuildBundle.specifier(name, workload.entrypoint));
-                }
-
                 // export each page's files
                 const pages = hasScenarios
                     ? PackageOutput.pages(output)
@@ -600,15 +601,9 @@ class BuildLink {
             BuildLink.#reading(resolution, store),
         );
 
-        // refuse a worker over the limit
-        for (const key of workloads) {
-            const bytes = BuildBundle.bytes((await bundle.modules(key)).values());
-            if (bytes > WORKER_LIMIT) {
-                throw BuildError.of(
-                    "LINK_INVALID",
-                    `workload '${key}' is invalid: its code of '${String(bytes)}' bytes exceeds '${String(WORKER_LIMIT)}'`,
-                );
-            }
+        // refuse a worker over the limit, a dynamic link's once bound to its host
+        if (linkage === "static") {
+            await bundle.requireSize(roots);
         }
 
         return bundle;
@@ -680,7 +675,7 @@ class BuildLink {
                     minify: this.mode === "release",
                     sourcemap: false,
                     // split browser chunks by runtime stratum, keeping device and view worlds disjoint
-                    ...this.#codeSplitting(resolution),
+                    ...this.#codeSplitting(resolution, entries),
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
                             ? undefined
@@ -1131,8 +1126,29 @@ class BuildLink {
         };
     }
 
+    /** Give a chunk's name to the modules some entries import statically, at any depth. */
+    static #group(
+        name: string,
+        entries: readonly string[],
+    ): (id: string, context: ChunkingContext) => string | null {
+        const reached = new Set<string>();
+
+        return (id, context) => {
+            // follow the imports once the graph is complete, visiting each added module in turn
+            if (reached.size === 0) {
+                entries.forEach((entry) => reached.add(entry));
+                for (const each of reached) {
+                    const imported = context.getModuleInfo(each)?.importedIds ?? [];
+                    imported.forEach((target) => reached.add(target));
+                }
+            }
+
+            return reached.has(id) ? name : null;
+        };
+    }
+
     /** Split shared browser modules by runtime stratum, keeping device and view worlds disjoint. */
-    #codeSplitting(resolution: ModuleResolution) {
+    #codeSplitting(resolution: ModuleResolution, entries: ReadonlyMap<string, string>) {
         // skip splitting outside the browser runtime
         if (this.runtime !== "browser") {
             return {};
@@ -1152,24 +1168,48 @@ class BuildLink {
                 : { name: reader.manifest.package.name, path: located.path };
         };
 
-        // keep app object schemas out of the views' shared chunk so device workers never import UI
+        // split an app into what starts its pages, what its device worker loads, and what else it shares
         if (this.linkage === "dynamic") {
+            const isShared = (id: string) => {
+                const module = locate(id);
+
+                return module !== undefined && !EXCLUDED_SHARED_MODULE.test(module.path);
+            };
+
+            // list the entries of the packages' client pages and device workers
+            const keys = this.roots.map((root) => {
+                const { name } = BuildManifest.package(root);
+                const pages = BuildManifest.outputs(root, "browser")
+                    .flatMap((output) => Object.values(output.views))
+                    .filter((view) => view.render.mode === "client")
+                    .map((view) => BuildBundle.path(name, view.entrypoint));
+
+                return { pages, device: BuildBundle.specifier(name, DEVICE_ENTRYPOINT) };
+            });
+            const located = (key: string) => {
+                const url = entries.get(key);
+
+                return url === undefined ? [] : [BuildLink.#id(url)];
+            };
+            const pages = keys.flatMap((each) => each.pages.flatMap(located));
+            const devices = keys.flatMap((each) => located(each.device));
+
             return {
                 codeSplitting: {
                     groups: [
                         {
-                            name: "shared",
+                            name: BuildLink.#group("page", pages),
+                            priority: 30,
                             minShareCount: 2,
-                            test: (id: string) => {
-                                const module = locate(id);
-
-                                return (
-                                    module !== undefined &&
-                                    !EXCLUDED_SHARED_MODULE.test(module.path) &&
-                                    !APP_DEVICE_MODULE.test(module.path)
-                                );
-                            },
+                            test: isShared,
                         },
+                        {
+                            name: BuildLink.#group("device", devices),
+                            priority: 20,
+                            minShareCount: 2,
+                            test: isShared,
+                        },
+                        { name: "shared", priority: 10, minShareCount: 2, test: isShared },
                     ],
                 },
             };

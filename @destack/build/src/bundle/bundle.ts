@@ -18,8 +18,15 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 /** The format of a bundle's manifest, raised when its shape changes. */
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4, oldest: 4 });
 
+/**
+ * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
+ *
+ * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
+ */
+const WORKER_LIMIT = 67_108_864;
+
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 22;
+export const LINK_CACHE_KEY = 24;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =
@@ -501,7 +508,7 @@ export class BuildBundle {
             );
         }
 
-        return await BuildBundle.#layered(platform.digest, layer, crypto);
+        return await BuildBundle.layered(platform.digest, layer, crypto);
     }
 
     /** Read a bundle, a layered one once per layer. */
@@ -509,7 +516,7 @@ export class BuildBundle {
         // take a layered bundle from the layer
         const { layer, environment } = store;
         if (layer.hasBundle(digest)) {
-            return await BuildBundle.#layered(digest, layer, environment.crypto);
+            return await BuildBundle.layered(digest, layer, environment.crypto);
         }
 
         // read the manifest, refusing bytes of another digest
@@ -524,8 +531,8 @@ export class BuildBundle {
         );
     }
 
-    /** Read a layered bundle once per layer. */
-    static #layered(digest: Digest, layer: BuildLayer, crypto: DigestCrypto): Promise<BuildBundle> {
+    /** Read a bundle a layer ships or remembers, once per layer. */
+    static layered(digest: Digest, layer: BuildLayer, crypto: DigestCrypto): Promise<BuildBundle> {
         const context = { digest, layer, crypto };
 
         return present(
@@ -732,24 +739,30 @@ export class BuildBundle {
         }
     }
 
-    /** Read a page's head below a base: its entry, preloads, stylesheets and host import map. */
+    /**
+     * Read a page's head below a base, which links what its entry loads.
+     *
+     * The preloads are the entry's static imports.
+     * A start adds the modules the entry imports dynamically.
+     */
     head(
         key: string,
         base: string,
+        imports: "static" | "start",
     ): {
         readonly script: string;
         readonly preloads: readonly string[];
         readonly stylesheets: readonly string[];
         readonly imports?: Readonly<Record<string, string>>;
     } {
-        // read the export's chunk and the chunks and host modules it imports statically
+        // read the export's chunk and the chunks and host modules it imports
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
-        const { chunks: reached } = this.#reach(exported.chunk, "static");
+        const { chunks: reached } = this.#reach(exported.chunk, imports);
         const { host: allHost } = this.#reach(exported.chunk, "all");
         const chunk = (digest: Digest) => BuildBundle.pathname(`${digest}.js`, base);
 
         // map each reached host shim path directly to its host chunk for browser import maps
-        const imports =
+        const mapped =
             allHost.size === 0
                 ? undefined
                 : Object.fromEntries(
@@ -774,7 +787,7 @@ export class BuildBundle {
             stylesheets: [...exported.stylesheets, ...this.#hostStylesheets(allHost)].map((path) =>
                 BuildBundle.pathname(path, base),
             ),
-            ...(imports === undefined ? {} : { imports }),
+            ...(mapped === undefined ? {} : { imports: mapped }),
         };
     }
 
@@ -817,6 +830,30 @@ export class BuildBundle {
         return modules;
     }
 
+    /** Refuse a workload larger than a Worker may be, counting the host modules it imports. */
+    async requireSize(roots: readonly BuildManifest[]): Promise<void> {
+        // list the exports the roots' workloads run
+        const keys = roots.flatMap((root) =>
+            BuildManifest.outputs(root, this.runtime).flatMap((output) =>
+                Object.values(output.workloads).map((workload) =>
+                    BuildBundle.specifier(BuildManifest.package(root).name, workload.entrypoint),
+                ),
+            ),
+        );
+
+        // measure the modules each loads
+        for (const key of new Set(keys)) {
+            const modules = await this.modules(key);
+            const bytes = BuildBundle.bytes(modules.values());
+            if (bytes > WORKER_LIMIT) {
+                throw BuildError.of(
+                    "LINK_INVALID",
+                    `workload '${key}' is invalid: its code of '${String(bytes)}' bytes exceeds '${String(WORKER_LIMIT)}'`,
+                );
+            }
+        }
+    }
+
     /** List the bundle and its host, once each. */
     stack(): BuildBundle[] {
         return this.host === undefined ? [this] : [this, this.host];
@@ -841,7 +878,7 @@ export class BuildBundle {
     /** List a chunk, its reached chunks and host specifiers, the host's chunks after its own. */
     #reach(
         chunk: Digest,
-        imports: "static" | "all",
+        imports: "static" | "start" | "all",
     ): { readonly chunks: Map<Digest, BuildBundle>; readonly host: Set<string> } {
         // follow the recorded own imports and host imports once per chunk
         const reached = new Map<Digest, BuildBundle>([[chunk, this]]);
@@ -849,20 +886,19 @@ export class BuildBundle {
         let hasRecordedHostImports = true;
         for (const [digest] of reached) {
             const recorded = present(this.chunks.get(digest), `chunk '${digest}'`);
-            const targets =
-                imports === "all"
-                    ? [...recorded.imports, ...recorded.dynamicImports]
-                    : recorded.imports;
+            const isDynamic = imports === "all" || (imports === "start" && digest === chunk);
+            const targets = isDynamic
+                ? [...recorded.imports, ...recorded.dynamicImports]
+                : recorded.imports;
             for (const target of targets) {
                 reached.set(target, this);
             }
             if (recorded.hostImports === undefined) {
                 hasRecordedHostImports = false;
             } else {
-                const hosted =
-                    imports === "all"
-                        ? [...recorded.hostImports, ...(recorded.dynamicHostImports ?? [])]
-                        : recorded.hostImports;
+                const hosted = isDynamic
+                    ? [...recorded.hostImports, ...(recorded.dynamicHostImports ?? [])]
+                    : recorded.hostImports;
                 for (const specifier of hosted) {
                     hostSpecifiers.add(specifier);
                 }
@@ -877,10 +913,11 @@ export class BuildBundle {
         }
 
         // add the chunks of each host export it imports
+        const below = imports === "all" ? "all" : "static";
         for (const specifier of hostSpecifiers) {
             const host = this.#host();
             const exported = present(host.exports.get(specifier), `host export '${specifier}'`);
-            for (const [digest, bundle] of host.#reach(exported.chunk, imports).chunks) {
+            for (const [digest, bundle] of host.#reach(exported.chunk, below).chunks) {
                 reached.set(digest, bundle);
             }
         }
