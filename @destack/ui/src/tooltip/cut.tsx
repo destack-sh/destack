@@ -5,8 +5,8 @@ import { Tooltip, TooltipContent, TooltipState } from "./tooltip.tsx";
 /** The elements from the pointer up that may cut its text: a mark, its line, the line's box. */
 const DEPTH = 4;
 
-/** What shows on hover already: a tooltip's trigger, or an element with a title. */
-const DESCRIBED = "[data-slot=tooltip-trigger], [title]";
+/** What shows on hover already: a tooltip's trigger, a card's, or an element with a title. */
+const DESCRIBED = "[data-slot=tooltip-trigger], [data-preview], [title]";
 
 /** Show the whole of a text the page cuts short, while a pointer rests on it. */
 export function CutTooltip(): JSX.Element {

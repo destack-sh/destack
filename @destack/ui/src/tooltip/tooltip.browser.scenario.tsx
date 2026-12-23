@@ -18,7 +18,7 @@ const styles = style.create({
     },
 });
 
-/** Two titles in a narrow list, the first too long for it. */
+/** Titles in a narrow list: one too long, one that fits, and a long one with a card. */
 export const cutTooltipTitles = defineScenario({
     of: CutTooltip,
     name: "titles",
@@ -26,6 +26,9 @@ export const cutTooltipTitles = defineScenario({
         <div {...style.attrs(styles.list)}>
             <span {...style.attrs(styles.title)}>Print the shelf labels for the shop</span>
             <span {...style.attrs(styles.title)}>Buy milk</span>
+            <span data-preview="" {...style.attrs(styles.title)}>
+                Order the flyers for the book fair
+            </span>
             <TooltipProvider delay={0} closeDelay={0}>
                 <CutTooltip />
             </TooltipProvider>
@@ -33,7 +36,7 @@ export const cutTooltipTitles = defineScenario({
     ),
 });
 
-/** Show the whole of a cut title under the pointer, and nothing for one that fits. */
+/** Show the whole of a cut title, and nothing for one that fits or shows a card. */
 export const cutTooltipPoint = defineScenario({
     of: CutTooltip,
     interaction: viewInteraction,
@@ -52,6 +55,10 @@ export const cutTooltipPoint = defineScenario({
         },
         {
             pointerMove: { text: "Buy milk" },
+            then: [{ count: { css: "[data-slot=tooltip-content]" }, is: 0 }],
+        },
+        {
+            pointerMove: { text: "Order the flyers for the book fair" },
             then: [{ count: { css: "[data-slot=tooltip-content]" }, is: 0 }],
         },
     ],

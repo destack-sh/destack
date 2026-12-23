@@ -161,6 +161,7 @@ export function HoverCardTrigger<Payload = unknown>(
         rest,
         [],
         mergeProperties(hover.attributes(), {
+            "data-preview": "",
             get "data-popup-open"() {
                 return card.state.isFrom(element) ? "" : undefined;
             },

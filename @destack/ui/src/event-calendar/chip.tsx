@@ -356,6 +356,9 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                 get "data-busy"() {
                     return isBusy() ? "" : undefined;
                 },
+                get "data-preview"() {
+                    return isBusy() ? undefined : "";
+                },
                 get "data-selected"() {
                     return calendar.selection.isSelected(properties.event.key) ? "" : undefined;
                 },
