@@ -80,8 +80,8 @@ export interface Socket {
     readonly attachment: JsonValue;
     /** Send one text or binary message in order, settling once the client's socket buffered it. */
     readonly send: (message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
-    /** Close the socket. */
-    readonly close: () => void;
+    /** Close the socket with a code and a reason, which its client reads. */
+    readonly close: (code: number, reason: string) => void;
 }
 
 /** What a workload does with its hibernated sockets' messages and closes. */
@@ -119,8 +119,8 @@ interface DirectSocketHost {
     readonly list: () => SocketDescription[];
     /** Send a message to a hibernated socket. */
     readonly send: (id: string, message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
-    /** Close a hibernated socket. */
-    readonly close: (id: string) => void;
+    /** Close a hibernated socket with a code and a reason. */
+    readonly close: (id: string, code: number, reason: string) => void;
     /** Replace the value stored beside a hibernated socket. */
     readonly attach: (id: string, attachment: JsonValue) => void;
 }
@@ -209,8 +209,10 @@ export class Hibernation {
                 ...description,
                 send: async (message) =>
                     this.#enqueue(description.id, () => host.send(description.id, message)),
-                close: () =>
-                    void this.#enqueue(description.id, async () => host.close(description.id)),
+                close: (code, reason) =>
+                    void this.#enqueue(description.id, async () =>
+                        host.close(description.id, code, reason),
+                    ),
             };
         }
 
@@ -221,7 +223,8 @@ export class Hibernation {
             ...description,
             send: async (message) =>
                 this.#sendHttp(host, description.id, SocketMessage.request(message), url),
-            close: () => void this.#sendHttp(host, description.id, { method: "DELETE" }, url),
+            close: (code, reason) =>
+                void this.#sendHttp(host, description.id, SocketMessage.close(code, reason), url),
         };
     }
 
@@ -463,8 +466,8 @@ export class HibernationHost {
                     await socket.send(message);
                 }
             },
-            close: (id) => {
-                this.#sockets(instanceId).get(id)?.close();
+            close: (id, code, reason) => {
+                this.#sockets(instanceId).get(id)?.close(code, reason);
             },
             attach: (id, attachment) => {
                 const socket = this.#sockets(instanceId).get(id);

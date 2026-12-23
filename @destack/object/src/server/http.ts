@@ -33,6 +33,7 @@ import {
     Deadline,
     type Environment,
     LONGEST_DELAY,
+    WebSocketClosure,
     WebSocketUpgrade,
 } from "@destack/environment";
 
@@ -142,7 +143,7 @@ export class Server implements AsyncDisposable {
         // end the connections of a handler that serves no store any more
         if (options.connections === undefined) {
             for (const id of this.#connections.keys()) {
-                this.#end(id).catch((error: unknown) =>
+                this.#end(id, "the package serves no store any more").catch((error: unknown) =>
                     CallError.report(error, this.#options.environment.telemetry),
                 );
             }
@@ -303,7 +304,7 @@ export class Server implements AsyncDisposable {
             const connection = this.#connections.get(socket.id)?.connection;
             // close a socket the server no longer serves, as after hibernation, for its client to resume
             if (connection === undefined) {
-                socket.close();
+                socket.close(WebSocketClosure.restart, "the server restarted: open anew");
             }
             // refuse a binary frame
             else if (typeof message !== "string") {
@@ -317,11 +318,11 @@ export class Server implements AsyncDisposable {
                 connection.message(message);
             }
         },
-        close: (socket) => this.#end(socket.id),
+        close: (socket) => this.#end(socket.id, "its client closed it"),
     };
 
     /** End a connection once: close its socket, wait for its calls, then release its request. */
-    async #end(id: string): Promise<void> {
+    async #end(id: string, reason: string): Promise<void> {
         // end a connection still open
         const open = this.#connections.get(id);
         if (open === undefined) {
@@ -330,7 +331,7 @@ export class Server implements AsyncDisposable {
         this.#connections.delete(id);
 
         // close its socket, let its calls and follows finish, then release the upgrade's request from the drain
-        open.connection.socket.close();
+        open.connection.socket.close(WebSocketClosure.goingAway, reason);
         await open.connection.close();
         this.#finish(open.controller);
     }
@@ -394,7 +395,9 @@ export class Server implements AsyncDisposable {
         this.#connections.set(id, { connection, controller });
 
         // end the connection as the server drains, its follows ending at their sessions' lapses
-        this.#drain.signal.addEventListener("abort", () => void this.#end(id), { once: true });
+        this.#drain.signal.addEventListener("abort", () => void this.#end(id, "the server stops"), {
+            once: true,
+        });
 
         // answer the client's liveness pings at the host, without waking the server
         return hibernation.accept({
