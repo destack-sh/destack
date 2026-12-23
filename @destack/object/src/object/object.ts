@@ -430,6 +430,7 @@ const REQUEST_FIELD = "requestId";
 
 /** The titles of the built-in methods people run on objects from a list. */
 const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
+    create: t.context("action")`Create`,
     update: t.context("action")`Edit`,
     copy: t.context("action")`Duplicate`,
     delete: t.context("action")`Delete`,
@@ -1324,16 +1325,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             id: null,
             permission: this.method(method).permission,
         };
-    }
-
-    /** Read what changing a field of an object takes, undefined where no method changes it. */
-    updateCheck(field: string, reference: ObjectReference): PermissionCheck | undefined {
-        // take the edit of a text field, else the update taking the field
-        const method = this.text.includes(field) ? "edit" : this.updater([field])?.call?.method;
-
-        return method === undefined
-            ? undefined
-            : { ...reference, permission: this.method(method).permission };
     }
 
     /** Name the scope that decides access to an object: a partition itself, else its scope. */
@@ -3748,8 +3739,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#first("create");
     }
 
-    /** Build the action of the first update clients call that takes all of some inputs, if any. */
+    /** Build the action editing a text field, or the first update taking all of some inputs. */
     updater(this: ObjectType, inputs: readonly string[]): Action | undefined {
+        // edit a text field
+        if (inputs.length === 1 && this.text.includes(nth(inputs, 0))) {
+            return this.#action("edit", t.context("action")`Edit`);
+        }
+
         // find the update taking every input
         const method = Object.keys(this.methods).find((name) => {
             const taken = new Set(this.inputs(name).map((input) => input.name));

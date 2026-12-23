@@ -2062,6 +2062,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "esta semana"
         },
+        "ik58c1jiosdh": {
+            "source": "Create",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Criar"
+        },
         "ipj4qsn8zcn3": {
             "source": "is less than",
             "locations": ["src/filter/comparison.ts"],
