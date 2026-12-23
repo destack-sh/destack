@@ -286,8 +286,10 @@ function ObjectTree(properties: {
         // move the row under its parent, after its sibling
         actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
-            parent: target.parent === null ? null : type.reference(row.scope, target.parent),
-            ...action.pick({ after }),
+            ...action.pick({
+                parent: target.parent === null ? null : type.reference(row.scope, target.parent),
+                after,
+            }),
         });
 
         // open the new parent, so the moved row stays in view
