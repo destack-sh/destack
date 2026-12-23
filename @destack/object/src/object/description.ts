@@ -16,7 +16,6 @@ import type { BuildReader, SpaceRole } from "@destack/package/manifest";
 import { ResourceDeclaration } from "@destack/resource";
 import {
     fromJsonSchema,
-    SchemaDefinitions,
     present,
     schema,
     toJsonSchema,
@@ -565,14 +564,14 @@ export class ObjectTypePool {
     }
 
     /** Rebuild a description's values, resolving each tag against the pool, a named schema once. */
-    decode(value: JsonValue, definitions = new SchemaDefinitions()): unknown {
+    decode(value: JsonValue, named = new Map<string, schema.Schema<JsonValue>>()): unknown {
         // take plain values as they are
         if (value === null || typeof value !== "object") {
             return value;
         }
         // rebuild each entry of a list
         else if (isList(value)) {
-            return value.map((entry) => this.decode(entry, definitions));
+            return value.map((entry) => this.decode(entry, named));
         }
 
         // resolve a tag, or rebuild a plain object's entries in the order it was written with
@@ -581,14 +580,16 @@ export class ObjectTypePool {
         const keys = order === undefined ? Object.keys(entries) : KeyOrder.parse(order);
 
         return tag === undefined
-            ? Object.fromEntries(
-                  keys.map((key) => [key, this.decode(entries[key] ?? null, definitions)]),
-              )
-            : this.#decodeTag(tag, entries[tag], definitions);
+            ? Object.fromEntries(keys.map((key) => [key, this.decode(entries[key] ?? null, named)]))
+            : this.#decodeTag(tag, entries[tag], named);
     }
 
     /** Resolve one tagged value. */
-    #decodeTag(tag: string, value: JsonValue | undefined, definitions: SchemaDefinitions): unknown {
+    #decodeTag(
+        tag: string,
+        value: JsonValue | undefined,
+        named: Map<string, schema.Schema<JsonValue>>,
+    ): unknown {
         switch (tag) {
             case "$object":
                 return this.#require(this.objects, value, "object type");
@@ -603,17 +604,13 @@ export class ObjectTypePool {
             case "$resource":
                 return ResourceDeclaration.fromJSON(value);
             case "$lazy":
-                return () => this.decode(present(value, "the lazy declaration"), definitions);
+                return () => this.decode(present(value, "the lazy declaration"), named);
             case "$schema":
-                return fromJsonSchema(
-                    schema.jsonObject().parse(value),
-                    OBJECT_SCHEMAS,
-                    definitions,
-                );
+                return fromJsonSchema(schema.jsonObject().parse(value), OBJECT_SCHEMAS, named);
             case "$field":
-                return this.#replay(field, FIELD_MODIFIERS, BuilderCalls.parse(value), definitions);
+                return this.#replay(field, FIELD_MODIFIERS, BuilderCalls.parse(value), named);
             case "$method":
-                return this.#replay(method, [], BuilderCalls.parse(value), definitions);
+                return this.#replay(method, [], BuilderCalls.parse(value), named);
             case "$export":
                 return this.exports.resolve(ExportPath.parse(value));
             default:
@@ -635,18 +632,18 @@ export class ObjectTypePool {
         builders: object,
         modifiers: readonly string[],
         calls: schema.Infer<typeof BuilderCalls>,
-        definitions: SchemaDefinitions,
+        named: Map<string, schema.Schema<JsonValue>>,
     ): unknown {
         // call the builder, then each modifier on what it built
         const [first, ...rest] = calls;
-        let built = this.#invoke(builders, present(first, "the first builder call"), definitions);
+        let built = this.#invoke(builders, present(first, "the first builder call"), named);
         for (const each of rest) {
             if (!modifiers.includes(each.builder)) {
                 throw new TypeError(
                     `a description modifies with '${each.builder}', which is not a modifier`,
                 );
             }
-            built = this.#invoke(built, each, definitions);
+            built = this.#invoke(built, each, named);
         }
 
         return built;
@@ -656,7 +653,7 @@ export class ObjectTypePool {
     #invoke(
         owner: unknown,
         built: schema.Infer<typeof BuilderCalls>[number],
-        definitions: SchemaDefinitions,
+        named: Map<string, schema.Schema<JsonValue>>,
     ): unknown {
         const builder: unknown =
             typeof owner === "object" && owner !== null
@@ -669,7 +666,7 @@ export class ObjectTypePool {
         return Reflect.apply(
             builder,
             owner,
-            built.arguments.map((argument) => this.decode(argument, definitions)),
+            built.arguments.map((argument) => this.decode(argument, named)),
         );
     }
 
