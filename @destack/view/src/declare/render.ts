@@ -97,6 +97,31 @@ const FAILURE_STYLE = `body {
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 p { margin: 4px 0 0; opacity: 0.7; }`;
 
+/**
+ * The style of a page until its view renders: the theme's background, and a turning ring at 1 s.
+ *
+ * A wait below a second leaves a train of thought whole, so a quick page shows no ring.
+ * The body has at most the page's icons until then.
+ */
+const START_STYLE = `body:not(:has(> :not([data-sprite]))) {
+    background: var(--destack-color-background, Canvas);
+}
+body:not(:has(> :not([data-sprite])))::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    margin: auto;
+    border: 2px solid var(--destack-color-muted-foreground, GrayText);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: destack-start-show 200ms ease-out 1s both, destack-start-turn 1s linear infinite;
+}
+@keyframes destack-start-show { from { opacity: 0; } }
+@keyframes destack-start-turn { to { transform: rotate(1turn); } }`;
+
 /** The page a document shows in place of a view its server refused, which loads no module. */
 export const FailurePage = {
     /** Write the state a failure leaves the page in, loading it again when it says when. */
@@ -244,6 +269,7 @@ export const PageHead = Object.assign(pageHead, {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <script>${THEME_SCRIPT}</script>
+<style>${START_STYLE}</style>
 <link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>${mount}
 ${domain === null ? "" : PageHead.speculation(domain)}
