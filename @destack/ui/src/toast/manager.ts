@@ -57,6 +57,10 @@ export class ToastManager {
     readonly #setToasts: Setter<readonly Toast[]>;
     /** Replace the ids of the toasts sliding out. */
     readonly #setLeaving: Setter<ReadonlySet<string>>;
+    /** The ids of muted toasts, one entry per caller. */
+    readonly #muted: Accessor<readonly string[]>;
+    /** Set the muted ids. */
+    readonly #setMuted: Setter<readonly string[]>;
     /** The number of toasts shown so far, which numbers the next toast without an id. */
     #count = 0;
 
@@ -67,10 +71,13 @@ export class ToastManager {
         const [leaving, setLeaving] = createSignal<ReadonlySet<string>>(new Set(), {
             ownedWrite: true,
         });
+        const [muted, setMuted] = createSignal<readonly string[]>([], { ownedWrite: true });
         this.toasts = toasts;
         this.leaving = leaving;
         this.#setToasts = setToasts;
         this.#setLeaving = setLeaving;
+        this.#muted = muted;
+        this.#setMuted = setMuted;
     }
 
     /** Show a toast, returning its id. */
@@ -151,6 +158,20 @@ export class ToastManager {
         for (const entry of dismissed) {
             entry.onDismiss?.();
         }
+    }
+
+    /** Mute a toast until the returned function runs. */
+    mute(id: string): () => void {
+        this.#setMuted((ids) => [...ids, id]);
+
+        return () => {
+            this.#setMuted((ids) => ids.toSpliced(ids.indexOf(id), 1));
+        };
+    }
+
+    /** Report whether a toast is muted. */
+    isMuted(id: string): boolean {
+        return this.#muted().includes(id);
     }
 
     /** Remove a dismissed toast once it has slid out, unless it was shown again meanwhile. */

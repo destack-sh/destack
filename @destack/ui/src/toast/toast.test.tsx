@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { flush, OutdatedContext } from "@destack/view";
-import { Toaster, type ToastManager, useToast } from "./index.ts";
+import { OUTDATED_TOAST, Toaster, type ToastManager, useToast } from "./index.ts";
 import { TopLayer } from "../layer/layer.ts";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 
@@ -328,4 +328,24 @@ test("offer a reload once the page is outdated", () => {
         shown: ["default: New version"],
         button: "Reload",
     });
+});
+
+test("leave the reload to a part of the page that offers it", () => {
+    // render two outdated parts
+    const { container, toast } = drawToaster(30, true);
+    flush();
+    const releases = [toast.mute(OUTDATED_TOAST), toast.mute(OUTDATED_TOAST)];
+    flush();
+    const seen = [[...toast.leaving()]];
+
+    // expect the toast after both unmount
+    for (const release of releases) {
+        release();
+        flush();
+        seen.push([...toast.leaving()]);
+    }
+    expect([seen, shown(container)]).toEqual([
+        [["outdated"], ["outdated"], []],
+        ["default: New version"],
+    ]);
 });

@@ -30,6 +30,7 @@
                 "src/action/action.ts",
                 "src/canvas/search.tsx",
                 "src/dialog/dialog.tsx",
+                "src/history/history.tsx",
                 "src/palette/palette.tsx",
                 "src/peek/peek.tsx",
                 "src/popover/popover.tsx",

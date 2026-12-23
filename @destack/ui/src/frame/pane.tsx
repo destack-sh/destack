@@ -3,9 +3,11 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { back, createEffect, type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
 import { createBack } from "../layer/index.ts";
 import { Loader } from "../loader/index.ts";
+import { bands } from "../shell/bands.stylex.ts";
 import { useShellMaybe } from "../shell/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { PageErrored, ViewErrored } from "../view-state/index.ts";
@@ -14,6 +16,8 @@ import { FrameActionMenu } from "./menu.tsx";
 /** The styles of a frame's pane: the frame and its loading indicator in one cell. */
 const styles = style.create({
     pane: {
+        // reset the room of the window's buttons
+        [bands.room]: "0px",
         display: "grid",
         gridTemplate: "minmax(0, 1fr) / minmax(0, 1fr)",
     },
@@ -57,6 +61,36 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
                 ? null
                 : Failure.of(ViewState.error(Failure.error(thrown), isOutdated()));
         const state = failed === null ? null : ViewState.of(failed);
+
+        // check for a refused sign-in
+        const isRefused = state === "unauthorized" && properties.frame.kind() === "frame";
+
+        // show nothing in an outdated panel
+        const isStale = state === "outdated" || (isRefused && isOutdated());
+        if (isStale && properties.panel !== undefined) {
+            return null;
+        }
+
+        // offer a reload
+        if (failed !== null && isRefused && isOutdated()) {
+            return Failure.of(
+                ViewError.of(
+                    "BUILD_CONFLICT",
+                    `cannot sign app '${properties.title}' in: its origin serves another build`,
+                    { cause: Failure.error(failed) },
+                ),
+            );
+        }
+        // show the refused sign-in
+        else if (failed !== null && isRefused) {
+            return Failure.of(
+                ViewError.of(
+                    "SIGN_IN_UNAVAILABLE",
+                    `app '${properties.title}' is unavailable: its sign-in was refused`,
+                    { cause: Failure.error(failed) },
+                ),
+            );
+        }
 
         // pass a page-wide failure up to the page
         if (failed !== null && state !== null && ViewState.isPageWide(state)) {

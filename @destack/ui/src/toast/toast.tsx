@@ -136,6 +136,11 @@ export function useToast(): ToastManager {
     return manager;
 }
 
+/** Read the nearest toasts, null outside a toaster. */
+export function useToastMaybe(): ToastManager | null {
+    return useContext(ToastContext);
+}
+
 /** Read how to show a toast: at the shell framing the page, else at the nearest toaster. */
 export function useToastShow(): (toast: FrameToast) => void {
     // read the shell, the toaster and the actions a toast's button runs
@@ -475,7 +480,7 @@ const TOASTER_PROPERTIES = {
 };
 
 /** The id of the reload toast. */
-const OUTDATED_TOAST = "outdated";
+export const OUTDATED_TOAST = "outdated";
 
 /** Report whether a toast offers to undo an action, while other changes show themselves. */
 function isOffered({ call, origin }: Action, isTouch: boolean): boolean {
@@ -569,14 +574,16 @@ export const Toaster = defineComponent({
         );
         onCleanup(reporting);
 
-        // offer a reload once the page is outdated
+        // offer a reload, unless muted
         const isOutdated = useOutdated();
         createEffect(
-            () => isOutdated(),
-            (outdated) => {
+            () => isOutdated() && !manager.isMuted(OUTDATED_TOAST),
+            (isOffering) => {
                 // wait for the change, and leave it to a shell in the same page
                 const isInShell = shell !== null && window.parent === window;
-                if (!outdated || isInShell) {
+                if (!isOffering || isInShell) {
+                    manager.dismiss(OUTDATED_TOAST);
+
                     return;
                 }
 

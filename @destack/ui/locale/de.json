@@ -2399,6 +2399,21 @@
             "locations": ["src/history/history.tsx"],
             "translation": "Versionen"
         },
+        "1zjaz2q3jwaei": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} event}}",
+                "* {{{$p0} events}}"
+            ],
+            "locations": ["src/event-calendar/time.tsx"],
+            "translation": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} Termin}}",
+                "* {{{$p0} Termine}}"
+            ]
+        },
         "1zk6a1rgkhs21": {
             "source": "Expand",
             "context": "action",
@@ -2546,6 +2561,12 @@
             "context": "action",
             "locations": ["src/tabs/actions.ts"],
             "translation": "Vorheriger Tab"
+        },
+        "21y8tixywdqs9": {
+            "source": "All properties",
+            "context": "action",
+            "locations": ["src/object-properties/details.tsx"],
+            "translation": "Alle Eigenschaften"
         },
         "223jah1r6g0hv": {
             "source": "Months",
@@ -4139,6 +4160,7 @@
                 "src/action/action.ts",
                 "src/canvas/search.tsx",
                 "src/dialog/dialog.tsx",
+                "src/history/history.tsx",
                 "src/palette/palette.tsx",
                 "src/peek/peek.tsx",
                 "src/popover/popover.tsx",
@@ -4692,6 +4714,11 @@
             "context": "title",
             "locations": ["src/action/action-palette.tsx"],
             "translation": "Öffnen"
+        },
+        "2v35qhi8beuww": {
+            "source": "No more events until {$p0}",
+            "locations": ["src/event-calendar/month.tsx"],
+            "translation": "Keine weiteren Termine bis {$p0}"
         },
         "2v36gcas6foeu": {
             "source": "orange",
@@ -5598,6 +5625,12 @@
             "locations": ["src/collapsible/collapsible.tsx"],
             "translation": "Eingerückt neben einer Linie, wie verschachtelte Einträge."
         },
+        "38q4glnmsw5yk": {
+            "source": "Expired",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Abgelaufen"
+        },
         "38rfrreh7gfg1": {
             "source": "Default",
             "context": "option",
@@ -6183,6 +6216,12 @@
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Wie groß das Glyph gezeichnet wird."
         },
+        "3h5xjzfo4khk3": {
+            "source": "Outdated",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Veraltet"
+        },
         "3h710m7xu8gyg": {
             "source": "Create more",
             "context": "label",
@@ -6720,6 +6759,12 @@
             "locations": ["src/event-calendar/chip.tsx"],
             "translation": "Beschäftigt"
         },
+        "3o0awp9mo5u23": {
+            "source": "Details",
+            "context": "title",
+            "locations": ["src/object-properties/details.tsx"],
+            "translation": "Details"
+        },
         "3o4y15akzns2g": {
             "source": "Style",
             "context": "label",
@@ -7088,7 +7133,11 @@
         "3t48mqkx14c62": {
             "source": "Back",
             "context": "action",
-            "locations": ["src/position/sheet.tsx"],
+            "locations": [
+                "src/breadcrumb/object.tsx",
+                "src/history/history.tsx",
+                "src/position/sheet.tsx"
+            ],
             "translation": "Zurück"
         },
         "3t5exlmraj75q": {

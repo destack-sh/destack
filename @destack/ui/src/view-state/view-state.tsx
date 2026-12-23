@@ -6,6 +6,7 @@ import { text } from "@destack/theme/text";
 import { motion, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
+    createSignal,
     isServer,
     type JSX,
     onCleanup,
@@ -20,6 +21,7 @@ import {
     ViewErroredContext,
     ViewLoadingContext,
 } from "@destack/view";
+import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
 import {
@@ -32,6 +34,7 @@ import {
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Planet } from "../mark/index.ts";
+import { OUTDATED_TOAST, useToastMaybe } from "../toast/index.ts";
 import { ObjectRequest } from "../object-request/index.ts";
 import { loading } from "../loader/loader.stylex.ts";
 import { Spinner } from "../spinner/index.ts";
@@ -128,6 +131,17 @@ function Errored(
     const mount = useMount();
     const consent = () => mount().consent(properties.failure);
 
+    // mute the reload toast
+    const toaster = useToastMaybe();
+    const [content, setContent] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const isInView = createVisibilityObserver(content, { initialValue: true });
+    createEffect(
+        () => shown() === "outdated" && isInView(),
+        (isOffering) => (isOffering ? toaster?.mute(OUTDATED_TOAST) : undefined),
+    );
+
     // leave a missing page by the history
     const { navigation } = environment;
     const leave = () => {
@@ -190,7 +204,7 @@ function Errored(
             </EmptyHeader>
 
             {/* Way out */}
-            <EmptyContent>
+            <EmptyContent ref={setContent}>
                 {denied() !== undefined ? (
                     <Show when={denied()}>{(object) => <ObjectRequest object={object()} />}</Show>
                 ) : shown() === "ungranted" ? (

@@ -3,12 +3,15 @@ import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
+import { TelemetryScope } from "@destack/telemetry";
 import { expect, test } from "@destack/test";
 import {
     type Accessor,
     ActionRegistry,
     createSignal,
     Errored,
+    flush,
+    OutdatedContext,
     ViewMountContext,
     type ViewMount,
     PageWindow,
@@ -16,7 +19,7 @@ import {
 import { ViewAddress, ViewContext, ViewState } from "@destack/view/declare";
 import { Frame, FrameContext, type FrameInstallation, FrameRegistry } from "@destack/view/frame";
 import { SettingPreview } from "@destack/view/setting";
-import { render } from "@destack/view/test";
+import { render, testBrowser } from "@destack/view/test";
 import { FramePane } from "./pane.tsx";
 
 /** The origin of the page framing the board. */
@@ -77,11 +80,15 @@ function unreached(what: string): never {
     throw new TypeError(`the pane's page reaches no '${what}'`);
 }
 
+/** Answer with a frame only. */
+const blocked = (): Response => Response.json({ access_token: "session", mount_blocked: true });
+
 /** Show the board in a pane, answering each exchange with the next answer. */
 function showBoard(
     answers: readonly (Response | Promise<Response>)[],
     panel?: string,
     installation: Accessor<FrameInstallation> = () => ({ trust: "trusted", revision: undefined }),
+    isOutdated = false,
 ) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
@@ -148,14 +155,16 @@ function showBoard(
                         )
                     }
                 >
-                    <FramePane
-                        address={BOARD}
-                        category="main"
-                        title="Tasks"
-                        installation={installation()}
-                        frame={frame}
-                        {...(panel === undefined ? {} : { panel })}
-                    />
+                    <OutdatedContext value={() => isOutdated}>
+                        <FramePane
+                            address={BOARD}
+                            category="main"
+                            title="Tasks"
+                            installation={installation()}
+                            frame={frame}
+                            {...(panel === undefined ? {} : { panel })}
+                        />
+                    </OutdatedContext>
                 </FrameContext>
             </ViewMountContext>
         </Errored>
@@ -209,6 +218,43 @@ test("pass an app's revoked session up to the page", async () => {
         ["UNAUTHORIZED"],
         "",
     ]);
+});
+
+test("tell a framed app's refused sign-in in its pane, with a reload once outdated", async () => {
+    // frame an untrusted app and an outdated one
+    const boards = [
+        showBoard([], undefined, () => ({ trust: "untrusted", revision: undefined })),
+        showBoard([blocked()], undefined, undefined, true),
+    ];
+    const { log } = TelemetryScope.of(import.meta.destack.package, testBrowser().telemetry);
+    const told = await Promise.all(
+        boards.map(async ({ container, frame, thrown }) => {
+            // refuse the app's session
+            await expect.poll(() => frame.kind()).toBe("frame");
+            frame.fail(UNAUTHORIZED, log);
+            flush();
+
+            return [container.textContent, thrown];
+        }),
+    );
+
+    // expect the failure in the pane
+    expect(told).toEqual([
+        ["UnavailableThis app could not sign you in.Try again", []],
+        ["New versionReload to open the new version.Reload", []],
+    ]);
+
+    // expect an empty panel
+    const panel = showBoard([blocked()], "inspector", undefined, true);
+    await expect.poll(() => panel.frame.kind()).toBe("frame");
+    panel.frame.fail(UNAUTHORIZED, log);
+    flush();
+    expect([panel.container.textContent, panel.thrown]).toEqual(["", []]);
+
+    // load the app again
+    boards[0]?.container.querySelector("button")?.click();
+    flush();
+    expect(boards.map(({ frame }) => frame.retries())).toEqual([1, 0]);
 });
 
 test("load a failed app again", async () => {
