@@ -522,16 +522,40 @@ export class LocalBuildStore
         return join(this.directory, POOL_DIRECTORY);
     }
 
-    /** Write images, their bundles and their attachments to a machine's layer. */
+    /** Write images with their bundles and attachments to a machine's layer, over its last one. */
     writeLayer(
         images: readonly Digest[],
         bundles: readonly Digest[],
         directory: string,
         machine: BuildLayerMachine,
     ): Promise<void> {
-        return this.scope.span("destack.build.write_layer", {}, () =>
-            this.#writeLayer(images, bundles, directory, machine),
-        );
+        return this.scope.span("destack.build.write_layer", {}, async () => {
+            const last = await this.#last(directory);
+            const history = last.nextHistory(bundles, this.environment.clock.now());
+            await this.#writeLayer(images, bundles, directory, machine, last, history);
+        });
+    }
+
+    /** Open the layer a write replaces, empty before the first or after one of another layout. */
+    async #last(directory: string | undefined): Promise<BuildLayer> {
+        // read the index
+        const { files } = this.environment;
+        const text =
+            directory === undefined
+                ? undefined
+                : await files
+                      .readTextFile(join(directory, LAYER_INDEX))
+                      .catch(FileSystemError.absent);
+        if (directory === undefined || text === undefined) {
+            return BuildLayer.empty();
+        }
+
+        // open a layer of this layout
+        const { cacheKey } = schema.looseObject({ cacheKey: schema.int() }).parse(JSON.parse(text));
+
+        return cacheKey === LAYER_CACHE_KEY
+            ? await BuildLayer.open(directory, this.environment)
+            : BuildLayer.empty();
     }
 
     /** Link a path to a target, replacing another link or a directory written there. */
@@ -549,8 +573,12 @@ export class LocalBuildStore
         await files.symlink(target, path);
     }
 
-    /** Write a computer layer once in the store's layers, and return its directory. */
-    async cacheLayer(images: readonly Digest[], bundles: readonly Digest[]): Promise<string> {
+    /** Write a computer layer once in the store's layers, after the last one of a path if any. */
+    async cacheLayer(
+        images: readonly Digest[],
+        bundles: readonly Digest[],
+        path?: string,
+    ): Promise<string> {
         // take the images and bundles in one order, so a layer's identity is their sets
         images = [...new Set(images)].toSorted();
         bundles = [...new Set(bundles)].toSorted();
@@ -558,8 +586,16 @@ export class LocalBuildStore
         // reuse an existing layer
         const { files, crypto } = this.environment;
         const attachments = [...(await this.#attachments(images))];
+        const last = await this.#last(path);
+        const history = last.nextHistory(bundles, this.environment.clock.now());
         const key = await Digest.json(
-            { cacheKey: LAYER_CACHE_KEY, releases: images, bundles, attachments },
+            {
+                cacheKey: LAYER_CACHE_KEY,
+                releases: images,
+                bundles,
+                attachments,
+                history,
+            },
             crypto,
         );
         const directory = join(this.directory, LAYERS_DIRECTORY, key);
@@ -573,7 +609,9 @@ export class LocalBuildStore
         await files.mkdir(shared, { recursive: true });
         await this.link(shared, join(written, LAYER_BLOBS));
         await files.mkdir(dirname(directory), { recursive: true });
-        await this.writeLayer(images, bundles, written, "computer");
+        await this.scope.span("destack.build.write_layer", {}, () =>
+            this.#writeLayer(images, bundles, written, "computer", last, history),
+        );
         await files.rename(written, directory).catch(async (error: unknown) => {
             if (!FileSystemError.is(error, "FILE_EXISTS")) {
                 throw error;
@@ -590,8 +628,8 @@ export class LocalBuildStore
         bundles: readonly Digest[],
         path: string,
     ): Promise<string> {
-        // link the path to the layer written once per set of images and bundles
-        const layer = await this.cacheLayer(images, bundles);
+        // link the path to the layer of the images and bundles, after the one it links
+        const layer = await this.cacheLayer(images, bundles, path);
         await this.link(layer, path);
 
         // root the images under the path, so a collection keeps their layer while the link exists
@@ -644,6 +682,8 @@ export class LocalBuildStore
         bundles: readonly Digest[],
         directory: string,
         machine: BuildLayerMachine,
+        last: BuildLayer,
+        history: BuildLayerIndex["history"],
     ): Promise<void> {
         // read each image
         const images = new Map<Digest, BuildImage>();
@@ -753,6 +793,15 @@ export class LocalBuildStore
             }
         }
 
+        // keep the files of the bundles open pages still load, at the sizes the last layer records
+        for (const { digest } of history) {
+            const bundle = await BuildBundle.layered(digest, last, this.environment.crypto);
+            for (const file of bundle.files()) {
+                const size = present(last.size(file.digest), `the size of '${file.path}'`);
+                needed.set(file.digest, size);
+            }
+        }
+
         // take the attached blobs' sizes in one lookup
         const unsized = [...attached].filter((digest) => !needed.has(digest));
         for (const [digest, size] of await this.sizes(unsized)) {
@@ -806,6 +855,7 @@ export class LocalBuildStore
             directory,
             images,
             links,
+            history,
             attachments,
             sizes,
             listed,

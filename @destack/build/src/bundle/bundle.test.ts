@@ -89,6 +89,7 @@ async function stored(
     role: "app" | "library",
     crypto: Crypto,
     runtime: BuildBundleRuntime = "browser",
+    views: PackageOutput["views"] = {},
 ): Promise<Digest> {
     // write the modules, then the manifest with one output
     const bytes = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -112,7 +113,7 @@ async function stored(
         runtime,
         emit: true,
         workloads: runtime === "workerd" ? { main: workload } : {},
-        views: {},
+        views,
         directory: runtime,
         exports: Object.fromEntries(
             Object.entries(fixture.exports).map(([subpath, path]) => [
@@ -799,6 +800,50 @@ test("serve an app over the platform its layer ships", async () => {
     });
 });
 
+test("serve the files of a replaced layer for three days", async () => {
+    // write a layer of one platform, then of a changed one over it after two and after three days
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = join(await files.makeTemporaryDirectory("test-bundle-served-"), "layer");
+    const write = async (added: number, days: number) => {
+        // write from a store of its own, as a fresh runner does
+        await using store = await LocalBuildStore.temporary(environment);
+        await simulation.sleep(days * 24 * 60 * 60_000);
+        const index = `${VIEW["browser/index.js"]}export const added = ${String(added)};\n`;
+        const image = await platform(store, { ...VIEW, "browser/index.js": index }, crypto);
+        const bundle = await new BuildLinker(store, "release").link("browser", [image], "static");
+        await store.writeLayer([image], [bundle.digest], directory, "computer");
+        await store.pruneLayer(directory);
+
+        return { bundle, layer: await BuildLayer.open(directory, environment) };
+    };
+    const first = await write(1, 0);
+    const expected = await Promise.all(
+        first.bundle.files().map(async ({ path }) => await text(first.bundle.file(path))),
+    );
+    const second = await write(2, 2);
+
+    // read every file of the first bundle from the second layer
+    const { digest } = first.bundle;
+    const { layer } = second;
+    const paths = first.bundle.files().map((file) => file.path);
+    const contents = async (bundle: BuildBundle) =>
+        await Promise.all(paths.map(async (path) => await text(bundle.file(path))));
+    const replaced = await contents(await BuildBundle.layered(digest, layer, crypto));
+
+    // write the second platform again after three more days, when the pages closed
+    const third = await write(2, 3);
+
+    expect({
+        replaced,
+        history: [first.layer, second.layer, third.layer].map((each) =>
+            each.history.map((entry) => entry.digest),
+        ),
+        isRemoved: third.layer.size(digest) === undefined,
+    }).toEqual({ replaced: expected, history: [[], [digest], []], isRemoved: true });
+});
+
 test("refuse an app its layer's platform does not host", async () => {
     // link an app over a changed platform, then ship the unchanged one in a layer
     await using simulation = testSimulation();
@@ -1055,7 +1100,7 @@ test("serve an app's page over the platform", async () => {
         "dynamic",
     );
     const linked = unbound.bind(base);
-    const head = linked.head("@example/app", "/base");
+    const head = linked.head("@example/app", "/base", "static");
 
     // expect the app's chunk, preloads, import map and stylesheet at their addresses below the base
     const view = found(base.exports, "@example/view");
@@ -1156,7 +1201,7 @@ test("leave a stylesheet off a page importing an empty module", async () => {
     );
 
     // expect no stylesheet
-    const head = linked.bind(base).head("@example/app", "");
+    const head = linked.bind(base).head("@example/app", "", "static");
     expect(head.stylesheets).toEqual([]);
 });
 
@@ -1201,6 +1246,53 @@ test("link a worker and refuse one over the limit", async () => {
     });
 });
 
+/** Describe a package of one workerd module. */
+function workerFixture(name: string, code: string, imports: readonly string[]): Fixture {
+    return {
+        name,
+        version: "2026.12.0",
+        modules: { "workerd/index.js": code },
+        exports: { ".": "workerd/index.js" },
+        imports,
+        stylesheets: [],
+    };
+}
+
+test("link an app's worker over its layer's platform", async () => {
+    // ship a library for workerd in a layer
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = join(await files.makeTemporaryDirectory("test-bundle-worker-"), "layer");
+    await using store = await LocalBuildStore.temporary(environment);
+    const code = "export const answer = 42;\n";
+    const library = workerFixture("@example/worker", code, []);
+    const worker = await stored(store, library, "library", crypto, "workerd");
+    const image = await store.putImage(BuildImage.of(worker, { [worker]: {} }));
+    const linker = new BuildLinker(store, "release");
+    const host = await linker.link("workerd", [image], "static");
+    await store.writeLayer([image], [host.digest], directory, "computer");
+
+    // link an app whose workload imports it
+    const importing =
+        'import { answer } from "@example/worker";\nexport const doubled = 2 * answer;\n';
+    const importer = workerFixture(APP.name, importing, ["@example/worker"]);
+    const build = await stored(store, importer, "app", crypto, "workerd");
+    const root = await store.putImage(
+        BuildImage.of(build, { [build]: { "@example/worker": worker }, [worker]: {} }),
+    );
+    await using fresh = await TestBuildStore.create(environment);
+    const layer = await BuildLayer.open(directory, environment);
+    const layered = new BuildStore({ blobs: fresh.blobs, environment, layer });
+    const [linked] = await linker.app(root, layered);
+
+    // expect the app's bundle over the library's
+    expect(linked?.stack().map(({ digest, images }) => ({ digest, images }))).toEqual([
+        { digest: linked?.digest, images: [root] },
+        { digest: host.digest, images: [image] },
+    ]);
+});
+
 test("keep app device workers out of the views shared chunk", async () => {
     // link an app with a device worker and two views sharing an object schema and a view helper
     await using simulation = testSimulation();
@@ -1213,7 +1305,8 @@ test("keep app device workers out of the views shared chunk", async () => {
             version: "2026.12.0",
             modules: {
                 "browser/object/item.js": 'export const item = "item";\n',
-                "browser/view/shared.js": 'export const uiOnly = "UI_ONLY_MARKER";\n',
+                "browser/view/shared.js":
+                    'import { item } from "../object/item.js";\nexport const uiOnly = "UI_ONLY_MARKER" + item;\n',
                 "browser/device.js": 'import { item } from "./object/item.js";\nexport { item };\n',
                 "browser/view-a.js":
                     'import { item } from "./object/item.js";\nimport { uiOnly } from "./view/shared.js";\nexport const a = item + uiOnly;\n',
@@ -1223,7 +1316,7 @@ test("keep app device workers out of the views shared chunk", async () => {
             exports: {
                 "./device": "browser/device.js",
                 "./view/a": "browser/view-a.js",
-                "./view/b": "browser/view-b.js",
+                "./view/device": "browser/view-b.js",
             },
             imports: [],
             stylesheets: [],
@@ -1242,6 +1335,82 @@ test("keep app device workers out of the views shared chunk", async () => {
         hasUiInDevice: deviceCode.includes("UI_ONLY_MARKER"),
         hasUiInView: viewCode.includes("UI_ONLY_MARKER"),
     }).toEqual({ hasUiInDevice: false, hasUiInView: true });
+});
+
+/** Write the sorted addresses of some chunks at an origin's root. */
+function chunkPaths(chunks: readonly Digest[]): string[] {
+    return [...new Set(chunks)].map((each) => `/.destack/chunk/${each}.js`).toSorted();
+}
+
+/** Write a view's module, importing a loader and a value its package shares. */
+function sharing(name: string): string {
+    return `import { load } from "./load.js";\nimport { shared } from "./shared.js";\nexport const ${name} = [load, shared];\n`;
+}
+
+test("start a page before the code its views share", async () => {
+    // link an app whose page and two views share a loader
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const fixture = {
+        name: APP.name,
+        version: APP.version,
+        modules: {
+            "browser/load.js": "export const load = (start) => start();\n",
+            "browser/shared.js": 'export const shared = "SHARED_MARKER";\n',
+            "browser/page.js":
+                'import { load } from "./load.js";\nawait load(() => import("./main.js"));\n',
+            "browser/main.js": sharing("main"),
+            "browser/other.js": sharing("other"),
+        },
+        exports: { "./view/main": "browser/page.js", "./view/other": "browser/other.js" },
+        imports: [],
+        stylesheets: [],
+    };
+    const view = {
+        entrypoint: "browser/page.js",
+        stylesheets: [],
+        sandbox: {},
+        routes: [],
+        panels: [],
+        actions: [],
+        opens: [],
+        categories: [],
+        audience: "person" as const,
+        packages: [],
+        render: { mode: "client" as const, module: "browser/main.js" },
+    };
+    const build = await stored(store, fixture, "app", crypto, "browser", { main: view });
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+
+    // follow the page's static imports, then read the view's
+    const read = async (key: string) => {
+        const { chunk } = found(linked.exports, key);
+        const chunks = [chunk, ...found(linked.chunks, chunk).imports];
+
+        return (await Promise.all(chunks.map((each) => linked.code(each)))).join("\n");
+    };
+    expect({
+        page: (await read("@example/app/view/main")).includes("SHARED_MARKER"),
+        view: (await read("@example/app/view/other")).includes("SHARED_MARKER"),
+    }).toEqual({ page: false, view: true });
+
+    // preload the view the entry starts, which its static imports leave out
+    const entry = found(linked.exports, "@example/app/browser/page.js").chunk;
+    const { imports, dynamicImports } = found(linked.chunks, entry);
+    const started = dynamicImports.flatMap((each) => [each, ...found(linked.chunks, each).imports]);
+    const preloads = (each: "static" | "start") =>
+        linked.head("@example/app/browser/page.js", "", each).preloads.toSorted();
+    expect({
+        started: dynamicImports.length,
+        static: preloads("static"),
+        start: preloads("start"),
+    }).toEqual({
+        started: 1,
+        static: chunkPaths(imports),
+        start: chunkPaths([...imports, ...started]),
+    });
 });
 
 test("cache static bundles without attaching them to their first image", async () => {
