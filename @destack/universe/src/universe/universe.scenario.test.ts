@@ -541,6 +541,7 @@ test("redirect an object permalink for a person who may list its space", async (
         signedOut: await open(permalink),
         guest: await open(permalink, ada.email),
         space: await open(itself, ada.email),
+        owner: await open(itself, florian.email),
         stranger: await open(permalink, "stranger@example.test"),
         unknown: await open(unknown, ada.email),
         framed: await refusal(open(permalink, ada.email, "iframe")),
@@ -551,6 +552,10 @@ test("redirect an object permalink for a person who may list its space", async (
             headers: { ...hidden, location: `${origin}/@${florian.handle}/work${path}` },
         },
         space: {
+            status: 302,
+            headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
+        },
+        owner: {
             status: 302,
             headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
         },
