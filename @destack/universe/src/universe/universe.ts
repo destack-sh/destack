@@ -72,6 +72,9 @@ import objectPackage from "@destack/object/package";
 import universePackage from "../package.ts";
 import { UniverseDefinition } from "./definition.ts";
 import { UniverseError } from "../error/error.ts";
+import { Failure } from "@destack/error";
+import { FailurePage } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import destackSchema from "@destack/package/schemas/destack.json" with { type: "json" };
 import { Bearer } from "@destack/access/token";
 import { BasicCredential, type Environment } from "@destack/environment";
@@ -763,7 +766,7 @@ export class Universe implements AsyncDisposable {
             return new Response(null, { status: 303, headers: { location, ...PAGE_LOAD_HEADERS } });
         }
 
-        // read the object's space, a space's own itself, else answer 404 as for one hidden
+        // read the object's space, a space's own itself, else answer as for one hidden
         const snapshot = this.store.database.snapshot();
         const isSpace = space.is(object);
         const spaceId = schema.identifier("space").safeParse(isSpace ? object.id : object.scope);
@@ -771,10 +774,10 @@ export class Universe implements AsyncDisposable {
             ? await snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
             : undefined;
         if (row === undefined) {
-            return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
+            return Universe.#missing(request);
         }
 
-        // answer 404 to a person who may not list the space, hiding whether it exists
+        // tell a person who may not list the space nothing of whether it exists
         const caller = AccessContext.authenticated(
             authentication,
             this.store.environment.clock.now(),
@@ -784,7 +787,7 @@ export class Universe implements AsyncDisposable {
         const type = this.store.requireType(space.typeReference);
         const { rows: listed } = await authorization.filter(type, type.permission("list"), [row]);
         if (listed.length === 0) {
-            return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
+            return Universe.#missing(request);
         }
 
         // redirect to the object's path below its space's link, a space to its Home, at the owner's handle
@@ -794,6 +797,17 @@ export class Universe implements AsyncDisposable {
         const location = `${this.origin.origin}${SpaceAddress.link({ handle, space: row.name }, path)}`;
 
         return new Response(null, { status: 302, headers: { location, ...PAGE_LOAD_HEADERS } });
+    }
+
+    /** Answer an object that is missing or hidden from the person with the same page. */
+    static #missing(request: Request): Response {
+        const failure = Failure.of(ViewError.of("OBJECT_NOT_FOUND", "object not found"));
+        const headers = { "content-type": "text/html; charset=utf-8", ...PAGE_LOAD_HEADERS };
+
+        return new Response(FailurePage.document(failure, new URL(request.url)), {
+            status: 404,
+            headers,
+        });
     }
 
     /** Forward a request below a package's mount in the owner's home, as its caller. */

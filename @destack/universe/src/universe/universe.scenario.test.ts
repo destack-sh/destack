@@ -17,6 +17,9 @@ import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { MCP_PATH } from "@destack/mcp/http";
 import { Account, Placement, space } from "@destack/account/object";
+import { Failure } from "@destack/error";
+import { FailurePage } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import accountPackage from "@destack/account/package";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
@@ -509,9 +512,13 @@ test("redirect an object permalink for a person who may list its space", async (
             headers.set("cookie", signedIn.cookie);
         }
         const response = await started.universe.fetch(new Request(url, { headers }));
-        await response.body?.cancel();
+        const text = await response.text();
 
-        return { status: response.status, headers: Object.fromEntries(response.headers) };
+        return {
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            ...(text === "" ? {} : { text }),
+        };
     };
 
     // send the signed-out person to sign in, ada to the page in florian's space, and hide the rest
@@ -521,6 +528,14 @@ test("redirect an object permalink for a person who may list its space", async (
     const hidden = {
         "cache-control": "no-store",
         "content-security-policy": "frame-ancestors 'none'",
+    };
+    const missing = {
+        status: 404,
+        headers: { ...hidden, "content-type": "text/html; charset=utf-8" },
+        text: FailurePage.document(
+            Failure.of(ViewError.of("OBJECT_NOT_FOUND", "object not found")),
+            new URL(unknown),
+        ),
     };
     expect({
         signedOut: await open(permalink),
@@ -539,8 +554,8 @@ test("redirect an object permalink for a person who may list its space", async (
             status: 302,
             headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
         },
-        stranger: { status: 404, headers: hidden },
-        unknown: { status: 404, headers: hidden },
+        stranger: missing,
+        unknown: missing,
         framed: ["FORBIDDEN", "ORIGIN_DENIED", "request is forbidden: it is not a page load"],
     });
 });
