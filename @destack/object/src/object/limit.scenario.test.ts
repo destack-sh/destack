@@ -24,7 +24,7 @@ import { role } from "../access/index.ts";
 import { Subscription } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import objectPackage from "../package.ts";
-import { implementPackage } from "../server/implementation.ts";
+import { defineServer } from "../server/implementation.ts";
 import {
     installation,
     settleControl,
@@ -96,7 +96,7 @@ async function openLimited() {
         scope: space,
         packages: [
             hostPackage,
-            ...testInstalled(server, [testLocal(implementPackage(wikiPackage, {}))]),
+            ...testInstalled(server, [testLocal(defineServer(wikiPackage, {}))]),
         ],
         owners: [principal.user.reference(Scope.universe.id, users.alice)],
     });

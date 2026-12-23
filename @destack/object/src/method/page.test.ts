@@ -1,7 +1,7 @@
 import { worldTelemetry } from "../test/world.ts";
 import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
-import { implementPackage } from "../server/index.ts";
+import { defineServer } from "../server/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { asc, isNull } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -50,7 +50,7 @@ async function servePages(world: Environment) {
     // serve the space's pages
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(pagesPackage, {}))],
+            servers: [testLocal(defineServer(pagesPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(pagesPackage) },

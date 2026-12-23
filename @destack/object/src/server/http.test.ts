@@ -6,7 +6,7 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { health } from "../health/index.ts";
 import { Health } from "./health.ts";
-import { implementHealth } from "./health.ts";
+import { serveHealth } from "./health.ts";
 import { createClient } from "../client/index.ts";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import { implement, Server, type ServerOptions } from "./index.ts";
@@ -216,7 +216,7 @@ test("drain streams before stopping", async () => {
     // block the response until released
     const implementation = implement(procedures);
     const router = implementation.router({
-        health: implementHealth(readiness),
+        health: serveHealth(readiness),
         read: implementation.read.handler(async function* () {
             yield "first";
             await release.promise;
@@ -985,7 +985,7 @@ test("refuse during drain", async () => {
             return authenticateByName(world.clock)(request);
         },
         router: implementation.router({
-            health: implementHealth(new Health("connections", world.telemetry)),
+            health: serveHealth(new Health("connections", world.telemetry)),
         }),
     });
     await server.health.waitUp(world.clock.timeout(1000));

@@ -15,7 +15,7 @@ export { Settlement } from "./settlement.ts";
 export * from "./implementation.ts";
 export * from "../audit/journal.ts";
 export * from "../audit/recorder.ts";
-export { default } from "./package.ts";
+export { default, serveObject } from "./package.ts";
 export * from "./http.ts";
 export * from "./handler.ts";
 export type { ProcedureContext, ProcedureAudit } from "./procedure.ts";

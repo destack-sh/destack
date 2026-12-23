@@ -23,7 +23,7 @@ import {
     shareable,
     suspendable,
 } from "../index.ts";
-import { implementPackage } from "../server/index.ts";
+import { defineServer } from "../server/index.ts";
 import { found, present, schema } from "@destack/schema";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
@@ -288,7 +288,7 @@ async function serveBadges() {
     const badges = definePackage({ ...testIdentity, objects: [badge] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(badges, {}))],
+            servers: [testLocal(defineServer(badges, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(badges) },
@@ -958,7 +958,7 @@ test("undo an exact integer", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(tallies, {}))],
+            servers: [testLocal(defineServer(tallies, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(tallies) },
@@ -1031,7 +1031,7 @@ test("undo and redo a call's nested updates in one entry", async () => {
     const sprints = definePackage({ ...testIdentity, objects: [sprint, item] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(sprints, {}))],
+            servers: [testLocal(defineServer(sprints, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(sprints) },
@@ -1130,7 +1130,7 @@ test("undo a wrap of items the device never read", async () => {
     const sprints = definePackage({ ...testIdentity, objects: [sprint, item] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(sprints, {}))],
+            servers: [testLocal(defineServer(sprints, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(sprints) },
@@ -1229,7 +1229,7 @@ test("undo binary, struct and variant fields", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(stamps, {}))],
+            servers: [testLocal(defineServer(stamps, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(stamps) },
@@ -1318,7 +1318,7 @@ test("upsert over a pending creation", async () => {
     const desks = definePackage({ ...testIdentity, objects: [desk] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(desks, {}))],
+            servers: [testLocal(defineServer(desks, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(desks) },

@@ -27,7 +27,7 @@ import {
     Package,
 } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
-import { implementPackage } from "../../src/server/index.ts";
+import { defineServer, serveObject } from "../../src/server/index.ts";
 import { TestObjectStore, testSimulation } from "../../src/test/index.ts";
 import { role, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -194,17 +194,17 @@ export async function openApprovals(): Promise<TestApproval> {
         scope,
         publisher: () => publisher,
         packages: [
-            implementPackage(objectPackage, { shapes: [grants] }),
-            implementPackage(notesPackage, {
-                objects: [
-                    note.implement({
+            serveObject({ shapes: [grants] }),
+            defineServer(notesPackage, {
+                objects: {
+                    note: {
                         methods: {
                             publish: (call) => call.update(call.input),
                             archive: (call) => call.update({ title: "Archived" }),
                         },
-                    }),
-                    space.implement({}),
-                ],
+                    },
+                },
+                types: [space],
             }),
         ],
         simulation,

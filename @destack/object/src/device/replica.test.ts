@@ -96,7 +96,7 @@ import { ObjectConnectionState } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/index.ts";
 import { ObjectChannel } from "../replica/channel.ts";
-import { ObjectStore, implementPackage } from "../server/index.ts";
+import { ObjectStore, defineServer } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import { draft, memo, memosPackage, panel, sticky, user } from "../../tests/fixture/local.ts";
@@ -1740,7 +1740,7 @@ test("refuse foreign local objects", async () => {
         ...testIdentity,
         objects: [draft],
     });
-    const drafts = testLocal(implementPackage(draftPackage, {}));
+    const drafts = testLocal(defineServer(draftPackage, {}));
     expect([
         failure(() =>
             nth(
@@ -2956,7 +2956,7 @@ test("undo a bulk creation", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(labels, {}))],
+            servers: [testLocal(defineServer(labels, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(labels) },
@@ -3220,7 +3220,7 @@ test("perform an action as one", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(jobs, { objects: [grabbing] }))],
+            servers: [testLocal(defineServer(jobs, { types: [grabbing] }))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(jobs) },
@@ -3490,7 +3490,7 @@ test("predict a nested create under its home's identifier", async () => {
     const chores = definePackage({ ...testIdentity, objects: [chore] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(chores, { objects: [] }))],
+            servers: [testLocal(defineServer(chores, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(chores) },
@@ -3599,7 +3599,7 @@ test("predict a create under its declared identifier", async () => {
     const chimes = definePackage({ ...testIdentity, objects: [chime] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(chimes, { objects: [] }))],
+            servers: [testLocal(defineServer(chimes, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(chimes) },
@@ -3678,7 +3678,7 @@ test("leave a call on a row the replica lacks to its home", async () => {
     const chores = definePackage({ ...testIdentity, objects: [chore] });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(chores, { objects: [] }))],
+            servers: [testLocal(defineServer(chores, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(chores) },
@@ -3847,7 +3847,7 @@ test("take a transition input a later release adds", async () => {
     await openSpace(storage.database, world, spaceId);
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(closingPackage, {}))],
+            servers: [testLocal(defineServer(closingPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(closingPackage) },
@@ -3884,7 +3884,7 @@ test("take a transition input a later release adds", async () => {
     await client.$collection(closingLane).findMany();
 
     // apply the later release, then close the lane with a new title
-    served.apply([testLocal(implementPackage(renamingPackage, {}))]);
+    served.apply([testLocal(defineServer(renamingPackage, {}))]);
     const closing = client.$collection(renamingLane).close({ id: lane.id, title: "Done" });
     const closed = await closing.predicted;
     await simulation.wait(closing);

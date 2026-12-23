@@ -246,8 +246,8 @@ export class Health {
     }
 }
 
-/** Implement the health procedures. */
-export function implementHealth(readiness: Health) {
+/** Serve the health procedures. */
+export function serveHealth(readiness: Health) {
     // implement the procedures
     const implementation = implement(health);
 

@@ -34,7 +34,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { ResourceContext } from "@destack/resource/context";
 import { definePackage } from "@destack/object";
 import type { ServerContext } from "@destack/object/workload";
-import { implementPackage, ObjectStore } from "./index.ts";
+import { defineServer, ObjectStore } from "./index.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
 import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
@@ -546,7 +546,7 @@ test("act by installation delegation", async () => {
         servers: [
             {
                 kind: "installation",
-                implementation: implementPackage(probes, { objects: [probe] }),
+                implementation: defineServer(probes, { types: [probe] }),
                 server,
             },
         ],

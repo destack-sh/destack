@@ -17,7 +17,7 @@ import { ObjectConnectionState } from "./remote.ts";
 import { CallError } from "../error/call.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
-import { implementPackage } from "../server/index.ts";
+import { defineServer } from "../server/index.ts";
 import { through } from "@destack/access";
 import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
@@ -288,7 +288,7 @@ test("read within the bound space", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(shelves, {}))],
+            servers: [testLocal(defineServer(shelves, {}))],
             chain: async () => undefined,
             origin: { package: PackageVersion.of(shelves) },
             principal: spacePrincipal(spaceId),

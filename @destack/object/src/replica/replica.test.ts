@@ -47,7 +47,7 @@ import {
     tablesOf,
     shareable,
 } from "../index.ts";
-import { ObjectSink, ObjectStore, implementPackage } from "../server/index.ts";
+import { ObjectSink, ObjectStore, defineServer } from "../server/index.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { spacePrincipal, openSpace, space } from "../test/space.ts";
 import objectPackage from "../package.ts";
@@ -2847,7 +2847,7 @@ test("follow root and partition chains", async () => {
             },
         };
         const store = new ObjectStore({
-            servers: testInstalled(installed, [testLocal(implementPackage(roomsPackage, {}))]),
+            servers: testInstalled(installed, [testLocal(defineServer(roomsPackage, {}))]),
             chain: async () => ({
                 kind: "follower",
                 parent: partition === spaceId ? Scope.universe.id : spaceId,

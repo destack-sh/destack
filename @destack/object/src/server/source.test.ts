@@ -57,7 +57,7 @@ import {
     type CallableName,
     type MethodOutput,
 } from "../index.ts";
-import { implementPackage, ObjectStore } from "./index.ts";
+import { defineServer, ObjectStore } from "./index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import type { Simulation } from "@destack/environment/simulation";
 import { tablesOf } from "../stack/db.ts";
@@ -201,7 +201,7 @@ async function openStores(): Promise<{
         principal: spacePrincipal(followerId),
         servers: [
             testLocal(
-                implementPackage(Package.of(card.package, {}), {
+                defineServer(Package.of(card.package, {}), {
                     follows: [card, machine],
                 }),
             ),
@@ -1594,7 +1594,7 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
     const store = new ObjectStore({
         servers: [
             testLocal(
-                implementPackage(
+                defineServer(
                     definePackage({
                         ...testIdentity,
                         objects: [note],

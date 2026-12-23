@@ -13,7 +13,7 @@ import { definePackage, tablesOf } from "../index.ts";
 import { defineObject } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import objectPackage from "../package.ts";
-import { implementPackage } from "../server/index.ts";
+import { defineServer } from "../server/index.ts";
 import { ObjectStore } from "../server/store.ts";
 import { testCallKey } from "../test/context.ts";
 import { testEvents, testIdentity, testSimulation, TestObjectStore } from "../test/index.ts";
@@ -101,7 +101,7 @@ async function serveTickers() {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(tickerPackage, { objects: [watched] }))],
+            servers: [testLocal(defineServer(tickerPackage, { types: [watched] }))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(tickerPackage) },

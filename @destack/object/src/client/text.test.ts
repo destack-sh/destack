@@ -39,7 +39,7 @@ import {
     tablesOf,
     shareable,
 } from "../index.ts";
-import { implementPackage } from "../server/index.ts";
+import { defineServer } from "../server/index.ts";
 import { user } from "../../tests/fixture/schema.ts";
 import { holdRemote } from "../../tests/fixture/browser.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -117,7 +117,7 @@ async function serveDocuments(world: Environment) {
     // authenticate each request as the user its bearer credential identifies
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(documentsPackage, {}))],
+            servers: [testLocal(defineServer(documentsPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(documentsPackage) },

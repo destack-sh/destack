@@ -12,7 +12,7 @@ import { Scope, type Subject } from "@destack/sync";
 import { TestCaller } from "../../src/test/caller.ts";
 import { space } from "../../src/test/space.ts";
 import { TestObjectStore, testBuiltin, worldTelemetry } from "../../src/test/index.ts";
-import { implementPackage } from "../../src/server/implementation.ts";
+import { defineServer, serveObject } from "../../src/server/index.ts";
 import objectPackage from "../../src/package.ts";
 import type { CapturedException } from "@destack/telemetry/test";
 import type { Environment } from "@destack/environment";
@@ -53,8 +53,8 @@ export async function serveNotes(
     // store and serve the space's notes, public to anyone
     const objects = await TestObjectStore.open({
         packages: [
-            await testBuiltin(implementPackage(objectPackage, {})),
-            await testBuiltin(implementPackage(notesPackage, {})),
+            await testBuiltin(serveObject()),
+            await testBuiltin(defineServer(notesPackage, {})),
         ],
         scope: space.reference(Scope.universe.id, spaceId),
         ...options,

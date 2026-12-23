@@ -4,7 +4,7 @@ import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field, shareable } from "../index.ts";
-import { implementPackage } from "./index.ts";
+import { defineServer } from "./index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { space } from "../test/space.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -63,7 +63,7 @@ const booksPackage = definePackage(
 test("route a protocol's types, connection and files", async () => {
     // serve the books, which implement the ledger
     await using objects = await TestObjectStore.open({
-        packages: [implementPackage(booksPackage, { objects: [entry, audit] })],
+        packages: [defineServer(booksPackage, { types: [entry, audit] })],
         tables: entry.tables,
         scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000313"),
     });
@@ -83,7 +83,7 @@ test("route a protocol's types, connection and files", async () => {
 test("reach protocol types only", async () => {
     // serve the books with an entry and an audit of alice's
     await using objects = await TestObjectStore.open({
-        packages: [implementPackage(booksPackage, { objects: [entry, audit] })],
+        packages: [defineServer(booksPackage, { types: [entry, audit] })],
         tables: entry.tables,
         scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000312"),
     });

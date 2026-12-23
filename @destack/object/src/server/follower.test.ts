@@ -30,7 +30,7 @@ import type { Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { ObjectStore } from "./index.ts";
 import { TestObjectStore, testBuiltin } from "../test/index.ts";
-import { implementPackage } from "./implementation.ts";
+import { defineServer } from "./implementation.ts";
 import * as spaceFixture from "../test/space.ts";
 import * as noteFixture from "../test/note.ts";
 import * as deviceFixture from "../../tests/fixture/device.ts";
@@ -1402,7 +1402,7 @@ test("report exact candidates for scope-wide access within the followed scope", 
     const alice = principal.user.reference(Scope.universe.id, users.alice);
     const bob = principal.user.reference(Scope.universe.id, users.bob);
     const served = await TestObjectStore.open({
-        packages: [await testBuiltin(implementPackage(noteFixture.notesPackage, {}))],
+        packages: [await testBuiltin(defineServer(noteFixture.notesPackage, {}))],
         scope: spaceFixture.space.reference(Scope.universe.id, deviceFixture.spaceId),
         owners: [alice],
     });

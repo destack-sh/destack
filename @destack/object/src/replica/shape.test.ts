@@ -8,7 +8,7 @@ import { testCallKey } from "@destack/object/test";
 import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { type ObjectQueryInput, Shape } from "../index.ts";
-import { implementPackage } from "../server/index.ts";
+import { defineServer } from "../server/index.ts";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, spacePrincipal } from "../test/space.ts";
 import { testLocal } from "../test/server.ts";
@@ -45,7 +45,7 @@ test("subscribe fixed and row shapes", async () => {
     await openSpace(storage.database, world, spaceId);
     const publishers = new Map<string, Publisher>();
     const store = new ObjectStore({
-        servers: [testLocal(implementPackage(pagesPackage, { shapes: [plans, icons] }))],
+        servers: [testLocal(defineServer(pagesPackage, { shapes: [plans, icons] }))],
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         origin: { package: PackageVersion.of(pagesPackage) },

@@ -18,7 +18,7 @@ import { schema, type Identifier, Uuid } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
-import { implementPackage } from "./index.ts";
+import { defineServer } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { definePackage, type MethodVisibility } from "@destack/object";
 import { note, notebook, notesPackage } from "../test/note.ts";
@@ -192,7 +192,7 @@ test("read external objects", async () => {
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
             servers: [
                 testLocal(
-                    implementPackage(notebooks, {
+                    defineServer(notebooks, {
                         external: { objects: [entry], open: async () => files.database },
                     }),
                 ),

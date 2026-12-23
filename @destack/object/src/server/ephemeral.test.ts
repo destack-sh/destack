@@ -22,7 +22,7 @@ import {
     nested,
     shareable,
 } from "../index.ts";
-import { implementPackage, EphemeralStorage } from "./index.ts";
+import { defineServer, EphemeralStorage } from "./index.ts";
 import { Subscription, type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { definePackage } from "@destack/object";
@@ -687,7 +687,7 @@ async function serveBoards(world: Environment) {
             chain: async () => undefined,
             environment: world,
             principal: spacePrincipal(spaceId),
-            servers: [testLocal(implementPackage(boardsPackage, {}))],
+            servers: [testLocal(defineServer(boardsPackage, {}))],
             ephemeral,
             callKey: testCallKey,
             events: await testEvents(durable, world),

@@ -17,7 +17,7 @@ import {
     Table,
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { claimReservation, type UniverseDirectory, implementPackage } from "../server/index.ts";
+import { claimReservation, type UniverseDirectory, defineServer } from "../server/index.ts";
 import {
     Claim,
     ClaimLookup,
@@ -598,7 +598,7 @@ async function storeUnindexed(world: Environment, handles: readonly string[]) {
     await openSpace(storage.database, world, spaceId);
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(unindexedPackage, {}))],
+            servers: [testLocal(defineServer(unindexedPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(unindexedPackage) },
@@ -633,7 +633,7 @@ async function receiveProfiles(
 
     // receive the space's store, whose controllers the test runs
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        servers: [testLocal(implementPackage(profilesPackage, {}))],
+        servers: [testLocal(defineServer(profilesPackage, {}))],
         chain: async () => undefined,
         environment: world,
         origin: { package: PackageVersion.of(profilesPackage) },

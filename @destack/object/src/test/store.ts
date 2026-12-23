@@ -26,20 +26,22 @@ import {
 } from "@destack/sync";
 import { ObjectType } from "../object/object.ts";
 import { type DeviceClient, DeviceReplica } from "../device/replica.ts";
+import type { ObjectHandler } from "../declare/handler.ts";
 import type { Package } from "../declare/package.ts";
 import { Health } from "../server/health.ts";
 import { type PackageHandler, Server } from "../server/http.ts";
 import {
-    implementPackage,
+    defineServer,
     type PackageServer,
     type PackageSource,
     type ObjectPackage,
 } from "../server/implementation.ts";
+import objectServer from "../server/package.ts";
 import { testLocal } from "./server.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
 import { ObjectStore } from "../server/store.ts";
-import type { Isolate } from "../hook/isolate.ts";
+import type { Isolate } from "../handler/isolate.ts";
 import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
 import { TestCaller, type TestScope } from "./caller.ts";
@@ -84,6 +86,8 @@ export interface TestCredential {
 export interface TestObjectStoreOptions {
     /** The packages it serves: as declared, as implemented, or as served. */
     readonly packages: readonly (ObjectPackage | PackageServer | PackageSource)[];
+    /** The code of the types of its declared packages, none by default. */
+    readonly handlers?: readonly ObjectHandler[];
     /** The tables its host stores beside them. */
     readonly tables?: readonly Table[];
     /** The simulated world it runs in and drives, its own paused at a fixed start by default. */
@@ -273,11 +277,28 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         disposables: AsyncDisposableStack,
     ): Promise<TestObjectStore> {
         // serve each package as bound, else as local code, implemented or declared without code
-        const servers = options.packages.map((each) =>
-            "kind" in each
-                ? each
-                : testLocal("definition" in each ? each : implementPackage(each, {})),
-        );
+        const { handlers = [] } = options;
+        const servers = options.packages.map((each) => {
+            // take a package as bound, or as implemented
+            if ("kind" in each) {
+                return each;
+            } else if ("definition" in each) {
+                return testLocal(each);
+            }
+
+            // attach the code of a declared package's types, object's own among them
+            const types = Object.values(each.objects);
+            const own = objectServer.definition(undefined).objects ?? [];
+
+            return testLocal(
+                defineServer(each, {
+                    handlers: handlers.filter(({ object }) =>
+                        types.some((type) => type.same(object)),
+                    ),
+                    types: own.filter((served) => types.some((type) => type.same(served))),
+                }),
+            );
+        });
         const implementations = servers.map((each) => each.implementation);
 
         // derive and migrate the database from the core and served packages and their follows, in the store's world

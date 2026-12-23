@@ -4,7 +4,7 @@ import { present } from "@destack/schema";
 import { createClient } from "../client/index.ts";
 import { health } from "../health/index.ts";
 import { Health } from "./health.ts";
-import { implementHealth, RequestHandler } from "./index.ts";
+import { serveHealth, RequestHandler } from "./index.ts";
 import { CallError } from "../error/index.ts";
 import { fixturePackage } from "../test/fixture.ts";
 
@@ -14,7 +14,7 @@ test("stream health changes", async () => {
     const readiness = new Health("notes", world.telemetry);
     const handler = new RequestHandler<{ caller: string; request: Request }>(
         {
-            health: implementHealth(readiness),
+            health: serveHealth(readiness),
         },
         {
             package: fixturePackage,

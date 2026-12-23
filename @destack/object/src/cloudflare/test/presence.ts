@@ -14,7 +14,7 @@ import { user } from "../../../tests/fixture/schema.ts";
 import { CallError } from "../../error/call.ts";
 import { defineObject, definePackage, field, nested, shareable, tablesOf } from "../../index.ts";
 import objectPackage from "../../package.ts";
-import { EphemeralStorage, implementPackage, ObjectStore } from "../../server/index.ts";
+import { EphemeralStorage, defineServer, ObjectStore } from "../../server/index.ts";
 import { subjectContext, testCallKey } from "../../test/context.ts";
 import { testEvents } from "../../test/events.ts";
 import { testIdentity } from "../../test/identity.ts";
@@ -126,7 +126,7 @@ export class PresenceStore {
             chain: async () => undefined,
             environment,
             principal: spacePrincipal(SPACE),
-            servers: [testLocal(implementPackage(boardsPackage, {}))],
+            servers: [testLocal(defineServer(boardsPackage, {}))],
             ephemeral,
             callKey: testCallKey,
             events: await testEvents(database, environment),

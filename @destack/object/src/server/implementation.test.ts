@@ -1,12 +1,12 @@
 import { testSimulation, testEvents, TestObjectStore } from "../test/index.ts";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { users } from "../../tests/fixture/user.ts";
-import { implementPackage } from "./index.ts";
+import { defineServer } from "./index.ts";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { schema, type Identifier, Uuid } from "@destack/schema";
-import { CallError } from "@destack/object";
+import { CallError, defineHandler, Package } from "@destack/object";
 import { project, task, tasksDatabase, tasksPackage } from "../../tests/fixture/task.ts";
 import type { MethodInput } from "../index.ts";
 import { principal } from "@destack/access";
@@ -33,7 +33,7 @@ test("plan a project", async () => {
     // serve the space's tasks to users identified by their bearer credential
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(tasksPackage, {}))],
+            servers: [testLocal(defineServer(tasksPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(tasksPackage) },
@@ -207,7 +207,7 @@ test("serve a handled type", async () => {
     });
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(tasksPackage, { objects: [frozen] }))],
+            servers: [testLocal(defineServer(tasksPackage, { types: [frozen] }))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(tasksPackage) },
@@ -250,4 +250,32 @@ test("type call input fields", () => {
         Partial<Omit<ObjectReference, "id">> & { readonly id: string }
     >();
     expectTypeOf<Create["id"]>().toEqualTypeOf<string | undefined>();
+});
+
+test("refuse server code a package cannot run", () => {
+    // give the project an archive in its handler
+    const handler = defineHandler(
+        project,
+        { update: async (_call, next) => next() },
+        { package: project.package },
+    );
+
+    // refuse the same phase in the server, and a handler of a type the package does not declare
+    expect(() =>
+        defineServer(tasksPackage, {
+            handlers: [handler],
+            objects: { project: { methods: { update: async (_call, next) => next() } } },
+        }),
+    ).toThrow(
+        new TypeError(
+            "server of 'project' is invalid: its handler has phase 'handle' of 'update' too",
+        ),
+    );
+    expect(() =>
+        defineServer(Package.of(tasksPackage, { objects: [task] }), { handlers: [handler] }),
+    ).toThrow(
+        new TypeError(
+            `server of '${tasksPackage.name}' is invalid: does not declare object 'project'`,
+        ),
+    );
 });

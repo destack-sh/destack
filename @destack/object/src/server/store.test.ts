@@ -4,14 +4,16 @@ import {
     EVERY_SCOPE,
     Package,
     CallSite,
+    defineHandler,
     defineObject,
     field,
     HandlerAnswer,
     HandlerRequest,
     Isolate,
-    HookServer,
+    HandlerServer,
     ObjectController,
     ObjectDescription,
+    type ObjectHandler,
     ObjectType,
     ObjectTypePool,
     SessionRequest,
@@ -39,12 +41,18 @@ import { principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
 import { graph, Kind, PackageVersion, Distribution } from "@destack/package";
-import { OBJECT_KIND, PACKAGE_KIND, type PackageIdentity, defineMount } from "@destack/object";
+import {
+    HANDLER_KIND,
+    OBJECT_KIND,
+    PACKAGE_KIND,
+    type PackageIdentity,
+    defineMount,
+} from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
 import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
 import { MemoryBuild } from "@destack/package/manifest";
 import {
-    implementPackage,
+    defineServer,
     ObjectStore,
     type MountFetch,
     ObjectPackage,
@@ -79,7 +87,7 @@ test("refuse a package served twice", async () => {
     );
 });
 
-/** A declaration of a build, as a isolate receives it. */
+/** A declaration of a build, as an isolate receives it. */
 type Declaration = Pick<graph.Declaration, "symbol" | "kind" | "kindPackageId" | "description">;
 
 /** Cards their owner remarks on. */
@@ -111,7 +119,7 @@ const card = defineObject(
     }),
 );
 
-/** Notes of the cards' package, which no hook implements. */
+/** Notes of the cards' package, which no handler implements. */
 const cardNote = defineObject(
     {
         name: "note",
@@ -150,7 +158,7 @@ const OTHER_PACKAGE = schema
     .identifier("package")
     .parse("package-01996ab0-0000-7000-8000-0000000000e1");
 
-/** One message of a isolate's exchange with its store, its session told apart by its order. */
+/** One message of an isolate's exchange with its store, its session told apart by its order. */
 type Message = readonly JsonValue[];
 
 /** Send a value through JSON, as a request between processes sends it. */
@@ -158,11 +166,11 @@ function travel(value: unknown): unknown {
     return JSON.parse(JSON.stringify(value));
 }
 
-/** Serve cards whose hooks run in a isolate of the package's installation. */
+/** Serve cards whose handlers run in an isolate of the package's installation. */
 async function serveCards(
     world: Environment,
     cards: Package & PackageIdentity,
-    owner: PackageVersion = card.package,
+    handlers: readonly ObjectHandler[] = [],
 ) {
     // store the space's cards in memory
     const storage = await TestDatabase.create(
@@ -199,16 +207,17 @@ async function serveCards(
         return `session ${sessions.indexOf(token) + 1}`;
     };
 
-    // run the hooks in a isolate called through the store's isolate hooks
-    const context = await testServerContext(owner, spaceId, world);
-    const hooks: { isolate?: Isolate } = {};
-    const server = new HookServer({
+    // run the handlers in an isolate called by the store
+    const context = await testServerContext(card.package, spaceId, world);
+    const started: { isolate?: Isolate } = {};
+    const server = new HandlerServer({
+        handlers,
         packages: [cards],
         server: context,
         session: async (message) => {
             const { mutation, request: asked } = SessionRequest.parse(travel(message));
             exchange.push([session(mutation), asked.kind, schema.json().parse(asked)]);
-            const answer = await present(hooks.isolate, "the isolate").answer({
+            const answer = await present(started.isolate, "the isolate").answer({
                 mutation,
                 request: asked,
             });
@@ -219,13 +228,13 @@ async function serveCards(
     });
     const isolate = new Isolate({
         server: context,
-        declarations: [...declarationsOf(cards), dependency],
+        declarations: [...declarationsOf(cards, handlers), dependency],
         send: async (message) => {
             const sent = HandlerRequest.parse(travel(message));
             const { call } = sent;
             exchange.push([
                 session(sent.mutation),
-                sent.hook.phase,
+                sent.phase.name,
                 { method: call.method, input: call.input, target: call.target?.["name"] ?? null },
             ]);
             const answer = HandlerAnswer.parse(travel(await server.answer(sent)));
@@ -234,9 +243,9 @@ async function serveCards(
             return answer;
         },
     });
-    hooks.isolate = isolate;
+    started.isolate = isolate;
 
-    // serve the cards as the build describes them, their routed hooks run in the isolate
+    // serve the cards as the build describes them, their routed handlers run in the isolate
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         servers: [],
         chain: async () => undefined,
@@ -252,8 +261,11 @@ async function serveCards(
     return { store, exchange };
 }
 
-/** Describe the card type and the package routing it, as the cards' build declares them. */
-function declarationsOf(cards: Package & PackageIdentity): Declaration[] {
+/** Describe the card type, its handlers and its package, as the cards' build declares them. */
+function declarationsOf(
+    cards: Package & PackageIdentity,
+    handlers: readonly ObjectHandler[] = [],
+): Declaration[] {
     const symbol = graph.Moniker.of({ packageId: cards.id, module: "src/index.ts", name: "cards" });
 
     return [
@@ -264,6 +276,11 @@ function declarationsOf(cards: Package & PackageIdentity): Declaration[] {
                 ...OBJECT_KIND.identity,
                 description: ObjectDescription.of(type),
             })),
+        ...handlers.map((handler) => ({
+            symbol,
+            ...HANDLER_KIND.identity,
+            description: handler.describe(),
+        })),
         { symbol, ...PACKAGE_KIND.identity, description: describePackage(cards) },
     ];
 }
@@ -360,43 +377,46 @@ async function run(store: ObjectStore, call: Call, user = users.alice) {
         .parse(result);
 }
 
-test("run hooks in an isolate", async () => {
+test("run handlers in an isolate", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // create a card whose isolated create hook capitalizes its name, then remark on it
+    // create a card whose isolated create handler capitalizes its name, then remark on it
     const { store, exchange } = await serveCards(
         world,
         definePackage({
             ...testIdentity,
-            objects: [
-                card.implement({
-                    methods: {
-                        create: (call, next) =>
-                            next(
-                                call.with({
-                                    input: { ...call.input, name: call.input.name.toUpperCase() },
-                                }),
-                            ),
-                        remark: async (call) => {
-                            // read the card and rename it with the remark as the caller
-                            const read = await call
-                                .read(card)
-                                .findFirst({ where: { id: call.target.id } });
-                            await call.mutate(call.caller, [
-                                card.call("update", {
-                                    spaceId,
-                                    id: call.target.id,
-                                    name: `${present(read, "the card").name}: ${call.input.text}`,
-                                }),
-                            ]);
-
-                            return call.target;
-                        },
-                    },
-                }),
-            ],
+            objects: [card],
         }),
+        [
+            defineHandler(
+                card,
+                {
+                    create: (call, next) =>
+                        next(
+                            call.with({
+                                input: { ...call.input, name: call.input.name.toUpperCase() },
+                            }),
+                        ),
+                    remark: async (call) => {
+                        // read the card and rename it with the remark as the caller
+                        const read = await call
+                            .read(card)
+                            .findFirst({ where: { id: call.target.id } });
+                        await call.mutate(call.caller, [
+                            card.call("update", {
+                                spaceId,
+                                id: call.target.id,
+                                name: `${present(read, "the card").name}: ${call.input.text}`,
+                            }),
+                        ]);
+
+                        return call.target;
+                    },
+                },
+                { package: card.package },
+            ),
+        ],
     );
     const created = await run(store, card.call("create", { spaceId, name: "plan" }));
     const remarked = await run(
@@ -408,7 +428,7 @@ test("run hooks in an isolate", async () => {
         card.call("get", { spaceId, id: created.id }),
     );
 
-    // send each hook with its call, answer its next, read and nested call in a new session, then the hook
+    // send each handler with its call, answer its next, read and nested call in a new session, then the handler
     expect({
         created: created.name,
         remarked: remarked.name,
@@ -461,53 +481,56 @@ test("run hooks in an isolate", async () => {
     });
 });
 
-test("rerun hooks on conflicts", async () => {
+test("rerun handlers on conflicts", async () => {
     // run in a world whose time moves while the work waits
     const simulation = testSimulation();
     const world = simulation.environment("test");
     await (async () => {
-        // rename the card concurrently while the first attempt's hook runs
+        // rename the card concurrently while the first attempt's handler runs
         const attempts: string[] = [];
         const served: { store?: ObjectStore } = {};
         const { store, exchange } = await serveCards(
             world,
             definePackage({
                 ...testIdentity,
-                objects: [
-                    card.implement({
-                        methods: {
-                            remark: async (call) => {
-                                // read the card, renaming it concurrently on the first attempt
-                                const read = await call
-                                    .read(card)
-                                    .findFirst({ where: { id: call.target.id } });
-                                attempts.push(present(read, "the card").name);
-                                if (attempts.length === 1) {
-                                    await run(
-                                        present(served.store, "the store"),
-                                        card.call("update", {
-                                            spaceId,
-                                            id: call.target.id,
-                                            name: "Roadmap",
-                                        }),
-                                    );
-                                }
-
-                                // rename it with the remark
-                                await call.mutate(call.caller, [
+                objects: [card],
+            }),
+            [
+                defineHandler(
+                    card,
+                    {
+                        remark: async (call) => {
+                            // read the card, renaming it concurrently on the first attempt
+                            const read = await call
+                                .read(card)
+                                .findFirst({ where: { id: call.target.id } });
+                            attempts.push(present(read, "the card").name);
+                            if (attempts.length === 1) {
+                                await run(
+                                    present(served.store, "the store"),
                                     card.call("update", {
                                         spaceId,
                                         id: call.target.id,
-                                        name: `${present(read, "the card").name}: ${call.input.text}`,
+                                        name: "Roadmap",
                                     }),
-                                ]);
+                                );
+                            }
 
-                                return call.target;
-                            },
+                            // rename it with the remark
+                            await call.mutate(call.caller, [
+                                card.call("update", {
+                                    spaceId,
+                                    id: call.target.id,
+                                    name: `${present(read, "the card").name}: ${call.input.text}`,
+                                }),
+                            ]);
+
+                            return call.target;
                         },
-                    }),
-                ],
-            }),
+                    },
+                    { package: card.package },
+                ),
+            ],
         );
         served.store = store;
         const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
@@ -542,46 +565,47 @@ test("commit a call writing nothing over its changed reads", async () => {
             world,
             definePackage({
                 ...testIdentity,
-                objects: [
-                    card.implement({
-                        methods: {
-                            remark: async (call) => {
-                                // rename the card during its first read
-                                const read = present(
-                                    await call
-                                        .read(card)
-                                        .findFirst({ where: { id: call.target.id } }),
-                                    "the card",
-                                );
-                                attempts.push(`${call.input.text || "nothing"} on ${read.name}`);
-                                if (!read.name.endsWith("!")) {
-                                    await run(
-                                        present(served.store, "the store"),
-                                        card.call("update", {
-                                            spaceId,
-                                            id: call.target.id,
-                                            name: `${read.name}!`,
-                                        }),
-                                    );
-                                }
-
-                                // rename it with a remark's text
-                                if (call.input.text !== "") {
-                                    await call.mutate(call.caller, [
-                                        card.call("update", {
-                                            spaceId,
-                                            id: call.target.id,
-                                            name: `${read.name}: ${call.input.text}`,
-                                        }),
-                                    ]);
-                                }
-
-                                return call.target;
-                            },
-                        },
-                    }),
-                ],
+                objects: [card],
             }),
+            [
+                defineHandler(
+                    card,
+                    {
+                        remark: async (call) => {
+                            // rename the card during its first read
+                            const read = present(
+                                await call.read(card).findFirst({ where: { id: call.target.id } }),
+                                "the card",
+                            );
+                            attempts.push(`${call.input.text || "nothing"} on ${read.name}`);
+                            if (!read.name.endsWith("!")) {
+                                await run(
+                                    present(served.store, "the store"),
+                                    card.call("update", {
+                                        spaceId,
+                                        id: call.target.id,
+                                        name: `${read.name}!`,
+                                    }),
+                                );
+                            }
+
+                            // rename it with a remark's text
+                            if (call.input.text !== "") {
+                                await call.mutate(call.caller, [
+                                    card.call("update", {
+                                        spaceId,
+                                        id: call.target.id,
+                                        name: `${read.name}: ${call.input.text}`,
+                                    }),
+                                ]);
+                            }
+
+                            return call.target;
+                        },
+                    },
+                    { package: card.package },
+                ),
+            ],
         );
         served.store = store;
         const quiet = await run(store, card.call("create", { spaceId, name: "Plan" }));
@@ -594,57 +618,59 @@ test("commit a call writing nothing over its changed reads", async () => {
     })();
 });
 
-test("read cards in a hook", async () => {
+test("read cards in a handler", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // title a remark after the cards the hook lists and reads, and the caller's query
+    // title a remark after the cards the handler lists and reads, and the caller's query
     const other: { id?: string } = {};
     const { store } = await serveCards(
         world,
         definePackage({
             ...testIdentity,
-            objects: [
-                card.implement({
-                    methods: {
-                        remark: async (call) => {
-                            const listed = await call.read(card).findMany();
-                            const read = await call.read(card).findFirst({
-                                where: { id: card.identifier(present(other.id, "bob's card")) },
-                            });
-                            const asCaller = await call
-                                .query(
-                                    call.caller,
-                                    card.call("get", {
-                                        spaceId,
-                                        id: present(other.id, "bob's card"),
-                                    }),
-                                )
-                                .then(
-                                    () => "found",
-                                    (error: unknown) =>
-                                        schema.looseObject({ code: schema.string() }).parse(error)
-                                            .code,
-                                );
-                            const seen = {
-                                listed: listed.map((row) => row.name).toSorted(),
-                                read: read?.name ?? null,
-                                asCaller,
-                            };
-                            await call.mutate(call.caller, [
-                                card.call("update", {
-                                    spaceId,
-                                    id: call.target.id,
-                                    name: JSON.stringify(seen),
-                                }),
-                            ]);
-
-                            return call.target;
-                        },
-                    },
-                }),
-            ],
+            objects: [card],
         }),
+        [
+            defineHandler(
+                card,
+                {
+                    remark: async (call) => {
+                        const listed = await call.read(card).findMany();
+                        const read = await call.read(card).findFirst({
+                            where: { id: card.identifier(present(other.id, "bob's card")) },
+                        });
+                        const asCaller = await call
+                            .query(
+                                call.caller,
+                                card.call("get", {
+                                    spaceId,
+                                    id: present(other.id, "bob's card"),
+                                }),
+                            )
+                            .then(
+                                () => "found",
+                                (error: unknown) =>
+                                    schema.looseObject({ code: schema.string() }).parse(error).code,
+                            );
+                        const seen = {
+                            listed: listed.map((row) => row.name).toSorted(),
+                            read: read?.name ?? null,
+                            asCaller,
+                        };
+                        await call.mutate(call.caller, [
+                            card.call("update", {
+                                spaceId,
+                                id: call.target.id,
+                                name: JSON.stringify(seen),
+                            }),
+                        ]);
+
+                        return call.target;
+                    },
+                },
+                { package: card.package },
+            ),
+        ],
     );
 
     // create bob's card and alice's, then remark on alice's as alice
@@ -666,29 +692,28 @@ test("read cards in a hook", async () => {
 });
 
 /** Cards whose remark stamps the card through its package method. */
-const stamping = definePackage({
-    ...testIdentity,
-    objects: [
-        card.implement({
-            methods: {
-                remark: async (call) => {
-                    await call.mutate(call.caller, [
-                        card.call("stamp", { spaceId, id: call.target.id, name: call.input.text }),
-                    ]);
+const stampHandler = defineHandler(
+    card,
+    {
+        remark: async (call) => {
+            await call.mutate(call.caller, [
+                card.call("stamp", { spaceId, id: call.target.id, name: call.input.text }),
+            ]);
 
-                    return call.target;
-                },
-            },
-        }),
-    ],
-});
+            return call.target;
+        },
+    },
+    { package: card.package },
+);
 
-test("call package methods from hooks", async () => {
+test("call package methods from handlers", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // remark by stamping the card through its package method
-    const { store } = await serveCards(world, stamping);
+    // remark by stampHandler the card through its package method
+    const { store } = await serveCards(world, definePackage({ ...testIdentity, objects: [card] }), [
+        stampHandler,
+    ]);
     const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
     const remarked = await run(
         store,
@@ -705,7 +730,7 @@ test("call package methods from hooks", async () => {
     });
 });
 
-test("use hook session capabilities", async () => {
+test("use handler session capabilities", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -715,33 +740,36 @@ test("use hook session capabilities", async () => {
         world,
         definePackage({
             ...testIdentity,
-            objects: [
-                card.implement({
-                    methods: {
-                        remark: async (call) => {
-                            const reference = card.reference(call.scope, call.target.id);
-                            const decision = await call.check(card.permission("write"), reference);
-                            await call.require(card.permission("write"), reference);
-                            const id = await call.deriveId(cardNote.identity);
-                            seen.push({
-                                isAllowed: decision.isAllowed,
-                                isNote: cardNote.idSchema.safeParse(id).success,
-                                hasBase: typeof call.base === "object",
-                                self: schema.json().parse(call.self.subject ?? null),
-                            });
-
-                            return call.target;
-                        },
-                    },
-                }),
-            ],
+            objects: [card],
         }),
+        [
+            defineHandler(
+                card,
+                {
+                    remark: async (call) => {
+                        const reference = card.reference(call.scope, call.target.id);
+                        const decision = await call.check(card.permission("write"), reference);
+                        await call.require(card.permission("write"), reference);
+                        const id = await call.deriveId(cardNote.identity);
+                        seen.push({
+                            isAllowed: decision.isAllowed,
+                            isNote: cardNote.idSchema.safeParse(id).success,
+                            hasBase: typeof call.base === "object",
+                            self: schema.json().parse(call.self.subject ?? null),
+                        });
+
+                        return call.target;
+                    },
+                },
+                { package: card.package },
+            ),
+        ],
     );
     const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
     await run(store, card.call("remark", { spaceId, id: created.id, text: "ship it" }));
     const context = await testServerContext(card.package, spaceId, world);
 
-    // answer the check, the requirement and the position in the hook's session
+    // answer the check, the requirement and the position in the handler's session
     const reference = { packageId: card.package.id, type: "card", scope: spaceId, id: created.id };
     const write = { packageId: card.package.id, type: "card", name: "write" };
     expect({ seen, exchange: exchange.filter(([, kind]) => kind !== "handle") }).toEqual({
@@ -776,20 +804,23 @@ test("change a target from an isolated mutation", async () => {
         world,
         definePackage({
             ...testIdentity,
-            objects: [
-                card.implement({
-                    methods: {
-                        remark: async (call) =>
-                            call.update({ name: `${call.target.name}: ${call.input.text}` }),
-                        discard: async (call) => {
-                            await call.remove();
-
-                            return call.target;
-                        },
-                    },
-                }),
-            ],
+            objects: [card],
         }),
+        [
+            defineHandler(
+                card,
+                {
+                    remark: async (call) =>
+                        call.update({ name: `${call.target.name}: ${call.input.text}` }),
+                    discard: async (call) => {
+                        await call.remove();
+
+                        return call.target;
+                    },
+                },
+                { package: card.package },
+            ),
+        ],
     );
     const created = await run(store, card.call("create", { spaceId, name: "Plan" }));
     const remarked = await run(
@@ -802,7 +833,7 @@ test("change a target from an isolated mutation", async () => {
         card.call("list", { spaceId }),
     );
 
-    // run the update and the removal at the store, each in its hook's session
+    // run the update and the removal at the store, each in its handler's session
     expect({
         remarked: [remarked.name, remarked["revision"]],
         listed: listed.items,
@@ -860,7 +891,7 @@ test("scope method callers by kind", () => {
     ]);
 });
 
-test("read hookless types", async () => {
+test("read types without a handler", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -869,26 +900,28 @@ test("read hookless types", async () => {
         world,
         definePackage({
             ...testIdentity,
-            objects: [
-                card.implement({
-                    methods: {
-                        remark: async (call) => {
-                            const notes = await call.read(cardNote).findMany();
-                            await call.mutate(call.caller, [
-                                card.call("update", {
-                                    spaceId,
-                                    id: call.target.id,
-                                    name: notes.map((row) => row.text).join(", "),
-                                }),
-                            ]);
-
-                            return call.target;
-                        },
-                    },
-                }),
-                cardNote,
-            ],
+            objects: [card, cardNote],
         }),
+        [
+            defineHandler(
+                card,
+                {
+                    remark: async (call) => {
+                        const notes = await call.read(cardNote).findMany();
+                        await call.mutate(call.caller, [
+                            card.call("update", {
+                                spaceId,
+                                id: call.target.id,
+                                name: notes.map((row) => row.text).join(", "),
+                            }),
+                        ]);
+
+                        return call.target;
+                    },
+                },
+                { package: card.package },
+            ),
+        ],
     );
 
     // write a note and a card as alice, then remark on the card
@@ -930,7 +963,7 @@ test("refuse two installations of a package", async () => {
         new Isolate({
             server: { ...installed, installation: id },
             declarations: declarationsOf(cards),
-            send: () => Promise.reject(new TypeError("the cards have no hooks")),
+            send: () => Promise.reject(new TypeError("the cards do not have handlers")),
         });
     const first = schema
         .identifier("installation")
@@ -1034,12 +1067,12 @@ test("serve platform and package cards", async () => {
     const isolate = new Isolate({
         server: await testServerContext(installed, spaceId, world),
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
-        send: () => Promise.reject(new TypeError("the cards have no hooks")),
+        send: () => Promise.reject(new TypeError("the cards do not have handlers")),
     });
 
     // serve the platform's cards and the installation's from one store
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        servers: [testLocal(implementPackage(cards, {}))],
+        servers: [testLocal(defineServer(cards, {}))],
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1091,10 +1124,10 @@ test("describe both packages", async () => {
     const isolate = new Isolate({
         server: await testServerContext(installed, spaceId, world),
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
-        send: () => Promise.reject(new TypeError("the cards have no hooks")),
+        send: () => Promise.reject(new TypeError("the cards do not have handlers")),
     });
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        servers: [testLocal(implementPackage(photos, {}))],
+        servers: [testLocal(defineServer(photos, {}))],
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
@@ -1124,7 +1157,7 @@ test("describe both packages", async () => {
     });
 });
 
-test("list hook phases", () => {
+test("list handler phases", () => {
     // declare controlled machines handling their creation, and implement the trait's observe
     const machine = defineObject(
         {
@@ -1139,20 +1172,27 @@ test("list hook phases", () => {
             traits: [controlled()],
         },
         (method) => ({
-            create: method.create().handle((context, next) => next(context)),
+            create: method.create(),
         }),
     );
-    const implemented = machine.implement({ methods: { observe: { authorize: async () => {} } } });
+    const handler = defineHandler(
+        machine,
+        { create: (call, next) => next(call), observe: { authorize: async () => {} } },
+        { package: machine.package },
+    );
 
     // list only the package's phases
-    expect({ declared: machine.hooks, implemented: implemented.hooks }).toEqual({
-        declared: { create: ["handle"] },
-        implemented: { create: ["handle"], observe: ["authorize"] },
+    expect({ declared: machine.phases, handler: handler.describe() }).toEqual({
+        declared: {},
+        handler: {
+            type: machine.typeReference,
+            phases: { create: ["handle"], observe: ["authorize"] },
+        },
     });
 });
 
-test("rethrow hook failures faithfully", async () => {
-    // fail a hook, and read its answer as JSON on the other side
+test("rethrow handler failures faithfully", async () => {
+    // fail a handler, and read its answer as JSON on the other side
     const thrown = new TypeError("the card has no title");
     const answer = HandlerAnswer.parse(
         JSON.parse(
@@ -1194,7 +1234,7 @@ test("describe a view-only installation", async () => {
     );
     onTestFinished(() => storage.close());
 
-    // install a package whose build declares one view and no objects, its hooks in a isolate
+    // install a package whose build declares one view and no objects, its handlers in an isolate
     const pagesVersion = PackageVersion.parse({
         id: OTHER_PACKAGE,
         name: "@example/pages",
@@ -1213,7 +1253,7 @@ test("describe a view-only installation", async () => {
     const isolate = new Isolate({
         server: installed,
         declarations: [],
-        send: () => Promise.reject(new TypeError("the pages have no hooks")),
+        send: () => Promise.reject(new TypeError("the pages do not have handlers")),
     });
     const store = new ObjectStore({
         servers: [],
@@ -1283,7 +1323,7 @@ test("take a transition input a later release adds", async () => {
     const lane = await lanes.lane.create({ spaceId: objects.scope, title: "Today" });
 
     // apply the later release, then close the lane with a new title
-    objects.apply([testLocal(implementPackage(renamingPackage, {}))]);
+    objects.apply([testLocal(defineServer(renamingPackage, {}))]);
     const renaming = objects.as(users.alice).client(renamingPackage);
     const closed = await renaming.lane.close({
         spaceId: objects.scope,
@@ -1311,7 +1351,7 @@ test("serve a later applied package", async () => {
     const [, pagesVersion] = objects.store.packages;
 
     // serve labels as the scope's own, then apply them beside the others
-    const labels = testLocal(implementPackage(labelsPackage, {}));
+    const labels = testLocal(defineServer(labelsPackage, {}));
     objects.apply([...objects.store.servers, labels]);
 
     // create a label through the applied package, pages keeping its handler
@@ -1411,7 +1451,7 @@ test("keep a device's change of a starting package until it serves", async () =>
     const early = outcome;
 
     // serve labels
-    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+    objects.apply([...objects.store.servers, testLocal(defineServer(labelsPackage, {}))]);
     objects.store.setPending(new Map());
     await simulation.until(() => outcome !== "waiting");
     await answered;
@@ -1507,7 +1547,7 @@ test("establish a policy over the served types, then serve its type", async () =
     const established = decides();
 
     // serve labels
-    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+    objects.apply([...objects.store.servers, testLocal(defineServer(labelsPackage, {}))]);
 
     expect({ before, established, served: decides() }).toEqual({
         before: false,
@@ -1530,7 +1570,7 @@ test("wait for the reloaded loop", async () => {
     await objects.store.idle();
 
     // apply labels, which reloads the loop, then idle on the next loop before a deadline
-    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+    objects.apply([...objects.store.servers, testLocal(defineServer(labelsPackage, {}))]);
     const { clock } = objects.environment;
     const deadline = clock.now() + 1000;
     await objects.store.idle(deadline);
@@ -1564,7 +1604,7 @@ test("drop positions of removed jobs", async () => {
     await log.advance({ name: "control:replaced", tables: [] }, 0, Number.MAX_SAFE_INTEGER);
 
     // apply labels, which restarts the loop over the changed jobs, dropping the replaced position alone
-    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+    objects.apply([...objects.store.servers, testLocal(defineServer(labelsPackage, {}))]);
     await objects.store.idle();
     const kept = await log.checkpoints("control:");
     expect(kept.filter((name) => running.includes(name) || name === "control:replaced")).toEqual(
@@ -1634,7 +1674,7 @@ async function serveInstalledNotes(world: Environment) {
         servers: [
             {
                 kind: "installation",
-                implementation: implementPackage(notesPackage, { objects: [notebook, note] }),
+                implementation: defineServer(notesPackage, { types: [notebook, note] }),
                 server,
             },
         ],
@@ -1740,7 +1780,7 @@ async function servePages(
 
     return async () =>
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(handle, { mounts }))],
+            servers: [testLocal(defineServer(handle, { mounts }))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(handle) },
@@ -1941,7 +1981,7 @@ async function serveBookmarks(world: Environment) {
     // authenticate each request as the user its bearer credential identifies
     const served = TestObjectStore.serve(
         await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(bookmarksPackage, {}))],
+            servers: [testLocal(defineServer(bookmarksPackage, {}))],
             chain: async () => undefined,
             environment: world,
             origin: { package: PackageVersion.of(bookmarksPackage) },
@@ -2122,7 +2162,7 @@ async function editorApp(
     return new Isolate({
         server,
         declarations: [],
-        send: () => Promise.reject(new TypeError(`'${name}' has no hooks`)),
+        send: () => Promise.reject(new TypeError(`'${name}' does not have handlers`)),
     });
 }
 
@@ -2253,7 +2293,7 @@ test("run the jobs of each served build's declarations", async () => {
     const heard: string[] = [];
     const Word = schema.object({ word: schema.string() });
     const kind = new Kind(notesPackage.id, "word", Word, undefined);
-    const implementation = implementPackage(notesPackage, {
+    const implementation = defineServer(notesPackage, {
         kinds: [
             {
                 kind,
@@ -2279,7 +2319,7 @@ test("run the jobs of each served build's declarations", async () => {
     const simulation = testSimulation();
     const { crypto } = simulation.environment("build");
     const serve = async (
-        served: ReturnType<typeof implementPackage>,
+        served: ReturnType<typeof defineServer>,
         word: string,
     ): Promise<PackageSource> => ({
         kind: "builtin",
@@ -2295,8 +2335,8 @@ test("run the jobs of each served build's declarations", async () => {
         dependencies: async () => [],
     });
     const notes = await serve(implementation, "notes");
-    const listed = await serve(implementPackage(pagesPackage, {}), "pages");
-    const broken = await serve(implementPackage(closingPackage, {}), "broken");
+    const listed = await serve(defineServer(pagesPackage, {}), "pages");
+    const broken = await serve(defineServer(closingPackage, {}), "broken");
     await using fixture = await TestObjectStore.open({
         packages: [notes, listed, broken],
         simulation,
@@ -2343,7 +2383,7 @@ test("run new jobs before the declarations of a build are read", async () => {
         },
     };
     const notes = await testBuiltin(
-        implementPackage(notesPackage, {
+        defineServer(notesPackage, {
             kinds: [{ kind, controllers: () => ({ controllers: [], projections: [] }) }],
         }),
     );
@@ -2376,7 +2416,7 @@ test("run new jobs before the declarations of a build are read", async () => {
         ],
     });
     isHeld = true;
-    const added = await testBuiltin(implementPackage(pagesPackage, { objects: [listening] }));
+    const added = await testBuiltin(defineServer(pagesPackage, { types: [listening] }));
     fixture.apply([notes, added]);
     await simulation.idle();
     expect(await hearing.promise).toBe(packing.id);

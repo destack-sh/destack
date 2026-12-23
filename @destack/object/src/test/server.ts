@@ -3,7 +3,7 @@ import { Package } from "../declare/package.ts";
 import { nth } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import {
-    implementPackage,
+    defineServer,
     type PackageServer,
     type PackageSource,
     ObjectPackage,
@@ -30,10 +30,7 @@ export function serversOf(
         const owner = nth(types, 0).package;
         const handle = Package.of(owner, { objects: types });
 
-        return implementPackage(
-            handle,
-            index === 0 ? { ...definition, objects: types } : { objects: types },
-        );
+        return defineServer(handle, index === 0 ? { ...definition, types } : { types });
     });
 
     return implementations.map((implementation) => testLocal(implementation));

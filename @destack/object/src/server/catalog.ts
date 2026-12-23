@@ -15,7 +15,7 @@ import { TABLE, type Table } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { found, type Identifier, zip } from "@destack/schema";
 import { PackageContext, type ServerContext } from "../workload/workload.ts";
-import { PACKAGE_KIND, PackageDescription } from "../declare/description.ts";
+import { PackageDescription } from "../declare/description.ts";
 import { Package } from "../declare/package.ts";
 import type { RowShape, Shape } from "../replica/shape.ts";
 import { branchType, type BranchType } from "../branch/index.ts";
@@ -28,7 +28,7 @@ import type { ExternalStorage } from "./external.ts";
 import { Provisioned } from "../trait/provisioned.ts";
 import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
 import { TrackedHistory } from "./tracked.ts";
-import type { Isolate } from "../hook/isolate.ts";
+import type { Isolate } from "../handler/isolate.ts";
 import type { PackageSource, ObjectPackage, PackageImplementation } from "./implementation.ts";
 import { mapInstalledPackages } from "../installation/package.ts";
 
@@ -883,32 +883,26 @@ export class Catalog {
         // route each described type, implementing the package's types in the isolate
         const route = (routes: PackageDescription["objects"]): Record<string, ObjectType> =>
             Object.fromEntries(
-                Object.entries(routes).map(([name, routed]) => {
+                Object.entries(routes).map(([name, reference]) => {
                     // refuse a route of a type nothing here declares
-                    const type = byReference.get(ObjectTypeReference.key(routed.type));
+                    const type = byReference.get(ObjectTypeReference.key(reference));
                     if (type === undefined) {
                         throw new TypeError(
-                            `installation '${server.installation}' routes undeclared type '${ObjectTypeReference.key(routed.type)}'`,
+                            `installation '${server.installation}' routes undeclared type '${ObjectTypeReference.key(reference)}'`,
                         );
                     }
 
                     // implement the package's types in the isolate and route other types as declared
-                    if (routed.type.packageId === owner.id) {
-                        return [name, isolate.implement(type, routed.hooks)];
-                    } else if (Object.keys(routed.hooks).length > 0) {
-                        throw new TypeError(
-                            `installation '${server.installation}' cannot hook ${type.name} of '${type.package.id}': the type's package implements it`,
-                        );
-                    }
-
-                    return [name, type];
+                    return [
+                        name,
+                        reference.packageId === owner.id ? isolate.implement(type) : type,
+                    ];
                 }),
             );
 
         // serve the package's objects, its mounts left to its workloads
-        return local
-            .filter((entry) => PACKAGE_KIND.has(entry))
-            .map((entry) => PackageDescription.parse(entry.description))
+        return [PackageDescription.find(local)]
+            .filter((described) => described !== undefined)
             .flatMap((described): Served[] => {
                 // leave a package of no objects unserved, its mounts to its workloads
                 if (Object.keys(described.objects).length === 0) {

@@ -3,7 +3,8 @@ import type { Package } from "../declare/package.ts";
 import type { PackageHandler } from "./http.ts";
 import type { RequestContext } from "./context.ts";
 import type { PackageContext, ServerContext } from "../workload/workload.ts";
-import type { ObjectType } from "../object/object.ts";
+import type { ObjectHandler } from "../declare/handler.ts";
+import type { ObjectServer, ObjectType } from "../object/object.ts";
 import type { RowShape, Shape } from "../replica/shape.ts";
 import type { ExternalStorage } from "./external.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
@@ -151,38 +152,134 @@ export type PackageSource =
           readonly implementation: PackageServer;
       };
 
-/** Implement a package from its code, or per installation from its context. */
-export function implementPackage<const Handle extends ObjectPackage>(
+/** A package's object types with literal names, leaving out one whose name is any string. */
+type NamedObjects<Objects> = {
+    [Name in keyof Objects as string extends Name ? never : Name]: Objects[Name];
+};
+
+/** The server code of a package's object types, by the names its handle declares them under. */
+type ObjectServers<Objects extends Readonly<Record<string, ObjectType>>> = [
+    keyof NamedObjects<Objects>,
+] extends [never]
+    ? Readonly<Record<string, ObjectServer | undefined>>
+    : {
+          readonly [Name in keyof NamedObjects<Objects>]?: ObjectServer<Objects[Name & string]>;
+      };
+
+/** What a package's server adds to its handle, over the handlers of its object types. */
+export type ServerDefinition<Handle extends ObjectPackage = ObjectPackage> = Omit<
+    PackageImplementation<Handle>,
+    "objects"
+> & {
+    /** The handlers of the package's object types. */
+    readonly handlers?: readonly ObjectHandler[];
+    /** The code of the package's object types that only its server runs, by name. */
+    readonly objects?: ObjectServers<Handle["objects"]>;
+    /** The types with code from elsewhere: a workflow's, a protocol's or a resource kind's. */
+    readonly types?: readonly ObjectType[];
+};
+
+/** Define a package's server, or each installation's from its context. */
+export function defineServer<const Handle extends ObjectPackage>(
     handle: Handle,
-    definition:
-        | PackageImplementation<Handle>
-        | ((context: PackageContext) => PackageImplementation<Handle>),
+    definition: ServerDefinition<Handle> | ((context: PackageContext) => ServerDefinition<Handle>),
+): PackageServer;
+/** Define a package's server, attaching its handlers and server code to its object types. */
+export function defineServer(
+    handle: ObjectPackage,
+    definition: ServerDefinition | ((context: PackageContext) => ServerDefinition),
 ): PackageServer {
-    // serve a static definition, else build an installation's from its context
-    const read = (context: PackageContext | undefined): PackageImplementation => {
-        // serve a static definition as it is
-        if (typeof definition !== "function") {
-            return definition;
-        }
-        // refuse serving a per-installation definition as a builtin
-        else if (context === undefined) {
-            throw new TypeError(`package '${handle.name}' can only serve an installation`);
-        }
+    // implement the package's types
+    const implement = ({
+        handlers = [],
+        objects = {},
+        types = [],
+        ...rest
+    }: ServerDefinition): PackageImplementation => ({
+        ...rest,
+        objects: [...implementTypes(handle, handlers, objects), ...types],
+    });
 
-        // refuse providers or bindingKinds that differ by installation
-        const installed = definition(context);
-        if (installed.providers !== undefined || installed.bindingKinds !== undefined) {
-            throw new TypeError(
-                `package '${handle.name}' must declare its providers and bindingKinds for every installation`,
-            );
-        }
+    // serve every installation from one definition
+    if (typeof definition !== "function") {
+        const implementation = implement(definition);
 
-        return installed;
-    };
+        return {
+            package: handle,
+            definition: () => implementation,
+            providers: implementation.providers ?? [],
+            bindingKinds: implementation.bindingKinds ?? [],
+        };
+    }
+
+    // else read each installation's own
     return {
         package: handle,
-        definition: read,
-        providers: typeof definition === "function" ? [] : (definition.providers ?? []),
-        bindingKinds: typeof definition === "function" ? [] : (definition.bindingKinds ?? []),
+        definition: (context) => {
+            // refuse serving an installation's definition as a builtin
+            if (context === undefined) {
+                throw new TypeError(`package '${handle.name}' can only serve an installation`);
+            }
+
+            // refuse providers or bindingKinds that differ by installation
+            const implementation = implement(definition(context));
+            if (
+                implementation.providers !== undefined ||
+                implementation.bindingKinds !== undefined
+            ) {
+                throw new TypeError(
+                    `package '${handle.name}' must declare its providers and bindingKinds for every installation`,
+                );
+            }
+
+            return implementation;
+        },
+        providers: [],
+        bindingKinds: [],
     };
+}
+
+/** Serve the types of a package that have a handler or server code. */
+function implementTypes(
+    handle: ObjectPackage,
+    handlers: readonly ObjectHandler[],
+    servers: Readonly<Record<string, ObjectServer | undefined>>,
+): ObjectType[] {
+    // refuse code of a type the package does not declare
+    const types = Object.entries(handle.objects);
+    const strays = [
+        ...handlers
+            .filter(({ object }) => !types.some(([, type]) => type.same(object)))
+            .map(({ object }) => object.name),
+        ...Object.keys(servers).filter((name) => !Object.hasOwn(handle.objects, name)),
+    ];
+    if (strays.length > 0) {
+        throw new TypeError(
+            `server of '${handle.name}' is invalid: does not declare object '${strays.join("', '")}'`,
+        );
+    }
+
+    return types.flatMap(([name, type]) => {
+        // leave out a type without code
+        const handler = handlers.find(({ object }) => object.same(type));
+        const server = servers[name];
+        if (server === undefined) {
+            return handler?.object ?? [];
+        } else if (handler === undefined) {
+            return type.implement(server);
+        }
+
+        // refuse a phase with code in both, which would run twice
+        const { phases } = type.implement({ methods: server.methods ?? {} });
+        for (const [method, listed] of Object.entries(handler.object.phases)) {
+            const twice = listed.find((phase) => phases[method]?.includes(phase) === true);
+            if (twice !== undefined) {
+                throw new TypeError(
+                    `server of '${type.name}' is invalid: its handler has phase '${twice}' of '${method}' too`,
+                );
+            }
+        }
+
+        return handler.object.implement(server);
+    });
 }
