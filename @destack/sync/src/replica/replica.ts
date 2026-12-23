@@ -1291,14 +1291,19 @@ export class Replica {
                     const failure = Failure.of(error);
                     const isAborted = signal.aborted && error === signal.reason;
                     const isSilent = silent.signal.aborted && !signal.aborted;
+                    const isCancelled =
+                        Failure.condition(failure) === "CANCELLED" &&
+                        !signal.aborted &&
+                        !silent.signal.aborted;
 
                     // wait out a follower its issuer no longer authenticates, as an operator may restore it
                     if (SyncError.is(error, "FOLLOWER_UNAUTHENTICATED")) {
                         end = { kind: "refused", failure };
                     }
-                    // resume from the replica's position once the source dropped or is unavailable for now
+                    // resume from the replica's position once the source dropped, stopped or is unavailable
                     else if (
                         SyncError.is(error, "CONNECTION_UNAVAILABLE") ||
+                        isCancelled ||
                         Failure.isTransient(failure)
                     ) {
                         end = { kind: "lost", failure };
