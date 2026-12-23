@@ -8,7 +8,7 @@ import {
     InputGroupButton,
     InputGroupInput,
 } from "../input-group/index.ts";
-import type { InputProperties } from "../input/index.ts";
+import { type InputProperties, verbatim } from "../input/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -48,8 +48,7 @@ export const PasswordField = defineComponent({
             <InputGroup data-slot="password-field" xstyle={properties.xstyle}>
                 <InputGroupInput
                     autocomplete="current-password"
-                    autocapitalize="none"
-                    spellcheck="false"
+                    {...verbatim}
                     {...rest}
                     type={isVisible() ? "text" : "password"}
                 />

@@ -29,7 +29,7 @@ import { OverlayBoundary } from "../overlay-failure/index.ts";
 import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Badge } from "../badge/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
-import type { InputProperties } from "../input/index.ts";
+import { type InputProperties, verbatim } from "../input/index.ts";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
 import { OpenChange, type OpenProperties, OpenState, Overlay, TopLayer } from "../layer/index.ts";
 import {
@@ -438,6 +438,7 @@ export function ComboboxInput(
                     combobox.isOpen() ? combobox.list.focus.descendant() : undefined
                 }
                 autocomplete="off"
+                {...verbatim}
                 {...rest}
                 ref={(element: HTMLInputElement) => combobox.setInput(element)}
                 value={combobox.autocomplete.value()}

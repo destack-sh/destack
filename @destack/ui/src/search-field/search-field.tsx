@@ -19,7 +19,7 @@ import {
     InputGroupButton,
     InputGroupInput,
 } from "../input-group/index.ts";
-import type { InputProperties } from "../input/index.ts";
+import { type InputProperties, verbatim } from "../input/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -148,6 +148,7 @@ export const SearchField = defineComponent({
                     }
                     {...mergeProperties(
                         {
+                            ...verbatim,
                             ref: (element: HTMLInputElement) => (input = element),
                             onInput: (
                                 event: InputEvent & { readonly currentTarget: HTMLInputElement },

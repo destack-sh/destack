@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
@@ -100,9 +101,9 @@ export type ObjectFilterInputProperties = Omit<
 /** Render the nearest filter as text a person writes, such as `status:todo -priority:low`. */
 export function ObjectFilterInput(properties: ObjectFilterInputProperties): JSX.Element {
     // read the filter's text, the person's own while they write
-    const state = useObjectFilter();
+    const filter = useObjectFilter();
     const locale = useLocale();
-    const form = createMemo(() => new ObjectFilterText(state, locale()));
+    const form = createMemo(() => new ObjectFilterText(filter, locale()));
     const label = () => properties["aria-label"] ?? locale().render(t.context("label")`Search`);
     const [draft, setDraft] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const written = () => draft() ?? form().print();
@@ -119,7 +120,7 @@ export function ObjectFilterInput(properties: ObjectFilterInputProperties): JSX.
     // take what the person writes as the filter
     const type = (next: string) => {
         setDraft(next);
-        state.edit(form().read(next).root);
+        filter.edit(form().read(next).root);
     };
 
     // write a chosen completion in place of its word, a space after a whole value
@@ -163,7 +164,7 @@ export function ObjectFilterInput(properties: ObjectFilterInputProperties): JSX.
                         <div
                             aria-hidden="true"
                             ref={(element) => (words = element)}
-                            {...style.attrs(styles.words)}
+                            {...style.attrs(state.typed, styles.words)}
                         >
                             <For each={segments()} keyed={false}>
                                 {(segment) => (

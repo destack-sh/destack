@@ -326,7 +326,7 @@ export function CropperImage(properties: CropperImageProperties): JSX.Element {
         () => [styles.image, state.image() === undefined ? styles.waiting : placed()],
         {
             alt: "",
-            draggable: false,
+            draggable: "false" as const,
             // take one that loaded before too, such as from the browser's store
             ref: (element: HTMLImageElement) => (element.complete ? load(element) : undefined),
             onLoad: (event) => load(event.currentTarget),

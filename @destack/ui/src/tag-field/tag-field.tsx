@@ -35,7 +35,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { INPUT_VARIANTS } from "../input/index.ts";
+import { INPUT_VARIANTS, verbatim } from "../input/index.ts";
 
 /** What divides the tags a person types or pastes, commas and line breaks by default. */
 const DELIMITER = /[,\n]/u;
@@ -697,6 +697,7 @@ function TagEdit(properties: { readonly value: string; readonly place: number })
     return (
         <input
             data-slot="tag-field-edit"
+            {...verbatim}
             aria-label={locale().render(t`Edit ${properties.value}`)}
             ref={(element) =>
                 queueMicrotask(() => {
@@ -807,6 +808,7 @@ export function TagFieldInput(
                 properties,
                 [state.typed, text.sm, styles.input],
                 mergeProperties(tags.field?.attributes() ?? {}, {
+                    ...verbatim,
                     autocomplete: "off" as const,
                     get "aria-label"() {
                         return tags.field === null

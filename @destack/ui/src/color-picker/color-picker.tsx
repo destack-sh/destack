@@ -21,7 +21,7 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { readText, useFieldValue, useFieldState } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import { InputGroup, InputGroupInput } from "../input-group/index.ts";
-import { Input, type InputProperties } from "../input/index.ts";
+import { Input, type InputProperties, verbatim } from "../input/index.ts";
 import {
     NumberField,
     NumberFieldInput,
@@ -770,7 +770,7 @@ function ColorTextField(
         <InputGroupInput
             data-slot="color-field"
             aria-label={locale().render(t.context("label")`Color`)}
-            spellcheck={false}
+            {...verbatim}
             dir="ltr"
             autocomplete="off"
             disabled={picker.isDisabled()}

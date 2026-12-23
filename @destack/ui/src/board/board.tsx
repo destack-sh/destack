@@ -2372,7 +2372,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
                 ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
                 onKeyDown={onKeyDown}
                 onBlur={() => (isOpen() ? board.setComposing(undefined) : undefined)}
-                {...style.attrs(text.sm, [surface.card, styles.composer])}
+                {...style.attrs(text.sm, [state.typed, surface.card, styles.composer])}
             />
         </Show>
     );

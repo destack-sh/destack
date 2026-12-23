@@ -1,7 +1,7 @@
 import { Locale, Localization } from "@destack/locale";
-import type { PlainDate } from "@destack/schema";
+import { PlainDate, TimeZone } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { flush, type JSX, LocaleContext } from "@destack/view";
+import { flush, type JSX, LocaleContext, useEnvironment } from "@destack/view";
 import { markup, press, render } from "@destack/view/test";
 import { Field, FieldDescription, FieldLabel } from "../field/index.ts";
 import { DateField } from "./index.ts";
@@ -38,7 +38,7 @@ function focusedSegment(): string | undefined {
 /** The markup of an empty segment of a part, named and bounded. */
 function emptySegment(kind: string, name: string, max: number, placeholder: string): string {
     return (
-        `<span role="spinbutton" tabindex="0" contenteditable="true" inputmode="numeric" enterkeyhint="next" aria-label="${name}" aria-valuemin="1" aria-valuemax="${String(max)}" aria-valuetext="Empty" ` +
+        `<span role="spinbutton" tabindex="0" contenteditable="true" inputmode="numeric" enterkeyhint="next" spellcheck="false" autocorrect="off" autocapitalize="none" aria-label="${name}" aria-valuemin="1" aria-valuemax="${String(max)}" aria-valuetext="Empty" ` +
         `data-slot="segment" data-segment="${kind}" data-placeholder="">${placeholder}</span>`
     );
 }
@@ -159,4 +159,25 @@ test("finish a short segment on blur", () => {
     focus(container, "day");
     flush();
     expect([typing, changes]).toEqual([[], ["2026-01-07"]]);
+});
+
+test("type a day as a word", () => {
+    // type a word, then a digit
+    const changes: (PlainDate | undefined)[] = [];
+    let tomorrow: PlainDate | undefined;
+    const container = drawIn("en-US", () => {
+        const today = TimeZone.date("UTC", useEnvironment().clock.now());
+        tomorrow = PlainDate.add(today, { days: 1 });
+
+        return (
+            <DateField
+                aria-label="Due"
+                defaultValue={"2020-10-07"}
+                onValueChange={(value) => changes.push(value)}
+            />
+        );
+    });
+    focus(container, "month");
+    type("t", "o", "m", "o", "r", "r", "o", "w");
+    expect([changes, focusedSegment()]).toEqual([[tomorrow], "month"]);
 });

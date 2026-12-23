@@ -55,7 +55,7 @@ test("render tags and inputs", () => {
             '<button data-slot="tag-field-remove" type="button" tabindex="-1" aria-label="Remove \u2068travel\u2069">',
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon" style="--x-fontSize: 0.75em;"></svg>',
             "</button></span></div>",
-            '<input data-slot="tag-field-input" autocomplete="off" aria-label="Add tag" enterkeyhint="done">',
+            '<input data-slot="tag-field-input" spellcheck="false" autocorrect="off" autocapitalize="none" autocomplete="off" aria-label="Add tag" enterkeyhint="done">',
             '<span data-slot="visually-hidden" role="status"></span>',
             '<input type="hidden" value="travel" name="tag"></div>',
         ].join(""),

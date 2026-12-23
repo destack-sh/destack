@@ -12,7 +12,7 @@ import {
     useLocale,
 } from "@destack/view";
 import type { Focus } from "../focus/index.ts";
-import { Input, type InputProperties } from "../input/index.ts";
+import { Input, type InputProperties, type Verbatim, verbatim } from "../input/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 
 /** The keys a search field takes from its collection. */
@@ -62,7 +62,7 @@ export interface AutocompleteProperties extends AutocompleteValueProperties {
 }
 
 /** The attributes a search field takes from its autocomplete. */
-export interface AutocompleteInputAttributes {
+export interface AutocompleteInputAttributes extends Verbatim {
     /** The combobox role. */
     readonly role: "combobox";
     /** Whether the collection shows, always for an autocomplete. */
@@ -75,8 +75,6 @@ export interface AutocompleteInputAttributes {
     readonly "aria-activedescendant": string | undefined;
     /** No browser completion. */
     readonly autocomplete: "off";
-    /** No spell checking. */
-    readonly spellcheck: false;
     /** The search. */
     readonly value: string;
     /** Take what the person types as the search. */
@@ -213,7 +211,7 @@ export class AutocompleteState {
                 return target()?.focus.descendant();
             },
             autocomplete: "off",
-            spellcheck: false,
+            ...verbatim,
             get value() {
                 return value();
             },
