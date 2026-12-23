@@ -1252,8 +1252,8 @@ export class ActionRegistry {
                 // refer to the row, and read the object titling it if its type has one
                 const scope = schema.string().parse(row["scope"]);
                 const reference = type.reference(scope, schema.string().parse(row["id"]));
-                const by = type.titledBy;
-                const titling = by === undefined ? undefined : await this.#object(row[by]);
+                const by = type.titling(row);
+                const titling = by === undefined ? undefined : await this.#object(by);
 
                 return titling === undefined
                     ? Choice.object(reference, type.appearance(row, context, localization))

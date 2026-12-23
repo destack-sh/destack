@@ -37,11 +37,8 @@ export function useObjectAppearance(
     // follow the object that titles it, such as a tagging's tag
     const titling = useObject(() => {
         const object = found();
-        const field = object?.type.titledBy;
 
-        return object === undefined || field === undefined
-            ? undefined
-            : ObjectReference.parse(object.row[field]);
+        return object?.type.titling(object.row);
     });
 
     // follow it through the shell otherwise
@@ -73,7 +70,7 @@ export function useObjectAppearance(
             return titled.type.appearance(titled.row, context(), locale());
         }
         // the object itself
-        else if (object.type.titledBy === undefined) {
+        else if (object.type.titling(object.row) === undefined) {
             return object.type.appearance(object.row, context(), locale());
         }
         // none the person can read for the object titling it
