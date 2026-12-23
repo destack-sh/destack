@@ -7,6 +7,7 @@ import {
     WebSocketMessage,
     WebSocketUpgrade,
 } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
 import {
     type HibernationHost,
@@ -68,16 +69,16 @@ export class SocketBridge {
         );
 
         // record the failure the runtime reports before a close, such as a refused handshake
-        let failure: string | undefined;
+        let failure: ErrorEvent | undefined;
         opened.addEventListener(
             "error",
             (event) => {
-                failure = event instanceof ErrorEvent ? event.message : undefined;
+                failure = event instanceof ErrorEvent ? event : undefined;
             },
             { once: true },
         );
 
-        // answer once it opens, refusing one that closes first with the code, reason and failure
+        // answer once it opens, refusing one that closes first
         const ended = await new Promise<"open" | CloseEvent>((resolve) => {
             opened.addEventListener("open", () => resolve("open"), { once: true });
             opened.addEventListener("close", (event) => resolve(event), { once: true });
@@ -89,11 +90,13 @@ export class SocketBridge {
             );
             const headersSize = sizes.reduce((sum, [, size]) => sum + size, 0);
             const largest = sizes.toSorted((left, right) => right[1] - left[1]).at(0);
+            const refusal = Failure.find(failure?.error);
             TelemetryScope.of(import.meta.destack.package, this.#environment.telemetry).log.warn(
                 "destack.bridge.refused",
                 {
                     "url.full": target,
                     "destack.websocket.close.code": ended.code,
+                    ...(refusal === undefined ? {} : Failure.attributes(refusal)),
                     "destack.bridge.headers.size": headersSize,
                     ...(largest === undefined
                         ? {}
@@ -104,9 +107,14 @@ export class SocketBridge {
                 },
             );
 
-            // refuse with the code, reason and the runtime's failure
+            // refuse as the other origin did
+            if (refusal !== undefined) {
+                return CallError.response(Failure.error(refusal), this.#environment.telemetry);
+            }
+
+            // refuse one that never answered with the code, reason and the runtime's failure
             const closed = `closed with ${ended.code} '${ended.reason}'`;
-            const closeDetail = failure === undefined ? closed : `${closed}: '${failure}'`;
+            const closeDetail = failure === undefined ? closed : `${closed}: '${failure.message}'`;
 
             return CallError.response(
                 MachineError.of(

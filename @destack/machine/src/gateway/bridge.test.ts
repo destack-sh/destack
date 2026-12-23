@@ -1,5 +1,6 @@
-import { BearerProtocol, type ServerSocket } from "@destack/environment";
+import { BearerProtocol, type ServerSocket, UpgradeSocket } from "@destack/environment";
 import { Failure } from "@destack/error";
+import { CallError, ObjectError } from "@destack/object";
 import {
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
@@ -103,6 +104,38 @@ test("name the target and close event of a refused socket", async () => {
             "destack.bridge.header.largest.size": 17,
         },
     ]);
+});
+
+test("refuse a socket as the other origin does", async () => {
+    // refuse every upgrade at the other origin, as a server of the Workers runtime does
+    await using simulation = testSimulation();
+    const environment = simulation.environment("relay");
+    const refusal = ObjectError.of("STORE_FORMAT_UNSUPPORTED", "store format is not supported");
+    const send = async () =>
+        Object.assign(CallError.response(refusal, environment.telemetry), { webSocket: null });
+    const bridge = new SocketBridge(
+        { answer: async () => new Response(null, { status: 204 }) },
+        { ...environment, network: { ...environment.network, ...UpgradeSocket.network(send) } },
+    );
+
+    // forward an upgrade there
+    const answer = await bridge.forward(
+        new Request("https://machine.test/connect", {
+            headers: { upgrade: "websocket", connection: "Upgrade" },
+        }),
+    );
+
+    // expect its reason in the answer and in the log
+    const { reason, message } = await Failure.read(answer);
+    const logged = simulation.telemetry.logs
+        .filter((record) => record.eventName === "destack.bridge.refused")
+        .map((record) => record.attributes["error.message"]);
+    expect({ status: answer.status, reason, message, logged }).toEqual({
+        status: 501,
+        reason: "STORE_FORMAT_UNSUPPORTED",
+        message: "store format is not supported",
+        logged: ["store format is not supported"],
+    });
 });
 
 test("forward each end's close code and reason across the bridge", async () => {
