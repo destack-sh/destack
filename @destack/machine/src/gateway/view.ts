@@ -1,12 +1,14 @@
 import { BuildBundle } from "@destack/build/bundle";
-import { copyRequest, Pipe } from "@destack/environment";
+import { copyRequest, Pipe, type Telemetry } from "@destack/environment";
 import { OriginPath } from "@destack/package";
 import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
+import { CallError } from "@destack/object";
 import { type Digest, present } from "@destack/schema";
 import {
+    FailurePage,
     FrameFailure,
     HOST_PARAMETER,
     type PageHead,
@@ -184,25 +186,40 @@ export class OriginView {
         return host === undefined ? "'self'" : `'self' ${host.origin}`;
     }
 
-    /** Refuse a page load: a frame's page posts the failure to its host, a document stays empty. */
-    static refuse(request: Request, failure: Failure, refusal: Response): Response {
+    /** Refuse a call with its error, and a page load with a page that tells of the failure. */
+    static refuse(request: Request, error: unknown, telemetry: Telemetry): Response {
+        // answer a call with its error
+        const refusal = CallError.response(error, telemetry);
+        const navigation = ViewState.navigation(request);
+        if (navigation === undefined) {
+            return refusal;
+        }
+
         // allow the page's host to frame it
+        const failure = Failure.of(error);
         const url = new URL(request.url);
         const host = OriginView.#host(url);
         const headers = new Headers(refusal.headers);
         headers.set("content-security-policy", `frame-ancestors ${OriginView.ancestors(url)}`);
 
-        // answer a document with an empty body
-        if (ViewState.navigation(request) !== "frame" || host === undefined) {
+        // answer a document with the failure's page
+        headers.set("content-type", "text/html; charset=utf-8");
+        if (navigation === "document") {
+            return new Response(FailurePage.document(failure), { status: refusal.status, headers });
+        }
+        // answer a frame with a page that posts the failure to its host
+        else if (host !== undefined) {
+            return new Response(FrameFailure.page(failure, host), {
+                status: refusal.status,
+                headers,
+            });
+        }
+        // answer a frame of another site with an empty body
+        else {
             headers.delete("content-type");
 
             return new Response(null, { status: refusal.status, headers });
         }
-
-        // answer a frame with a page that posts the failure to its host
-        headers.set("content-type", "text/html; charset=utf-8");
-
-        return new Response(FrameFailure.page(failure, host), { status: refusal.status, headers });
     }
 
     /** Read the host a page names in its own space. */

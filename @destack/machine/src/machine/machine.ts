@@ -31,6 +31,7 @@ import {
     type Environment,
     type FetchOptions,
     copyRequest,
+    Deadline,
     HostAddress,
     Once,
     abortable,
@@ -51,7 +52,7 @@ import {
     SpaceMount,
     ObjectStorePath,
 } from "@destack/object";
-import { VIEW_EXPORT } from "@destack/view/declare";
+import { VIEW_EXPORT, ViewState } from "@destack/view/declare";
 import {
     type ProcedureContext,
     type RequestContext,
@@ -59,6 +60,7 @@ import {
     Health,
     type HealthState,
     type ObjectStore,
+    STARTING_RETRY_MILLISECONDS,
     type Voucher,
 } from "@destack/object/server";
 import { Distribution, PackageId } from "@destack/package";
@@ -96,6 +98,7 @@ import {
 import { SpacePartition, type SpaceStorage, SpaceRequest } from "../space/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
+import { OriginView } from "../gateway/view.ts";
 
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
@@ -1207,7 +1210,7 @@ export class Machine {
             domain: domains.space,
             ...SpaceRequest.served(this.directory, this.id, this.clock),
             route: (host, path, serves) => stackObject.Route.locate(claims, host, path, serves),
-        }).catch((error: unknown) => CallError.response(error, this.environment.telemetry));
+        }).catch((error: unknown) => OriginView.refuse(request, error, this.environment.telemetry));
         if (routed instanceof Response) {
             return routed;
         }
@@ -1393,7 +1396,7 @@ export class Machine {
             return undefined;
         }
 
-        return CallError.response(refused, this.environment.telemetry);
+        return OriginView.refuse(request, refused, this.environment.telemetry);
     }
 
     /** Report whether a request carries the secret of an instance this machine runs. */
@@ -1416,13 +1419,39 @@ export class Machine {
         }
 
         // start the space and hand it the request, refusing a space that fails to start
+        const { request } = routed;
         try {
-            const space = await this.space(routed.space);
+            const starting = this.space(routed.space);
+            const space = await (ViewState.navigation(request) === undefined
+                ? starting
+                : this.#awaitStart(routed.space, starting));
 
-            return await space.fetch(routed.request, voucher);
+            return await space.fetch(request, voucher);
         } catch (error) {
-            return CallError.response(error, this.environment.telemetry);
+            return OriginView.refuse(request, error, this.environment.telemetry);
         }
+    }
+
+    /** Wait a moment for a space a page loads from, then refuse it as starting. */
+    async #awaitStart(
+        id: Identifier<"space">,
+        starting: Promise<SpacePartition>,
+    ): Promise<SpacePartition> {
+        const deadline = Deadline.after(STARTING_RETRY_MILLISECONDS, this.clock);
+
+        return await deadline
+            .race(starting, `space '${id}' starts longer than a page load waits`)
+            .catch((error: unknown) => {
+                // refuse a space still starting, and pass on why another did not start
+                if (!Deadline.isPassed(deadline.signal)) {
+                    throw error;
+                }
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `space '${id}' is unavailable: starting`,
+                    { retryAfter: STARTING_RETRY_MILLISECONDS },
+                );
+            });
     }
 
     /** Address a call below a space's path and a package's mount, as it arrives. */

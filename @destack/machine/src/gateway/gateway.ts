@@ -350,22 +350,22 @@ export class Gateway {
 
     /** Refuse a request with a failure's call error, a page load through its origin's page. */
     refuse(request: Request, error: unknown): Response {
-        // record the failure on the active span, then answer a call with its error
+        // record the failure on the active span, then refuse the request with it
         const failure = Failure.of(error);
         this.#space.machine.scope.span.current()?.setAttributes(Failure.attributes(failure));
-        const refusal = CallError.response(error, this.#space.machine.environment.telemetry);
-        if (ViewState.navigation(request) === undefined) {
-            return refusal;
+        const { telemetry } = this.#space.machine.environment;
+        const refusal = OriginView.refuse(request, error, telemetry);
+
+        // log a page load's refusal, whose page leaves the failure's message out
+        if (ViewState.navigation(request) !== undefined) {
+            this.#space.machine.scope.log.info("destack.gateway.refused", {
+                "http.response.status_code": refusal.status,
+                "url.path": new URL(request.url).pathname,
+                ...Failure.attributes(failure),
+            });
         }
 
-        // log a page load's refusal, whose body leaves the failure out
-        this.#space.machine.scope.log.info("destack.gateway.refused", {
-            "http.response.status_code": refusal.status,
-            "url.path": new URL(request.url).pathname,
-            ...Failure.attributes(failure),
-        });
-
-        return OriginView.refuse(request, failure, refusal);
+        return refusal;
     }
 
     /** Serve a routed request by its rule: a response, its views, its mount or another site. */
