@@ -461,7 +461,9 @@ export class Catalog {
             authorizer,
             decided,
             replicated,
-            followed: new RelationGraph([...follows, ...decided, ...local, ...events]),
+            followed: new RelationGraph(
+                ObjectType.distinct([...follows, ...decided, ...local, ...events]),
+            ),
             tables,
             stored,
             provisioned: controlled.provisioned,
@@ -500,16 +502,9 @@ export class Catalog {
         objects: readonly ObjectType[],
         policies: readonly (Policy | ObjectType | TableMapping)[],
     ): ObjectType[] {
-        // list each durable type once
-        const durable = [...objects, ...policies.filter((other) => other instanceof ObjectType)];
-        const first = new Map<string, ObjectType>();
-        for (const object of durable) {
-            if (!first.has(object.sqlName)) {
-                first.set(object.sqlName, object);
-            }
-        }
+        const types = [...objects, ...policies.filter((other) => other instanceof ObjectType)];
 
-        return [...first.values()].filter((object) => object.storage === "durable");
+        return ObjectType.distinct(types).filter((object) => object.storage === "durable");
     }
 
     /** Control each served internal kind's resources that a provider here provides. */

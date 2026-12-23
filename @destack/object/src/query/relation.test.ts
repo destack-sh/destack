@@ -7,10 +7,10 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { ObjectRemote, Subscription } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
-import { defineObject } from "../object/index.ts";
+import { defineObject, ObjectType } from "../object/index.ts";
 import { device } from "../object/device.ts";
 import { term } from "../test/term.ts";
-import { shareable } from "../trait/index.ts";
+import { nested, shareable } from "../trait/index.ts";
 import { RelationGraph } from "./query.ts";
 import objectPackage from "../package.ts";
 import { note } from "../../tests/fixture/approval.ts";
@@ -135,6 +135,33 @@ test("serve each type with its extensions and their text types", () => {
         "text-chunk",
         "text-node",
     ]);
+});
+
+test("refuse an attachment type listed twice", () => {
+    // declare notices of tracked objects
+    const notice = defineObject(
+        {
+            name: "notice",
+            plural: "notices",
+            title: t`${plural(argument("count"), { one: "notice", other: "notices" })}`,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            on: [{ object: term, by: "read" }],
+            traits: [nested({ in: "any", add: "notify" })],
+        },
+        (method) => ({ list: method.list() }),
+    );
+
+    // attach it once, and refuse a list repeating it
+    const [host] = ObjectType.compose([term, notice]);
+    expect(host?.attachments.map((each) => each.object.name)).toEqual(["notice"]);
+    expect(() => ObjectType.compose([term, notice, notice])).toThrow(
+        new TypeError("cannot attach 'notice': it is listed twice"),
+    );
+
+    // list each type once, the first of its copies
+    const copy = notice.with({});
+    expect(ObjectType.distinct([term, notice, term, copy])).toEqual([term, notice]);
 });
 
 test("relate the platform's types and an attaching type", () => {

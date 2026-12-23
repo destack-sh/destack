@@ -5902,6 +5902,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return found;
     }
 
+    /** List each type once, the first of its copies. */
+    static distinct(types: readonly ObjectType[]): ObjectType[] {
+        const first = new Map<string, ObjectType>();
+        for (const type of types) {
+            if (!first.has(type.sqlName)) {
+                first.set(type.sqlName, type);
+            }
+        }
+
+        return [...first.values()];
+    }
+
     /** Require an object's table to be logged. */
     static #requireLogged(table: Table): void {
         if (table[TABLE].retention === "none") {
@@ -6777,6 +6789,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     static compose(types: readonly ObjectType[]): ObjectType[] {
         // find the types of attachments that choose their hosts
         const attaching = types.filter((type) => type.on !== undefined);
+
+        // refuse one listed twice, which would attach twice
+        const repeated = attaching.find(
+            (type, index) => attaching.findIndex((each) => each.same(type)) !== index,
+        );
+        if (repeated !== undefined) {
+            throw new TypeError(`cannot attach '${repeated.name}': it is listed twice`);
+        }
 
         // attach them to each of their hosts
         return types.map((host) => {
