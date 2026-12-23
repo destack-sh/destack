@@ -65,6 +65,22 @@ export const syncDiscardRefusal = defineScenario({
     ],
 });
 
+/** Copy a refused change's text, then send it again, which its home refuses once more. */
+export const syncRetryRefusal = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "retryRefusal",
+    from: syncRefuseRename,
+    parameters: {},
+    when: [
+        { click: { role: "button", name: "1 change not saved" } },
+        { click: { role: "button", name: "Copy text" } },
+        { click: { role: "button", name: "Try again" } },
+        { wait: 500 },
+    ],
+    then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
+});
+
 /** Render the space's notes, each renamed on a click, beside the space's tile and its statuses. */
 function Notes(): JSX.Element {
     // read the view's statuses, and the notes by title
