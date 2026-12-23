@@ -9,17 +9,9 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { rolldown } from "rolldown";
 
-test("decode compressed responses on workerd", async () => {
-    // serve a body stored compressed under its content encoding
-    const text = "stored bytes ".repeat(40);
-    const compressed = gzipSync(Buffer.from(text));
-    const server = Bun.serve({
-        port: 0,
-        fetch: () => new Response(compressed, { headers: { "content-encoding": "gzip" } }),
-    });
-    onTestFinished(() => server.stop(true));
-
-    // run the scenario in the Workers runtime
+/** Run the scenario in the Workers runtime until the test ends. */
+async function runScenario(): Promise<Miniflare> {
+    // bundle it for the runtime
     const bundle = await rolldown({
         input: fileURLToPath(new URL("./test/scenario.ts", import.meta.url)),
         platform: "browser",
@@ -44,11 +36,72 @@ test("decode compressed responses on workerd", async () => {
     });
     onTestFinished(() => worker.dispose());
 
+    return worker;
+}
+
+test("decode compressed responses on workerd", async () => {
+    // serve a body stored compressed under its content encoding
+    const text = "stored bytes ".repeat(40);
+    const compressed = gzipSync(Buffer.from(text));
+    const server = Bun.serve({
+        port: 0,
+        fetch: () => new Response(compressed, { headers: { "content-encoding": "gzip" } }),
+    });
+    onTestFinished(() => server.stop(true));
+
+    // run the scenario in the Workers runtime
+    const worker = await runScenario();
+
     // read the body's text length decoded, and its compressed length as stored
     const target = encodeURIComponent(`http://127.0.0.1:${server.port}/`);
     const response = await worker.dispatchFetch(`https://scenario.test/?target=${target}`);
     expect(await response.json()).toEqual({
         decoded: [text.length, "gzip"],
         stored: [compressed.length, "gzip"],
+    });
+});
+
+test("forward an upgrade with its headers on workerd", async () => {
+    // serve sockets that echo a message with the upgrade's headers, and refuse one upgrade
+    const closed = Promise.withResolvers<number>();
+    const server = Bun.serve<string | null>({
+        port: 0,
+        fetch: (request, serving) => {
+            const { headers, url } = request;
+            const data = headers.get("forwarded");
+            const isOpened =
+                !url.endsWith("/refused") &&
+                serving.upgrade(request, {
+                    data,
+                    headers: { "sec-websocket-protocol": "notes" },
+                });
+
+            return isOpened ? undefined : new Response("busy", { status: 503 });
+        },
+        websocket: {
+            message: (socket, message) => {
+                socket.send(`${String(socket.data)} ${String(message)}`);
+                socket.close(4001, "done");
+            },
+            close: (_socket, code) => closed.resolve(code),
+        },
+    });
+    onTestFinished(() => server.stop(true));
+    const worker = await runScenario();
+
+    // open both through the isolate's network
+    const read = async (path: string) => {
+        const target = encodeURIComponent(`ws://127.0.0.1:${server.port}${path}`);
+
+        return await (await worker.dispatchFetch(`https://scenario.test/?socket=${target}`)).json();
+    };
+    const opened = await read("/");
+    const refused = await read("/refused");
+
+    // expect the closed one closed at the server too
+    expect({ opened, refused, code: await closed.promise }).toEqual({
+        opened: ["open notes", "message host=notes.test hello", "close 4001 done"],
+        refused: ["error busy", "close 1006 "],
+        code: 4001,
     });
 });

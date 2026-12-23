@@ -4,9 +4,16 @@ import { WorkerdEnvironment } from "../environment.ts";
 export default {
     /** Read the target's body decoded and as stored, answering each one's length and encoding. */
     async fetch(request: Request): Promise<Response> {
-        // read the target twice through the isolate's network
-        const target = new URL(request.url).searchParams.get("target") ?? "";
+        // answer a socket's events where the request asks for one
+        const { searchParams } = new URL(request.url);
         const { network } = WorkerdEnvironment.system;
+        const address = searchParams.get("socket");
+        if (address !== null) {
+            return Response.json(await eventsOf(address));
+        }
+
+        // read the target twice through the isolate's network
+        const target = searchParams.get("target") ?? "";
         const decoded = await network.fetch(new Request(target));
         const stored = await network.fetch(new Request(target), { decompress: false });
 
@@ -23,3 +30,34 @@ export default {
         });
     },
 };
+
+/** Forward an upgrade to an address, send one message and list the socket's events. */
+async function eventsOf(address: string): Promise<string[]> {
+    // open it with a subprotocol and a header of its own
+    const { network } = WorkerdEnvironment.system;
+    const headers = {
+        upgrade: "websocket",
+        "sec-websocket-protocol": "notes",
+        forwarded: "host=notes.test",
+    };
+    const socket = network.forward(new Request("https://notes.test/", { headers }), address);
+
+    // record its events until it closes
+    const events: string[] = [];
+    const closed = Promise.withResolvers<void>();
+    socket.addEventListener("open", () => {
+        events.push(`open ${socket.protocol}`);
+        socket.send("hello");
+    });
+    socket.addEventListener("message", ({ data }) => void events.push(`message ${String(data)}`));
+    socket.addEventListener("error", (event) => {
+        events.push(`error ${event instanceof ErrorEvent ? event.message : ""}`);
+    });
+    socket.addEventListener("close", ({ code, reason }) => {
+        events.push(`close ${String(code)} ${reason}`);
+        closed.resolve();
+    });
+    await closed.promise;
+
+    return events;
+}
