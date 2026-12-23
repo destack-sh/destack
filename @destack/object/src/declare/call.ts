@@ -168,6 +168,17 @@ export class ActionCall {
         }
     }
 
+    /** The name of the text input titling the object it creates, absent for one without. */
+    get title(): string | undefined {
+        const { presentation } = this.object;
+
+        return this.isCreation
+            ? this.inputs.find(
+                  ({ name, type }) => name === presentation.title && type.kind === "text",
+              )?.name
+            : undefined;
+    }
+
     /** Whether the call takes its objects out of view, so a person may undo its success. */
     get isRemoval(): boolean {
         return REMOVAL_KINDS.has(this.object.messageKind(this.method));

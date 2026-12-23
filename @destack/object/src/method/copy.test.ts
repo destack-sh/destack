@@ -1,16 +1,18 @@
 import { principal, relation, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { PlainDate, present, schema, TimeZone } from "@destack/schema";
+import { type JsonObject, PlainDate, present, schema, TimeZone } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import {
+    creating,
     defineObject,
     definePackage,
     field,
     nested,
     numbered,
     orderable,
+    Place,
     shareable,
     tag,
     RICH_TEXT,
@@ -243,6 +245,59 @@ test("save a task as a template and create from it", async () => {
             title: "Launch v2",
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
         },
+    });
+});
+
+test("fill a creation from the text, its place, the template, then the defaults", async () => {
+    // serve notes with a template that sets every field but the last
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: [principal.space],
+            fields: {
+                title: field.string().default("default"),
+                stage: field.string().default("default"),
+                body: field.string().default("default"),
+                color: field.string().default("default"),
+            },
+            traits: [shareable({}), templated({ by: "write" })],
+        },
+        (method) => ({ create: method.create(), copy: method.copy() }),
+    );
+    const notePackage = definePackage({ ...testIdentity, objects: [note, template] });
+    await using objects = await TestObjectStore.open({
+        packages: [notePackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { note: notes } = objects.as(users.alice).client(notePackage);
+    const scope = objects.scope;
+    const text = "template";
+    const source = await notes.create({ scope, title: text, stage: text, body: text });
+    const plan = await notes.saveTemplate({ scope, id: source.id, title: text });
+
+    // resolve its creation under a typed title, in a group that sets the title and the stage
+    const call = present(note.action("create").call, "the creation's call");
+    const place = new Place().with(creating(note), { title: "place", stage: "place" });
+    const input = (given: JsonObject) => call.resolve([place], given).values;
+    const typed = await notes.create({ scope, ...input({ title: "typed", template: plan }) });
+    const placed = await notes.create({ scope, ...input({ template: plan }) });
+    const plain = await notes.create({ scope, ...input({ title: "typed" }) });
+
+    const rows = [typed, placed, plain].map(({ title, stage, body, color }) => [
+        title,
+        stage,
+        body,
+        color,
+    ]);
+    expect({ title: call.title, rows }).toEqual({
+        title: "title",
+        rows: [
+            ["typed", "place", "template", "default"],
+            ["place", "place", "template", "default"],
+            ["typed", "place", "default", "default"],
+        ],
     });
 });
 
