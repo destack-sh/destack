@@ -27,6 +27,7 @@ import {
     untrack,
     useLocale,
 } from "@destack/view";
+import { mountAround } from "@destack/view/frame";
 import { createDropzone } from "@destack/view/primitives/upload";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { attachFiles } from "../action/index.ts";
@@ -208,7 +209,7 @@ export type DropzoneVariant = "outline" | "plain";
 /** The size of a zone: the default, or small in one row. */
 export type DropzoneSize = "default" | "sm";
 
-/** Where files may be dropped and pasted: on the zone, or anywhere on the page. */
+/** Where files may be dropped and pasted: on the zone, or anywhere in its view. */
 export type DropzoneTarget = "zone" | "page";
 
 /** The properties of an element of a zone, with its own attributes. */
@@ -319,20 +320,39 @@ export const Dropzone = defineComponent({
                 drop.take(pasted.map((file) => fileOf(file)));
             }
         };
+        const [part, setPart] = createSignal<HTMLElement | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        const pasteInView = (event: ClipboardEvent): void => {
+            // take a paste in the zone's own view, or one without a focus
+            const { target } = event;
+            const own = part();
+            const isOwn =
+                target === document.body ||
+                (target instanceof Element &&
+                    own !== undefined &&
+                    mountAround(target) === mountAround(own));
+            if (isOwn) {
+                paste(event);
+            }
+        };
         const reset = (): void => drop.reset();
         const isOutline = (): boolean => zone.variant === "outline";
         const isPage = (): boolean => zone.target === "page";
 
-        // take files dropped and pasted anywhere on the page
-        createEffect(isPage, (isWhole) => {
-            if (!isWhole) {
-                return undefined;
-            }
-            dropzone.ref(document.documentElement);
-            document.addEventListener("paste", paste);
+        // take files dropped and pasted anywhere in the zone's view
+        createEffect(
+            () => (isPage() ? part() : undefined),
+            (own) => {
+                if (own === undefined) {
+                    return undefined;
+                }
+                dropzone.ref(mountAround(own) ?? document.documentElement);
+                document.addEventListener("paste", pasteInView);
 
-            return () => document.removeEventListener("paste", paste);
-        });
+                return () => document.removeEventListener("paste", pasteInView);
+            },
+        );
 
         // follow files dragged over the page until they drop or leave the window
         const enter = (event: DragEvent) =>
@@ -401,6 +421,7 @@ export const Dropzone = defineComponent({
             ],
             {
                 ref: [
+                    setPart,
                     (element: HTMLElement) => (isPage() ? undefined : dropzone.ref(element)),
                     handle(attachFiles, {
                         isEnabled: () => !zone.disabled,

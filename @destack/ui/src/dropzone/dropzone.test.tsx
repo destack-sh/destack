@@ -282,6 +282,37 @@ test("take page-wide drops", () => {
     expect({ page, inner }).toEqual({ page: ["a.txt", "b.txt"], inner: ["c.txt", "d.txt"] });
 });
 
+test("take drops and pastes of the zone's own view", () => {
+    // mount a view with a page-wide zone beside another view
+    const taken: string[] = [];
+    const { container } = render(() => (
+        <>
+            <div data-slot="frame-mount">
+                <p>Notes</p>
+                <Dropzone
+                    target="page"
+                    variant="plain"
+                    onFiles={(files) => void taken.push(...files.map(({ name }) => name))}
+                />
+            </div>
+            <div data-slot="frame-mount">
+                <p>Tasks</p>
+            </div>
+        </>
+    ));
+    flush();
+    const [own, other] = container.querySelectorAll("p");
+
+    // hand files to both views, then paste with nothing focused
+    for (const [name, element] of Object.entries({ own, other })) {
+        hand(present(element, name), "drop", "dataTransfer", `${name}-drop.txt`);
+        hand(present(element, name), "paste", "clipboardData", `${name}-paste.txt`);
+    }
+    hand(document.body, "paste", "clipboardData", "unfocused.txt");
+
+    expect(taken).toEqual(["own-drop.txt", "own-paste.txt", "unfocused.txt"]);
+});
+
 test("track and reset files", () => {
     const [files, setFiles] = createSignal<readonly File[]>([]);
     let resets = 0;
