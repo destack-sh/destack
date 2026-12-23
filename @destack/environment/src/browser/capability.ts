@@ -16,7 +16,7 @@ declare module "../environment/environment.ts" {
         readonly broadcast: Broadcast;
         /** The browser's session history. */
         readonly navigation: Navigation;
-        /** The browser's frames, idle periods and media features. */
+        /** The browser's frames, idle periods, media features and visibility. */
         readonly display: Display;
     }
 }

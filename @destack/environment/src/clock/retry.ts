@@ -114,6 +114,11 @@ export class Backoff {
         return this.#failures;
     }
 
+    /** Whether a wait runs now. */
+    get isWaiting(): boolean {
+        return this.#ended !== undefined;
+    }
+
     /** Count a failure, returning whether to retry. */
     fail(): boolean {
         this.#failures += 1;
@@ -169,6 +174,9 @@ export class Outage {
     /** When the first failure happened, null after a success. */
     #start: number | null = null;
 
+    /** Whether a failure told that they last. */
+    #isTold = false;
+
     /** Start without failures. */
     constructor(clock: Pick<Clock, "now">, lastingFor = LASTING_FAILURE_MILLISECONDS) {
         this.#clock = clock;
@@ -187,15 +195,23 @@ export class Outage {
         return elapsed >= this.#lastingFor && this.#failures >= LASTING_FAILURE_ATTEMPTS;
     }
 
-    /** Count a failure. */
-    fail(): void {
+    /** Count a failure, returning true for the first one that lasts. */
+    fail(): boolean {
+        // count it
         this.#failures += 1;
         this.#start ??= this.#clock.now();
+
+        // tell once that the failures last
+        const isFirst = this.isLasting && !this.#isTold;
+        this.#isTold ||= isFirst;
+
+        return isFirst;
     }
 
     /** Forget the failures after a success. */
     reset(): void {
         this.#failures = 0;
         this.#start = null;
+        this.#isTold = false;
     }
 }

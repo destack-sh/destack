@@ -67,6 +67,26 @@ test("last past a minute and four failures", () => {
     expect(lasting).toEqual([false, false, false, false, true, false]);
 });
 
+test("tell once that failures last, again after a success", () => {
+    // fail for two minutes, succeed, then fail for two minutes again
+    const clock = new SimulatedClock(0);
+    const outage = new Outage(clock);
+    const fail = () =>
+        [0, 30_000, 30_000, 30_000, 30_000].map((elapsed) => {
+            clock.advance(elapsed);
+
+            return outage.fail();
+        });
+    const first = fail();
+    outage.reset();
+
+    // expect the first lasting failure of each outage alone to tell
+    expect([first, fail()]).toEqual([
+        [false, false, false, true, false],
+        [false, false, false, true, false],
+    ]);
+});
+
 test("end a wait once the network comes back", async () => {
     // wait out a failure while offline, the network coming back before the interval ends
     const clock = new SimulatedClock(0);

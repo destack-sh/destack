@@ -12,6 +12,7 @@ import type { HeldLock, LockMode, LockOptions, LockManager } from "./lock/lock.t
 import { MemoryStorageArea, type Storage } from "./storage/storage.ts";
 import type { Environment } from "../environment/environment.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
+import { abortable } from "../clock/wait.ts";
 import type { SimulatedScheduler } from "../scheduler/simulated.ts";
 import type { Simulation } from "../simulation/simulation.ts";
 import type { BrowserCapability } from "./capability.ts";
@@ -272,7 +273,7 @@ function deliver(ports: readonly SimulatedPort[], message: unknown): unknown[] {
     return errors;
 }
 
-/** A node's display: 60 Hz frames and idle periods on the simulated clock, and emulated media. */
+/** A node's display: 60 Hz frames and idle periods on the simulated clock, media and visibility. */
 export class SimulatedDisplay implements Display {
     /** The simulated time. */
     readonly #clock: SimulatedClock;
@@ -280,6 +281,10 @@ export class SimulatedDisplay implements Display {
     #media: Readonly<Record<string, boolean>>;
     /** The list of each query asked, which hears of its changes. */
     readonly #lists = new Map<string, SimulatedMediaQueryList>();
+    /** Whether the page is visible or hidden. */
+    #visibility: DocumentVisibilityState = "visible";
+    /** What waits for the page to be visible or hidden. */
+    readonly #waiting = new Map<() => void, DocumentVisibilityState>();
 
     /** Show frames on a clock, matching the given media queries. */
     constructor(clock: SimulatedClock, media: Readonly<Record<string, boolean>>) {
@@ -314,6 +319,39 @@ export class SimulatedDisplay implements Display {
         this.#lists.set(query, list);
 
         return list;
+    }
+
+    /** Read whether the page is visible or hidden. */
+    visibility(): DocumentVisibilityState {
+        return this.#visibility;
+    }
+
+    /** Wait until the page is visible or hidden, at once when it is. */
+    async until(visibility: DocumentVisibilityState, signal?: AbortSignal): Promise<void> {
+        // return at once when it is
+        signal?.throwIfAborted();
+        if (this.#visibility === visibility) {
+            return;
+        }
+
+        // wait for the change unless the signal aborts first
+        const { promise, resolve } = Promise.withResolvers<void>();
+        this.#waiting.set(resolve, visibility);
+        try {
+            await (signal === undefined ? promise : abortable(promise, signal));
+        } finally {
+            this.#waiting.delete(resolve);
+        }
+    }
+
+    /** Show or hide the page, as a person switching tabs does. */
+    turn(visibility: DocumentVisibilityState): void {
+        this.#visibility = visibility;
+        for (const [resolve, wanted] of this.#waiting) {
+            if (wanted === visibility) {
+                resolve();
+            }
+        }
     }
 
     /** Change whether media queries match, as Playwright's `emulateMedia` does. */
