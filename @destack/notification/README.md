@@ -234,7 +234,7 @@ Each audience names people, of whom the engine tells the ones who may read the o
 | `field`      | the person a subject field of the object names                                               |
 | `permission` | every user but its creator with a permission on the object, such as `approve`                |
 | `rows`       | every user with a permission on one of the rows but the one who created it, such as `decide` |
-| `rowField`   | the person a subject field of one of the rows names, but for a row they created              |
+| `rowField`   | the person in a subject field of each row, except the person who created the row             |
 
 #### Actions
 
