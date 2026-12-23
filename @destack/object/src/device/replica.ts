@@ -708,7 +708,10 @@ export class DeviceReplica<
     }
 
     /** Replicate the given types the client lacks. */
-    async #declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
+    async #declare(
+        types: readonly sync.ObjectTypeReference[],
+        stored: ReadonlyMap<string, ObjectDescription> = new Map(),
+    ): Promise<void> {
         // take the types the client lacks
         const known = new Set(
             this.$objects.value.map((object) => sync.ObjectTypeReference.key(object.typeReference)),
@@ -740,7 +743,7 @@ export class DeviceReplica<
         const declared = [...keys]
             .filter((key) => !known.has(key))
             .map((key) => present(pool.objects.get(key), `the type ${key}`));
-        await this.#apply(declared);
+        await this.#apply(declared, stored);
 
         // log the declaration
         this.#instruments.log.debug("destack.client.declared", {
@@ -786,7 +789,10 @@ export class DeviceReplica<
     }
 
     /** Serve declared types, replacing the client's types of the same reference. */
-    async #apply(types: readonly ObjectType[]): Promise<void> {
+    async #apply(
+        types: readonly ObjectType[],
+        stored: ReadonlyMap<string, ObjectDescription> = new Map(),
+    ): Promise<void> {
         // add the types their rollups read
         const base = this.#base ?? this;
         const known = this.$objects.value;
@@ -807,15 +813,21 @@ export class DeviceReplica<
         this.#local.declare(declared.map((object) => object.table));
 
         // store them with the types they refer to, so the next client declares them before its follows
-        const closure = DeviceReplica.#withReferences(declared, this.#pool);
+        const pool = this.#pool;
+        const rows = DeviceReplica.#withReferences(declared, pool)
+            .map((type) => pool.describe(type))
+            .map((description) => ({
+                scope: this.$scope,
+                key: ObjectDescription.key(description),
+                description,
+            }))
+            .filter(({ key, description }) => {
+                const before = stored.get(key);
+
+                return before === undefined || !JsonValue.equals(before, description);
+            });
         await this.$database.transaction(async (transaction) => {
-            for (const type of closure) {
-                const description = ObjectDescription.of(type);
-                const row = {
-                    scope: this.$scope,
-                    key: ObjectDescription.key(description),
-                    description,
-                };
+            for (const row of rows) {
                 await transaction
                     .insert(typeDeclaration)
                     .values(row)
@@ -1075,7 +1087,10 @@ export class DeviceReplica<
         }
 
         // declare the rest
-        await this.#declare(live.map((row) => typeOf(row.key).typeReference));
+        await this.#declare(
+            live.map((row) => typeOf(row.key).typeReference),
+            new Map(live.map((row) => [row.key, row.description])),
+        );
     }
 
     /** List some types with every type they refer to, from a pool that knows them all. */
@@ -1096,7 +1111,6 @@ export class DeviceReplica<
         pool: ObjectTypePool,
     ): { readonly listed: ObjectType[]; readonly missing: string[] } {
         // walk the references each description lists beyond the exported types
-        const exported = ObjectTypePool.of([]);
         const listed = new Map<string, ObjectType>();
         const missing = new Set<string>();
         const pending = [...types];
@@ -1108,7 +1122,7 @@ export class DeviceReplica<
             listed.set(key, type);
 
             // take each type it refers to
-            for (const reference of exported.references(ObjectDescription.of(type))) {
+            for (const reference of pool.unexported(pool.describe(type))) {
                 const target = sync.ObjectTypeReference.key(reference);
                 const referenced = pool.objects.get(target);
                 if (referenced === undefined) {

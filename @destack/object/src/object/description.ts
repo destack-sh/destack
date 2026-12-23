@@ -443,6 +443,10 @@ export class ObjectTypePool {
     readonly tables = new Map<string, Table>(
         this.exports.tables().map((table) => [table[TABLE].sqlName, table]),
     );
+    /** The description of each object type, as given or encoded once. */
+    readonly #descriptions = new WeakMap<ObjectType, ObjectDescription>();
+    /** The exported declarations alone, pooled at the first question about them. */
+    #exported: ObjectTypePool | undefined;
 
     /** Pool known declarations beside the exported ones. */
     static of(known: Iterable<KnownDeclaration>): ObjectTypePool {
@@ -491,6 +495,7 @@ export class ObjectTypePool {
             }
             for (const [key, each] of ready) {
                 const type = this.#declare(key, each);
+                this.#descriptions.set(type, each);
                 this.add(type);
                 declared.set(key, type);
                 pending.delete(key);
@@ -500,6 +505,16 @@ export class ObjectTypePool {
         return descriptions.map((each) =>
             present(declared.get(ObjectDescription.key(each)), "the declared type"),
         );
+    }
+
+    /** Describe an object type as the description that declared it, else encode it once. */
+    describe(type: ObjectType): ObjectDescription {
+        // reuse its description, as a declared type never changes
+        const known = this.#descriptions.get(type);
+        const description = known ?? ObjectDescription.of(type);
+        this.#descriptions.set(type, description);
+
+        return description;
     }
 
     /** Declare one description, refusing one that breaks an invariant of this engine's types. */
@@ -554,6 +569,13 @@ export class ObjectTypePool {
             .map(({ reference }) => [ObjectTypeReference.key(reference), reference] as const);
 
         return [...new Map(references).values()];
+    }
+
+    /** List every type and policy a description refers to beyond the exported ones. */
+    unexported(description: ObjectDescription): ObjectTypeReference[] {
+        this.#exported ??= ObjectTypePool.of([]);
+
+        return this.#exported.references(description);
     }
 
     /** Report whether the pool knows a type or policy by its reference. */
