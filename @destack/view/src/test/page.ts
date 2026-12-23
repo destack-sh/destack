@@ -187,6 +187,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #scenario: Scenario;
     /** The page's profiler, profiling each step when the run profiles. */
     readonly #profiler: CDPSession | undefined;
+    /** The heaps of the page and its workers, opened by the first profiled step. */
+    #heaps: readonly Heap[] | undefined;
     /** Whether a step other than a call or a set was taken, after which calls are refused. */
     #hasActed = false;
     /** The steps taken so far. */
@@ -304,7 +306,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     async [Symbol.asyncDispose](): Promise<void> {
         // save the heap of the page and of each worker
         if (this.#profiler !== undefined) {
-            for (const heap of await Heap.open(this.#tab.page, this.#profiler)) {
+            this.#heaps ??= await Heap.open(this.#tab.page, this.#profiler);
+            for (const heap of this.#heaps) {
                 const text = await heap.snapshot();
                 await Driver.save(this.#scenario, `${heap.name}.heapsnapshot`, text);
             }
@@ -343,7 +346,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // else trace the step, then save its trace by its place among the steps
         else {
             this.#steps += 1;
-            const heaps = await Heap.open(this.#tab.page, this.#profiler);
+            this.#heaps ??= await Heap.open(this.#tab.page, this.#profiler);
+            const heaps = this.#heaps;
             await Promise.all(heaps.map((heap) => heap.start()));
             await this.#tab.browser.startTracing(this.#tab.page, { categories: STEP_TRACING });
             await this.#act(step);
