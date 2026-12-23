@@ -10,7 +10,9 @@ import {
 import { TaskGroup } from "@destack/environment";
 import { TextDocument } from "@destack/object/client";
 import { present } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { useActions } from "../page/action.ts";
+import { useEnvironment } from "../page/context.ts";
 import {
     type Accessor,
     createEffect,
@@ -82,8 +84,11 @@ function followText(
     //  in the browser alone, as a live document has no plain value to send from the server
     const replica = useReplica(object, options);
     const actions = useActions();
+    const { clock, telemetry } = useEnvironment();
+    const { log } = TelemetryScope.of(import.meta.destack.package, telemetry);
     const opened = createMemo(async () => {
         // register the close while the memo owns its cleanup, before the replica opens
+        const start = clock.now();
         const closing = new AbortController();
         onCleanup(() => closing.abort());
         const followed = (await replica().replica).$text(object, id, field);
@@ -97,6 +102,10 @@ function followText(
 
         // open the editor on the text the replica has
         await followed.ready;
+        log.debug("destack.view.text.ready", {
+            "destack.object.type": object.name,
+            "destack.view.wait": clock.now() - start,
+        });
 
         return followed;
     });
