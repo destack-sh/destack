@@ -399,6 +399,29 @@ export class ActionHost {
         return this.clients.get(scope) ?? (await this.open(scope, signal));
     }
 
+    /** Follow whether the person has a permission, in the scope that decides on it. */
+    async permits(
+        { type, scope, id, permission }: PermissionNeed,
+        signal: AbortSignal,
+    ): Promise<Subscription<boolean>> {
+        // declare the type in the scope
+        const client = await this.client(scope, signal);
+        await client.$declare([type]);
+        const object = client.$type(type);
+
+        // ask a scope for its own access, and the object's scope for any other
+        const reference = id === null ? null : ObjectReference.parse({ ...type, scope, id });
+        const governing = reference === null ? scope : object.governingScope(reference);
+        if (reference === null || governing === scope) {
+            return client.$check(object, id, permission);
+        } else {
+            const itself = await this.client(governing, signal);
+            await itself.$declare([type]);
+
+            return itself.$source.check(object, reference, permission);
+        }
+    }
+
     /** Take the client of the universe the page's people live in. */
     async #universe(signal: AbortSignal): Promise<ObjectReplica> {
         return await this.client(Scope.universe.id, signal);
@@ -799,12 +822,7 @@ export class ActionRegistry {
         const host = present(this.#host, "the page's host");
         const checking = new AbortController();
         const checked = await Promise.all(
-            needs.map(async ({ type, scope, id, permission }) => {
-                const client = await host.client(scope, checking.signal);
-                await client.$declare([type]);
-
-                return await client.$check(client.$type(type), id, permission).read();
-            }),
+            needs.map(async (need) => await (await host.permits(need, checking.signal)).read()),
         ).finally(() => checking.abort());
 
         return checked.every(Boolean);
@@ -1761,15 +1779,15 @@ export class ActionRegistry {
             return undefined;
         }
 
-        // need the method's permission on each target
+        // need the method's permission on each target whose access a scope of the page decides
         const { object } = call;
         const { values } = this.#resolve(action, element, given);
         if (call.target !== undefined) {
             const { permission } = object.method(call.method);
 
-            return this.#opened(values[call.target]).map((target) =>
-                PermissionNeed.on(target, permission),
-            );
+            return this.#opened(values[call.target])
+                .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
+                .map((target) => PermissionNeed.on(target, permission));
         }
         // need to add to each parent of an attachment
         else if (call.parent !== undefined) {
@@ -1826,13 +1844,8 @@ export class ActionRegistry {
         const tasks = TaskGroup.detached(closing.signal);
         for (const need of needs) {
             tasks.run(async (stopping) => {
-                // open the scope with the type, then follow the check
-                const { type, scope, id, permission } = need;
-                const client = await host.client(scope, stopping);
-                await client.$declare([type]);
-                const checked = client.$check(client.$type(type), id, permission);
-
                 // tell each answer once every need has one
+                const checked = await host.permits(need, stopping);
                 for await (const isPermitted of Subscription.values(checked, stopping)) {
                     decided.set(need, isPermitted);
                     if (decided.size === needs.length) {

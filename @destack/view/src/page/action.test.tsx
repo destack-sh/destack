@@ -44,6 +44,7 @@ import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
 import { type SearchState, useSearch } from "../scope/index.ts";
+import { PermissionNeed } from "./need.ts";
 import { useAction } from "./state.ts";
 
 /** Bold the selected text of an editor. */
@@ -1171,7 +1172,7 @@ async function openBoards<const Objects extends Readonly<Record<string, ObjectTy
             objects,
             scope,
             caller: PERSON,
-            remote: home.as(PERSON).connect(served),
+            remote: home.as(PERSON).connect(served, { scope }),
         });
 
         // run the device, and wait for its access
@@ -1199,7 +1200,7 @@ async function openBoards<const Objects extends Readonly<Record<string, ObjectTy
         return client;
     };
 
-    return [await open(first.id), await open(second.id)] as const;
+    return [await open(first.id), await open(second.id), open, home.scope] as const;
 }
 
 /** Open a page with two boards and some cards on them, answering questions from a list. */
@@ -1318,6 +1319,27 @@ test("follow whether the person may run an action", async () => {
             ["card", apples.id, card.method("update").permission],
         ],
     });
+});
+
+test("ask a board, which decides its own access, instead of the space with its row", async () => {
+    // open a board beside its space, neither of which gives the person a permission on it
+    const [client, , open, scope] = await openBoards({ card });
+    const outside = await open(scope);
+    const host = new ActionHost({
+        open: ActionHost.closed,
+        clients: new Map([
+            [client.$scope, client],
+            [scope, outside],
+        ]),
+        scope,
+        installation: "installation-1",
+        person: PERSON,
+    });
+    const need = PermissionNeed.on(board.reference(scope, client.$scope), "manage");
+    const { signal } = new AbortController();
+
+    // answer from the board, whose scope the space's device does not keep
+    expect(await (await host.permits(need, signal)).read()).toBe(false);
 });
 
 test("create in the space a type whose field alone is called parent", async () => {
