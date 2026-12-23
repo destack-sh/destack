@@ -1,7 +1,7 @@
 import { IconName } from "@destack/icon/name";
 import { Condition, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
-import { Message } from "@destack/locale";
+import { Message, t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
 import { ObjectDisplay } from "../display/display.ts";
@@ -248,6 +248,15 @@ export const Layout = Object.assign(layoutSchema, {
         return layoutSchema.parse(declared);
     },
 
+    /** The objects as a tree. */
+    tree: layoutSchema.parse({
+        name: "tree",
+        title: t.context("title")`Tree`,
+        icon: "list-tree",
+        children: "tree",
+        display: { kind: "list" },
+    }),
+
     /** The layout as a saved row stores it: everything but the name and title, its own columns. */
     stored: layoutShape.omit({ name: true, title: true }),
 
@@ -307,9 +316,18 @@ export const Initial = {
     of(word: string): string {
         // fold accents into their letter, as dictionaries file them
         const [first = ""] = word.trim().normalize("NFD");
-        const letter = first.toLocaleUpperCase();
+
+        // use the first of two capitals, such as S for ß
+        const [letter = ""] = first.toLocaleUpperCase();
 
         return /^\p{L}$/u.test(letter) ? letter : Initial.other;
+    },
+
+    /** Compare two initials by code point, with the sign last. */
+    compare(left: string, right: string): number {
+        const isOther = Number(left === Initial.other) - Number(right === Initial.other);
+
+        return isOther === 0 ? Number(left > right) - Number(left < right) : isOther;
     },
 };
 

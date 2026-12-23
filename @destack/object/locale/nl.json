@@ -1443,6 +1443,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "is voor"
         },
+        "39tytd6828k93": {
+            "source": "Tree",
+            "context": "title",
+            "locations": ["src/presentation/layout.ts"],
+            "translation": "Boomstructuur"
+        },
         "3b7ocklus0x90": {
             "source": "joined as {$role}",
             "locations": ["src/history/line.ts"],

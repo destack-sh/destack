@@ -304,6 +304,42 @@ test("lay out boards and calendars", () => {
     });
 });
 
+test("group texts by their first letter in the order people read them", () => {
+    // group titles in several scripts
+    const titles = [
+        "24 hours",
+        "Zoe",
+        "anna",
+        "\u00c9mile",
+        "\u00dfeta",
+        "\u0416anna",
+        "",
+        "\u674e",
+    ];
+    const layout = {
+        name: "list",
+        title: t`List`,
+        display: { kind: "list" as const },
+        groupBy: ["title"],
+    };
+    const groups = task.groups(
+        layout,
+        titles.map((title) => ({ title })),
+        [undefined],
+    );
+
+    // expect letters in order and the sign last
+    expect(groups.map((group) => [group.value, group.rows.map((row) => row["title"])])).toEqual([
+        ["A", ["anna"]],
+        ["E", ["\u00c9mile"]],
+        ["S", ["\u00dfeta"]],
+        ["Z", ["Zoe"]],
+        ["\u0416", ["\u0416anna"]],
+        ["\u674e", ["\u674e"]],
+        ["#", ["24 hours", ""]],
+    ]);
+});
+
 test("place periods on every day they fall on", () => {
     // place a trip begun before the window, a night, a day, a midnight end and an open end
     const display = { kind: "calendar", by: "startsAt" } as const;

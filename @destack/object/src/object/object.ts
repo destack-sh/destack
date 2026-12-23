@@ -1960,12 +1960,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** The layouts lists show the objects in: the declared ones, else one per display. */
+    /** The declared layouts and a tree, or one layout per display. */
     get layouts(): readonly Layout[] {
-        // take the declared layouts, else derive one from each display
+        // add a tree to the declared layouts
         const { layouts } = this.presentation;
         if (layouts !== undefined) {
-            return layouts;
+            const isTree = layouts.some((layout) => layout.children === "tree");
+
+            return this.tree === undefined || isTree ? layouts : [...layouts, Layout.tree];
         }
 
         return this.displays.map((display) => ({
@@ -2205,7 +2207,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 bucket.push(row);
             }
         }
-        const found = [...bucketed.keys()].filter((value) => typeof value === "string");
+        const strings = [...bucketed.keys()].filter((value) => typeof value === "string");
+
+        // sort the initials
+        const found =
+            kind === "initial"
+                ? strings.toSorted((left, right) => Initial.compare(left, right))
+                : strings;
 
         // order by the listed values, else by the referenced objects, keeping each, else as found
         const objects = new Map(
@@ -3451,7 +3459,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 (input) => this.#fieldOf(input.name) !== undefined,
             );
             const labeled = fields.filter(
-                (input) => this.#fieldOf(input.name)?.label !== undefined,
+                (input) => !input.isHidden && this.#fieldOf(input.name)?.label !== undefined,
             );
 
             return fields.length > 0 && labeled.every((input) => setters.has(input.name));
@@ -3883,6 +3891,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 const field = this.#fieldOf(name);
                 const isSet =
                     field?.label !== undefined &&
+                    !field.isHidden &&
                     (SET_TYPES.has(field.type) || field.isInputSchema || images.has(name));
                 if (isSet && !setters.has(name)) {
                     setters.set(name, method);
