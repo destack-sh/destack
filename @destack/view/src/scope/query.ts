@@ -57,6 +57,8 @@ export interface ScopeOptions {
     readonly scope?: ContextScope | Accessor<string>;
     /** The log position the reads see, read-only and fixed, the latest when absent. */
     readonly at?: LogPosition;
+    /** Who shows a refused call, the page by default. */
+    readonly refusals?: "page" | "caller";
 }
 
 /** Whether a followed query is whole: pending, complete, or offline before it completed. */
@@ -260,6 +262,13 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         return node;
     };
 
+    // report a refused change
+    const report = (change: ActionChange, answered: Promise<unknown>): void => {
+        if (options.refusals !== "caller") {
+            answered.catch((error: unknown) => actions.refuse(change, error));
+        }
+    };
+
     // read and call on each type's node
     const source: ObjectSource = {
         connection: connections.connection,
@@ -286,7 +295,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             // tell the person of a change its home refused
             const key = `call-${object.package.id}/${object.name}.${name}`;
             const message = (which: MethodMessage) => object.message(name, which, object.amount(1));
-            answered.catch((error: unknown) => actions.refuse({ key, message }, error));
+            report({ key, message }, answered);
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),
@@ -334,7 +343,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
             // tell the person of a mutation its home refused
             const submission = replica.$mutation(run);
-            Promise.resolve(submission).catch((error: unknown) => actions.refuse(change, error));
+            report(change, Promise.resolve(submission));
 
             return { submission };
         });
