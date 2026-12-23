@@ -373,7 +373,10 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
 
         // open the packages' types and the view's own, which a fixture view declares outside them
         const packaged = present(frame.objects, "the object types of the page's packages");
-        const objects = [...new Set([...packaged, ...scenario.of.objects])];
+        const others = scenario.of.objects.filter(
+            (object) => !packaged.some((each) => each.same(object)),
+        );
+        const objects = [...packaged, ...others];
 
         return createComponent(MemoryView, {
             view: scenario.of,
