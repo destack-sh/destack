@@ -6,11 +6,11 @@ import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/index.ts";
 import { ObjectChannel, type PartyEnd } from "../replica/channel.ts";
 
-/** The longest wait that leaves a train of thought whole, in milliseconds (Nielsen, 1993). */
-const THOUGHT_LIMIT = 1000;
+/** The wait for a worker's answer, which leaves a train of thought whole (Nielsen, 1993). */
+const ANSWER_MILLISECONDS = 1000;
 
-/** The longest wait that keeps a person's attention, in milliseconds (Nielsen, 1993). */
-const ATTENTION_LIMIT = 10_000;
+/** The wait for a worker to close, which keeps a person's attention (Nielsen, 1993). */
+const CLOSE_MILLISECONDS = 10_000;
 
 /** What the device worker tells the tab that started it: it serves, it closed, or it failed. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
@@ -223,7 +223,7 @@ export class DeviceElection {
                     environment,
                     waiting,
                 ).then(() => true),
-                environment.clock.sleep(THOUGHT_LIMIT, waiting).then(() => false),
+                environment.clock.sleep(ANSWER_MILLISECONDS, waiting).then(() => false),
             ]);
         } catch (error) {
             // rethrow any failure but the signal's
@@ -329,7 +329,7 @@ export class DeviceElection {
             return async () => {
                 // let it tell its changes and close, ending one that does not answer in time
                 const waiting = new AbortController();
-                const late = environment.clock.sleep(ATTENTION_LIMIT, waiting.signal);
+                const late = environment.clock.sleep(CLOSE_MILLISECONDS, waiting.signal);
                 worker.postMessage({ kind: "close" });
                 await Promise.race([closed.promise, late]);
                 waiting.abort();

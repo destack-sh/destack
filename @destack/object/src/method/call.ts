@@ -2147,7 +2147,7 @@ export class MethodCall<
         const isDetached = parent?.optional === true && parent.object !== "any";
         const marks = { ...this.#titled(title), templateId, isTemplateRoot: true };
         const overrides = isDetached
-            ? { ...marks, parent: null, ...(await this.#limits(target)) }
+            ? { ...marks, parent: null, ...(await this.#inheritance(target)) }
             : marks;
         const root = await this.copy(this.object, target, overrides, id);
 
@@ -2157,8 +2157,8 @@ export class MethodCall<
         return await this.#template(templateId, title, reference, values);
     }
 
-    /** Limit a copy leaving its source's parent, where the source is or is in a limited object. */
-    async #limits(this: MethodCall, source: Row): Promise<JsonObject> {
+    /** Read the inheritance of a copy that leaves its parent: a limit inside a limited object. */
+    async #inheritance(this: MethodCall, source: Row): Promise<JsonObject> {
         // leave a type without a limit of its own
         if (this.object.fields["inheritance"] === undefined) {
             return {};
@@ -2412,14 +2412,14 @@ export class MethodCall<
                 : json["parent"] === undefined
                   ? {}
                   : { parent: json["parent"] };
-        const creators = this.#creators(type, json);
-        const input = JsonValue.object({ id, ...values, ...creators, ...nesting, ...overrides });
+        const caller = this.#callerFields(type, json);
+        const input = JsonValue.object({ id, ...values, ...caller, ...nesting, ...overrides });
 
         return await this.#createAs(type, input, id);
     }
 
-    /** Read who made a copied object, whom a copy no person makes belongs to. */
-    #creators(this: MethodCall, type: ObjectType, source: JsonObject): JsonObject {
+    /** Read the fields naming who made a copied object, kept in a copy no person makes. */
+    #callerFields(this: MethodCall, type: ObjectType, source: JsonObject): JsonObject {
         // leave a person's copy to the person
         const { subject } = this.caller;
         const isPlatform =
