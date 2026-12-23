@@ -464,7 +464,7 @@ test("refuse two builds of one package, even with a bundle of the same code cach
 });
 
 test("run the baseline before the core", async () => {
-    // link an environment whose core reads a global as it loads, and a baseline installing it
+    // link a page and a worker that import the baseline first, and a core reading its global
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
@@ -479,9 +479,10 @@ test("run the baseline before the core", async () => {
                     'import { realm } from "../context/context.js";\nglobalThis.installed = realm;\n',
                 "browser/core.js":
                     'import { realm } from "./context/context.js";\nexport const core = [globalThis.installed, realm];\n',
-                "browser/index.js": 'export { core } from "./core.js";\n',
+                "browser/index.js":
+                    'import "./baseline/install.js";\nexport { core } from "./core.js";\n',
                 "browser/device.js":
-                    'import { core } from "./core.js";\nexport const device = [core];\n',
+                    'import "./baseline/install.js";\nimport { core } from "./core.js";\nexport const device = [core];\n',
             },
             exports: {
                 ".": "browser/index.js",
@@ -497,7 +498,7 @@ test("run the baseline before the core", async () => {
     const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
     const linked = await new BuildLinker(store, "release").link("browser", [image], "static");
 
-    // find the chunk running each, and what the core's imports
+    // find the chunk running each, and what the page and the worker import
     const codes = new Map<string, string>();
     for (const digest of linked.chunks.keys()) {
         codes.set(digest, await linked.code(digest));
@@ -508,11 +509,19 @@ test("run the baseline before the core", async () => {
     const core = running("[globalThis.installed,");
     const imports = await importsOf(linked);
 
-    // expect the core to import the baseline alone, so the global is there as it loads
-    expect({ core: core.map((digest) => imports[digest]), baseline: baseline.length }).toEqual({
-        core: [[`./${nth(baseline, 0)}.js`]],
-        baseline: 1,
-    });
+    // expect both to import the baseline before the core, so the global is there as it loads
+    const orderOf = (key: string) => {
+        const { chunk } = found(linked.exports, key);
+        const loaded = (imports[chunk] ?? []).map((path) => path.slice(2, -".js".length));
+
+        return loaded.flatMap((digest) =>
+            baseline.includes(digest) ? ["baseline"] : core.includes(digest) ? ["core"] : [],
+        );
+    };
+    expect({
+        page: orderOf("@destack/environment"),
+        worker: orderOf("@destack/environment/device"),
+    }).toEqual({ page: ["baseline", "core"], worker: ["baseline", "core"] });
 });
 
 test("digest chunks that import each other", async () => {

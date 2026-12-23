@@ -1,12 +1,11 @@
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
-import { type ChunkingContext, type OutputChunk, type Plugin, rolldown } from "rolldown";
+import { type OutputChunk, type Plugin, rolldown } from "rolldown";
 import { DependencyName, PackageModule, SideEffects, OriginPath } from "@destack/package";
 import { isHostModule, isRuntimeModule } from "@destack/package/bun";
 import {
     BuildImage,
     BuildManifest,
-    DEVICE_ENTRYPOINT,
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
@@ -49,60 +48,6 @@ const MODULE_SUFFIX = ".mjs";
 
 /** The suffix of a stylesheet's path. */
 const STYLESHEET_SUFFIX = ".css";
-
-/** Paths excluded from shared browser chunks: test, server, postgres and optional parser code. */
-const EXCLUDED_SHARED_MODULE =
-    /(?:scheduler\/simulated|worker\/context|(?:^|\/)(?:server|oauth|scenario|postgres|markdown|archive)\/)/u;
-
-/** Paths in `@destack/environment` installing what a browser lacks before other modules run. */
-const BASELINE_MODULE = /(?:^|\/)browser\/(?:baseline|context)\//u;
-
-/** Paths in `@destack/object` running the local SQLite replica in the device stratum. */
-const OBJECT_DEVICE_MODULE = /(?:^|\/)(?:device|replica)\//u;
-
-/** Paths in `@destack/view` shared between the main page and the device worker (headless). */
-const VIEW_SHARED_MODULE =
-    /(?:^|\/)(?:browser\/(?:request|authorization)\.js$|declare\/state\.js$)/u;
-
-/** Paths in `@destack/view` that run only inside the device worker. */
-const VIEW_DEVICE_MODULE = /(?:^|\/)device\//u;
-
-/** Object-schema paths of domain packages shared between device workers and views. */
-const OBJECT_SCHEMA_MODULE = /(?:^|\/)(?:object\/|objects\.js$|address\/)/u;
-
-/** Domain packages whose object schemas belong in `core` so `ui` never steals them from workers. */
-const OBJECT_SCHEMA_PACKAGES = new Set([
-    "@destack/account",
-    "@destack/setting",
-    "@destack/installation",
-    "@destack/notification",
-    "@destack/registry",
-]);
-
-/** Packages whose browser code belongs to the view-only UI stratum, never loaded by workers. */
-const UI_PACKAGES = new Set(["solid-js", "@solidjs/web", "@destack/theme", "@destack/view"]);
-
-/** Headless platform packages shared cleanly between views and device workers. */
-const CORE_PACKAGES = new Set([
-    "@destack/schema",
-    "@destack/error",
-    "@destack/environment",
-    "@destack/telemetry",
-    "@destack/sync",
-    "@destack/access",
-    "@destack/object",
-    "@destack/locale",
-    "@destack/package",
-    "@destack/style",
-    "zod",
-    "@orpc/client",
-    "@orpc/contract",
-    "@orpc/shared",
-    "@opentelemetry/api",
-    "@opentelemetry/core",
-    "@opentelemetry/resources",
-    "@opentelemetry/sdk-trace-base",
-]);
 
 /** The linker of code into bundles. */
 export class BuildLinker {
@@ -674,8 +619,6 @@ class BuildLink {
                     // leave a development bundle readable and unminified
                     minify: this.mode === "release",
                     sourcemap: false,
-                    // split browser chunks by runtime stratum, keeping device and view worlds disjoint
-                    ...this.#codeSplitting(resolution, entries),
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
                             ? undefined
@@ -1122,177 +1065,6 @@ class BuildLink {
                 };
 
                 return await relocated(code, BuildLink.#url(loaded), emit);
-            },
-        };
-    }
-
-    /** Give a chunk's name to the modules some entries import statically, at any depth. */
-    static #group(
-        name: string,
-        entries: readonly string[],
-    ): (id: string, context: ChunkingContext) => string | null {
-        const reached = new Set<string>();
-
-        return (id, context) => {
-            // follow the imports once the graph is complete, visiting each added module in turn
-            if (reached.size === 0) {
-                entries.forEach((entry) => reached.add(entry));
-                for (const each of reached) {
-                    const imported = context.getModuleInfo(each)?.importedIds ?? [];
-                    imported.forEach((target) => reached.add(target));
-                }
-            }
-
-            return reached.has(id) ? name : null;
-        };
-    }
-
-    /** Split shared browser modules by runtime stratum, keeping device and view worlds disjoint. */
-    #codeSplitting(resolution: ModuleResolution, entries: ReadonlyMap<string, string>) {
-        // skip splitting outside the browser runtime
-        if (this.runtime !== "browser") {
-            return {};
-        }
-
-        // resolve a bundler module id to its package name and path within its build
-        const locate = (id: string) => {
-            // map the bundler id back to its build and path
-            const located = resolution.locate(BuildLink.#url(id));
-            if (located === undefined) {
-                return undefined;
-            }
-            const reader = this.#readers.get(located.build);
-
-            return reader === undefined
-                ? undefined
-                : { name: reader.manifest.package.name, path: located.path };
-        };
-
-        // split an app into what starts its pages, what its device worker loads, and what else it shares
-        if (this.linkage === "dynamic") {
-            const isShared = (id: string) => {
-                const module = locate(id);
-
-                return module !== undefined && !EXCLUDED_SHARED_MODULE.test(module.path);
-            };
-
-            // list the entries of the packages' client pages and device workers
-            const keys = this.roots.map((root) => {
-                const { name } = BuildManifest.package(root);
-                const pages = BuildManifest.outputs(root, "browser")
-                    .flatMap((output) => Object.values(output.views))
-                    .filter((view) => view.render.mode === "client")
-                    .map((view) => BuildBundle.path(name, view.entrypoint));
-
-                return { pages, device: BuildBundle.specifier(name, DEVICE_ENTRYPOINT) };
-            });
-            const located = (key: string) => {
-                const url = entries.get(key);
-
-                return url === undefined ? [] : [BuildLink.#id(url)];
-            };
-            const pages = keys.flatMap((each) => each.pages.flatMap(located));
-            const devices = keys.flatMap((each) => located(each.device));
-
-            return {
-                codeSplitting: {
-                    groups: [
-                        {
-                            name: BuildLink.#group("page", pages),
-                            priority: 30,
-                            minShareCount: 2,
-                            test: isShared,
-                        },
-                        {
-                            name: BuildLink.#group("device", devices),
-                            priority: 20,
-                            minShareCount: 2,
-                            test: isShared,
-                        },
-                        { name: "shared", priority: 10, minShareCount: 2, test: isShared },
-                    ],
-                },
-            };
-        }
-
-        // split the platform bundle into baseline, headless core, worker-only device, and view-only ui
-        return {
-            codeSplitting: {
-                groups: [
-                    {
-                        name: "baseline",
-                        priority: 40,
-                        minShareCount: 1,
-                        test: (id: string) => {
-                            const module = locate(id);
-
-                            return (
-                                module?.name === "@destack/environment" &&
-                                BASELINE_MODULE.test(module.path)
-                            );
-                        },
-                    },
-                    {
-                        name: "core",
-                        priority: 30,
-                        minShareCount: 2,
-                        test: (id: string) => {
-                            const module = locate(id);
-
-                            return (
-                                module !== undefined &&
-                                !EXCLUDED_SHARED_MODULE.test(module.path) &&
-                                !(
-                                    module.name === "@destack/object" &&
-                                    OBJECT_DEVICE_MODULE.test(module.path)
-                                ) &&
-                                (CORE_PACKAGES.has(module.name) ||
-                                    (module.name === "@destack/view" &&
-                                        VIEW_SHARED_MODULE.test(module.path)) ||
-                                    (OBJECT_SCHEMA_PACKAGES.has(module.name) &&
-                                        OBJECT_SCHEMA_MODULE.test(module.path)))
-                            );
-                        },
-                    },
-                    {
-                        name: "device",
-                        priority: 20,
-                        minShareCount: 1,
-                        test: (id: string) => {
-                            const module = locate(id);
-
-                            return (
-                                module !== undefined &&
-                                !EXCLUDED_SHARED_MODULE.test(module.path) &&
-                                (module.name === "@sqlite.org/sqlite-wasm" ||
-                                    module.name === "@destack/db" ||
-                                    (module.name === "@destack/view" &&
-                                        VIEW_DEVICE_MODULE.test(module.path)) ||
-                                    (module.name === "@destack/object" &&
-                                        OBJECT_DEVICE_MODULE.test(module.path)))
-                            );
-                        },
-                    },
-                    {
-                        name: "ui",
-                        priority: 10,
-                        minShareCount: 2,
-                        test: (id: string) => {
-                            const module = locate(id);
-
-                            return (
-                                module !== undefined &&
-                                !EXCLUDED_SHARED_MODULE.test(module.path) &&
-                                UI_PACKAGES.has(module.name) &&
-                                !(
-                                    module.name === "@destack/view" &&
-                                    (VIEW_DEVICE_MODULE.test(module.path) ||
-                                        VIEW_SHARED_MODULE.test(module.path))
-                                )
-                            );
-                        },
-                    },
-                ],
             },
         };
     }
