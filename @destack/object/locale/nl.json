@@ -275,6 +275,12 @@
             "locations": ["src/tag/tagging.ts"],
             "translation": "Tag toevoegen"
         },
+        "1edm6ivtptdt0": {
+            "source": "in the past",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "in het verleden"
+        },
         "1ejz2ppu4ldz0": {
             "source": [
                 ".input {$count :number}",
@@ -645,6 +651,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Tijdlijn"
         },
+        "1xpkz1ig8520c": {
+            "source": "Overdue",
+            "context": "option",
+            "locations": ["src/filter/quick.ts"],
+            "translation": "Te laat"
+        },
         "1y92x9g8sqaxh": {
             "source": "Favorite",
             "context": "action",
@@ -779,6 +791,12 @@
             ],
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{takvermelding}} * {{takvermeldingen}}"
+        },
+        "26m8xyr5ld9so": {
+            "source": "Changed this week",
+            "context": "option",
+            "locations": ["src/filter/quick.ts"],
+            "translation": "Deze week gewijzigd"
         },
         "273q061hxi0os": {
             "source": "duplicated {$objects}",

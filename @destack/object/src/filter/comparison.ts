@@ -15,10 +15,10 @@ export interface TimeSpan {
     readonly name: string;
     /** What it is called. */
     readonly title: Message;
-    /** The unit it starts from. */
-    readonly unit: "day" | "week";
-    /** The days from there to its start. */
-    readonly start: number;
+    /** The time it counts from: now, or the start of today or of this week. */
+    readonly unit: "now" | "day" | "week";
+    /** The days from there to its start, null for all the time before its end. */
+    readonly start: number | null;
     /** The days from there to its end. */
     readonly end: number;
 }
@@ -38,6 +38,7 @@ export const TIME_SPANS: readonly TimeSpan[] = [
     { name: "next-7-days", title: t`the next 7 days`, unit: "day", start: 0, end: 8 },
     { name: "last-30-days", title: t`the last 30 days`, unit: "day", start: -29, end: 1 },
     { name: "next-30-days", title: t`the next 30 days`, unit: "day", start: 0, end: 31 },
+    { name: "past", title: t.context("option")`in the past`, unit: "now", start: null, end: 0 },
 ];
 
 /** How a field compares with what a person gives. */
@@ -273,11 +274,12 @@ const WITHIN_DATES = within("date");
 /** Compare with a span relative to now, in the compared field's units. */
 function within(scale: NowScale): Comparison {
     // read the time some days from now, rounded to the span's unit
-    const at = (days: number, unit: TimeSpan["unit"]) => new Now(days * DAY, scale, unit);
+    const at = (days: number, unit: TimeSpan["unit"]) =>
+        new Now(days * DAY, scale, unit === "now" ? undefined : unit);
 
     // write a span as the values a field is between
     const write = ({ start, end, unit }: TimeSpan): JsonCondition => ({
-        gte: { placeholder: at(start, unit).placeholder },
+        ...(start === null ? {} : { gte: { placeholder: at(start, unit).placeholder } }),
         lt: { placeholder: at(end, unit).placeholder },
     });
 

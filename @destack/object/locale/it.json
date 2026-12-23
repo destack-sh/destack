@@ -275,6 +275,12 @@
             "locations": ["src/tag/tagging.ts"],
             "translation": "Aggiungi etichetta"
         },
+        "1edm6ivtptdt0": {
+            "source": "in the past",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "nel passato"
+        },
         "1ejz2ppu4ldz0": {
             "source": [
                 ".input {$count :number}",
@@ -645,6 +651,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Cronologia"
         },
+        "1xpkz1ig8520c": {
+            "source": "Overdue",
+            "context": "option",
+            "locations": ["src/filter/quick.ts"],
+            "translation": "Scadute"
+        },
         "1y92x9g8sqaxh": {
             "source": "Favorite",
             "context": "action",
@@ -779,6 +791,12 @@
             ],
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{voce del ramo}} * {{voci del ramo}}"
+        },
+        "26m8xyr5ld9so": {
+            "source": "Changed this week",
+            "context": "option",
+            "locations": ["src/filter/quick.ts"],
+            "translation": "Modifiche di questa settimana"
         },
         "273q061hxi0os": {
             "source": "duplicated {$objects}",
