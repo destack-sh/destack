@@ -1,24 +1,28 @@
 import { ObjectConnectionState, type ObjectRefusal, type ObjectSync } from "@destack/object";
 import { canonicalize } from "@destack/schema";
 import { Observable } from "@destack/object/client";
-import { useMount } from "../page/context.ts";
+import { useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
 import type { FrameRefusal, FrameSync } from "../frame/method.ts";
+import { createEffect } from "../solid/effect.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
 
+/** The key of the change to retry once the person returns, in the tab's session storage. */
+const RETRY = "destack.sync.retry";
+
 /** The sync of the view's replicas and frames. */
-export interface ViewSync {
+export interface SyncState {
     /** The sync of the view's replicas and frames, combined. */
     readonly sync: Accessor<FrameSync>;
     /** Remove a refused or a failing change once its person dismisses it, where it was made. */
     readonly dismiss: (id: string) => Promise<void>;
-    /** Push a failing change again at once, or a refused one as a new change, where it was made. */
+    /** Push a failing or refused change again where it was made, asking first for what it lacks. */
     readonly retry: (id: string) => Promise<void>;
 }
 
 /** Follow the sync of the view's replicas and frames. */
-export function useSync(): ViewSync {
+export function useSync(): SyncState {
     // follow the sync of each of the view's replicas, in the browser only
     const mount = useMount();
     const frames = useFrames();
@@ -77,6 +81,22 @@ export function useSync(): ViewSync {
         { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },
     );
 
+    // retry the change that waited for the person on the page they return to, once
+    const { storage } = useEnvironment();
+    createEffect(
+        () => replicas().flatMap((each) => each.push.refusals.map(({ id }) => id)),
+        (refused) => {
+            const waiting = storage.session.getItem(RETRY);
+            if (waiting !== null && refused.includes(waiting)) {
+                storage.session.removeItem(RETRY);
+                const replica = [...mount().clients().values()].find((each) =>
+                    isListed(each.$sync.value, waiting),
+                );
+                replica?.$retry(waiting).catch(reportError);
+            }
+        },
+    );
+
     // find where a change was made, once each: the replicas and the frames listing it
     const listing = (id: string) => ({
         replicas: [...mount().clients().values()].filter((replica) =>
@@ -101,7 +121,19 @@ export function useSync(): ViewSync {
             const { replicas: owning, frames: framed } = listing(id);
             const [replica] = owning;
             const [frame] = framed;
-            await (replica === undefined ? frame?.retryChange(id) : replica.$retry(id));
+            if (replica === undefined) {
+                await frame?.retryChange(id);
+
+                return;
+            }
+
+            // remember it where the person leaves the page to confirm it, else retry it at once
+            const refusal = replica.$sync.value.push.refusals.find((each) => each.id === id);
+            storage.session.setItem(RETRY, id);
+            if (refusal === undefined || !mount().consent(refusal.error)) {
+                storage.session.removeItem(RETRY);
+                await replica.$retry(id);
+            }
         },
     };
 }
