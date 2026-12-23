@@ -254,6 +254,14 @@ const styles = style.create({
         justifyContent: "flex-start",
         // line its icon up with the values around, its padding outside their column
         marginInlineStart: `calc(-1 * ${space[2]})`,
+        // leave an empty value blank until a person points at it, focuses it or opens its menu
+        opacity: {
+            default: null,
+            ":is([data-empty]):not(:hover, :focus-visible, [aria-expanded=true])": {
+                default: null,
+                [media.hover]: 0,
+            },
+        },
     },
     // give an inline input the value column, with room above and below
     input: {

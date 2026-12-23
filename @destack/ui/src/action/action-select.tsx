@@ -133,6 +133,9 @@ export function ActionSelect<Inputs extends ActionInputs>(
                                     size: "sm" as const,
                                     "data-slot": "action-select",
                                     "data-action": properties.action.name,
+                                    get "data-empty"() {
+                                        return isSet() || isMixed() ? undefined : "";
+                                    },
                                     get "aria-label"() {
                                         return label();
                                     },
