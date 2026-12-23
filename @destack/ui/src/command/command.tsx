@@ -45,6 +45,7 @@ import {
     type AutocompleteValueProperties,
 } from "../autocomplete/index.ts";
 import { dialogs } from "../dialog/dialog.stylex.ts";
+import { keyboard } from "../position/keyboard.stylex.ts";
 import {
     Dialog,
     DialogContent,
@@ -92,7 +93,7 @@ const DIALOG_SMALL_WIDTH = `calc(2 / 3 * ${width.palette})`;
 const DIALOG_CHROME = `(2 * ${dialogs.top} + 2 * ${size[4]})`;
 
 /** The tallest a command dialog's options grow, and their fixed height in a body. */
-const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${DIALOG_CHROME})`;
+const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${keyboard.height} - ${DIALOG_CHROME})`;
 
 /** The inset of a command dialog's icons, headings and footer: the list's and an option's. */
 const DIALOG_INSET = `calc(${space.popupInset} + ${space.rowInset})`;

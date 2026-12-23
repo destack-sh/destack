@@ -1,8 +1,9 @@
 import * as style from "@destack/style";
 import { AsyncBoundary } from "../boundary/index.ts";
+import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { icon, space, weight } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 import {
     children,
     createSignal,
@@ -21,12 +22,17 @@ import {
     type OverflowState,
     useOverflow,
 } from "../overflow/index.ts";
+import { touchBar } from "../position/touch.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { headerMarker, iconMarker } from "./marker.stylex.ts";
 
-/** The shrink weight of a header's actions: above its title's 1, below its views' overflow. */
-const ACTIONS_SHRINK = 10;
+/**
+ * The shrink weight of a header's actions.
+ *
+ * The title shrinks last, by less than the 1/64 px browsers round to.
+ */
+const ACTIONS_SHRINK = 10_000;
 
 /** The button of the menu of every action on what a header shows. */
 const MENU = "[data-slot=action-menu-button]";
@@ -42,12 +48,13 @@ const styles = style.create({
     header: {
         display: "flex",
         alignItems: "center",
-        gap: space.rowGap,
+        // reduce the gap on touch screens
+        gap: { default: space.rowGap, [media.pointerCoarse]: space[1] },
         flexShrink: 0,
         minWidth: 0,
-        // set its first glyph at the pane's inset as every bar's
+        // start after the window's buttons
         blockSize: bar.height,
-        paddingInlineStart: bar.inset,
+        paddingInlineStart: `max(${bands.room}, ${bar.inset})`,
         paddingInlineEnd: bar.end,
     },
     icon: {
@@ -90,6 +97,7 @@ export function Header(properties: HeaderElementProperties): JSX.Element {
     return renderElement("header", "header", properties, [
         headerMarker,
         text.chrome,
+        touchBar,
         styles.header,
     ]);
 }

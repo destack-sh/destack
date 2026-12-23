@@ -154,8 +154,8 @@ export class OverlaySheet {
     readonly isShown: Accessor<boolean>;
     /** The room a home indicator takes under the sheet, in CSS pixels. */
     readonly #bottom: Accessor<number>;
-    /** The height of a phone's keyboard under the sheet, followed while it is on the page. */
-    readonly #keyboard: Accessor<Accessor<number> | undefined>;
+    /** The height of the on-screen keyboard in pixels, zero while closed. */
+    readonly keyboard: Accessor<number>;
     /** Render the control beside the title, undefined without one. */
     readonly end: Accessor<(() => JSX.Element) | undefined>;
     /** Set what renders the control beside the title. */
@@ -169,9 +169,10 @@ export class OverlaySheet {
         const pageWindow = usePageWindow();
         this.#bottom = pageWindow.bottom;
         this.isShown = createMemo(() => pageWindow.size() === "compact" && isFocusing());
-        this.#keyboard = createMemo(() =>
-            this.isShown() && isPresent() ? createKeyboardInset() : undefined,
-        );
+
+        // follow the keyboard
+        const covered = createMemo(() => (isPresent() ? createKeyboardInset() : undefined));
+        this.keyboard = () => covered()?.() ?? 0;
 
         // take a control beside the title from the content
         const [end, setEnd] = createSignal<(() => JSX.Element) | undefined>(undefined, {
@@ -203,7 +204,7 @@ export class OverlaySheet {
 
     /** Return the StyleX styles of the sheet, at least as tall in pixels as one it covers. */
     styles(covered = 0): style.Styles {
-        const keyboard = this.#keyboard()?.() ?? 0;
+        const keyboard = this.keyboard();
 
         return [
             transition.popoverSheet,

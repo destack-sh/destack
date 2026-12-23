@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { size, space } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
+import { touchBar } from "../position/touch.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a view's bar and its parts. */
@@ -38,7 +39,7 @@ export type ViewBarElementProperties<Element extends HTMLElement = HTMLElement> 
 
 /** Render the bar atop a view: its saved views, then how the person narrows and arranges it. */
 export function ViewBar(properties: ViewBarElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "view-bar", properties, [text.chrome, styles.bar]);
+    return renderElement("div", "view-bar", properties, [text.chrome, touchBar, styles.bar]);
 }
 
 /** Render the actions at a view bar's end, such as the filter field, filter, display and create. */

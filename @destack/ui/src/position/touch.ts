@@ -9,6 +9,9 @@ const TOUCH_ROW = "44px";
 /** The height of a small control in such a row, which leaves 8 pixels to the next one's. */
 const TOUCH_CONTROL = "36px";
 
+/** The size of a control in a bar on touch screens. */
+const TOUCH_BAR = "40px";
+
 /** The sizes of the rows, controls, icons and text under a finger. */
 const styles = style.create({
     touch: {
@@ -26,7 +29,16 @@ const styles = style.create({
         [text.xsFontSize]: { default: null, [media.pointerCoarse]: text.smFontSize },
         [text.xsLineHeight]: { default: null, [media.pointerCoarse]: text.smLineHeight },
     },
+    // enlarge controls but not icons
+    bar: {
+        [size[1]]: { default: null, [media.pointerCoarse]: TOUCH_CONTROL },
+        [size[2]]: { default: null, [media.pointerCoarse]: TOUCH_BAR },
+        [size[3]]: { default: null, [media.pointerCoarse]: TOUCH_ROW },
+    },
 });
 
 /** Size the rows and controls inside an element for a finger, where one points. */
 export const touch: style.Styles = styles.touch;
+
+/** Enlarge a bar's controls on touch screens. */
+export const touchBar: style.Styles = styles.bar;

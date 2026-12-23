@@ -5,6 +5,7 @@ import { space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
+    createSignal,
     createUniqueId,
     type JSX,
     omit,
@@ -15,7 +16,8 @@ import {
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { OpenChange, type OpenProperties, OpenState } from "../layer/index.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { createNarrow } from "../position/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     ResizableHandle,
     ResizablePanel,
@@ -51,6 +53,8 @@ function usePeek(): PeekState {
 interface PeekState {
     /** Whether the panel shows. */
     readonly isOpen: Accessor<boolean>;
+    /** Whether the panel covers the content. */
+    readonly isNarrow: Accessor<boolean>;
     /** Close the panel for a reason. */
     readonly close: (change: OpenChange) => void;
     /** The id of the panel's title, which names the panel. */
@@ -60,6 +64,7 @@ interface PeekState {
 /** The styles of a peek and its parts. */
 const styles = style.create({
     peek: {
+        position: "relative",
         flexGrow: 1,
         minHeight: 0,
     },
@@ -75,6 +80,14 @@ const styles = style.create({
         boxSizing: "border-box",
         height: "100%",
         overflow: "auto",
+    },
+    covered: {
+        visibility: "hidden",
+    },
+    over: {
+        position: "absolute",
+        inset: 0,
+        zIndex: 1,
     },
     header: {
         display: "flex",
@@ -111,8 +124,12 @@ export function Peek(properties: PeekProperties): JSX.Element {
     // follow the controlled state or the peek's own
     const state = new OpenState(properties, createUniqueId());
     const rest = omit(properties, "open", "defaultOpen", "onOpenChange");
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
     const peek: PeekState = {
         isOpen: state.isOpen,
+        isNarrow: createNarrow(element),
         close: (change) => void state.follow(false, change),
         titleId: createUniqueId(),
     };
@@ -120,7 +137,9 @@ export function Peek(properties: PeekProperties): JSX.Element {
     return (
         <PeekContext value={peek}>
             <ResizablePanelGroup
-                {...rest}
+                {...mergeProperties(rest, {
+                    ref: (created: HTMLDivElement) => void setElement(created),
+                })}
                 direction="horizontal"
                 xstyle={[styles.peek, properties.xstyle]}
                 data-slot="peek"
@@ -134,14 +153,21 @@ export function Peek(properties: PeekProperties): JSX.Element {
 export function PeekContent(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
+    // hide the covered content
+    const peek = usePeek();
+    const isCovered = () => peek.isOpen() && peek.isNarrow();
+
     return (
-        <ResizablePanel data-slot="peek-content" xstyle={[styles.content, properties.xstyle]}>
+        <ResizablePanel
+            data-slot="peek-content"
+            xstyle={[styles.content, isCovered() && styles.covered, properties.xstyle]}
+        >
             {properties.children}
         </ResizablePanel>
     );
 }
 
-/** Render a peek's panel while it is open, beside the content, as wide as the person makes it. */
+/** Render the open peek's panel. */
 export function PeekPanel(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
@@ -150,35 +176,49 @@ export function PeekPanel(
     const locale = useLocale();
     const rest = omit(properties, "children");
 
+    // render the panel
+    const panel = (): JSX.Element =>
+        renderElement(
+            "aside",
+            "peek-panel",
+            rest,
+            () => [
+                [surface.sidebar, styles.panel],
+                peek.isNarrow() && styles.over,
+                transition.panelEnd,
+            ],
+            {
+                "aria-labelledby": peek.titleId,
+                onKeyDown: (event: KeyboardEvent) => {
+                    // close on Escape
+                    if (event.key === "Escape" && !event.defaultPrevented) {
+                        event.preventDefault();
+                        peek.close(new OpenChange("escape-key", event));
+                    }
+                },
+                get children() {
+                    return properties.children;
+                },
+            },
+        );
+
     return (
         <Show when={peek.isOpen()}>
-            {/* Splitter */}
-            <ResizableHandle aria-label={locale().render(t.context("label")`Resize the peek`)} />
+            <Show when={!peek.isNarrow()} fallback={panel()}>
+                {/* Splitter */}
+                <ResizableHandle
+                    aria-label={locale().render(t.context("label")`Resize the peek`)}
+                />
 
-            {/* Panel */}
-            <ResizablePanel
-                defaultSize={PANEL_SIZE}
-                minSize={PANEL_MINIMUM}
-                maxSize={PANEL_MAXIMUM}
-            >
-                {renderElement(
-                    "aside",
-                    "peek-panel",
-                    rest,
-                    [[surface.sidebar, styles.panel], transition.panelEnd],
-                    {
-                        "aria-labelledby": peek.titleId,
-                        onKeyDown: (event: KeyboardEvent) => {
-                            // close it with Escape from inside it
-                            if (event.key === "Escape" && !event.defaultPrevented) {
-                                event.preventDefault();
-                                peek.close(new OpenChange("escape-key", event));
-                            }
-                        },
-                        children: properties.children,
-                    },
-                )}
-            </ResizablePanel>
+                {/* Panel */}
+                <ResizablePanel
+                    defaultSize={PANEL_SIZE}
+                    minSize={PANEL_MINIMUM}
+                    maxSize={PANEL_MAXIMUM}
+                >
+                    {panel()}
+                </ResizablePanel>
+            </Show>
         </Show>
     );
 }

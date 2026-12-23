@@ -18,6 +18,7 @@ import {
     DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuMedia,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -45,9 +46,9 @@ import {
 /**
  * The shrink weight of an overflow, far above its neighbours' 1, so it gives up room first.
  *
- * A neighbour loses a millionth of the room, below the 1/64 px a browser lays text out by.
+ * Other elements shrink by less than the 1/64 px browsers round to.
  */
-const SHRINK = 1_000_000;
+const SHRINK = 1_000_000_000;
 
 /** The styles of an overflow. */
 const styles = style.create({
@@ -307,7 +308,9 @@ export function OverflowMenuItem(properties: {
     const content = (): JSX.Element =>
         contentOr(properties, () => (
             <>
-                {read(() => entry.icon())}
+                <Show when={read(() => entry.icon())}>
+                    {(icon) => <DropdownMenuMedia>{icon()}</DropdownMenuMedia>}
+                </Show>
                 {read(() => entry.label())}
             </>
         ));

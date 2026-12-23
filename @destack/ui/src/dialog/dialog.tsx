@@ -62,6 +62,7 @@ import {
     useSheetTitle,
 } from "../position/index.ts";
 import { inset } from "../position/inset.stylex.ts";
+import { keyboard } from "../position/keyboard.stylex.ts";
 
 /** The widest a dialog grows. */
 const DIALOG_WIDTH = width.dialog;
@@ -81,7 +82,7 @@ const styles = style.create({
         gap: space[4],
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
         maxWidth: "none",
-        maxHeight: `calc(100dvh - ${dialogs.top} - ${space[4]})`,
+        maxHeight: `calc(100dvh - ${keyboard.height} - ${dialogs.top} - ${space[4]})`,
         marginInline: "auto",
         marginBlock: `${dialogs.top} auto`,
         [inset.size]: space.sheetInset,
@@ -104,6 +105,8 @@ const styles = style.create({
             transitionBehavior: "allow-discrete",
         },
     },
+    // end above the keyboard
+    raised: (height: string) => ({ [keyboard.height]: height }),
     // start on the edge every sheet starts on
     sheet: {
         [inset.size]: space.surfaceInset,
@@ -412,6 +415,7 @@ export const DialogContent = defineComponent({
                     () => [
                         surface.overlay,
                         styles.content,
+                        sheet.keyboard() > 0 && styles.raised(`${String(sheet.keyboard())}px`),
                         sheet.isShown() ? [styles.sheet, sheet.styles()] : transition.dialog,
                     ],
                     {

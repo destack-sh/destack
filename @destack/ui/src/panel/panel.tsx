@@ -38,6 +38,7 @@ import { icons, weights } from "../icon/icons.stylex.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
+import { touch } from "../position/index.ts";
 import {
     type ElementProperties,
     mergeProperties,
@@ -341,7 +342,7 @@ export function PanelGroup(
 
     return (
         <PanelGroupContext value={group}>
-            {renderElement("div", "panel-group", properties, styles.group, {
+            {renderElement("div", "panel-group", properties, [touch, styles.group], {
                 role: "group",
                 get "aria-labelledby"() {
                     return group.labels.size() > 0 ? group.label : undefined;
