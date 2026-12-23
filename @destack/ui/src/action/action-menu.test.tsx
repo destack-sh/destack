@@ -11,7 +11,7 @@ import {
 } from "@destack/object";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeclarationName } from "@destack/package";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import {
     ActionRegistry,
     flush,
@@ -237,6 +237,20 @@ test("offer the page's actions where nothing else acts", async () => {
         ran: [["reload"]],
         note: "Open",
     });
+});
+
+test("leave a click in a mounted view to that view", () => {
+    // handle an action of the page, then ask inside a view mounted in it
+    const { container, actions } = drawNotes();
+    onTestFinished(actions.handle(reload, { run: () => undefined }));
+    flush();
+    const mounted = document.createElement("div");
+    mounted.dataset["slot"] = "frame-mount";
+    const row = document.createElement("p");
+    mounted.append(row);
+    present(container.querySelector("main"), "the page").append(mounted);
+
+    expect({ isTaken: askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
 });
 
 test("open under the current item", async () => {

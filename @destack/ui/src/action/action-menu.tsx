@@ -37,7 +37,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { copyLink, type Shell, useShell } from "@destack/view/frame";
+import { copyLink, mountAround, type Shell, useShell } from "@destack/view/frame";
 import { openItem, openMenu, openTab } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
@@ -475,12 +475,13 @@ export function ActionMenu(): JSX.Element {
 
     // open it as the pointer asks, unless a menu took it or the browser's serves the person
     const ask = (event: MouseEvent): void => {
-        // leave a menu inside, a field's, and the one that copies selected text
+        // leave a menu inside, another view's, a field's, and the one that copies selected text
         const { target } = event;
         const isLeft =
             event.defaultPrevented ||
             event.shiftKey ||
             !(target instanceof Element) ||
+            (content !== undefined && mountAround(target) !== mountAround(content)) ||
             isTextField(target) ||
             isInSelection(target);
         // leave the keyboard down after a long press, as focusing the search raises it
