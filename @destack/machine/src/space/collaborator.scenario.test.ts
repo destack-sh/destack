@@ -1,5 +1,5 @@
 import type { Package } from "@destack/object";
-import { PackageMount, SpaceMount, TITLE_LINE } from "@destack/object";
+import { PackageMount, role as roleObject, SpaceMount, TITLE_LINE } from "@destack/object";
 import { principal, Caller, Contact, accessGrant, accessRelationship, Role } from "@destack/access";
 import { user } from "@destack/account/object";
 import { present, Identifier, schema } from "@destack/schema";
@@ -13,7 +13,7 @@ import {
     type TestComputerOptions,
 } from "@destack/machine/computer/test";
 import objectPackage from "@destack/object/package";
-import { and, eq } from "@destack/db";
+import { and, eq, inArray } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
@@ -28,46 +28,71 @@ import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
 
 test("open an app of a space with a role on the space alone", async () => {
-    // serve the board, and sign two people in
+    // serve the board, and sign in a person for each role, and one without any
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
     const source = await openBoard(home, world.publisher);
-    const viewer = await world.universe.signIn("viewer@example.test");
+    const people = {
+        viewer: await world.universe.signIn("viewer@example.test"),
+        commenter: await world.universe.signIn("commenter@example.test"),
+        editor: await world.universe.signIn("editor@example.test"),
+        custom: await world.universe.signIn("custom@example.test"),
+    };
     const stranger = await world.universe.signIn(STRANGER_EMAIL);
 
-    // let one of them view the space, and wait for the space to know
+    // give each their role on the space, one of them a role of its own that reads nothing
     const { machine } = source.computer;
     const [placed] = await accountObject.Placement.find(machine.directory.snapshot, [source.space]);
-    const object = accountObject.space.reference(
-        present(placed, "the space's placement").scope,
-        source.space,
-    );
-    const subject = principal.user.reference(Scope.universe.id, viewer.id);
-    await world.owner
-        .client(objectPackage)
-        .relationship.create({ object, role: Role.VIEWER, subject });
+    const { scope: accountId } = present(placed, "the space's placement");
+    const object = accountObject.space.reference(accountId, source.space);
+    const { relationship, role } = world.owner.client(objectPackage);
+    const helper = await role.create({ scope: accountId, name: "Helper" });
+    const roles = {
+        viewer: Role.VIEWER,
+        commenter: Role.COMMENTER,
+        editor: Role.EDITOR,
+        custom: roleObject.reference(accountId, helper.id),
+    };
+    const names = ["viewer", "commenter", "editor", "custom"] as const;
+    for (const name of names) {
+        const subject = principal.user.reference(Scope.universe.id, people[name].id);
+        await relationship.create({ object, role: roles[name], subject });
+    }
+
+    // wait for the space to know them
     const { database } = await machine.space(source.space);
+    const ids = names.map((name) => people[name].id);
     await source.computer.waitUntil(database, async () => {
         const known = await database
             .select({ id: accessRelationship.id })
             .from(accessRelationship)
-            .where(eq(accessRelationship.subjectId, viewer.id));
+            .where(inArray(accessRelationship.subjectId, ids));
 
-        return known.length === 1;
+        return known.length === names.length;
     });
 
-    // open the board as the viewer, and list the space's apps as the stranger
+    // open the board as each, and list the space's apps as the stranger
     const apps = (person: TestPerson) =>
         spaceClient(source, person, installationPackage).installation;
     const scope = source.space;
-    const listed = await apps(viewer).findMany({ scope, where: { name: "board" } });
-    const { id } = present(listed[0], "the board");
-    const opened = await refusal(apps(viewer).open({ scope, id, path: "/", requested: [] }));
+    const open = async (person: TestPerson) => {
+        const listed = await apps(person).findMany({ scope, where: { name: "board" } });
+        const { id } = present(listed[0], "the board");
+
+        return await refusal(apps(person).open({ scope, id, path: "/", requested: [] }));
+    };
+    const opened = {
+        viewer: await open(people.viewer),
+        commenter: await open(people.commenter),
+        editor: await open(people.editor),
+        custom: await open(people.custom),
+    };
     const hidden = await refusal(apps(stranger).findMany({ scope }));
 
-    // expect the viewer past the permission, at a package without a view, and the stranger refused
+    // expect each past the permission, at a package without a view, and the stranger refused
+    const passed = ["NOT_FOUND", "VIEW_NOT_FOUND", "view at '/' of 'board' not found"];
     expect({ opened, hidden }).toEqual({
-        opened: ["NOT_FOUND", "VIEW_NOT_FOUND", "view at '/' of 'board' not found"],
+        opened: { viewer: passed, commenter: passed, editor: passed, custom: passed },
         hidden: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${scope}' not found`],
     });
 });
