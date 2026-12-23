@@ -918,7 +918,7 @@ export class Follower implements Audience {
 
             return (
                 subject.relation !== undefined ||
-                this.#authorization.access.authority.isMember(subject) ||
+                this.#authorization.access.authority.matches(subject) ||
                 (typeof via === "string" &&
                     this.#authorization.authorizer.schema.isArrow(
                         ObjectTypeReference.parse(type),

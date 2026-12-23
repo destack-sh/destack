@@ -1718,12 +1718,12 @@ async function serveTasks(world: Environment) {
         ]);
     };
 
-    // read a snapshot of every object type while none exist yet
+    // read a snapshot of every object type while no task exists yet
     const snapshot: Page[] = [];
     while (snapshot.at(-1)?.complete !== true) {
         snapshot.push(await nextPage(pages));
     }
-    expect(snapshot.flatMap((page) => page.changes)).toEqual([]);
+    expect(snapshot.flatMap(taskChanges)).toEqual([]);
 
     return { database, execute, next, first, second };
 }

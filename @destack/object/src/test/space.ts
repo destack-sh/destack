@@ -1,18 +1,8 @@
-import { Table } from "@destack/db";
 import type { Environment } from "@destack/environment";
-import {
-    anyone,
-    none,
-    permission,
-    principal,
-    relation,
-    accessRelationship,
-    Relationship,
-} from "@destack/access";
+import { anyone, none, permission, principal, relation, type RoleRequest } from "@destack/access";
 import { Scope, type Subject } from "@destack/sync";
 import { TestAccess } from "@destack/access/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Identifier } from "@destack/schema";
 import { defineObject, shareable } from "../index.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -37,6 +27,13 @@ export const space = defineObject({
     traits: [shareable({ by: "manage" })],
 });
 
+/** The role that makes everyone signed in a member of a public test space, giving nothing else. */
+export const MEMBER_ROLE: RoleRequest = {
+    name: "signed-in",
+    description: "Belong to the space",
+    permissions: [],
+};
+
 /** Reference a space as the principal its server's work runs as. */
 export function spacePrincipal(id: string): Subject {
     return principal.space.reference(Scope.universe.id, id);
@@ -55,27 +52,10 @@ export async function openSpace(
     await fixture.replicateScope(object, space.policy);
     await fixture.replicateOwner(object, spacePrincipal(id), 0);
 
-    // relate anyone to a public space as its reader
+    // relate anyone to a public space as its reader, and everyone signed in as a member
     if (visibility === "public") {
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(accessRelationship).values(
-                    Table.completeRow(
-                        accessRelationship,
-                        Table.values(
-                            accessRelationship,
-                            Relationship.encode({
-                                id: Identifier.create("relationship", environment),
-                                object,
-                                relation: "reader",
-                                subject: anyone.reference("*", "*"),
-                                createdAt: 0,
-                                expiresAt: null,
-                            }),
-                        ),
-                    ),
-                ),
-        );
+        await fixture.replicateRelationship(object, "reader", anyone.reference("*", "*"), 0);
+        await fixture.replicateRole(object, MEMBER_ROLE, principal.user.reference("*", "*"), 0);
     }
 }
 

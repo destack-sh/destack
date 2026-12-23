@@ -84,6 +84,82 @@ test("read a memo's summary but not its body through PRESENT", async () => {
     });
 });
 
+/** Minutes with a body read at their audit permission. */
+const minute = defineObject(
+    {
+        name: "minute",
+        plural: "minutes",
+        title: t`${plural(argument("count"), { one: "minute", other: "minutes" })}`,
+        scope: [principal.space],
+        fields: { body: field.text(RICH_TEXT).guard({ read: "audit" }) },
+        access: { permissions: ["read", "write", "audit"] },
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** Letters with an audit permission too, but a body read at their manage permission. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: [principal.space],
+        fields: { body: field.text(RICH_TEXT).guard({ read: "manage" }) },
+        access: { permissions: ["read", "write", "audit", "manage"] },
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+/** Memos, minutes and letters beside the platform's own types. */
+const papersPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), memo, minute, letter],
+});
+
+test("read each type's text at its own guard under an app's grant", async () => {
+    // serve alice's space with one of each, all with a body
+    await using objects = await TestObjectStore.open({
+        packages: [papersPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(papersPackage);
+    const { scope, store } = objects;
+    const body = [{ text: "The plan in full." }];
+    const replace = { scope, field: "body", text: body, run: "body" } as const;
+    await alice.memo.replace({
+        ...replace,
+        id: (await alice.memo.create({ scope, title: "Launch" })).id,
+    });
+    await alice.minute.replace({ ...replace, id: (await alice.minute.create({ scope })).id });
+    await alice.letter.replace({ ...replace, id: (await alice.letter.create({ scope })).id });
+
+    // grant a frame reading all three, and the audit of letters, which reads no letter's body
+    const app = principal.client.reference(Scope.universe.id, "papers-frame");
+    await new TestAccess(store.database, store.environment).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [
+            memo.permission("read"),
+            minute.permission("read"),
+            letter.permission("read"),
+            letter.permission("audit"),
+        ].map((permission) => ({ permission, scope })),
+    );
+    const frame = new TestCaller(objects, users.alice, false, [app]).client(papersPackage);
+
+    // list each type's bodies as alice and as the frame
+    const read = async ({ memo: memos, minute: minutes, letter: letters }: typeof alice) => ({
+        letters: (await letters.findMany({ scope })).map((row) => row.body),
+        minutes: (await minutes.findMany({ scope })).map((row) => row.body),
+        memos: (await memos.findMany({ scope })).map((row) => row.body),
+    });
+
+    expect({ alice: await read(alice), frame: await read(frame) }).toEqual({
+        alice: { letters: [body], minutes: [body], memos: [body] },
+        frame: { letters: [[]], minutes: [[]], memos: [body] },
+    });
+});
+
 test("derive edit and replace from the update", () => {
     // declare a note with a guarded and labeled body, which stays a text field
     const note = defineObject(

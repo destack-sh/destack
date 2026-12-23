@@ -401,7 +401,10 @@ export const ObjectPolicy = {
 
         // derive relations from the fields permissions read, refusing them on a scope
         const decided = new Set(Object.values(permissions).flatMap(relationsOf));
-        for (const [property, field] of Object.entries(definition.fields ?? {})) {
+        const leaves = Object.entries(definition.fields ?? {}).flatMap(([name, field]) =>
+            Object.entries(field.leaves(name)),
+        );
+        for (const [property, field] of leaves) {
             const name = Casing.kebab(field.relationAt(property));
             const relation =
                 decided.has(name) && relations[name] === undefined
@@ -577,7 +580,7 @@ export const ObjectPolicy = {
     /** Map each declared relation a type's fields have to its column. */
     fieldRelations(type: ObjectType): Record<string, TableMapping["relations"][string]> {
         const relations: Record<string, TableMapping["relations"][string]> = {};
-        for (const [property, field] of Object.entries(type.fields)) {
+        for (const [property, field] of Object.entries(type.leaves)) {
             const name = Casing.kebab(field.relationAt(property));
             const isRelation = Object.hasOwn(type.policy.definition.relations, name);
             const column = field.key(property);

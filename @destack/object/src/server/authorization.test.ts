@@ -337,6 +337,57 @@ test("unshare a subject's every relationship", async () => {
     });
 });
 
+test("leave a space as the person named on it", async () => {
+    // relate carol to alice's space as a reader and an editor
+    const world = testSimulation().environment("test");
+    const { storage, store, object } = await serveSpace(world, Scope.universe.id);
+    const call = async (
+        caller: Subject,
+        name: "touch" | "leave",
+        input: JsonObject,
+        limits: Pick<SubjectContextOptions, "actors" | "grants"> = {},
+    ) => {
+        const context = subjectContext(caller, SPACE_ID, { environment: world, ...limits });
+
+        return await store.mutate(context.access(), {
+            id: RequestId.create(store.environment),
+            calls: [relationship.call(name, { object, ...input })],
+        });
+    };
+    await call(alice, "touch", { subject: carol, relation: "reader" });
+    await call(alice, "touch", { subject: carol, role: Role.EDITOR });
+
+    // refuse a token acting for carol under a grant to read the space alone
+    const token = principal.client.reference(Scope.universe.id, "client-carol");
+    const granted = await new TestAccess(storage.database, world).replicateGrant(carol, token, [
+        { permission: space.permission("read"), scope: SPACE_ID },
+    ]);
+    const limits = { actors: [token], grants: [granted] };
+    const limited = await refusal(call(carol, "leave", {}, limits));
+
+    // leave as carol through the role alone, then what is left, then nothing
+    const counts = [];
+    for (const input of [{ role: Role.EDITOR }, {}]) {
+        const [left] = await call(carol, "leave", input);
+        counts.push(schema.array(schema.unknown()).parse(left).length);
+    }
+    const again = await refusal(call(carol, "leave", {}));
+
+    // refuse alice, the last owner
+    const last = await refusal(call(alice, "leave", {}));
+
+    expect({ limited: limited.slice(0, 2), counts, again, last }).toEqual({
+        limited: ["FORBIDDEN", "PERMISSION_DENIED"],
+        counts: [1, 1],
+        again: ["NOT_FOUND", "RELATIONSHIP_NOT_FOUND", "relationship not found"],
+        last: [
+            "PRECONDITION_FAILED",
+            "RELATIONSHIP_BLOCKED",
+            `cannot remove 'owner' of space '${SPACE_ID}': the last one`,
+        ],
+    });
+});
+
 /** Serve a private space of alice, read by bob, with its relationships, as one partition. */
 async function serveSpace(world: Environment, partition?: string) {
     const storage = await TestDatabase.create(

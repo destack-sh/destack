@@ -298,15 +298,22 @@ test("share page trees", async () => {
     const managed = `${manage} / manage-direct page ${onboarding.id}`;
     const inherited = `${manage} / parent page ${handbook.id} / manage-direct page ${handbook.id}`;
     const link = `Commenter page ${handbook.id}`;
+    const membership = `signed-in space ${spaceId}`;
     expect([why.isAllowed, nodeLines(why.tree), why.paths.map(pathLine)]).toEqual([
         false,
         [
             `role: ${direct} / ${link}`,
+            `role: ${direct} / ${membership}`,
             `role: ${parent} / ${link}`,
+            `role: ${parent} / ${membership}`,
             `role: ${managed} / ${link}`,
+            `role: ${managed} / ${membership}`,
             `role: ${inherited} / ${link}`,
+            `role: ${inherited} / ${membership}`,
             `role: ${manage} / ${link}`,
+            `role: ${manage} / ${membership}`,
             `role: write page ${onboarding.id} / ${link}`,
+            `role: write page ${onboarding.id} / ${membership}`,
         ],
         [
             `${direct} / owner page ${onboarding.id}`,

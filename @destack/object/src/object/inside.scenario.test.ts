@@ -1,6 +1,6 @@
-import { principal, Role, through } from "@destack/access";
+import { accessRelationship, anyone, principal, Role, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { Expression } from "@destack/db";
+import { and, eq, Expression } from "@destack/db";
 import { t } from "@destack/locale";
 import { Identifier, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
@@ -113,6 +113,7 @@ async function openInside() {
     // serve the space, then bind dave to view and carol to edit all of it
     const objects = await TestObjectStore.open({
         packages: [insidePackage],
+        visibility: "private",
         owners: [principal.user.reference(Scope.universe.id, users.alice)],
     });
     const { scope } = objects;
@@ -135,6 +136,10 @@ async function openInside() {
         });
     await bind(Role.VIEWER, users.dave);
     await bind(Role.EDITOR, users.carol);
+
+    // let anyone read the space, which makes nobody a member
+    const opened = principal.space.reference(Scope.universe.id, scope);
+    await access.replicateRelationship(opened, "reader", anyone.reference("*", "*"), 0);
 
     // write a page, its sub-page, a canvas and its shape, each with a comment
     const write = async (inheritance: "inherit" | "limit") => {
@@ -168,6 +173,15 @@ async function openInside() {
     await share(limited.canvas, Role.VIEWER, users.bob);
 
     return { objects, scope, open, limited };
+}
+
+/** Write the refusal of a person opening a page they cannot read, which says that it exists. */
+function unreadable(user: string, scope: string, id: string): string[] {
+    return [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'page.read' is forbidden: user 'universe/${user}' cannot read page '${scope}/${id}'`,
+    ];
 }
 
 /** Expect a refusal of something the caller cannot see. */
@@ -235,7 +249,7 @@ test("refuse a space's editor what is in a limited object", async () => {
         link: await refusal(carol.link.create({ scope, parent: subPage, target: drawn })),
     });
 
-    // expect the limited ones to look missing
+    // expect the limited ones to look missing, but a page opened by its identifier to exist
     const done = "done";
     expect({ open: await attempt(open), limited: await attempt(limited) }).toEqual({
         open: {
@@ -248,7 +262,7 @@ test("refuse a space's editor what is in a limited object", async () => {
             link: done,
         },
         limited: {
-            get: missing(`page '${limited.subPage.id}'`),
+            get: unreadable(users.carol, scope, limited.subPage.id),
             rename: missing(`page '${limited.subPage.id}'`),
             nest: missing(`page '${limited.page.id}'`),
             draw: missing("shape"),
@@ -256,6 +270,186 @@ test("refuse a space's editor what is in a limited object", async () => {
             comment: missing(`shape '${limited.shape.id}'`),
             link: missing(`page '${limited.subPage.id}'`),
         },
+    });
+});
+
+test("end an owner's access to their pages with their role on the space", async () => {
+    // give everyone signed in a role on the universe, as the platform does
+    const { objects, scope, open } = await openInside();
+    await using _objects = objects;
+    const grants = new TestAccess(objects.database, objects.environment);
+    const signedIn = principal.user.reference("*", "*");
+    await grants.replicateRole(
+        Scope.universe,
+        {
+            name: "signed-in",
+            description: "Read the roles",
+            permissions: [role.permission("read")],
+        },
+        signedIn,
+    );
+
+    // create an open, a nested and a limited page as carol, an editor of the space
+    const alice = objects.as(users.alice).client(insidePackage);
+    const carol = objects.as(users.carol).client(insidePackage);
+    const body = [{ text: "carol" }];
+    const own = {
+        open: await carol.page.create({ scope, title: "open", body }),
+        nested: await carol.page.create({ scope, parent: open.page, title: "nested", body }),
+        limited: await carol.page.create({ scope, title: "limited", body, inheritance: "limit" }),
+    };
+    const access = async (client: typeof carol) => {
+        const listed = new Set((await client.page.findMany({ scope })).map(({ id }) => id));
+        const attempts = Object.entries(own).map(async ([name, { id }]) => {
+            const read = await refusal(client.page.get({ scope, id }));
+            const write = await refusal(client.page.update({ scope, id, title: "changed" }));
+
+            return [name, [read === "done", write === "done", listed.has(id)]] as const;
+        });
+
+        return Object.fromEntries(await Promise.all(attempts));
+    };
+
+    // take her role on the space, then give her one that names no page
+    const before = await access(carol);
+    const bound = and(
+        eq(accessRelationship.objectId, scope),
+        eq(accessRelationship.subjectId, users.carol),
+    );
+    const bindings = await objects.database.select().from(accessRelationship).where(bound);
+    await objects.database.transaction(
+        async (transaction) => await transaction.delete(accessRelationship).where(bound),
+    );
+    const without = { carol: await access(carol), alice: await access(alice) };
+    const drawing = await alice.role.create({
+        scope,
+        name: "Drawing",
+        permissions: [shape.permission("read")],
+    });
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(accessRelationship)
+                .values(bindings.map((row) => ({ ...row, roleId: drawing.id }))),
+    );
+
+    const narrow = await access(carol);
+
+    // take it too, and make her a member of a group that may view the space, then not
+    await objects.database.transaction(
+        async (transaction) => await transaction.delete(accessRelationship).where(bound),
+    );
+    const group = principal.group.reference(scope, Identifier.create("group", objects.environment));
+    const subject = principal.user.reference(Scope.universe.id, users.carol);
+    await grants.relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: principal.space.reference(Scope.universe.id, scope),
+        role: Role.VIEWER.id,
+        subject: { ...group, relation: "member" },
+        createdAt: 0,
+        expiresAt: null,
+    });
+    await grants.replicateRelationship(group, "member", subject);
+    const grouped = await access(carol);
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.objectId, group.id)),
+    );
+
+    const left = await access(carol);
+
+    // let anyone view the space
+    await grants.relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: principal.space.reference(Scope.universe.id, scope),
+        role: Role.VIEWER.id,
+        subject: anyone.reference("*", "*"),
+        createdAt: 0,
+        expiresAt: null,
+    });
+
+    // expect her to have them while she has any role there, and the space's owner always, and to
+    //  read the open ones like anyone once the space is public
+    const read = [true, false, true];
+    const whole = {
+        open: [true, true, true],
+        nested: [true, true, true],
+        limited: [true, true, true],
+    };
+    const none = {
+        open: [false, false, false],
+        nested: [false, false, false],
+        limited: [false, false, false],
+    };
+    expect({ before, without, narrow, grouped, left, open: await access(carol) }).toEqual({
+        before: whole,
+        without: { carol: none, alice: whole },
+        narrow: whole,
+        grouped: whole,
+        left: none,
+        open: { open: read, nested: read, limited: [false, false, false] },
+    });
+});
+
+/** Refer to a person. */
+function person(user: string) {
+    return principal.user.reference(Scope.universe.id, user);
+}
+
+test("end a member's shares with their role on the space, and a guest's never", async () => {
+    // share a limited page with carol, an editor of the space, and with bob, who has no role
+    const { objects, scope, limited } = await openInside();
+    await using _objects = objects;
+    const alice = objects.as(users.alice).client(insidePackage);
+    const carol = objects.as(users.carol).client(insidePackage);
+    const bob = objects.as(users.bob).client(insidePackage);
+    const given = { object: limited.page, role: Role.EDITOR };
+    await alice.relationship.create({ ...given, subject: person(users.carol) });
+    const search = async (user: Identifier<"user">) => {
+        const caller = userContext(user, scope, { environment: objects.environment }).access();
+        const { hits } = await objects.store.search(caller, scope, "limit", { limit: 10 });
+
+        return hits.length;
+    };
+    const reads = async (client: typeof carol, user: Identifier<"user">) => ({
+        search: await search(user),
+        get: (await refusal(client.page.get({ scope, id: limited.page.id }))) === "done",
+        list: (await client.page.findMany({ scope })).some(({ id }) => id === limited.page.id),
+        nested: (await refusal(client.page.get({ scope, id: limited.subPage.id }))) === "done",
+        comments: (await client.comment.findMany({ scope, where: { parent: limited.page } }))
+            .length,
+    });
+    const every = async () => ({
+        bob: await reads(bob, users.bob),
+        carol: await reads(carol, users.carol),
+    });
+    await settleControl(objects.store);
+    const before = await every();
+
+    // take carol's role on the space, then share the page with her again as with anyone outside
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(
+                    and(
+                        eq(accessRelationship.objectId, scope),
+                        eq(accessRelationship.subjectId, users.carol),
+                    ),
+                ),
+    );
+    const without = await every();
+    await alice.relationship.touch({ ...given, subject: person(users.carol) });
+
+    const whole = { search: 2, get: true, list: true, nested: true, comments: 1 };
+    const guest = { ...whole, search: 4 };
+    const none = { search: 0, get: false, list: false, nested: false, comments: 0 };
+    expect({ before, without, again: await every() }).toEqual({
+        before: { bob: guest, carol: whole },
+        without: { bob: guest, carol: none },
+        again: { bob: guest, carol: whole },
     });
 });
 
@@ -423,7 +617,7 @@ test("hide a limited page that an open one links to and mentions", async () => {
         alice: { links: ["shape", "page"], page: "done", isTold: false },
         dave: {
             links: ["shape"],
-            page: ["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${limited.page.id}' not found`],
+            page: unreadable(users.dave, scope, limited.page.id),
             isTold: false,
         },
     });

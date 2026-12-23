@@ -2504,13 +2504,17 @@ test("decide checks on the device under the caller's grant", async () => {
     const alice = connect(users.alice);
     const research = await alice.notebook.create({ spaceId, name: "Research" });
 
-    // grant a frame of alice's only read on notebooks
+    // give alice a role in the space, and a frame of hers only read on notebooks
     const app = principal.client.reference(Scope.universe.id, "notes-frame");
-    await new TestAccess(database, environment).replicateGrant(
+    const access = new TestAccess(database, environment);
+    await access.replicateRole(
+        space.reference(Scope.universe.id, spaceId),
+        { name: "author", description: "Create notebooks", permissions: [note.permission("read")] },
         principal.user.reference(Scope.universe.id, users.alice),
-        app,
-        [{ permission: notebook.permission("read"), scope: spaceId }],
     );
+    await access.replicateGrant(principal.user.reference(Scope.universe.id, users.alice), app, [
+        { permission: notebook.permission("read"), scope: spaceId },
+    ]);
 
     // allow on the frame's device only what the grant allows, as its home decides
     const device = await openDevice(users.alice, undefined, { actors: [app] });

@@ -2,6 +2,7 @@ import * as access from "@destack/access";
 import {
     type AccessExpression,
     intersection,
+    member,
     permission,
     principal,
     relation,
@@ -258,7 +259,7 @@ export const Shareable = {
                     [
                         `${name}-direct`,
                         union(
-                            relation("owner"),
+                            Shareable.owner(definition),
                             ...added(name),
                             ...Shareable.managers(name),
                             ...gated(ROOTED, enclosing(name)),
@@ -287,7 +288,7 @@ export const Shareable = {
             names.map((name) => [
                 name,
                 union(
-                    relation("owner"),
+                    Shareable.owner(definition),
                     ...gated(INHERITING, inherited(name)),
                     ...added(name),
                     ...(IMPLIED[name] ?? []).map((each) => permission(each)),
@@ -308,6 +309,13 @@ export const Shareable = {
         const [only] = limits;
 
         return limits.length > 1 ? { OR: limits } : only;
+    },
+
+    /** Permit an object's owner while they are a member of its scope, and a scope's always. */
+    owner(definition: ObjectDefinition): AccessExpression {
+        return definition.isScope === true
+            ? relation("owner")
+            : intersection(relation("owner"), member());
     },
 
     /** List the scope's managers for manage alone, as they manage any object's sharing. */

@@ -46,6 +46,7 @@ import { TestCaller, type TestScope } from "./caller.ts";
 import { ObjectConnectionHost } from "../server/connection.ts";
 import { testCallKey } from "./context.ts";
 import { testEvents } from "./events.ts";
+import { MEMBER_ROLE } from "./space.ts";
 
 /** How long a closing test server drains its requests, in milliseconds: far above a test call's. */
 const DRAIN_MILLISECONDS = 1000;
@@ -654,9 +655,10 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             await fixture.replicateOwner(object, owner, 0);
         }
 
-        // relate anyone to a public space as its reader
+        // relate anyone to a public space as its reader, and everyone signed in as a member
         if (visibility === "public") {
             await fixture.replicateRelationship(object, "reader", anyone.reference("*", "*"), 0);
+            await fixture.replicateRole(object, MEMBER_ROLE, principal.user.reference("*", "*"), 0);
         }
     }
 }

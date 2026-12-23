@@ -4737,7 +4737,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return id;
     }
 
-    /** The object types its description refers to: targets, subjects, scopes and attachments. */
+    /** The types its description refers to: targets, subjects, scopes, hosts and attachments. */
     get dependencies(): readonly ObjectType[] {
         // take the targets of reference fields and the types polymorphic fields accept
         const fields = Object.values(this.leaves).flatMap((field) => {
@@ -4767,7 +4767,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [object, ...taken.filter((type) => type !== "self")];
         });
 
-        return [...fields, ...relations, ...this.scopes, ...attached].filter(
+        // add the types it attaches to
+        const hosts = (this.on ?? []).flatMap((host) => ("object" in host ? [host.object] : []));
+
+        return [...fields, ...relations, ...this.scopes, ...hosts, ...attached].filter(
             (type) => !type.same(this),
         );
     }
@@ -5267,6 +5270,37 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const name = ObjectGuard.reading(this.definition);
 
         return name === undefined ? undefined : ObjectType.#permission(this, name);
+    }
+
+    /**
+     * Let a new object inherit its access, without the owner and the limit its creator gives it.
+     *
+     * The parent or the scope of an object shared through roles decides who creates it there.
+     */
+    inherit(values: Row): Row {
+        // take the values as they are where nobody has a role: in the universe, or a scope without roles
+        const isNested = (values["parent"] ?? null) !== null;
+        const scopes = [this.declared.scope ?? []].flat();
+        const isRoleless =
+            scopes.length > 0 &&
+            scopes.every(
+                (scope) =>
+                    scope === "universe" ||
+                    (scope instanceof ObjectType && scope.roles === undefined),
+            );
+        if (this.roles === undefined || (isRoleless && !isNested)) {
+            return values;
+        }
+
+        // leave out the owner the call fills in, and the switch between inherited and limited access
+        return Object.fromEntries(
+            Object.entries(values).filter(([name]) => {
+                const own = this.fields[name];
+                const isOwner = own?.fill === "caller" && own.relationAt(name) === "owner";
+
+                return !isOwner && name !== "inheritance";
+            }),
+        );
     }
 
     /** List the terms of a permission's expression: relations, permissions and conditions. */
@@ -6517,6 +6551,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             case "granters":
             case "readers":
             case "subjectSet":
+            case "member":
             case "self":
                 return false;
         }

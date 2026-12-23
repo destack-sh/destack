@@ -3,6 +3,7 @@ import {
     intersection,
     none,
     permission,
+    member,
     principal,
     relation,
     resource,
@@ -27,7 +28,10 @@ const board = defineObject(
 );
 
 /** Derive each permission from the owner and the same inherited permission. */
-function derived(inherit: (name: string) => ReturnType<typeof through>[]) {
+function derived(
+    inherit: (name: string) => ReturnType<typeof through>[],
+    owner = intersection(relation("owner"), member()),
+) {
     // take inherited access only while the object inherits
     const gated = (name: string) =>
         inherit(name).length === 0
@@ -36,11 +40,11 @@ function derived(inherit: (name: string) => ReturnType<typeof through>[]) {
     const managers = through("scope", "manage");
 
     return {
-        read: union(relation("owner"), ...gated("read"), permission("write")),
-        comment: union(relation("owner"), ...gated("comment")),
-        write: union(relation("owner"), ...gated("write"), permission("manage")),
-        share: union(relation("owner"), ...gated("share"), permission("manage")),
-        manage: union(relation("owner"), ...gated("manage"), managers),
+        read: union(owner, ...gated("read"), permission("write")),
+        comment: union(owner, ...gated("comment")),
+        write: union(owner, ...gated("write"), permission("manage")),
+        share: union(owner, ...gated("share"), permission("manage")),
+        manage: union(owner, ...gated("manage"), managers),
         list: permission("read"),
         create: permission("write"),
         delete: permission("write"),
@@ -102,7 +106,7 @@ test("derive inherited role permissions", () => {
             isScope: true,
         },
         {
-            ...derived(() => []),
+            ...derived(() => [], relation("owner")),
             read: union(relation("owner"), relation("auditor"), permission("write")),
         },
         ["auditor", "owner", "scope"],

@@ -1,5 +1,5 @@
 import * as access from "@destack/access";
-import { accessRelationship, LinkSecret, Relationship } from "@destack/access";
+import { accessRelationship, LinkSecret, principal, Relationship } from "@destack/access";
 import { GrantFields, RelationshipPlace, ShareFields, ShareLink } from "./input.ts";
 import type { MethodCall } from "../method/call.ts";
 import { Shareable } from "../trait/shareable.ts";
@@ -40,12 +40,21 @@ const UnshareInput = schema.object({
     role: StackTarget.on(ObjectReference.exactOptional(), () => role),
 });
 
+/** The object to leave, by every relationship naming the caller or its one binding of a role. */
+const LeaveInput = schema.object({
+    object: StackTarget.on(ObjectReference, () => "object"),
+    role: StackTarget.on(ObjectReference.exactOptional(), () => role),
+});
+
 /** A role binding's new role, and whether its link takes a new secret. */
 const RelationshipUpdate = schema.object({
     /** The role to bind in place of the current one. */
     role: StackTarget.on(ObjectReference, () => role),
     ...ShareFields,
 });
+
+/** The person whose email address a relationship is with. */
+const ClaimInput = schema.object({ subject: StackTarget.on(Subject, () => "subject") });
 
 /** The relationships of a scope, created and deleted under the grant rules. */
 export const relationship = defineObject(
@@ -297,6 +306,38 @@ export const relationship = defineObject(
                 return removed;
             },
         }),
+        leave: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof LeaveInput;
+            output: typeof RelationshipList;
+            mutates: true;
+            target: "scope";
+            locate: true;
+            table: typeof accessRelationship;
+        }>({
+            kind: "custom",
+            permission: "read",
+            input: LeaveInput,
+            output: RelationshipList,
+            mutates: true,
+            target: "scope",
+            locate: (input) => Relationship.locate(RelationshipPlace.parse(input)),
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/leave" },
+                input: schema.object({ ...schemas.replay, ...LeaveInput.shape }),
+                output: RelationshipList,
+            }),
+            handler: async (context) => {
+                // end the caller's own relationships, which takes no permission to share
+                const { object, role: given } = LeaveInput.parse(context.input);
+                const roleId = given === undefined ? undefined : Shareable.readRole(given);
+
+                return [...(await Relationship.leave(object, roleId, context.authorization))];
+            },
+        }),
         update: defineMethod<{
             kind: "custom";
             permission: "read";
@@ -322,7 +363,7 @@ export const relationship = defineObject(
                 output: access.Relationship.schema,
             }),
             handler: async (context) => {
-                // bind the new role in place, keeping the object and subject
+                // bind the new role in place, keeping the object, the subject and the expiry
                 const current = Relationship.decode(context.target);
                 if (!("role" in current)) {
                     throw ObjectError.of("CALL_INVALID", "relationship is invalid: binds no role");
@@ -335,13 +376,59 @@ export const relationship = defineObject(
                     update.isLink === true
                         ? { link: await LinkSecret.create(context.execution.store.environment) }
                         : {};
-                const request = { object: current.object, subject: current.subject, role: next };
+                const { object, subject, expiresAt } = current;
+                const expiry = expiresAt === null ? {} : { expiresAt };
+                const request = { object, subject, role: next, ...expiry };
 
                 return Relationship.change(
                     current.id,
                     { ...request, ...link },
                     context.authorization,
                 );
+            },
+        }),
+        claim: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof ClaimInput;
+            output: typeof access.Relationship.schema;
+            mutates: true;
+            target: "object";
+            visibility: "installation";
+            table: typeof accessRelationship;
+        }>({
+            kind: "custom",
+            permission: "read",
+            input: ClaimInput,
+            output: access.Relationship.schema,
+            mutates: true,
+            target: "object",
+            visibility: "installation",
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/{id}/claim" },
+                input: schemas.target.extend({ ...schemas.replay, ...ClaimInput.shape }),
+                output: access.Relationship.schema,
+            }),
+            handler: async (context) => {
+                // move it from an address to a person in place, keeping who created it and when
+                const current = Relationship.decode(context.target);
+                const { subject } = ClaimInput.parse(context.input);
+                if (!principal.contact.is(current.subject) || !principal.user.is(subject)) {
+                    throw ObjectError.of(
+                        "CALL_INVALID",
+                        "relationship is invalid: only a person claims one with an address",
+                    );
+                }
+                const request = {
+                    object: current.object,
+                    subject,
+                    ...Relationship.via(current),
+                    ...(current.expiresAt === null ? {} : { expiresAt: current.expiresAt }),
+                };
+
+                return Relationship.change(current.id, request, context.authorization);
             },
         }),
         link: defineMethod<{
