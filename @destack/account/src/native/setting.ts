@@ -13,6 +13,7 @@ export const currentSpace = defineSetting({
     schema: schema.identifier("space").nullable(),
     default: null,
     scope: "device",
+    isHidden: true,
 });
 
 /** The login a computer's terminal and desktop act as while several people are signed in. */
@@ -24,6 +25,7 @@ export const currentLogin = defineSetting({
     schema: schema.identifier("login").nullable(),
     default: null,
     scope: "device",
+    isHidden: true,
 });
 
 /** The settings of a computer's device, which it stores as local objects. */
