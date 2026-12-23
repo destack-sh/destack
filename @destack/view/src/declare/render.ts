@@ -103,10 +103,10 @@ p { margin: 4px 0 0; opacity: 0.7; }`;
  * A wait below a second leaves a train of thought whole, so a quick page shows no ring.
  * The body has at most the page's icons until then.
  */
-const START_STYLE = `body:not(:has(> :not([data-sprite]))) {
+const START_STYLE = `body:not(:has(> :not([data-sprite], :empty))) {
     background: var(--destack-color-background, Canvas);
 }
-body:not(:has(> :not([data-sprite])))::before {
+body:not(:has(> :not([data-sprite], :empty)))::before {
     content: "";
     position: fixed;
     inset: 0;
