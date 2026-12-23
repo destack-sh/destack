@@ -107,6 +107,7 @@ test("refuse an installation by its cause", () => {
         release: refuse("deployed", "unknown", "WaitingForRelease"),
         settings: refuse("deployed", "unknown", "WaitingForSettings"),
         building: refuse("deployed", "unknown", "WaitingForBuild"),
+        pulling: refuse("deployed", "unknown", "WaitingForImage"),
         replicating: refuse("deployed", "unknown", "WaitingForReplica"),
     }).toEqual({
         suspended: ["INSTALLATION_BLOCKED", null],
@@ -117,6 +118,7 @@ test("refuse an installation by its cause", () => {
         release: ["RELEASE_UNAVAILABLE", null],
         settings: ["SETTINGS_BLOCKED", null],
         building: ["INSTALLATION_UNAVAILABLE", 1000],
+        pulling: ["INSTALLATION_UNAVAILABLE", 1000],
         replicating: ["INSTALLATION_UNAVAILABLE", 1000],
     });
 });

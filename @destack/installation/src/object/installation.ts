@@ -204,6 +204,7 @@ export const WaitingReason = schema.enum([
     "WaitingForHost",
     "WaitingForMachine",
     "WaitingForBuild",
+    "WaitingForImage",
     "WaitingForReplica",
     "WaitingForChannel",
     "WaitingForRelease",
@@ -721,11 +722,11 @@ export const Installation = {
         return { decision: { status: "unknown", reason, message } };
     },
 
-    /** Describe an installation waiting for an image's builds this machine lacks. */
-    waitingForBuild(image: Digest): Report {
-        const message = `waiting for build ${image}, which this machine does not have yet`;
+    /** Describe an installation waiting for an image this machine lacks. */
+    waitingForImage(image: Digest): Report {
+        const message = `waiting for image ${image}, which this machine does not have yet`;
 
-        return Installation.waiting("WaitingForBuild", message);
+        return Installation.waiting("WaitingForImage", message);
     },
 
     /** Describe an installation waiting for its space to read the channel it follows. */
