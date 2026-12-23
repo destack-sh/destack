@@ -105,3 +105,40 @@ test("show each change at once, and the shell's entry once it answered", async (
         partly: both,
     });
 });
+
+test("send changes made before the shell's first entry under its key, at the same path alone", () => {
+    const cases = ["/task-1", "/task-2"].map((path) => {
+        // look up the task of the page's address before the shell sends an entry
+        const updated: [string, LocationChange][] = [];
+        const shell = {
+            navigate: () => {},
+            update: async (key: string, change: LocationChange) => void updated.push([key, change]),
+            traverse: () => {},
+            leave: () => {},
+        };
+        const page = new MemoryNavigation("https://tasks.example.test/board/task-1?panel=end");
+        const navigation = new FrameNavigation(
+            page.currentEntry.url,
+            { root: "/board" },
+            shell,
+            page,
+        );
+        const empty = LocationState.read(navigation.currentEntry);
+        navigation.updateCurrentEntry({ state: { ...empty, objects: { task: TASK } } });
+        const early = [...updated];
+        const { objects: waiting } = LocationState.read(navigation.currentEntry);
+
+        // take the tab's entry from the shell
+        navigation.show({ path, key: "tab", index: 0, state: null, type: "replace" });
+        const { objects } = LocationState.read(navigation.currentEntry);
+
+        return { early, waiting, updated, objects };
+    });
+
+    // keep the task only for the entry showing it
+    const early = { early: [], waiting: { task: TASK } };
+    expect(cases).toEqual([
+        { ...early, updated: [["tab", { objects: { task: TASK } }]], objects: { task: TASK } },
+        { ...early, updated: [], objects: {} },
+    ]);
+});

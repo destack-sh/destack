@@ -47,6 +47,8 @@ export class FrameNavigation implements Navigation {
     readonly #changes = new Set<LocationChange>();
     /** The position of the last entry the shell sent. */
     #last = 0;
+    /** Whether the shell has sent an entry, whose key a change needs. */
+    #isSent = false;
 
     /** Start at the page's first address. */
     constructor(
@@ -93,11 +95,17 @@ export class FrameNavigation implements Navigation {
         // read the fields that change
         const state = LocationState.parse(options.state);
         const change = LocationState.changes(LocationState.read(this.#entry), state);
-        const { key } = this.#entry;
 
-        // show the change here at once, until the shell answers with it in the entry it sends
+        // show the change here at once, and send it once the shell's entry is known
         this.#changes.add(change);
         this.#follow("replace");
+        if (this.#isSent) {
+            this.#send(this.#sent.key, change);
+        }
+    }
+
+    /** Send a change of an entry, shown here until the shell answers with it in the entry. */
+    #send(key: string, change: LocationChange): void {
         this.#shell
             .update(key, change)
             .finally(() => {
@@ -151,12 +159,20 @@ export class FrameNavigation implements Navigation {
         // follow the last entry, which an added one becomes
         this.#last = type === "push" ? index : Math.max(this.#last, index);
 
-        // drop the changes of an entry left
-        if (key !== this.#sent.key) {
+        // drop the changes of an entry left, keeping those made at its address before the first
+        const isKept = this.#isSent ? key === this.#sent.key : path === this.#path(this.#sent.url);
+        if (!isKept) {
             this.#changes.clear();
         }
+        const waiting = this.#isSent ? [] : [...this.#changes];
+        this.#isSent = true;
         this.#sent = { url: url.href, key, index, state };
         this.#follow(type);
+
+        // send those the first entry waited for
+        for (const change of waiting) {
+            this.#send(key, change);
+        }
     }
 
     /** Show the entry the shell sent with the changes it has not answered. */
