@@ -59,18 +59,16 @@ const fields = {
     selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
     /** The object the person points at in the entry, such as the thread under the caret. */
     focus: ObjectReference.nullable(),
+    /** The object whose details the page shows. */
+    details: ObjectReference.nullable(),
     /** The list the entry shows, none on an object's page. */
     list: LocationList.nullable(),
     /** Where the entry's page is scrolled to, null before the person scrolls it. */
     scroll: LocationScroll.nullable(),
 };
 
-/** The schema of a view's history entry's state, an earlier version's without a list or scroll. */
-const locationState = schema.object({
-    ...fields,
-    list: fields.list.default(null),
-    scroll: fields.scroll.default(null),
-});
+/** The schema of a history entry's state. */
+const locationState = schema.object(fields);
 
 /** The fields of an entry's state to replace, the others staying as they are. */
 export const LocationChange = schema.object({
@@ -79,6 +77,7 @@ export const LocationChange = schema.object({
     focus: fields.focus.exactOptional(),
     list: fields.list.exactOptional(),
     scroll: fields.scroll.exactOptional(),
+    details: fields.details.exactOptional(),
 });
 /** The fields of an entry's state to replace. */
 export type LocationChange = schema.Infer<typeof LocationChange>;
@@ -103,11 +102,18 @@ export const LocationState = Object.assign(locationState, {
             navigation.updateCurrentEntry({ state });
         }
     },
-    /** Read an entry's state, empty for an entry without state. */
+    /** Read an entry's state, empty for a missing or outdated one. */
     read(entry: Pick<NavigationEntry, "state">): LocationState {
-        return entry.state === undefined || entry.state === null
-            ? { objects: {}, selection: [], focus: null, list: null, scroll: null }
-            : LocationState.parse(entry.state);
+        return (
+            locationState.safeParse(entry.state).data ?? {
+                objects: {},
+                selection: [],
+                focus: null,
+                list: null,
+                scroll: null,
+                details: null,
+            }
+        );
     },
 });
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
@@ -312,6 +318,7 @@ export function useLocation<State extends schema.Object>(
         const selection = isReplace ? current.selection : [];
         const focus = isReplace ? current.focus : null;
         const scroll = isReplace && isSameParameters ? current.scroll : null;
+        const details = isReplace && isSameParameters ? current.details : null;
         const list = isSameRoute ? current.list : null;
 
         // log the move, then move
@@ -321,7 +328,7 @@ export function useLocation<State extends schema.Object>(
         });
         navigation.navigate(href, {
             history,
-            state: { objects, selection, focus, list, scroll } satisfies LocationState,
+            state: { objects, selection, focus, list, scroll, details } satisfies LocationState,
         });
     };
     const navigate = Object.assign(move, {

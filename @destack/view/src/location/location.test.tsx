@@ -543,6 +543,7 @@ test("keep the objects a path alone opens in its entry, rendering its route once
             focus: null,
             list: null,
             scroll: null,
+            details: null,
         });
     expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
         renders: 1,
@@ -701,6 +702,7 @@ test("place the objects the location opens as current in a panel", async () => {
             focus: null,
             list: null,
             scroll: null,
+            details: null,
         },
     });
 
