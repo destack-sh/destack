@@ -180,6 +180,9 @@ const BEND_OFFSET = 20;
 /** The screen pixels around a handle that still press it, for a target of 22 px. */
 const HANDLE_MARGIN = 6;
 
+/** The shortest arrow on screen with room for a bend handle: three targets of 22 px. */
+const BEND_LENGTH = 66;
+
 /** The least screen pixels of a side of the selection, with room for three handles and a press. */
 const HANDLE_ROOM = 40;
 
@@ -2011,6 +2014,13 @@ export function CanvasSelection(properties: {
         );
     };
 
+    // measure an arrow between its ends on screen
+    const lengthOf = (shape: CanvasShape): number => {
+        const { start, end } = canvas.arrow(shape);
+
+        return Math.hypot(end.x - start.x, end.y - start.y) * canvas.camera().zoom;
+    };
+
     return (
         <div data-slot="canvas-selection" {...style.attrs(styles.overlay)}>
             {/* Selection box */}
@@ -2089,7 +2099,7 @@ export function CanvasSelection(properties: {
             {/* Arrow ends, and the middle that bends a curve */}
             <For each={isArrow() ? singles() : []} keyed={(shape) => shape.id}>
                 {(arrow) => (
-                    <For each={knobsOf(arrow())}>
+                    <For each={knobsOf(arrow(), lengthOf(arrow()))}>
                         {(end) => {
                             const at = () => {
                                 // place the knob on the arrow's end, on screen
@@ -3545,11 +3555,11 @@ function textOf(look: CanvasStyle): style.Styles {
     );
 }
 
-/** List the knobs of a selected arrow: its ends, and the middle of a curve. */
-function knobsOf(arrow: CanvasShape): readonly ("start" | "bend" | "end")[] {
+/** List the knobs of a selected arrow by its screen length: its ends, and a long curve's middle. */
+function knobsOf(arrow: CanvasShape, length: number): readonly ("start" | "bend" | "end")[] {
     const isCurve = arrow.form.kind === "arrow" && arrow.form.route === "arc";
 
-    return isCurve ? ["start", "bend", "end"] : ["start", "end"];
+    return isCurve && length >= BEND_LENGTH ? ["start", "bend", "end"] : ["start", "end"];
 }
 
 /** List the handles of a selection: the sides of a text, else every side and corner. */
