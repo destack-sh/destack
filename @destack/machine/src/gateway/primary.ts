@@ -1,3 +1,4 @@
+import { Forwarded } from "@destack/environment";
 import { type PackageVersion, PackageId } from "@destack/package";
 import {
     BODY_BYTES,
@@ -12,8 +13,8 @@ import {
 } from "@destack/object";
 import { MachineError } from "../error/index.ts";
 
-/** The headers bound to the page's own origin: its credentials and its host. */
-const PAGE_HEADERS = ["cookie", "authorization", "host"];
+/** The headers bound to the page's own origin: its credentials, its host and the forwarded one. */
+const PAGE_HEADERS = ["cookie", "authorization", "host", "forwarded"];
 
 /** Where a page's calls to a scope go through its origin: a space's machine, or the universe. */
 export class ScopePrimary {
@@ -140,7 +141,7 @@ export class ScopePrimary {
         return this.#send(
             new Request(target, {
                 method: request.method,
-                headers: ScopePrimary.#withoutPageHeaders(request.headers),
+                headers: ScopePrimary.#headers(request),
                 ...(body === undefined ? {} : { body }),
                 signal: request.signal,
             }),
@@ -149,10 +150,17 @@ export class ScopePrimary {
     }
 
     /** Copy a page's request headers without those bound to its origin. */
-    static #withoutPageHeaders(given: Headers): Headers {
-        const headers = new Headers(given);
+    static #headers(request: Request): Headers {
+        // drop the page's credentials and host
+        const headers = new Headers(request.headers);
         for (const name of PAGE_HEADERS) {
             headers.delete(name);
+        }
+
+        // hand on the address of the page's client
+        const { for: client } = Forwarded.first(request);
+        if (client !== undefined) {
+            headers.set("forwarded", Forwarded.format([{ for: client }]));
         }
 
         return headers;
