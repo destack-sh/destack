@@ -1377,6 +1377,55 @@ test("refuse an unknown type as starting while an installation is pending", asyn
     ]);
 });
 
+test("keep a device's change of a starting package until it serves", async () => {
+    // serve notes over a database that stores labels too, whose installation starts
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000405");
+    const alice = principal.user.reference(Scope.universe.id, users.alice);
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        tables: label.tables,
+        scope,
+        simulation,
+        owners: [alice],
+    });
+    const installation = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-000000000406");
+    objects.store.setPending(new Map([[installation, labelsPackage.id]]));
+
+    // create a label on a device, which the store refuses as starting
+    const device = await objects.replicate(
+        { note, label },
+        { scope: objects.scope, caller: alice },
+    );
+    const created = device.label.create({ spaceId: objects.scope, name: "Urgent" });
+    let outcome = "waiting";
+    const answered = created.then(
+        ({ name }) => (outcome = `stored ${name}`),
+        (error: unknown) => (outcome = Failure.of(error).reason),
+    );
+    await created.predicted;
+    await simulation.idle();
+    const early = outcome;
+
+    // serve labels
+    objects.apply([...objects.store.servers, testLocal(implementPackage(labelsPackage, {}))]);
+    objects.store.setPending(new Map());
+    await simulation.until(() => outcome !== "waiting");
+    await answered;
+
+    // expect it stored after attempts the device reports as warnings
+    const reasons = objects.telemetry.take().map(({ message }) => message);
+    expect({ early, outcome, reasons: [...new Set(reasons)] }).toEqual({
+        early: "waiting",
+        outcome: "stored Urgent",
+        reasons: [
+            `server '${labelsPackage.id}' is unavailable: the store does not serve its label until '${installation}' start`,
+        ],
+    });
+});
+
 test("establish a policy over the served types, then serve its type", async () => {
     // serve notes over a database that stores labels too
     const simulation = testSimulation();

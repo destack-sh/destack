@@ -5385,8 +5385,14 @@ export class ObjectStore {
         mutates: boolean,
         refused: readonly ObjectType[],
     ): readonly ObjectType[] {
+        // refuse a type the store lacks as starting while its package's installation does
+        const callable = mutates ? this.objects : this.#queryable;
+        const isServed = ObjectType.find(callable, entry) !== undefined;
+        if (!isServed) {
+            this.requireServer({ packageId: entry.type.packageId, type: entry.type.type });
+        }
+
         // refuse a change of a type only replicated here, which its home changes
-        const isServed = ObjectType.find(this.objects, entry) !== undefined;
         const replicated = ObjectType.find(refused, entry);
         if (mutates && !isServed && replicated !== undefined) {
             throw ObjectError.of(
@@ -5395,7 +5401,7 @@ export class ObjectStore {
             );
         }
 
-        return mutates ? this.objects : this.#queryable;
+        return callable;
     }
 
     /** Read a procedure call's scope: a method's, else the decided target's or context's. */
