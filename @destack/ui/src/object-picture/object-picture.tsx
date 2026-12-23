@@ -21,11 +21,12 @@ const styles = style.create({
     holder: {
         display: "contents",
     },
-    // fill the card's media, cropped to it
+    // fill the card's media, cropped to it, without growing the card by the image's own height
     image: {
         display: "block",
         inlineSize: "100%",
-        blockSize: "100%",
+        blockSize: 0,
+        minBlockSize: "100%",
         objectFit: "cover",
     },
     focus: (focus: number) => ({
