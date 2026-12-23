@@ -192,9 +192,9 @@ export function useLocation<State extends schema.Object>(
     const mount = view.render.mode === "static" ? null : useMount();
     const root = () => (mount === null ? "" : mount().context.root);
     const isPanel = () => mount !== null && typeof mount().host?.panel === "string";
-    const read = (entry: NavigationEntry): ViewLocation<State> => {
+    const read = (url: string, objects: LocationState["objects"]): ViewLocation<State> => {
         // refuse a path outside the view's root
-        const address = new URL(entry.url);
+        const address = new URL(url);
         const path = ViewPath.relative(root(), address.pathname);
         if (path === undefined) {
             throw ViewError.of(
@@ -231,7 +231,7 @@ export function useLocation<State extends schema.Object>(
             path,
             route,
             texts,
-            objects: LocationState.read(entry).objects,
+            objects,
             state,
             query: ViewQuery.read(queryTexts),
         };
@@ -243,7 +243,14 @@ export function useLocation<State extends schema.Object>(
         const subscription = navigation.on(({ entry: next }) => setEntry(next));
         onCleanup(() => subscription[Symbol.dispose]());
     }
-    const location = createMemo(() => read(entry()));
+
+    // read the location again only as the entry's address or objects change
+    const url = createMemo(() => entry().url);
+    const opened = createMemo(() => LocationState.read(entry()).objects, {
+        equals: (before, after) =>
+            before !== undefined && canonicalize(before) === canonicalize(after),
+    });
+    const location = createMemo(() => read(url(), opened()));
 
     // write a path's address
     const write = (path: string, state: [string, string][]) => {
@@ -331,7 +338,11 @@ export function useLocation<State extends schema.Object>(
     const navigate = Object.assign(move, {
         href: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
-        current: () => read(navigation.currentEntry),
+        current: () => {
+            const { url: address, state } = navigation.currentEntry;
+
+            return read(address, LocationState.read({ state }).objects);
+        },
     });
 
     return [location, navigate];

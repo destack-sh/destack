@@ -19,7 +19,7 @@ import {
     useContext,
 } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
-import type { View } from "../declare/view.ts";
+import type { Route, View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
@@ -72,15 +72,16 @@ export function Outlet<State extends schema.Object>(
 ): JSX.Element {
     // place each object the route opens as current
     const [location, navigate] = useLocation(properties.view);
+    const route = createMemo(() => location().route);
     const parameters = useParameters(location);
-    const objects = () => Object.values(location().route.objects(parameters()));
+    const objects = () => Object.values(route().objects(parameters()));
     const actions = useActions();
     onCleanup(actions.place(() => Place.current(...objects())));
 
     // create objects of the type the route lists, else of the listed type it opens, where no list is nearer
     onCleanup(
         actions.place(() => {
-            const type = location().route.creation(properties.view);
+            const type = route().creation(properties.view);
 
             return type === undefined ? new Place() : new Place().with(creating(type), {});
         }),
@@ -167,7 +168,7 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, location, { objects, absence }, shell);
+            followShell(properties.view, location, { route, objects, absence }, shell);
         }
     });
 
@@ -178,7 +179,7 @@ export function Outlet<State extends schema.Object>(
             // show the route's component, anew for each route and each object it shows
             const shownKey = createMemo(
                 () => ({
-                    route: location().route,
+                    route: route(),
                     objects: objects()
                         .map((object) => ObjectReference.key(object))
                         .join(" "),
@@ -381,6 +382,8 @@ function followShell<State extends schema.Object>(
     view: View<State>,
     location: Accessor<ViewLocation<State>>,
     shown: {
+        /** The route. */
+        readonly route: Accessor<Route>;
         /** The objects the route opens. */
         readonly objects: Accessor<readonly ObjectReference[]>;
         /** Why the page lacks one. */
@@ -388,8 +391,8 @@ function followShell<State extends schema.Object>(
     },
     shell: Shell,
 ): void {
-    // read the route, then the innermost object it shows, else the page's current one
-    const route = () => location().route;
+    // read the innermost object the route shows, else the page's current one
+    const { route } = shown;
     const actions = useActions();
     const current = createMemo(() =>
         route().types.length > 0

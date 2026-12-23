@@ -14,8 +14,8 @@ import { ScenarioAddress, VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { TIME_PARAMETER } from "../scenario/page/page.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
-import { onCleanup, untrack } from "../solid/reactive.ts";
-import { useLocation } from "./location.ts";
+import { createEffect, flush, onCleanup, untrack } from "../solid/reactive.ts";
+import { LocationState, useLocation } from "./location.ts";
 import { Outlet } from "./outlet.tsx";
 import { PanelOutlet } from "./panel.tsx";
 import type { JSX } from "@solidjs/web";
@@ -444,6 +444,43 @@ test("read the current location", () => {
     });
 
     expect(read).toEqual(["/tasks", "/board"]);
+});
+
+test("keep the location while its entry's selection and scroll change", () => {
+    // follow a main view's location
+    const first = routes();
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: first.all,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const tab = testBrowser();
+    const followed: string[] = [];
+    const Address = () => {
+        const [location] = useLocation(main);
+        createEffect(location, ({ path }) => void followed.push(path));
+
+        return <p>{location().path}</p>;
+    };
+    show(main, "/tasks", Address, refuse, tab);
+    flush();
+
+    // select an object and scroll, then move
+    const { key } = tab.navigation.currentEntry;
+    LocationState.update(tab.navigation, key, { selection: [VISITOR] });
+    flush();
+    LocationState.update(tab.navigation, key, {
+        scroll: { top: 120, anchor: null },
+    });
+    flush();
+    tab.navigation.navigate(new URL("/board", tab.navigation.currentEntry.url).href, {
+        history: "push",
+    });
+    flush();
+
+    expect(followed).toEqual(["/tasks", "/board"]);
 });
 
 test("keep the objects a path alone opens in its entry, rendering its route once", async () => {
