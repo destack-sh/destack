@@ -288,6 +288,34 @@ test("offer the page's actions around a mounted view's", async () => {
     });
 });
 
+test("offer the front view's actions outside it, sparing what destroys", async () => {
+    // mount a view in front of the page, beside a rail
+    const { shown, actions, ran } = palette();
+    const mounted = document.createElement("div");
+    const rail = document.createElement("button");
+    document.body.append(mounted, rail);
+    onTestFinished(() => void [mounted.remove(), rail.remove()]);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const view = actions.adopt(mounted, { keys: {} }, stopping.signal);
+    view.handle(bold, { run: () => void ran.push("bold") });
+    view.handle(drop, { run: () => void ran.push("drop") });
+    actions.setFront(() => mounted);
+
+    // list them at the rail, and press the destroying one's key there and in the view
+    const { actions: listed } = await shown.actions(rail);
+    rail.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+    const spared = [...ran];
+    mounted.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+
+    // expect the view's before the page's
+    expect({ names: listed.map(({ name }) => name), spared, ran }).toEqual({
+        names: ["bold", "drop", "copy-link", "zoom", "send"],
+        spared: [],
+        ran: ["drop"],
+    });
+});
+
 test("route Edit menu undo", () => {
     // handle the standard undo on the page, around a mounted view without its own
     const ran: string[] = [];

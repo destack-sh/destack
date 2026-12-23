@@ -80,7 +80,6 @@ import {
     type JsonObject,
     JsonValue,
     mapValues,
-    nth,
     present,
     schema,
 } from "@destack/schema";
@@ -136,6 +135,9 @@ const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
+
+/** What covers the page: the front view takes no keys pressed in it. */
+const COVERS = "dialog, [role=menu], [role=dialog]";
 
 /** The error families of every page. */
 const BUILTIN_ERRORS: readonly PackageErrors[] = [
@@ -584,6 +586,8 @@ export class ActionRegistry {
     readonly element: HTMLElement | undefined;
     /** The registries of the views the page mounts. */
     readonly #adopted = new Set<ActionRegistry>();
+    /** Read the element of the view in front, null for none. */
+    #front: Accessor<Element | null> = () => null;
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
     /** Count the hosts attached, which readers of the host follow. */
@@ -2322,11 +2326,14 @@ export class ActionRegistry {
         return isLooseTarget(target) ? this.#pointer : target instanceof Element ? target : null;
     }
 
-    /** Report whether a press spares a destroying action, as only the pointer is on its object. */
+    /** Report whether a press spares a destroying action, at the pointer or outside the view. */
     spares(action: Action, event: KeyboardEvent): boolean {
-        const isPointed = isLooseTarget(event.target) && this.target(event) !== null;
+        // read whether the focus is in the view, or only the pointer
+        const focus = this.target(event);
+        const isPointed = isLooseTarget(event.target) && focus !== null;
+        const isOutside = this.element?.contains(focus) === false;
 
-        return isPointed && action.isDestructive;
+        return action.isDestructive && (isPointed || isOutside);
     }
 
     /** Run the innermost action a key press binds, of a part where one asks. */
@@ -2462,16 +2469,30 @@ export class ActionRegistry {
 
     /** Find the registry of the innermost view mounted around a target, else this one. */
     nearest(target: EventTarget | null): ActionRegistry {
-        return nth(this.around(target), 0);
+        return this.#mounted(target)?.nearest(target) ?? this;
     }
 
-    /** List the registries of the views mounted around a target, the innermost first, this last. */
+    /** List the registries acting at a target: its views', else the front view's, this last. */
     around(target: EventTarget | null): readonly ActionRegistry[] {
-        const adopted = [...this.#adopted].find(
+        // act in the front view outside every view, unless something covers it
+        const mounted = this.#mounted(target);
+        const isCovered = target instanceof Element && target.closest(COVERS) !== null;
+        const front = mounted !== undefined || isCovered ? null : this.#front();
+        const adopted = mounted ?? this.#mounted(front);
+
+        return adopted === undefined ? [this] : [...adopted.around(front ?? target), this];
+    }
+
+    /** Find the registry of the view the page mounts around a target. */
+    #mounted(target: EventTarget | null): ActionRegistry | undefined {
+        return [...this.#adopted].find(
             ({ element }) => target instanceof Node && element?.contains(target) === true,
         );
+    }
 
-        return adopted === undefined ? [this] : [...adopted.around(target), this];
+    /** Follow the element of the view in front, which acts for a focus outside every view. */
+    setFront(front: Accessor<Element | null>): void {
+        this.#front = front;
     }
 
     /** Replace the person's keyboard, once the page can read it. */
@@ -2510,7 +2531,7 @@ export class ActionRegistry {
         this.setKeyboard(Keyboard.of(navigator.userAgent));
         window.addEventListener(
             "keydown",
-            (event) => this.nearest(this.target(event)).press(event),
+            (event) => void this.around(this.target(event)).some((each) => each.press(event)),
             { signal },
         );
         this.track(signal);

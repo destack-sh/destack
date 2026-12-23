@@ -384,6 +384,48 @@ test("run a mounted view's keys in its own registry", () => {
     expect({ ran, last }).toEqual({ ran: ["view", "page"], last: [button, null] });
 });
 
+test("run the front view's keys from outside it, sparing what destroys", () => {
+    // mount a view in front, beside a rail and a dialog of the page
+    const mounted = document.createElement("div");
+    const rail = document.createElement("button");
+    const dialog = document.createElement("dialog");
+    const inside = document.createElement("button");
+    dialog.append(inside);
+    document.body.append(mounted, rail, dialog);
+    onTestFinished(() => void [mounted.remove(), rail.remove(), dialog.remove()]);
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
+    const drop = defineAction({
+        name: "drop",
+        title: t`Drop`,
+        icon: "circle",
+        keybinding: "d",
+        isDestructive: true,
+    });
+    const page = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    page.listen(closing.signal);
+    const view = page.adopt(mounted, {}, closing.signal);
+    const ran: string[] = [];
+    page.handle(pick, { run: () => void ran.push("page") });
+    view.handle(pick, { run: () => void ran.push("view") });
+    view.handle(drop, { run: () => void ran.push("drop") });
+
+    // press on the rail before the view is in front, then after, then in the dialog
+    pressOn(rail, "p");
+    page.setFront(() => mounted);
+    pressOn(rail, "p");
+    pressOn(rail, "d");
+    pressOn(inside, "p");
+    pressOn(mounted, "d");
+
+    // expect the rail to stay the page's own
+    expect({ ran, isNearest: page.nearest(rail) === page }).toEqual({
+        ran: ["page", "view", "page", "drop"],
+        isNearest: true,
+    });
+});
+
 test("run a mounted view's keys where the pointer rests, as nothing has the focus", () => {
     // handle one key on the page and in a mounted view
     const mounted = document.createElement("div");

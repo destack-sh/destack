@@ -3,7 +3,7 @@ import type { SpaceAddress } from "@destack/account/address";
 import { DeclarationReference } from "@destack/package/declare";
 import { PALETTE_VIEW, ViewAddress } from "../declare/address.ts";
 import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
-import { present } from "@destack/schema";
+import { nth, present } from "@destack/schema";
 import { type Address, Keybinding } from "@destack/object";
 import type { ActionDeclaration } from "./declaration.ts";
 import {
@@ -99,7 +99,7 @@ export class Palette {
 
                 return (allowed === "any" || !isField) && !isSpared;
             });
-            this.#actions.nearest(focus).type(event, bindings, undefined, (binding) => {
+            nth(this.#actions.around(focus), 0).type(event, bindings, undefined, (binding) => {
                 const actions = this.#at(binding.action, focus);
                 const action = actions?.require(binding.action);
                 if (action !== undefined && actions?.has(action, focus) === true) {
@@ -247,7 +247,7 @@ export class Palette {
     async actions(focus: Element | null): Promise<FrameResult<"actions.read">> {
         return {
             actions: await this.#entries(focus),
-            objects: [...this.#actions.nearest(focus).selection(focus)],
+            objects: [...nth(this.#actions.around(focus), 0).selection(focus)],
         };
     }
 

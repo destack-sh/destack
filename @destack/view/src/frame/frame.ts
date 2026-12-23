@@ -233,6 +233,11 @@ export class Frame {
         );
     }
 
+    /** Read the element framing the app, null before it attaches. */
+    get element(): HTMLElement | null {
+        return this.#element ?? null;
+    }
+
     /** Follow a mounted app in its element on a port until the signal aborts. */
     connect(port: MessagePort, element: HTMLElement, signal: AbortSignal, log: Log): void {
         // lay out the app's header in its element, then follow the app
