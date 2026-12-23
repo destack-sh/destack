@@ -1,9 +1,24 @@
 import { MemoryNavigation } from "@destack/environment/browser";
-import { expect, test } from "@destack/test";
+import { ObjectReference } from "@destack/sync";
+import { expect, test, vi } from "@destack/test";
+import { type LocationChange, LocationState } from "../location/location.ts";
 import { FrameNavigation } from "./navigation.ts";
 
+/** A task the framed app shows. */
+const TASK = ObjectReference.parse({
+    packageId: "package-01996ab0-0000-7000-8000-000000000009",
+    type: "task",
+    scope: "space-01996ab0-0000-7000-8000-000000000001",
+    id: "task-01996ab0-0000-7000-8000-000000000002",
+});
+
 test("show entries below a named root and an empty root", () => {
-    const shell = { navigate: () => {}, traverse: () => {}, leave: () => {} };
+    const shell = {
+        navigate: () => {},
+        update: async () => {},
+        traverse: () => {},
+        leave: () => {},
+    };
     const cases = ["/board", ""].flatMap((root) =>
         ["/", "/task-1"].map((path) => {
             // show the path below the root
@@ -32,6 +47,7 @@ test("leave the app through the shell", () => {
     const left: [string, "push" | "replace"][] = [];
     const shell = {
         navigate: () => {},
+        update: async () => {},
         traverse: () => {},
         leave: (url: string, history: "push" | "replace") => void left.push([url, history]),
     };
@@ -47,5 +63,82 @@ test("leave the app through the shell", () => {
             ["https://destack.test/sign-in", "replace"],
         ],
         "https://tasks.example.test/board",
+    ]);
+});
+
+test("show each change at once, and the shell's entry once it answered", async () => {
+    // select a task, then point at it, while the shell has answered neither
+    const updated: [string, LocationChange][] = [];
+    const { promise: answer, resolve } = Promise.withResolvers<void>();
+    const shell = {
+        navigate: () => {},
+        update: async (key: string, change: LocationChange) => {
+            updated.push([key, change]);
+            await answer;
+        },
+        traverse: () => {},
+        leave: () => {},
+    };
+    const page = new MemoryNavigation("https://tasks.example.test/board");
+    const navigation = new FrameNavigation(page.currentEntry.url, { root: "/board" }, shell, page);
+    const entry = { path: "/", key: "list", index: 0, type: "replace" } as const;
+    navigation.show({ ...entry, state: null });
+    const read = () => LocationState.read(navigation.currentEntry);
+    const empty = read();
+    navigation.updateCurrentEntry({ state: { ...empty, selection: [TASK] } });
+    navigation.updateCurrentEntry({ state: { ...read(), focus: TASK } });
+    const changed = read();
+
+    // keep both while the shell shows the first alone, then follow the shell once it answers
+    navigation.show({ ...entry, state: { ...empty, selection: [TASK] } });
+    const partly = read();
+    resolve();
+    await vi.waitFor(() => expect(read()).toEqual({ ...empty, selection: [TASK] }));
+
+    const both = { ...empty, selection: [TASK], focus: TASK };
+    expect({ updated, changed, partly }).toEqual({
+        updated: [
+            ["list", { selection: [TASK] }],
+            ["list", { focus: TASK }],
+        ],
+        changed: both,
+        partly: both,
+    });
+});
+
+test("send changes made before the shell's first entry under its key, at the same path alone", () => {
+    const cases = ["/task-1", "/task-2"].map((path) => {
+        // look up the task of the page's address before the shell sends an entry
+        const updated: [string, LocationChange][] = [];
+        const shell = {
+            navigate: () => {},
+            update: async (key: string, change: LocationChange) => void updated.push([key, change]),
+            traverse: () => {},
+            leave: () => {},
+        };
+        const page = new MemoryNavigation("https://tasks.example.test/board/task-1?panel=end");
+        const navigation = new FrameNavigation(
+            page.currentEntry.url,
+            { root: "/board" },
+            shell,
+            page,
+        );
+        const empty = LocationState.read(navigation.currentEntry);
+        navigation.updateCurrentEntry({ state: { ...empty, objects: { task: TASK } } });
+        const early = [...updated];
+        const { objects: waiting } = LocationState.read(navigation.currentEntry);
+
+        // take the tab's entry from the shell
+        navigation.show({ path, key: "tab", index: 0, state: null, type: "replace" });
+        const { objects } = LocationState.read(navigation.currentEntry);
+
+        return { early, waiting, updated, objects };
+    });
+
+    // keep the task only for the entry showing it
+    const early = { early: [], waiting: { task: TASK } };
+    expect(cases).toEqual([
+        { ...early, updated: [["tab", { objects: { task: TASK } }]], objects: { task: TASK } },
+        { ...early, updated: [], objects: {} },
     ]);
 });

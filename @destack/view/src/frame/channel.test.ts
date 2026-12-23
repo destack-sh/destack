@@ -35,6 +35,7 @@ function openPair(run: (action: DeclarationReference) => void) {
         {
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,
+            "navigation.update": ignore,
             "navigation.leave": ignore,
             "document.set": ignore,
             "object.open": ignore,

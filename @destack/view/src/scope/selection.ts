@@ -1,7 +1,6 @@
 import { ObjectReference } from "@destack/sync";
-import { LocationState } from "../location/location.ts";
-import { useEnvironment } from "../page/context.ts";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
+import { type Accessor, createMemo } from "../solid/reactive.ts";
+import { useLocationState } from "../location/state.ts";
 
 /** A history entry's selection and focus. */
 export interface SelectionState {
@@ -17,47 +16,16 @@ export interface SelectionState {
 
 /** Follow the selection of the entry the app shows: its own, or the focused tab's in a panel. */
 export function useSelection(): SelectionState {
-    // follow the entry the page shows, which a panel's shell sends as its tab's
-    const { navigation } = useEnvironment();
-    const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
-    const listening = navigation.on((change) => setEntry(change.entry));
-    onCleanup(() => listening[Symbol.dispose]());
-
     // read the entry's selection and focus, anew only when they name other objects
-    const items = createMemo(() => LocationState.read(entry()).selection, {
-        equals: isSameSelection,
-    });
-    const focused = createMemo(() => LocationState.read(entry()).focus, {
-        equals: isSameFocus,
-    });
-
-    // write into the entry shown now, skipping stale or unchanged writes
-    const update = (change: Partial<LocationState>): void => {
-        // ignore writes after another entry became current
-        const active = navigation.currentEntry;
-        if (active.key !== untrack(entry).key) {
-            return;
-        }
-
-        // skip writing an unchanged state
-        const current = LocationState.read(active);
-        const next = { ...current, ...change };
-        if (
-            isSameSelection(current.selection, next.selection) &&
-            isSameFocus(current.focus, next.focus)
-        ) {
-            return;
-        }
-
-        // update the current entry
-        navigation.updateCurrentEntry({ state: next });
-    };
+    const { state, change } = useLocationState();
+    const items = createMemo(() => state().selection, { equals: isSameSelection });
+    const focused = createMemo(() => state().focus, { equals: isSameFocus });
 
     return {
         items,
         focused,
-        select: (selected) => update({ selection: [...selected] }),
-        focus: (item) => update({ focus: item }),
+        select: (selected) => change({ selection: [...selected] }),
+        focus: (item) => change({ focus: item }),
     };
 }
 

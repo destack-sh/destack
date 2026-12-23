@@ -11,8 +11,8 @@ import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { ActionRegistry } from "../page/action.ts";
-import type { LocationState } from "../location/location.ts";
-import { useSync, type ViewSync } from "../scope/sync.ts";
+import type { LocationChange, LocationState } from "../location/location.ts";
+import { useSync, type SyncState } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
 import {
     CallError,
@@ -102,6 +102,7 @@ function frameApp() {
     });
     const navigated: { path: string; history: "push" | "replace"; state: LocationState | null }[] =
         [];
+    const updated: { key: string; change: LocationChange }[] = [];
     const traversed: number[] = [];
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
     const shown: { location: FrameLocation; placement: FramePlacement }[] = [];
@@ -109,9 +110,10 @@ function frameApp() {
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
     const typed: string[] = [];
-    const shell = { navigated, traversed, opened, shown, ran, blurred, prompted, typed };
+    const shell = { navigated, updated, traversed, opened, shown, ran, blurred, prompted, typed };
     const frame = new Frame({
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
+        update: (key, change) => void shell.updated.push({ key, change }),
         traverse: (delta) => void shell.traversed.push(delta),
         leave: () => {},
         open: (object, placement) => void shell.opened.push({ object, placement }),
@@ -243,8 +245,9 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("navigation.navigate", {
         path: "/task-1",
         history: "push",
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
     });
+    await app.channel.request("navigation.update", { key: "list", change: { focus: TASK } });
     app.channel.notify("navigation.traverse", { delta: -1 });
     app.channel.notify("document.set", { title: "Ship v2", icon: null, object: TASK });
     app.channel.notify("actions.set", { actions: [action] });
@@ -293,9 +296,16 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                     {
                         path: "/task-1",
                         history: "push",
-                        state: { objects: { task: TASK }, selection: [], focus: null },
+                        state: {
+                            objects: { task: TASK },
+                            selection: [],
+                            focus: null,
+                            list: null,
+                            scroll: null,
+                        },
                     },
                 ],
+                updated: [{ key: "list", change: { focus: TASK } }],
                 traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
                 shown: [{ location: TASKS, placement: BESIDE }],
@@ -352,7 +362,7 @@ test("show an app each entry once, its objects too, and the last one again to it
         key: "entry-2",
         path: "/task-1",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
         type: "push",
     });
     frame.show({
@@ -375,7 +385,7 @@ test("show an app each entry once, its objects too, and the last one again to it
         key: "entry-2",
         path: "/task-1?tab=activity",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
         type: "replace",
     });
     await expect.poll(() => first.called.entries.length).toBe(4);
@@ -391,7 +401,13 @@ test("show an app each entry once, its objects too, and the last one again to it
                 key: "entry-2",
                 path: "/task-1",
                 index: 1,
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: {
+                    objects: { task: TASK },
+                    selection: [],
+                    focus: null,
+                    list: null,
+                    scroll: null,
+                },
                 type: "push",
             },
             {
@@ -405,7 +421,13 @@ test("show an app each entry once, its objects too, and the last one again to it
                 key: "entry-2",
                 path: "/task-1?tab=activity",
                 index: 1,
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: {
+                    objects: { task: TASK },
+                    selection: [],
+                    focus: null,
+                    list: null,
+                    scroll: null,
+                },
                 type: "replace",
             },
         ],
@@ -414,7 +436,13 @@ test("show an app each entry once, its objects too, and the last one again to it
                 key: "entry-2",
                 path: "/task-1?tab=activity",
                 index: 1,
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: {
+                    objects: { task: TASK },
+                    selection: [],
+                    focus: null,
+                    list: null,
+                    scroll: null,
+                },
                 type: "replace",
             },
         ],
@@ -647,6 +675,49 @@ test("list a view's frames until they go", () => {
     });
 });
 
+test("forward changed keybindings alone to each frame", () => {
+    // adopt two frames beside an action with a key
+    const mark = defineAction({
+        name: "mark",
+        title: t`Mark`,
+        icon: "circle",
+        keybinding: "mod+k",
+    });
+    const move = defineAction({
+        name: "move",
+        title: t`Move`,
+        icon: "circle",
+        keybinding: "mod+m",
+    });
+    const actions = new ActionRegistry();
+    actions.handle(mark, { run: () => undefined });
+    const forwarded: [string, string[]][] = [];
+    renderHook(() => {
+        const registry = new FrameRegistry(actions, new SettingPreview());
+        for (const name of ["first", "second"]) {
+            const { frame } = frameApp();
+            vi.spyOn(frame, "forward").mockImplementation(
+                (keybindings) => void forwarded.push([name, keybindings.flatMap(({ key }) => key)]),
+            );
+            registry.adopt(frame, new AbortController().signal);
+        }
+    });
+    flush();
+
+    // place an object, which leaves the keys as they are, then handle another action
+    actions.place(() => Place.current(TASK));
+    flush();
+    actions.handle(move, { run: () => undefined });
+    flush();
+
+    expect(forwarded).toEqual([
+        ["first", ["mod+k"]],
+        ["second", ["mod+k"]],
+        ["first", ["mod+k", "mod+m"]],
+        ["second", ["mod+k", "mod+m"]],
+    ]);
+});
+
 test("forward the keybindings on beside a place that fails, which its part shows", () => {
     // place the task while its part finds it, with a key to mark it
     const errors = vi.spyOn(console, "error");
@@ -697,7 +768,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     // follow the sync of a view framing an app twice
     const { element, frame, closing } = frameApp();
     const panel = frameApp();
-    let sync: ViewSync | undefined;
+    let sync: SyncState | undefined;
     const Framing = () => {
         useFrames()().adopt(frame, closing.signal);
         useFrames()().adopt(panel.frame, panel.closing.signal);

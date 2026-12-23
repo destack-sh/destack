@@ -8,6 +8,7 @@ import { createContext, useContext } from "../solid/context.ts";
 import {
     type Accessor,
     createEffect,
+    createMemo,
     createRoot,
     createSignal,
     getOwner,
@@ -20,7 +21,7 @@ import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
 import { type Choice, type Keybinding, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
-import type { LocationState } from "../location/location.ts";
+import type { LocationChange, LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameMenu } from "./menu.ts";
@@ -61,6 +62,8 @@ export interface FrameShell {
         history: "push" | "replace",
         state: LocationState | null,
     ) => void;
+    /** Replace fields of the state of the entry with a key, nothing for another entry. */
+    readonly update: (key: string, change: LocationChange) => void;
     /** Step through the app's entries by a number at once, back for a negative one. */
     readonly traverse: (delta: number) => void;
     /** Leave the app for a URL, in a new or the current entry. */
@@ -222,6 +225,11 @@ export class Frame {
         return {
             "navigation.navigate": ({ path, history, state }) =>
                 this.#shell.navigate(path, history, state),
+            "navigation.update": ({ key, change }) => {
+                this.#shell.update(key, change);
+
+                return null;
+            },
             "navigation.traverse": ({ delta }) => this.#shell.traverse(delta),
             "navigation.leave": ({ url, history }) => this.#shell.leave(url, history),
             "document.set": (document: FrameDocument) => this.#set.document(document),
@@ -362,20 +370,13 @@ export class Frame {
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
-    /** Read the attributes of the frame's records: its element's kind and title. */
+    /** Read the attributes of the frame's records: its element's kind. */
     #attributes(): Record<string, string> {
-        // read an iframe's title
-        const element = this.#element;
-        if (element instanceof HTMLIFrameElement) {
-            return { "destack.frame.kind": "frame", "destack.frame.title": element.title };
-        }
-        // read a mounted region's label
-        else if (element !== undefined) {
-            const label = element.ariaLabel;
+        // tell an iframe from a mounted region
+        if (this.#element !== undefined) {
+            const isFrame = this.#element instanceof HTMLIFrameElement;
 
-            return label === null
-                ? { "destack.frame.kind": "mount" }
-                : { "destack.frame.kind": "mount", "destack.frame.title": label };
+            return { "destack.frame.kind": isFrame ? "frame" : "mount" };
         }
         // read nothing before an element
         else {
@@ -635,8 +636,8 @@ export class FrameRegistry {
     /** Change the frames from the last ones written. */
     readonly #change: (change: (frames: readonly Frame[]) => readonly Frame[]) => void;
 
-    /** The view's actions, their keybindings run in the view after each frame's own. */
-    readonly #actions: ActionRegistry;
+    /** The view's keybindings, run in the view after each frame's own. */
+    readonly #keybindings: Accessor<readonly Keybinding[]>;
     /** The view's previewed setting values, which each frame shows too. */
     readonly #preview: SettingPreview;
     /** The mounted views resolved for this page, deduplicated by target URL. */
@@ -648,15 +649,23 @@ export class FrameRegistry {
         const [frames, setFrames] = createSignal<readonly Frame[]>([], { ownedWrite: true });
         this.frames = frames;
         this.#change = (change) => void setFrames(change);
-        this.#actions = actions;
         this.#preview = preview;
+
+        // read the view's keybindings once for every frame, while it has one
+        this.#keybindings = createMemo(
+            () => actions.actions(null).flatMap((action) => actions.keybindings(action)),
+            {
+                equals: (before, after) =>
+                    before !== undefined && canonicalize(before) === canonicalize(after),
+                lazy: true,
+            },
+        );
     }
 
     /** Add a frame until the signal aborts, forwarding it the view's keybindings and previews. */
     adopt(frame: Frame, signal: AbortSignal): void {
         // forward the keybindings as they change
-        const actions = this.#actions;
-        createEffect(() => actions.actions(null).flatMap((action) => actions.keybindings(action)), {
+        createEffect(this.#keybindings, {
             effect: (keybindings) => frame.forward(keybindings),
             error: (error) => {
                 ViewState.report(error);

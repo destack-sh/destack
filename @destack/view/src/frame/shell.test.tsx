@@ -21,7 +21,7 @@ import { ViewErroredContext } from "../page/context.ts";
 import { Errored } from "../solid/flow.ts";
 import { render } from "../test/index.ts";
 import { SettingPreview } from "../setting/preview.ts";
-import { createMemo, createRoot } from "../solid/reactive.ts";
+import { createMemo, createRoot, NotReadyError } from "../solid/reactive.ts";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
@@ -124,6 +124,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         {
             "navigation.navigate": (move) => void navigated.push(move),
             "navigation.traverse": ({ delta }) => void traversed.push(delta),
+            "navigation.update": () => undefined,
             "navigation.leave": ignore,
             "document.set": ignore,
             "location.show": ignore,
@@ -191,6 +192,9 @@ test("follow an appearance once", async () => {
 
     // follow and read the task's appearance in one memo, as a card made in a list does
     const read = createRoot(() => createMemo(() => shell.appearance(TASK)()));
+
+    // wait until the shell answers that the person cannot see it
+    expect(read).toThrow(NotReadyError);
     await vi.waitFor(() => expect(read()).toBe(null));
 
     // expect one follow after two round trips through the channel
@@ -305,7 +309,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     navigation.navigate("/main/task-1?tab=activity");
     navigation.navigate("/main/task-2", {
         history: "replace",
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
     });
     navigation.back();
     channel.notify("navigation.entry", {
@@ -332,7 +336,13 @@ test("ask the shell for each move, and show each entry it sends", async () => {
             {
                 path: "/task-2",
                 history: "replace",
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: {
+                    objects: { task: TASK },
+                    selection: [],
+                    focus: null,
+                    list: null,
+                    scroll: null,
+                },
             },
         ],
         traversed: [-1],
@@ -491,6 +501,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     const { port1, port2 } = new MessageChannel();
     const frame = new Frame({
         navigate: ignore,
+        update: ignore,
         traverse: ignore,
         leave: ignore,
         open: ignore,
@@ -540,13 +551,15 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         key: "entry-2",
         path: "/task-1",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
         type: "replace",
     });
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
     expect({ changes, url: shell.navigation.currentEntry.url }).toEqual({
-        changes: [{ objects: { task: TASK }, selection: [], focus: null }],
+        changes: [
+            { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
+        ],
         url: "https://tasks.example.test/main/task-1?category=main&panel=inspector",
     });
 });
@@ -566,6 +579,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const isOpened = Promise.withResolvers<void>();
     const frame = new Frame({
         navigate: ignore,
+        update: ignore,
         traverse: ignore,
         leave: ignore,
         open: (object, placement) => void [opened.push({ object, placement }), isOpened.resolve()],
@@ -609,13 +623,10 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 
-    // log the opened channel as a mount under the region's label
+    // log the opened channel as a mount, without its title
     expect({ opened, logged: logged.mock.calls[0] }).toEqual({
         opened: [{ object: NOTE, placement: BESIDE }],
-        logged: [
-            "destack.frame.opened",
-            { "destack.frame.kind": "mount", "destack.frame.title": "Tasks" },
-        ],
+        logged: ["destack.frame.opened", { "destack.frame.kind": "mount" }],
     });
 
     // type into the next focused field

@@ -6,7 +6,7 @@ import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
 import { ViewPath } from "@destack/package/manifest";
-import { LocationState } from "../location/location.ts";
+import { LocationChange, LocationState } from "../location/location.ts";
 import { ActionAnswer } from "../page/action.ts";
 import { MenuChoice, MenuEntry } from "../page/menu.ts";
 import { StatusEntry } from "../status/status.ts";
@@ -16,7 +16,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 40, oldest: 40 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 41, oldest: 41 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -376,6 +376,12 @@ export const FRAME_METHODS = {
             history: schema.enum(["push", "replace"]),
             state: LocationState.nullable(),
         }),
+    }),
+    /** Ask to replace fields of the state of the entry with a key, nothing for another entry. */
+    "navigation.update": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ key: schema.string(), change: LocationChange }),
+        result: schema.null(),
     }),
     /** Ask to step through the app's entries by a number at once, back for a negative one. */
     "navigation.traverse": FrameMethod.define({

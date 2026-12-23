@@ -14,8 +14,8 @@ import { ScenarioAddress, VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { TIME_PARAMETER } from "../scenario/page/page.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
-import { onCleanup, untrack } from "../solid/reactive.ts";
-import { useLocation } from "./location.ts";
+import { createEffect, flush, onCleanup, untrack } from "../solid/reactive.ts";
+import { LocationState, useLocation } from "./location.ts";
 import { Outlet } from "./outlet.tsx";
 import { PanelOutlet } from "./panel.tsx";
 import type { JSX } from "@solidjs/web";
@@ -144,6 +144,7 @@ async function frameShell(path: string) {
         {
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,
+            "navigation.update": ignore,
             "navigation.leave": ignore,
             "document.set": (described) => void documents.push(described),
             "object.open": ignore,
@@ -445,6 +446,43 @@ test("read the current location", () => {
     expect(read).toEqual(["/tasks", "/board"]);
 });
 
+test("keep the location while its entry's selection and scroll change", () => {
+    // follow a main view's location
+    const first = routes();
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: first.all,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const tab = testBrowser();
+    const followed: string[] = [];
+    const Address = () => {
+        const [location] = useLocation(main);
+        createEffect(location, ({ path }) => void followed.push(path));
+
+        return <p>{location().path}</p>;
+    };
+    show(main, "/tasks", Address, refuse, tab);
+    flush();
+
+    // select an object and scroll, then move
+    const { key } = tab.navigation.currentEntry;
+    LocationState.update(tab.navigation, key, { selection: [VISITOR] });
+    flush();
+    LocationState.update(tab.navigation, key, {
+        scroll: { top: 120, anchor: null },
+    });
+    flush();
+    tab.navigation.navigate(new URL("/board", tab.navigation.currentEntry.url).href, {
+        history: "push",
+    });
+    flush();
+
+    expect(followed).toEqual(["/tasks", "/board"]);
+});
+
 test("keep the objects a path alone opens in its entry, rendering its route once", async () => {
     // declare notes, and count each render of a note's route
     const note = defineObject({
@@ -496,6 +534,8 @@ test("keep the objects a path alone opens in its entry, rendering its route once
             },
             selection: [],
             focus: null,
+            list: null,
+            scroll: null,
         });
     expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
         renders: 1,
@@ -648,7 +688,13 @@ test("place the objects the location opens as current in a panel", async () => {
     );
     await expect.poll(() => element.textContent).toBe("none");
     tab.navigation.updateCurrentEntry({
-        state: { objects: { note: note.reference(scope, id) }, selection: [], focus: null },
+        state: {
+            objects: { note: note.reference(scope, id) },
+            selection: [],
+            focus: null,
+            list: null,
+            scroll: null,
+        },
     });
 
     // read the note as current in the panel
