@@ -114,7 +114,8 @@ function ObjectReactionReader(properties: Parameters<typeof ObjectReactionProvid
                 parent: {
                     packageId: properties.object.package.id,
                     type: properties.object.name,
-                    id: { in: [...properties.ids] },
+                    // ask the same question whatever order the objects are in
+                    id: { in: properties.ids.toSorted() },
                 },
             },
             orderBy: { createdAt: "asc" },
