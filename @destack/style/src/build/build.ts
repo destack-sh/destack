@@ -8,6 +8,7 @@ import type { TransformCache } from "@destack/package/build";
 import type { Resolver } from "@destack/package/resolver";
 import { DependencyName } from "@destack/package";
 import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
+import type { Runtime } from "@destack/package/runtime";
 
 /** The stylesheet module that carries the StyleX rules a document uses. */
 const SHEET_ID = "virtual:stylex.css";
@@ -34,8 +35,8 @@ const RESOLVED_SHEET_ID = `\0${SHEET_ID}`;
 /** The name of the stylesheet each build writes its StyleX rules into. */
 const SHEET_FILE = "stylex.css";
 
-/** The file a build keeps its StyleX rules in, beside each output's modules. */
-const RULES_FILE = "stylex.json";
+/** The file with a build's StyleX constants. */
+const CONSTANTS_FILE = "stylex.json";
 
 /** One StyleX rule: its class name, its left-to-right and right-to-left text, and its priority. */
 const Rule = schema.tuple([
@@ -51,8 +52,8 @@ const Rule = schema.tuple([
 /** One StyleX rule. */
 type Rule = schema.Infer<typeof Rule>;
 
-/** The rules file a build keeps for the builds depending on it, by module path in its package. */
-const RuleFile = schema.array(schema.tuple([schema.string().min(1), schema.array(Rule)]));
+/** The constants of a build, by module path. */
+const ConstantFile = schema.array(schema.tuple([schema.string().min(1), schema.array(Rule)]));
 
 /** The package of the styles. */
 const STYLE_PACKAGE = "@destack/style";
@@ -74,11 +75,21 @@ const MODULE_PATTERN = /\.[cm]?[jt]sx?(?:\?|$)/u;
 const LAYERS = { before: ["base", "components"] };
 
 /**
- * The rules each build keeps, read once per process by its directory.
+ * The number of rule layers, one per thousand of priority.
  *
- * A build's directory is named by its digest, so its rules never change.
+ * StyleX adds up to 4000 for a property, 5000 for a pseudo-element, and some for each condition.
  */
-const RULES = new Map<string, Promise<schema.Infer<typeof RuleFile>>>();
+const PRIORITY_LAYERS = 16;
+
+/** The least priority StyleX writes into a layer. */
+const LAYER_PRIORITY = 0.1;
+
+/**
+ * The constants of each build, by its directory.
+ *
+ * A build's directory never changes, so each is read once.
+ */
+const CONSTANTS = new Map<string, Promise<schema.Infer<typeof ConstantFile>>>();
 
 /** The directory a dependency's modules lie below in its build's tree. */
 const NODE_MODULES = "/node_modules/";
@@ -88,15 +99,16 @@ let SHEET_IDENTITY: Promise<readonly string[]> | undefined;
 
 /** Compile StyleX styles in builds of packages that depend on `@destack/style`. */
 export const styleExtension = {
-    interface: [RULES_FILE],
-    transform: ({ directory, dependencies, resolver, environment, cache }) => [
-        stylePlugin(directory, dependencies, resolver, environment, cache),
+    interface: [CONSTANTS_FILE],
+    transform: ({ directory, runtime, dependencies, resolver, environment, cache }) => [
+        stylePlugin(directory, runtime, dependencies, resolver, environment, cache),
     ],
 } satisfies BuildExtension;
 
-/** Compile each module's styles, keep the build's rules, and append every rule to the sheet. */
+/** Compile each module's styles into the package's stylesheet. */
 function stylePlugin(
     directory: string,
+    runtime: Runtime,
     dependencies: Readonly<Record<string, string>>,
     resolver: Resolver,
     environment: Environment<"files">,
@@ -163,50 +175,66 @@ function stylePlugin(
                 }
             }
 
-            // keep the build's own rules for the builds depending on it, sorted by module path in the package
+            // collect the package's constants
             const kept = [...own]
-                .map(([module, rules]) => [relative(directory, module), rules] as const)
-                .filter(([module]) => !module.startsWith(".."))
+                .map(([module, rules]) => {
+                    const constants = rules.filter(([, rule]) => rule.constKey !== undefined);
+
+                    return [relative(directory, module), constants] as const;
+                })
+                .filter(([module, constants]) => !module.startsWith("..") && constants.length > 0)
                 .toSorted(([left], [right]) => (left < right ? -1 : Number(left > right)));
             if (kept.length > 0) {
                 this.emitFile({
                     type: "asset",
-                    fileName: RULES_FILE,
+                    fileName: CONSTANTS_FILE,
                     source: JSON.stringify(kept),
                 });
             }
 
-            // write every rule into the build's own stylesheet, which the chunk importing the sheet module imports
-            const chunks = Object.values(bundle).filter((output) => output.type === "chunk");
-            const holder = chunks.find((chunk) => chunk.moduleIds.includes(RESOLVED_SHEET_ID));
-            if (holder !== undefined && holder.viteMetadata === undefined) {
-                throw new TypeError(
-                    `chunk '${holder.fileName}' is invalid: imports the sheet module without the stylesheets it imports`,
-                );
+            // write a stylesheet for browsers only
+            if (runtime !== "browser") {
+                return;
             }
-            const imported = holder?.viteMetadata?.importedCss;
-            if (imported !== undefined) {
-                // add the rules of every build the package runs with: its dependencies' and the engine's
-                const packages = [...Object.values(dependencies), ...resolver.packages.values()];
-                const depended = await builtRules(packages, environment);
-                const css = await cachedSheet([...depended, ...own], cache, environment);
-                const reference = this.emitFile({ type: "asset", name: SHEET_FILE, source: css });
 
-                // replace the sheet an earlier build of a warm bundle added, as chunks' metadata outlives it
-                for (const chunk of chunks) {
-                    if (added !== undefined) {
-                        chunk.viteMetadata?.importedCss.delete(added);
-                    }
+            // find the chunks with styles
+            const chunks = Object.values(bundle).filter((output) => output.type === "chunk");
+            const styled = chunks.filter((chunk) =>
+                chunk.moduleIds.some((id) => id === RESOLVED_SHEET_ID || own.has(id)),
+            );
+
+            // remove the sheet of the last build
+            for (const chunk of chunks) {
+                if (added !== undefined) {
+                    chunk.viteMetadata?.importedCss.delete(added);
                 }
-                added = this.getFileName(reference);
-                imported.add(added);
+            }
+            added = undefined;
+            if (own.size === 0) {
+                return;
+            }
+
+            // read the constants of the dependencies
+            const packages = [...Object.values(dependencies), ...resolver.packages.values()];
+            const constants = await builtConstants(packages, environment);
+            const css = await cachedSheet([...constants, ...own], cache, environment);
+            added = this.getFileName(
+                this.emitFile({ type: "asset", name: SHEET_FILE, source: css }),
+            );
+            for (const chunk of styled) {
+                if (chunk.viteMetadata === undefined) {
+                    throw new TypeError(
+                        `chunk '${chunk.fileName}' is invalid: has styles without the stylesheets it imports`,
+                    );
+                }
+                chunk.viteMetadata.importedCss.add(added);
             }
         },
     };
 }
 
-/** Read the rules of each build among some package directories, by module, sources aside. */
-async function builtRules(
+/** Read the constants of some built packages, by module. */
+async function builtConstants(
     directories: readonly string[],
     environment: Pick<Environment<"files">, "files" | "crypto">,
 ): Promise<Map<string, Rule[]>> {
@@ -218,20 +246,20 @@ async function builtRules(
         }
     }
 
-    // read each build's rules once per process, under its modules
-    const rules = new Map<string, Rule[]>();
+    // read each build once
+    const constants = new Map<string, Rule[]>();
     for (const build of builds) {
-        let read = RULES.get(build);
+        let read = CONSTANTS.get(build);
         if (read === undefined) {
-            read = readRules(build, environment);
-            RULES.set(build, read);
+            read = readConstants(build, environment);
+            CONSTANTS.set(build, read);
         }
-        for (const [module, moduleRules] of await read) {
-            rules.set(join(build, module), moduleRules);
+        for (const [module, own] of await read) {
+            constants.set(join(build, module), own);
         }
     }
 
-    return rules;
+    return constants;
 }
 
 /** Find the source file of a style import, which StyleX hashes its variables by. */
@@ -257,27 +285,27 @@ async function styleSource(
     return source === undefined ? undefined : join(directory, source);
 }
 
-/** Read the StyleX rules a build keeps, in the rules files its file list has. */
-async function readRules(
+/** Read the constants of one build. */
+async function readConstants(
     directory: string,
     environment: Pick<Environment<"files">, "files" | "crypto">,
-): Promise<schema.Infer<typeof RuleFile>> {
-    // read the build's file list, then each output's rules file
+): Promise<schema.Infer<typeof ConstantFile>> {
+    // read the constants of each output
     const build = await BuildReader.openDirectory(
         directory,
         environment.files,
         environment.crypto,
         new BuildListCache(),
     );
-    const listed = (await build.files()).filter((file) => basename(file.path) === RULES_FILE);
+    const listed = (await build.files()).filter((file) => basename(file.path) === CONSTANTS_FILE);
     const decoder = new TextDecoder();
-    const rules = await Promise.all(
+    const constants = await Promise.all(
         listed.map(async (file) =>
-            RuleFile.parse(JSON.parse(decoder.decode(await build.load(file.path)))),
+            ConstantFile.parse(JSON.parse(decoder.decode(await build.load(file.path)))),
         ),
     );
 
-    return rules.flat();
+    return constants.flat();
 }
 
 /** Read the sheet a build's rules make from the cache by their digest, else make and keep it. */
@@ -311,15 +339,28 @@ async function cachedSheet(
     return css;
 }
 
-/** Write rules as one stylesheet after the base layer, lowered to the baseline browsers. */
+/** Write rules as one stylesheet with numbered layers. */
 function sheetOf(rules: readonly Rule[]): string {
     // leave a sheet without rules empty
     if (rules.length === 0) {
         return "";
     }
 
-    // order the rules into layers, then lower them as every browser stylesheet is
-    const collected = stylex.processStylexRules(rules, { useLayers: LAYERS });
+    // refuse priorities above the last layer
+    const highest = Math.max(...rules.map(([, , priority]) => priority));
+    if (highest >= PRIORITY_LAYERS * 1000) {
+        throw new TypeError(
+            `style priority '${String(highest)}' is invalid: must be below '${String(PRIORITY_LAYERS * 1000)}'`,
+        );
+    }
+
+    // number the layers alike in every sheet
+    const levels = Array.from({ length: PRIORITY_LAYERS }, (_, index): Rule => [
+        `layer${String(index)}`,
+        { ltr: ".layer{}" },
+        index * 1000 + LAYER_PRIORITY,
+    ]);
+    const collected = stylex.processStylexRules([...levels, ...rules], { useLayers: LAYERS });
     const { lightningcss } = runtimeCss("browser");
     try {
         const { code } = transform({

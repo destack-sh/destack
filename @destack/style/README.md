@@ -11,7 +11,7 @@ You describe colors and gradients in CSS Color 4, other values in the W3C design
 2. **References**: put a theme's token such as `{space.4}` in place of a value with `Reference`.
 3. **Motion**: ease changes and animate elements with `Transition` and `Motion`.
 4. **Styles**: declare styles with `create`, lay them out with `media` and `frame`, and apply them with `attrs` and `attributes`.
-5. **Stylesheet**: compile every package's styles into one stylesheet with `styleExtension`.
+5. **Stylesheet**: compile each package's styles into a stylesheet of its own with `styleExtension`.
 
 For example, this is how you style a card with a lighter cyan, a soft shadow, a token's padding and a springy lift.
 
@@ -452,7 +452,7 @@ export const page = style.create({
 ### Stylesheet
 
 `styleExtension` compiles the styles of every package that depends on `@destack/style`.
-`virtual:stylex.css` is the one stylesheet of a build and its dependencies.
+`virtual:stylex.css` is the stylesheet of a build, and a page also links those of the packages it imports.
 
 | Layer               | What it contains                                 |
 | ------------------- | ------------------------------------------------ |
@@ -522,11 +522,11 @@ export const styles = style.create({
 
 Styles, variables and themes are StyleX's, exported from here so a package imports one module.
 
-| StyleX                                    | `@destack/style`           | Difference                          |
-| ----------------------------------------- | -------------------------- | ----------------------------------- |
-| `stylex.create`, `props`, `defineVars`, … | `style.create`, `props`, … |                                     |
-| `stylex.attrs`                            | `attrs`, `attributes`      | `attributes` adds an inline style   |
-| the bundler plugin's stylesheet           | `virtual:stylex.css`       | one stylesheet for every dependency |
+| StyleX                                    | `@destack/style`           | Difference                        |
+| ----------------------------------------- | -------------------------- | --------------------------------- |
+| `stylex.create`, `props`, `defineVars`, … | `style.create`, `props`, … |                                   |
+| `stylex.attrs`                            | `attrs`, `attributes`      | `attributes` adds an inline style |
+| the bundler plugin's stylesheet           | `virtual:stylex.css`       | one stylesheet for each package   |
 
 ### Tailwind
 
