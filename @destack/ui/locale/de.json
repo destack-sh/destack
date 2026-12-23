@@ -118,6 +118,7 @@
             "locations": [
                 "src/frame/frame.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx"
             ],
