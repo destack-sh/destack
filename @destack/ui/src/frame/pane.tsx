@@ -1,9 +1,11 @@
 import { Failure } from "@destack/error";
 import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
 import { Loader } from "../loader/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
 import { FrameActionMenu } from "./menu.tsx";
 
@@ -15,6 +17,9 @@ const styles = style.create({
     },
     layer: {
         gridArea: "1 / 1",
+    },
+    skeleton: {
+        padding: space[4],
     },
 });
 
@@ -52,8 +57,15 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             {/* Frame */}
             <FrameElement {...properties} xstyle={styles.layer} />
 
-            {/* Loading indicator */}
-            <Show when={isLoading()}>
+            {/* Lines while a panel loads, as the tab's content has the one indicator */}
+            <Show when={isLoading() && properties.panel !== undefined}>
+                <div {...style.attrs(styles.layer, styles.skeleton)}>
+                    <SkeletonText lines={3} />
+                </div>
+            </Show>
+
+            {/* Loading indicator of the content */}
+            <Show when={isLoading() && properties.panel === undefined}>
                 <Loader xstyle={styles.layer} />
             </Show>
 

@@ -149,6 +149,18 @@ function showBoard(
     return { container, calls, frame, thrown };
 }
 
+test("draw the loading indicator for an app, and lines for its panel", () => {
+    // load a board and its inspector, neither answered yet
+    const slots = [undefined, "inspector"].map((panel) =>
+        [
+            ...showBoard([], panel).container.querySelectorAll(
+                "[data-slot=loader], [data-slot=skeleton-text]",
+            ),
+        ].map((element) => element.getAttribute("data-slot")),
+    );
+    expect(slots).toEqual([["loader"], ["skeleton-text"]]);
+});
+
 test("draw a refused app in its pane", async () => {
     const { container, frame } = showBoard([Response.json(FORBIDDEN, { status: 403 })]);
     await expect.poll(() => frame.failure()?.code).toBe("FORBIDDEN");

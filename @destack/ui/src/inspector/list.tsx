@@ -35,7 +35,6 @@ import {
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ItemGroup } from "../item/index.ts";
-import { Loader } from "../loader/index.ts";
 import {
     ObjectFilter,
     ObjectFilterFacet,
@@ -99,7 +98,7 @@ export function InspectorList(properties: {
     const type = useObjectType(reference, () => view().space);
 
     return (
-        <Loading fallback={<Loader />}>
+        <Loading fallback={<SkeletonText lines={3} />}>
             <Show when={type()} keyed>
                 {(object) => (
                     <InspectorListContent
