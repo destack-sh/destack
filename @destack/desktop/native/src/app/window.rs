@@ -1,7 +1,11 @@
+#[cfg(target_os = "macos")]
+use super::titlebar;
 use crate::host::{Event, Input};
 use serde::{Deserialize, Serialize};
 use std::io;
 use tauri::webview::NewWindowResponse;
+#[cfg(target_os = "macos")]
+use tauri::webview::PageLoadEvent;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -112,6 +116,8 @@ impl Window {
             .chain(&self.origins)
             .map(tauri::Url::origin)
             .collect();
+        #[cfg(target_os = "macos")]
+        let own = self.url.clone();
         let navigation = input.clone();
         let opening = input.clone();
         let (id, kind) = (self.id.clone(), self.kind);
@@ -130,6 +136,12 @@ impl Window {
                 navigate(&opening, &opened, &destination);
 
                 NewWindowResponse::Deny
+            })
+            // title the window as its page, which the system lists it by
+            .on_document_title_changed(|window, title| {
+                if let Err(error) = window.set_title(&title) {
+                    eprintln!("{error}");
+                }
             });
 
         // size a view where it last sat, and float the palette in the middle of the screen
@@ -145,6 +157,27 @@ impl Window {
                 .decorations(false)
                 .resizable(false)
                 .skip_taskbar(true),
+        };
+
+        // let a view draw to the window's top edge, around the native buttons
+        #[cfg(target_os = "macos")]
+        let builder = if kind == WindowKind::View {
+            titlebar::allow(app, &self.id, &own)?;
+            builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(titlebar::BUTTON_POSITION)
+                .initialization_script(titlebar::script())
+                .on_page_load(|window, load| {
+                    // tell a page loaded in full screen that the buttons are gone
+                    if load.event() == PageLoadEvent::Finished
+                        && let Err(error) = titlebar::tell(&window)
+                    {
+                        eprintln!("{error}");
+                    }
+                })
+        } else {
+            builder
         };
 
         // separate each origin's storage across native webviews
@@ -185,8 +218,14 @@ fn observe(
         (WindowKind::View, WindowEvent::CloseRequested { .. }) => {
             Event::WindowClosed { id }.report(app, input);
         }
-        // report where the person placed a view
+        // report where the person placed a view, and tell its page the room a resize leaves the buttons
         (WindowKind::View, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
+            #[cfg(target_os = "macos")]
+            if matches!(event, WindowEvent::Resized(_))
+                && let Err(error) = titlebar::tell(window)
+            {
+                Event::failed("window.titlebar", error).report(app, input);
+            }
             match bounds(window) {
                 Ok(bounds) => Event::WindowMoved { id, bounds }.report(app, input),
                 Err(error) => Event::failed("window.moved", error).report(app, input),
