@@ -116,6 +116,8 @@ const styles = style.create({
     group: {
         display: "flex",
         flexDirection: "column",
+        // clip a swiped item
+        overflowX: { default: null, ":has(> [data-swiping])": "clip" },
         marginInline: {
             default: null,
             [style.when.ancestor(":is(*)", contentMarker)]: `calc(-1 * ${space[4]})`,

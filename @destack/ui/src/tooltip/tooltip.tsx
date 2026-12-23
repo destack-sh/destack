@@ -16,7 +16,7 @@ import {
     useContext,
     useEnvironment,
 } from "@destack/view";
-import { Hover } from "../interaction/index.ts";
+import { Hover, LongPress } from "../interaction/index.ts";
 import {
     type ElementProperties,
     mergeProperties,
@@ -282,7 +282,7 @@ function isReturned(event: FocusEvent & { readonly currentTarget: HTMLElement })
     return popup !== null && !popup.contains(currentTarget);
 }
 
-/** Render the element that shows its tooltip on hover after the delay and on focus at once. */
+/** Render the element that opens a tooltip. */
 export function TooltipTrigger<Payload = unknown>(
     properties: TooltipTriggerProperties<Payload>,
 ): JSX.Element {
@@ -305,12 +305,25 @@ export function TooltipTrigger<Payload = unknown>(
         },
     });
 
+    // open the tooltip on a long press
+    const press = new LongPress(
+        {
+            pointerType: "touch",
+            isDisabled: () =>
+                element?.hasAttribute("aria-label") !== true ||
+                element.closest("[data-context-menu]") !== null,
+            onLongPress: ({ target, pressed }) =>
+                tooltip.open(change("trigger-press", target, pressed)),
+        },
+        useEnvironment().clock,
+    );
+
     return renderElement(
         "button",
         "tooltip-trigger",
         rest,
         [],
-        mergeProperties(hover.attributes(), {
+        mergeProperties(mergeProperties(hover.attributes(), press.attributes()), {
             type: "button" as const,
             get "data-popup-open"() {
                 return tooltip.state.isFrom(element) ? "" : undefined;

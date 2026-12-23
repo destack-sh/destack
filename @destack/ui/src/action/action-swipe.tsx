@@ -1,5 +1,6 @@
 import type { Clock } from "@destack/environment";
 import type { Action } from "@destack/object";
+import { DeclarationReference } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space, swatch, weight } from "@destack/theme/tokens.stylex";
@@ -71,6 +72,14 @@ interface SwipeAction {
     readonly entry: MenuEntry;
 }
 
+/** The actions of a row's two swipes. */
+export interface ActionSwipeSides {
+    /** The action of a swipe to the right. */
+    readonly right: Action;
+    /** The action of a swipe to the left. */
+    readonly left: Action;
+}
+
 /** The actions a finger runs by swiping an object's row, picked from those its menu lists. */
 export class ActionSwipe {
     /** The swipe the row follows. */
@@ -83,12 +92,15 @@ export class ActionSwipe {
     readonly #listed: Accessor<readonly SwipeAction[]>;
     /** Replace the actions on the row. */
     readonly #setListed: Setter<readonly SwipeAction[]>;
+    /** The row's own swipe actions, absent for the defaults. */
+    readonly #sides: ActionSwipeSides | undefined;
 
     /** Create a row's swipe that runs the page's actions. */
     constructor(
         actions: ActionRegistry,
         locale: ReturnType<typeof useLocale>,
         clock: Pick<Clock, "setTimeout" | "clearTimeout">,
+        sides?: ActionSwipeSides,
     ) {
         // start without actions
         const [listed, setListed] = createSignal<readonly SwipeAction[]>([], { ownedWrite: true });
@@ -96,6 +108,7 @@ export class ActionSwipe {
         this.#locale = locale;
         this.#listed = listed;
         this.#setListed = setListed;
+        this.#sides = sides;
 
         // run the action of the side the row leaves to
         this.#swipe = new Swipe(
@@ -126,10 +139,21 @@ export class ActionSwipe {
         return this.#swipe.leaving() !== undefined;
     }
 
-    /** Find what a side runs: the app's first action to the right, archiving to the left. */
+    /** Find the action of a swipe. */
     at(side: Side | undefined): SwipeAction | undefined {
+        // use the row's own action
+        const sides = this.#sides;
+        if (sides !== undefined && (side === "left" || side === "right")) {
+            const key = DeclarationReference.key(sides[side].reference);
+
+            return this.#listed().find(
+                ({ action, entry }) =>
+                    DeclarationReference.key(action.reference) === key &&
+                    entry.state.kind === "run",
+            );
+        }
         // archive or bring back
-        if (side === "left") {
+        else if (side === "left") {
             return this.#listed().find(({ action: { call } }) =>
                 call === undefined
                     ? false
@@ -182,9 +206,9 @@ export class ActionSwipe {
     }
 }
 
-/** Create the swipe of an object's row, which runs the page's actions. */
-export function useActionSwipe(): ActionSwipe {
-    return new ActionSwipe(useActions(), useLocale(), useEnvironment().clock);
+/** Create a row's swipe, with its own actions if given. */
+export function useActionSwipe(sides?: ActionSwipeSides): ActionSwipe {
+    return new ActionSwipe(useActions(), useLocale(), useEnvironment().clock, sides);
 }
 
 /** Render the action a swiped row runs, in the room the row leaves. */

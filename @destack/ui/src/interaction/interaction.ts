@@ -81,6 +81,30 @@ export function takePointer(element: HTMLElement, event: PointerEvent): void {
     );
 }
 
+/** Open the context menu at a point, which Safari skips on touch. */
+export function requestMenu(
+    target: Element,
+    point: { readonly clientX: number; readonly clientY: number },
+): void {
+    target.dispatchEvent(
+        new PointerEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: target.ownerDocument.defaultView,
+            clientX: point.clientX,
+            clientY: point.clientY,
+            buttons: 1,
+            pointerType: "touch",
+        }),
+    );
+}
+
+/** Prevent an event's default action. */
+export function prevent(event: Event): void {
+    event.preventDefault();
+}
+
 /** Stop a click from reaching the element under it, and the default the browser runs for it. */
 export function stopClick(click: MouseEvent): void {
     click.preventDefault();

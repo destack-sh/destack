@@ -5,7 +5,7 @@ import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ActionRegistry, flush, onCleanup, useActions } from "@destack/view";
 import { render, wait } from "@destack/view/test";
-import { ActionSwipeMark, useActionSwipe } from "./index.ts";
+import { ActionSwipeMark, type ActionSwipeSides, useActionSwipe } from "./index.ts";
 
 /** A chore people finish and archive. */
 const chore = defineObject(
@@ -34,13 +34,13 @@ const finish = defineAction({
 });
 
 /** Draw a chore's row that a pointer swipes, recording the actions it runs. */
-function drawChore() {
+function drawChore(sides?: ActionSwipeSides) {
     // draw the row with an action of the app and the engine's archiving
     const ran: string[] = [];
     const actions = new ActionRegistry();
     const reference = chore.reference("space-1", "chore-1");
     const Row = () => {
-        const swipe = useActionSwipe();
+        const swipe = useActionSwipe(sides);
         const registry = useActions();
         for (const action of [chore.action("archive"), finish]) {
             onCleanup(registry.handle(action, { run: () => void ran.push(action.name) }));
@@ -97,5 +97,17 @@ test("run a row's main action to the right and archive it to the left", async ()
         left: ["Archive", "", ["chore.archive"]],
         short: ["Finish", undefined, []],
         mouse: [undefined, undefined, []],
+    });
+});
+
+test("run the actions a row states for its sides", async () => {
+    // swap the two sides
+    const swipe = drawChore({ right: chore.action("archive"), left: finish });
+    const right = await swipe(100);
+    const left = await swipe(-100);
+
+    expect({ right, left }).toEqual({
+        right: ["Archive", "", ["chore.archive"]],
+        left: ["Finish", "", ["chore.finish"]],
     });
 });

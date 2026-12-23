@@ -10,6 +10,7 @@ import {
     interactionOf,
     type PointerType,
     pointerTypeOf,
+    prevent,
     REST_DISTANCE,
     stopClick,
     takePointer,
@@ -215,6 +216,11 @@ export class Move {
                 }
             };
             element.addEventListener("touchmove", claim, { passive: false, signal });
+        }
+
+        // block the browser's menu
+        if (run.pointerType === "touch" && this.#options.delay !== undefined) {
+            view.addEventListener("contextmenu", prevent, options);
         }
 
         // start a finger's move once it rested for the delay

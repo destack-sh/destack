@@ -35,6 +35,7 @@ import {
     untrack,
     useActions,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
 import { copyLink, type Shell, useShell } from "@destack/view/frame";
@@ -45,6 +46,7 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
 import { Icon } from "../icon/index.ts";
+import { LongPress, requestMenu } from "../interaction/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { OverflowHiddenContext, OverflowMenuItem } from "../overflow/index.ts";
 import type { Point } from "../position/index.ts";
@@ -81,7 +83,8 @@ export function MenuActionList(): JSX.Element {
         const isOpen = state.root().isOpen();
         const element = state.origin();
         const rows = read();
-        const running = rows?.element === element ? rows.actions : actions.actionsOn(element);
+        const running =
+            rows?.element === element ? rows.actions : untrack(() => actions.actionsOn(element));
 
         return isOpen ? running : (last ?? []);
     });
@@ -505,10 +508,33 @@ export function ActionMenu(): JSX.Element {
             (short.isOpen() ? short : state).release.await(event);
         }
     };
+
+    // open the menu on a long press
+    const press = new LongPress(
+        {
+            pointerType: "touch",
+            canStart: ({ target }) =>
+                target instanceof Element &&
+                !isTextField(target) &&
+                actions.targetAt(target) !== undefined,
+            onLongPress: ({ pressed }) => {
+                const { target } = pressed;
+                if (target instanceof Element) {
+                    requestMenu(target, pressed);
+                }
+            },
+        },
+        useEnvironment().clock,
+    );
     onSettled(() => {
         // listen on the whole document until the menu goes
         const closing = new AbortController();
-        content?.ownerDocument.addEventListener("contextmenu", ask, { signal: closing.signal });
+        const { signal } = closing;
+        const page = content?.ownerDocument;
+        page?.addEventListener("contextmenu", ask, { signal });
+        page?.documentElement.addEventListener("pointerdown", press.attributes().onPointerDown, {
+            signal,
+        });
 
         return () => closing.abort();
     });
@@ -557,7 +583,11 @@ function PageActionList(): JSX.Element {
     const source = new PageMenu(
         actions,
         () => menu.origin(),
-        () => pageActions(actions, menu.origin()),
+        () => {
+            const element = menu.origin();
+
+            return untrack(() => pageActions(actions, element));
+        },
     );
 
     return <MenuEntryList source={source} />;

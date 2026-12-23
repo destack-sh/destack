@@ -96,6 +96,7 @@ export function ContextMenuTrigger<Payload = unknown>(
         rest,
         styles.trigger,
         mergeProperties(press.attributes(), {
+            "data-context-menu": "",
             ref: (target: HTMLDivElement) => {
                 element = target;
                 if (given === undefined) {

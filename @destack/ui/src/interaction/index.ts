@@ -1,4 +1,4 @@
-export { TOUCH } from "./interaction.ts";
+export { requestMenu, TOUCH } from "./interaction.ts";
 export type { InteractionEvent, PointerType } from "./interaction.ts";
 export * from "./press.ts";
 export * from "./long-press.ts";

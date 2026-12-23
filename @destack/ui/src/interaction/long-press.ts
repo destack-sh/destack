@@ -6,6 +6,7 @@ import {
     interactionOf,
     isVirtualPointer,
     pointerTypeOf,
+    prevent,
     REST_DISTANCE,
     stopClick,
     takePointer,
@@ -39,6 +40,8 @@ export interface LongPressOptions {
     readonly accessibilityDescription?: () => string;
     /** The only pointer that long-presses, a mouse, a pen or a finger by default. */
     readonly pointerType?: "mouse" | "pen" | "touch";
+    /** Report whether a press may start here. */
+    readonly canStart?: (event: PointerEvent) => boolean;
     /** Report whether the element takes no long presses. */
     readonly isDisabled?: () => boolean;
 }
@@ -70,6 +73,8 @@ export class LongPress {
     readonly #descriptionId: string | undefined;
     /** The pointer that waits. */
     #run: LongPressRun | undefined = undefined;
+    /** Whether the handler is running. */
+    #isHandling = false;
     /** The listeners that prevent the click and the menu a long press leaves behind. */
     #leftovers = new AbortController();
 
@@ -152,7 +157,12 @@ export class LongPress {
         this.#leftovers = new AbortController();
         if (pressed.pointerType === "touch") {
             const { signal } = this.#leftovers;
-            element.addEventListener("contextmenu", prevent, { signal, capture: true });
+            const keep = (event: Event): void => {
+                if (!this.#isHandling) {
+                    prevent(event);
+                }
+            };
+            element.addEventListener("contextmenu", keep, { signal, capture: true });
             view.addEventListener("pointerup", () => this.#release(), {
                 signal,
                 once: true,
@@ -180,9 +190,13 @@ export class LongPress {
 
         // focus the element, as a touch screen focuses only on release
         if (element.ownerDocument.activeElement !== element) {
-            element.focus({ preventScroll: true });
+            element.focus({ preventScroll: true, focusVisible: false });
         }
+
+        // run the handler
+        this.#isHandling = true;
         this.#options.onLongPress?.(stepOf("longpress", element, pressed, pressed, false));
+        this.#isHandling = false;
     }
 
     /** Let the browser's click and menu through again shortly after the release. */
@@ -222,14 +236,10 @@ export class LongPress {
             event.button === 0 &&
             !isVirtualPointer(event) &&
             this.#options.isDisabled?.() !== true &&
+            this.#options.canStart?.(event) !== false &&
             (only === undefined || pointerTypeOf(event) === only)
         );
     }
-}
-
-/** Keep the browser from acting on an event. */
-function prevent(event: Event): void {
-    event.preventDefault();
 }
 
 /** Read a step of a long press from the pointer event at hand. */

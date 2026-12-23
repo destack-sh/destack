@@ -12,7 +12,8 @@ import {
     type Setter,
 } from "@destack/view";
 import type { Transition } from "@destack/view/motion";
-import { Move, type PointerType } from "../interaction/index.ts";
+import { Move, type PointerType, requestMenu } from "../interaction/index.ts";
+import { REST_DISTANCE } from "../interaction/interaction.ts";
 import { mergeProperties } from "../render/index.ts";
 import { Scroll } from "../position/index.ts";
 import { inDocumentOrder } from "../collection/index.ts";
@@ -281,6 +282,8 @@ export class Draggable implements DragSource {
     readonly #isDisabled: (() => boolean) | undefined;
     /** The move that lifts it: a mouse or pen past the distance, a finger resting still. */
     readonly #move: Move;
+    /** Whether the finger is still where it pressed. */
+    #isResting = false;
 
     /** Create a draggable and add it to a manager until its owner goes. */
     constructor(options: DraggableOptions, manager: DragManager) {
@@ -303,19 +306,35 @@ export class Draggable implements DragSource {
                 keys: [],
                 isDisabled: () => this.isDisabled(),
                 canStart: (event) => !isOnControl(event) && options.canLift?.(event) !== false,
-                onMoveStart: (event) => manager.lift(this.id, this.kind, event.pointerType),
-                onMove: (event) =>
+                onMoveStart: (event) => {
+                    this.#isResting = event.pointerType === "touch" && this.kind === "move";
+                    manager.lift(this.id, this.kind, event.pointerType);
+                },
+                onMove: (event) => {
+                    this.#isResting &&= Math.hypot(event.offsetX, event.offsetY) <= REST_DISTANCE;
                     manager.follow(
                         event.clientX,
                         event.clientY,
                         event.offsetX,
                         event.offsetY,
                         event.altKey ? "copy" : "move",
-                    ),
-                onMoveEnd: (event) =>
-                    event.isCancelled
-                        ? manager.cancel()
-                        : manager.drop(event.altKey ? "copy" : "move"),
+                    );
+                },
+                onMoveEnd: (event) => {
+                    // cancel the drag
+                    if (event.isCancelled) {
+                        manager.cancel();
+                    }
+                    // open the item's menu
+                    else if (this.#isResting) {
+                        manager.cancel();
+                        requestMenu(event.target, event);
+                    }
+                    // drop the item
+                    else {
+                        manager.drop(event.altKey ? "copy" : "move");
+                    }
+                },
             },
             manager.environment.clock,
         );

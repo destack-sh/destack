@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
+import { state } from "@destack/theme/state";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import {
     type ActionContext,
@@ -44,7 +45,6 @@ import {
     FormDraft,
     LayoutCatalog,
     type ActionQuestions,
-    useEnvironment,
     usePageWindow,
     useObjectAppearance,
     type ObjectLookup,
@@ -1299,7 +1299,7 @@ function ActionCreation(
                             when={richTextOf(input.type)}
                             fallback={
                                 <textarea
-                                    {...style.attrs(typography.text.sm, styles.note)}
+                                    {...style.attrs(typography.text.sm, state.typed, styles.note)}
                                     aria-label={input.title(locale())}
                                     placeholder={input.title(locale())}
                                     value={typed(input.name)}
@@ -1610,15 +1610,15 @@ function ActionObjectInput(properties: {
     readonly field: InputProperties<JsonValue | undefined>;
 }): JSX.Element {
     // name the button by the field's label, then by the objects it shows once it has some
-    const state = present(useFieldState(), "the field of an object input");
-    const linked = state.attributes();
+    const fieldState = present(useFieldState(), "the field of an object input");
+    const linked = fieldState.attributes();
     const button: ChipRender = (attributes) => (
         <Button
             {...attributes}
             aria-labelledby={
                 properties.field.value === undefined
-                    ? state.labelId
-                    : `${state.labelId} ${present(attributes.id, "the picker's id")}`
+                    ? fieldState.labelId
+                    : `${fieldState.labelId} ${present(attributes.id, "the picker's id")}`
             }
             aria-describedby={linked["aria-describedby"]}
             aria-invalid={linked["aria-invalid"]}
@@ -1675,27 +1675,15 @@ function ActionChip(properties: {
 
         return listed().find((each) => JSON.stringify(each.value) === key);
     };
-    const { clock } = useEnvironment();
-    const object = properties.prompt.question.action.call?.object;
-    const time = (): string | undefined => {
-        // write the period of the input that places the object in time
-        const value = shown();
-        const timed = object?.timed;
-        const isTime = timed?.field === input.name && value !== undefined && input.takes(value);
-        const moment = { now: clock.now(), timeZone: locale().timeZone };
-
-        return isTime ? timed.first({ [input.name]: value }, locale(), moment) : undefined;
-    };
     const chosen = (): Choice | undefined => {
-        // take the listed choice, else title the value, a period as people write it
+        // find the listed choice, or write the value
         const value = shown();
         const listedChoice = found();
         if (value === undefined || isObject || listedChoice !== undefined) {
             return listedChoice;
         }
-        const choice = input.choice(value, locale());
 
-        return { ...choice, title: time() ?? choice.title };
+        return properties.prompt.question.action.choice(input, value, locale(), context().moment);
     };
 
     // name the chip by its input, or show only its icon with the name as a hint

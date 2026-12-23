@@ -145,8 +145,12 @@ const MEDIA_WIDTH = icon.lg;
 /** The start of a row's text: its inset, then the menu's room for media. */
 const INSET = `calc(${space.rowInset} + ${gutter.width})`;
 
-/** A mark after an item's shortcut or choice, which either pushes to the end. */
-const AFTER_TRAILING = ":is([data-menu-trailing] ~ *)";
+/** An element after an item's choice. */
+const AFTER_CHOICE = ":is([data-menu-trailing=choice] ~ *)";
+
+/** An element after an item's shortcut. */
+const AFTER_SHORTCUT =
+    ":is([data-menu-trailing=shortcut] ~ *):not([data-menu-trailing=choice] ~ *)";
 
 /** The styles of a menu and its elements. */
 const styles = style.create({
@@ -298,7 +302,8 @@ const styles = style.create({
         marginInlineEnd: `calc(-1 * ${gutter.check})`,
         marginInlineStart: {
             default: "auto",
-            [AFTER_TRAILING]: 0,
+            [AFTER_CHOICE]: 0,
+            [AFTER_SHORTCUT]: { default: 0, [media.pointerCoarse]: "auto" },
         },
         display: "inline-flex",
     },
@@ -1538,7 +1543,7 @@ export function MenuChoice(properties: MenuElementProperties<HTMLSpanElement>): 
     return renderElement("span", "menu-choice", properties, [styles.trailing, styles.choice], {
         id,
         "aria-hidden": "true",
-        "data-menu-trailing": "",
+        "data-menu-trailing": "choice",
     });
 }
 
@@ -1582,7 +1587,7 @@ export function MenuShortcut(properties: MenuShortcutProperties): JSX.Element {
         [text.xs, styles.trailing, styles.shortcut],
         {
             "aria-hidden": "true",
-            "data-menu-trailing": "",
+            "data-menu-trailing": "shortcut",
             get children() {
                 return actions.keyboard().format(properties.keys);
             },
@@ -1651,10 +1656,10 @@ export function MenuSubTrigger(
             ref: [item.ref, (element: HTMLElement) => menu.setTrigger(element)],
             onFocus: item.onFocus,
             onClick: (event: MouseEvent) => {
-                // highlight no item under a finger, which chooses by itself
+                // skip the focus on touch screens
                 const isTouch = event instanceof PointerEvent && event.pointerType === "touch";
                 if (isEnabled()) {
-                    menu.open(isTouch ? "menu" : "first");
+                    menu.open(isTouch ? "none" : "first");
                 }
             },
             onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {

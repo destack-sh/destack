@@ -21,7 +21,7 @@ import {
     palette,
     reload,
 } from "@destack/view";
-import { render, stubPopovers, wait } from "@destack/view/test";
+import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 import {
     duplicateItems,
     items,
@@ -165,6 +165,28 @@ function titleOf(item: Element): string {
 function listed(): (string | undefined)[] {
     return [...document.querySelectorAll("[data-menu-item]")].map((item) => titleOf(item));
 }
+
+test("open under a finger resting on an item", async () => {
+    // hold a finger on a field, on nothing and on a note
+    const { container } = drawNotes();
+    const { simulation } = testWorld();
+    const opened: (readonly [string, readonly (string | undefined)[]])[] = [];
+    for (const selector of ["input", "main", "[data-key=b]"]) {
+        const element = container.querySelector(selector);
+        const touch = { bubbles: true, pointerType: "touch", pointerId: 1, width: 20, height: 20 };
+        element?.dispatchEvent(new PointerEvent("pointerdown", touch));
+        await simulation.sleep(500);
+        element?.dispatchEvent(new PointerEvent("pointerup", touch));
+        flush();
+        opened.push([selector, listed()]);
+    }
+
+    expect(opened).toEqual([
+        ["input", []],
+        ["main", []],
+        ["[data-key=b]", ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"]],
+    ]);
+});
 
 test("run a grouped item action", async () => {
     // ask at the second note

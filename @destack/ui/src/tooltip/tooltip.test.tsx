@@ -165,3 +165,31 @@ test("render content only while shown", async () => {
     // none before it opens, the content and its description while open, none once it left
     expect([before, open, content()]).toEqual([[undefined, null], "Archive note", undefined]);
 });
+
+test("show under a finger resting on an icon button", async () => {
+    // press an icon button, then a text button
+    stubPopovers();
+    const { container } = render(() => (
+        <>
+            <Tooltip>
+                <TooltipTrigger aria-label="Archive">A</TooltipTrigger>
+                <TooltipContent>Archive note</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+                <TooltipTrigger>Delete</TooltipTrigger>
+                <TooltipContent>Delete note</TooltipContent>
+            </Tooltip>
+        </>
+    ));
+    const triggers = [...container.querySelectorAll("[data-slot=tooltip-trigger]")];
+    for (const [index, trigger] of triggers.entries()) {
+        const touch = { bubbles: true, pointerType: "touch", pointerId: index + 1, width: 20 };
+        trigger.dispatchEvent(new PointerEvent("pointerdown", { ...touch, height: 20 }));
+        await wait(520);
+        trigger.dispatchEvent(new PointerEvent("pointerup", { ...touch, height: 20 }));
+    }
+
+    // expect a tooltip on the icon button only
+    const shown = [...container.querySelectorAll("[role=tooltip][data-popover-open]")];
+    expect(shown.map((tooltip) => tooltip.textContent)).toEqual(["Archive note"]);
+});
