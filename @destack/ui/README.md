@@ -435,7 +435,7 @@ export function Views() {
 ### Arrange panes
 
 A `PaneGroup` draws a `PaneLayout`, which the person splits, merges and resizes, and its contents stay alive as they move.
-Panes also float, open in windows of their own by `href`, and take files from the desktop by `accepts`.
+Panes also float, open in windows of their own by `href`, move to other windows by `onDetach`, and take files from the desktop by `accepts`.
 
 ```tsx
 import { PaneGroup } from "@destack/ui/pane";
@@ -1030,7 +1030,7 @@ A page imports each descendant stylesheet once.
 ### Loading and failure
 
 Each part of a page loads and fails by itself, so the rest stays readable.
-Read the data inside the boundary: a condition around the boundary that reads it waits and fails with the page.
+Read the data inside the boundary; a read outside makes the whole page wait and fail.
 
 | What reads the data                                      | What waits and fails   |
 | -------------------------------------------------------- | ---------------------- |
@@ -1038,7 +1038,7 @@ Read the data inside the boundary: a condition around the boundary that reads it
 | a panel, a rail, a dialog, a popover, a menu, a combobox | the part itself        |
 | anything else beside it, such as a task's subtasks       | an `AsyncBoundary`     |
 
-An `AsyncBoundary` shows two lines while its children load, and a mark that retries once they fail.
+`AsyncBoundary` shows two skeleton lines while its children load, and a retry button after they fail.
 A large part, such as a text or a chart, takes `ViewErrored` as its `failure`.
 
 ```tsx
@@ -1053,8 +1053,8 @@ export function Comments(properties: { readonly children: JSX.Element }): JSX.El
 
 ### Loading indicators
 
-Nothing shows for the first 300 ms, then one indicator fades in, and the content takes its place without a motion.
-An overlay stays hidden for those 300 ms, so it never opens empty.
+An indicator fades in after 300 ms, and the content replaces it without a motion.
+An overlay opens with its content, or after 300 ms with its indicator.
 
 | While this loads                              | Show                                     |
 | --------------------------------------------- | ---------------------------------------- |
@@ -1160,37 +1160,37 @@ Geometry scenarios such as `shellRows` assert the shared lines, so a part that d
 | page icon    | `icon.xl`      | 24 px         | an object page's icon, above its title                                                                                         |
 | icon stroke  | `strokes.icon` | 1 px at 16 px | every icon: the sources' 1.5 on the 24 grid, scaled to its size                                                                |
 
-### Edges
+### Insets
 
-Text and glyphs stand on one edge at each side of a pane or an overlay.
-Only what takes a press reaches past it, so its highlight surrounds its text.
+Text and icons align to one inset at each side of a pane or an overlay.
+The highlight of a row or a button extends past the inset, so its text stays aligned.
 
-| Room    | Edge                 | What stands on it                                                             |
-| ------- | -------------------- | ----------------------------------------------------------------------------- |
-| pane    | `bar.inset`          | header glyphs, titles, list rows, table cells, calendars and boards           |
-| overlay | `space.surfaceInset` | everything in a sheet or popover, which sets the margin so its parts add none |
+| Place   | Inset                | What aligns to it                                                  |
+| ------- | -------------------- | ------------------------------------------------------------------ |
+| pane    | `bar.inset`          | header icons, titles, list rows, table cells, calendars and boards |
+| overlay | `space.surfaceInset` | everything in a sheet or popover                                   |
 
 ### Window sizes
 
-Parts adapt to their room, and an app sets no widths.
+Parts adapt to the size of their window and pane, so an app leaves widths to them.
 
-| Window     | Width         | What changes                                                                            |
-| ---------- | ------------- | --------------------------------------------------------------------------------------- |
-| `compact`  | below 768 px  | menus, pickers and dialogs rise as sheets, a page keeps `bar.inset`, a month shows dots |
-| `medium`   | below 1024 px | a pane's inspector opens over its content                                               |
-| `expanded` | from 1024 px  | the regions stand beside the content                                                    |
+| Window     | Width         | What changes                                                      |
+| ---------- | ------------- | ----------------------------------------------------------------- |
+| `compact`  | below 768 px  | menus, pickers and dialogs open as sheets, and a month shows dots |
+| `medium`   | below 1024 px | a pane's inspector opens over its content                         |
+| `expanded` | from 1024 px  | the regions stand beside the content                              |
 
-Each part reads its room from one of three sources.
+A part reads the size of its window, the width of its pane, or the pointer.
 
-| Source                   | What it tells                                              |
-| ------------------------ | ---------------------------------------------------------- |
-| `usePageWindow().size()` | the window's size, which a shell tells the apps it frames  |
-| `@container`             | the width of the pane, as a frame's routes are a container |
-| `media.pointerCoarse`    | a finger, which gets larger controls and sees no keys      |
+| Source                   | What it describes                                            |
+| ------------------------ | ------------------------------------------------------------ |
+| `usePageWindow().size()` | the window's size, which a shell sends to the apps it frames |
+| `@container`             | the width of the pane                                        |
+| `media.pointerCoarse`    | touch, for which controls grow and shortcuts hide            |
 
 ### Shortcuts
 
-Every part that shows or takes keys reads them from the action, so it follows the keys the person chose.
+Read keys from the action, so a part follows the keys the person chose.
 
 | Keys                          | Where they come from                    |
 | ----------------------------- | --------------------------------------- |
