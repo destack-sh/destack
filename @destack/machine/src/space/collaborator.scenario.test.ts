@@ -154,6 +154,66 @@ test("project mentions across computers", async () => {
     ]);
 });
 
+test("tell a person of a space shared with them while they have a role on it", async () => {
+    // serve the owner's home, and a space of another person's own on their computer
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const relay = home.relay();
+    const stranger = await world.universe.signIn(STRANGER_EMAIL);
+    const computer = await TestComputer.open({
+        relay: { kind: "url", url: relay.url },
+        world: home.world,
+    });
+    const login = await computer.signIn(STRANGER_EMAIL);
+    await computer.enroll(login, stranger.account);
+    const shared = await computer.space(login.id, stranger.account, "trip");
+
+    // read the notices of a shared space in the owner's own home, and in the space itself
+    const { database } = await home.machine.space(world.owner.home);
+    const { database: source } = await computer.machine.space(shared);
+    const read = async (from = database) =>
+        (await from.select().from(notice.table))
+            .filter((row) => row.name === "spaceShare")
+            .map((row) => ({
+                id: row.id,
+                recipient: row.recipientId,
+                title: TITLE_LINE.plain(row.title),
+                host: row.hostType,
+            }));
+
+    // share the space with the owner
+    const { relationship } = stranger.client(objectPackage);
+    const granted = await relationship.create({
+        object: accountObject.space.reference(stranger.account, shared),
+        role: Role.VIEWER,
+        subject: principal.user.reference(Scope.universe.id, world.owner.id),
+    });
+    await home.waitUntil(database, async () => (await read()).length === 1);
+    const told = await read();
+    const everyone = await read(source);
+
+    // give them another role, then end it
+    const place = { scope: stranger.account, id: granted.id };
+    await relationship.update({ ...place, role: Role.EDITOR });
+    await computer.world.simulation.idle();
+    const changed = await read();
+    await relationship.delete(place);
+    await home.waitUntil(database, async () => (await read()).length === 0);
+
+    // expect one notice for them alone, the same one after the change
+    expect({ told: told.map(({ id: _, ...row }) => row), everyone, changed }).toEqual({
+        told: [
+            {
+                recipient: world.owner.id,
+                title: "stranger@example.test shared trip with you",
+                host: "installation",
+            },
+        ],
+        everyone: told,
+        changed: told,
+    });
+});
+
 test("match a space's collaborators to its shares", async () => {
     // serve the board and sign a stranger in
     const world = await TestWorld.open(scenarios.home);
