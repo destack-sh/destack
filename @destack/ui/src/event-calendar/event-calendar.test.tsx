@@ -7,7 +7,15 @@ import {
     TimeZone,
 } from "@destack/schema";
 import { beforeEach, expect, test } from "@destack/test";
-import { createSignal, Errored, flush, For, LocaleContext } from "@destack/view";
+import {
+    createSignal,
+    Errored,
+    flush,
+    For,
+    type JSX,
+    LocaleContext,
+    usePageWindow,
+} from "@destack/view";
 import { render, stubPopovers, testWorld } from "@destack/view/test";
 import { Draggable, DragProvider, useDragManager } from "../drag/index.ts";
 import {
@@ -560,6 +568,57 @@ test("list the week's events", () => {
     expect(days).toEqual([
         ["Wed 18 Nov", "All dayLaunch", "09:00 – 09:15Standup", "15:00 – 16:00Review"],
         ["Fri 20 Nov", "16:00 – 17:00Retro"],
+    ]);
+});
+
+test("list the days after the date below a phone's month", () => {
+    // draw a month on a phone
+    const events: readonly CalendarEvent[] = [
+        { key: "trip", title: "Trip", start: "2026-11-17", end: "2026-11-19" },
+        {
+            key: "retro",
+            title: "Retro",
+            start: zurich("2026-11-20", "16:00"),
+            end: zurich("2026-11-20", "17:00"),
+        },
+        { key: "fair", title: "Fair", start: "2027-01-03", end: "2027-01-03" },
+        { key: "expo", title: "Expo", start: "2027-01-04", end: "2027-01-04" },
+    ];
+    const Phone = (): JSX.Element => {
+        usePageWindow().follow("compact", 0, false);
+
+        return (
+            <EventCalendar
+                timeZone={ZONE}
+                events={events}
+                defaultDate="2026-11-18"
+                defaultView="month"
+            >
+                <EventCalendarMonth />
+            </EventCalendar>
+        );
+    };
+    const { container } = render(() => (
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
+            <Phone />
+        </LocaleContext>
+    ));
+    flush();
+    const list = container.querySelector("[data-slot=event-calendar-day-list]");
+
+    // expect the list to end on 3 January
+    expect(
+        [...(list?.querySelectorAll("h3, li, p") ?? [])].map((each) => plain(each.textContent)),
+    ).toEqual([
+        "Wednesday 18 November",
+        "All dayTrip",
+        "Friday 20 November",
+        "16:00 – 17:00Retro",
+        "Sunday 3 January",
+        "All dayFair",
+        "No more events until 3 January",
     ]);
 });
 

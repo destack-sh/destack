@@ -34,8 +34,6 @@ import {
     createMemo,
     createSignal,
     createUniqueId,
-    type PageWindow,
-    usePageWindow,
 } from "@destack/view";
 import type { Action } from "@destack/object";
 import {
@@ -58,6 +56,7 @@ import {
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import type { DragManager, DragOperation, DragSource, DragTarget } from "../drag/index.ts";
 import { HoverCardState } from "../hover-card/index.ts";
+import { createNarrow } from "../position/index.ts";
 import type { InteractionEvent } from "../interaction/index.ts";
 import { type MultipleSelection, Selection } from "../selection/index.ts";
 import type { EventCalendarEventProperties } from "./chip.tsx";
@@ -77,6 +76,9 @@ import { CollectionBuilder } from "../collection/index.ts";
 
 /** The kind of item a calendar's draggable events are. */
 export const EVENT_TYPE = "event";
+
+/** The width a month needs for titles, in rem: 4 per day and the edges. */
+const MONTH_WIDTH = 30;
 
 /** The minutes a timed event snaps to by default. */
 const SNAP_MINUTES = 15;
@@ -116,6 +118,9 @@ export const DEFAULT_COLOR: Hue = "blue";
 /** The events a day of a month shows at most by default, as FullCalendar's dayMaxEvents. */
 const DAY_MAX_EVENTS = 3;
 
+/** The number of days listed after a month with dots. */
+const UPCOMING_DAYS = 28;
+
 /** The milliseconds of a minute. */
 const MINUTE = 60_000;
 
@@ -133,6 +138,9 @@ const COLUMN_WIDTH = 5;
 
 /** The least width of a whole week's columns, which fit beside two panels at 1280 pixels. */
 const WEEK_COLUMN_WIDTH = 4;
+
+/** The least width of an event, in rem. 36 pixels fit about five letters. */
+const EVENT_WIDTH = 2.25;
 
 /** The group of the time grid's day columns, which a keyboard drag crosses between. */
 export const COLUMNS = "event-calendar-columns";
@@ -339,8 +347,10 @@ export class EventCalendarState {
     readonly views: Accessor<readonly EventCalendarView[]>;
     /** The width of the day views' columns in root text sizes, without bound until measured. */
     readonly #room: Accessor<number>;
-    /** The window around the page, whose size sets how a month shows. */
-    readonly #window: PageWindow;
+    /** Whether a month shows dots. */
+    readonly #isNarrow: Accessor<boolean>;
+    /** Set the element to measure. */
+    readonly attach: (element: HTMLElement) => void;
     /** The reader's locale. */
     readonly #locale: ReturnType<typeof useLocale>;
     /** Set the width of the day views' columns in root text sizes. */
@@ -413,7 +423,11 @@ export class EventCalendarState {
         this.setHovered = setHovered;
         const [room, setRoom] = createSignal(Infinity, { ownedWrite: true });
         this.#room = room;
-        this.#window = usePageWindow();
+        const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.#isNarrow = createNarrow(element, MONTH_WIDTH);
+        this.attach = (created) => void setElement(created);
         this.setRoom = (width) => void setRoom(width);
         this.availability = new CalendarAvailability(options, locale, this.timeZone);
         [this.hiddenSources, this.setHiddenSources] = createControllableSignal<readonly string[]>({
@@ -588,7 +602,14 @@ export class EventCalendarState {
 
     /** Whether the calendar shows a month's events as dots, with those of its date listed below. */
     isDotted(): boolean {
-        return this.view() === "month" && this.#window.size() === "compact";
+        return this.view() === "month" && this.#isNarrow();
+    }
+
+    /** Report whether this many events fit side by side. */
+    fits(positions: number): boolean {
+        const columns = this.columns().length;
+
+        return columns === 1 || this.#room() / (columns * positions) >= EVENT_WIDTH;
     }
 
     /** Open a day as a press on its date does: in the day view, or below a month of dots. */
@@ -618,6 +639,25 @@ export class EventCalendarState {
                     PlainDate.compare(span.end, day) >= 0,
             )
             .map(({ event }) => event);
+    }
+
+    /** List later days with their events. */
+    upcoming(): readonly { readonly day: PlainDate; readonly events: readonly CalendarEvent[] }[] {
+        // group the events by start day
+        const date = this.date();
+        const { to } = this.range();
+        const groups = Map.groupBy(
+            this.#ordered().filter(
+                ({ span }) =>
+                    PlainDate.compare(span.start, date) > 0 &&
+                    PlainDate.compare(span.start, to) <= 0,
+            ),
+            ({ span }) => span.start,
+        );
+
+        return [...groups]
+            .map(([day, group]) => ({ day, events: group.map(({ event }) => event) }))
+            .toSorted((left, right) => PlainDate.compare(left.day, right.day));
     }
 
     /** List the shown timed events within days that touch a day and a resource's column. */
@@ -701,8 +741,10 @@ export class EventCalendarState {
         if (view === "month") {
             const grid = MonthGrid.of(PlainDate.with(this.date(), { day: 1 }), this.week, "fixed");
             const days = grid.weeks.flat();
+            const last = nth(days, -1);
+            const to = this.isDotted() ? PlainDate.add(last, { days: UPCOMING_DAYS }) : last;
 
-            return { from: nth(days, 0), to: nth(days, -1) };
+            return { from: nth(days, 0), to };
         } else if (view === "year") {
             const first = PlainDate.with(this.date(), { month: 1, day: 1 });
 

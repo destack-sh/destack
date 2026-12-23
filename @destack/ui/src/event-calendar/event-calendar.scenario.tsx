@@ -156,6 +156,93 @@ function LaunchCalendar(
     );
 }
 
+/** Four events at one time, and two the next day. */
+const OVERLAPPING: readonly CalendarEvent[] = [
+    ["rehearse", "Rehearse the keynote", "2026-11-18", "10:00", "12:00"],
+    ["press", "Press call", "2026-11-18", "10:30", "11:00"],
+    ["slides", "Review the slides", "2026-11-18", "10:30", "11:30"],
+    ["lunch", "Order lunch", "2026-11-18", "10:45", "11:15"],
+    ["recap", "Write the recap", "2026-11-19", "10:00", "12:00"],
+    ["thanks", "Thank the speakers", "2026-11-19", "11:00", "12:00"],
+].map(([key = "", title = "", day = "", start = "", end = ""]) => ({
+    key,
+    title,
+    start: at(day, start),
+    end: at(day, end),
+}));
+
+/** A week with four events at one time. */
+export const eventCalendarOverlapping = defineScenario({
+    of: EventCalendar,
+    name: "overlapping",
+    layout: "padded",
+    render: (properties) => (
+        <EventCalendar
+            {...properties}
+            events={OVERLAPPING}
+            defaultDate={"2026-11-18"}
+            defaultView="week"
+            timeZone={ZONE}
+        >
+            <EventCalendarHeader />
+            <EventCalendarBody>
+                <EventCalendarTime />
+            </EventCalendarBody>
+        </EventCalendar>
+    ),
+});
+
+/** The blocks that count events. */
+const COUNTS = { css: "[data-slot=event-calendar-count]" } as const;
+
+/** The drawn events. */
+const TIMED = { css: "[data-slot=event-calendar-timed]" } as const;
+
+/** Count the events on a phone, then open their day. */
+export const eventCalendarCountPhone = defineScenario({
+    of: EventCalendar,
+    interaction: viewInteraction,
+    name: "countPhone",
+    from: eventCalendarOverlapping,
+    globals: { device: "phone" },
+    parameters: {},
+    when: [
+        {
+            wait: 0,
+            then: [
+                { count: COUNTS, is: 1 },
+                { count: TIMED, is: 2 },
+            ],
+        },
+        {
+            click: COUNTS,
+            then: [
+                { count: COUNTS, is: 0 },
+                { count: TIMED, is: 4 },
+            ],
+        },
+    ],
+});
+
+/** Draw all four events on a desktop. */
+export const eventCalendarDrawAll = defineScenario({
+    of: EventCalendar,
+    interaction: viewInteraction,
+    name: "drawAll",
+    from: eventCalendarOverlapping,
+    globals: { device: "desktop" },
+    parameters: {},
+    when: [
+        {
+            wait: 0,
+            then: [
+                { count: COUNTS, is: 0 },
+                { count: TIMED, is: 6 },
+            ],
+        },
+    ],
+});
+
 /** A team's launch week, events moved, resized and created by pointer, touch and keys. */
 export const eventCalendarLaunch = defineScenario({
     of: EventCalendar,

@@ -1,5 +1,5 @@
 import { state } from "@destack/theme/state";
-import { t } from "@destack/locale";
+import { plural, t } from "@destack/locale";
 import {
     canonicalize,
     nth,
@@ -235,6 +235,22 @@ const styles = style.create({
     fill: {
         width: "100%",
         height: "100%",
+    },
+    // show a count at the top
+    count: {
+        display: "flex",
+        alignItems: "flex-start",
+        justifyContent: "flex-start",
+        width: "100%",
+        height: "100%",
+        paddingBlock: `calc(${space[1]} / 2)`,
+        paddingInline: space[1],
+        borderRadius: radius[2],
+        backgroundColor: color.muted,
+        color: color.foreground,
+        fontWeight: weight.medium,
+        textAlign: "start",
+        overflow: "hidden",
     },
     landing: {
         zIndex: 3,
@@ -1258,6 +1274,10 @@ export function EventCalendarColumnContent(): JSX.Element {
             DAY_MILLISECONDS,
         ),
     );
+    const fitting = () => segments().filter(({ positions }) => calendar.fits(positions));
+    const overlaps = createMemo(() =>
+        overlapsOf(segments().filter(({ positions }) => !calendar.fits(positions))),
+    );
     const shades = createMemo(() =>
         spans(true).filter((span) => span.end > scale().start && span.start < scale().end),
     );
@@ -1282,8 +1302,13 @@ export function EventCalendarColumnContent(): JSX.Element {
                 }}
             </For>
 
+            {/* Counts of events that do not fit */}
+            <For each={overlaps()} keyed={(overlap) => overlap.start}>
+                {(overlap) => <EventCount overlap={overlap()} day={column.day} />}
+            </For>
+
             {/* Events */}
-            <For each={segments()} keyed={(segment) => calendar.segmentKey(segment)}>
+            <For each={fitting()} keyed={(segment) => calendar.segmentKey(segment)}>
                 {(segment) => (
                     <TimedEvent
                         event={calendar.timedOf(segment().key)}
@@ -1461,6 +1486,68 @@ export function EventCalendarNow(properties: EventCalendarPartProperties): JSX.E
                 )
             }
         </Show>
+    );
+}
+
+/** Overlapping events of one day. */
+interface Overlap {
+    /** The start of the first event, in wall milliseconds of the day. */
+    readonly start: number;
+    /** The end of the last event, in wall milliseconds of the day. */
+    readonly end: number;
+    /** The number of events. */
+    readonly count: number;
+}
+
+/** Group overlapping segments, sorted by start. */
+function overlapsOf(segments: readonly Segment<number>[]): Overlap[] {
+    const overlaps: Overlap[] = [];
+    for (const { start, end } of segments) {
+        // extend the last group
+        const last = overlaps.at(-1);
+        if (last !== undefined && start < last.end) {
+            overlaps[overlaps.length - 1] = {
+                start: last.start,
+                end: Math.max(last.end, end),
+                count: last.count + 1,
+            };
+        }
+        // start a new group
+        else {
+            overlaps.push({ start, end, count: 1 });
+        }
+    }
+
+    return overlaps;
+}
+
+/** Render a count of events that opens their day. */
+function EventCount(properties: {
+    /** The events. */
+    readonly overlap: Overlap;
+    /** The day. */
+    readonly day: PlainDate;
+}): JSX.Element {
+    // cover the time of all events
+    const calendar = useEventCalendar();
+    const locale = useLocale();
+    const box = () => calendar.wallBox(properties.overlap);
+
+    return (
+        <div
+            data-slot="event-calendar-count"
+            {...style.attrs(styles.event, places.box(box().top, box().height, 0, 1))}
+        >
+            <button
+                type="button"
+                onClick={() => calendar.open(properties.day)}
+                {...style.attrs(text.xs, state.hover, styles.count)}
+            >
+                {locale().render(
+                    t`${plural(properties.overlap.count, { one: "# event", other: "# events" })}`,
+                )}
+            </button>
+        </div>
     );
 }
 

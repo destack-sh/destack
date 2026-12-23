@@ -49,8 +49,8 @@ const DOTS = 3;
 /** The views the part shows. */
 const MONTH_VIEWS: readonly EventCalendarView[] = ["month"];
 
-/** A calendar as narrow as a phone. */
-const NARROW_QUERY = "@container event-calendar (max-width: 36rem)";
+/** The width below which a month shows dots, MONTH_WIDTH in rem. */
+const NARROW_QUERY = "@container event-calendar (max-width: 30rem)";
 
 /** The styles of a month and its days. */
 const styles = style.create({
@@ -175,11 +175,16 @@ const styles = style.create({
         overflowY: "auto",
         display: "flex",
         flexDirection: "column",
-        gap: space[1],
+        gap: space[4],
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
-        paddingBlockStart: space[3],
+        paddingBlock: space[3],
+    },
+    listDay: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[1],
     },
     listDate: {
         margin: 0,
@@ -748,23 +753,48 @@ export function EventCalendarDots(): JSX.Element {
     );
 }
 
-/** Render the events of the calendar's date in order, below a month of dots. */
+/** Render the chosen day's events, then later days. */
 export function EventCalendarDayList(): JSX.Element {
-    // list the day's events as an agenda does
+    // read the later events and the end date
     const calendar = useEventCalendar();
     const locale = useLocale();
-    const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
-    const events = createMemo(() => calendar.eventsOn(calendar.date()));
+    const upcoming = createMemo(() => calendar.upcoming());
+    const end = () => locale().plainDate(calendar.range().to, { day: "numeric", month: "long" });
 
     return (
-        <section
-            data-slot="event-calendar-day-list"
-            aria-live="polite"
-            {...style.attrs(text.sm, styles.list)}
-        >
+        <div data-slot="event-calendar-day-list" {...style.attrs(text.sm, styles.list)}>
+            {/* The chosen day */}
+            <div aria-live="polite">
+                <DaySection day={calendar.date()} events={calendar.eventsOn(calendar.date())} />
+            </div>
+
+            {/* Later days */}
+            <For each={upcoming()} keyed={(entry) => entry.day}>
+                {(entry) => <DaySection day={entry().day} events={entry().events} />}
+            </For>
+            <p {...style.attrs(text.sm, styles.listEmpty)}>
+                {locale().render(t`No more events until ${end()}`)}
+            </p>
+        </div>
+    );
+}
+
+/** Render one day and its events. */
+function DaySection(properties: {
+    /** The day. */
+    readonly day: PlainDate;
+    /** The day's events, in order. */
+    readonly events: readonly CalendarEvent[];
+}): JSX.Element {
+    // use the caller's event
+    const locale = useLocale();
+    const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
+
+    return (
+        <section {...style.attrs(styles.listDay)}>
             {/* Date */}
             <h3 {...style.attrs(text.sm, styles.listDate)}>
-                {locale().plainDate(calendar.date(), {
+                {locale().plainDate(properties.day, {
                     weekday: "long",
                     day: "numeric",
                     month: "long",
@@ -773,7 +803,7 @@ export function EventCalendarDayList(): JSX.Element {
 
             {/* Events */}
             <Show
-                when={events().length > 0}
+                when={properties.events.length > 0}
                 fallback={
                     <p {...style.attrs(text.sm, styles.listEmpty)}>
                         {locale().render(t.context("label")`No events`)}
@@ -781,7 +811,7 @@ export function EventCalendarDayList(): JSX.Element {
                 }
             >
                 <ul {...style.attrs(styles.listEvents)}>
-                    <For each={events()} keyed={(event) => event.key}>
+                    <For each={properties.events} keyed={(event) => event.key}>
                         {(event) => (
                             <li>
                                 <Render event={event()} layout="list" isStart isEnd />

@@ -114,6 +114,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
     const keys = {
         ref: (element: HTMLElement) => {
             root = element;
+            state.attach(element);
             handlers.forEach((attach) => attach(element));
         },
         onKeyDown: (event: KeyboardEvent) => {
