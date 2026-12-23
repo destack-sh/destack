@@ -155,6 +155,20 @@ export const Preview = {
         );
         holder.append(copy);
 
+        // add the drawings its icons refer to, which the page has in one sprite
+        const names = [...copy.querySelectorAll("use")].flatMap((use) => {
+            const name = use.getAttribute("href");
+
+            return name?.startsWith("#") === true ? [name.slice(1)] : [];
+        });
+        const drawings = [...new Set(names)].flatMap(
+            (name) => element.ownerDocument.getElementById(name)?.cloneNode(true) ?? [],
+        );
+        const sprite = document.createElementNS(SVG_NAMESPACE, "svg");
+        sprite.setAttribute("style", "display: none");
+        sprite.append(...drawings);
+        holder.append(sprite);
+
         // add the page's rules, their fonts and images as data
         const style = document.createElementNS(XHTML_NAMESPACE, "style");
         style.textContent = await rulesOf(element, network);
