@@ -1,6 +1,6 @@
 import { now } from "@destack/db";
 import { EventTime } from "@destack/event";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { present, schema } from "@destack/schema";
 import { installationRevision } from "@destack/installation/object";
 import { RequestId, Subject } from "@destack/sync";
@@ -15,18 +15,17 @@ import {
     exception,
     issuePerson,
     respond,
-    silence,
     Until,
 } from "./object/index.ts";
 import { OtlpIntake } from "./otlp/intake.ts";
 import observabilityPackage from "./package.ts";
-import { implementWorkflow } from "@destack/workflow/server";
+import { workflowServer } from "@destack/workflow/server";
 
 /** The fields deciding what an alert rule's calls do and when, which their editor authors. */
 const AUTHORED_FIELDS = ["condition", "actions", "interval", "pending", "noData"] as const;
 
 /** The responses to fired alerts: their rules' calls, each waiting on any approval it needs. */
-const responses = implementWorkflow(respond, {
+const responses = workflowServer(respond, {
     run: async (step, input, run) => {
         // read the alert and its rule, and make the rule's calls
         const fired = await step.query(
@@ -42,9 +41,9 @@ const responses = implementWorkflow(respond, {
 });
 
 /** The observability package's server: issues, alert rules, alerts, and the OTLP intake. */
-export default implementPackage(observabilityPackage, {
-    objects: [
-        issue.implement({
+export default defineServer(observabilityPackage, {
+    objects: {
+        issue: {
             cursors: [
                 // count each space's exceptions into its issues
                 exception.cursor(
@@ -267,8 +266,8 @@ export default implementPackage(observabilityPackage, {
                         until: { kind: "event" },
                     }),
             },
-        }),
-        alertRule.implement({
+        },
+        alertRule: {
             // let stacks declare rules as code, applied through create and update, which check each rule
             declaration: {},
             // mark a space's event rules due as its events append
@@ -329,8 +328,8 @@ export default implementPackage(observabilityPackage, {
                     return next(call.with({ input: isAuthoring ? { ...due, ...author } : due }));
                 },
             },
-        }),
-        alert.implement({
+        },
+        alert: {
             methods: {
                 fire: async (call) => {
                     // fire the alert, then release it
@@ -379,10 +378,9 @@ export default implementPackage(observabilityPackage, {
                     });
                 },
             },
-        }),
-        silence,
-        ...responses.objects,
-    ],
+        },
+    },
+    types: responses.types,
     // take OTLP exports, grouping a space's exceptions into its issues
     mounts: {
         otlp: (request, _caller, context, store) => new OtlpIntake(store).fetch(request, context),
