@@ -39,6 +39,8 @@ production.machineOrigin(REGIONS[0]); // https://eu-central--platform.destack.co
 
 `Cloudflare` runs a Cloudflare deployment: `deploy` applies the roots and releases the Workers, `release` deploys the Workers alone, and `seal` seals the keys the custody record lacks.
 `platform publish` then publishes the checkout's releases into the platform accounts' forges through the universe, signed in as the workflow's trusted publisher.
+Publish Home, Tasks and Pages again after each platform release.
+Each app uses the package builds it was published against, and a Worker ships only those of its own release, so a new space copies the missing ones when it starts.
 `platform seed` sets up the platform's home as the operator signed in on this computer, with the same calls a person makes.
 It installs finance and the site beside Home, sells the plans of `@platform/pricing` through Stripe, routes the universe's and the site's domains, and sets the payment provider.
 Each run creates what is missing and updates what changed, and it refuses a changed price, which only archiving replaces.
