@@ -21,7 +21,7 @@ export class BrowserDevice<
     readonly client: DeviceClient<Objects>;
     /** The device's client of each other scope its tabs opened, by scope. */
     readonly #scopes: Map<string, Promise<DeviceClient<Objects>>>;
-    /** Stop serving the tabs. */
+    /** Stop serving the tabs, once. */
     readonly #stop: () => Promise<void>;
     /** Send a stored telemetry export to the device's origin. */
     readonly #deliver: OtlpSend;
@@ -42,7 +42,8 @@ export class BrowserDevice<
         // assign the clients, the channel's stop and the telemetry's delivery
         this.client = client;
         this.#scopes = scopes;
-        this.#stop = stop;
+        let stopped: Promise<void> | undefined;
+        this.#stop = () => (stopped ??= stop());
         this.#deliver = deliver;
         this.#stopping = new AbortController();
         this.#running = this.#run(this.#stopping.signal);
@@ -207,6 +208,11 @@ export class BrowserDevice<
         // run the client, and deliver stored telemetry untraced once the client is ready
         const { telemetry } = this.client.$environment;
         const group = new TaskGroup(signal);
+
+        // drop the tabs' open mutations as it stops, as the loops wait for their database
+        signal.addEventListener("abort", () => void this.#stop().catch(globalThis.reportError), {
+            once: true,
+        });
         group.run(async (running) => await this.client.$run(running));
         group.run(async (running) => {
             // wait for initial access readiness so telemetry follows startup reads
