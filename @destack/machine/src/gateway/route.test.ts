@@ -171,3 +171,51 @@ test("apply the most specific rule", async () => {
         ],
     ]);
 });
+
+test("redirect the page loads of a route, serving its view's code and any other request", () => {
+    // route a root as the universe's: a page load elsewhere, else the start view
+    const document = { name: "sec-fetch-dest", value: "document", kind: "exact" } as const;
+    const route: Parameters<typeof RouteRequest.apply>[0] = {
+        id: routeId("c5"),
+        path: "/",
+        installation: { id: INSTALLATION },
+        rules: [
+            {
+                matches: { headers: [document] },
+                filters: [
+                    { kind: "redirect", path: { kind: "full", value: "/oauth/home" }, status: 302 },
+                ],
+            },
+            { entry: { kind: "view", view: "start" } },
+        ],
+    };
+    const act = (path: string, headers: Record<string, string>) =>
+        described(
+            RouteRequest.apply(
+                route,
+                new Request(`https://destack.example${path}`, { headers }),
+                () => [],
+            ),
+        );
+
+    // expect the start view for a script below the reserved root and for a plain request
+    const start = (path: string) => [
+        "origin",
+        "GET",
+        `https://destack.example${path}`,
+        null,
+        null,
+        null,
+        INSTALLATION,
+        { kind: "view", base: "", view: "start" },
+    ];
+    expect({
+        page: act("/", { "sec-fetch-dest": "document" }),
+        code: act("/.destack/chunk/a.js", { "sec-fetch-dest": "script" }),
+        plain: act("/", {}),
+    }).toEqual({
+        page: [302, "https://destack.example/oauth/home"],
+        code: start("/.destack/chunk/a.js"),
+        plain: start("/"),
+    });
+});
