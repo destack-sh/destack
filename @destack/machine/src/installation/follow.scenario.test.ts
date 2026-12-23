@@ -2,7 +2,7 @@ import accountPackage from "@destack/account/package";
 import { InstallationFollow } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
-import { installation } from "@destack/installation/object";
+import { DEPLOYED_CONDITION, installation } from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
 import { type Identifier, present } from "@destack/schema";
@@ -40,7 +40,7 @@ async function openFollow(
     const replica = await device.open(session, { space: spaceId }, { installation }, stack);
     const follow = (id: Identifier<"installation">) => new InstallationFollow(id, spaceId, replica);
 
-    return { session, stacks, objects, follow };
+    return { session, stacks, objects, replica, follow };
 }
 
 test("follow an installation until served, refusing a waiting plan", async () => {
@@ -94,6 +94,50 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         ],
         served: read,
     });
+});
+
+test("wait for the replica of a followed channel", async () => {
+    // open the owner's space, whose replica has no channel yet
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const {
+        computer,
+        login,
+        space: spaceId,
+    } = await TestComputer.serve(world, world.owner.account, "journal");
+    const { stacks, replica, follow } = await openFollow(computer, login, spaceId);
+
+    // record why the space's installations wait, in order
+    const reasons: string[] = [];
+    const installed = replica.installation.findMany({ where: { name: "journal" } }).subscribe();
+    onTestFinished(() => installed.close());
+    installed.listen({
+        next: ({ value: [row] }) => {
+            const reason = row?.conditions?.[DEPLOYED_CONDITION]?.reason;
+            if (reason !== undefined && reasons.at(-1) !== reason) {
+                reasons.push(reason);
+            }
+        },
+        error: () => undefined,
+        complete: () => undefined,
+    });
+
+    // install the journal from its channel, and follow it until served
+    const build = await TestDistribution.fixture("journal");
+    await home.publish(TestDistribution.imageOf("journal"));
+    const created = await stacks.installation.create({
+        scope: spaceId,
+        packageId: BuildManifest.package(build.manifest).id,
+        name: "journal",
+        source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
+    });
+    await world.simulation.wait(
+        follow(created.id).served(computer.clock.timeout(INSTALL_MILLISECONDS)),
+    );
+
+    // wait for the replica, never for a release the channel has
+    expect(reasons).toEqual(["WaitingForReplica", "Synced"]);
 });
 
 test("refuse a failed installation in a follow", async () => {

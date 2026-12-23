@@ -1,5 +1,10 @@
 import { PLAN_PACKAGE } from "@destack/universe/test";
-import { space, SPACE_RESOURCES, type SpaceResource } from "@destack/account/object";
+import {
+    ADMITTED_CONDITION,
+    space,
+    SPACE_RESOURCES,
+    type SpaceResource,
+} from "@destack/account/object";
 import { eq } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
@@ -75,4 +80,30 @@ test("block exceeded resources", async () => {
         within: [],
         lifted: false,
     });
+});
+
+test("admit a space whose account has no plan", async () => {
+    // serve the space without a product, a subscription or a quota at the universe
+    const fixture = await TestSpace.open({ isEnforcingEntitlements: true });
+    await fixture.serve();
+    await fixture.simulation.idle();
+    const [row] = await fixture.database
+        .select({ conditions: space.table.conditions, exceeded: space.table.exceeded })
+        .from(space.table)
+        .where(eq(space.table.id, ids.space));
+    const admitted = row?.conditions[ADMITTED_CONDITION];
+
+    // expect the empty plan to decide the space, granting none of its resources
+    expect({ status: admitted?.status, reason: admitted?.reason, exceeded: row?.exceeded }).toEqual(
+        {
+            status: "true",
+            reason: "Synced",
+            exceeded: {
+                database: "no plan of the account grants database",
+                bucket: "no plan of the account grants bucket",
+                compute: "no plan of the account grants compute",
+                network: "no plan of the account grants network",
+            },
+        },
+    );
 });
