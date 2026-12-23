@@ -363,7 +363,7 @@ export const relationship = defineObject(
                 output: access.Relationship.schema,
             }),
             handler: async (context) => {
-                // bind the new role in place, keeping the object and subject
+                // bind the new role in place, keeping the object, the subject and the expiry
                 const current = Relationship.decode(context.target);
                 if (!("role" in current)) {
                     throw ObjectError.of("CALL_INVALID", "relationship is invalid: binds no role");
@@ -376,7 +376,9 @@ export const relationship = defineObject(
                     update.isLink === true
                         ? { link: await LinkSecret.create(context.execution.store.environment) }
                         : {};
-                const request = { object: current.object, subject: current.subject, role: next };
+                const { object, subject, expiresAt } = current;
+                const expiry = expiresAt === null ? {} : { expiresAt };
+                const request = { object, subject, role: next, ...expiry };
 
                 return Relationship.change(
                     current.id,
