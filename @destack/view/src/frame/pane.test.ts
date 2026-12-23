@@ -438,6 +438,10 @@ test("make each change through its verb, and store it as JSON", () => {
             },
             PaneLayout.open(layout, { id: "e", value: "e" }, { kind: "item", pane: "pane-1" }),
         ],
+        [
+            { verb: "update", item: { id: "a", value: "f" } },
+            PaneLayout.update(layout, { id: "a", value: "f" }),
+        ],
         [{ verb: "close", item: "a" }, PaneLayout.close(layout, "a")],
         [{ verb: "remove", pane: "pane-2" }, PaneLayout.remove(layout, "pane-2")],
         [

@@ -120,6 +120,7 @@ export type PaneChange =
 
     // items and panes
     | { readonly verb: "open"; readonly item: string | PaneItem; readonly place: PanePlace }
+    | { readonly verb: "update"; readonly item: PaneItem }
     | { readonly verb: "close"; readonly item: string }
     | { readonly verb: "remove"; readonly pane: string }
     | { readonly verb: "dock"; readonly pane: string; readonly place: PanePlace }
@@ -321,6 +322,7 @@ const changeSchema = schema.discriminatedUnion("verb", [
         item: schema.union([schema.string().min(1), itemSchema]),
         place: placeSchema,
     }),
+    schema.object({ verb: schema.literal("update"), item: itemSchema }),
     schema.object({ verb: schema.literal("close"), item: schema.string().min(1) }),
     schema.object({ verb: schema.literal("remove"), pane: schema.string().min(1) }),
     schema.object({
@@ -362,6 +364,8 @@ export const PaneLayout = {
                 return PaneLayout.restore(layout);
             case "open":
                 return PaneLayout.open(layout, change.item, change.place);
+            case "update":
+                return PaneLayout.update(layout, change.item);
             case "close":
                 return PaneLayout.close(layout, change.item);
             case "remove":
