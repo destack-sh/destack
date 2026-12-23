@@ -1782,8 +1782,8 @@ export class ActionRegistry {
             return [];
         }
 
-        // need to add to the parent of a new object, or to create it in the space
-        const parents = this.#opened(values["parent"]);
+        // need to add to the parent of a new object of a nested type, or to create it in the space
+        const parents = object.parent === undefined ? [] : this.#opened(values["parent"]);
         const isPlaceless = object.parent !== undefined && !object.parent.optional;
 
         return parents.length > 0

@@ -1321,6 +1321,54 @@ test("follow whether the person may run an action", async () => {
     });
 });
 
+test("create in the space a type whose field alone is called parent", async () => {
+    // keep folders that refer to another, without being nested in it
+    const folder = defineObject(
+        {
+            name: "folder",
+            plural: "folders",
+            title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                parent: field.reference(card).optional(),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New folder` }) }),
+    );
+    const [client] = await openBoards({ card, folder });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // give the field a card of the board
+    const { id } = await client.card.create({ title: "Apples" });
+    const parent = JsonValue.object(card.reference(client.$scope, id));
+
+    expect(actions.needs(folder.action("create"), null, { parent })).toEqual([
+        {
+            type: folder.typeReference,
+            scope: client.$scope,
+            id: null,
+            permission: folder.method("create").permission,
+        },
+    ]);
+});
+
 test("tell a person who may not create, asking nothing", async () => {
     // refuse every new card
     const { actions, clients, state } = await openPage();
