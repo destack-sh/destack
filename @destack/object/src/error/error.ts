@@ -211,7 +211,9 @@ export const ObjectError = defineErrorFamily({
         // unavailable
         BUILD_FILE_UNAVAILABLE: {},
         CONNECTION_UNAVAILABLE: {},
-        DATABASE_UNAVAILABLE: {},
+        DATABASE_UNAVAILABLE: {
+            description: t`The database in your browser stopped. Load the page again.`,
+        },
         HOST_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
         REPLICA_UNAVAILABLE: {},
