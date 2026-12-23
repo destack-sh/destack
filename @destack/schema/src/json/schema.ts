@@ -517,34 +517,15 @@ function sortRequiredInPlace(node: unknown): void {
     }
 }
 
-/** The named schemas of several documents, one validator for each name. */
-export class SchemaDefinitions {
-    /** The validator of each name, the first document's. */
-    readonly #schemas = new Map<string, z.ZodType<JsonValue>>();
-
-    /** Take the validator of a name, refusing a name that has another schema already. */
-    take(name: string, built: z.ZodType<JsonValue>): z.ZodType<JsonValue> {
-        // add a new name
-        const known = this.#schemas.get(name);
-        if (known === undefined) {
-            this.#schemas.set(name, built);
-
-            return built;
-        }
-        // refuse another schema of the name
-        else if (canonicalize(toJsonSchema(known)) !== canonicalize(toJsonSchema(built))) {
-            throw new TypeError(`schema '${name}' is invalid: defined twice, each time different`);
-        }
-
-        return known;
-    }
-}
-
-/** Build a validator from JSON Schema as `toJsonSchema` describes declarable schemas. */
+/**
+ * Build a validator from JSON Schema as `toJsonSchema` describes declarable schemas.
+ *
+ * Documents read with the same `named` map share one validator for each named schema.
+ */
 export function fromJsonSchema(
     description: JsonSchema,
     registry: SchemaRegistry = {},
-    definitions: SchemaDefinitions = new SchemaDefinitions(),
+    named = new Map<string, z.ZodType<JsonValue>>(),
 ): z.ZodType<JsonValue> {
     // resolve the document's own reference to the validator built for it
     let root: z.ZodType<JsonValue> | undefined;
@@ -562,8 +543,15 @@ export function fromJsonSchema(
     const own = Object.keys(description.$defs ?? {})
         .filter((name) => !AUTOMATIC_NAME.test(name))
         .map((name) => [name, referenced(`${DEFINITION}${name}`, context)] as const);
-    for (const [name, named] of own) {
-        context.references.set(`${DEFINITION}${name}`, definitions.take(name, named));
+    for (const [name, built] of own) {
+        // refuse another schema of a name
+        const known = named.get(name) ?? built;
+        const isKnown = known !== built;
+        if (isKnown && canonicalize(toJsonSchema(known)) !== canonicalize(toJsonSchema(built))) {
+            throw new TypeError(`schema '${name}' is invalid: defined twice, each time different`);
+        }
+        named.set(name, known);
+        context.references.set(`${DEFINITION}${name}`, known);
     }
 
     // build the document

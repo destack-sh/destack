@@ -1,12 +1,6 @@
 import { expect, test } from "@destack/test";
 import { canonicalize, JsonValue } from "./json.ts";
-import {
-    fromJsonSchema,
-    SchemaDefinitions,
-    SchemaReference,
-    toJsonSchema,
-    toJsonSchemas,
-} from "./schema.ts";
+import { fromJsonSchema, SchemaReference, toJsonSchema, toJsonSchemas } from "./schema.ts";
 import * as schema from "../validate/index.ts";
 import { present } from "../presence/presence.ts";
 
@@ -435,8 +429,8 @@ test("share a named schema between documents", () => {
     // read two documents with the same named schema, and describe both as one
     const time = schema.string().max(5).meta({ id: "time" });
     const day = schema.object({ from: time, to: time });
-    const definitions = new SchemaDefinitions();
-    const read = (each: schema.Schema) => fromJsonSchema(toJsonSchema(each), {}, definitions);
+    const named = new Map<string, schema.Schema<JsonValue>>();
+    const read = (each: schema.Schema) => fromJsonSchema(toJsonSchema(each), {}, named);
     const both = schema.object({ days: read(schema.array(day)), times: read(schema.array(time)) });
 
     expect(toJsonSchema(both)).toEqual(
@@ -463,8 +457,8 @@ test("read schemas that refer to themselves without a name", () => {
             return list.exactOptional();
         },
     });
-    const definitions = new SchemaDefinitions();
-    const read = (each: schema.Schema) => fromJsonSchema(toJsonSchema(each), {}, definitions);
+    const named = new Map<string, schema.Schema<JsonValue>>();
+    const read = (each: schema.Schema) => fromJsonSchema(toJsonSchema(each), {}, named);
 
     expect(
         toJsonSchema(schema.object({ tree: read(tree.array()), list: read(list.array()) })),
