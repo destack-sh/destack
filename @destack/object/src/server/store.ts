@@ -1752,11 +1752,9 @@ export class ObjectStore {
                     type.scopes.length === 0 || type.scopes.some((each) => each.identifies(scope)),
             );
 
-        // ask the types a typed identifier names, else the keyed types whose key reads the segment
+        // find the types this segment can identify
         const identifying = types.filter((type) => type.identifies(segment));
-        const keyed = types.filter(
-            (type) => type.keyed !== undefined && type.addressSchema.safeParse(segment).success,
-        );
+        const keyed = types.filter((type) => type.addressSchema.safeParse(segment).success);
         const candidates = identifying.length > 0 ? identifying : keyed;
 
         // get the object each candidate finds by the segment, none for one it does not know

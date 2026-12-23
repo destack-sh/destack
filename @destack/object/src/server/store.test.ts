@@ -31,6 +31,7 @@ import {
     TestBearer,
     testBlobs,
 } from "../test/index.ts";
+import { issue, trackerPackage } from "../test/tracker.ts";
 import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
 import { space, openSpace, spacePrincipal } from "../test/space.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
@@ -2165,6 +2166,32 @@ async function editorApp(
         send: () => Promise.reject(new TypeError(`'${name}' does not have handlers`)),
     });
 }
+
+test("resolve a live identifier to its object", async () => {
+    // create an issue with a number
+    await using objects = await TestObjectStore.open({
+        packages: [trackerPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(trackerPackage);
+    const scope = objects.scope;
+    const owner = await alice.team.create({ spaceId: scope, key: "COR" });
+    const { id } = await alice.issue.create({
+        spaceId: scope,
+        title: "Fix the login",
+        team: { id: owner.id },
+    });
+
+    // resolve its identifier
+    const context = userContext(users.alice, scope, { environment: objects.environment });
+    expect(await objects.store.resolve(scope, ["COR-1"], {}, context)).toEqual({
+        object: { ...issue.typeReference, scope, id },
+        view: null,
+        path: "/",
+        state: {},
+    });
+});
 
 test("resolve, page and address a space's paths", async () => {
     // serve the addresses beside two apps editing memos, writer's the stronger route and main
