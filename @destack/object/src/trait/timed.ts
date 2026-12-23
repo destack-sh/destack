@@ -27,6 +27,12 @@ import {
     type TraitPermissionOf,
 } from "./trait.ts";
 
+/** The hour a whole day starts at once it takes a time, the first of a usual working day. */
+const DAY_START = "09:00";
+
+/** The length of a whole day once it takes a time, an hour in milliseconds. */
+const DAY_LENGTH = 60 * 60 * 1000;
+
 /** The clock a timed field counts in: a unit of time, or whole days in the reader's time zone. */
 type TimedClock = TimeUnit | "day";
 
@@ -262,6 +268,15 @@ class TimedSpan {
         );
 
         return { start, end: Math.max(start, at) };
+    }
+
+    /** Write a time zone to the fields with one. */
+    zones(timeZone: TimeZone): JsonObject {
+        const { zone, endZone } = this.fields;
+
+        return Object.fromEntries(
+            [zone, endZone].flatMap((name) => (name === undefined ? [] : [[name, timeZone]])),
+        );
     }
 
     /** Write the field values of a period in milliseconds. */
@@ -622,16 +637,48 @@ export class Timed {
         return this.#write(row, span.values(period, moment.timeZone));
     }
 
+    /** Write the period of an object as another kind of its variant, on the same days. */
+    convert(row: JsonObject, kind: string, moment: Moment): JsonObject {
+        // read the period, and what the other kind counts in
+        const read = this.#read(row);
+        const period = read?.span.period(read.value, moment);
+        const to = this.#spans.find((each) => each.kind === kind);
+        if (this.field === undefined || period === undefined || to === undefined) {
+            return {};
+        }
+
+        // take the days of a time, the first day's morning of whole days, or the same period
+        const { timeZone } = moment;
+        const isFromDay = read?.span.startClock === "day";
+        const isToDay = to.startClock === "day";
+        const zone = this.zone(row, timeZone);
+        const first = TimeZone.date(zone, period.start);
+        const morning = TimeZone.instant(timeZone, first, DAY_START);
+        const last = PlainDate.add(TimeZone.date(zone, Math.max(period.start, period.end - 1)), {
+            days: 1,
+        });
+        const taken =
+            isFromDay === isToDay
+                ? period
+                : isToDay
+                  ? {
+                        start: TimeZone.instant(timeZone, first, "00:00"),
+                        end: TimeZone.instant(timeZone, last, "00:00"),
+                    }
+                  : { start: morning, end: morning + DAY_LENGTH };
+
+        return {
+            [this.field]: { kind, ...to.values(taken, timeZone), ...to.zones(timeZone) },
+        };
+    }
+
     /** Write the field values of a new object over a period, in the reader's time zone. */
     place(period: TimeScale, moment: Moment): JsonObject {
-        const { zone, endZone } = this.#first.fields;
-        const zones = [zone, endZone].flatMap((name) =>
-            name === undefined ? [] : [[name, moment.timeZone] as const],
-        );
+        const { timeZone } = moment;
 
         return this.#write(
             {},
-            { ...this.#first.values(period, moment.timeZone), ...Object.fromEntries(zones) },
+            { ...this.#first.values(period, timeZone), ...this.#first.zones(timeZone) },
         );
     }
 
