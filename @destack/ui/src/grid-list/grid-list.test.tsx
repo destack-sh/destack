@@ -105,7 +105,7 @@ test("wait in a loading boundary, then tell it is empty", async () => {
 
     // hold the place with the spinner, then tell the list is empty
     expect([waiting, markup(container)]).toEqual([
-        '<span data-slot="loading" aria-busy="true" style="display: contents;"><div data-slot="grid-list-loading"><div data-slot="loader"><span data-slot="spinner" role="status" aria-label="Loading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span></div></div></span>',
+        '<span data-slot="loading" aria-busy="true" style="display: contents;"><div data-slot="grid-list-loading"><div data-slot="loader" aria-busy="true"><span data-slot="spinner" role="status" aria-label="Loading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span></div></div></span>',
         '<div data-slot="grid-list-empty">No digits</div>',
     ]);
 });
