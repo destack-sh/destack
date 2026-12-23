@@ -2,8 +2,8 @@ import * as accountObject from "@destack/account/object";
 import { type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Destination } from "@destack/message/object";
-import type { MethodCall } from "@destack/object";
-import { type Identifier, present, schema, TimeZone } from "@destack/schema";
+import { type MethodCall, ObjectError } from "@destack/object";
+import { type Identifier, schema, TimeZone } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 
 /** The capability of delivering a person's notifications from their home. */
@@ -39,7 +39,7 @@ export class Recipient {
         ];
     }
 
-    /** Read the language and time zone of a principal. */
+    /** Read the language and time zone of a principal, refusing one whose row has yet to arrive. */
     static async profile(
         context: Pick<MethodCall, "read">,
         subject: Subject,
@@ -54,8 +54,16 @@ export class Recipient {
             .read(accountObject.user)
             .findFirst({ where: { id: accountObject.user.identifier(subject.id) } });
 
+        // refuse a person whose row has yet to arrive
+        if (profile === undefined) {
+            throw ObjectError.of(
+                "REPLICA_UNAVAILABLE",
+                `principal '${subject.id}' is unavailable: its row has not replicated yet`,
+            );
+        }
+
         // take the profile's language and time zone
-        const { locale, timeZone } = present(profile, `the profile of ${subject.id}`);
+        const { locale, timeZone } = profile;
 
         return { locale, timeZone };
     }
