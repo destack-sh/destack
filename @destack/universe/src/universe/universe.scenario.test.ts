@@ -17,6 +17,9 @@ import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { MCP_PATH } from "@destack/mcp/http";
 import { Account, Placement, space } from "@destack/account/object";
+import { Failure } from "@destack/error";
+import { FailurePage } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import accountPackage from "@destack/account/package";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
@@ -46,7 +49,7 @@ test("start a universe", async () => {
     ]);
 });
 
-test("apply a definition once", async () => {
+test("apply a definition once per release", async () => {
     // store the universe's database across starts in one world
     const simulation = testSimulation();
     onTestFinished(() => simulation[Symbol.asyncDispose]());
@@ -62,12 +65,13 @@ test("apply a definition once", async () => {
             .length,
         invitations: (await storage.database.snapshot().read(accessInvitation).findMany()).length,
     });
-    const start = async (options: Pick<TestUniverseOptions, "regions"> = {}) =>
+    const start = async (options: Pick<TestUniverseOptions, "regions" | "builtins"> = {}) =>
         (await TestUniverse.open({ simulation, storage, world, ...options }))[
             Symbol.asyncDispose
         ]();
 
-    // start again, then once the operator's invitation lapsed, then over a changed definition
+    // start again, then once the operator's invitation lapsed, then as another release, whose code
+    //  may change the roles, then over a changed definition
     const first = await TestUniverse.open({ simulation, storage });
     const world = await first.world();
     await first[Symbol.asyncDispose]();
@@ -76,6 +80,8 @@ test("apply a definition once", async () => {
     await simulation.jump(simulation.clock.now() + INVITATION_LIFETIME_MILLISECONDS);
     await start();
     const later = await counts();
+    await start({ builtins: { sideEffects: [] } });
+    const released = await counts();
     await start({
         regions: [
             {
@@ -92,10 +98,11 @@ test("apply a definition once", async () => {
             },
         ],
     });
-    expect({ again, later, changed: await counts() }).toEqual({
+    expect({ again, later, released, changed: await counts() }).toEqual({
         again: { applies: 1, invitations: 1 },
         later: { applies: 2, invitations: 2 },
-        changed: { applies: 3, invitations: 2 },
+        released: { applies: 3, invitations: 2 },
+        changed: { applies: 4, invitations: 2 },
     });
 });
 
@@ -454,9 +461,18 @@ test("redirect app links", async () => {
         return [response.status, response.headers.get("location"), await response.text()];
     };
 
-    // open her app, and her bare handle, which names no link
-    expect([await open(`/@${ada.handle}/home/notes`), await open(`/@${ada.handle}`)]).toEqual([
-        [303, `https://notes--home--${ada.handle}.${TEST_UNIVERSE.domains.space}/`, ""],
+    // open her app, Home in her home and in another space, and her bare handle, which names no link
+    const object = "/object/package-01996ab0-0000-7000-8000-0000000000aa/page/space-01/page-01";
+    const below = TEST_UNIVERSE.domains.space;
+    expect([
+        await open(`/@${ada.handle}/home/notes`),
+        await open(`/@${ada.handle}/home/home`),
+        await open(`/@${ada.handle}/trip/home${object}?at=1`),
+        await open(`/@${ada.handle}`),
+    ]).toEqual([
+        [303, `https://notes--home--${ada.handle}.${below}/`, ""],
+        [303, `https://${ada.handle}.${below}/home`, ""],
+        [303, `https://trip--${ada.handle}.${below}/home${object}?at=1`, ""],
         [404, null, ""],
     ]);
 });
@@ -492,21 +508,30 @@ test("redirect an object permalink for a person who may list its space", async (
     const unknownId = Identifier.create("space", started.environment);
     const permalink = `${origin}${ObjectPermalink.of({ ...page, scope: spaceId, id: "page-01" })}`;
     const unknown = `${origin}${ObjectPermalink.of({ ...page, scope: unknownId, id: "page-01" })}`;
+    const itself = `${origin}${ObjectPermalink.of(space.reference(florian.account, spaceId))}`;
 
-    // open a permalink as a page load signed out, else signed in at the universe's pages
-    const open = async (url: string, email?: string, destination = "document") => {
-        const signedIn = email === undefined ? undefined : await browserSignIn(started, email);
+    // sign ada, florian and a stranger in at the universe's pages
+    const guest = await browserSignIn(started, ada.email);
+    const owner = await browserSignIn(started, florian.email);
+    const stranger = await browserSignIn(started, "stranger@example.test");
+
+    // open a permalink as a page load, signed out without a session's cookie
+    const open = async (url: string, cookie?: string, destination = "document") => {
         const headers = new Headers({
             "sec-fetch-mode": "navigate",
             "sec-fetch-dest": destination,
         });
-        if (signedIn !== undefined) {
-            headers.set("cookie", signedIn.cookie);
+        if (cookie !== undefined) {
+            headers.set("cookie", cookie);
         }
         const response = await started.universe.fetch(new Request(url, { headers }));
-        await response.body?.cancel();
+        const text = await response.text();
 
-        return { status: response.status, headers: Object.fromEntries(response.headers) };
+        return {
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            ...(text === "" ? {} : { text }),
+        };
     };
 
     // send the signed-out person to sign in, ada to the page in florian's space, and hide the rest
@@ -517,20 +542,38 @@ test("redirect an object permalink for a person who may list its space", async (
         "cache-control": "no-store",
         "content-security-policy": "frame-ancestors 'none'",
     };
+    const missing = {
+        status: 404,
+        headers: { ...hidden, "content-type": "text/html; charset=utf-8" },
+        text: FailurePage.document(
+            Failure.of(ViewError.of("OBJECT_NOT_FOUND", "object not found")),
+            new URL(unknown),
+        ),
+    };
     expect({
         signedOut: await open(permalink),
-        guest: await open(permalink, ada.email),
-        stranger: await open(permalink, "stranger@example.test"),
-        unknown: await open(unknown, ada.email),
-        framed: await refusal(open(permalink, ada.email, "iframe")),
+        guest: await open(permalink, guest.cookie),
+        space: await open(itself, guest.cookie),
+        owner: await open(itself, owner.cookie),
+        stranger: await open(permalink, stranger.cookie),
+        unknown: await open(unknown, guest.cookie),
+        framed: await refusal(open(permalink, guest.cookie, "iframe")),
     }).toEqual({
         signedOut: { status: 303, headers: { ...hidden, location: signIn.href } },
         guest: {
             status: 302,
             headers: { ...hidden, location: `${origin}/@${florian.handle}/work${path}` },
         },
-        stranger: { status: 404, headers: hidden },
-        unknown: { status: 404, headers: hidden },
+        space: {
+            status: 302,
+            headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
+        },
+        owner: {
+            status: 302,
+            headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
+        },
+        stranger: missing,
+        unknown: missing,
         framed: ["FORBIDDEN", "ORIGIN_DENIED", "request is forbidden: it is not a page load"],
     });
 });

@@ -1379,6 +1379,7 @@
         "@destack/setting": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
+        "@destack/view": "workspace:*",
         "reflect-metadata": "0.2.2",
       },
       "devDependencies": {

@@ -24,7 +24,7 @@ import {
 } from "@destack/account/test";
 import { TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
-import { testBuild, testSimulation } from "@destack/object/test";
+import { testBuild, type TestBuildOptions, testSimulation } from "@destack/object/test";
 import type { Simulation } from "@destack/environment/simulation";
 import { LocalKeyring, MemoryKeychain, PublicKey } from "@destack/identity";
 import {
@@ -115,6 +115,8 @@ export interface TestUniverseOptions {
     readonly publishers?: UniverseDefinition["platform"]["publishers"];
     /** The simulation it answers on at its origin, a world of its own by default. */
     readonly simulation?: Simulation;
+    /** What its builtins' builds have beside their declarations, such as another release's code. */
+    readonly builtins?: TestBuildOptions;
     /** The releases its distribution has, none by default. */
     readonly distribution?: UniverseOptions["distribution"];
     /** The builds of the distribution's releases, none by default. */
@@ -259,18 +261,22 @@ export class TestUniverse implements AsyncDisposable {
     }
 
     /** Build each builtin every universe serves, as its compiler would. */
-    static builtins(crypto: Environment["crypto"]): Promise<BuildReader[]> {
-        return Promise.all(UNIVERSE_BUILTINS.map((handle) => testBuild(handle, crypto)));
+    static builtins(
+        crypto: Environment["crypto"],
+        options?: TestBuildOptions,
+    ): Promise<BuildReader[]> {
+        return Promise.all(UNIVERSE_BUILTINS.map((handle) => testBuild(handle, crypto, options)));
     }
 
     /** Ship the universe's builtins as its distribution does: a test build of each, in a layer. */
     static async #distribution(
         opening: AsyncDisposableStack,
+        options?: TestBuildOptions,
     ): Promise<Pick<UniverseOptions, "distribution" | "layer">> {
         // store a test build of each builtin as an image of its own, the store open as long as the universe
         const environment = testHost();
         const store = opening.use(await LocalBuildStore.temporary(environment));
-        const builds = await TestUniverse.builtins(environment.crypto);
+        const builds = await TestUniverse.builtins(environment.crypto, options);
         const distribution = await Promise.all(
             builds.map(async (build) => {
                 const image = await store.putImage(BuildImage.of(await store.put(build)));
@@ -373,7 +379,7 @@ export class TestUniverse implements AsyncDisposable {
                 environment,
                 report: (error) => simulation.scheduler.fail(error),
                 ...(options.distribution === undefined
-                    ? await TestUniverse.#distribution(opening)
+                    ? await TestUniverse.#distribution(opening, options.builtins)
                     : {
                           distribution: options.distribution,
                           layer: options.layer ?? BuildLayer.empty(),

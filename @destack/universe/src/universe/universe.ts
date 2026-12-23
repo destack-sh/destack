@@ -4,6 +4,7 @@ import { McpServer } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
 import {
     InstallationOrigin,
+    SpaceOrigin,
     ObjectPermalink,
     SpaceAddress,
     type UniverseLink,
@@ -72,6 +73,9 @@ import objectPackage from "@destack/object/package";
 import universePackage from "../package.ts";
 import { UniverseDefinition } from "./definition.ts";
 import { UniverseError } from "../error/error.ts";
+import { Failure } from "@destack/error";
+import { FailurePage } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import destackSchema from "@destack/package/schemas/destack.json" with { type: "json" };
 import { Bearer } from "@destack/access/token";
 import { BasicCredential, type Environment } from "@destack/environment";
@@ -100,7 +104,7 @@ const universeRow = defineTable("universe", {
     scope: text("scope").primaryKey(),
     /** The universe's identifier, which a reset universe draws anew. */
     id: text("id").notNull(),
-    /** The digest of the definition last applied, absent before the first apply. */
+    /** The digest of the definition and the release last applied, absent before the first apply. */
     applied: text("applied"),
 });
 
@@ -413,9 +417,13 @@ export class Universe implements AsyncDisposable {
             },
         });
 
-        // apply the definition unless already applied and the operator stays invited
+        // apply the definition unless this release already did and the operator stays invited
         const platform = new Platform(store, definition.platform);
-        const digest = await Digest.json(definition, options.environment.crypto);
+        const { image } = present(
+            PackageRelease.newest(releases.distribution, accountPackage.id),
+            `the release of builtin '${accountPackage.name}'`,
+        );
+        const digest = await Digest.json({ definition, image }, options.environment.crypto);
         const isApplied = applied === digest && (await platform.isOperatorInvited(now));
         if (!isApplied) {
             await Region.apply(store, definition.regions);
@@ -721,12 +729,17 @@ export class Universe implements AsyncDisposable {
 
     /** Redirect an app link to its installation, or forward a repository link to its registry. */
     async #open(link: UniverseLink, request: Request): Promise<Response> {
-        // redirect an app's link to its origin
+        // redirect an app's link to its origin, and Home's to its place at the space's
         if (link.kind === "app") {
             const { domains } = this.origin;
-            const hostname = InstallationOrigin.format(link.installation, domains.space);
+            const { name, ...home } = link.installation;
+            const isHome = name === HOME_INSTALLATION;
+            const hostname = isHome
+                ? SpaceOrigin.format(home, domains.space)
+                : InstallationOrigin.format(link.installation, domains.space);
             const { search } = new URL(request.url);
-            const path = link.path === "" ? "/" : link.path;
+            const below = link.path === "" ? "/" : link.path;
+            const path = isHome ? `/${HOME_INSTALLATION}${link.path}` : below;
 
             return new Response(null, {
                 status: 303,
@@ -759,17 +772,18 @@ export class Universe implements AsyncDisposable {
             return new Response(null, { status: 303, headers: { location, ...PAGE_LOAD_HEADERS } });
         }
 
-        // read the object's space, else answer 404 as for a space the person may not list
+        // read the object's space, a space's own itself, else answer as for one hidden
         const snapshot = this.store.database.snapshot();
-        const spaceId = schema.identifier("space").safeParse(object.scope);
+        const isSpace = space.is(object);
+        const spaceId = schema.identifier("space").safeParse(isSpace ? object.id : object.scope);
         const row = spaceId.success
             ? await snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
             : undefined;
         if (row === undefined) {
-            return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
+            return Universe.#missing(request);
         }
 
-        // answer 404 to a person who may not list the space, hiding whether it exists
+        // tell a person who may not list the space nothing of whether it exists
         const caller = AccessContext.authenticated(
             authentication,
             this.store.environment.clock.now(),
@@ -779,16 +793,27 @@ export class Universe implements AsyncDisposable {
         const type = this.store.requireType(space.typeReference);
         const { rows: listed } = await authorization.filter(type, type.permission("list"), [row]);
         if (listed.length === 0) {
-            return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
+            return Universe.#missing(request);
         }
 
-        // redirect to the object's path below its space's link, at the owner's handle
+        // redirect to the object's path below its space's link, a space to its Home, at the owner's handle
         const owner = await snapshot.read(account.table).findFirst({ where: { id: row.scope } });
         const { handle } = present(owner, `the owner '${row.scope}' of space '${row.id}'`);
-        const path = `/${HOME_INSTALLATION}${ObjectPermalink.of(object)}`;
+        const path = `/${HOME_INSTALLATION}${isSpace ? "" : ObjectPermalink.of(object)}`;
         const location = `${this.origin.origin}${SpaceAddress.link({ handle, space: row.name }, path)}`;
 
         return new Response(null, { status: 302, headers: { location, ...PAGE_LOAD_HEADERS } });
+    }
+
+    /** Answer an object that is missing or hidden from the person with the same page. */
+    static #missing(request: Request): Response {
+        const failure = Failure.of(ViewError.of("OBJECT_NOT_FOUND", "object not found"));
+        const headers = { "content-type": "text/html; charset=utf-8", ...PAGE_LOAD_HEADERS };
+
+        return new Response(FailurePage.document(failure, new URL(request.url)), {
+            status: 404,
+            headers,
+        });
     }
 
     /** Forward a request below a package's mount in the owner's home, as its caller. */
