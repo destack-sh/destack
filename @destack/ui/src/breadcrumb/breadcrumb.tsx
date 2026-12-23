@@ -21,6 +21,9 @@ import { contentOr, type Render, renderElement } from "../render/index.ts";
 /** The shrink weight of a trail: far above a header's actions' 10, so its steps fold first. */
 const TRAIL_SHRINK = 10_000;
 
+/** The longest a trail's page grows, about six words. */
+const PAGE_WIDTH = "40ch";
+
 /** The styles of a breadcrumb and its elements. */
 const styles = style.create({
     // stand the trail in a header's row
@@ -79,11 +82,13 @@ const styles = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
-    // cut the page short where it runs out of room
+    // end a long page in "…", as the page itself shows its whole title
     page: {
         color: color.foreground,
         minWidth: 0,
+        maxWidth: PAGE_WIDTH,
         overflow: "hidden",
+        textOverflow: "ellipsis",
     },
 });
 

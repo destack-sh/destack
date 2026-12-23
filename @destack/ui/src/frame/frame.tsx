@@ -72,6 +72,7 @@ import {
     useShell,
 } from "../shell/index.ts";
 import { Toaster, useToast } from "../toast/index.ts";
+import { CutTooltip } from "../tooltip/index.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
 import { ObjectReference } from "@destack/sync";
@@ -271,6 +272,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                         <ActionMenu />
                         <ShortcutDialog />
                         <ShortcutHint />
+                        <CutTooltip />
                     </Toaster>
                 </ObjectNavigationContext>
             </FrameContext>

@@ -209,15 +209,9 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
             {/* Its text and value, its bar while it has a share, and its detail */}
             <ItemContent>
                 <ItemTitle xstyle={styles.title}>
-                    <span title={properties.row.text} {...style.attrs(styles.text)}>
-                        {properties.row.text}
-                    </span>
+                    <span {...style.attrs(styles.text)}>{properties.row.text}</span>
                     <Show when={value()}>
-                        {(shown) => (
-                            <span title={shown()} {...style.attrs(styles.value)}>
-                                {shown()}
-                            </span>
-                        )}
+                        {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
                     </Show>
                 </ItemTitle>
                 <Show when={share()}>

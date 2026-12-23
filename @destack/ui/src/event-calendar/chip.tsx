@@ -211,7 +211,7 @@ const styles = style.create({
         display: { default: null, [SLIM_QUERY]: "none" },
     },
     clipped: {
-        textOverflow: { default: "ellipsis", [NARROW_QUERY]: "clip" },
+        textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
         fontWeight: { default: weight.medium, [NARROW_QUERY]: weight.regular },
     },
@@ -331,6 +331,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
         () => [
             text.xs,
             state.focus,
+            state.hoverFill,
             styles.event,
             layouts[properties.layout],
             isTinted() && !isBusy() && fills.tint(swatches[hue()].tint, swatches[hue()].tintText),

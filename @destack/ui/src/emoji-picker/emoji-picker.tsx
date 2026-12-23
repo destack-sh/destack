@@ -201,7 +201,6 @@ const styles = style.create({
         height: size[2],
         borderRadius: radius[1],
         fontSize: `calc(${size[2]} * 0.6)`,
-        cursor: "pointer",
     },
 });
 
@@ -518,9 +517,7 @@ function ActiveEmoji(properties: {
                     <span aria-hidden="true" {...style.attrs(styles.emoji)}>
                         {entry().emoji}
                     </span>
-                    <span title={entry().label} {...style.attrs(styles.words)}>
-                        {entry().label}
-                    </span>
+                    <span {...style.attrs(styles.words)}>{entry().label}</span>
                 </span>
             )}
         </Show>

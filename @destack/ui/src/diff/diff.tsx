@@ -3,7 +3,6 @@ import { CodeBlockContent } from "../code-block/index.ts";
 import type { Change } from "@destack/code";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import {
@@ -175,11 +174,7 @@ const styles = style.create({
     firstNumber: { insetInlineStart: 0 },
     secondNumber: { insetInlineStart: NUMBER_WIDTH },
     pickable: {
-        cursor: "pointer",
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
+        cursor: "default",
     },
     code: {
         width: "auto",
@@ -268,7 +263,6 @@ const styles = style.create({
         borderRadius: radius[1],
         backgroundColor: swatch.accentSolid,
         color: swatch.accentLabel,
-        cursor: "pointer",
     },
     frame: { position: "relative" },
     changeActions: {
@@ -629,7 +623,7 @@ function DiffHeader(properties: {
             >
                 <Icon icon={review.isCollapsed() ? "chevron-right" : "chevron-down"} />
             </Button>
-            <span title={properties.path} {...style.attrs(text.xs, styles.path)}>
+            <span {...style.attrs(text.xs, styles.path)}>
                 <bdi>
                     <Show when={previous()}>
                         {(moved) => <span {...style.attrs(styles.directory)}>{moved()} → </span>}
@@ -989,7 +983,7 @@ function DiffNumber(properties: {
                 styles.number,
                 side === "before" ? styles.firstNumber : styles.secondNumber,
                 isHalf === true && styles.half,
-                canSelect() && place !== undefined && styles.pickable,
+                canSelect() && place !== undefined && [styles.pickable, state.hoverText],
                 tone,
                 isSelected() && styles.selected,
             )}
@@ -1206,11 +1200,7 @@ function DiffFoldRow(properties: {
                         )}
                     </span>
                     <Show when={fold.heading}>
-                        {(heading) => (
-                            <span title={heading()} {...style.attrs(styles.heading)}>
-                                {heading()}
-                            </span>
-                        )}
+                        {(heading) => <span {...style.attrs(styles.heading)}>{heading()}</span>}
                     </Show>
                 </div>
             </td>

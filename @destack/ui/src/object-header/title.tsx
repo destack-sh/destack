@@ -50,6 +50,18 @@ const styles = style.create({
         minWidth: 0,
         cursor: "text",
         userSelect: "text",
+        whiteSpace: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "pre",
+        },
+        overflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
+        },
+        textOverflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "ellipsis",
+        },
         visibility: {
             default: "visible",
             [style.when.ancestor(":focus-within", titleMarker)]: "hidden",
@@ -61,11 +73,33 @@ const styles = style.create({
         opacity: { default: 0, ":focus-within": 1 },
     },
 
-    // write the title in its heading's type, on one clipped line within a header
+    // write the title in its heading's type, on one line within a header
     content: {
+        // end a long line in "…" until the person edits it, as a clamp reaches into its paragraph
+        display: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: "-webkit-box",
+                ":focus": "block",
+            },
+        },
+        WebkitBoxOrient: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "vertical",
+        },
+        WebkitLineClamp: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: 1,
+                ":focus": "none",
+            },
+        },
         whiteSpace: {
             default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: "pre",
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: "pre-wrap",
+                ":focus": "pre",
+            },
         },
         overflow: {
             default: null,
