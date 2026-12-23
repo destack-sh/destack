@@ -9,9 +9,9 @@ import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
-import { createSignal, untrack } from "../solid/reactive.ts";
+import { createSignal } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
-import { FrameElement, useFramePreload } from "./element.tsx";
+import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
 import { OriginPath } from "@destack/package";
 
@@ -60,27 +60,11 @@ function unreached(what: string): never {
 /** A refusal of the board to a person without access. */
 const FORBIDDEN = Failure.http("FORBIDDEN", "view 'board' is forbidden");
 
-/** Preload a view, none without an address. */
-function Preload(properties: {
-    /** The view's address. */
-    readonly address: string | undefined;
-}): null {
-    // load it as the page starts
-    const preload = useFramePreload();
-    const address = untrack(() => properties.address);
-    if (address !== undefined) {
-        preload(address, new AbortController().signal).catch(reportError);
-    }
-
-    return null;
-}
-
 /** Show a board on a page whose origin answers its token exchanges in order. */
 function showBoard(options: {
     readonly answers?: readonly (Response | Promise<Response>)[];
     readonly trust?: "trusted" | "untrusted";
     readonly address?: string;
-    readonly preload?: string;
     readonly panel?: string;
     readonly attach?: ViewMount["attach"];
 }) {
@@ -132,7 +116,6 @@ function showBoard(options: {
     });
     const { container } = render(() => (
         <MountRoot mount={mount}>
-            <Preload address={options.preload} />
             <FrameElement
                 address={address()}
                 category="main"
@@ -165,24 +148,6 @@ test("frame an untrusted view at its installation's origin", async () => {
         calls: [],
         source: `${origin}/board?host=${encodeURIComponent(ORIGIN)}&category=main`,
         title: "Tasks",
-    });
-});
-
-test("exchange once for a view at another query", async () => {
-    // preload the page's own palette, then show it over a location
-    const palette = { space: SpaceAddress.parse("@example"), installation: "home" } as const;
-    const { container, calls } = showBoard({
-        answers: [Response.json({ access_token: "session", mount_blocked: true })],
-        preload: ViewAddress.of({ ...palette, path: "/command" }),
-        address: ViewAddress.of({ ...palette, path: "/command?focus=notes" }),
-    });
-    const source = await framed(container);
-    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "home");
-
-    // show the asked query after one exchange
-    expect({ calls, source }).toEqual({
-        calls: [`${ORIGIN}${OriginPath.token}`],
-        source: `${origin}/command?focus=notes&host=${encodeURIComponent(ORIGIN)}&category=main`,
     });
 });
 

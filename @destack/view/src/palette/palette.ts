@@ -214,13 +214,16 @@ export class Palette {
         });
     }
 
-    /** Address the palette view of a space's Home over a location, at the open palette's action. */
-    address(space: SpaceAddress, location: string): Address {
+    /** Address the palette view of a space's Home over a location, at an action if any. */
+    static address(
+        space: SpaceAddress,
+        location: string,
+        action: DeclarationReference | null,
+    ): Address {
         // ask for the location, and the action where the palette opened at one
-        const opening = present(this.opening(), "the palette's opening");
         const query = new URLSearchParams({ [FOCUS_PARAMETER]: location });
-        if (opening.action !== null) {
-            query.set(ACTION_PARAMETER, DeclarationReference.key(opening.action));
+        if (action !== null) {
+            query.set(ACTION_PARAMETER, DeclarationReference.key(action));
         }
 
         return ViewAddress.of({
