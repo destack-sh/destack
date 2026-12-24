@@ -568,9 +568,17 @@ export class LocalBuildStore
             if (isLinked) {
                 return;
             }
-            await files.remove(path, { recursive: true });
+
+            // remove a directory, which a rename cannot replace
+            if (status.kind === "directory") {
+                await files.remove(path, { recursive: true });
+            }
         }
-        await files.symlink(target, path);
+
+        // rename a new link into place, as another process may link the path at once
+        const written = `${path}.${Uuid.v7(this.environment)}`;
+        await files.symlink(target, written);
+        await files.rename(written, path);
     }
 
     /** Write a computer layer once in the store's layers, after the last one of a path if any. */
