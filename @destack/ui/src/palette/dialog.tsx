@@ -214,13 +214,7 @@ export function PaletteWindow(properties: {
             properties.onClose();
             present(navigation, "the page's object navigation").show(location, placement);
         },
-        run: (action, input) => {
-            const running = present(
-                actions.around(focus()).find((each) => each.find(action) !== undefined),
-                `the action ${action.name}`,
-            );
-            running.start(running.require(action), focus(), input);
-        },
+        run: (action, input) => palette.start(action, focus(), input),
         blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
         prompt: async (question) => await actions.ask(question),
         actions: async () => await palette.actions(focus()),
