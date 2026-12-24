@@ -14,6 +14,7 @@ import {
     getOwner,
     runWithOwner,
     untrack,
+    until,
 } from "../solid/reactive.ts";
 import { useObjectAppearance } from "../scope/appearance.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
@@ -544,13 +545,14 @@ export class Frame {
         await channel.request("sync.retry", { id });
     }
 
-    /** Start an action of the app with input values where the person is, like a click. */
+    /** Start an action of the app with input values where the person is, once the app shows. */
     async run(action: DeclarationReference, input: JsonObject): Promise<void> {
         // move the focus into the app, whose form the browser lets take it from there alone
         const channel = await this.#channel.promise;
         this.#element?.focus();
 
-        // start it there
+        // start it once the page it acts on is there
+        await until(() => this.isShown());
         await channel.request("action.run", { action, input });
     }
 
