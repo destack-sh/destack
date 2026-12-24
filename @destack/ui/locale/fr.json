@@ -8207,7 +8207,7 @@
         },
         "eyydnmdwm0bp": {
             "source": "This shows once you are back online.",
-            "locations": ["src/empty/empty.tsx"],
+            "locations": ["src/empty/empty.tsx", "src/section/section.tsx"],
             "translation": "Ceci s’affiche dès que vous êtes de nouveau en ligne."
         },
         "f0i9m8a5uy91": {

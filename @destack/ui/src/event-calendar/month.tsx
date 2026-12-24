@@ -1,3 +1,4 @@
+import { SectionEmpty } from "../section/index.ts";
 import { state } from "@destack/theme/state";
 import { plural, t } from "@destack/locale";
 import { type DateSpan, nth, PlainDate, WEEK_DAYS, MonthGrid, Segment } from "@destack/schema";
@@ -34,7 +35,6 @@ import {
     type EventCalendarView,
 } from "./state.ts";
 import { EventCalendarSwipe } from "./swipe.ts";
-import { Empty, EmptyDescription } from "../empty/index.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
 
@@ -811,11 +811,9 @@ function DaySection(properties: {
             <Show
                 when={properties.events.length > 0}
                 fallback={
-                    <Empty status={calendar.status()}>
-                        <EmptyDescription>
-                            {locale().render(t.context("label")`No events`)}
-                        </EmptyDescription>
-                    </Empty>
+                    <SectionEmpty status={calendar.status()}>
+                        {locale().render(t.context("label")`No events`)}
+                    </SectionEmpty>
                 }
             >
                 <ul {...style.attrs(styles.listEvents)}>

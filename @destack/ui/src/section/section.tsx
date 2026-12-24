@@ -1,6 +1,20 @@
+import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { text } from "@destack/theme/text";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
-import { createContext, createUniqueId, type JSX, merge, useContext } from "@destack/view";
+import {
+    createContext,
+    createUniqueId,
+    type JSX,
+    Match,
+    merge,
+    omit,
+    type QueryStatus,
+    Switch,
+    useContext,
+    useLocale,
+} from "@destack/view";
+import { Loader } from "../loader/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
 
@@ -35,6 +49,16 @@ const styles = style.create({
         marginInline: 0,
         color: color.mutedForeground,
         textWrap: "pretty",
+    },
+    // set one line under the title, as tall as a row
+    empty: {
+        margin: 0,
+        paddingBlock: space[1],
+        color: color.mutedForeground,
+    },
+    loader: {
+        placeItems: "center start",
+        padding: `${space[1]} 0`,
     },
     count: {
         color: color.mutedForeground,
@@ -92,6 +116,39 @@ export function SectionDescription(
     properties: SectionElementProperties<HTMLParagraphElement>,
 ): JSX.Element {
     return renderElement("p", "section-description", properties, styles.description);
+}
+
+/** The properties of the message of a section with nothing in it. */
+export type SectionEmptyProperties = SectionElementProperties<HTMLParagraphElement> & {
+    /** Whether what the section lists is whole, "complete" for what waits for no answer. */
+    readonly status: QueryStatus;
+};
+
+/** Render in one line that a section has nothing once it is whole, else what it waits for. */
+export function SectionEmpty(properties: SectionEmptyProperties): JSX.Element {
+    // render the line with what it tells
+    const locale = useLocale();
+    const rest = omit(properties, "status", "children");
+    const line = (children: () => JSX.Element) =>
+        renderElement("p", "section-empty", rest, [text.sm, styles.empty], {
+            get children() {
+                return children();
+            },
+        });
+
+    return (
+        <Switch fallback={line(() => properties.children)}>
+            {/* Waiting for an answer, which may still bring some */}
+            <Match when={properties.status === "pending"}>
+                <Loader xstyle={styles.loader} />
+            </Match>
+
+            {/* Offline before the answer */}
+            <Match when={properties.status === "offline"}>
+                {line(() => locale().render(t`This shows once you are back online.`))}
+            </Match>
+        </Switch>
+    );
 }
 
 /** Render how many things a section has, such as `3` or `1/4`. */

@@ -127,7 +127,7 @@ export const objectLayoutCalendarOffline = defineScenario({
     then: [
         {
             text: { css: "[data-slot=event-calendar-day-list] > [aria-live]" },
-            is: "Thursday, 1 OctoberOfflineThis shows once you are back online.",
+            is: "Thursday, 1 OctoberThis shows once you are back online.",
         },
     ],
 });
