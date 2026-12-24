@@ -26,7 +26,7 @@ import type {
     UpdateOptions,
 } from "./builder.ts";
 import { CREATING_KINDS, KIND_ICONS, type MethodKind } from "./kind.ts";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import type { Step } from "./step.ts";
 import type { BranchEntry } from "../branch/entry.ts";
 import type { SettlementContext } from "./settlement.ts";

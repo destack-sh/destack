@@ -1,4 +1,4 @@
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import type { Moment } from "@destack/db";
 import type { Localization, Message, Shortcut } from "@destack/locale";
 import {

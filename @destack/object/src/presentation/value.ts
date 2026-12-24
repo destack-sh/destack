@@ -1,4 +1,4 @@
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import { argument, LocaleTag, type Localization, Message, plural, t } from "@destack/locale";
 import {
     Email,

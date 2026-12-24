@@ -1,4 +1,4 @@
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Hue } from "@destack/style";
 import { Message, t } from "@destack/locale";
 import { ReasonDescription } from "@destack/error";

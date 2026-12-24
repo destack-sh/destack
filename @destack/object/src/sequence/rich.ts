@@ -1,4 +1,4 @@
-import { CatalogIconName } from "@destack/icon/name";
+import { CatalogIconName } from "@destack/icon";
 import { schema, Url } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";

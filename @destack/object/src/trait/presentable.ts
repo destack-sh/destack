@@ -1,6 +1,6 @@
 import { callableTrait, type TraitBehavior } from "./trait.ts";
 import { PRESENT, permission } from "@destack/access";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Hue } from "@destack/style";
 import { type SchemaRegistry, type JsonValue, schema } from "@destack/schema";
 import { type Localization, Message, t } from "@destack/locale";

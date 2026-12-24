@@ -1,4 +1,4 @@
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Condition, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
 import { Message, t } from "@destack/locale";

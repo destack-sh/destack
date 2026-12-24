@@ -8,7 +8,7 @@ import {
     type RevisionLine,
 } from "../history/line.ts";
 import type { Revision } from "../history/revision.ts";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import {
     argument,
     type Localization,

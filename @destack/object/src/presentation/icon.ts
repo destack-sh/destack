@@ -1,4 +1,4 @@
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import type { ValueType } from "./value.ts";
 
 /** The icon of each kind of value. */
