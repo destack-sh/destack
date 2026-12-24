@@ -30,8 +30,11 @@ import {
 /** The hour a whole day starts at once it takes a time, the first of a usual working day. */
 const DAY_START = "09:00";
 
-/** The length of a whole day once it takes a time, an hour in milliseconds. */
+/** The length of a new object, and of a whole day once it takes a time: an hour in milliseconds. */
 const DAY_LENGTH = 60 * 60 * 1000;
+
+/** The step a new object starts on, in milliseconds: half its length. */
+const NEW_STEP = DAY_LENGTH / 2;
 
 /** The clock a timed field counts in: a unit of time, or whole days in the reader's time zone. */
 type TimedClock = TimeUnit | "day";
@@ -680,6 +683,14 @@ export class Timed {
         return {
             [this.field]: { kind, ...to.values(taken, timeZone), ...to.zones(timeZone) },
         };
+    }
+
+    /** Write the period of a new object: an hour from the next half hour of the reader's clock. */
+    next(moment: Moment): JsonObject {
+        const offset = TimeZone.offset(moment.timeZone, moment.now);
+        const start = Math.ceil((moment.now + offset) / NEW_STEP) * NEW_STEP - offset;
+
+        return this.place({ start, end: start + DAY_LENGTH }, moment);
     }
 
     /** Write the field values of a new object over a period, in the reader's time zone. */

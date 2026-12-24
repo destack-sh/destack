@@ -365,6 +365,24 @@ test("place a new object over a period", () => {
     ]);
 });
 
+test("start a new object at the next half hour of the reader's clock", () => {
+    // read at one minute past nine in Kathmandu, a quarter hour off UTC's half hours
+    const now = Date.UTC(2026, 8, 1, 3, 16);
+    const next = present(meeting.timed, "the meeting times").next({
+        now,
+        timeZone: "Asia/Kathmandu",
+    });
+
+    expect(next).toEqual({
+        when: {
+            kind: "timed",
+            startsAt: Date.UTC(2026, 8, 1, 3, 45),
+            endsAt: Date.UTC(2026, 8, 1, 4, 45),
+            zone: "Asia/Kathmandu",
+        },
+    });
+});
+
 test("read a window's objects, begun before it or repeating into it", async () => {
     // serve a space's meetings
     await using objects = await TestObjectStore.open({
