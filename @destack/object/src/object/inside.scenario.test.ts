@@ -23,6 +23,7 @@ import { role } from "../access/index.ts";
 import { ObjectFileClient } from "../file/index.ts";
 import objectPackage from "../package.ts";
 import { settleControl, TEST_ORIGIN, TestObjectStore, testIdentity } from "../test/index.ts";
+import { VISITOR_ROLE } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 
 /** A page of text, its sub-pages nested in it. */
@@ -137,9 +138,9 @@ async function openInside() {
     await bind(Role.VIEWER, users.dave);
     await bind(Role.EDITOR, users.carol);
 
-    // let anyone read the space, which makes nobody a member
+    // let anyone see the space, which makes nobody a member
     const opened = principal.space.reference(Scope.universe.id, scope);
-    await access.replicateRelationship(opened, "reader", anyone.reference("*", "*"), 0);
+    await access.replicateRole(opened, VISITOR_ROLE, anyone.reference("*", "*"), 0);
 
     // write a page, its sub-page, a canvas and its shape, each with a comment
     const write = async (inheritance: "inherit" | "limit") => {

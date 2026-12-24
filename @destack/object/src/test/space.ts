@@ -34,6 +34,13 @@ export const MEMBER_ROLE: RoleRequest = {
     permissions: [],
 };
 
+/** The role that lets anyone see a public test space, giving nothing in it. */
+export const VISITOR_ROLE: RoleRequest = {
+    name: "visitor",
+    description: "See the space",
+    permissions: [],
+};
+
 /** Reference a space as the principal its server's work runs as. */
 export function spacePrincipal(id: string): Subject {
     return principal.space.reference(Scope.universe.id, id);
