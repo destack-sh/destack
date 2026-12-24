@@ -1043,6 +1043,13 @@ class CalendarPlacement {
         return this.isMovable && fields.every((field) => this.type.isSettable(field, [row]));
     }
 
+    /** Report whether people delete an object, which nothing manages for them. */
+    #isRemovable(row: ObjectRow): boolean {
+        const method = this.deletion?.call?.method;
+
+        return method !== undefined && this.type.isChangeable(row, { method });
+    }
+
     /** Read the action that deletes an object, absent where the type has none. */
     get deletion(): Action | undefined {
         const found = Object.entries(this.type.methods).find(([, each]) => each.kind === "delete");
@@ -1126,7 +1133,7 @@ class CalendarPlacement {
             ...(hue.success ? { color: hue.data } : {}),
             ...(icon !== undefined && "icon" in icon ? { icon: icon.icon } : {}),
             isMovable: this.#isMovable(row),
-            isRemovable: this.deletion !== undefined && !this.type.isManaged(row),
+            isRemovable: this.#isRemovable(row),
         };
 
         // place a timed object over its period, the calendar repeating it
