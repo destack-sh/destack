@@ -117,7 +117,7 @@ export const space = defineObject(
                 .enum(APPROVALS)
                 .default("destructive")
                 .labeled(t.context("label")`approval`)
-                .described(t`These changes and riskier ones wait until a manager approves them.`),
+                .described(t`Changes of this risk or higher wait for a manager's approval.`),
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
             /** Where the space's apps and data run. */

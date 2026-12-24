@@ -149,7 +149,7 @@ const ALERT_VARIANTS = {
     },
     warning: {
         title: t.context("option")`Warning`,
-        description: t`Something to look at before it goes wrong.`,
+        description: t`A problem that needs attention soon.`,
     },
     destructive: {
         title: t.context("option")`Destructive`,

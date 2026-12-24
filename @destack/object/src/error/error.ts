@@ -28,11 +28,11 @@ export const ObjectError = defineErrorFamily({
         HOST_NOT_FOUND: {},
         INSTALLATION_NOT_FOUND: {},
         INSTANCE_NOT_FOUND: {},
-        OBJECT_NOT_FOUND: { description: t`It was deleted, or you lost access.` },
+        OBJECT_NOT_FOUND: { description: t`Deleted, or no longer shared with you.` },
         PACKAGE_NOT_FOUND: {},
         PUBLICATION_NOT_FOUND: {},
         REFERENCE_NOT_FOUND: {},
-        REQUEST_NOT_FOUND: { description: t`It is too old to undo, or it was not yours.` },
+        REQUEST_NOT_FOUND: { description: t`You can only undo your own recent changes.` },
         ROUTE_NOT_FOUND: {},
         SCOPE_NOT_FOUND: {},
         SCOPE_OUTSIDE_REQUEST_NOT_FOUND: {},
@@ -41,15 +41,15 @@ export const ObjectError = defineErrorFamily({
         VIEW_NOT_FOUND: {},
 
         // exists
-        ID_EXISTS: { description: t`It already exists.` },
+        ID_EXISTS: { description: t`Another one already exists here.` },
         NAME_EXISTS: { description: t`The name is taken. Choose another.` },
-        OBJECT_EXISTS: { description: t`It already exists.` },
+        OBJECT_EXISTS: { description: t`Another one already exists here.` },
 
         // conflict
         APPROVALS_CONFLICT: {},
         BUILD_CONFLICT: {},
         GENERATION_CONFLICT: {},
-        REQUEST_CONFLICT: { description: t`It changed since, so it cannot be undone.` },
+        REQUEST_CONFLICT: { description: t`Undo is not possible for this change.` },
         REVISION_CONFLICT: {
             description: t`Someone else changed this at the same time. Try again.`,
         },
@@ -152,7 +152,7 @@ export const ObjectError = defineErrorFamily({
 
         // denied
         MOUNT_REFUSES_CALLER_DENIED: {},
-        APPROVAL_DENIED: { data: ApprovalDenial, description: t`It needs approval first.` },
+        APPROVAL_DENIED: { data: ApprovalDenial, description: t`Approval is required first.` },
         CALLER_KIND_DENIED: {},
         WRITE_DENIED: { description: t`You do not have access.` },
         CHAIN_REPLICAS_DENIED: {},
@@ -179,12 +179,12 @@ export const ObjectError = defineErrorFamily({
         // blocked
         BRANCH_BLOCKED: {},
         CALL_BLOCKED: { description: t`The action does not apply here.` },
-        DELETION_BLOCKED: { description: t`It is not in the trash.` },
+        DELETION_BLOCKED: { description: t`Not found in the trash.` },
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
-        OBJECT_BLOCKED: { description: t`It cannot change now.` },
-        PURGE_BLOCKED: { description: t`It was deleted for good.` },
-        RECOVERY_BLOCKED: { description: t`It was deleted too long ago to restore.` },
+        OBJECT_BLOCKED: { description: t`Not possible in the current state.` },
+        PURGE_BLOCKED: { description: t`Already deleted permanently.` },
+        RECOVERY_BLOCKED: { description: t`The time to restore has passed.` },
         REPLICA_BLOCKED: {},
         REQUEST_BLOCKED: {},
         SECRET_BLOCKED: {},

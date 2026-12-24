@@ -19,16 +19,6 @@
             "locations": ["src/object/object.ts"],
             "translation": "{$type} wijzigen"
         },
-        "115hlshwh6q53": {
-            "source": "It is not in the trash.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het staat niet in de prullenbak."
-        },
-        "124xk0l3mpyr3": {
-            "source": "It cannot change now.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het kan nu niet veranderen."
-        },
         "12a74935syoqo": {
             "source": "Splice text",
             "context": "action",
@@ -264,11 +254,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "bevat"
         },
-        "1e3iigb24jn1o": {
-            "source": "It is too old to undo, or it was not yours.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het is te oud om ongedaan te maken, of het was niet van jou."
-        },
         "1e86hkjxm8mr0": {
             "source": "Add tag",
             "context": "action",
@@ -358,6 +343,11 @@
             "locations": ["src/access/relationship.ts", "src/access/role.ts"],
             "translation": "Ophalen"
         },
+        "1ian0b567csis": {
+            "source": "Not found in the trash.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Niet gevonden in de prullenbak."
+        },
         "1irvmshwpcx64": {
             "source": "Writing",
             "context": "option",
@@ -386,6 +376,11 @@
             "context": "option",
             "locations": ["src/link/link.ts"],
             "translation": "Vermeldt"
+        },
+        "1khfn6ecw7mr9": {
+            "source": "Already deleted permanently.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Al definitief verwijderd."
         },
         "1khrxl9l5aqok": {
             "source": "position",
@@ -633,6 +628,11 @@
             "source": "is any of",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is een van"
+        },
+        "1x0q0pi6a70k0": {
+            "source": "The time to restore has passed.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De termijn om te herstellen is verstreken."
         },
         "1x4kp2y3elxpq": {
             "source": "Away",
@@ -1179,11 +1179,6 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Koppelen"
         },
-        "2s1em1i887m68": {
-            "source": "It changed since, so it cannot be undone.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het is sindsdien veranderd en kan niet ongedaan worden gemaakt."
-        },
         "2sgnxdayg3gm7": {
             "source": "“{$action}” did not work",
             "locations": ["src/method/message.ts"],
@@ -1232,11 +1227,6 @@
             "context": "action",
             "locations": ["src/trait/undoable.ts"],
             "translation": "Ongedaan maken"
-        },
-        "2vc8j6td715ys": {
-            "source": "It was deleted too long ago to restore.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het is te lang geleden verwijderd om te herstellen."
         },
         "2w23srbg3vxom": {
             "source": "requested by",
@@ -1287,11 +1277,6 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Markeren als verouderd"
-        },
-        "30pwrczxgsac6": {
-            "source": "It was deleted, or you lost access.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het is verwijderd, of je hebt geen toegang meer."
         },
         "31am9ga9u31xm": {
             "source": "Expire",
@@ -1400,15 +1385,15 @@
                 "* {{leesbevestigingen}}"
             ]
         },
+        "37lp4vyu5zg79": {
+            "source": "Not possible in the current state.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Niet mogelijk in de huidige toestand."
+        },
         "3846ab10hcxrb": {
             "source": "merged a duplicate into {$objects}",
             "locations": ["src/trait/mergeable.ts"],
             "translation": "heeft een duplicaat samengevoegd met {$objects}"
-        },
-        "38f9ec18iaonk": {
-            "source": "It already exists.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het bestaat al."
         },
         "38oao4fsv5snd": {
             "source": "Unshare",
@@ -1695,6 +1680,11 @@
             "locations": ["src/template/template.ts"],
             "translation": "Niet meer als standaard gebruiken"
         },
+        "3ns0jbb6il4yj": {
+            "source": "You can only undo your own recent changes.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Je kunt alleen je eigen recente wijzigingen ongedaan maken."
+        },
         "3p0fmkarknpsz": {
             "source": "Set status",
             "context": "action",
@@ -1736,6 +1726,11 @@
             "source": "separated a duplicate from {$objects}",
             "locations": ["src/trait/mergeable.ts"],
             "translation": "heeft een duplicaat gescheiden van {$objects}"
+        },
+        "3sdrqb46y2u7p": {
+            "source": "Deleted, or no longer shared with you.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Verwijderd of niet meer met je gedeeld."
         },
         "3sgtakrwzfhgb": {
             "source": "{$title} cannot move from {$from} to {$to}.",
@@ -1876,6 +1871,11 @@
             "source": "changed {$field} from {$before} to {$after}",
             "locations": ["src/history/line.ts"],
             "translation": "heeft {$field} van {$before} naar {$after} gewijzigd"
+        },
+        "8iqv7jsl5meu": {
+            "source": "Another one already exists here.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Hier bestaat er al een."
         },
         "913nfw92dmkt": {
             "source": "Declare",
@@ -2051,11 +2051,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "in de komende 7 dagen"
         },
-        "hzc4atdh9dxm": {
-            "source": "It needs approval first.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Het heeft eerst goedkeuring nodig."
-        },
         "ih5yyut6t7yc": {
             "source": "this week",
             "context": "option",
@@ -2177,6 +2172,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "geverifieerd tot"
         },
+        "qvboxas7e29k": {
+            "source": "Undo is not possible for this change.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Deze wijziging kan niet ongedaan worden gemaakt."
+        },
         "rd91b4ebrf87": {
             "source": "commenter",
             "context": "label",
@@ -2265,10 +2265,10 @@
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{elke minuut}} * {{elke {$count} minuten}}"
         },
-        "w0jooq8kpy08": {
-            "source": "It was deleted for good.",
+        "wg49hhc3mhzr": {
+            "source": "Approval is required first.",
             "locations": ["src/error/error.ts"],
-            "translation": "Het is definitief verwijderd."
+            "translation": "Eerst is goedkeuring nodig."
         },
         "xhrgswlvu3yu": {
             "source": "Could not change the state of {$objects}",

@@ -1408,6 +1408,11 @@
             ],
             "translation": "Decrescente"
         },
+        "1liwzgofq89v2": {
+            "source": "A box at full height, or a small one in one row.",
+            "locations": ["src/dropzone/dropzone.tsx"],
+            "translation": "Un riquadro ad altezza piena, o uno piccolo su una riga."
+        },
         "1lludxugxoks": {
             "source": "Matching",
             "context": "title",
@@ -2294,6 +2299,11 @@
             "context": "title",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "diapositiva"
+        },
+        "1xnqzvwvr7yzk": {
+            "source": "Accepts no messages, like an archived channel.",
+            "locations": ["src/composer/composer.tsx"],
+            "translation": "Non accetta messaggi, come un canale archiviato."
         },
         "1xtnwf9xa343s": {
             "source": "Clear selection",
@@ -6960,11 +6970,6 @@
                 "* {{eventi}}"
             ]
         },
-        "3q8p5dgqk0aou": {
-            "source": "Its box at full height, or small in one row.",
-            "locations": ["src/dropzone/dropzone.tsx"],
-            "translation": "Il suo riquadro a piena altezza, o piccolo in una riga."
-        },
         "3qdrx8eqq6g8f": {
             "source": "Refuses the item where its action cannot run now.",
             "locations": ["src/menu/menu.tsx"],
@@ -7430,6 +7435,11 @@
             "context": "action",
             "locations": ["src/status/sync.tsx"],
             "translation": "Scarta"
+        },
+        "4xlfe06k09jq": {
+            "source": "A problem that needs attention soon.",
+            "locations": ["src/alert/alert.tsx"],
+            "translation": "Un problema che richiede presto attenzione."
         },
         "4yx2xw1bbwcn": {
             "source": "How large the picture or initials show, as large as its group's when absent.",
@@ -8389,11 +8399,6 @@
             "context": "option",
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "Riunione"
-        },
-        "ig94b67fhxo1": {
-            "source": "Something to look at before it goes wrong.",
-            "locations": ["src/alert/alert.tsx"],
-            "translation": "Qualcosa da guardare prima che vada storto."
         },
         "ik7z184k8y7l": {
             "source": "An action that adds to a list, such as a new row.",
@@ -9576,11 +9581,6 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "Capovolgi"
-        },
-        "z2st5ebguck5": {
-            "source": "Takes nothing, as an archived channel does.",
-            "locations": ["src/composer/composer.tsx"],
-            "translation": "Non accetta nulla, come un canale archiviato."
         },
         "z35ozljpnivh": {
             "source": "Icon",

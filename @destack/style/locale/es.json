@@ -543,11 +543,6 @@
             "locations": ["src/motion/motion.ts"],
             "translation": "Pulsación"
         },
-        "2myz8no5mdeyr": {
-            "source": "Scrolls it, with scrollbars once it runs past.",
-            "locations": ["src/overflow/overflow.ts"],
-            "translation": "Lo desplaza, con barras cuando se desborda."
-        },
         "2n7pkysnirny7": {
             "source": "Black",
             "context": "option",
@@ -675,6 +670,11 @@
             "context": "option",
             "locations": ["src/fill/fill.ts"],
             "translation": "Aclarar"
+        },
+        "33ngysnbztfge": {
+            "source": "Scrolls, with scrollbars when the content is too long.",
+            "locations": ["src/overflow/overflow.ts"],
+            "translation": "Se desplaza, con barras cuando el contenido es demasiado largo."
         },
         "33tscurjnc9op": {
             "source": "In flow",

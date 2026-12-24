@@ -58,7 +58,7 @@ export const syncDiscardRefusal = defineScenario({
     when: [
         {
             click: { role: "button", name: "1 change not saved" },
-            then: [{ count: { text: "It was deleted, or you lost access. “Deploys!”" }, is: 1 }],
+            then: [{ count: { text: "Deleted, or no longer shared with you. “Deploys!”" }, is: 1 }],
         },
         { click: { role: "button", name: "Discard" } },
     ],
@@ -78,7 +78,7 @@ export const syncRetryRefusal = defineScenario({
     when: [
         {
             click: { role: "button", name: "1 change not saved" },
-            then: [{ count: { text: "It was deleted, or you lost access. “Deploys!”" }, is: 1 }],
+            then: [{ count: { text: "Deleted, or no longer shared with you. “Deploys!”" }, is: 1 }],
         },
         { click: { role: "button", name: "Copy text" } },
         { click: { role: "button", name: "Try again" } },

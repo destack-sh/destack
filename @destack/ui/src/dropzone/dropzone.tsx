@@ -237,7 +237,7 @@ const DROPZONE_PROPERTIES = {
             sm: { title: t.context("option")`Small` },
         })
         .labeled(t.context("label")`size`)
-        .described(t`Its box at full height, or small in one row.`)
+        .described(t`A box at full height, or a small one in one row.`)
         .default("default"),
     disabled: field
         .boolean()

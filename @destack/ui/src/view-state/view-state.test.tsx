@@ -59,7 +59,7 @@ test("draw each state's text and way out", () => {
         ["New versionReload to open the new version.Reload", "alert", null],
         ["StartingThe app opens in a moment.", "status", "true"],
         ["UnavailableTry again in a moment.Try again", "alert", null],
-        ["Not foundIt was deleted, or you lost access.Go to start", "alert", null],
+        ["Not foundDeleted, or no longer shared with you.Go to start", "alert", null],
     ]);
 });
 

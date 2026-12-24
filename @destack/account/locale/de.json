@@ -56,6 +56,11 @@
             "locations": ["src/object/notarization.ts"],
             "translation": ".input {$count :number} .match $count one {{Notarisierung}} * {{Notarisierungen}}"
         },
+        "161r9r9f1cr1l": {
+            "source": "Changes of this risk or higher wait for a manager's approval.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Änderungen mit diesem oder höherem Risiko warten auf die Genehmigung durch die Verwaltung."
+        },
         "163zt1wmn2471": {
             "source": "List invitations",
             "context": "action",
@@ -100,6 +105,11 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Deaktivieren"
+        },
+        "1f4hnu2isq2wh": {
+            "source": "Everyone in a group gets the group's roles.",
+            "locations": ["src/object/group.ts"],
+            "translation": "Alle in einer Gruppe erhalten die Rollen der Gruppe."
         },
         "1f7c92fadf6f": {
             "source": "Accounts",
@@ -607,11 +617,6 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Entscheiden"
         },
-        "3lr2zshd8zt55": {
-            "source": "These changes and riskier ones wait until a manager approves them.",
-            "locations": ["src/object/space.ts"],
-            "translation": "Diese und riskantere Änderungen warten, bis jemand mit Verwaltungsrechten sie freigibt."
-        },
         "3m5ox0sosum6h": {
             "source": "language",
             "context": "label",
@@ -655,11 +660,6 @@
             "source": "Manage accounts, roles and machines",
             "locations": ["src/package.ts"],
             "translation": "Konten, Rollen und Maschinen verwalten"
-        },
-        "5492f44w72qf": {
-            "source": "Give a group a role once, and everyone in it has it.",
-            "locations": ["src/object/group.ts"],
-            "translation": "Gib einer Gruppe einmal eine Rolle, und alle in der Gruppe haben sie."
         },
         "6jhnv5xv4ytn": {
             "source": "Apps show times in this zone.",

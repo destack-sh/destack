@@ -14,7 +14,7 @@ export const group = defineObject(
         name: "group",
         plural: "groups",
         title: t`${plural(argument("count"), { one: "group", other: "groups" })}`,
-        description: t`Give a group a role once, and everyone in it has it.`,
+        description: t`Everyone in a group gets the group's roles.`,
         icon: "users",
         scope: [account, organization],
         fields: { name: field.string(DisplayName).labeled(t.context("label")`name`) },

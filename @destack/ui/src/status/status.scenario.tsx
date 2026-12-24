@@ -46,7 +46,7 @@ export const statusPanel = defineScenario({
                             rows: [
                                 {
                                     text: "Could not rename page",
-                                    detail: `It was deleted, or you lost access. “${LONG_TEXT}”`,
+                                    detail: `Deleted, or no longer shared with you. “${LONG_TEXT}”`,
                                     actions: ACTIONS,
                                 },
                                 {

@@ -25,6 +25,6 @@ export const OVERFLOWS = {
     scroll: { title: t.context("option")`Scroll`, description: t`Scrolls it, with scrollbars.` },
     auto: {
         title: t.context("option")`Auto`,
-        description: t`Scrolls it, with scrollbars once it runs past.`,
+        description: t`Scrolls, with scrollbars when the content is too long.`,
     },
 } satisfies Record<Overflow, { readonly title: Message; readonly description: Message }>;

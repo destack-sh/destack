@@ -310,7 +310,7 @@ const COMPOSER_PROPERTIES = {
     disabled: field
         .boolean()
         .labeled(t.context("label")`disabled`)
-        .described(t`Takes nothing, as an archived channel does.`)
+        .described(t`Accepts no messages, like an archived channel.`)
         .default(false),
 };
 

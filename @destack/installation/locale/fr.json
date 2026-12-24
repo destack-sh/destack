@@ -41,6 +41,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Réconcilier"
         },
+        "19fb7x0t4s9ba": {
+            "source": "Your data stays in the space.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Tes données restent dans l’espace."
+        },
         "19ygfnsdy078m": {
             "source": [".input {$count :number}", ".match $count", "one {{route}}", "* {{routes}}"],
             "locations": ["src/object/route.ts"],
@@ -104,11 +109,6 @@
             "context": "action",
             "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
             "translation": "Ouvrir"
-        },
-        "1orlhev4xwwhh": {
-            "source": "The data stays in case you install again.",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Les données sont conservées en cas de réinstallation."
         },
         "1ppxm7xv0lirm": {
             "source": "List files",
@@ -350,11 +350,6 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Créer un envoi"
         },
-        "3cyflpgtey00m": {
-            "source": "Its last start failed. It tries again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Son dernier démarrage a échoué. Nouvel essai dans un instant."
-        },
         "3dex8danko8d9": {
             "source": "Stack",
             "context": "title",
@@ -497,10 +492,10 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Envoyer une partie"
         },
-        "b0hxn918wjgv": {
-            "source": "Its changes wait for approval.",
+        "bdzy7qoj845d": {
+            "source": "The app did not start. Destack tries again in a moment.",
             "locations": ["src/error/error.ts"],
-            "translation": "Ses modifications attendent une approbation."
+            "translation": "L’application n’a pas démarré. Destack réessaie dans un instant."
         },
         "cya7m9m0glqm": {
             "source": [
@@ -511,6 +506,11 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{restauration}} * {{restaurations}}"
+        },
+        "eyddo8gp0r30": {
+            "source": "An update of the app is blocked.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Une mise à jour de l’application est bloquée."
         },
         "g0htjesqnk0y": {
             "source": [

@@ -71,7 +71,7 @@ export const InstallationError = defineErrorFamily({
         HOSTNAME_BLOCKED: {},
         INSTALLATION_BLOCKED: { description: t`The app cannot run. Open Apps to check it.` },
         OUTPUT_ENTRY_BLOCKED: {},
-        PLAN_BLOCKED: { description: t`Its changes wait for approval.` },
+        PLAN_BLOCKED: { description: t`An update of the app is blocked.` },
         PROVIDER_BLOCKED: {},
         REDIRECT_BLOCKED: {},
         RELEASE_BLOCKED: {},
@@ -110,7 +110,7 @@ export const InstallationError = defineErrorFamily({
         RELEASE_UNAVAILABLE: { description: t`The app has no release yet.` },
         RESOURCE_UNAVAILABLE: {},
         SERVING_UNAVAILABLE: {
-            description: t`Its last start failed. It tries again in a moment.`,
+            description: t`The app did not start. Destack tries again in a moment.`,
         },
     },
 });

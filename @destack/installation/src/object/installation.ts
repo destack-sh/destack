@@ -513,7 +513,7 @@ export const installation = defineObject(
         delete: method.delete({
             title: t.context("action")`Uninstall`,
             question: t`Uninstall ${argument("objects")} from ${argument("space")}?`,
-            description: t`The data stays in case you install again.`,
+            description: t`Your data stays in the space.`,
             success: t`${argument("objects")} uninstalled`,
             failure: t`Could not uninstall ${argument("objects")}`,
             event: t`uninstalled ${argument("objects")}`,

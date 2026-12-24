@@ -170,6 +170,11 @@
             "locations": ["src/page/action.ts"],
             "translation": "Sin acceso"
         },
+        "22tgryxt4lqj1": {
+            "source": "This version of Destack cannot run the app.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Esta versión de Destack no puede ejecutar la app."
+        },
         "234g2p5d7nvp3": {
             "source": "Starting",
             "context": "title",
@@ -306,11 +311,6 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Secciones"
-        },
-        "2y6720qirq6hp": {
-            "source": "This platform does not run its version.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Esta plataforma no ejecuta su versión."
         },
         "30diom4s04k6g": {
             "source": "Not found",

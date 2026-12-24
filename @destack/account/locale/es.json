@@ -56,6 +56,11 @@
             "locations": ["src/object/notarization.ts"],
             "translation": ".input {$count :number} .match $count one {{notarización}} * {{notarizaciones}}"
         },
+        "161r9r9f1cr1l": {
+            "source": "Changes of this risk or higher wait for a manager's approval.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Los cambios con este riesgo o mayor esperan la aprobación de quien administra."
+        },
         "163zt1wmn2471": {
             "source": "List invitations",
             "context": "action",
@@ -100,6 +105,11 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Desactivar"
+        },
+        "1f4hnu2isq2wh": {
+            "source": "Everyone in a group gets the group's roles.",
+            "locations": ["src/object/group.ts"],
+            "translation": "Todas las personas de un grupo reciben los roles del grupo."
         },
         "1f7c92fadf6f": {
             "source": "Accounts",
@@ -607,11 +617,6 @@
             "locations": ["src/object/placement.ts"],
             "translation": "Decidir"
         },
-        "3lr2zshd8zt55": {
-            "source": "These changes and riskier ones wait until a manager approves them.",
-            "locations": ["src/object/space.ts"],
-            "translation": "Estos cambios y los de mayor riesgo esperan hasta que un administrador los apruebe."
-        },
         "3m5ox0sosum6h": {
             "source": "language",
             "context": "label",
@@ -655,11 +660,6 @@
             "source": "Manage accounts, roles and machines",
             "locations": ["src/package.ts"],
             "translation": "Gestionar cuentas, roles y máquinas"
-        },
-        "5492f44w72qf": {
-            "source": "Give a group a role once, and everyone in it has it.",
-            "locations": ["src/object/group.ts"],
-            "translation": "Da un rol a un grupo una vez y todos sus miembros lo tendrán."
         },
         "6jhnv5xv4ytn": {
             "source": "Apps show times in this zone.",
