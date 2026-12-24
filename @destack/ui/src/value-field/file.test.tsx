@@ -5,7 +5,7 @@ import { expect, test } from "@destack/test";
 import { flush, FormDraft, useForm } from "@destack/view";
 import { render, testBrowser, wait } from "@destack/view/test";
 import { Form } from "../form/index.ts";
-import { FileInput, FilesContext } from "./file.tsx";
+import { FileInput, FilesContext } from "./index.ts";
 
 /** The values of a form with one attachment, a cleared one undefined. */
 type Attached = Record<string, JsonValue | undefined>;
