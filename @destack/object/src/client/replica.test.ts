@@ -2578,6 +2578,70 @@ test("decide checks from replicated access", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("list the rows a caller has a named permission on, live on the device", async () => {
+    // let bob read two notebooks of alice
+    const { access, connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const research = await alice.notebook.create({ spaceId, name: "Research" });
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const bob = principal.user.reference("universe", users.bob);
+    for (const { id } of [research, travel]) {
+        await access(users.alice).relationship.create({
+            object: notebook.reference(spaceId, id),
+            role: Role.VIEWER,
+            subject: bob,
+        });
+    }
+
+    // follow all he reads and those he writes, on his device
+    const device = await openDevice(users.bob);
+    device.online();
+    const orderBy = { name: "asc" } as const;
+    const read = device.client.notebook.findMany({ orderBy }).subscribe();
+    const written = device.client.notebook.findMany({ orderBy, permission: "write" }).subscribe();
+    const closing = new AbortController();
+    const values = Subscription.watch(written, closing.signal);
+    onTestFinished(async () => {
+        closing.abort();
+        await Promise.all([read.close(), written.close()]);
+    });
+    const listed: string[][] = [];
+    const follow = async (count: number) => {
+        // take the next complete list with that many rows
+        for (let next = await values.next(); next.done !== true; next = await values.next()) {
+            const names = next.value.value.map(({ name }) => name);
+            if (next.value.isComplete && names.length === count) {
+                listed.push(names);
+                break;
+            }
+        }
+    };
+    const readable = async () => (await read.read()).map(({ name }) => name);
+    await device.waitFor(readable, ["Research", "Travel"]);
+    await follow(0);
+
+    // let him write one, then take it back
+    const granted = await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, research.id),
+        role: Role.EDITOR,
+        subject: bob,
+    });
+    await follow(1);
+    await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
+    await follow(0);
+
+    // list one he creates offline at once
+    await device.offline();
+    await device.client.notebook.create({ spaceId, name: "Diary" }).predicted;
+    await follow(1);
+
+    expect({ listed, readable: await readable(), errors: device.errors }).toEqual({
+        listed: [[], ["Research"], [], ["Diary"]],
+        readable: ["Diary", "Research", "Travel"],
+        errors: [],
+    });
+});
+
 test("decide group checks on the device", async () => {
     const team = { ...principal.group.reference("universe", "team"), relation: "member" };
     const { access, connect, openDevice } = await serveNotes({
