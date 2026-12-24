@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import {
     type Declaration,

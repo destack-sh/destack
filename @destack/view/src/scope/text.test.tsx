@@ -2,7 +2,7 @@ import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";

@@ -41,7 +41,7 @@ import { theme } from "../../setting/display.ts";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { Reference } from "@destack/style";
 
 /** The paint of a scenario frame, the same as a page's root. */

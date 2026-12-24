@@ -1,6 +1,6 @@
 import { destackTheme } from "@destack/theme/declare";
 import { ActionRegistry } from "../page/action.ts";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { expect, test, vi } from "@destack/test";
 import { flush } from "solid-js";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";

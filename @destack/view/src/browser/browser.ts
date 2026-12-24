@@ -1,4 +1,4 @@
-import { IconSprite } from "@destack/icon";
+import { IconSprite } from "@destack/icon/sprite";
 import { createComponent, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";

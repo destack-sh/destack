@@ -1,4 +1,4 @@
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { IconSpriteContext } from "../declare/icon.ts";
 import { computeAccessibleName } from "dom-accessibility-api";
 import type { BrowserEnvironment } from "@destack/environment/browser";

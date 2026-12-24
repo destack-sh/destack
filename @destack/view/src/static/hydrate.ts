@@ -10,7 +10,7 @@ import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type { PageDeclarations } from "../page/view.ts";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { themeOf } from "@destack/theme/declare";
 import { ViewState } from "../declare/state.ts";
 import { type Component, createComponent } from "solid-js";

@@ -4,7 +4,7 @@ import { ViewContext } from "../declare/context.ts";
 import { openOfflineReplica } from "@destack/object/test";
 import { settingReplica } from "@destack/setting/test";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { draft } from "@destack/object";

@@ -1,5 +1,5 @@
 import { destackTheme } from "@destack/theme/declare";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Digest, schema } from "@destack/schema";

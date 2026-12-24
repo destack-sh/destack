@@ -3,7 +3,7 @@ import "../styles/styles.ts";
 import type { Localization } from "@destack/locale";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Theme } from "@destack/theme";
-import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
+import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon/sprite";
 import type { PageDeclarations } from "../page/view.ts";
 import { themeOf } from "@destack/theme/declare";
 import { createComponent, lazy, NoHydration } from "solid-js";
