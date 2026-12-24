@@ -840,7 +840,21 @@ export class ActionRegistry {
 
     /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]> {
-        return await this.#allowed(this.actions(element), element, this.places(element));
+        // list them once what decides them loads
+        const { running, places } = await this.#loaded(() => ({
+            running: this.actions(element),
+            places: this.places(element),
+        }));
+
+        return await this.#allowed(running, element, places);
+    }
+
+    /** Read a value once it loads, also when an effect asks. */
+    async #loaded<Value extends object>(read: () => Value): Promise<Value> {
+        // leave the effect, which may start no reader
+        await Promise.resolve();
+
+        return await until(read);
     }
 
     /** Decide an action's checks once, none passing before the page has a host. */
@@ -850,7 +864,9 @@ export class ActionRegistry {
         given: JsonObject = {},
     ): Promise<boolean> {
         // read the checks once the values around the action load
-        const { checks } = await until(() => ({ checks: this.checks(action, element, given) }));
+        const { checks } = await this.#loaded(() => ({
+            checks: this.checks(action, element, given),
+        }));
 
         // take the first answer
         const deciding = new AbortController();
@@ -874,10 +890,15 @@ export class ActionRegistry {
 
     /** List the actions on the nearest target around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
+        // read the running ones once what decides them loads
+        const { running, places } = await this.#loaded(() => ({
+            running: this.actionsOn(element),
+            places: this.targetAt(element)?.places ?? [],
+        }));
+
         // list those the rows allow, reading at once what the running ones have to pick
-        const running = this.actionsOn(element);
         const [listed, ...pickable] = await Promise.all([
-            this.#allowed(running, element, this.targetAt(element)?.places ?? []),
+            this.#allowed(running, element, places),
             ...running.map(async (action) => await this.#isPickable(action, element)),
         ]);
         const known = new Map(running.map((action, index) => [action, pickable[index] === true]));
@@ -2994,7 +3015,7 @@ export class ActionRegistry {
 
                     return ActionRegistry.change(action, resolved.values, title);
                 };
-                let told = called.isDestructive ? await read() : change;
+                let told = called.isRemoval ? await read() : change;
                 results = await this.#perform(
                     action,
                     called,
@@ -3005,7 +3026,7 @@ export class ActionRegistry {
                 );
 
                 // read the title of what is still there, telling a refusal without it before then
-                const titling = called.isDestructive
+                const titling = called.isRemoval
                     ? Promise.resolve(told)
                     : read().then((titled) => (told = titled));
 

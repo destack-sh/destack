@@ -2,7 +2,16 @@ import { ObjectPath } from "../declare/address.ts";
 import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { Failure } from "@destack/error";
-import { createMemo, createRoot, createSignal, flush, Loading, onCleanup, Show } from "solid-js";
+import {
+    createMemo,
+    createRoot,
+    createSignal,
+    flush,
+    Loading,
+    onCleanup,
+    Show,
+    untrack,
+} from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import {
     archivable,
@@ -883,6 +892,36 @@ test("run stroke sequences", async () => {
         ran: ["go", "mark", "go"],
         taken: [true, true, true, true, true, true, false, true, false, true],
     });
+});
+
+test("list actions once their handlers load", async () => {
+    // enable an action by the size of a list that loads
+    const next = defineAction({ name: "next", title: t`Next`, icon: "circle" });
+    const loading = Promise.withResolvers<number>();
+    const size = createRoot((dispose) => {
+        onTestFinished(dispose);
+
+        return createMemo(() => loading.promise);
+    });
+    const actions = new ActionRegistry();
+    actions.handle(next, { isEnabled: () => untrack(size) > 0, run: () => undefined });
+
+    // ask for the actions from an effect before the list loads
+    const asked = Promise.withResolvers<Action[][]>();
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        createEffect(
+            () => null,
+            () => {
+                Promise.all([actions.at(null), actions.on(null)]).then(asked.resolve, asked.reject);
+            },
+        );
+    });
+    flush();
+    loading.resolve(1);
+    const [listed, nearest] = await asked.promise;
+
+    expect([listed?.map(({ name }) => name), nearest]).toEqual([["next"], []]);
 });
 
 test("list nearest actions", async () => {
