@@ -3,6 +3,8 @@ import {
     type ActionInput,
     type ActionInputs,
     Choice,
+    type ObjectType,
+    type PermissionCheck,
     type ValuesOf,
 } from "@destack/object";
 import { Moment } from "@destack/db";
@@ -17,7 +19,7 @@ import {
     untrack,
 } from "../solid/reactive.ts";
 import { createEffect } from "../solid/effect.ts";
-import { useActions } from "./action.ts";
+import { type ActionRegistry, useActions } from "./action.ts";
 import { useEnvironment } from "./context.ts";
 import { useLocale } from "./locale.ts";
 
@@ -99,22 +101,7 @@ export function useAction<Inputs extends ActionInputs>(
             equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
         },
     );
-    const isPermitted = createDeferred<boolean | undefined>(
-        () => {
-            // pass no checks at once
-            const current = checks();
-            if (current === undefined || current.length === 0) {
-                return current === undefined ? undefined : true;
-            }
-
-            // follow the others until the checks change
-            const stopping = new AbortController();
-            onCleanup(() => stopping.abort());
-
-            return actions.permits(current, stopping.signal);
-        },
-        { loadingValue: undefined },
-    );
+    const isPermitted = followChecks(actions, checks);
 
     // read whether what it turns on is on
     const isOn = createMemo(() => {
@@ -336,4 +323,45 @@ function sameJsonValues(
     }
 
     return true;
+}
+
+/** Follow whether the person may read a field of an object, undefined until decided. */
+export function useReadable(
+    object: ObjectType,
+    id: Accessor<{ readonly scope: string; readonly id: string }>,
+    field: string,
+): Accessor<boolean | undefined> {
+    // check the field's guard, nothing without one
+    const actions = useActions();
+    const guard = object.guards[field];
+    const checks = createMemo(
+        () =>
+            guard === undefined ? [] : [{ ...object.typeReference, ...id(), permission: guard }],
+        { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+    );
+
+    return followChecks(actions, checks);
+}
+
+/** Follow whether the person passes every check, undefined until decided. */
+function followChecks(
+    actions: ActionRegistry,
+    checks: Accessor<readonly PermissionCheck[] | undefined>,
+): Accessor<boolean | undefined> {
+    return createDeferred<boolean | undefined>(
+        () => {
+            // pass no checks at once
+            const current = checks();
+            if (current === undefined || current.length === 0) {
+                return current === undefined ? undefined : true;
+            }
+
+            // follow the others until the checks change
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort());
+
+            return actions.permits(current, stopping.signal);
+        },
+        { loadingValue: undefined },
+    );
 }
