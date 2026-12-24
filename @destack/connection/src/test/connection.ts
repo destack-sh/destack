@@ -3,7 +3,7 @@ import { defineDatabase, defineTable, eq, TABLE, Table, text } from "@destack/db
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { TOKEN_LIFETIME_MILLISECONDS, Pkce } from "@destack/access/token";
 import { Account, account, space } from "@destack/account/object";
-import { AccessContext, Authentication, Caller, principal, relation } from "@destack/access";
+import { AccessContext, Authentication, Caller, principal, relation, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { INSTALLATIONS } from "@destack/account/test";
 import { TestDatabase } from "@destack/db/test";
@@ -511,10 +511,11 @@ export class TestConnection {
         // reach the served issuer as the connection installation, and other installations at the primary
         const consumer = TestConnection.#installation(scope);
         const issuer = Egress.address(ISSUER_NAME, consumer.scope);
-        const vaultReference = await TestConnection.#vault(database, scope, environment);
+        const vaultReference = await TestConnection.#vault(database, scope, consumer, environment);
         const tokens = new ConnectionCredential({
             environment,
             consumer,
+            space: TestConnection.#principal(scope),
             vault: vaultReference,
             fetch: server.fetch,
             at: (address) =>
@@ -585,10 +586,11 @@ export class TestConnection {
         });
     }
 
-    /** Create a vault in a scope. */
+    /** Create a vault in a scope, which an installation writes to. */
     static async #vault(
         database: DatabaseConnection,
         scope: ObjectReference,
+        consumer: Subject,
         environment: Environment,
     ): Promise<ObjectReference> {
         // record the vault
@@ -615,7 +617,18 @@ export class TestConnection {
                 ),
         );
 
-        return vault.reference(scope.id, id);
+        // let the installation write to it
+        const reference = vault.reference(scope.id, id);
+        await new TestAccess(database, environment).relate({
+            id: Identifier.create("relationship", environment),
+            object: reference,
+            role: Role.EDITOR.id,
+            subject: consumer,
+            createdAt: now,
+            expiresAt: null,
+        });
+
+        return reference;
     }
 
     /** Declare the database: connections, and integrations at the primary or replicated. */
@@ -660,10 +673,7 @@ export class TestConnection {
         const { primary } = options;
 
         // serve the connections as the space's connection installation, and the vaults as the scope's own
-        const serving = principal.space.reference(
-            Scope.universe.id,
-            TestConnection.#principal(scope).id,
-        );
+        const serving = TestConnection.#principal(scope);
         const installed = {
             ...(await testServerContext(
                 PackageVersion.of(connectionPackage),
@@ -676,7 +686,7 @@ export class TestConnection {
         // primary the account's integrations at the universe, where an account's inside lives, else serve the space
         return new ObjectStore({
             environment,
-            principal: TestConnection.#installation(scope),
+            principal: serving,
             ...(primary === undefined ? { partitions: [Scope.universe.id] } : {}),
             servers: [
                 {
@@ -831,20 +841,16 @@ export class TestConnection {
         return scope;
     }
 
-    /** Let the person own a scope, and the space and its connection installation act as owners. */
+    /** Let the person own a scope, and its space act as an owner. */
     static async #bindOwners(
         database: DatabaseConnection,
         scope: ObjectReference,
         environment: Environment,
     ): Promise<void> {
-        // bind the owner, the space and the connection installation in one transaction
+        // bind the owner and the space
         const owner = principal.user.reference(Scope.universe.id, OWNER);
         const now = environment.clock.now();
-        const subjects = [
-            owner,
-            TestConnection.#principal(scope),
-            TestConnection.#installation(scope),
-        ];
+        const subjects = [owner, TestConnection.#principal(scope)];
         const [container] = await Scope.read(database.snapshot(), [scope.scope]);
         const partition =
             scope.scope === Scope.universe.id ? Scope.universe.id : container?.partition;

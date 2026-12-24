@@ -177,7 +177,7 @@ export class ConnectionAuthorization {
         };
 
         // decide it authorized under the refresh condition
-        const [observed] = await context.mutate(context.self, [
+        const [observed] = await context.mutate(this.#tokens.self(context.now), [
             Report.call(connection, target, { decision: AUTHORIZED, fields }, AUTHORIZED_CONDITION),
         ]);
 

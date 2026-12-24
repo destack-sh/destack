@@ -110,7 +110,7 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
             },
             disconnect: {
                 authorize: async (context) => requireOpen(context.target),
-                handle: (context) => disconnect(context),
+                handle: (context) => disconnect(context, tokens),
             },
         },
         controllers: [
@@ -160,10 +160,11 @@ async function lease(
 /** Mark a connection disconnected and due now, for its controller to withdraw its credential. */
 async function disconnect(
     context: MethodCallOf<typeof connection, "disconnect">,
+    tokens: ConnectionCredential,
 ): Promise<ResultOf<typeof connection, "disconnect">> {
     // decide it disconnected under the refresh condition
     const fields = { expiresAt: null, renewAt: context.now };
-    const [observed] = await context.mutate(context.self, [
+    const [observed] = await context.mutate(tokens.self(context.now), [
         Report.call(
             connection,
             context.target,
@@ -228,7 +229,8 @@ async function reconcile(
         if (judged !== undefined && judged.observedGeneration < current.generation) {
             const { status, reason, message } = judged;
             const decision = { status, reason, message };
-            await reconciliation.mutate([
+            const runner = Runner.of(reconciliation.store);
+            await runner.mutate(runner.self, [
                 Report.call(connection, current, { decision }, AUTHORIZED_CONDITION),
             ]);
         }
@@ -306,7 +308,8 @@ async function schedule(
     }
 
     // observe the due time at the connection's revision
-    await reconciliation.mutate([
+    const runner = Runner.of(reconciliation.store);
+    await runner.mutate(runner.self, [
         Report.call(connection, current, { fields: { renewAt } }, AUTHORIZED_CONDITION),
     ]);
 }
@@ -317,9 +320,13 @@ async function finalize(
     current: Connection,
     tokens: ConnectionCredential,
 ): Promise<void> {
-    await withdraw(Runner.of(reconciliation.store), current, tokens);
+    // withdraw the credential
+    const runner = Runner.of(reconciliation.store);
+    await withdraw(runner, current, tokens);
+
+    // release the connection as the space
     const finalizer = PROVISION_CONTROLLER;
-    await reconciliation.mutate([
+    await runner.mutate(runner.self, [
         connection.call("finalize", { ...connection.target(current), finalizer }),
     ]);
 }

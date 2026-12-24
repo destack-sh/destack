@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { defineServer } from "@destack/object/server";
+import { Scope } from "@destack/sync";
 import { connectionVault } from "./stack/vault.ts";
 import connectionPackage from "./package.ts";
 import { connectionServer } from "./server/connection.ts";
@@ -14,6 +15,7 @@ export * from "./server/index.ts";
 export default defineServer(connectionPackage, (context) => {
     // source tokens as the installation into its bound vault, through the host's network and egress
     const tokens = new ConnectionCredential({
+        space: principal.space.reference(Scope.universe.id, context.scope),
         consumer: principal.installation.reference(context.scope, context.installation),
         vault: context.resources.get(connectionVault).reference,
         fetch: (request) => context.fetch(request),
