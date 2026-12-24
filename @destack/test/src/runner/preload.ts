@@ -6,8 +6,10 @@ import { traceWaits } from "./bun.ts";
 /** The modules whose exported scenarios a run plays as tests. */
 const SCENARIO_MODULE = /\.scenario\.tsx?$/u;
 
-// record where waits begin across Bun test workers
-traceWaits();
+// record where waits begin in a run of `bun test`, which alone takes hooks and sets the mode
+if (BunEnvironment.system.process.variables["NODE_ENV"] === "test") {
+    traceWaits();
+}
 
 /** The JSON-encoded list of driver module paths configured for scenario modules. */
 const rawDrivers = BunEnvironment.system.process.variables["DESTACK_TEST_SCENARIO_DRIVERS"];
