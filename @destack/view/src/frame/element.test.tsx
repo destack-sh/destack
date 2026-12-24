@@ -9,7 +9,7 @@ import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
-import { createSignal } from "../solid/reactive.ts";
+import { createSignal, flush } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
@@ -94,8 +94,9 @@ function showBoard(options: {
         attach: options.attach ?? null,
     };
 
-    // show the board at a movable address
+    // show the board at a movable address and revision
     const [address, move] = createSignal(options.address ?? BOARD);
+    const [revision, revise] = createSignal<string | undefined>(undefined);
     const frame = new Frame({
         navigate: () => {},
         update: () => {},
@@ -120,14 +121,14 @@ function showBoard(options: {
                 address={address()}
                 category="main"
                 title="Tasks"
-                installation={{ trust: options.trust ?? "trusted", revision: undefined }}
+                installation={{ trust: options.trust ?? "trusted", revision: revision() }}
                 frame={frame}
                 {...(options.panel === undefined ? {} : { panel: options.panel })}
             />
         </MountRoot>
     ));
 
-    return { container, calls, consented, frame, move };
+    return { container, calls, consented, frame, move, revise };
 }
 
 /** Wait until a container shows a frame, and read its source. */
@@ -223,4 +224,39 @@ test("open a failed frame again at a new address", async () => {
     // exchange again at the new address
     await expect.poll(() => frame.failure()?.code).toBe("NOT_FOUND");
     expect(calls).toEqual([`${ORIGIN}${OriginPath.token}`, `${ORIGIN}${OriginPath.token}`]);
+});
+
+test("leave a mounted view in place at a revision the page cannot mount", async () => {
+    // mount the board
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const attached: AbortSignal[] = [];
+    const head = {
+        script: `${origin}/board.js`,
+        stylesheets: [],
+        preloads: [],
+        context: { ...CONTEXT, view: "board" },
+    };
+    const { container, calls, frame, revise } = showBoard({
+        answers: [
+            Response.json({ access_token: "session", head }),
+            Response.json({ access_token: "session", head }),
+            Response.json({ access_token: "session", mount_blocked: true }),
+        ],
+        attach: async (_script, _options, signal) => void attached.push(signal),
+    });
+    await expect.poll(() => attached.length).toBe(1);
+    revise("revision-1");
+    flush();
+
+    // apply a revision of the same build, then a blocked one
+    for (const [index, revision] of ["revision-2", "revision-3"].entries()) {
+        revise(revision);
+        await expect.poll(() => [calls.length, frame.kind()]).toEqual([index + 2, "mount"]);
+    }
+
+    // expect the first view, still attached
+    expect([
+        attached.map((signal) => signal.aborted),
+        container.querySelectorAll("iframe").length,
+    ]).toEqual([[false], 0]);
 });

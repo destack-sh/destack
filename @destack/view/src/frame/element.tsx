@@ -267,15 +267,18 @@ function useView(
                 if (target.panel !== undefined) {
                     at.searchParams.set(PANEL_PARAMETER, target.panel);
                 }
-                // keep an already-mounted view of the same build on a revision reload
+
+                // compare the build of the mounted view
                 const current = untrack(shown);
-                if (
-                    reason === "revision" &&
+                const isSame =
                     current?.kind === "mount" &&
                     opened.kind === "mount" &&
                     current.location === at.href &&
-                    current.head.context?.build === opened.head.context?.build
-                ) {
+                    current.head.context?.build === opened.head.context?.build;
+
+                // leave the mounted view until the outdated page reloads
+                const isBlocked = current?.kind === "mount" && opened.kind === "frame";
+                if (reason === "revision" && (isSame || isBlocked)) {
                     frame.open("mount");
 
                     return;
