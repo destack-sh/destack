@@ -618,6 +618,26 @@ test("align the selection to an edge or middle, and spread it with equal gaps", 
     });
 });
 
+test("bind an arrow's end on a shape and just beside it", () => {
+    // aim at a box 40 wide: inside it, a gap away, past the gap, and exactly a gap away
+    const { canvas } = canvasOf([shapeOf("a", null, BOX)]);
+    const origin = { parent: null, x: 0, y: 0 };
+    const ends = [
+        canvas.endAt(origin, { x: 30, y: 20 }, false),
+        canvas.endAt(origin, { x: 46, y: 20 }, false),
+        canvas.endAt(origin, { x: 50, y: 20 }, false),
+        canvas.endAt(origin, { x: 46, y: 20 }, true),
+    ];
+
+    const bound = { kind: "bound", shape: "a", anchor: { x: 0.5, y: 0.5 } };
+    expect(ends).toEqual([
+        bound,
+        bound,
+        { kind: "free", point: { x: 50, y: 20 } },
+        { kind: "free", point: { x: 46, y: 20 } },
+    ]);
+});
+
 test("copy shapes to a clipboard and paste them a step on, or text in the middle", () => {
     // copy a box and an arrow from it to a shape left behind
     const arrow: CanvasForm = {

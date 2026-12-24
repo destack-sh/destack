@@ -1131,14 +1131,17 @@ export class CanvasState {
 
     /** Find the topmost shape an arrow binds to at a canvas point, besides some shapes. */
     shapeAt(point: CanvasPoint, besides: ReadonlySet<string>): CanvasShape | undefined {
-        return this.shapes().findLast((shape) => {
-            const { kind } = shape.form;
-            const isBindable = !["arrow", "stroke", "path", "group"].includes(kind);
+        return this.#bindable(besides).findLast((shape) =>
+            CanvasState.contains(this.box(shape), point),
+        );
+    }
 
-            return (
-                isBindable && !besides.has(shape.id) && CanvasState.contains(this.box(shape), point)
-            );
-        });
+    /** List the shapes an arrow binds to, besides some shapes, the topmost last. */
+    #bindable(besides: ReadonlySet<string>): CanvasShape[] {
+        return this.shapes().filter(
+            ({ id, form }) =>
+                !["arrow", "stroke", "path", "group"].includes(form.kind) && !besides.has(id),
+        );
     }
 
     /** Find the frame a shape sits in, the innermost one, through its groups. */
@@ -3200,7 +3203,13 @@ export class CanvasState {
     ): CanvasEnd {
         // bind to the shape under the point, besides the arrow itself
         const besides = new Set(arrow.id === undefined ? [] : [arrow.id]);
-        const target = this.shapeAt(point, besides);
+        const under = this.shapeAt(point, besides);
+
+        // bind an inexact end within an arrow's gap of a shape too, as a bound arrow stops there
+        const beside = isExact
+            ? undefined
+            : this.#bindable(besides).findLast((shape) => this.#isNear(shape, point));
+        const target = under ?? beside;
         if (target !== undefined) {
             // bind to the exact place in the shape's own frame, else to its middle
             const box = this.box(target);
