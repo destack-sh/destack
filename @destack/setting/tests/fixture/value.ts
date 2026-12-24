@@ -47,6 +47,7 @@ export const personal: SettingValue = {
     managerInstallationId: null,
     managerPackageId: null,
     managerName: null,
+    managerObject: null,
     detachedAt: null,
     detachedFields: [],
     ...named(editor),

@@ -53,6 +53,7 @@ test("write declared values", async () => {
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
+        managerObject: null,
         detachedAt: null,
         detachedFields: [],
     };
