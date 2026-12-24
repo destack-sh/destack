@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "../runner/bun.ts";
 import { refusal } from "./refusal.ts";
 
 /** An error with a code and a reason, as call errors are. */

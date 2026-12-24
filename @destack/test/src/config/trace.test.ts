@@ -1,5 +1,5 @@
 import { schema } from "@destack/schema";
-import { expect, test } from "vitest";
+import { expect, test } from "../runner/bun.ts";
 import { testHost } from "../host/index.ts";
 import { exportWorld, testSimulation } from "../world/world.ts";
 import { Trace } from "./trace.ts";
