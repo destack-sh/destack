@@ -33,7 +33,7 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
     async findMany(
         options: QueryOptions<NoInfer<Read>, CompositeName<Definition>> = {},
     ): Promise<Read[]> {
-        const rows = await this.#rows(this.#query(options));
+        const rows = await this.#rows(this.rowQuery(options));
 
         return rows.map((row) => this.#record(row));
     }
@@ -43,7 +43,7 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
         options: Omit<QueryOptions<NoInfer<Read>, CompositeName<Definition>>, "limit"> = {},
     ): Promise<Read | undefined> {
         // read a key's row by one point read and verify any extra scalar filters in memory
-        const query = this.#query(options);
+        const query = this.rowQuery(options);
         const split = Key.split(this.#table, query.where ?? {});
         if (split !== undefined) {
             const row = await this.#row(split.key);
@@ -68,7 +68,7 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
         options: Pick<QueryOptions<NoInfer<Read>, CompositeName<Definition>>, "where"> = {},
     ): Promise<boolean> {
         if (this.#exists !== undefined) {
-            const { where = {} } = this.#query(options);
+            const { where = {} } = this.rowQuery(options);
 
             return await this.#exists(where);
         }
@@ -77,7 +77,7 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
     }
 
     /** Write a query on records as one on rows, each composite on its columns. */
-    #query(options: QueryOptions<Read, CompositeName<Definition>>): QueryOptions {
+    protected rowQuery(options: QueryOptions<Read, CompositeName<Definition>>): QueryOptions {
         // write the condition and the order on each composite's columns
         const table = this.#table[TABLE];
         const { where, orderBy, limit } = options;
