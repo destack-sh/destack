@@ -5,7 +5,7 @@ import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { type JsonObject, present } from "@destack/schema";
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
@@ -241,10 +241,12 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         content: { text: "Ln 4" },
     };
     const action = {
-        action: DeclarationReference.of(cursor),
+        ...DeclarationReference.of(cursor),
         title: "Go",
-        icon: null,
-        shortcut: null,
+        icon: "circle" as const,
+        category: null,
+        keybindings: [{ input: {}, title: "Go", shortcut: "g" }],
+        creates: null,
     };
     app.channel.notify("navigation.navigate", {
         path: "/task-1",
@@ -670,6 +672,20 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
         });
 });
 
+test("fail an action of an app that does not open", async () => {
+    // run an action before the app's page tells of its failure
+    const { element, frame } = frameApp();
+    const action = DeclarationReference.parse({ packageId: TASK.packageId, name: "open" });
+    const run = refusal(frame.run(action, {}));
+    const failure = Failure.http("NOT_FOUND", "route of '/page-gone' not found");
+    const data = { destack: "frame.fail", failure };
+    const source = element.contentWindow;
+    window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));
+    flush();
+
+    expect(await run).toEqual(["NOT_FOUND", "NOT_FOUND", "route of '/page-gone' not found"]);
+});
+
 test("enter the app at once when shown, else once it shows", async () => {
     // ask for the focus before the app connects, then connect it and show it
     const { element, frame, shell, closing } = frameApp();
@@ -860,7 +876,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     ));
 
     // let the app tell of a change waiting and one its home refused
-    const refusal = FrameRefusal.parse({
+    const refused = FrameRefusal.parse({
         id: REFUSED,
         calls: [],
         error: {
@@ -876,7 +892,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     const panelApp = connect(panel.element.contentWindow, APP_ORIGIN, panel.closing.signal);
     const told = {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [refusal], failing: null },
+        push: { waiting: [WAITING], refusals: [refused], failing: null },
     };
     app.channel.notify("sync.set", told);
     panelApp.channel.notify("sync.set", told);

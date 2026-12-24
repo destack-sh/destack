@@ -1,3 +1,4 @@
+import { ObjectPath } from "../declare/address.ts";
 import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { Failure } from "@destack/error";
@@ -385,6 +386,94 @@ test("run a mounted view's keys in its own registry", () => {
     pressOn(outside, "p");
 
     expect({ ran, last }).toEqual({ ran: ["view", "page"], last: [button, null] });
+});
+
+test("run the focused app's keys from outside it, except what destroys", () => {
+    // mount a view beside a rail and a dialog of the page
+    const mounted = document.createElement("div");
+    const rail = document.createElement("button");
+    const dialog = document.createElement("dialog");
+    const inside = document.createElement("button");
+    dialog.append(inside);
+    document.body.append(mounted, rail, dialog);
+    onTestFinished(() => void [mounted.remove(), rail.remove(), dialog.remove()]);
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
+    const drop = defineAction({
+        name: "drop",
+        title: t`Drop`,
+        icon: "circle",
+        keybinding: "d",
+        isDestructive: true,
+    });
+    const page = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    page.listen(closing.signal);
+    const view = page.adopt(mounted, {}, closing.signal);
+    const ran: string[] = [];
+    page.handle(pick, { run: () => void ran.push("page") });
+    view.handle(pick, { run: () => void ran.push("view") });
+    view.handle(drop, { run: () => void ran.push("drop") });
+
+    // press on the rail before the view is focused, then after, then in the dialog
+    pressOn(rail, "p");
+    page.setFrame(() => ({
+        element: mounted,
+        document: () => null,
+        actions: () => [],
+        run: async () => {},
+    }));
+    pressOn(rail, "p");
+    pressOn(rail, "d");
+    pressOn(inside, "p");
+    pressOn(mounted, "d");
+
+    // expect the rail to stay the page's own, and the view to have its own element alone
+    const contained = [page, view].map((each) => [each.isIn(rail), each.isIn(mounted)]);
+    expect({ ran, contained }).toEqual({
+        ran: ["page", "view", "page", "drop"],
+        contained: [
+            [true, false],
+            [false, true],
+        ],
+    });
+});
+
+test("run keys in the focused one of two open apps", () => {
+    // mount two apps side by side, beside a rail of the page
+    const [left, right, rail] = ["div", "div", "button"].map((name) => {
+        const element = document.createElement(name);
+        document.body.append(element);
+        onTestFinished(() => element.remove());
+
+        return element;
+    });
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
+    const page = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    page.listen(closing.signal);
+    const ran: string[] = [];
+    const apps = { left, right };
+    for (const [name, element] of Object.entries(apps)) {
+        const app = page.adopt(present(element, "an app's element"), {}, closing.signal);
+        app.handle(pick, { run: () => void ran.push(name) });
+    }
+
+    // focus the right app, press on the rail and in the left one, then focus the left one
+    let focused: "left" | "right" = "right";
+    page.setFrame(() => ({
+        element: present(apps[focused], "the focused app's element"),
+        document: () => null,
+        actions: () => [],
+        run: async () => {},
+    }));
+    pressOn(present(rail, "the rail"), "p");
+    pressOn(present(left, "the left app"), "p");
+    focused = "left";
+    pressOn(present(rail, "the rail"), "p");
+
+    expect(ran).toEqual(["right", "left", "left"]);
 });
 
 test("run a mounted view's keys where the pointer rests, as nothing has the focus", () => {
@@ -845,6 +934,72 @@ test("run an action on any object", async () => {
         listed: [["copy"], ["copy"], [], []],
         ran: [shown.id, one.id],
     });
+});
+
+test("act on the object of a link, unless selected around it", () => {
+    // link a note from a row that selects it, and another from the same row
+    const note = {
+        packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+        type: "note",
+        scope: "space-019f7480-0000-7000-8000-000000000002",
+    };
+    const one = { ...note, id: "note-019f7480-0000-7000-8000-000000000003" };
+    const two = { ...note, id: "note-019f7480-0000-7000-8000-000000000004" };
+    const other = { ...note, id: "note-019f7480-0000-7000-8000-000000000005" };
+    const row = document.createElement("div");
+    document.body.append(row);
+    onTestFinished(() => row.remove());
+    const actions = new ActionRegistry();
+    actions.place(() => Place.selected([one, two]), row);
+    const read = (linked: ObjectReference) => {
+        const link = document.createElement("a");
+        link.setAttribute(ObjectPath.attribute, ObjectPath.of(linked));
+        row.append(link);
+        const places = actions.places(link);
+
+        return { places: places.map((each) => each.toJSON()), one: Place.one(places) };
+    };
+
+    // expect the selection for its own note, and the other note before it
+    const both = Place.selected([one, two]).toJSON();
+    expect([read(one), read(other)]).toEqual([
+        { places: [both], one: undefined },
+        { places: [Place.current(other).toJSON(), both], one: other },
+    ]);
+});
+
+test("press a key on a link for the object around it", () => {
+    // link a note in the row of another, and handle a key on the row's
+    const note = {
+        packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+        type: "note",
+        scope: "space-019f7480-0000-7000-8000-000000000002",
+    };
+    const own = { ...note, id: "note-019f7480-0000-7000-8000-000000000003" };
+    const linked = { ...note, id: "note-019f7480-0000-7000-8000-000000000004" };
+    const row = document.createElement("div");
+    const link = document.createElement("a");
+    link.href = "#note";
+    link.setAttribute(ObjectPath.attribute, ObjectPath.of(linked));
+    row.append(link);
+    document.body.append(row);
+    onTestFinished(() => row.remove());
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
+    const actions = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    actions.listen(closing.signal);
+    actions.place(() => Place.current(own), row);
+    const ran: unknown[] = [];
+    actions.handle(pick, { run: ({ element }) => void ran.push(actions.object(element)) });
+
+    // press with the focus on the link, then with the pointer on it, and run it from a menu
+    pressOn(link, "p");
+    link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    pressOn(document.body, "p");
+    actions.start(pick, link);
+
+    expect(ran).toEqual([own, own, linked]);
 });
 
 test("list selected objects", () => {

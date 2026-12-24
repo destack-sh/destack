@@ -1,8 +1,8 @@
-import { Keyboard, Localization, Shortcut, SOURCE_LOCALE, t } from "@destack/locale";
+import { Keyboard, Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineAction, Keybinding, Place } from "@destack/object";
+import { defineAction, Place } from "@destack/object";
 import { ActionRegistry } from "../page/action.ts";
 import { undo } from "../declare/action.ts";
 import { flush } from "../solid/reactive.ts";
@@ -56,6 +56,15 @@ const archive = defineAction({
 /** Bold the text of an editor. */
 const bold = defineAction({ name: "bold", title: t`Bold`, icon: "letter-b" });
 
+/** Drop an object, which its key does only at the focus. */
+const drop = defineAction({
+    name: "drop",
+    title: t`Drop`,
+    icon: "circle",
+    keybinding: "d",
+    isDestructive: true,
+});
+
 /** Open a palette over a page with a selected note, three handled actions and an archive. */
 function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     // handle the actions and listen on the page
@@ -93,14 +102,12 @@ test("read and start actions at a focus, closing the palette", async () => {
 
     // expect the actions with their keys and the selected objects, and the run once it closed
     const listed = (name: string, title: string, icon: string, keybinding: string) => ({
-        kind: "action",
         packageId: copyLink.package.id,
         name,
         title,
         icon,
         category: null,
-        keybinding,
-        call: null,
+        keybindings: [{ input: {}, title, shortcut: keybinding }],
         creates: null,
     });
     expect({ read, closed, ran }).toEqual({
@@ -211,31 +218,21 @@ test("leave the page's keys to an open palette", () => {
     expect(ran).toEqual(["copy"]);
 });
 
-test("run a mounted view's keys where the pointer rests", () => {
-    // mount a view under the pointer that binds b to bold
+test("run a destroying key on the focus, not under the pointer", () => {
+    // handle a destroying action on a row of the page
     const { actions, ran } = palette();
-    const mounted = document.createElement("div");
-    const line = document.createElement("p");
-    mounted.append(line);
-    document.body.append(mounted);
-    onTestFinished(() => mounted.remove());
-    const stopping = new AbortController();
-    onTestFinished(() => stopping.abort());
-    const bindings = [{ keys: [Shortcut.parse("b")], input: {} }];
-    const keys = {
-        [DeclarationReference.key(bold.reference)]: Keybinding.of(bold.reference, "page", bindings),
-    };
-    const view = actions.adopt(mounted, { keys }, stopping.signal);
-    view.handle(bold, { run: () => void ran.push("bold") });
+    const row = document.createElement("button");
+    document.body.append(row);
+    onTestFinished(() => row.remove());
+    actions.handle(drop, { run: () => void ran.push("drop") }, row);
 
-    // point at the view's line with nothing focused, and press its key on the page
-    line.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
+    // press its key with only the pointer on the row, then with the focus on it
+    row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+    const spared = [...ran];
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
 
-    expect({ ran, isOpen: document.querySelector("dialog") !== null }).toEqual({
-        ran: ["bold"],
-        isOpen: false,
-    });
+    expect({ spared, ran }).toEqual({ spared: [], ran: ["drop"] });
 });
 
 test("offer the page's actions around a mounted view's", async () => {
@@ -259,6 +256,76 @@ test("offer the page's actions around a mounted view's", async () => {
     expect({ names: listed.map(({ name }) => name), ran }).toEqual({
         names: ["bold", "zoom", "copy-link", "send"],
         ran: ["copy", "view zoom"],
+    });
+});
+
+test("offer the focused app's actions outside it, except what destroys", async () => {
+    // mount a view beside a rail of the page
+    const { shown, actions, ran } = palette();
+    const mounted = document.createElement("div");
+    const rail = document.createElement("button");
+    document.body.append(mounted, rail);
+    onTestFinished(() => void [mounted.remove(), rail.remove()]);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const view = actions.adopt(mounted, { keys: {} }, stopping.signal);
+    view.handle(bold, { run: () => void ran.push("bold") });
+    view.handle(drop, { run: () => void ran.push("drop") });
+    actions.setFrame(() => ({
+        element: mounted,
+        document: () => null,
+        actions: () => [],
+        run: async () => {},
+    }));
+
+    // list them at the rail, and press the destroying one's key there and in the view
+    const { actions: listed } = await shown.actions(rail);
+    rail.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+    const spared = [...ran];
+    mounted.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
+
+    // expect the view's before the page's
+    expect({ names: listed.map(({ name }) => name), spared, ran }).toEqual({
+        names: ["bold", "drop", "copy-link", "zoom", "send"],
+        spared: [],
+        ran: ["drop"],
+    });
+});
+
+test("offer and run what a framed app lists before the page's actions", async () => {
+    // focus a framed app, which copies a link itself and shows a note
+    const { shown, actions, ran } = palette();
+    const element = document.createElement("iframe");
+    const rail = document.createElement("button");
+    const dialog = document.createElement("dialog");
+    document.body.append(element, rail, dialog);
+    onTestFinished(() => void [element.remove(), rail.remove(), dialog.remove()]);
+    const listed = [bold, copyLink].map((action) =>
+        actions.paletteEntry(action, null, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" })),
+    );
+    actions.setFrame(() => ({
+        element,
+        document: () => ({ title: "Plan", icon: null, object: NOTE, creation: null }),
+        actions: () => listed,
+        run: async ({ name }, input) => void ran.push(`app ${name} ${JSON.stringify(input)}`),
+    }));
+
+    // list them at the rail and in a dialog over the app, then run one of each
+    const atRail = await shown.actions(rail);
+    const inDialog = await shown.actions(dialog);
+    shown.start(copyLink.reference, rail);
+    shown.start(bold.reference, rail, { size: 2 });
+    shown.start(zoom.reference, rail);
+    shown.start(copyLink.reference, dialog);
+
+    const names = [atRail, inDialog].map((read) => read.actions.map(({ name }) => name));
+    expect({ names, objects: atRail.objects, ran }).toEqual({
+        names: [
+            ["bold", "copy-link", "zoom", "send"],
+            ["copy-link", "zoom", "send"],
+        ],
+        objects: [NOTE],
+        ran: ["app copy-link {}", 'app bold {"size":2}', "zoom", "copy"],
     });
 });
 

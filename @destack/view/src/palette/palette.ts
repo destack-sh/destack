@@ -3,18 +3,10 @@ import type { SpaceAddress } from "@destack/account/address";
 import { DeclarationReference } from "@destack/package/declare";
 import { PALETTE_VIEW, ViewAddress } from "../declare/address.ts";
 import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
-import { present } from "@destack/schema";
+import { type JsonObject, nth, present } from "@destack/schema";
 import { type Address, Keybinding } from "@destack/object";
 import type { ActionDeclaration } from "./declaration.ts";
-import {
-    type ActionEntry,
-    type PaletteEntry,
-    PaletteFocus,
-    type PaletteSource,
-    type PaletteSources,
-} from "./entry.ts";
-import { Search } from "@destack/db";
-import type { Identifier } from "@destack/schema";
+import type { ActionEntry } from "./entry.ts";
 import type { ActionRegistry } from "../page/action.ts";
 import { palette, redo, undo } from "../declare/action.ts";
 import type { FrameResult } from "../frame/method.ts";
@@ -35,9 +27,6 @@ export interface PaletteOpening {
     /** The action the palette opens at, null for its list. */
     readonly action: DeclarationReference | null;
 }
-
-/** How much higher an entry ranks for the focused window. */
-const BOOSTS = { space: 0.25, installation: 0.5, object: 1 } as const;
 
 /** The command palette over a page, and the one place the page's key combinations run. */
 export class Palette {
@@ -93,10 +82,13 @@ export class Palette {
             // run the view's action for the keys, else open the palette at it
             const focus = this.#actions.target(event);
             const isField = Palette.#isField(event.target);
-            const bindings = this.keybindings(focus).filter(
-                ({ focus: allowed }) => allowed === "any" || !isField,
-            );
-            this.#actions.nearest(focus).type(event, bindings, undefined, (binding) => {
+            const bindings = this.keybindings(focus).filter(({ action, focus: allowed }) => {
+                const actions = this.#at(action, focus);
+                const isAllowed = actions?.allows(actions.require(action), event) !== false;
+
+                return (allowed === "any" || !isField) && isAllowed;
+            });
+            nth(this.#actions.around(focus), 0).type(event, bindings, undefined, (binding) => {
                 const actions = this.#at(binding.action, focus);
                 const action = actions?.require(binding.action);
                 if (action !== undefined && actions?.has(action, focus) === true) {
@@ -211,13 +203,16 @@ export class Palette {
         });
     }
 
-    /** Address the palette view of a space's Home over a location, at the open palette's action. */
-    address(space: SpaceAddress, location: string): Address {
+    /** Address the palette view of a space's Home over a location, at an action if any. */
+    static address(
+        space: SpaceAddress,
+        location: string,
+        action: DeclarationReference | null,
+    ): Address {
         // ask for the location, and the action where the palette opened at one
-        const opening = present(this.opening(), "the palette's opening");
         const query = new URLSearchParams({ [FOCUS_PARAMETER]: location });
-        if (opening.action !== null) {
-            query.set(ACTION_PARAMETER, DeclarationReference.key(opening.action));
+        if (action !== null) {
+            query.set(ACTION_PARAMETER, DeclarationReference.key(action));
         }
 
         return ViewAddress.of({
@@ -232,96 +227,44 @@ export class Palette {
         this.#setOpening(null);
     }
 
-    /** Start an action at a focus, closing the palette first. */
-    start(reference: DeclarationReference, focus: Element | null): void {
-        // close the palette, then start the action at the focus
+    /** Close the palette and start an action at a focus: the focused app's, else the page's. */
+    start(reference: DeclarationReference, focus: Element | null, input: JsonObject = {}): void {
+        // give the focus back before the action takes it
         this.close();
-        const actions = present(this.#at(reference, focus), `the action ${reference.name}`);
-        actions.start(actions.require(reference), focus);
-    }
 
-    /** Read the actions handled at a focus, and the objects selected there. */
-    async actions(focus: Element | null): Promise<FrameResult<"actions.read">> {
-        return {
-            actions: await this.#entries(focus),
-            objects: [...this.#actions.nearest(focus).selection(focus)],
-        };
-    }
-
-    /** Rank the entries that match a query. */
-    rank(entries: readonly PaletteEntry[], query: string, focus: PaletteFocus): PaletteEntry[] {
-        const search = Search.of(query);
-        const scored = entries.flatMap((entry) => {
-            const match = this.match(entry, search);
-
-            return match === undefined ? [] : [{ entry, score: match + this.boost(entry, focus) }];
-        });
-
-        return scored
-            .toSorted(
-                (left, right) =>
-                    right.score - left.score || left.entry.title.localeCompare(right.entry.title),
-            )
-            .map(({ entry }) => entry);
-    }
-
-    /** Score how an entry's words match a search, undefined where they do not. */
-    match(entry: PaletteEntry, search: Search): number | undefined {
-        const installation = "installation" in entry ? entry.installation : "";
-        const category = "category" in entry ? (entry.category ?? "") : "";
-
-        return search.score([entry.title, installation, category]);
-    }
-
-    /** Score how an entry relates to the focused window. */
-    boost(entry: PaletteEntry, focus: PaletteFocus): number {
-        // read the entry's space and installation against the focus
-        const space = this.space(entry);
-        const installation =
-            entry.kind === "view"
-                ? entry.installation
-                : entry.kind === "action"
-                  ? entry.call?.installation
-                  : undefined;
-        const isSpace = space !== undefined && space === focus.space;
-        const isInstallation = isSpace && installation === focus.installation;
-
-        // read whether an action's call acts on the focused objects' type
-        const call = entry.kind === "action" ? entry.call : null;
-        const isObject = call !== null && PaletteFocus.ids(focus, call).length > 0;
-
-        return (
-            (isSpace ? BOOSTS.space : 0) +
-            (isInstallation ? BOOSTS.installation : 0) +
-            (isObject ? BOOSTS.object : 0)
+        // run one the focused app lists in a page of its own
+        const frame = this.#actions.frame(focus);
+        const key = DeclarationReference.key(reference);
+        const isFramed = untrack(() => frame?.actions() ?? []).some(
+            (entry) => DeclarationReference.key(entry) === key,
         );
-    }
-
-    /** Read the space an entry belongs to, absent for a window or an action of the page. */
-    space(entry: PaletteEntry): Identifier<"space"> | undefined {
-        if (entry.kind === "window") {
-            return undefined;
-        } else if (entry.kind === "action") {
-            return entry.call?.space;
-        } else if (entry.kind === "space") {
-            return entry.id;
+        if (frame !== null && isFramed) {
+            frame.run(reference, input).catch((error: unknown) => globalThis.reportError(error));
         }
-
-        return entry.space;
+        // run the page's otherwise
+        else {
+            const actions = present(this.#at(reference, focus), `the action ${reference.name}`);
+            actions.start(actions.require(reference), focus, input);
+        }
     }
 
-    /** Read the source an entry comes from: its kind's, or the package declaring it. */
-    source(entry: PaletteEntry): PaletteSource {
-        const sources = { window: "windows", space: "spaces", object: "recent" } as const;
+    /** Read the actions at a focus, the focused app's first, and the objects selected there. */
+    async actions(focus: Element | null): Promise<FrameResult<"actions.read">> {
+        // read what the focused app lists and shows
+        const frame = this.#actions.frame(focus);
+        const listed = untrack(() => frame?.actions() ?? []);
+        const object = untrack(() => frame?.document()?.object ?? null);
 
-        return entry.kind === "view" || entry.kind === "action"
-            ? entry.packageId
-            : sources[entry.kind];
-    }
+        // add the page's, each action once
+        const keys = new Set(listed.map((entry) => DeclarationReference.key(entry)));
+        const entries = await this.#entries(focus);
+        const own = entries.filter((entry) => !keys.has(DeclarationReference.key(entry)));
+        const selected = nth(this.#actions.around(focus), 0).selection(focus);
 
-    /** Report whether the person's sources offer an entry: every source but those turned off. */
-    isOffered(entry: PaletteEntry, sources: PaletteSources): boolean {
-        return sources[this.source(entry)] !== false;
+        return {
+            actions: [...listed, ...own],
+            objects: object === null ? [...selected] : [object],
+        };
     }
 
     /** Report whether a target is a field, which handles keys such as undo itself. */
@@ -345,54 +288,23 @@ export class Palette {
         return this.#actions.around(focus).find((each) => each.find(reference) !== undefined);
     }
 
-    /** List the actions handled at a focus as the palette offers them, with their keys. */
+    /** List the actions handled at a focus that the rows there allow, leaving out the palette. */
     async #entries(focus: Element | null): Promise<ActionEntry[]> {
-        // find the keys there
         const localization = this.#localization();
-        const bindings = this.keybindings(focus);
-        const keyboard = this.#actions.keyboard();
-
-        // offer each by the first of its keys without input values
-        const bound = new Map(
-            bindings
-                .filter((each) => Keybinding.isFor(each, {}))
-                .toReversed()
-                .map((each) => [
-                    DeclarationReference.key(each.action),
-                    Keybinding.on(each, keyboard)[0],
-                ]),
-        );
-
-        // offer what the rows there allow, leaving out the palette itself
         const allowed = await Promise.all(
             this.#actions
                 .around(focus)
                 .map(async (each) =>
-                    (await each.at(focus)).filter(
-                        ({ reference }) => this.#at(reference, focus) === each,
-                    ),
+                    (await each.at(focus))
+                        .filter(
+                            (action) =>
+                                action !== palette && this.#at(action.reference, focus) === each,
+                        )
+                        .map((action) => each.paletteEntry(action, focus, localization)),
                 ),
         );
 
-        return allowed
-            .flat()
-            .filter((action) => action !== palette)
-            .map((action) => ({
-                kind: "action",
-                packageId: action.package.id,
-                name: action.reference.name,
-                title: localization.render(action.title),
-                icon: action.icon,
-                category:
-                    action.category === undefined ? null : localization.render(action.category),
-                keybinding: bound.get(DeclarationReference.key(action.reference)) ?? null,
-                call: null,
-                creates:
-                    action.call?.isCreation === true &&
-                    action.call.object.definition.presentable !== undefined
-                        ? action.call.object.typeReference
-                        : null,
-            }));
+        return allowed.flat();
     }
 }
 

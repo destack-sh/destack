@@ -1,4 +1,6 @@
+import type { Frame } from "../frame/frame.ts";
 import type { FrameQuestion, FrameRect } from "../frame/method.ts";
+import type { ActionEntry } from "../palette/entry.ts";
 import { AccessError, principal } from "@destack/access";
 import { OAuthError } from "@destack/account/authentication";
 import { TaskGroup } from "@destack/environment";
@@ -76,13 +78,13 @@ import {
 } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
 import { ViewError } from "../error/index.ts";
+import { ObjectPath } from "../declare/address.ts";
 import { ViewState } from "../declare/state.ts";
 import {
     canonicalize,
     type JsonObject,
     JsonValue,
     mapValues,
-    nth,
     present,
     schema,
 } from "@destack/schema";
@@ -138,6 +140,12 @@ const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
+
+/** What the page reads of an app's frame: where it is, what it shows, and the actions it runs. */
+type ActionFrame = Pick<Frame, "element" | "document" | "actions" | "run">;
+
+/** What covers the page: the focused app takes no keys pressed in it. */
+const COVERS = "dialog, [role=menu], [role=dialog]";
 
 /** The error families of every page. */
 const BUILTIN_ERRORS: readonly PackageErrors[] = [
@@ -209,6 +217,18 @@ class ActionElement {
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
         this.#setRevision = setRevision;
+    }
+
+    /** Read the object the element links, undefined for any other element. */
+    linked(): ObjectReference | undefined {
+        const path = this.element?.getAttribute(ObjectPath.attribute) ?? null;
+
+        return path === null ? undefined : ObjectPath.from(path);
+    }
+
+    /** Whether the element has no places and no handlers. */
+    get isEmpty(): boolean {
+        return this.places.length === 0 && this.handlers.size === 0;
     }
 
     /** Follow the changes to the element's places. */
@@ -586,6 +606,8 @@ export class ActionRegistry {
     readonly element: HTMLElement | undefined;
     /** The registries of the views the page mounts. */
     readonly #adopted = new Set<ActionRegistry>();
+    /** Read the frame of the focused app, the one the person last used, null for none. */
+    #frame: Accessor<ActionFrame | null> = () => null;
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
     /** Count the hosts attached, which readers of the host follow. */
@@ -862,16 +884,11 @@ export class ActionRegistry {
         // look from the innermost element around, the page last
         const running = this.actions(element);
 
-        return this.#path(element)
-            .map((given) => ({
-                element: given.element,
-                places: given.places.toReversed().map((at) => at(element)),
-            }))
-            .find(
-                ({ places }) =>
-                    Place.selection(places).length > 0 ||
-                    running.some(({ target }) => target?.shown(places) !== undefined),
-            );
+        return this.#targets(element).find(
+            ({ places }) =>
+                Place.selection(places).length > 0 ||
+                running.some(({ target }) => target?.shown(places) !== undefined),
+        );
     }
 
     /** List running actions as an element's rows and access allow, and those rows' methods. */
@@ -2230,10 +2247,30 @@ export class ActionRegistry {
 
     /** List the places around an element, the nearest first, the page's own last. */
     places(element: Element | null): Place[] {
+        return this.#targets(element).flatMap(({ places }) => places);
+    }
+
+    /** List what the elements around an element give, the innermost first, the page last. */
+    #targets(element: Element | null): ActionTarget[] {
         // take a later place of an element before an earlier one
-        return this.#path(element).flatMap((given) =>
-            given.places.toReversed().map((at) => at(element)),
-        );
+        const path = this.#path(element).map((given) => ({
+            element: given.element,
+            places: given.places.toReversed().map((at) => at(element)),
+            linked: given.linked(),
+        }));
+
+        // add the object of each link, unless a selection around the link has it
+        return path.map(({ element: around, places, linked }, index) => {
+            const isSelected = path
+                .slice(index + 1)
+                .some((outer) => Place.selection(outer.places).some(({ id }) => id === linked?.id));
+            const isAdded = linked !== undefined && !isSelected;
+
+            return {
+                element: around,
+                places: isAdded ? [...places, Place.current(linked)] : places,
+            };
+        });
     }
 
     /** List what the element and those around it give the actions, innermost first, page last. */
@@ -2244,7 +2281,7 @@ export class ActionRegistry {
         for (let each = element; each !== null; each = each.parentElement) {
             root = this.#upsert(each);
             root.follow();
-            if (root.places.length > 0 || root.handlers.size > 0) {
+            if (!root.isEmpty || root.linked() !== undefined) {
                 path.push(root);
             }
         }
@@ -2388,6 +2425,34 @@ export class ActionRegistry {
         return found === undefined ? undefined : Keybinding.on(found, this.keyboard())[0];
     }
 
+    /** Describe an action at an element as the palette offers it to the person. */
+    paletteEntry(action: Action, element: Element | null, localization: Localization): ActionEntry {
+        // take the first keys of each binding's input values
+        const { category, call } = action;
+        const inputs = new Map(
+            this.keybindings(action).map(({ input }) => [canonicalize(input), input]),
+        );
+        const keybindings = [...inputs.values()].flatMap((input) => {
+            const title = this.sentence(action, element, localization, input);
+            const shortcut = this.shortcut(action, input);
+
+            return shortcut === undefined ? [] : [{ input, title, shortcut }];
+        });
+
+        return {
+            packageId: action.package.id,
+            name: action.reference.name,
+            title: localization.render(action.title),
+            icon: action.icon,
+            category: category === undefined ? null : localization.render(category),
+            keybindings,
+            creates:
+                call?.title === undefined
+                    ? null
+                    : { type: call.object.typeReference, title: call.title },
+        };
+    }
+
     /** Read the key combination menus show for another app's action, as the person chose it. */
     shortcutOf(action: ActionDescription): Shortcut | undefined {
         // take the person's combination over the declared one
@@ -2400,15 +2465,34 @@ export class ActionRegistry {
 
     /** Read the element a key press acts on: its target, else what the pointer rests on. */
     target(event: KeyboardEvent): Element | null {
+        // take the target or the element under the pointer
         const { target } = event;
+        const pressed = isLooseTarget(target)
+            ? this.#pointer
+            : target instanceof Element
+              ? target
+              : null;
 
-        return isLooseTarget(target) ? this.#pointer : target instanceof Element ? target : null;
+        // take what is around a plain link, whose object only a menu acts on
+        const link = pressed?.closest(`[${ObjectPath.attribute}]`) ?? null;
+        const isPlain = link !== null && this.#upsert(link).isEmpty;
+
+        return isPlain ? link.parentElement : pressed;
+    }
+
+    /** Report whether a press may run an action, a destroying one with the focus in the view. */
+    allows(action: Action, event: KeyboardEvent): boolean {
+        // read whether the focus is in the view, or only the pointer
+        const focus = this.target(event);
+        const isPointed = isLooseTarget(event.target) && focus !== null;
+        const isOutside = this.element?.contains(focus) === false;
+
+        return !action.isDestructive || (!isPointed && !isOutside);
     }
 
     /** Run the innermost action a key press binds, of a part where one asks. */
     press(event: KeyboardEvent, part?: Element): boolean {
-        // bind the actions at the focus, sparing destroying ones at the pointer
-        const isLoose = isLooseTarget(event.target);
+        // bind the actions at the focus
         const focus = this.target(event);
         const isField = isTextField(event.target);
         const bindings = this.actions(focus).flatMap((action) => {
@@ -2416,11 +2500,8 @@ export class ActionRegistry {
             const key = DeclarationReference.key(action.reference);
             const handler = this.#handling(key, focus)?.element;
             const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
-            const isPointed = isLoose && focus !== null;
             const isBound =
-                isOwn &&
-                (action.focus === "any" || !isField) &&
-                !(isPointed && action.isDestructive);
+                isOwn && (action.focus === "any" || !isField) && this.allows(action, event);
 
             return !isBound
                 ? []
@@ -2542,16 +2623,50 @@ export class ActionRegistry {
 
     /** Find the registry of the innermost view mounted around a target, else this one. */
     nearest(target: EventTarget | null): ActionRegistry {
-        return nth(this.around(target), 0);
+        return this.#mounted(target)?.nearest(target) ?? this;
     }
 
-    /** List the registries of the views mounted around a target, the innermost first, this last. */
+    /** Report whether a target is in the registry's own view, outside the views mounted in it. */
+    isIn(target: Element): boolean {
+        const isInside = this.element?.contains(target) ?? true;
+
+        return isInside && this.#mounted(target) === undefined;
+    }
+
+    /** List the registries acting at a target: its views', else the focused app's, this last. */
     around(target: EventTarget | null): readonly ActionRegistry[] {
-        const adopted = [...this.#adopted].find(
+        // act in the focused app outside every view, unless something covers it
+        const mounted = this.#mounted(target);
+        const focused = this.#frameAt(target)?.element ?? null;
+        const adopted = mounted ?? this.#mounted(focused);
+
+        return adopted === undefined ? [this] : [...adopted.around(focused ?? target), this];
+    }
+
+    /** Read the focused app's frame acting at a target from a page of its own, null for none. */
+    frame(target: EventTarget | null): ActionFrame | null {
+        const frame = this.#frameAt(target);
+
+        return this.#mounted(frame?.element ?? null) === undefined ? frame : null;
+    }
+
+    /** Read the focused app's frame for a target outside every view and cover, null for none. */
+    #frameAt(target: EventTarget | null): ActionFrame | null {
+        const isCovered = target instanceof Element && target.closest(COVERS) !== null;
+
+        return isCovered || this.#mounted(target) !== undefined ? null : this.#frame();
+    }
+
+    /** Find the registry of the view the page mounts around a target. */
+    #mounted(target: EventTarget | null): ActionRegistry | undefined {
+        return [...this.#adopted].find(
             ({ element }) => target instanceof Node && element?.contains(target) === true,
         );
+    }
 
-        return adopted === undefined ? [this] : [...adopted.around(target), this];
+    /** Follow the frame of the focused app, which acts for a focus outside every view. */
+    setFrame(frame: Accessor<ActionFrame | null>): void {
+        this.#frame = frame;
     }
 
     /** Replace the person's keyboard, once the page can read it. */
@@ -2590,7 +2705,7 @@ export class ActionRegistry {
         this.setKeyboard(Keyboard.of(navigator.userAgent));
         window.addEventListener(
             "keydown",
-            (event) => this.nearest(this.target(event)).press(event),
+            (event) => void this.around(this.target(event)).some((each) => each.press(event)),
             { signal },
         );
         this.track(signal);

@@ -202,23 +202,6 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     );
 }
 
-/** Fetch the head and code of the page's own views before an element opens them. */
-export function useFramePreload(): (address: Address, signal: AbortSignal) => Promise<void> {
-    // read what the page opens its views with
-    const mount = useMount();
-    const frames = useFrames();
-    const { network } = useEnvironment();
-
-    return async (address, signal) => {
-        // find how the page shows the view, and link the code of a mounted one
-        const shown = await show(mount(), frames(), address, undefined, "address", network, signal);
-        if (shown.kind === "mount") {
-            appendHeadLinks("stylesheet", shown.head.stylesheets, signal);
-            appendHeadLinks("modulepreload", [shown.head.script, ...shown.head.preloads], signal);
-        }
-    };
-}
-
 /** Open an element's view at each revision and trust. */
 function useView(
     properties: FrameElementProperties,

@@ -1,6 +1,5 @@
 import { Failure } from "@destack/error";
-import { IconName } from "@destack/icon";
-import { Message, Shortcut } from "@destack/locale";
+import { Message } from "@destack/locale";
 import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
@@ -17,7 +16,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 46, oldest: 46 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 47, oldest: 47 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -134,20 +133,6 @@ export const FrameToast = schema.object({
 /** A toast of a framed app. */
 export type FrameToast = schema.Infer<typeof FrameToast>;
 
-/** An action a framed app runs where the person is, as the shell's palette lists it. */
-export const FrameAction = schema.object({
-    /** The action. */
-    action: DeclarationReference,
-    /** The title, in the person's language. */
-    title: schema.string(),
-    /** The icon, null for none. */
-    icon: IconName.nullable(),
-    /** The key combination running it, null for none. */
-    shortcut: Shortcut.nullable(),
-});
-/** An action a framed app runs where the person is. */
-export type FrameAction = schema.Infer<typeof FrameAction>;
-
 /** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
 export const FrameDocument = schema.object({
     /** The title: the shown object's, else the app's at its start, else the route's. */
@@ -157,7 +142,7 @@ export const FrameDocument = schema.object({
     /** The innermost object the route shows, null for a route showing none. */
     object: ObjectReference.nullable(),
     /** The action creating an object there, null where the person creates none. */
-    creation: FrameAction.nullable(),
+    creation: ActionEntry.nullable(),
 });
 /** What a framed app shows. */
 export type FrameDocument = schema.Infer<typeof FrameDocument>;
@@ -423,7 +408,7 @@ export const FRAME_METHODS = {
     /** Set the actions the app runs where the person is. */
     "actions.set": FrameMethod.define({
         from: "frame",
-        parameters: schema.object({ actions: schema.array(FrameAction) }),
+        parameters: schema.object({ actions: schema.array(ActionEntry) }),
     }),
     /** Move focus out of the app, past its last or before its first element. */
     "focus.leave": FrameMethod.define({

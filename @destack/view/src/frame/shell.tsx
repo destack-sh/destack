@@ -1,4 +1,4 @@
-import { Keyboard, type Localization, t } from "@destack/locale";
+import { Keyboard, t } from "@destack/locale";
 import {
     type Action,
     type ActionInputs,
@@ -43,6 +43,7 @@ import { Keybinding } from "@destack/object";
 import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
 import { isEscapeTaken } from "../primitives/escape.ts";
+import type { ActionEntry } from "../palette/entry.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
@@ -50,7 +51,6 @@ import type { FrameBadge } from "./badge.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import { type PageWindow, usePageWindow } from "../page/window.ts";
 import type {
-    FrameAction,
     FrameApp,
     FrameDirection,
     FrameEdge,
@@ -89,6 +89,7 @@ export const copyLink = defineAction({
     title: t.context("action")`Copy link`,
     icon: "link",
     keybinding: "mod+l",
+    focus: "any",
     input: { object: currentObject },
 });
 
@@ -130,6 +131,8 @@ export class Shell {
     #covers = 0;
     /** The early keys waiting for a field. */
     #typed = "";
+    /** Stop waiting for an element to focus. */
+    #entering = new AbortController();
 
     /** Open the channel to the shell until the signal aborts, the shell keeping the entries. */
     constructor(
@@ -294,6 +297,7 @@ export class Shell {
         // open the shell's palette over the app
         const unhandle = actions.handle(palette, { run: () => this.#open() });
         signal.addEventListener("abort", unhandle, { once: true });
+        signal.addEventListener("abort", () => this.#entering.abort(), { once: true });
 
         // run the shell's keybindings after the app's own
         actions.forward(keybindings, (keybinding) => this.#press(keybinding, actions), signal);
@@ -322,7 +326,7 @@ export class Shell {
     }
 
     /** Tell the shell the actions the app runs where the person is. */
-    list(actions: readonly FrameAction[]): void {
+    list(actions: readonly ActionEntry[]): void {
         this.#channel.notify("actions.set", { actions: [...actions] });
     }
 
@@ -346,8 +350,16 @@ export class Shell {
         };
         window.addEventListener("keydown", forward, { capture: true, signal: stop.signal });
 
-        // stop on blur or pointer down
+        // stop as focus leaves the app: its window, or its element in a shared one
+        const leave = ({ target }: FocusEvent) => {
+            if (target instanceof Node && !this.root.contains(target)) {
+                stop.abort();
+            }
+        };
+        window.addEventListener("focusin", leave, { signal: stop.signal });
         window.addEventListener("blur", () => stop.abort(), { once: true, signal: stop.signal });
+
+        // stop on a press
         window.addEventListener("pointerdown", () => stop.abort(), {
             once: true,
             signal: stop.signal,
@@ -552,27 +564,48 @@ export class Shell {
         );
     }
 
-    /** Focus the app's page or its first or last element, its autofocus element first. */
+    /** Focus the app's page or its first or last element, once one shows. */
     #enter(edge: FrameEdge): void {
+        // focus the element at the edge
+        this.#entering.abort();
+        const element = this.#edge(edge);
+        if (element !== undefined) {
+            element.focus();
+
+            return;
+        }
+
+        // focus the page, then the first element that shows, unless the person moves on
+        window.focus();
+        const waiting = new AbortController();
+        const { signal } = waiting;
+        const observer = new MutationObserver(() => {
+            if (this.#edge(edge) !== undefined) {
+                this.#enter(edge);
+            }
+        });
+        observer.observe(this.root, { childList: true, subtree: true });
+        signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+        for (const type of ["focusin", "blur", "pointerdown"] as const) {
+            window.addEventListener(type, () => waiting.abort(), { signal });
+        }
+        this.#entering = waiting;
+    }
+
+    /** Find the element the focus enters the app at, none before one shows. */
+    #edge(edge: FrameEdge): HTMLElement | undefined {
         // take the page's autofocus element going forward, and the route that shows
         const tabbable = this.tabbable();
         const main = tabbable.find((element) => element.hasAttribute("autofocus"));
         const route = this.root.querySelector<HTMLElement>("[data-slot=outlet]") ?? undefined;
 
-        // focus the element at the edge, else the page
-        const element =
-            edge === "page"
-                ? (main ?? route)
-                : edge === "first"
-                  ? (main ?? tabbable.at(0))
-                  : tabbable.at(-1);
-        // focus the page without an element
-        if (element === undefined) {
-            window.focus();
-        }
-        // focus the element
-        else {
-            element.focus();
+        // take the route, the first element or the last
+        if (edge === "page") {
+            return main ?? route;
+        } else if (edge === "first") {
+            return main ?? tabbable.at(0);
+        } else {
+            return tabbable.at(-1);
         }
     }
 
@@ -888,7 +921,7 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
             actions
                 .actions(actions.last())
                 .filter((action) => action !== palette)
-                .map((action) => frameAction(action, localization(), actions)),
+                .map((action) => actions.paletteEntry(action, actions.last(), localization())),
         {
             effect: (listed) => shell.list(listed),
             error: (error) => {
@@ -950,18 +983,4 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
         observer.observe(document.documentElement);
         signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     }
-}
-
-/** Read an action as the shell lists it, in the person's language and keys. */
-export function frameAction(
-    action: Action,
-    localization: Localization,
-    actions: ActionRegistry,
-): FrameAction {
-    return {
-        action: action.reference,
-        title: localization.render(action.title),
-        icon: action.icon ?? null,
-        shortcut: actions.shortcut(action) ?? null,
-    };
 }

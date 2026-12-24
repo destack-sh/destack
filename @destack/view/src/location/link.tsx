@@ -13,6 +13,8 @@ import { useLocation, type ViewDestination } from "./location.ts";
 export interface LinkAttributes {
     /** The location's address, which the browser opens for a modified click. */
     readonly href: string;
+    /** The path of the object the location shows, which the actions on the link read. */
+    readonly [ObjectPath.attribute]: string | undefined;
     /** Move the page for a plain primary click. */
     readonly onClick: (event: MouseEvent) => void;
 }
@@ -43,6 +45,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         to: ViewDestination<State, Declared>,
     ): LinkAttributes => ({
         href: navigate.href(to),
+        [ObjectPath.attribute]: shownBy(to),
         onClick: (event: MouseEvent) => {
             if (!event.defaultPrevented && isPlain(event)) {
                 event.preventDefault();
@@ -88,6 +91,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         // link Home's route of the object at the host, opened by the shell where the click asks
         return {
             href: new URL(ObjectPath.of(object), hostOf(object).origin).href,
+            [ObjectPath.attribute]: ObjectPath.of(object),
             onClick: (event: MouseEvent) => {
                 if (!event.defaultPrevented && event.button === 0) {
                     event.preventDefault();
@@ -119,6 +123,23 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         present(shell, "the shell").show(location, placement);
 
     return Object.assign(link, { open, enter, show });
+}
+
+/** Write the path of the last object a location's route shows, none on the current route. */
+function shownBy<State extends schema.Object, Declared extends RouteParameters>(
+    to: ViewDestination<State, Declared>,
+): string | undefined {
+    if (to.route === undefined) {
+        return undefined;
+    }
+    const objects = to.route.objects(to.parameters);
+
+    // take the last of its parameters
+    const last = Object.keys(to.route.parameters)
+        .flatMap((name) => objects[name] ?? [])
+        .at(-1);
+
+    return last === undefined ? undefined : ObjectPath.of(last);
 }
 
 /** Report whether a click is a plain primary click the page moves for. */

@@ -134,8 +134,8 @@ export function useSearch(
     // search again only on a new settled text
     const settled = createMemo(() => (text() === undefined ? undefined : active()));
 
-    // the choices listed last, reused while they look the same
-    let shown: readonly Choice[] = [];
+    // the results listed last, whose choices a new search shows first and reuses
+    let last: SearchResults | undefined;
 
     // follow the active text in the scopes it searches until either changes, its options with them
     const searched = () => {
@@ -205,9 +205,10 @@ export function useSearch(
         return follow(searches, clock, stopping.signal, (results, isComplete) => {
             // keep each choice that looks the same, so its row stays mounted
             const found = merge(typed, results, options.limit, locale());
-            shown = Choice.reuse(shown, found.choices);
+            const choices = Choice.reuse(last?.choices ?? [], found.choices);
+            last = { ...found, choices, isComplete };
 
-            return { ...found, choices: shown, isComplete };
+            return last;
         });
     };
 
@@ -233,9 +234,10 @@ export function useSearch(
                 : undefined;
         },
         choices: () => {
-            // narrow the last choices by newer text until its own choices arrive
-            const found = result();
+            // narrow the last choices by newer text until its own choices arrive,
+            //  and show a text searched again what it found before
             const typed = text();
+            const found = result() ?? (last?.typed === typed ? last : undefined);
             if (found === undefined || typed === undefined || typed === found.typed) {
                 return found?.choices;
             }

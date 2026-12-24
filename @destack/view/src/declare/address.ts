@@ -85,6 +85,9 @@ export const PALETTE_VIEW = "command";
 
 /** The path at Home's origin showing an object in its package's app, under Home's reserved name. */
 export const ObjectPath = {
+    /** The attribute of a link that has the path of the object the link shows. */
+    attribute: "data-object" as const,
+
     /** The pattern of Home's route showing objects. */
     pattern: `/${HOME_INSTALLATION}/object/:packageId/:type/:scope/:id` as const,
 
