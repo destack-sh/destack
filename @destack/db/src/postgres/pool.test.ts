@@ -216,3 +216,22 @@ onPostgresql("refuse a database whose sessions start with JIT compilation", asyn
         `database '${address.host}${address.pathname}' is broken: starts sessions with jit 'on', not 'off'`,
     ]);
 });
+
+onPostgresql("require a database created after a refusal", async () => {
+    // require a database the server lacks
+    const environment = environmentOn(new SimulatedClock(START));
+    const name = `destack_create_${Uuid.v4(environment.random).replaceAll("-", "")}`;
+    const address = new URL(TestDatabase.address());
+    address.pathname = `/${name}`;
+    const own = new PostgresPool(address.href, testHost(), { connections: 1 });
+    onTestFinished(() => own.end());
+    await expect(own.requireDatabase(environment)).rejects.toThrow(
+        `database "${name}" does not exist`,
+    );
+
+    // create it, then require it through the same pool
+    const pool = openPool();
+    onTestFinished(() => pool.drop(name, environment));
+    await pool.create(name, environment);
+    await own.requireDatabase(environment);
+});

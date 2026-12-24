@@ -321,18 +321,24 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
 
     /** Read the realm's SQLite runtime, loading it at the first database. */
     static #sqlite(environment: DatabaseEnvironment): ReturnType<typeof init> {
-        WasmClient.#runtime ??= environment.scheduler.run(async () => {
-            // load the runtime without its failed step warning
-            const sqlite = await init();
-            const { warn } = sqlite.config;
-            sqlite.config.warn = (...parts: unknown[]) => {
-                if (parts[0] !== STEP_WARNING) {
-                    warn(...parts);
-                }
-            };
+        WasmClient.#runtime ??= environment.scheduler
+            .run(async () => {
+                // load the runtime without its failed step warning
+                const sqlite = await init();
+                const { warn } = sqlite.config;
+                sqlite.config.warn = (...parts: unknown[]) => {
+                    if (parts[0] !== STEP_WARNING) {
+                        warn(...parts);
+                    }
+                };
 
-            return sqlite;
-        });
+                return sqlite;
+            })
+            .catch((error: unknown) => {
+                // load the runtime again after a failed load
+                WasmClient.#runtime = undefined;
+                throw error;
+            });
 
         return WasmClient.#runtime;
     }

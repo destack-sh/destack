@@ -334,6 +334,10 @@ export class PostgresPool {
                     );
                 }
             }
+        }).catch((error: unknown) => {
+            // read the settings again after a failure
+            this.#required = undefined;
+            throw error;
         });
 
         return this.#required;

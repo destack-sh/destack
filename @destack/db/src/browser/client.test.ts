@@ -12,6 +12,16 @@ import { TEST_SCOPE } from "../test/database.ts";
 /** Test against SQLite alone, as the file tests its own connector or host. */
 const onSqlite = testOn("sqlite");
 
+onSqlite("load the runtime again after a failed load", async () => {
+    // fail the realm's first load, then open a database
+    const world = testSimulation().environment("test");
+    vi.spyOn(world.scheduler, "run").mockRejectedValueOnce(new TypeError("runtime is unavailable"));
+    await expect(WasmClient.memory(world)).rejects.toThrow("runtime is unavailable");
+    const client = await WasmClient.memory(world);
+    onTestFinished(() => client.close());
+    expect(client).toBeInstanceOf(WasmClient);
+});
+
 onSqlite(
     "declare, log and query tables on SQLite WebAssembly, as a browser's database does",
     async () => {
