@@ -6,6 +6,7 @@ import {
     type JsonObject,
     JsonValue,
     Phone,
+    PartialDate,
     PlainDate,
     type PlainTime,
     schema,
@@ -48,6 +49,7 @@ const SCALAR_SCHEMAS = new Set([
     "schema.timing",
     "schema.repeat",
     "schema.hours",
+    "schema.partialDate",
 ]);
 
 /** How often a calendar timing repeats, by its frequency. */
@@ -445,6 +447,10 @@ function plainJson(
     // write hours by their days and times
     else if (SchemaReference.root(type.schema) === "schema.hours") {
         return plainHours(Hours.parse(value), localization);
+    }
+    // write a date with or without its year
+    else if (SchemaReference.root(type.schema) === "schema.partialDate") {
+        return localization.partialDate(PartialDate.parse(value));
     }
 
     // write a glyph as its emoji or icon name, and a stored file by its name

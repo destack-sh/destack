@@ -1,6 +1,14 @@
 import { through } from "@destack/access";
 import { argument, LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { Hours, type JsonValue, Repeat, schema, TimeZone, Timing } from "@destack/schema";
+import {
+    Hours,
+    type JsonValue,
+    PartialDate,
+    Repeat,
+    schema,
+    TimeZone,
+    Timing,
+} from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -343,6 +351,26 @@ test("write a repeat in words", () => {
         "Every day, 10 times",
         "Every month until Dec 18, 2026",
     ]);
+});
+
+test("write a date with and without its year", () => {
+    // declare a person with a birthday
+    const person = defineObject({
+        name: "person",
+        plural: "people",
+        title: t`${plural(argument("count"), { one: "person", other: "people" })}`,
+        scope: space,
+        fields: { birthday: field.json(PartialDate) },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const plain = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
+    const type = person.valueType("birthday", {});
+
+    expect({
+        texts: ["1988-03-14", "02-29"].map((date) => ValueType.plain(type, date, plain)),
+        isScalar: ValueType.isScalar(type),
+        icon: ValueType.icon(type),
+    }).toEqual({ texts: ["Mar 14, 1988", "Feb 29"], isScalar: true, icon: "calendar" });
 });
 
 test("write weekly hours in words", () => {

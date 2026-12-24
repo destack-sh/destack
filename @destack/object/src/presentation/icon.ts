@@ -56,6 +56,7 @@ export const SCHEMA_ICONS: Readonly<Partial<Record<string, IconName>>> = {
     "style.layout": "rows-3",
     "style.transition": "timer",
     "schema.duration": "hourglass",
+    "schema.partialDate": "calendar",
     "schema.dateRange": "calendar-range",
     "schema.recurrence": "repeat",
     "schema.money": "coins",
