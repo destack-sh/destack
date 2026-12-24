@@ -376,7 +376,7 @@ export interface ObjectPropertyProperties {
 /** Render a field's label and value, unless nobody sets it and no object has one. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
     const isShown = () =>
-        properties.object.isSettable(properties.name) ||
+        properties.object.isSettable(properties.name, properties.rows) ||
         properties.rows.some((row) => (row[properties.name] ?? null) !== null);
 
     return (
@@ -390,7 +390,10 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
 function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element {
     // read the field's input, and how it lies to its label
     const label = () => <ObjectFieldLabel object={properties.object} name={properties.name} />;
-    const input = () => ObjectProperty.input(properties.object, properties.name);
+    const input = () =>
+        properties.object.isSettable(properties.name, properties.rows)
+            ? ObjectProperty.input(properties.object, properties.name)
+            : undefined;
     const inputs = useSchemaInputs();
     const isVariant = () => input()?.type.kind === "variant";
     const isBlock = () => {
@@ -787,7 +790,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
 
     return (
         <Show
-            when={properties.object.isSettable(properties.name)}
+            when={properties.object.isSettable(properties.name, properties.rows)}
             fallback={
                 <span {...style.attrs(styles.shown)} title={field()}>
                     <Show when={shown()} fallback={locale().render(t.context("option")`Mixed`)}>

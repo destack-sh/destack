@@ -1036,6 +1036,13 @@ class CalendarPlacement {
             : this.#updater(this.times) !== undefined;
     }
 
+    /** Report whether people move an object, whose time nothing manages for them. */
+    #isMovable(row: ObjectRow): boolean {
+        const fields = this.times?.inputs ?? [this.by];
+
+        return this.isMovable && fields.every((field) => this.type.isSettable(field, [row]));
+    }
+
     /** Read the action that deletes an object, absent where the type has none. */
     get deletion(): Action | undefined {
         const found = Object.entries(this.type.methods).find(([, each]) => each.kind === "delete");
@@ -1093,11 +1100,16 @@ class CalendarPlacement {
     }
 
     /** Say how an object repeats: a move splits its series, and a removal changes it. */
-    #repeating(repeat: Repeat): Pick<CalendarEvent, "repeat" | "isMovable" | "isRemovable"> {
+    #repeating(
+        row: ObjectRow,
+        repeat: Repeat,
+    ): Pick<CalendarEvent, "repeat" | "isMovable" | "isRemovable"> {
+        const isMovable = this.#isMovable(row);
+
         return {
             repeat,
-            isMovable: this.isMovable && this.type.methods["split"] !== undefined,
-            isRemovable: this.isMovable && this.deletion !== undefined,
+            isMovable: isMovable && this.type.methods["split"] !== undefined,
+            isRemovable: isMovable && this.deletion !== undefined,
         };
     }
 
@@ -1113,8 +1125,8 @@ class CalendarPlacement {
             title,
             ...(hue.success ? { color: hue.data } : {}),
             ...(icon !== undefined && "icon" in icon ? { icon: icon.icon } : {}),
-            isMovable: this.isMovable,
-            isRemovable: this.deletion !== undefined,
+            isMovable: this.#isMovable(row),
+            isRemovable: this.deletion !== undefined && !this.type.isManaged(row),
         };
 
         // place a timed object over its period, the calendar repeating it
@@ -1126,7 +1138,7 @@ class CalendarPlacement {
             }
             const repeating = {
                 ...event,
-                ...(repeat === undefined ? {} : this.#repeating(repeat)),
+                ...(repeat === undefined ? {} : this.#repeating(row, repeat)),
             };
 
             return times.isWholeDay(row)

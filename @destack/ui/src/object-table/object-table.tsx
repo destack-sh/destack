@@ -165,7 +165,7 @@ export interface ObjectTableValueProperties {
 export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.Element {
     return (
         <Show
-            when={properties.object.isSettable(properties.name)}
+            when={properties.object.isSettable(properties.name, [properties.row])}
             fallback={
                 <ObjectFieldValue
                     object={properties.object}
