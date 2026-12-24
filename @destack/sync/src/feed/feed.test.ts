@@ -576,7 +576,7 @@ test("reuse unchanged ordered rows", async () => {
     );
 
     // read the rows and rename the first one past the others
-    const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     const { value: initial } = await nextValue(watching);
     await database.transaction(
         async (transaction) =>
@@ -610,7 +610,7 @@ test("read commits at once", async () => {
     const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
 
     // keep the feed following the log through a watcher
-    const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     expect((await nextValue(watching)).value).toEqual([]);
 
     // commit a note, then read the query at once, before the watcher's next value
@@ -634,7 +634,7 @@ test("watch commits at once", async () => {
     const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
 
     // keep the feed following the log through a watcher
-    const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     expect((await nextValue(watching)).value).toEqual([]);
 
     // commit a note, then start a second watch at once, before the feed reads the commit
@@ -642,7 +642,7 @@ test("watch commits at once", async () => {
         async (transaction) =>
             await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
     );
-    const second = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const second = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     const next = nextValue(second);
     const head = await database.log.position();
     const value = await next;
@@ -663,7 +663,7 @@ test("decide a watch again at a beat", async () => {
     const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
 
     // watch the inbox, then commit a note elsewhere and beat
-    const watching = feed.watch("notes", query, AbortSignal.timeout(5000));
+    const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     const initial = await nextValue(watching);
     await database.transaction(
         async (transaction) =>
@@ -688,7 +688,7 @@ test("settle once every watch decided a commit", async () => {
     const events: string[] = [];
     const opened = Promise.withResolvers<void>();
     const follow = async (name: string, query: Query) => {
-        for await (const { value } of feed.watch(name, query, closing.signal)) {
+        for await (const { value } of feed.watch(name, query, EVERYONE, closing.signal)) {
             const titles = value.map((item) => schema.string().parse(item.row["title"]));
             events.push([name, ...titles].join(" "));
             if (events.length === watching.length) {
@@ -796,7 +796,7 @@ test("watch nested includes", async () => {
     );
 
     // read both projects and move the first home task last
-    const watching = feed.watch("projects", query, AbortSignal.timeout(5000));
+    const watching = feed.watch("projects", query, EVERYONE, AbortSignal.timeout(5000));
     const { value: initial } = await nextValue(watching);
     await database.transaction(
         async (transaction) =>
@@ -842,7 +842,7 @@ test("watch JSON column objects", async () => {
     );
 
     // read the board with its cards
-    const watching = feed.watch("boards", query, AbortSignal.timeout(5000));
+    const watching = feed.watch("boards", query, EVERYONE, AbortSignal.timeout(5000));
     const {
         value: [read],
     } = await nextValue(watching);

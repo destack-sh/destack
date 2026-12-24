@@ -17,7 +17,7 @@ For example, this is how you watch the open tasks of a space as commits land.
 ```ts
 import { defineTable, text } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Feed } from "@destack/sync/dataflow";
+import { EVERYONE, Feed } from "@destack/sync/dataflow";
 
 // define a logged table of tasks
 const task = defineTable(
@@ -35,7 +35,7 @@ export async function printOpenTasks(
     // watch the query
     const feed = new Feed(database, [task]);
     const query = { table: task, scopes: [space], where: { state: "open" } };
-    for await (const { value: items } of feed.watch("open", query, signal)) {
+    for await (const { value: items } of feed.watch("open", query, EVERYONE, signal)) {
         console.log(items.map((item) => item.row));
     }
 }
@@ -116,11 +116,11 @@ A database serves its logged tables through one `Feed`, which reads the log **on
 
 ```ts
 import type { Query } from "@destack/sync";
-import type { Feed } from "@destack/sync/dataflow";
+import { EVERYONE, type Feed } from "@destack/sync/dataflow";
 
 /** Count the items of a query each time they change, until stopped. */
 export async function count(feed: Feed, query: Query, signal: AbortSignal) {
-    for await (const { value: items } of feed.watch("count", query, signal)) {
+    for await (const { value: items } of feed.watch("count", query, EVERYONE, signal)) {
         console.log(items.length);
     }
 }
@@ -143,16 +143,18 @@ export class Feed implements Cache {
             readonly heartbeat?: number;
         } = {},
     );
-    /** Follow one query's items at each decided position until the signal aborts. */
+    /** Follow one query's items for an audience at each position until the signal aborts. */
     watch(
         name: string,
         query: Query,
+        audience: Audience,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }>;
-    /** Follow one aggregate query's groups at each decided position until the signal aborts. */
+    /** Follow an aggregate query's groups for an audience at each position until aborted. */
     watchResults(
         name: string,
         query: Query,
+        audience: Audience,
         signal: AbortSignal,
     ): AsyncGenerator<{
         readonly value: readonly AggregateGroup[];
@@ -400,7 +402,7 @@ export const nightly = await RequestId.derive(
 import { defineRelations, defineTable, integer, text } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Query } from "@destack/sync";
-import { Feed } from "@destack/sync/dataflow";
+import { EVERYONE, Feed } from "@destack/sync/dataflow";
 
 // define logged projects and their ranked tasks
 const project = defineTable(
@@ -438,7 +440,7 @@ export async function printProjects(
         orderBy: { name: "asc" },
         with: { tasks: { orderBy: { rank: "asc" } } },
     } satisfies Query;
-    for await (const { value: items } of feed.watch("projects", query, signal)) {
+    for await (const { value: items } of feed.watch("projects", query, EVERYONE, signal)) {
         console.log(items.map((item) => [item.row["name"], item.with["tasks"]?.length]));
     }
 }
