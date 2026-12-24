@@ -148,7 +148,7 @@ test("control a dialog's open state", () => {
 });
 
 test("close the latest dialog on the way back", async () => {
-    // open a dialog over another one
+    // open a dialog over one made after it
     const actions = new ActionRegistry();
     const { container } = render(
         () => (
@@ -165,7 +165,8 @@ test("close the latest dialog on the way back", async () => {
         ),
         { actions },
     );
-    for (const trigger of container.querySelectorAll<HTMLElement>("[data-slot=dialog-trigger]")) {
+    const triggers = container.querySelectorAll<HTMLElement>("[data-slot=dialog-trigger]");
+    for (const trigger of [...triggers].toReversed()) {
         trigger.click();
         flush();
     }
@@ -184,7 +185,7 @@ test("close the latest dialog on the way back", async () => {
 
     expect(steps).toEqual([
         [true, true, true],
-        [true, true, false],
+        [true, false, true],
         [false, false, false],
     ]);
 });
