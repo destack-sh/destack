@@ -472,7 +472,7 @@ export class Access {
         context: ConditionContext,
         authorizer: Pick<
             AccessSchema,
-            "fields" | "memberships" | "implied" | "enclosed" | "sets" | "find"
+            "accepts" | "fields" | "memberships" | "implied" | "enclosed" | "sets" | "find"
         >,
         chain: readonly ObjectReference[],
     ): Promise<{
@@ -493,9 +493,12 @@ export class Access {
                 ...authorizer.fields.map((entry) => Access.#fieldSets(snapshot, entry, level)),
             ]);
 
-            // split the relationships the request's conditions allow into memberships and bindings
+            // split the relationships that count, as the request's conditions allow, into memberships
+            //  and bindings
             const current = held.filter(
-                (row) => new TupleCondition(row).failure(context) === undefined,
+                (row) =>
+                    authorizer.accepts(row) &&
+                    new TupleCondition(row).failure(context) === undefined,
             );
             const related = current.filter((row) =>
                 Access.#isMembership(row, authorizer.memberships),

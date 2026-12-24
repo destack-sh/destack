@@ -1344,16 +1344,22 @@ export class Authorizer {
             [...wanted.values()],
         );
 
-        // select a relationship on an object in the scope or on the scope itself, whose subject and conditions pass
-        return rows.some(
-            (row) =>
-                (row.objectScope === scope ||
+        // take the relationships on an object in the scope or on the scope itself
+        const related = rows
+            .filter(
+                (row) =>
+                    row.objectScope === scope ||
                     (row.objectId === scoped.id &&
                         row.objectPackageId === scoped.packageId &&
-                        row.objectType === scoped.type)) &&
-                access.authority.matches(
-                    Relationship.decode(Table.record(accessRelationship, row)).subject,
-                ) &&
+                        row.objectType === scoped.type),
+            )
+            .map((row) => Table.record(accessRelationship, row));
+
+        // select one that counts, whose subject and conditions pass
+        return related.some(
+            (row) =>
+                this.schema.accepts(row) &&
+                access.authority.matches(row.subject) &&
                 (!row.isMemberOnly || access.isMember()) &&
                 new TupleCondition(row).failure(access.context) === undefined,
         );

@@ -6,6 +6,7 @@ import {
     Table,
     Placeholder,
     Predicate,
+    type RecordImage,
     TABLE,
     type Row,
 } from "@destack/db";
@@ -24,11 +25,12 @@ import {
     throughRelations,
     union,
 } from "../declare/expression.ts";
-import { type RelationDescription, type SubjectType } from "../declare/subject.ts";
+import { accepts, type RelationDescription, type SubjectType } from "../declare/subject.ts";
 import { installedPackage, INTRINSIC_POLICIES, principal, universe } from "../declare/principal.ts";
 import { ACCESS_MAPPINGS, accessTables, decisionTables } from "../replica/replica.ts";
 import { type Elevation } from "../context/elevation.ts";
 import { accessGrant } from "../grant/table.ts";
+import type { accessRelationship } from "../relationship/table.ts";
 import type { GrantObject } from "../grant/permission.ts";
 import { RolePermission } from "../role/role.ts";
 import type { RoleGrant } from "../role/grant.ts";
@@ -1108,6 +1110,27 @@ export class AccessSchema {
         }
 
         return true;
+    }
+
+    /**
+     * Report whether a stored relationship's relation still names its subject's kind.
+     *
+     * A relationship of an unknown type counts, as only its policy can tell.
+     */
+    accepts(
+        row: Pick<RecordImage<typeof accessRelationship>, "object" | "relation" | "subject">,
+    ): boolean {
+        // count a role binding, whose role decides what it gives
+        const type = this.find(row.object);
+        if (row.relation === null || type === undefined) {
+            return true;
+        }
+
+        // require the relation to accept the subject, as a write does
+        return (
+            Object.hasOwn(type.definition.relations, row.relation) &&
+            accepts(this.relation(type, row.relation), row.subject)
+        );
     }
 
     /** Resolve a declared relation without accepting inherited JavaScript properties. */

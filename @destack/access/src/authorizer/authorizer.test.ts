@@ -1357,6 +1357,107 @@ databaseTest("decide again once a caller loses a role on the scope", async ({ fi
     });
 });
 
+/** Robots, which an app may add to the members of crews. */
+const robotOf = (crew: Policy | undefined) =>
+    new Policy(module1.package, {
+        name: "robot",
+        permissions: {},
+        ...(crew === undefined ? {} : { contributes: [{ policy: crew, relation: "member" }] }),
+    });
+
+/** Serve crews with some kinds of member, and plans that a crew's members read. */
+function serveCrews(options: {
+    /** The kinds of member the crews name. */
+    readonly members: readonly Policy[];
+    /** Whether the app that adds robots to them is here. */
+    readonly hasRobots: boolean;
+}) {
+    // declare the crews and the plans over two tables
+    const { members, hasRobots } = options;
+    const crew = new Policy(module1.package, {
+        name: "crew",
+        relations: { member: { subjects: members, open: true, grantedBy: null } },
+        permissions: { read: relation("member") },
+    });
+    const plan = new Policy(module1.package, {
+        name: "plan",
+        relations: { crew: { subjects: ["crew#member"] } },
+        permissions: { read: relation("crew") },
+    });
+    const stored = { id: "id", scope: "scope", attributes: {}, relations: {} };
+    const authorizer = new Authorizer(
+        [...policies, crew, plan, ...(hasRobots ? [robotOf(crew)] : [])],
+        [
+            ...mappings,
+            { policy: crew, table: teamTable, ...stored },
+            { policy: plan, table: item, ...stored },
+        ],
+    );
+
+    return { authorizer, crew, plan };
+}
+
+databaseTest(
+    "count a stored relationship while its relation names its subject's kind",
+    async ({ fixture }) => {
+        // store a person and a robot as members of a crew that reads a plan
+        const { database, authorizer: unaware, environment, bob } = fixture;
+        const [dora, robot] = [userSubject("dora"), robotOf(undefined).reference("personal", "r")];
+        const wide = serveCrews({ members: [principal.user], hasRobots: true });
+        const crew = wide.crew.reference("personal", "crew");
+        const plan = wide.plan.reference("personal", "a");
+        await database
+            .insert(teamTable)
+            .values({ id: crew.id, scope: "personal", member: "nobody" });
+        const access = new TestAccess(database, environment);
+        await access.replicateRelationship(crew, "member", dora, 1);
+        await access.replicateRelationship(crew, "member", robot, 1);
+        await access.replicateRelationship(plan, "crew", { ...crew, relation: "member" }, 1);
+
+        // decide the crew and the plan by a check, a list and for the subject alone
+        const snapshot = database.snapshot();
+        const answers = async (served: ReturnType<typeof serveCrews>, subject: Subject) => {
+            const { authorizer } = served;
+            const context = AccessContext.of(Caller.of(subject), bob.now);
+            const resolved = await authorizer.resolve(snapshot, "personal", context);
+            const read = async (target: ObjectReference, policy: Policy, table: Table) => {
+                const asked = policy.permission("read");
+
+                return [
+                    (await authorizer.check(snapshot, asked, target, resolved)).isAllowed,
+                    await isListed(authorizer, snapshot, asked, resolved, table, target.id),
+                    await authorizer.permits(snapshot, subject, asked, target, bob.now),
+                ];
+            };
+
+            return [
+                ...(await read(crew, served.crew, teamTable)),
+                ...(await read(plan, served.plan, item)),
+                await authorizer.isRelatedIn(snapshot, "personal", resolved),
+            ];
+        };
+        const narrow = serveCrews({ members: [principal.machine], hasRobots: true });
+        const removed = serveCrews({ members: [principal.user], hasRobots: false });
+        expect({
+            wide: [await answers(wide, dora), await answers(wide, robot)],
+            narrow: [await answers(narrow, dora), await answers(narrow, robot)],
+            removed: [await answers(removed, dora), await answers(removed, robot)],
+        }).toEqual({
+            wide: [Array(7).fill(true), Array(7).fill(true)],
+            narrow: [Array(7).fill(false), Array(7).fill(true)],
+            removed: [Array(7).fill(true), Array(7).fill(false)],
+        });
+
+        // relate a person to the scope while the app of the crews is not served yet
+        const resolved = await unaware.resolve(
+            snapshot,
+            "personal",
+            AccessContext.of(Caller.of(dora), bob.now),
+        );
+        expect(await unaware.isRelatedIn(snapshot, "personal", resolved)).toBe(true);
+    },
+);
+
 databaseTest("decide again once a caller leaves a crew", async ({ fixture }) => {
     // let the members of the crew in a plan's field read the plan
     const { database, bob, environment } = fixture;

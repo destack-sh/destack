@@ -6,7 +6,7 @@ import { found, present, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { CONTAINED, type AccessExpression } from "../declare/expression.ts";
 import { PermissionReference } from "../declare/permission.ts";
-import { accepts, type RelationDescription } from "../declare/subject.ts";
+import { type RelationDescription } from "../declare/subject.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
@@ -793,7 +793,6 @@ export class Reader {
     /** Collect the subject in a field, or the subjects of the relation's relationships. */
     async #relation(name: string, mapping: TableMapping, row: Row, trail: Trail): Promise<Tuple[]> {
         // grant to the subject in a field
-        const relation = this.#authorizer.schema.relation(mapping.policy, name);
         const field = mapping.relations[name];
         if (field) {
             const value = row[field.column];
@@ -827,7 +826,9 @@ export class Reader {
 
         return [
             ...relationships
-                .filter((entry) => entry.relation === name && accepts(relation, entry.subject))
+                .filter(
+                    (entry) => entry.relation === name && this.#authorizer.schema.accepts(entry),
+                )
                 .map((entry) => ({
                     subject: entry.subject,
                     condition: new TupleCondition(entry),
