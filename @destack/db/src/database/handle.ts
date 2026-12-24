@@ -1,9 +1,8 @@
 import { canonicalize, Digest, type JsonObject, schema } from "@destack/schema";
 import type { Opener, Snapshotter, ContentStore } from "@destack/resource";
 import type { DatabaseConnection } from "./connection.ts";
-import { mergeStates, relax } from "../migration/merge.ts";
+import { mergeStates } from "../migration/merge.ts";
 import type { TableState } from "../migration/state.ts";
-import type { TableDescription } from "../table/description.ts";
 import type { DatabasePlan } from "../migration/plan.ts";
 import { Order } from "../query/order.ts";
 import type { Row } from "../table/row.ts";
@@ -50,82 +49,14 @@ export interface DatabaseHandle {
 
 /** Plan, apply and open a host's databases. */
 export const DatabaseHandle = {
-    /** Diff the applied state of a resource's tables on a connection against its desired states. */
+    /** Plan a resource's tables toward its desired states without dropping undeclared ones. */
     plan(
         database: DatabaseConnection,
         desired: readonly (readonly TableState[])[],
         id: string,
+        purged: readonly string[] = [],
     ): Promise<DatabasePlan> {
-        return database.plan(mergeStates(desired), id);
-    },
-
-    /** Retain the older states' tables and columns the active states leave out, nullable. */
-    retain(
-        active: readonly (readonly TableState[])[],
-        older: readonly (readonly TableState[])[],
-    ): TableState[] {
-        // merge the active tables
-        const declared = mergeStates(active).declared;
-
-        // index the older owned tables, the newest first
-        const tables = older.flat().filter((state) => state.isReplicated !== true);
-        const names = new Set(
-            declared.flatMap((state) =>
-                state.moved?.table === undefined
-                    ? [state.table.name]
-                    : [state.table.name, state.moved.table],
-            ),
-        );
-
-        // add each declared table's older columns
-        const extended = declared.flatMap((state) => {
-            // find its older tables and known columns
-            const previous = tables.filter(
-                (each) =>
-                    each.table.name === state.table.name || each.table.name === state.moved?.table,
-            );
-            const known = new Set([
-                ...state.table.columns.map((column) => column.name),
-                ...Object.values(state.moved?.columns ?? {}),
-            ]);
-
-            // take each older column once, nullable
-            const old = new Map<string, TableDescription["columns"][number]>();
-            for (const column of previous.flatMap((each) => each.table.columns)) {
-                if (
-                    !known.has(column.name) &&
-                    column.generated === undefined &&
-                    !old.has(column.name)
-                ) {
-                    old.set(column.name, relax(column));
-                }
-            }
-            if (old.size === 0) {
-                return [];
-            }
-            const columns = [...old.values()];
-            const properties = Object.fromEntries(
-                columns.map((column) => [column.name, column.name]),
-            );
-
-            return [
-                {
-                    ...state,
-                    table: { ...state.table, columns: [...state.table.columns, ...columns] },
-                    properties: { ...state.properties, ...properties },
-                },
-            ];
-        });
-
-        // add each older table the active tables leave out, once
-        const left = new Map<string, TableState>();
-        for (const state of tables) {
-            if (!names.has(state.table.name) && !left.has(state.table.name)) {
-                left.set(state.table.name, state);
-            }
-        }
-
-        return [...extended, ...left.values()];
+        return database.plan({ ...mergeStates(desired), purged, isRetaining: true }, id);
     },
 
     /** Describe the tables some desired states declare together. */

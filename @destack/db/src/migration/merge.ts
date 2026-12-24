@@ -1,7 +1,7 @@
 import { canonicalize, Version } from "@destack/schema";
 import { Order } from "../query/order.ts";
 import type { TableDescription } from "../table/description.ts";
-import { logOf, type TableState } from "./state.ts";
+import { type AppliedState, logOf, previousOf, type TableState } from "./state.ts";
 
 /** The merged table states of several declarations, and their conflicts. */
 export interface Merge {
@@ -51,6 +51,52 @@ export function mergeStates(declarations: readonly (readonly TableState[])[]): M
     }
 
     return { declared, conflicts };
+}
+
+/** Add the undeclared applied tables and nullable columns to some declared tables. */
+export function retainStates(
+    declared: readonly TableState[],
+    applied: readonly AppliedState[],
+): TableState[] {
+    // take the tables the database owns
+    const owned = applied.filter(({ state }) => state.isReplicated !== true);
+    const names = new Set(
+        declared.flatMap((state) =>
+            state.moved?.table === undefined
+                ? [state.table.name]
+                : [state.table.name, state.moved.table],
+        ),
+    );
+
+    // extend each declared table by its other applied columns
+    const extended = declared.map((state) => {
+        // find its undeclared columns
+        const previous = previousOf(state, owned);
+        const known = new Set([
+            ...state.table.columns.map((column) => column.name),
+            ...Object.values(state.moved?.columns ?? {}),
+        ]);
+        const left = (previous?.state.table.columns ?? [])
+            .filter((column) => !known.has(column.name) && column.generated === undefined)
+            .map((column) => relax(column));
+        if (left.length === 0) {
+            return state;
+        }
+
+        // declare them under their own names
+        const properties = Object.fromEntries(left.map((column) => [column.name, column.name]));
+
+        return {
+            ...state,
+            table: { ...state.table, columns: [...state.table.columns, ...left] },
+            properties: { ...state.properties, ...properties },
+        };
+    });
+
+    // add the undeclared tables
+    const others = owned.map(({ state }) => state).filter((state) => !names.has(state.table.name));
+
+    return [...extended, ...others];
 }
 
 /** Merge one table's states into the newest and add older columns. */

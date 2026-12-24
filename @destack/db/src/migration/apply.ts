@@ -68,7 +68,7 @@ async function requireCurrent(
     // compare the tables' applied times with the plan's
     const names = new Set([
         ...read.map(([table]) => table),
-        ...plan.state.flatMap((state) =>
+        ...plan.state.flatMap(({ state }) =>
             state.moved?.table === undefined
                 ? [state.table.name]
                 : [state.table.name, state.moved.table],
@@ -116,7 +116,7 @@ async function applySteps(
             // drop installed TEMP log triggers for tables whose schema is changing
             const changed = [
                 ...plan.dropped,
-                ...plan.state.flatMap((state) =>
+                ...plan.state.flatMap(({ state }) =>
                     state.moved?.table === undefined
                         ? [state.table.name]
                         : [state.table.name, state.moved.table],
@@ -130,7 +130,7 @@ async function applySteps(
                 triggerLog === undefined
                     ? undefined
                     : new Map(
-                          plan.state.flatMap((state) =>
+                          plan.state.flatMap(({ state }) =>
                               state.log === undefined
                                   ? []
                                   : [[localName(state.table.name, namespace), state.log] as const],
@@ -148,8 +148,8 @@ async function applySteps(
                     .flatMap((step) => step.statements),
                 ...plan.restored,
             ];
-            const recorded = plan.state.map((state) =>
-                writeState(state, manager, appliedAt, database.state.namespace),
+            const recorded = plan.state.map((each) =>
+                writeState(each, manager, appliedAt, database.state.namespace),
             );
 
             // combine table changes and recorded state into one script when no row conversion follows
@@ -193,7 +193,12 @@ async function applySteps(
             // require every converted value to pass its column's schema, since reads trust stored values
             for (const step of plan.steps) {
                 if (step.checked !== undefined) {
-                    await requireValid(transaction, step.checked, plan.state, plan.dialect);
+                    await requireValid(
+                        transaction,
+                        step.checked,
+                        plan.state.map(({ state }) => state),
+                        plan.dialect,
+                    );
                 }
             }
 

@@ -56,7 +56,7 @@ import {
     planTables,
     type TablePlan,
 } from "../migration/plan.ts";
-import { mergeStates, type Merge } from "../migration/merge.ts";
+import { mergeStates, retainStates, type Merge } from "../migration/merge.ts";
 import type { Selection } from "../query/selection.ts";
 import { type ReplicaMark, type TransactionOptions, TransactionState } from "./transaction.ts";
 import { TransactionIdentity } from "../log/transaction.ts";
@@ -618,8 +618,7 @@ export class DatabaseConnection<
             // reuse this migration's description and stamp when building the empty template
             const merged = mergeStates(await describe());
             const plan = await template.plan({ ...merged, purged }, manager);
-            await template.apply(plan, manager, owner);
-            await writeStamp(template, manager, await templateStamp(), false);
+            await template.apply(plan, manager, owner, await templateStamp());
             template.state.declare(tables);
         };
         const isCopied = await scope.span("destack.database.copy", {}, () =>
@@ -666,22 +665,9 @@ export class DatabaseConnection<
             this.plan({ ...merged, purged }, manager),
         );
 
-        // delete the earlier stamps first, unless the plan only adds tables they do not describe
-        const tableNames = plan.steps.map((step) => Address.split(step.target)[1]);
-        const isAdding =
-            plan.dropped.length === 0 &&
-            tableNames.every((name) => name !== undefined && !existing.includes(name));
-        if (stamped.kind === "stamped" && !isAdding) {
-            await deleteStamps(this, manager);
-        }
-
-        // apply the plan, then stamp the declaration
-        await scope.span("destack.database.apply", {}, () => this.apply(plan, manager, owner));
-        await writeStamp(
-            this,
-            manager,
-            stamp,
-            stamped.kind === "unstamped" && plan.steps.length === 0,
+        // apply the plan and stamp the declaration
+        await scope.span("destack.database.apply", {}, () =>
+            this.apply(plan, manager, owner, stamp),
         );
         this.state.declare(tables);
 
@@ -758,7 +744,13 @@ export class DatabaseConnection<
 
     /** Plan a manager's migration from its applied tables to the declared ones. */
     async plan(
-        state: Pick<Merge, "declared"> & Partial<Merge> & { readonly purged?: readonly string[] },
+        state: Pick<Merge, "declared"> &
+            Partial<Merge> & {
+                /** The packages whose undeclared tables and columns to drop. */
+                readonly purged?: readonly string[];
+                /** Whether to retain undeclared tables and columns. */
+                readonly isRetaining?: boolean;
+            },
         manager: string,
     ): Promise<DatabasePlan> {
         // read the tables and refuse an older log format
@@ -779,7 +771,7 @@ export class DatabaseConnection<
         );
 
         // name the declared tables and their previous names
-        const declared = planned.map((entry) => namespaceState(entry, namespace));
+        const stated = planned.map((entry) => namespaceState(entry, namespace));
         const names = new Set(
             planned.flatMap((entry) =>
                 entry.moved?.table === undefined
@@ -794,7 +786,7 @@ export class DatabaseConnection<
         const applied = [];
         for (const entry of stored.filter(isPlanned)) {
             const decoded = await decodeState(this, entry);
-            applied.push({ ...entry, state: decoded.state });
+            applied.push({ ...entry, ...decoded });
         }
 
         // refuse declared tables another manager owns, taking over the ones it only replicates
@@ -810,15 +802,21 @@ export class DatabaseConnection<
                 reason: `manager '${entry.manager}' applied it, and '${manager}' plans it`,
             }));
 
+        // retain the undeclared tables and columns of packages without a purge
+        const purged = new Set(state.purged ?? []);
+        const retained = applied.filter(
+            (entry) => entry.manager === manager && !purged.has(entry.state.package.id),
+        );
+        const declared = state.isRetaining === true ? retainStates(stated, retained) : stated;
+
         // read the changed tables without rows
-        const states = applied.map((entry) => entry.state);
-        const changed = changedTables(states, declared);
+        const changed = changedTables(applied, declared);
 
         // find the applied tables the plan drops
-        const purged = new Set(state.purged ?? []);
-        const left = applied.filter((entry) => !names.has(entry.local));
-        const remaining = new Map(left.map((entry) => [entry.state.table.name, entry.state]));
-        const dropped = droppedTables(declared, remaining, purged).ordered;
+        const left = applied.filter(
+            (entry) => !names.has(entry.local) && !declared.includes(entry.state),
+        );
+        const dropped = droppedTables(declared, left, purged).ordered;
 
         // decode the other managers' tables only when they may reference a changed or dropped one
         const isAlone = changed.size === 0 && dropped.length === 0;
@@ -830,7 +828,7 @@ export class DatabaseConnection<
         // plan, recording each read table's applied time
         const read = isAlone ? stored.filter(isPlanned) : stored;
         const plan = planTables({
-            applied: states,
+            applied,
             others,
             existing,
             declared,
@@ -853,10 +851,32 @@ export class DatabaseConnection<
         };
     }
 
-    /** Apply a manager's plan in one transaction, refusing a stale plan. */
-    async apply(plan: DatabasePlan, manager: string, scope: string): Promise<void> {
-        // apply the plan, then forget the tables it dropped
+    /** Report whether a manager's tables meet the declaration of a stamp. */
+    async isStamped(manager: string, stamp: string): Promise<boolean> {
+        const stamped = await readStamp(this, manager, await readTables(this));
+
+        return stamped.kind === "stamped" && stamped.digests.includes(stamp);
+    }
+
+    /** Apply a manager's plan in one transaction, then write its stamp. */
+    async apply(plan: DatabasePlan, manager: string, scope: string, stamp?: string): Promise<void> {
+        // delete the manager's stamps unless the plan only adds tables
+        const existing = await readTables(this);
+        const names = plan.steps.map((step) => Address.split(step.target)[1]);
+        const isAdding =
+            plan.dropped.length === 0 &&
+            names.every((name) => name !== undefined && !existing.includes(name));
+        if (!isAdding) {
+            await deleteStamps(this, manager);
+        }
+
+        // apply and stamp the plan
         await applyPlan(this, plan, manager, scope);
+        if (stamp !== undefined) {
+            await writeStamp(this, manager, stamp);
+        }
+
+        // forget the tables it dropped
         const { namespace } = this.state;
         this.state.undeclare(plan.dropped.map((name) => localName(name, namespace)));
         await this.#readApplied();

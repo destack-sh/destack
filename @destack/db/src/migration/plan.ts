@@ -7,7 +7,16 @@ import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger
 import { FullTextIndex } from "../search/fulltext.ts";
 import { aggregateTriggers } from "../aggregate/trigger.ts";
 import { dependentTriggers } from "../dependent/trigger.ts";
-import { createStamp, createState, deleteState, coversState, type TableState } from "./state.ts";
+import {
+    createStamp,
+    createState,
+    deleteState,
+    coversState,
+    ENGINE,
+    previousOf,
+    type AppliedState,
+    type TableState,
+} from "./state.ts";
 import { STATE } from "../log/format.ts";
 import * as statement from "./statement.ts";
 import { literal, quote } from "../dialect/quote.ts";
@@ -72,7 +81,7 @@ export interface TablePlan extends Plan<TableStep> {
     /** Install the removed triggers again once the tables are rebuilt. */
     readonly restored: readonly string[];
     /** The state recorded once the plan applied. */
-    readonly state: readonly TableState[];
+    readonly state: readonly AppliedState[];
     /** The applied tables the plan drops. */
     readonly dropped: readonly string[];
 }
@@ -89,7 +98,7 @@ type Problem = PlanProblem;
 /** The inputs of a plan. */
 export interface PlanInput {
     /** The applied state, empty before the first plan. */
-    readonly applied: readonly TableState[];
+    readonly applied: readonly AppliedState[];
     /** The tables in the database's catalog. */
     readonly existing: readonly string[];
     /** The declared tables. */
@@ -116,16 +125,13 @@ export interface PlanInput {
 
 /** List the applied tables whose declared state differs, by applied name. */
 export function changedTables(
-    applied: readonly TableState[],
+    applied: readonly AppliedState[],
     declared: readonly TableState[],
 ): Set<string> {
     // compare each declared table with the applied one it retains or renames
     const changed = new Set<string>();
     for (const entry of declared) {
-        const previous = applied.find(
-            (each) =>
-                each.table.name === entry.table.name || each.table.name === entry.moved?.table,
-        );
+        const previous = previousOf(entry, applied)?.state;
         if (previous !== undefined && canonicalize(previous) !== canonicalize(entry)) {
             changed.add(previous.table.name);
         }
@@ -137,18 +143,28 @@ export function changedTables(
 /** Plan a database's migration, or report every problem to fix. */
 export function planTables(input: PlanInput): TablePlan {
     // index applied tables and collect problems
-    const { applied, declared, dialect } = input;
+    const { dialect } = input;
+    const applied = input.applied.map(({ state }) => state);
     const remaining = new Map(applied.map((state) => [state.table.name, state]));
     const problems: Problem[] = (input.conflicts ?? []).map((conflict) => ({
         target: Address.join("table", conflict.table),
         detail: conflict.reason,
     }));
 
+    // retain the tables a newer release or engine changed
+    const conflicting = new Set((input.conflicts ?? []).map((conflict) => conflict.table));
+    const retained = input.declared.map((state) =>
+        conflicting.has(state.table.name) ? { state } : retainNewer(state, input),
+    );
+    const declared = retained.map(({ state }) => state);
+    problems.push(...retained.flatMap(({ problem }) => problem ?? []));
+
     // draft the changes, and find the tables of packages not declared here, which stay as they are
     const unmatched = new Map(remaining);
-    const drafted = planDeclared(input, unmatched, [], new Set());
+    const drafted = planDeclared({ ...input, declared }, unmatched, [], new Set());
     const purged = input.purged ?? new Set<string>();
-    const leaving = new Set(droppedTables(declared, unmatched, purged).ordered);
+    const absent = input.applied.filter(({ state }) => unmatched.has(state.table.name));
+    const leaving = new Set(droppedTables(input.declared, absent, purged).ordered);
     const staying = [...unmatched.values()].filter((state) => !leaving.has(state.table.name));
 
     // rebuild each table referencing a rebuilt one with it, as SQLite enforces their foreign keys
@@ -159,7 +175,7 @@ export function planTables(input: PlanInput): TablePlan {
     );
 
     // plan each agreeing table, and rebuild the tables not declared here that reference a rebuilt one
-    const planned = planDeclared(input, remaining, problems, following);
+    const planned = planDeclared({ ...input, declared }, remaining, problems, following);
     const { created } = planned;
     const followed = others.filter((state) => following.has(state.table.name));
     const rebuilt = [
@@ -200,7 +216,8 @@ export function planTables(input: PlanInput): TablePlan {
     steps.push(...declared.flatMap((state) => globalIndexSteps(state, applied, input.namespace)));
 
     // drop applied tables a declared package leaves out, except a newer release's tables
-    const dropped = droppedTables(declared, remaining, purged);
+    const undeclared = input.applied.filter(({ state }) => remaining.has(state.table.name));
+    const dropped = droppedTables(input.declared, undeclared, purged);
     steps.push(...(dialect === "postgresql" ? cyclicKeySteps(dropped.cyclic) : []));
     for (const name of dropped.ordered) {
         // refuse the drop while a staying table references the table
@@ -296,9 +313,69 @@ export function planTables(input: PlanInput): TablePlan {
         ],
         released,
         restored,
-        state: declared,
+        state: declared.map((state) => record(state, input.applied)),
         dropped: dropped.ordered,
     };
+}
+
+/** Report whether an engine is newer than this one. */
+function isEngineNewer(engine: Version): boolean {
+    return Version.compare(engine, ENGINE) > 0;
+}
+
+/** Retain a table a newer release or engine changed, with the problem of its declaration. */
+function retainNewer(
+    state: TableState,
+    { applied, purged }: Pick<PlanInput, "applied" | "purged">,
+): { readonly state: TableState; readonly problem?: Problem } {
+    // return a table without newer changes as declared
+    const found = previousOf(state, applied);
+    if (found === undefined) {
+        return { state };
+    }
+    const { state: previous, engine } = found;
+    const { version } = previous.package;
+    const order = Version.compare(state.package.version, version);
+    const isNewer = isEngineNewer(engine);
+    if (order >= 0 && !isNewer) {
+        return { state };
+    }
+
+    // find the undeclared columns of a purge
+    const target = Address.join("table", state.table.name);
+    const declared = new Set(state.table.columns.map((column) => column.name));
+    const isLeaving =
+        purged?.has(previous.package.id) === true &&
+        previous.table.columns.some((column) => !declared.has(column.name));
+    const newer = isNewer
+        ? `needs Destack ${engine}, which changed the table last: this is Destack ${ENGINE}`
+        : `needs release ${version}, which changed the table last: this is ${state.package.version}`;
+
+    // refuse a rollback the table does not cover
+    if (order < 0 && !coversState(previous, state)) {
+        const detail = `rollback to ${state.package.version} cannot read the table as ${version} applied it`;
+
+        return { state: previous, problem: { target, detail } };
+    }
+    // refuse any other change of the table
+    else if (
+        isLeaving ||
+        (previous.isReplicated === true) !== (state.isReplicated === true) ||
+        (order > 0 && !coversState({ ...previous, package: state.package }, state))
+    ) {
+        return { state: previous, problem: { target, detail: newer } };
+    }
+
+    return { state: previous };
+}
+
+/** Record a declared table with the engine that last changed it. */
+function record(state: TableState, applied: readonly AppliedState[]): AppliedState {
+    const previous = previousOf(state, applied);
+    const isUnchanged =
+        previous !== undefined && canonicalize(previous.state) === canonicalize(state);
+
+    return { state, engine: isUnchanged ? previous.engine : ENGINE };
 }
 
 /** Plan each declared table without a conflict. */
@@ -348,13 +425,6 @@ function planDeclared(
                 created.push(state.table);
             }
         }
-        // retain a newer applied table an older release is covered by, refusing one it is not
-        else if (Version.compare(state.package.version, previous.package.version) < 0) {
-            if (!coversState(previous, state)) {
-                const detail = `rollback to ${state.package.version} cannot read the table as ${previous.package.version} applied it`;
-                problems.push({ target: Address.join("table", name), detail });
-            }
-        }
         // change an applied table whose declared state differs, or which follows a rebuilt table
         else if (input.changed.has(previous.table.name) || following.has(name)) {
             const isEmpty = input.empty.has(name);
@@ -382,10 +452,10 @@ function planCreate(
 ): TableStep | undefined {
     const name = state.table.name;
     const renamed = applied.find(
-        (entry) =>
-            entry.moved?.table === name &&
-            Version.compare(entry.package.version, state.package.version) > 0,
-    );
+        ({ state: each }) =>
+            each.moved?.table === name &&
+            Version.compare(each.package.version, state.package.version) > 0,
+    )?.state;
     // refuse a table a newer release renamed, which the rollback would create again empty
     if (renamed !== undefined) {
         const detail = `rollback to ${state.package.version} cannot read the table ${renamed.package.version} renamed to ${renamed.table.name}`;
@@ -703,7 +773,7 @@ function foreignKeySteps(created: readonly TableDescription[]): TableStep[] {
 /** List the applied tables to drop, each before the tables it references, a cycle's tables last. */
 export function droppedTables(
     declared: readonly TableState[],
-    remaining: ReadonlyMap<string, TableState>,
+    left: readonly AppliedState[],
     purged: ReadonlySet<string>,
 ): {
     readonly ordered: string[];
@@ -719,15 +789,17 @@ export function droppedTables(
     }
 
     // take the tables a declared package's release leaves out, keeping a package's data once all its tables leave until it is purged
-    let pending = [...remaining.values()]
-        .filter((previous) => {
-            const release = releases.get(previous.package.id);
+    let pending = left
+        .filter(({ state, engine }) => {
+            const release = releases.get(state.package.id);
+            const isPurged = purged.has(state.package.id);
 
             return release === undefined
-                ? purged.has(previous.package.id)
-                : Version.compare(previous.package.version, release) <= 0;
+                ? isPurged
+                : Version.compare(state.package.version, release) <= 0 &&
+                      (isPurged || !isEngineNewer(engine));
         })
-        .map((previous) => previous.table);
+        .map(({ state }) => state.table);
 
     // drop the tables in layers, as a foreign key blocks dropping the table it references
     const ordered: string[] = [];

@@ -11,7 +11,7 @@ import {
     TABLE,
     text,
 } from "../index.ts";
-import { declareState } from "../migration/state.ts";
+import { declareState, ENGINE } from "../migration/state.ts";
 import { changedTables, planTables } from "../migration/plan.ts";
 import { TestDatabase } from "../test/database.ts";
 import { Search } from "./search.ts";
@@ -418,15 +418,19 @@ test("look up by key", async () => {
 test("rebuild an index the database cut", () => {
     // plan the same table over one migrated before the index folded accents
     const declared = declareState([note], "sqlite");
-    const steps = (applied: typeof declared) =>
-        planTables({
+    const steps = (states: typeof declared) => {
+        const applied = states.map((state) => ({ state, engine: ENGINE }));
+        const plan = planTables({
             applied,
             existing: [],
             declared,
             dialect: "sqlite",
             changed: changedTables(applied, declared),
             empty: new Set(),
-        }).steps.flatMap((step) => step.statements);
+        });
+
+        return plan.steps.flatMap((step) => step.statements);
+    };
     const kept = declared.map(({ fullTextCacheKey: _key, ...state }) => state);
 
     expect({ same: steps(declared), kept: steps(kept) }).toEqual({

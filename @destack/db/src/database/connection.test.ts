@@ -12,7 +12,7 @@ import { defineTable, TABLE, type Table } from "../table/table.ts";
 import type { WriteOperation } from "./connection.ts";
 import { post, remark, section } from "../dependent/test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
-import { localState, readApplied, readTables, readState } from "../migration/state.ts";
+import { readApplied, readTables } from "../migration/state.ts";
 import { TEST_SCOPE } from "../test/database.ts";
 
 /** The counters one upsert writes and one remove deletes. */
@@ -250,27 +250,12 @@ test("read each table's manager", async () => {
     await database.migrate([counter], { scope: TEST_SCOPE, manager: "counters" });
     await database.migrate([tally], { scope: TEST_SCOPE, manager: "tallies" });
 
-    // read the managers alone, and from the whole applied states
-    const { namespace } = database.state;
-    const applied = await readState(database);
-    const named = applied.map(
-        (entry) => [localState(entry.state, namespace).table.name, entry.manager] as const,
-    );
-    expect({
-        managers: (await readApplied(database, await readTables(database)))
-            .map((each) => [each.table, each.manager] as const)
-            .toSorted(byName),
-        named: named.toSorted(byName),
-    }).toEqual({
-        managers: [
-            [tally[TABLE].sqlName, "tallies"],
-            [counter[TABLE].sqlName, "counters"],
-        ],
-        named: [
-            [tally[TABLE].sqlName, "tallies"],
-            [counter[TABLE].sqlName, "counters"],
-        ],
-    });
+    // read the manager of each table
+    const applied = await readApplied(database, await readTables(database));
+    expect(applied.map((each) => [each.table, each.manager] as const).toSorted(byName)).toEqual([
+        [tally[TABLE].sqlName, "tallies"],
+        [counter[TABLE].sqlName, "counters"],
+    ]);
 });
 
 test("refuse another owner's migration", async () => {

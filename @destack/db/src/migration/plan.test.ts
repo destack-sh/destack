@@ -28,7 +28,7 @@ import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
 import { placed } from "../sql/index.ts";
-import { declareState } from "./state.ts";
+import { declareState, ENGINE, readState } from "./state.ts";
 import { DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
 import { LOG_EPOCH } from "../log/schema.ts";
 import type { TablePlan } from "./plan.ts";
@@ -1137,12 +1137,8 @@ test("retain a removed column", async () => {
             ),
     );
 
-    // retain the old release beside the new one
-    const retained = DatabaseHandle.retain([stateOf([taskDropped])], [stateOf([taskTwo])]);
-    const kept = await database.plan(
-        mergeStates([stateOf([taskDropped]), retained]),
-        DATABASE_MANAGER,
-    );
+    // plan the new release without the flag
+    const kept = await DatabaseHandle.plan(database, [stateOf([taskDropped])], DATABASE_MANAGER);
     await applyPlan(database, kept, DATABASE_MANAGER, TEST_SCOPE);
 
     // write a row without the flag
@@ -2787,7 +2783,7 @@ test("refuse a database in a newer format before reading its replicas", async ()
     // write a newer format and a state table without its replica flag
     await database.executeScript(
         [
-            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/3'`,
+            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/4'`,
             `ALTER TABLE ${placed(STATE, database.state)} DROP COLUMN is_replicated`,
         ].join(";\n"),
         new Set(),
@@ -2798,7 +2794,155 @@ test("refuse a database in a newer format before reading its replicas", async ()
         [
             "INTERNAL_SERVER_ERROR",
             "MIGRATION_BROKEN",
-            "database is not supported: format 'destack.db.database/3' is not supported: this reads 'destack.db.database/2' to 'destack.db.database/2': create the database again",
+            "database is not supported: format 'destack.db.database/4' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/3': create the database again",
         ],
     );
+});
+
+/** The version of an engine after this one. */
+const LATER_ENGINE = Version.parse("9999.1.0");
+
+/** Record a later engine as the one that last changed some tables. */
+async function recordLaterEngine(
+    database: DatabaseConnection,
+    names: readonly string[],
+): Promise<void> {
+    for (const name of names) {
+        // write the table's record with the later engine
+        const [row] = await database.execute(
+            sql`SELECT state FROM ${sql.relation(STATE)} WHERE "table" = ${name}`,
+            schema.object({ state: schema.string() }),
+        );
+        const record = schema.jsonObject().parse(JSON.parse(present(row, "the record").state));
+        const later = JSON.stringify({ ...record, engine: LATER_ENGINE });
+        await database.transaction(
+            async (transaction) =>
+                await transaction.run(
+                    sql`UPDATE ${sql.relation(STATE)} SET state = ${later} WHERE "table" = ${name}`,
+                ),
+        );
+    }
+}
+
+/** Read the engine and the columns each table's record has. */
+async function readRecords(database: DatabaseConnection) {
+    return (await readState(database)).map(({ state, engine }) => ({
+        table: state.table.name,
+        engine,
+        columns: state.table.columns.map((column) => column.name),
+    }));
+}
+
+test("leave the tables a newer engine changed", async () => {
+    // apply tasks under a later engine
+    const database = await open([taskOne]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
+    await recordLaterEngine(database, [table(taskTwo)]);
+
+    // plan them without the index beside a new table
+    const plain = stateOf([taskTwo]).map((state) => ({
+        ...state,
+        table: { ...state.table, indexes: [] },
+    }));
+    const plan = await DatabaseHandle.plan(
+        database,
+        [plain, stateOf([folderOne])],
+        DATABASE_MANAGER,
+    );
+    await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
+
+    // expect a step for the new table alone
+    expect({ plan: review(plan), records: await readRecords(database) }).toEqual({
+        plan: [`safe create table/${table(folderOne)}: create table`],
+        records: [
+            { table: table(folderOne), engine: ENGINE, columns: ["id", "extra"] },
+            {
+                table: table(taskTwo),
+                engine: LATER_ENGINE,
+                columns: stateOf([taskTwo]).flatMap((state) =>
+                    state.table.columns.map((column) => column.name),
+                ),
+            },
+        ],
+    });
+});
+
+test("refuse a release changing a table a newer engine changed", async () => {
+    // apply preferences under a later engine
+    const database = await open([preferenceOne]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
+    await recordLaterEngine(database, [table(preferenceOne)]);
+
+    // plan the next release with a theme
+    const refused = await database.migrate([preferenceThemed], { scope: TEST_SCOPE }).then(
+        () => [],
+        (error: unknown) => (ResourceError.is(error, "PLAN_BLOCKED") ? error.data.problems : error),
+    );
+    expect(refused).toEqual([
+        {
+            target: `table/${table(preferenceOne)}`,
+            detail: `needs Destack ${LATER_ENGINE}, which changed the table last: this is Destack ${ENGINE}`,
+        },
+    ]);
+});
+
+test("record a newer release's table as it is after a rollback", async () => {
+    // roll back to the first release beside a new table
+    const database = await open([preferenceOne]);
+    await database.migrate([preferenceThemed], { scope: TEST_SCOPE });
+    await database.migrate([preferenceOne, folderOne], { scope: TEST_SCOPE });
+
+    // expect the theme in the record and no step for the next release
+    const records = await readRecords(database);
+    const again = await database.migrate([preferenceThemed, folderOne], { scope: TEST_SCOPE });
+    expect({ records, again: review(again) }).toEqual({
+        records: [
+            { table: table(folderOne), engine: ENGINE, columns: ["id", "extra"] },
+            { table: table(preferenceOne), engine: ENGINE, columns: ["id", "mode", "theme"] },
+        ],
+        again: [],
+    });
+});
+
+test("drop what no declaration has once its package is purged", async () => {
+    // declare folders without their extra column and the notes
+    const database = await open([folderOne, searchedNote]);
+    await database.migrate([folderOne, searchedNote], { scope: TEST_SCOPE });
+    const desired = [stateOf([folderTwo])];
+    const kept = await DatabaseHandle.plan(database, desired, DATABASE_MANAGER);
+
+    // purge their package
+    const purged = await DatabaseHandle.plan(database, desired, DATABASE_MANAGER, [
+        folderOne[TABLE].package.id,
+    ]);
+    expect({ kept: review(kept), purged: review(purged).toSorted() }).toEqual({
+        kept: [],
+        purged: [
+            TestDatabase.target() === "sqlite"
+                ? `destructive replace table/${table(folderTwo)}: rebuild table: drop extra`
+                : `destructive delete table/${table(folderTwo)}/column/extra: drop column extra`,
+            `destructive delete table/${table(searchedNote)}: drop table`,
+        ].toSorted(),
+    });
+});
+
+test("refuse a purge that leaves a column a newer engine changed", async () => {
+    // apply folders with an extra column under a later engine
+    const database = await open([folderOne]);
+    await database.migrate([folderOne], { scope: TEST_SCOPE });
+    await recordLaterEngine(database, [table(folderOne)]);
+
+    // purge their package without declaring the column
+    const refused = await DatabaseHandle.plan(database, [stateOf([folderTwo])], DATABASE_MANAGER, [
+        folderOne[TABLE].package.id,
+    ]).then(
+        () => [],
+        (error: unknown) => (ResourceError.is(error, "PLAN_BLOCKED") ? error.data.problems : error),
+    );
+    expect(refused).toEqual([
+        {
+            target: `table/${table(folderOne)}`,
+            detail: `needs Destack ${LATER_ENGINE}, which changed the table last: this is Destack ${ENGINE}`,
+        },
+    ]);
 });

@@ -4,6 +4,7 @@ import { graph } from "@destack/package";
 import { schema } from "@destack/schema";
 import { type Database, DatabaseDescription } from "../declare/database.ts";
 import { changedTables, planTables } from "../migration/plan.ts";
+import { ENGINE } from "../migration/state.ts";
 
 /** A table's state in one dialect, as a database declaration records it. */
 type TableState = DatabaseDescription["tables"][keyof DatabaseDescription["tables"]][number];
@@ -27,12 +28,12 @@ export const compareDatabase: Comparator = (before, after) => {
     const database = Address.join("database", later.name);
     const steps = new Map<string, Step>();
     for (const dialect of ["sqlite", "postgresql"] as const) {
-        const applied = earlier.tables[dialect];
+        const applied = earlier.tables[dialect].map((state) => ({ state, engine: ENGINE }));
         let plan: Plan;
         try {
             plan = planTables({
                 applied,
-                existing: applied.map((state) => state.table.name),
+                existing: applied.map(({ state }) => state.table.name),
                 declared: later.tables[dialect],
                 dialect,
                 changed: changedTables(applied, later.tables[dialect]),

@@ -199,6 +199,7 @@ export class Table<
                     nullable: column.nullable,
                     ...(keyed.has(column.name) ? { primaryKey: true } : {}),
                     ...(isUnlogged ? { classification: "sensitive" as const } : {}),
+                    ...(column.default === undefined ? {} : { default: sql.raw(column.default) }),
                     ...(column.generated === undefined
                         ? {}
                         : {

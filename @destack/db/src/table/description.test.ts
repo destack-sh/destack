@@ -29,6 +29,8 @@ const light = defineTable(
         switchedAt: integer("switched_at"),
         /** The wiring key, left out of the log. */
         wiringKey: text("wiring_key").sensitive(),
+        /** The brightness in percent. */
+        brightness: integer("brightness").notNull().default(80),
     },
     { log: {} },
 );
@@ -124,8 +126,14 @@ test("rebuild a table from state", async () => {
         { ...copied, wiringKey: undefined },
     ]).toEqual([
         describeTable(light, TestDatabase.target()).columns,
-        ["id", "scope", "switchedAt"],
-        { id: "a", scope: "space-1", switchedAt: 1_790_000_000_000, wiringKey: undefined },
+        ["id", "scope", "switchedAt", "brightness"],
+        {
+            id: "a",
+            scope: "space-1",
+            switchedAt: 1_790_000_000_000,
+            wiringKey: undefined,
+            brightness: 80,
+        },
     ]);
 
     // copy the unlogged column's encrypted text

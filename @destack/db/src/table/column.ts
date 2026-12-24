@@ -1,4 +1,4 @@
-import { SQL, sql, type SQLWrapper } from "../sql/index.ts";
+import { inline, SQL, sql, type SQLWrapper } from "../sql/index.ts";
 import { assertNever } from "../error/error.ts";
 import { Digest, schema, type Identifier, JsonValue } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -146,6 +146,17 @@ export class Column<
         return value === undefined || value === null || (Column.isPlain(this) && isScalar)
             ? value
             : this.definition.toJson(value);
+    }
+
+    /** Write a column's value or expression as standalone SQL. */
+    static literal(
+        definition: Pick<ColumnDefinition, "encode">,
+        value: SQL | ColumnValue | null,
+        dialect: Dialect,
+    ): string {
+        const isWritten = value === null || value instanceof SQL;
+
+        return inline(isWritten ? value : definition.encode(value, dialect), dialect);
     }
 
     /** Report whether null is a value the column stores: JSON null in a NOT NULL JSON column. */

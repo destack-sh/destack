@@ -109,6 +109,15 @@ export const TableState = schema.object({
 /** A managed table as declared or applied. */
 export type TableState = schema.Infer<typeof TableState>;
 
+/** The version of this engine. */
+export const ENGINE = Version.parse(import.meta.destack.package.version);
+
+/** A table's stored state with its engine. */
+const TableRecord = TableState.extend({
+    /** The engine that last changed the table. */
+    engine: Version,
+});
+
 /** The tables a database declaration requires in every dialect. */
 export const DatabaseState = Object.assign(
     schema.object({
@@ -159,6 +168,17 @@ export function unappliedTables(
             return current === undefined || !coversState(current, state);
         })
         .map((state) => state.table.name);
+}
+
+/** Find the applied table a declared one retains or renames. */
+export function previousOf(
+    declared: TableState,
+    applied: readonly AppliedState[],
+): AppliedState | undefined {
+    return (
+        applied.find(({ state }) => state.table.name === declared.table.name) ??
+        applied.find(({ state }) => state.table.name === declared.moved?.table)
+    );
 }
 
 /** Describe a state's log retention and scope column. */
@@ -577,18 +597,17 @@ export async function readEmpty(
     return empty;
 }
 
-/** A table's applied state and the manager whose plan applied it. */
+/** An applied table and the engine that last changed it. */
 export interface AppliedState {
-    /** The manager that applied it. */
-    readonly manager: string;
     /** The applied state. */
     readonly state: TableState;
+    /** The engine that last changed the table. */
+    readonly engine: Version;
 }
 
-/** The declarations a manager's tables meet: their digests, none before stamps, or none yet. */
+/** The digests of the declarations a manager's tables meet. */
 export type Stamp =
     | { readonly kind: "stamped"; readonly digests: readonly string[]; readonly scope: string }
-    | { readonly kind: "unstamped" }
     | { readonly kind: "new" };
 
 /** Read the stamps of the declarations a manager's tables meet, given the database's tables. */
@@ -597,14 +616,12 @@ export async function readStamp(
     manager: string,
     tables: readonly string[],
 ): Promise<Stamp> {
-    // read a database migrated before stamps, whose stamp table an applied plan creates, apart from a new one
+    // read a database without stamps as new
     const { namespace } = database.state;
     if (!tables.includes(relation(STAMP, namespace))) {
         await requireFormat(database, tables);
 
-        return tables.includes(relation(STATE, namespace))
-            ? { kind: "unstamped" }
-            : { kind: "new" };
+        return { kind: "new" };
     }
 
     // read the manager's stamps, each with the whole epoch row, which an older format shapes differently
@@ -634,12 +651,7 @@ export async function writeStamp(
     database: DatabaseConnection,
     manager: string,
     digest: string,
-    isUnstamped: boolean,
 ): Promise<void> {
-    // create the table a database migrated before stamps lacks, then record the digest
-    if (isUnstamped) {
-        await database.executeScript(createStamp(database.state.namespace), new Set());
-    }
     await database.run(
         sql`INSERT INTO ${sql.relation(STAMP)} (manager, digest) VALUES (${manager}, ${digest})
             ON CONFLICT (manager, digest) DO NOTHING`,
@@ -722,7 +734,7 @@ export async function decodeState(
     stored: StoredState,
 ): Promise<AppliedState> {
     // parse the state, reading the database's name only for a refusal
-    const parsed = TableState.safeParse(JSON.parse(stored.state));
+    const parsed = TableRecord.safeParse(JSON.parse(stored.state));
     if (!parsed.success) {
         const name = await readName(database);
         const detail = schema.prettifyError(parsed.error);
@@ -733,7 +745,10 @@ export async function decodeState(
         );
     }
 
-    return { manager: stored.manager, state: parsed.data };
+    // split the engine from the declared state
+    const { engine, ...state } = parsed.data;
+
+    return { state, engine };
 }
 
 /** Read the database's name: the server's database and schema, or a SQLite store's namespace. */
@@ -761,13 +776,13 @@ export async function readName(database: DatabaseConnection): Promise<string> {
 
 /** Record the applied state of one table, its applied time past the previous one on every apply. */
 export function writeState(
-    state: TableState,
+    { state, engine }: AppliedState,
     manager: string,
     appliedAt: number,
     namespace?: string,
 ): string {
     // store the replica flag apart, and the state with its conversions, so a later build runs only the ones it adds
-    const encoded = literal(JSON.stringify(state));
+    const encoded = literal(JSON.stringify({ ...state, engine }));
     const table = quote(relation(STATE, namespace));
     const replicated = state.isReplicated === true ? 1 : 0;
 

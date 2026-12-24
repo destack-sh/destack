@@ -1,5 +1,5 @@
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
-import { inline, SQL } from "../sql/index.ts";
+import { inline } from "../sql/index.ts";
 import { Dialect } from "../dialect/dialect.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { Column, COLUMN_KINDS, ElementKey, REFERENCE_ACTIONS } from "./column.ts";
@@ -192,12 +192,7 @@ export function describeColumn(
         ...(definition.default === undefined
             ? {}
             : {
-                  default: inline(
-                      definition.default instanceof SQL
-                          ? definition.default
-                          : definition.encode(definition.default, dialect),
-                      dialect,
-                  ),
+                  default: Column.literal(definition, definition.default, dialect),
               }),
         ...(definition.generated === undefined
             ? {}
