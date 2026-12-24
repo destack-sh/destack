@@ -3,7 +3,7 @@ import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { motion, space, swatch } from "@destack/theme/tokens.stylex";
+import { motion, space } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createSignal,
@@ -56,11 +56,9 @@ const styles = style.create({
         animationDelay: loading.delay,
         animationFillMode: "forwards",
     },
-    // light the page softly around the planet
-    page: {
-        inlineSize: "100%",
-        backgroundImage: `radial-gradient(circle at 50% 45%, color-mix(in oklab, ${swatch.accentSolid} 9%, transparent), transparent min(26rem, 50cqi))`,
-    },
+    page: { inlineSize: "100%" },
+    // fill the height of its host
+    view: { minBlockSize: "100cqh" },
     planet: {
         inlineSize: "6.5rem",
         blockSize: "6.5rem",
@@ -89,11 +87,11 @@ export function PageErrored(properties: ViewErroredProperties): JSX.Element {
     return <Errored {...properties} room="page" />;
 }
 
-/** Show a failure and the way out of it, in a part of the page or all of it. */
+/** Show a failure and the way out of it, in a part of the page, all of it, or the whole view. */
 function Errored(
     properties: ViewErroredProperties & {
         /** The room it fills. */
-        readonly room: "part" | "page";
+        readonly room: "part" | "page" | "view";
     },
 ): JSX.Element {
     // read the failure's state, the object the person may ask for, and its description
@@ -101,7 +99,7 @@ function Errored(
     const environment = useEnvironment();
     const actions = useActions();
     const shown = () => ViewState.of(properties.failure);
-    const isPage = () => properties.room === "page";
+    const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
     const described = () => (isSignedOut() ? SIGN_IN : ViewState.describe(shown()));
@@ -177,7 +175,11 @@ function Errored(
             data-reason={properties.failure.reason}
             role={shown() === "starting" ? "status" : "alert"}
             aria-busy={shown() === "starting" ? "true" : undefined}
-            xstyle={[isPage() && styles.page, shown() === "starting" && styles.starting]}
+            xstyle={[
+                isPage() && styles.page,
+                properties.room === "view" && styles.view,
+                shown() === "starting" && styles.starting,
+            ]}
         >
             {/* Mark, title and description */}
             <EmptyHeader>
@@ -259,7 +261,7 @@ function RootErrored(properties: ViewErroredProperties): JSX.Element {
         },
     );
 
-    return <PageErrored {...properties} />;
+    return <Errored {...properties} room="view" />;
 }
 
 /** Draw the failures of the views below in a part of the page, as a panel does. */

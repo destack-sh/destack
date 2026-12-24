@@ -16,7 +16,8 @@ import {
     untrack,
     useLocale,
 } from "@destack/view";
-import { CodeSyntax, CodeTokens, isRenderedAtOnce, onNear } from "../code/index.ts";
+import { CodeSyntax, CodeTokens } from "../code/index.ts";
+import { isRenderedAtOnce, onNear } from "../near/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,

@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import type { Choice } from "@destack/object";
 import { present } from "@destack/schema";
 import { createSignal, flush, type JSX } from "@destack/view";
@@ -138,6 +138,47 @@ function SearchedMenu(properties: { readonly onSelect: (name: string) => void })
         </Menu>
     );
 }
+
+test("wait for the exit motion of a shown menu alone", () => {
+    // draw a closed menu, then open and close it
+    const reads = vi.spyOn(Element.prototype, "getAnimations");
+    onTestFinished(() => reads.mockRestore());
+    const [container] = drawMenu(() => <Items onSelect={() => undefined} />);
+    const drawn = reads.mock.calls.length;
+    open(container);
+    const opened = reads.mock.calls.length;
+    press("Escape");
+    flush();
+
+    expect({ drawn, opened, closed: reads.mock.calls.length }).toEqual({
+        drawn: 0,
+        opened: 0,
+        closed: 2,
+    });
+});
+
+test("take the items off the page once the menu closed", async () => {
+    // open and close it, then let its exit motion end
+    const [container, menu] = drawMenu(() => <Items onSelect={() => undefined} />);
+    open(container);
+    const opened = menu()?.state.isPresent();
+    press("Escape");
+    flush();
+    const closing = menu()?.state.isPresent();
+    await vi.waitFor(() => expect(container.querySelectorAll("[role=menuitem]").length).toBe(0));
+
+    // open it again with its items
+    const closed = menu()?.state.isPresent();
+    open(container);
+    const items = [...container.querySelectorAll("[data-slot=menu-item]")];
+
+    expect({ opened, closing, closed, items: items.map((item) => item.textContent) }).toEqual({
+        opened: true,
+        closing: true,
+        closed: false,
+        items: ["Copy", "Paste", "Delete"],
+    });
+});
 
 test("filter items by a search and run the highlighted one", () => {
     // open the menu, which focuses its search

@@ -22,6 +22,7 @@ import { Hue } from "@destack/style";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
+    type ActionParent,
     type ActionPrompt,
     type ActionAnswer,
     createEffect,
@@ -252,7 +253,7 @@ const styles = style.create({
     // a creation's icon beside its title
     title: {
         display: "flex",
-        // keep the icon beside the title above a problem
+        // align the icon with the title above a problem
         alignItems: { default: "center", ":has([data-slot=field-error])": "flex-start" },
         columnGap: space[2],
     },
@@ -366,6 +367,8 @@ interface Prompt {
     readonly question: ActionQuestion;
     /** The choices of each input a person picks. */
     readonly choices: ReadonlyMap<string, readonly Choice[]>;
+    /** The first parent a new object can go in, absent once the person has a possible one. */
+    readonly parent: ActionParent | undefined;
     /** What the action runs on, where something says so. */
     readonly target: string | undefined;
     /** The unanswered prompt it opens within, shown again once it is answered. */
@@ -415,6 +418,9 @@ export function ActionDialog(properties: {
             ),
         );
 
+        // find the first parent of a new object, which its creation makes too
+        const parent = await actions.firstParent(question, locale());
+
         // read what it runs on, and the question on screen it asks within, such as a pick creating
         const target = await actions.targetTitle(action, element, locale());
         const last = untrack(prompt);
@@ -427,6 +433,7 @@ export function ActionDialog(properties: {
             const shown: Prompt = {
                 question,
                 choices,
+                parent,
                 target,
                 outer,
                 isOpen: () => !isAnswered() && prompt() === shown,
@@ -445,7 +452,7 @@ export function ActionDialog(properties: {
         });
     };
 
-    // mount the outer questions too, which keeps what the person gave them
+    // mount the outer questions too, with what the person gave them
     const prompts = createMemo(() => {
         const stack: Prompt[] = [];
         for (let current = prompt(); current !== undefined; current = current.outer) {
@@ -623,7 +630,15 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 
                 return (
                     <ObjectPicker
-                        types={typesIn(found(), input.objectTypes(properties.values))}
+                        types={typesIn(
+                            found(),
+                            actions.objectTypes(
+                                question.action,
+                                input,
+                                question.element,
+                                properties.values,
+                            ),
+                        )}
                         where={where}
                         permission={type.kind === "object" ? type.permission : undefined}
                         scope={() => found().$scope}
@@ -659,21 +674,14 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
         // run the creation with any text as its title, and leave it once canceled
         const { element } = properties.prompt.question;
         const creation = present(type.creation(), "the type's creation");
-        const results = await actions.run(creation, element, titled(creation, title));
-        const [created] = results ?? [];
-        if (created === undefined) {
+        const made = await createObject(actions, creation, element, titled(creation, title));
+        if (made === undefined) {
             return;
         }
 
         // pick what it created
-        const row = KEPT_VALUES.parse(created);
-        const [reference] = present(creation.call, "the creation's call").created([row]);
-        properties.onPick(
-            Choice.object(
-                present(reference, "the created object"),
-                type.appearance(row, context(), locale()),
-            ),
-        );
+        const { reference, row } = made;
+        properties.onPick(Choice.object(reference, type.appearance(row, context(), locale())));
     };
 
     return (
@@ -977,7 +985,7 @@ function ActionForm(properties: {
     // start from the values the place gives
     const locale = useLocale();
     const actions = useActions();
-    const { question, answer } = properties.prompt;
+    const { question, answer, parent } = properties.prompt;
     const { action } = question;
     const isCreation = action.call?.isCreation === true;
     const isRepeatable = isCreation && !action.call?.object.isAttachment;
@@ -1011,14 +1019,30 @@ function ActionForm(properties: {
     const texts = new Set(
         inputs.filter(({ type }) => type.kind === "text").map(({ name }) => name),
     );
+
+    // answer with the values, keeping the properties for another one
+    const finish = (given: ActionValues): void => {
+        const kept = Object.entries(given).filter(
+            ([name, value]) => value !== undefined && !texts.has(name),
+        );
+        answer({ values: given, again: isMore() ? Object.fromEntries(kept) : null });
+    };
     const form = useForm<ActionValues>({
         values: () => start,
-        schema: valuesOf(inputs, locale),
+        schema: valuesOf(inputs, parent?.input.name, locale),
         submit: (values) => {
-            const kept = Object.entries(values).filter(
-                ([name, value]) => value !== undefined && !texts.has(name),
-            );
-            answer({ values, again: isMore() ? Object.fromEntries(kept) : null });
+            // create the first parent before what goes in it, where the person picked none
+            if (parent !== undefined && values[parent.input.name] === undefined) {
+                const { input, creation } = parent;
+
+                return createObject(actions, creation, question.element, parent.values).then(
+                    (made) => {
+                        const { reference } = present(made, "the first parent");
+                        finish({ ...values, [input.name]: reference });
+                    },
+                );
+            }
+            finish(values);
 
             return undefined;
         },
@@ -1737,7 +1761,18 @@ function ActionChip(properties: {
         // find the listed choice, or write the value
         const value = shown();
         const listedChoice = found();
-        if (value === undefined || isObject || listedChoice !== undefined) {
+        const { parent } = properties.prompt;
+
+        // show the first parent it creates
+        if (value === undefined && parent?.input.name === input.name) {
+            return {
+                value: null,
+                title: locale().render(parent.creation.title),
+                icon: { icon: parent.creation.icon },
+            };
+        }
+        // leave an empty value, an object and a listed choice as they are
+        else if (value === undefined || isObject || listedChoice !== undefined) {
             return listedChoice;
         }
 
@@ -1933,7 +1968,10 @@ function ActionMenuPick(properties: {
 
     // create an object of the input's one type by its title
     const creating = createMemo(() => {
-        const types = input.type.kind === "object" ? input.objectTypes(properties.given) : "any";
+        const types =
+            input.type.kind === "object"
+                ? actions.objectTypes(action, input, element, properties.given)
+                : "any";
         const client = actions.clientOf(action, input, element);
 
         return types === "any" || client === undefined
@@ -1944,11 +1982,10 @@ function ActionMenuPick(properties: {
         // create it with any text as its title
         const creation = present(type.creation(), "the type's creation");
         try {
-            const results = await actions.run(creation, element, titled(creation, title));
+            const made = await createObject(actions, creation, element, titled(creation, title));
             setCreated((count) => count + 1);
-            const [made] = creation.call?.created(results ?? []) ?? [];
 
-            return made;
+            return made?.reference;
         } catch (error) {
             actions.fail(ActionRegistry.change(creation, {}, null), error);
 
@@ -2076,13 +2113,17 @@ function fieldOf(piece: Presentation["icon"] | Presentation["color"]): string | 
 }
 
 /** Refuse the values of inputs that miss a required one, or have one its input does not take. */
-function valuesOf(inputs: readonly ActionInput[], locale: Accessor<Localization>): schema.Schema {
+function valuesOf(
+    inputs: readonly ActionInput[],
+    parent: string | undefined,
+    locale: Accessor<Localization>,
+): schema.Schema {
     return KEPT_VALUES.superRefine((values, context) => {
         for (const input of inputs) {
-            // leave an empty optional value, and one the input takes
+            // leave an empty optional value, the first parent's and one the input takes
             const value = values[input.name];
-            const isTaken =
-                value === undefined ? input.presence !== "required" : input.takes(value);
+            const isEmptyTaken = input.presence !== "required" || input.name === parent;
+            const isTaken = value === undefined ? isEmptyTaken : input.takes(value);
             if (!isTaken) {
                 // ask to choose a value a list offers, and to enter another
                 const isPicked = value === undefined && PICKED_KINDS.has(input.type.kind);
@@ -2127,6 +2168,27 @@ function creationType(types: readonly ObjectType[]): ObjectType | undefined {
     const [only] = types.length === 1 ? types : [];
 
     return only?.creation()?.call?.title === undefined ? undefined : only;
+}
+
+/** Run a creation, answering the object it made with its row, none once canceled. */
+async function createObject(
+    actions: ActionRegistry,
+    creation: Action,
+    element: Element | null,
+    values: JsonObject,
+): Promise<{ readonly reference: ObjectReference; readonly row: JsonObject } | undefined> {
+    // run it
+    const results = await actions.run(creation, element, values);
+    const [created] = results ?? [];
+    if (created === undefined) {
+        return undefined;
+    }
+
+    // read what it made
+    const row = KEPT_VALUES.parse(created);
+    const [reference] = present(creation.call, "the creation's call").created([row]);
+
+    return { reference: present(reference, "the created object"), row };
 }
 
 /** Give a creation a text as its title, nothing without text. */

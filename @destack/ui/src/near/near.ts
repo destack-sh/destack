@@ -1,9 +1,9 @@
 import { isHydrating, isServer, onSettled } from "@destack/view";
 
-/** How far outside the screen lines are rendered, about a screen. */
+/** How far outside the screen an element is near it, about a screen. */
 const MARGIN = "800px 0px";
 
-/** Report whether lines render at once, as a server and a page hydrating its markup do. */
+/** Report whether everything renders at once, as on a server and while hydrating its markup. */
 export function isRenderedAtOnce(): boolean {
     return isServer || isHydrating();
 }

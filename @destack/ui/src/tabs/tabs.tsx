@@ -969,7 +969,9 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                             }
                         },
                         onAuxClick: (event) => {
-                            if (event.button === 1) {
+                            // close it in place of the browser's opening of its link
+                            if (event.button === 1 && untrack(item.isClosable)) {
+                                event.preventDefault();
                                 strip.close(value);
                             }
                         },

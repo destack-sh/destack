@@ -187,17 +187,8 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
     const locale = useLocale();
     const activity = useObjectActivity(properties);
 
-    // offer mentions in every comment field
-    const mentions = () => (
-        <ObjectMentionMenu
-            object={properties.object}
-            scope={properties.row.scope}
-            id={properties.row.id}
-        />
-    );
-
     return (
-        <ActivityMentionMenuContext value={mentions}>
+        <>
             {/* Comments and changes */}
             <AsyncBoundary fallback={<Loader />}>
                 <Activity aria-label={locale().render(t.context("title")`Activity`)}>
@@ -223,9 +214,15 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
 
             {/* Comment field, while the object takes comments */}
             <Show when={activity.isCommentable()}>
-                <ActivityComposer onComment={activity.send} />
+                <ActivityComposer onComment={activity.send}>
+                    <ObjectMentionMenu
+                        object={properties.object}
+                        scope={properties.row.scope}
+                        id={properties.row.id}
+                    />
+                </ActivityComposer>
             </Show>
-        </ActivityMentionMenuContext>
+        </>
     );
 }
 
@@ -276,25 +273,36 @@ export function ObjectActivityProvider(
         readonly children: JSX.Element;
     },
 ): JSX.Element {
+    // offer mentions in every reply
+    const mentions = () => (
+        <ObjectMentionMenu
+            object={properties.object}
+            scope={properties.row.scope}
+            id={properties.row.id}
+        />
+    );
+
     return (
-        <ObjectReactionProvider object={comment} ids={properties.activity.comments()}>
-            <Show
-                when={properties.activity.isQuoting()}
-                fallback={
-                    <ActivityThreadsContext value={properties.activity.threads}>
-                        {properties.children}
-                    </ActivityThreadsContext>
-                }
-            >
-                <ObjectActivityQuotes
-                    object={properties.object}
-                    row={properties.row}
-                    threads={properties.activity.threads}
+        <ActivityMentionMenuContext value={mentions}>
+            <ObjectReactionProvider object={comment} ids={properties.activity.comments()}>
+                <Show
+                    when={properties.activity.isQuoting()}
+                    fallback={
+                        <ActivityThreadsContext value={properties.activity.threads}>
+                            {properties.children}
+                        </ActivityThreadsContext>
+                    }
                 >
-                    {properties.children}
-                </ObjectActivityQuotes>
-            </Show>
-        </ObjectReactionProvider>
+                    <ObjectActivityQuotes
+                        object={properties.object}
+                        row={properties.row}
+                        threads={properties.activity.threads}
+                    >
+                        {properties.children}
+                    </ObjectActivityQuotes>
+                </Show>
+            </ObjectReactionProvider>
+        </ActivityMentionMenuContext>
     );
 }
 

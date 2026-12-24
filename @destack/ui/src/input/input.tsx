@@ -72,6 +72,7 @@ const styles = style.create({
             color: color.foreground,
             fontWeight: weight.medium,
         },
+        "::-webkit-search-cancel-button": { display: "none" },
     },
     // set a dense panel's input a small control high, filled instead of framed
     sm: {

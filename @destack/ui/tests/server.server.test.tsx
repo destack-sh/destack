@@ -1,5 +1,6 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { IconLibrary, IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/library";
 import { IconSpriteMarkup } from "@destack/view";
 import { principal } from "@destack/access";
 import typescript from "@destack/code/grammar/typescript";

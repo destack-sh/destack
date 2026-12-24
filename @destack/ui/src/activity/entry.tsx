@@ -29,7 +29,6 @@ import { createAutofocus } from "@destack/view/primitives/focus";
 import {
     Composer,
     ComposerAddon,
-    ComposerFooter,
     ComposerFrame,
     ComposerSubmit,
     ComposerText,
@@ -615,14 +614,16 @@ export function ActivityCommentInput(properties: {
 export function ActivityComposer(properties: {
     /** Send the comment's words, failing on a refusal. */
     readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
+    /** The menus of its text. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     return (
         <ActivityCommentForm onComment={properties.onComment}>
             <ComposerFrame size="sm">
-                <ActivityCommentInput />
-                <ComposerFooter>
-                    <ComposerSubmit />
-                </ComposerFooter>
+                <ActivityCommentInput>{properties.children}</ActivityCommentInput>
+                <ComposerAddon>
+                    <ComposerSubmit size="sm" />
+                </ComposerAddon>
             </ComposerFrame>
         </ActivityCommentForm>
     );

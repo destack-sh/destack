@@ -79,7 +79,11 @@ export const viewerTrip = defineScenario({
 
         return (
             <>
-                <Gallery each={FILES} layout={new GridLayout({ minimum: 120 })}>
+                <Gallery
+                    each={FILES}
+                    itemKey={(file) => file.name}
+                    layout={new GridLayout({ minimum: 120 })}
+                >
                     {(file) => (
                         <GalleryItem
                             ref={viewer.thumbnail(file())}

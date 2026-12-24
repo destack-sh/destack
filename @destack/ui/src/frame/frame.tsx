@@ -111,6 +111,7 @@ const styles = style.create({
     },
     // fill the frame or the shell's content with the route, as the container its parts measure
     routes: {
+        boxSizing: "border-box",
         containerType: "inline-size",
         display: "flex",
         flexDirection: "column",
@@ -119,6 +120,13 @@ const styles = style.create({
         minBlockSize: 0,
         overflow: "hidden",
     },
+    // start a route without a header below the shell's controls
+    below: (start: string, end: string) => ({
+        paddingBlockStart: {
+            default: 0,
+            ":not(:has([data-room]))": `min(${bar.height}, 99 * max(${start}, ${end}))`,
+        },
+    }),
     // fill a region with a panel's frame
     region: {
         flexGrow: 1,
@@ -148,6 +156,9 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // show what the shell opens, the same on the server and in the browser
     const host = useHost();
     const panel = host?.panel ?? null;
+
+    // read the room of the shell's controls
+    const room = useRoom();
 
     // draw the view's own inspector, else the frame's
     const Inspector = properties.view.inspector;
@@ -248,6 +259,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                         {...style.attrs(text.sm, styles.fill, [
                                             surface.page,
                                             styles.routes,
+                                            styles.below(room("start"), room("end")),
                                         ])}
                                     >
                                         <Outlet view={properties.view} />
@@ -285,20 +297,26 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     );
 }
 
+/** Read the room of the shell's controls over each end of a route's first row. */
+function useRoom(): (end: "start" | "end") => string {
+    const inset = useHeaderInset();
+
+    // take the room the shell sets on a mounted app, else what it told a framed one
+    return (end) => `var(${HEADER_INSET[end]}, ${String(inset()[end])}px)`;
+}
+
 /** Render a route's header in a frame: the start region's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
     // toggle the regions outside a shell, where the page frames its panels itself
     const view = useFrame();
     const isOwn = useHost() === null;
     const isToggled = isOwn && view.panels.some(({ region }) => region === "start");
-    const inset = useHeaderInset();
-
-    // take the room the shell sets on a mounted app, else what it told a framed one
-    const room = (end: "start" | "end") => `var(${HEADER_INSET[end]}, ${String(inset()[end])}px)`;
+    const room = useRoom();
 
     return (
         <Header
             {...omit(properties, "children", "xstyle")}
+            data-room=""
             xstyle={[styles.room(room("start"), room("end")), properties.xstyle]}
         >
             <Show when={isToggled}>

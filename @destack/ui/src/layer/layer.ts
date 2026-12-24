@@ -7,6 +7,8 @@ const DOCUMENTS = new WeakMap<Document, TopLayer>();
 export class TopLayer {
     /** The open modal elements, the topmost last. */
     readonly #modals: HTMLElement[];
+    /** Closes a modal whose page hides, as it would block the page shown instead. */
+    readonly #hides: ResizeObserver;
     /** The handlers told when the topmost modal changes. */
     readonly #listeners: Set<(top: HTMLElement | undefined) => void>;
     /** Whether a show runs now, inside which the document runs no other. */
@@ -26,6 +28,13 @@ export class TopLayer {
     constructor() {
         // start without modals, handlers or shows
         this.#modals = [];
+        this.#hides = new ResizeObserver((entries) => {
+            for (const { target } of entries) {
+                if (target instanceof HTMLDialogElement && !target.checkVisibility()) {
+                    this.close(target);
+                }
+            }
+        });
         this.#listeners = new Set();
         this.#isShowing = false;
         this.#held = new Map();
@@ -60,6 +69,7 @@ export class TopLayer {
         dialog.showModal();
         this.#remove(dialog);
         this.#modals.push(dialog);
+        this.#hides.observe(dialog);
         this.#notify();
     }
 
@@ -191,9 +201,11 @@ export class TopLayer {
 
     /** Take a modal out of the modals, reporting whether it was among them. */
     #remove(element: HTMLElement): boolean {
+        // forget it, and whether its page hides
         const index = this.#modals.indexOf(element);
         if (index !== -1) {
             this.#modals.splice(index, 1);
+            this.#hides.unobserve(element);
         }
 
         return index !== -1;

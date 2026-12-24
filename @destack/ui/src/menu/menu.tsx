@@ -270,7 +270,14 @@ const styles = style.create({
         width: MEDIA_WIDTH,
         marginInlineStart: `calc(-1 * ${gutter.width})`,
     },
+    // draw a line only between items, as an item may not list
     separator: {
+        display: {
+            default: null,
+            ":is([role=separator] + *)": "none",
+            ":first-child": "none",
+            ":last-child": "none",
+        },
         height: 0,
         marginBlock: space[1],
         marginInline: `calc(-1 * ${space.popupInset})`,
@@ -556,13 +563,14 @@ export class MenuState<Payload = unknown> {
     /** Set the menu element and show or hide it as the menu opens and closes. */
     setContent(element: HTMLElement): void {
         this.#content = element;
+        this.#isShown = false;
     }
 
     /** Show or hide the menu element for an open state. */
     sync(isOpen: boolean): void {
-        // wait for the menu element to mount
+        // wait for the menu element to mount, and for a change
         const content = this.#content;
-        if (content === undefined) {
+        if (content === undefined || isOpen === this.#isShown) {
             return;
         }
 
@@ -576,12 +584,13 @@ export class MenuState<Payload = unknown> {
                 () => untrack(this.isOpen),
             );
         }
-        // hide it, and let go of its place once it is gone
+        // hide it, and let go of its place and its items once it is gone
         else {
             this.#dismissal.stop();
             const layer = TopLayer.of(content);
             layer.hidePopover(content);
             layer.leave(content, () => this.#unplace());
+            this.state.unmount(content);
 
             // move the focus where the owner asks
             const finalFocus = untrack(() => this.#options.finalFocus);
@@ -652,6 +661,7 @@ export class MenuState<Payload = unknown> {
         const isDismissed = this.#content?.matches(":popover-open") === false;
         if (this.#isShown && untrack(this.isOpen) && isDismissed) {
             this.#unplace();
+            this.#isShown = false;
             this.sync(true);
         }
     }

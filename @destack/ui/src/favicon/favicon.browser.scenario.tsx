@@ -1,6 +1,14 @@
 import { defineScenario } from "@destack/scenario";
 import { present } from "@destack/schema";
-import { createSignal, For, type JSX, useContext, useEnvironment } from "@destack/view";
+import {
+    createSignal,
+    For,
+    type JSX,
+    useContext,
+    useDisplay,
+    useEnvironment,
+    useTheme,
+} from "@destack/view";
 import { IconSpriteContext } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { Favicon, type FaviconDrawing } from "./favicon.ts";
@@ -16,21 +24,21 @@ const DRAWINGS: readonly FaviconDrawing[] = [
 /** Draw each favicon at its real size and enlarged. */
 function Favicons(): JSX.Element {
     // draw them on a press, in this page's theme
-    let root: HTMLDivElement | undefined;
     const library = present(useContext(IconSpriteContext), "the page's icon sprite").library;
     const [addresses, setAddresses] = createSignal<readonly string[]>([]);
     const environment = useEnvironment();
+    const theme = useTheme();
+    const display = useDisplay();
     const draw = async () => {
-        const element = present(root, "the favicons' root");
         setAddresses(
             await Promise.all(
-                DRAWINGS.map((drawing) => Favicon.address(drawing, library, element)),
+                DRAWINGS.map((drawing) => Favicon.address(drawing, library, theme(), display())),
             ),
         );
     };
 
     return (
-        <div ref={root} style={{ display: "grid", gap: "16px" }}>
+        <div style={{ display: "grid", gap: "16px" }}>
             {/* Draw */}
             <button
                 type="button"

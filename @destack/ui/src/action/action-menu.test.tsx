@@ -145,9 +145,13 @@ function drawNotes() {
 }
 
 /** Ask for the menu at an element, reporting whether the page took it from the browser. */
-function askAt(element: Element | null | undefined): boolean {
+async function askAt(element: Element | null | undefined): Promise<boolean> {
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     element?.dispatchEvent(event);
+    flush();
+
+    // wait for the actions the rows allow
+    await wait(0);
     flush();
 
     return event.defaultPrevented;
@@ -191,7 +195,7 @@ test("open under a finger resting on an item", async () => {
 test("run a grouped item action", async () => {
     // ask at the second note
     const { container, ran } = drawNotes();
-    const isTaken = askAt(container.querySelector("[data-key=b]"));
+    const isTaken = await askAt(container.querySelector("[data-key=b]"));
     const titles = listed();
     const duplicate = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find((item) =>
         item.textContent.startsWith("Duplicate"),
@@ -200,7 +204,7 @@ test("run a grouped item action", async () => {
     flush();
 
     // open the move submenu, which offers the directions the list takes, and move down
-    askAt(container.querySelector("[data-key=b]"));
+    await askAt(container.querySelector("[data-key=b]"));
     const move = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
         (item) => titleOf(item) === "Move",
     );
@@ -228,12 +232,39 @@ test("run a grouped item action", async () => {
     });
 });
 
-test("leave the browser menu in fields", () => {
+test("show why the actions are missing, and read them again", async () => {
+    // refuse the first read of the actions
+    const { container, actions } = drawNotes();
+    const on = actions.on.bind(actions);
+    actions.on = async () => await Promise.reject(new TypeError("the rows are unavailable"));
+    await askAt(container.querySelector("[data-key=b]"));
+    const failure = "[data-slot=boundary-failure]";
+    const mark = document.querySelector<HTMLElement>(failure);
+
+    // retry once the rows are there
+    actions.on = on;
+    mark?.click();
+    flush();
+    await wait(0);
+    flush();
+
+    expect({
+        isShown: mark !== null,
+        isStillShown: document.querySelector(failure) !== null,
+        titles: listed(),
+    }).toEqual({
+        isShown: true,
+        isStillShown: false,
+        titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
+    });
+});
+
+test("leave the browser menu in fields", async () => {
     const { container } = drawNotes();
 
     expect({
-        field: askAt(container.querySelector("input")),
-        page: askAt(container.querySelector("main")),
+        field: await askAt(container.querySelector("input")),
+        page: await askAt(container.querySelector("main")),
     }).toEqual({ field: false, page: false });
 });
 
@@ -244,13 +275,13 @@ test("offer the page's actions where nothing else acts", async () => {
     onTestFinished(actions.handle(palette, record("palette")));
     onTestFinished(actions.handle(reload, record("reload")));
     flush();
-    const isTaken = askAt(container.querySelector("main"));
+    const isTaken = await askAt(container.querySelector("main"));
     const titles = listed();
     const isSearched = document.querySelector("[data-slot=menu-search]") !== null;
     document.querySelector<HTMLElement>("[data-menu-item]")?.click();
     await wait(0);
     flush();
-    askAt(container.querySelector("[data-key=a]"));
+    await askAt(container.querySelector("[data-key=a]"));
 
     expect({ isTaken, isSearched, titles, ran, note: listed()[0] }).toEqual({
         isTaken: true,
@@ -261,7 +292,7 @@ test("offer the page's actions where nothing else acts", async () => {
     });
 });
 
-test("leave a click in a mounted view to that view", () => {
+test("leave a click in a mounted view to that view", async () => {
     // handle an action of the page, then ask inside a view mounted in it
     const { container, actions } = drawNotes();
     onTestFinished(actions.handle(reload, { run: () => undefined }));
@@ -274,10 +305,10 @@ test("leave a click in a mounted view to that view", () => {
     mounted.append(row);
     present(container.querySelector("main"), "the page").append(mounted);
 
-    expect({ isTaken: askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
+    expect({ isTaken: await askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
 });
 
-test("leave a click outside a mounted view to the page", () => {
+test("leave a click outside a mounted view to the page", async () => {
     // render the menu of a view beside an element of its page
     stubPopovers();
     const page = new ActionRegistry();
@@ -293,7 +324,7 @@ test("leave a click outside a mounted view to the page", () => {
     render(() => <ActionMenu />, { actions });
     flush();
 
-    expect([askAt(view), askAt(beside)]).toEqual([true, false]);
+    expect([await askAt(view), await askAt(beside)]).toEqual([true, false]);
 });
 
 test("list the actions of a part that takes no focus", async () => {
@@ -304,7 +335,7 @@ test("list the actions of a part that takes no focus", async () => {
     const words = document.createElement("span");
     note.append(words);
 
-    expect({ isTaken: askAt(words), titles: listed() }).toEqual({
+    expect({ isTaken: await askAt(words), titles: listed() }).toEqual({
         isTaken: true,
         titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
     });
@@ -315,6 +346,7 @@ test("open under the current item", async () => {
     const { container, actions, ran } = drawNotes();
     const first = container.querySelector("[data-key=a]");
     await actions.run(openMenu, first);
+    await wait(0);
     flush();
     const titles = listed();
     document.querySelector<HTMLElement>("[data-menu-item]")?.click();
@@ -344,7 +376,7 @@ test("open under a focused link in the current item", async () => {
 test("run an item action with the day picked in its submenu", async () => {
     // open the due submenu at the first note, on the day the note has
     const { container, ran } = drawNotes();
-    askAt(container.querySelector("[data-key=a]"));
+    await askAt(container.querySelector("[data-key=a]"));
     const due = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
         (item) => titleOf(item) === "Schedule",
     );

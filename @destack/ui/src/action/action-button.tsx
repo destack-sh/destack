@@ -168,7 +168,7 @@ export function ActionButton<Inputs extends ActionInputs>(
             <Tooltip>
                 <TooltipTrigger render={render} />
                 <TooltipContent>
-                    {title()}
+                    {properties["aria-label"] ?? title()}
                     <Show when={keys()}>{(shortcut) => <KbdShortcut keys={shortcut()} />}</Show>
                 </TooltipContent>
             </Tooltip>

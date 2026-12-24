@@ -1,6 +1,7 @@
 import { Difference, type FilePatch, type Grammar, Source } from "@destack/code";
 import { type Accessor, createMemo, createSignal, type Setter, untrack } from "@destack/view";
-import { CodeSyntax, isRenderedAtOnce } from "../code/index.ts";
+import { CodeSyntax } from "../code/index.ts";
+import { isRenderedAtOnce } from "../near/index.ts";
 import {
     type DiffFold,
     type DiffLine,

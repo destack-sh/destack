@@ -344,9 +344,11 @@ export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Elemen
                         get children() {
                             return (
                                 <Show when={properties.children}>
-                                    <span {...style.attrs(text.xs, styles.markerLabel)}>
-                                        {properties.children}
-                                    </span>
+                                    {(label) => (
+                                        <span {...style.attrs(text.xs, styles.markerLabel)}>
+                                            {label()}
+                                        </span>
+                                    )}
                                 </Show>
                             );
                         },
@@ -442,9 +444,11 @@ export function TimelineRange(properties: TimelineRangeProperties): JSX.Element 
                         return (
                             <>
                                 <Show when={properties.children}>
-                                    <span {...style.attrs(text.xs, styles.rangeLabel)}>
-                                        {properties.children}
-                                    </span>
+                                    {(label) => (
+                                        <span {...style.attrs(text.xs, styles.rangeLabel)}>
+                                            {label()}
+                                        </span>
+                                    )}
                                 </Show>
                                 <Show when={isMovable && isShown(properties.start)}>
                                     <RangeEdge

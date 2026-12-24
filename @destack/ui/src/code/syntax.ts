@@ -1,6 +1,6 @@
 import { type Grammar, type Source, type Syntax, Tokens } from "@destack/code";
 import { type Accessor, createMemo, createSignal, type Setter, untrack } from "@destack/view";
-import { isRenderedAtOnce } from "./near.ts";
+import { isRenderedAtOnce } from "../near/index.ts";
 import { Timeout } from "@destack/view/primitives/timer";
 
 /** The characters parsed at once, about 8 ms of work at 8 MB a second. */

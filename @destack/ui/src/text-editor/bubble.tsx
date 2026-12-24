@@ -106,7 +106,7 @@ export class TextEditorBubbleState {
         this.update();
     }
 
-    /** Update the box from the selection, hiding it over one block and without text or focus. */
+    /** Update the box from the selection, hiding it over one block or break or without focus. */
     update(): void {
         // show while the text or the bubble and its menus are focused, or it asks for a link
         const editor = this.editor;
@@ -117,11 +117,15 @@ export class TextEditorBubbleState {
         const link = anchor === head ? editor.state.linkAt(head) : undefined;
         const isBlock =
             kind === "blocks" && editor.state.lineAt(anchor) === editor.state.lineAt(head);
+        const isBreak =
+            Math.abs(anchor - head) === 1 &&
+            editor.state.lineIndex(anchor) !== editor.state.lineIndex(head);
         const isFocused = [element, this.#content].some((each) => each?.contains(active) === true);
         if (
             element === undefined ||
             (anchor === head && link === undefined) ||
             isBlock ||
+            isBreak ||
             this.#isPressing ||
             (!isFocused && !isLinking)
         ) {

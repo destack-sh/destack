@@ -128,6 +128,8 @@ export class ComboboxState {
     #anchor: HTMLElement | undefined;
     /** The list element. */
     #content: HTMLElement | undefined;
+    /** Whether the list shows. */
+    #isShown: boolean;
     /** Stop placing the shown list below the input. */
     #unplace: () => void;
 
@@ -144,6 +146,7 @@ export class ComboboxState {
         this.#input = undefined;
         this.#anchor = undefined;
         this.#content = undefined;
+        this.#isShown = false;
         this.#unplace = () => undefined;
         const [typed, setTyped] = createSignal(
             untrack(() => properties.defaultInputValue),
@@ -253,6 +256,7 @@ export class ComboboxState {
     /** Set the list element. */
     setContent(element: HTMLElement): void {
         this.#content = element;
+        this.#isShown = false;
     }
 
     /** Open or close the list, unless its handler cancels it. */
@@ -273,11 +277,14 @@ export class ComboboxState {
         if (
             this.#content === undefined ||
             this.#input === undefined ||
-            this.#anchor === undefined
+            this.#anchor === undefined ||
+            isOpen === this.#isShown
         ) {
             return;
         }
+
         // attach the list to its frame before showing, and place by script once it has a size
+        this.#isShown = isOpen;
         this.state.mark(this.#content);
         if (isOpen) {
             const content = this.#content;
@@ -462,7 +469,7 @@ export function ComboboxInput(
                 }}
             />
             <Show when={properties.children}>
-                <InputGroupAddon align="inline-end">{properties.children}</InputGroupAddon>
+                {(content) => <InputGroupAddon align="inline-end">{content()}</InputGroupAddon>}
             </Show>
         </InputGroup>
     );

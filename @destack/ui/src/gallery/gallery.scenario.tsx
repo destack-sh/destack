@@ -62,6 +62,7 @@ function Photos(properties: {
             <Gallery
                 aria-label="Trip"
                 each={photos()}
+                itemKey={(photo) => photo.title}
                 ratio={(photo) => photo.ratio}
                 layout={properties.layout}
             >

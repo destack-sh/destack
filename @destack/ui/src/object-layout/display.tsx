@@ -385,7 +385,7 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
                     </>
                 }
             >
-                {properties.children}
+                {(content) => content()}
             </Show>
         </ObjectLayoutDisplayContext>
     );
@@ -546,7 +546,7 @@ export function ObjectLayoutActionBar(properties: ObjectLayoutActionBarPropertie
                     </>
                 }
             >
-                {properties.children}
+                {(content) => content()}
             </Show>
         </ActionBar>
     );
@@ -676,6 +676,7 @@ export function ObjectLayoutGallery<Row extends ObjectRow>(
                 <Gallery
                     aria-label={locale().render(display.query.layout().title)}
                     each={display.rows()}
+                    itemKey={(row) => row.id}
                     ratio={() => CARD_RATIO}
                     layout={new GridLayout({ minimum: CARD_WIDTH, ratio: CARD_RATIO })}
                 >
@@ -727,7 +728,7 @@ export function ObjectLayoutGalleryItem(
                     </GalleryItemMedia>
                 }
             >
-                {properties.children}
+                {(content) => content()}
             </Show>
             <GalleryItemTitle>
                 <LineText text={appearance(properties.row).title} />

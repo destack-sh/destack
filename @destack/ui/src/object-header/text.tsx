@@ -230,12 +230,14 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
 
                             {/* Threads on the text, in a type that takes comments */}
                             <Show when={!isShown() && object.attaches(comment)}>
-                                <ObjectTextComments
-                                    object={object}
-                                    scope={properties.scope}
-                                    id={id}
-                                    field={field}
-                                />
+                                <AsyncBoundary fallback={null}>
+                                    <ObjectTextComments
+                                        object={object}
+                                        scope={properties.scope}
+                                        id={id}
+                                        field={field}
+                                    />
+                                </AsyncBoundary>
                             </Show>
 
                             {/* Others' carets, in a type that takes presences */}

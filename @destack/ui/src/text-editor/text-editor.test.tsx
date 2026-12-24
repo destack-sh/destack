@@ -541,6 +541,32 @@ test("select across paragraphs without cloning DOM or resetting selection", () =
     ]);
 });
 
+test("show the bubble over a word, not over a line break alone", () => {
+    // select a word, then the break after its line, as a double-click beside the line does
+    stubPopovers();
+    const { container } = render(textEditorPlan);
+    const content = contentOf(container);
+    content.focus();
+    const selection = present(document.getSelection(), "the document selection");
+    const line = findTextNode(content, "Pick a date");
+    const next = findTextNode(content, "Book the venue");
+    const isShown = (anchor: number, head: Node, offset: number) => {
+        selection.setBaseAndExtent(line, anchor, head, offset);
+        document.dispatchEvent(new Event("selectionchange"));
+        flush();
+
+        return (
+            document.querySelector("[data-slot=text-editor-bubble]")?.matches(":popover-open") ??
+            false
+        );
+    };
+
+    expect({ word: isShown(7, line, 11), break: isShown(11, next, 0) }).toEqual({
+        word: true,
+        break: false,
+    });
+});
+
 test("bold a word by keys before its selection change arrives", () => {
     // write a line, then select its last word, holding back its selectionchange
     stubPopovers();

@@ -35,7 +35,7 @@ import { createMediaQuery } from "@destack/view/primitives/media";
 import { ActionButton } from "../action/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
-import { onNear } from "../code/index.ts";
+import { onNear } from "../near/index.ts";
 import { CopyButton } from "../copy-button/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";

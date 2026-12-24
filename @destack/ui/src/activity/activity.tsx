@@ -202,7 +202,8 @@ const styles = style.create({
         position: "relative",
         display: "flex",
         alignItems: "flex-start",
-        gap: space[2],
+        // clear the badge where it is wider than the column of the rows' icons
+        gap: `calc((${size[1]} - ${icon.base}) / 2 + ${space[1]})`,
         minWidth: 0,
         paddingBlock: space[2],
         // run the line behind the badges, from the first to the last

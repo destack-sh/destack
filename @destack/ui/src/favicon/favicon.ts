@@ -1,8 +1,8 @@
 import type { IconName } from "@destack/icon";
-import type { IconLibrary } from "@destack/icon/sprite";
+import type { IconLibrary } from "@destack/icon/library";
+import { present } from "@destack/schema";
 import type { SwatchName } from "@destack/style";
-import { swatches } from "@destack/theme/swatch";
-import { radius, size, swatch } from "@destack/theme/tokens.stylex";
+import { type Display, type Theme, TOKENS } from "@destack/theme";
 
 /** The side of a favicon's drawing, as the 32 pixel icon browsers ask for on dense screens. */
 const FAVICON_SIDE = 32;
@@ -18,6 +18,12 @@ const DOT_RADIUS = 5;
 
 /** The width of the ring that sets the dot apart from a tile of its own hue. */
 const DOT_RING = 2;
+
+/** The variable of the rail tile's side. */
+const SIDE = TOKENS.entry(["size", "3"]).variable;
+
+/** The variable of the rail tile's corner radius. */
+const CORNER = TOKENS.entry(["radius", "5"]).variable;
 
 /** The colors of a tile in one scheme. */
 interface FaviconColors {
@@ -41,15 +47,20 @@ export interface FaviconDrawing {
 
 /** A page's favicon: an icon on a tile, as the rail draws apps, in the browser's scheme. */
 export const Favicon = {
-    /** Draw a favicon as an SVG document's data address, its colors read in a page's theme. */
-    async address(drawing: FaviconDrawing, library: IconLibrary, theme: Element): Promise<string> {
+    /** Draw a favicon as an SVG document's data address, in a theme for a display. */
+    async address(
+        drawing: FaviconDrawing,
+        library: IconLibrary,
+        theme: Theme,
+        display: Display,
+    ): Promise<string> {
         // read the icon as a nested drawing, centred on a tile rounded as the rail's
-        const corner = radiusOf(theme);
+        const corner = radiusOf(theme, display);
         const glyph = await glyphOf(drawing.icon, FAVICON_GLYPH, library);
 
         // read the tile's colors in each scheme, switched by the browser's
-        const light = colorsOf(drawing.color, "light", theme);
-        const dark = colorsOf(drawing.color, "dark", theme);
+        const light = colorsOf(drawing.color, "light", theme, display);
+        const dark = colorsOf(drawing.color, "dark", theme, display);
         const style = [
             `.tile{fill:${light.tile}}.glyph{color:${light.glyph}}.dot{fill:${light.dot}}`,
             `@media (prefers-color-scheme:dark){.tile{fill:${dark.tile}}.glyph{color:${dark.glyph}}.dot{fill:${dark.dot}}}`,
@@ -94,41 +105,37 @@ async function glyphOf(name: IconName, side: number, library: IconLibrary): Prom
 }
 
 /** Read the rail tile's corner radius in a theme, scaled to the favicon's side. */
-function radiusOf(theme: Element): number {
-    // measure a tile on a probe under the theme
-    const tile = theme.ownerDocument.createElement("span");
-    tile.style.cssText = `position: absolute; width: ${size[3]}; border-radius: ${radius[5]}`;
-    theme.append(tile);
-    try {
-        // scale it by the tile's side
-        const side = tile.getBoundingClientRect().width;
-        const rounded = Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius);
+function radiusOf(theme: Theme, display: Display): number {
+    // read the tile's side and corner in pixels
+    const variables = theme.variables(display);
+    const side = Number.parseFloat(present(variables[SIDE], `the theme's '${SIDE}'`));
+    const corner = Number.parseFloat(present(variables[CORNER], `the theme's '${CORNER}'`));
 
-        return Math.min(rounded, side / 2) * (FAVICON_SIDE / side);
-    } finally {
-        tile.remove();
-    }
+    return Math.min(corner, side / 2) * (FAVICON_SIDE / side);
 }
 
-/** Read a swatch's tile colors in a scheme, as a probe in the theme resolves them. */
-function colorsOf(color: SwatchName, scheme: "light" | "dark", theme: Element): FaviconColors {
-    // resolve each color on a probe under the theme, in the scheme
-    const probe = theme.ownerDocument.createElement("span");
-    probe.style.setProperty("color-scheme", scheme);
-    theme.append(probe);
-    try {
-        const resolve = (value: string): string => {
-            probe.style.setProperty("color", value);
+/** Read a swatch's tile colors in a scheme, and the dot's in the person's accent. */
+function colorsOf(
+    color: SwatchName,
+    scheme: "light" | "dark",
+    theme: Theme,
+    display: Display,
+): FaviconColors {
+    // resolve the neutral colors under the accent, at the person's contrast
+    const level = display.contrast === "more" ? 1 : 0;
+    const neutral = theme.resolve(scheme, level, display.accent ?? undefined);
+    const dot = neutral.color("solid");
 
-            return getComputedStyle(probe).color;
-        };
+    // fill the ink and the paper each with the other
+    if (color === "foreground") {
+        return { tile: neutral.color("foreground"), glyph: neutral.color("background"), dot };
+    } else if (color === "background") {
+        return { tile: neutral.color("background"), glyph: neutral.color("foreground"), dot };
+    }
+    // take any other from its hue
+    else {
+        const hue = theme.resolve(scheme, level, color);
 
-        return {
-            tile: resolve(swatches[color].solid),
-            glyph: resolve(swatches[color].label),
-            dot: resolve(swatch.accentSolid),
-        };
-    } finally {
-        probe.remove();
+        return { tile: hue.color("solid"), glyph: hue.color("label"), dot };
     }
 }

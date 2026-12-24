@@ -90,6 +90,8 @@ test("list the keys of the focused app with the page's", async () => {
     document.body.append(element);
     onTestFinished(() => element.remove());
     actions.setFrame(() => ({
+        isShown: () => true,
+        failure: () => null,
         element,
         document: () => null,
         actions: () =>

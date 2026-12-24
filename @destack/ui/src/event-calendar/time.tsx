@@ -1389,6 +1389,11 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
     );
 }
 
+/** Report whether a drag's step leaves a preview as it was. */
+function isSame(one: TimeScale | undefined, other: TimeScale | undefined): boolean {
+    return canonicalize(one ?? null) === canonicalize(other ?? null);
+}
+
 /** Render the new event swept out over a column, with the times it spans. */
 export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX.Element {
     // read the column's sweep, written as its local times
@@ -1396,9 +1401,11 @@ export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX
     const locale = useLocale();
     const column = useEventCalendarColumn();
     const rest = omit(properties, "children");
+    const sweep = createMemo(() => column.sweep(), { equals: isSame });
 
+    // draw each step anew: Solid refuses a read after the drag ends
     return (
-        <Show when={column.sweep()}>
+        <Show when={sweep()} keyed>
             {(swept) =>
                 renderElement(
                     "div",
@@ -1407,13 +1414,13 @@ export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX
                     () => [
                         text.xs,
                         styles.sweep,
-                        places.box(column.box(swept()).top, column.box(swept()).height, 0, 1),
+                        places.box(column.box(swept).top, column.box(swept).height, 0, 1),
                         styles.sweepTimes,
                     ],
                     {
                         get children() {
                             return contentOr(properties, () =>
-                                locale().dateRange(swept().start, swept().end, {
+                                locale().dateRange(swept.start, swept.end, {
                                     hour: "numeric",
                                     minute: "2-digit",
                                     timeZone: calendar.timeZone(),
@@ -1433,9 +1440,11 @@ export function EventCalendarLanding(properties: EventCalendarPartProperties): J
     const column = useEventCalendarColumn();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
     const rest = omit(properties, "children");
+    const landing = createMemo(() => column.landing(), { equals: isSame });
 
+    // draw each step anew: Solid refuses a read after the drag ends
     return (
-        <Show when={column.landing()}>
+        <Show when={landing()} keyed>
             {(landed) =>
                 renderElement(
                     "div",
@@ -1444,14 +1453,14 @@ export function EventCalendarLanding(properties: EventCalendarPartProperties): J
                     () => [
                         styles.event,
                         styles.landing,
-                        places.box(column.box(landed()).top, column.box(landed()).height, 0, 1),
+                        places.box(column.box(landed).top, column.box(landed).height, 0, 1),
                     ],
                     {
                         "aria-hidden": "true" as const,
                         get children() {
                             return (
                                 <Render
-                                    event={landed()}
+                                    event={landed}
                                     layout="block"
                                     isStart={true}
                                     isEnd={true}

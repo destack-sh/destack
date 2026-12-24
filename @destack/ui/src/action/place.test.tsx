@@ -78,7 +78,11 @@ test.for<readonly [name: string, selector: string, draw: () => JSX.Element]>([
         "a gallery",
         "[data-slot=gallery-open]",
         () => (
-            <Gallery each={["a"]} layout={new GridLayout({ minimum: 100 })}>
+            <Gallery
+                each={["a"]}
+                itemKey={(note) => note}
+                layout={new GridLayout({ minimum: 100 })}
+            >
                 {(note) => (
                     <GalleryItem
                         label={note()}

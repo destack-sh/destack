@@ -503,7 +503,7 @@ export function PaletteStatus(properties: {
                     <Show when={count() > 0}>{locale().render(RESULTS, { count: count() })}</Show>
                 }
             >
-                {properties.children}
+                {(message) => message()}
             </Show>
         </CommandFooterLocation>
     );

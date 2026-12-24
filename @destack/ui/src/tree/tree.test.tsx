@@ -198,6 +198,7 @@ test("act on the current item", async () => {
     flush();
     const lisbon = container.querySelector<HTMLElement>("[data-value=lisbon]");
     lisbon?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await wait(0);
     flush();
     const isMarked = lisbon?.hasAttribute("data-menu-open");
     document.querySelector<HTMLElement>("[role=menuitem]")?.click();

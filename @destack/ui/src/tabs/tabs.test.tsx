@@ -113,7 +113,7 @@ function tabsIn(container: Element): string {
 
 /** Press and release the middle button. */
 function middleClick(): MouseEvent {
-    return new MouseEvent("auxclick", { button: 1, bubbles: true });
+    return new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true });
 }
 
 test("close tabs", () => {
@@ -137,6 +137,20 @@ test("close tabs", () => {
     act(() => container.querySelector<HTMLElement>("[data-slot=tabs-close]")?.click());
 
     expect(states).toEqual(["a [b] c d", "a [b] c", "a [b] c", "a [c]", "[a]"]);
+});
+
+test("take the middle click on a closable tab alone", () => {
+    const { container } = render(() => <Closable />);
+    const [first, second] = container.querySelectorAll("[role=tab]");
+
+    // expect the browser to open the link of the first tab, which does not close
+    const clicks = [first, second].map((tab) => {
+        const click = middleClick();
+        tab?.dispatchEvent(click);
+
+        return click.defaultPrevented;
+    });
+    expect(clicks).toEqual([false, true]);
 });
 
 test("select after removal", () => {

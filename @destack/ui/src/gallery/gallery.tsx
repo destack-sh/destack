@@ -176,19 +176,21 @@ export interface GalleryProperties<Item>
         ElementProperties {
     /** The items. */
     readonly each: readonly Item[];
+    /** Read the id of an item. */
+    readonly itemKey: (item: Item) => string;
     /** Read an item's ratio of width to height, square by default. */
     readonly ratio?: (item: Item) => number;
     /** How it lays the items out. */
     readonly layout: Layout;
     /** Render an item, as a `GalleryItem`. */
-    readonly children: (item: Accessor<Item>, index: number) => JSX.Element;
+    readonly children: (item: Accessor<Item>, index: Accessor<number>) => JSX.Element;
 }
 
 /** Render items in a layout, laid out by the browser itself where it can. */
 export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element {
     // show as many items as the layout has room for
     const locale = useLocale();
-    const rest = omit(properties, "each", "ratio", "layout", "children");
+    const rest = omit(properties, "each", "itemKey", "ratio", "layout", "children");
     const list = new ListState({ orientation: "both", isLooping: false, isTypeahead: false });
     const flow = (): Flow | undefined => properties.layout.flow;
     const shown = createMemo((): readonly Item[] => {
@@ -232,7 +234,7 @@ export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element 
                     onFocusOut={(event) => list.focus.focusOut(event)}
                     {...style.attributes([containerOf(flow(), boxes(), shown().length, gap())])}
                 >
-                    <For each={shown()} keyed={false}>
+                    <For each={shown()} keyed={(item) => properties.itemKey(item)}>
                         {(item, index) => (
                             <GalleryItemContext
                                 value={{
@@ -240,13 +242,13 @@ export function Gallery<Item>(properties: GalleryProperties<Item>): JSX.Element 
                                     place: () =>
                                         placeOf(
                                             flow(),
-                                            boxes()?.[index],
+                                            boxes()?.[index()],
                                             ratioOf(item()),
-                                            index,
+                                            index(),
                                             shown().length,
                                         ),
                                     more: () =>
-                                        index === shown().length - 1
+                                        index() === shown().length - 1
                                             ? properties.each.length - shown().length
                                             : 0,
                                 }}

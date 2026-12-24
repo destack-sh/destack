@@ -8,7 +8,7 @@ function draw(layout: Layout, count: number) {
     const opened: number[] = [];
     const [numbers, setNumbers] = createSignal(Array.from({ length: count }, (_each, i) => i + 1));
     const { container } = render(() => (
-        <Gallery each={numbers()} layout={layout}>
+        <Gallery each={numbers()} itemKey={String} layout={layout}>
             {(number) => (
                 <GalleryItem
                     label={`Photo ${String(number())}`}
@@ -34,6 +34,18 @@ test("count the overflow", () => {
         many: [3, "+5", "Photo 3 +5"],
         few: [2, undefined],
     });
+});
+
+test("add an item before the others without drawing them again", () => {
+    const { items, setNumbers } = draw(new GridLayout({ minimum: 100 }), 2);
+    const before = items();
+    setNumbers([3, 1, 2]);
+    flush();
+
+    expect({
+        labels: items().map((item) => item.getAttribute("aria-label")),
+        same: items().map((item) => before.indexOf(item)),
+    }).toEqual({ labels: ["Photo 3", "Photo 1", "Photo 2"], same: [-1, 0, 1] });
 });
 
 test("open items from one Tab stop", () => {
