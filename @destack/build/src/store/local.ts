@@ -1,5 +1,5 @@
 import { BLOB_TABLES, blobTable, DATABASE_FORMAT, defineDatabase, inArray, sql } from "@destack/db";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { LocalBlobStorage } from "@destack/bucket/bun";
 import { BlobStore } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -1258,7 +1258,7 @@ export class LocalBuildStore
                     "destack.build.path": path,
                     "destack.build.reason": "unretained_tree",
                 });
-                await files.remove(path, { recursive: true, force: true });
+                await this.#remove(path);
             }
         }
 
@@ -1295,9 +1295,18 @@ export class LocalBuildStore
                     "destack.build.path": path,
                     "destack.build.reason": "unretained_pooled_build",
                 });
-                await files.remove(path, { recursive: true, force: true });
+                await this.#remove(path);
             }
         }
+    }
+
+    /** Remove a directory whose name counts as whole, moving it away first. */
+    async #remove(path: string): Promise<void> {
+        // move it to the process's temporary files, then remove it
+        const { files } = this.environment;
+        const directory = await this.makeTemporaryDirectory("removed-");
+        await files.rename(path, join(directory, basename(path)));
+        await files.remove(directory, { recursive: true, force: true });
     }
 
     /** Count the bytes of a stored build's files, which a tree or the pool copies. */
