@@ -218,9 +218,13 @@ export const SettingValue = {
         }));
         const placing = { scope: EVERY_SCOPE, where: { OR: named } } as const;
 
-        return ObjectQuery.of(setting, placing, node.$source.connection, () => {
+        // ask for the values of the scope and the device
+        const { scope, device } = at;
+        const places = device === undefined ? [scope] : [scope, device];
+        const asked = { ...placing, where: { ...placing.where, scope: { in: places } } };
+
+        return ObjectQuery.of(setting, asked, node.$source.connection, () => {
             // follow the settings' values, and the device's own
-            const { scope, device } = at;
             const values = node.$collection(setting).findMany(placing).subscribe();
             const devices =
                 device === undefined

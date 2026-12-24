@@ -190,13 +190,18 @@ test("follow device values", async () => {
     // follow the values along her chain and on the device, then change the device's value
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const steps = SettingValue.values(personal, [offline.reference], {
-        scope: alice,
-        device: schema.identifier("device").parse(created.scope),
-    }).watch(stopping.signal);
+    const device = schema.identifier("device").parse(created.scope);
+    const values = SettingValue.values(personal, [offline.reference], { scope: alice, device });
+    const steps = values.watch(stopping.signal);
     const first = await steps.next();
     await personal.deviceSetting.update({ id: created.id, value: true }).predicted;
     const second = await steps.next();
+
+    // tell the values of the same place from those of a scope alone
+    const others = [{ scope: alice, device }, { scope: alice }].map((at) =>
+        values.isSame(SettingValue.values(personal, [offline.reference], at)),
+    );
+    expect(others).toEqual([true, false]);
 
     // yield the device's value each time it changes
     expect(
