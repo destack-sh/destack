@@ -17,7 +17,7 @@ import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import { ObjectType, type PermissionOf } from "../object/object.ts";
-import { type DeclareAnswer, ObjectChannel } from "../replica/channel.ts";
+import { ObjectChannel } from "../replica/channel.ts";
 import type { ObjectSync } from "../replica/remote.ts";
 import { Observable } from "./observable.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
@@ -321,13 +321,20 @@ export class ChannelReplica<
 
         // declare them at the device, then add them to the tab as it describes them
         const known = [...this.#pool.objects.keys()];
-        this.#add(await this.#remote.declare(this.$scope, lacking, known));
+        const { types: related, descriptions } = await this.#remote.declare(
+            this.$scope,
+            lacking,
+            known,
+        );
+        this.#add([...lacking, ...related], descriptions);
     }
 
-    /** Add the declared types the tab lacks. */
-    #add({ types, descriptions }: DeclareAnswer): void {
+    /** Add the types the tab lacks, each once, as described. */
+    #add(types: readonly ObjectTypeReference[], descriptions: readonly ObjectDescription[]): void {
         // take the types the tab lacks
-        const lacking = this.#lacking(types);
+        const lacking = this.#lacking([
+            ...new Map(types.map((each) => [ObjectTypeReference.key(each), each])).values(),
+        ]);
         if (lacking.length === 0) {
             return;
         }

@@ -989,8 +989,8 @@ test("declare described types through the device", async () => {
     const types = await description.types(notesPackage.id);
     const type = present(types["note"], "the described note");
 
-    // hold them in the tab twice at once, and follow the notes
-    const references = Object.values(types).map((each) => each.typeReference);
+    // declare them in the tab with an engine type, twice at once, and follow the notes
+    const references = [...Object.values(types), relationship].map((each) => each.typeReference);
     await Promise.all([tab.$declare(references), tab.$declare(references)]);
     const followed = tab.$collection(type).findMany().subscribe();
     await followed.ready;
@@ -1010,7 +1010,7 @@ test("declare described types through the device", async () => {
         after: after.map((row) => row["title"]),
     }).toEqual({
         types: ["edit", "note", "notebook"],
-        held: ["draft", "edit", "note", "notebook", "space"],
+        held: ["draft", "edit", "note", "notebook", "relationship", "space", "user"],
         isDescribed: true,
         before: [],
         after: ["Packing list"],
