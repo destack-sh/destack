@@ -287,8 +287,8 @@ export interface RecordedReplica {
 interface VersionedMap<Value> {
     /** The commit versions of the tables when the map was populated. */
     readonly versions: readonly number[];
-    /** The cached values and running reads by key. */
-    readonly entries: Map<string, Promise<Value>>;
+    /** The values read by key. */
+    readonly entries: Map<string, { readonly value: Value }>;
 }
 
 /** A database's cached replica metadata, valid at unchanged table commit versions. */
@@ -465,23 +465,27 @@ class ReplicaCache {
         // start again at other versions
         const known = get();
         const isCurrent = known !== undefined && ReplicaCache.#same(known.versions, versions);
-        const { entries } = isCurrent ? known : { entries: new Map<string, Promise<Value>>() };
+        const { entries } = isCurrent
+            ? known
+            : { entries: new Map<string, { readonly value: Value }>() };
         if (!isCurrent) {
             set({ versions, entries });
         }
 
-        // take a value cached or being read at the same versions
+        // take a value read at the same versions
         const cached = entries.get(key);
         if (cached !== undefined) {
-            return await cached;
+            return cached.value;
         }
 
-        // read it for every reader until then, forgetting a failed read
-        const reading = read();
-        entries.set(key, reading);
-        reading.catch(() => entries.delete(key));
+        // cache the value only once the read ends
+        const value = await read();
+        const after = ReplicaCache.#versions(database, tables);
+        if (after !== undefined && ReplicaCache.#same(versions, after)) {
+            entries.set(key, { value });
+        }
 
-        return await reading;
+        return value;
     }
 
     /** Report whether a scope or `(scope, table)` is replicated, absent when uncacheable. */

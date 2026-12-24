@@ -3291,3 +3291,24 @@ test("prune by related conditions", async () => {
     await simulation.wait(following);
     expect({ opened, moved }).toEqual({ opened: ["c1"], moved: ["c2"] });
 });
+
+test("read the reflections in a transaction another read waits for", async () => {
+    // follow the commits of the tables, as the cache of the reflections needs
+    const environment = testSimulation({ seed: 1, start: START }).environment("database");
+    const { database } = await TestDatabase.create(replicaTables, {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(async () => await database.close());
+    await database.migrate(replicaTables, { scope: "test" });
+    await new ReplicaSet(database).recorded();
+
+    // read them outside the transaction first, then in it
+    const { outside, inside } = await database.transaction(async (transaction) => {
+        const waiting = new ReplicaSet(database).reflections();
+
+        return { outside: waiting, inside: await new ReplicaSet(transaction).reflections() };
+    });
+
+    expect({ outside: await outside, inside }).toEqual({ outside: [], inside: [] });
+});
