@@ -241,10 +241,11 @@ export class Access {
         const bindings = represented.bindings;
         const roles = await Access.#readRoles(snapshot, chained, bindings, context);
 
-        // take the earliest time a subject set, inclusion or credential's elevation changes
+        // take the earliest time a subject set, inclusion, granted permission or elevation changes
         const until = earliest([
             roles.until,
             represented.until,
+            ...(permissions ?? []).map((permission) => permission.until),
             ...[...authorizer.schema.elevated.values()].map((elevation) =>
                 Elevation.until(elevation, context.credential?.assurance, context.now),
             ),

@@ -358,9 +358,10 @@ export class ScopeChain {
     /** List the access rows with changes that affect what a caller of a scope chain may have. */
     watch(chain: readonly string[], subjects: readonly Subject[] = []): Watch[] {
         const ids = [...new Set(subjects.map((subject) => subject.id))];
+        const tables = this.schema.isGrantHome ? [...decisionTables, accessGrant] : decisionTables;
 
         return [
-            ...decisionTables.map((table): Watch => ({ table, scopes: chain })),
+            ...tables.map((table): Watch => ({ table, scopes: chain })),
             ...(ids.length === 0
                 ? []
                 : [
