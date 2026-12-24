@@ -80,6 +80,8 @@ export function ObjectPicker(properties: {
     readonly types: readonly ObjectType[] | "any";
     /** The condition the objects meet, any when absent. */
     readonly where?: Accessor<JsonCondition> | undefined;
+    /** The permission the person also has on them, only reading them when absent. */
+    readonly permission?: string | undefined;
     /** The scope the objects are in, any of the view when absent. */
     readonly scope?: Accessor<string> | undefined;
     /** The search, the list and anything else of the picker. */
@@ -97,6 +99,9 @@ export function ObjectPicker(properties: {
         limit: FOUND,
         get where() {
             return properties.where;
+        },
+        get permission() {
+            return properties.permission;
         },
         get scope() {
             return properties.scope;

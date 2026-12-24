@@ -625,6 +625,7 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
                     <ObjectPicker
                         types={typesIn(found(), input.objectTypes(properties.values))}
                         where={where}
+                        permission={type.kind === "object" ? type.permission : undefined}
                         scope={() => found().$scope}
                     >
                         <ActionObjects {...properties} />
