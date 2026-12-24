@@ -16,8 +16,8 @@ import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
-import type { ObjectType, PermissionOf } from "../object/object.ts";
-import { ObjectChannel } from "../replica/channel.ts";
+import { ObjectType, type PermissionOf } from "../object/object.ts";
+import { type DeclareAnswer, ObjectChannel } from "../replica/channel.ts";
 import type { ObjectSync } from "../replica/remote.ts";
 import { Observable } from "./observable.ts";
 import type { OtlpSignal } from "@destack/telemetry/otlp";
@@ -93,14 +93,22 @@ export class ChannelReplica<
         this.$objects = new Observable<readonly ObjectType[]>(
             RelationGraph.withExtensions(Object.values(options.objects)),
         );
-        this.#pool =
-            base === undefined ? ObjectTypePool.of(Object.values(options.objects)) : base.#pool;
+
+        // add the tab's types and their references to the page's pool
+        const objects = Object.values(options.objects);
+        this.#pool = base === undefined ? ObjectTypePool.of([]) : base.#pool;
+        for (const type of [...objects, ...ObjectType.dependencies(objects)]) {
+            if (!this.#pool.objects.has(ObjectTypeReference.key(type.typeReference))) {
+                this.#pool.add(type);
+            }
+        }
+
+        // share each query among the tab's readers
         this.$environment = options.environment;
         this.#queries = new QueryCache(options.environment.clock, {});
         const reads = remote.reads(options.scope);
         this.$source = {
             ...reads,
-            // share each query among the tab's readers
             rows: (object, query) =>
                 this.#queries.subscribe(QueryCache.key("rows", object, query), () =>
                     reads.rows(object, query),
@@ -312,29 +320,21 @@ export class ChannelReplica<
         }
 
         // declare them at the device, then add them to the tab as it describes them
-        this.#add(await this.#remote.declare(this.$scope, lacking), lacking);
+        const known = [...this.#pool.objects.keys()];
+        this.#add(await this.#remote.declare(this.$scope, lacking, known));
     }
 
-    /** Add the referenced types the tab lacks, as described. */
-    #add(
-        described: readonly ObjectDescription[],
-        references: readonly ObjectTypeReference[],
-    ): void {
+    /** Add the declared types the tab lacks. */
+    #add({ types, descriptions }: DeclareAnswer): void {
         // take the types the tab lacks
-        const named = [
-            ...references,
-            ...described.map((each) => ObjectDescription.reference(each)),
-        ];
-        const lacking = this.#lacking([
-            ...new Map(named.map((each) => [ObjectTypeReference.key(each), each])).values(),
-        ]);
+        const lacking = this.#lacking(types);
         if (lacking.length === 0) {
             return;
         }
 
         // declare the descriptions the pool lacks, then read the lacking types
         const pool = this.#pool;
-        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
+        pool.declare(descriptions.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
         const declared = lacking.map((reference) => {
             const key = ObjectTypeReference.key(reference);
 

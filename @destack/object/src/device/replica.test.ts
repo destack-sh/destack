@@ -1043,7 +1043,7 @@ test("read through a device restart", async () => {
         environment,
     );
     onTestFinished(() => party.close());
-    await party.declare(spaceId, [notebook.typeReference]);
+    await party.declare(spaceId, [notebook.typeReference], []);
     const followed = party.reads(spaceId).rows(notebook, {});
     onTestFinished(() => followed.close());
     const names = async () => (await followed.read()).map((row) => row["name"]);
@@ -1062,6 +1062,51 @@ test("read through a device restart", async () => {
     await party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await expect.poll(names).toEqual(["Travel"]);
     expect({ before, reopened }).toEqual({ before: [], reopened: [] });
+});
+
+test("describe the declared types a party lacks", async () => {
+    // serve a device, and declare a package's types for a party that knows none
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const stop = await deviceWorker({
+        database: await deviceDatabase({ draft }, environment),
+        objects: { draft },
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: (scope: string) => connection(alice).at(scope),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    onTestFinished(() => stop());
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    const declare = async (known: readonly string[]) => {
+        const answer = await party.declare(spaceId, [notebook.typeReference], known);
+
+        return {
+            types: answer.types.map((type) => ObjectTypeReference.key(type)),
+            described: answer.descriptions.map((each) => ObjectDescription.key(each)),
+        };
+    };
+    const first = await declare([]);
+    const { types } = first;
+    expect(first).toEqual({ types, described: types });
+
+    // describe nothing to a party that knows them all, and one it lacks with those that refers to
+    const noteKey = ObjectTypeReference.key(note.typeReference);
+    const spaceKey = ObjectTypeReference.key(space.typeReference);
+    const others = types.filter((key) => key !== noteKey && key !== spaceKey);
+    expect([await declare(types), await declare(others)]).toEqual([
+        { types, described: [] },
+        { types, described: types.filter((key) => key === noteKey || key === spaceKey) },
+    ]);
+    expect([types.includes(noteKey), types.includes(spaceKey)]).toEqual([true, true]);
 });
 
 test("keep changes through a device restart, each once", async () => {
@@ -1095,7 +1140,7 @@ test("keep changes through a device restart, each once", async () => {
         environment,
     );
     onTestFinished(() => party.close());
-    await party.declare(spaceId, [notebook.typeReference]);
+    await party.declare(spaceId, [notebook.typeReference], []);
 
     // restart while a call is on its way
     const early = party.mutate(spaceId, notebook, "create", { name: "Early" });
@@ -1160,7 +1205,7 @@ test("keep a follow whole through a device restart", async () => {
         environment,
     );
     onTestFinished(() => party.close());
-    await party.declare(spaceId, [notebook.typeReference]);
+    await party.declare(spaceId, [notebook.typeReference], []);
 
     // follow a notebook whole, recording each value
     await party.mutate(spaceId, notebook, "create", { name: "Travel" });

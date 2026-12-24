@@ -90,6 +90,8 @@ const Send = schema.discriminatedUnion("verb", [
         verb: schema.literal("declare"),
         scope: schema.string(),
         types: schema.array(sync.ObjectTypeReference),
+        /** The keys of the types the party knows, which the answer does not describe. */
+        known: schema.array(schema.string()),
     }),
     schema.object({ verb: schema.literal("reconnect") }),
     schema.object({ verb: schema.literal("describe"), scope: schema.string() }),
@@ -329,6 +331,16 @@ const DECODER = new TextDecoder();
 /** The address of the node's frames every party takes: whether it serves. */
 const PARTIES = "parties";
 
+/** The types a node declares for a party. */
+export const DeclareAnswer = schema.object({
+    /** The declared types, with their packages' types and their references. */
+    types: schema.array(sync.ObjectTypeReference),
+    /** The descriptions of those the party lacks. */
+    descriptions: schema.array(ObjectDescription),
+});
+/** The types a node declares for a party. */
+export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
+
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
 export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 19, oldest: 19 });
 
@@ -527,14 +539,20 @@ export class ObjectChannel implements ObjectRemote {
         return PushResult.parse(answer);
     }
 
-    /** Hold more object types in a scope's replica at the node, answering their descriptions. */
+    /** Declare more object types at the node, which describes those the party does not know. */
     async declare(
         scope: string,
         types: readonly sync.ObjectTypeReference[],
-    ): Promise<ObjectDescription[]> {
-        const answer = await this.#send({ verb: "declare", scope, types: [...types] });
+        known: readonly string[],
+    ): Promise<DeclareAnswer> {
+        const answer = await this.#send({
+            verb: "declare",
+            scope,
+            types: [...types],
+            known: [...known],
+        });
 
-        return schema.array(ObjectDescription).parse(answer);
+        return DeclareAnswer.parse(answer);
     }
 
     /** Search a scope on the node's server. */

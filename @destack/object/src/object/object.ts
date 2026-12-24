@@ -290,6 +290,7 @@ import {
 } from "../trait/trait.ts";
 import { eventTables } from "@destack/event/stack";
 import type { ObjectController } from "./controller.ts";
+import type { ObjectDescription } from "./description.ts";
 import { type CursorRead, ObjectCursor, type CursorOptions } from "./cursor.ts";
 import type { ObjectStore } from "../server/store.ts";
 
@@ -350,6 +351,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     related?: readonly ObjectType[];
     /** The methods callers call, described with the schema parts they share. */
     methods?: MethodDescriptions;
+    /** The description the type is declared from, absent for a type declared in code. */
+    description?: ObjectDescription;
     /** The callable procedures of the object's routed methods, shared across stores. */
     callable?: ReturnType<typeof callableProcedures>;
     /** The references held within a field their row shares with their target, by reference. */
@@ -4266,6 +4269,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return secret[of];
     }
 
+    /** The description the type is declared from, absent for a type declared in code. */
+    get description(): ObjectDescription | undefined {
+        return this.cache.description;
+    }
+
     /** Describe the methods callers call, by name, with the schema parts they share. */
     describeMethods(): MethodDescriptions {
         this.cache.methods ??= this.#describeMethods();
@@ -6511,7 +6519,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Declare an object type from a definition, deriving its table, traits and methods. */
-    static declare(input: ObjectInput, module: ModuleMetadata | undefined): ObjectType {
+    static declare(
+        input: ObjectInput,
+        module: ModuleMetadata | undefined,
+        description?: ObjectDescription,
+    ): ObjectType {
         // collect the traits, adding what the roles define, and take the built methods
         const owner = ModuleMetadata.require(module, "defineObject").package;
         const { methods: defined, ...written } = input;
@@ -6674,6 +6686,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 },
             },
         );
+
+        // remember the description it is declared from
+        if (description !== undefined) {
+            type.cache.description = description;
+        }
 
         return type;
     }

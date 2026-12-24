@@ -215,7 +215,7 @@ export class ObjectStoreDescription {
             }
             queued.add(currentKey);
             needed.push(pending);
-            for (const reference of this.pool.references(pending)) {
+            for (const reference of this.pool.references(pending.definition)) {
                 const referredKey = ObjectTypeReference.key(reference);
                 if (this.#pending.has(referredKey) && !queued.has(referredKey)) {
                     queue.push(referredKey);

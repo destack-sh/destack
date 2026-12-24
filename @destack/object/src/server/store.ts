@@ -1931,6 +1931,11 @@ export class ObjectStore {
 
     /** Describe types, their packages' types and their references, else all served. */
     types(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
+        return this.related(types).map((type) => ObjectDescription.of(type));
+    }
+
+    /** List types, their packages' types and their references, else all served. */
+    related(types?: readonly ObjectTypeReference[]): ObjectType[] {
         // index the known types and every type they refer to, the served ones with their attachments
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
         const served = this.#catalog.declared;
@@ -1954,9 +1959,9 @@ export class ObjectStore {
                     !askedKeys.has(ObjectTypeReference.key(reference)),
             );
 
-        // describe each, then its references and the attachments its traits take
+        // list each, then its references and the attachments its traits take
         const pending = [...siblings, ...asked];
-        const described = new Map<string, ObjectDescription>();
+        const related = new Map<string, ObjectType>();
         let reference = pending.pop();
         while (reference !== undefined) {
             const key = ObjectTypeReference.key(reference);
@@ -1966,16 +1971,16 @@ export class ObjectStore {
                     "TYPE_NOT_FOUND",
                     `object type ${reference.type} of '${reference.packageId}' not found`,
                 );
-            } else if (!described.has(key) && !loaded.objects.has(key)) {
-                const description = ObjectDescription.of(type);
-                described.set(key, description);
+            } else if (!related.has(key) && !loaded.objects.has(key)) {
+                related.set(key, type);
                 const attached = type.attachments.map(({ object }) => object.typeReference);
-                pending.push(...loaded.references(description), ...attached);
+                const references = loaded.references(ObjectDescription.definition(type));
+                pending.push(...references, ...attached);
             }
             reference = pending.pop();
         }
 
-        return [...described.values()];
+        return [...related.values()];
     }
 
     /** The replica of the principal's access rows in a scope, which a predicting store follows. */

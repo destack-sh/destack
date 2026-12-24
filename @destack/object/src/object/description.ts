@@ -222,19 +222,34 @@ const EncodedScope = schema
 
 /** An object type as data, with the verbs reading a description. */
 export const ObjectDescription = Object.assign(objectDescription, {
-    /** Encode an object type as data. */
+    /** Describe an object type as data, by the description it is declared from when it has one. */
     of(type: ObjectType): ObjectDescription {
-        // require a valid type, then tag the definition's special values, with its name beside it
+        // require a valid type, and take the description it has
         type.requireValid();
-        const { source } = type;
-        const { name: _name, ...definition } = Position.root(type.name).encodeObject(source);
+        if (type.description !== undefined) {
+            return type.description;
+        }
 
         return {
             name: type.name,
             package: identity(type.package),
-            definition,
+            definition: ObjectDescription.definition(type),
             ...type.describeMethods(),
         };
+    },
+
+    /** Encode a type's definition, tagging its special values, without its name. */
+    definition(type: ObjectType): JsonObject {
+        // read the definition of the description it has
+        if (type.description !== undefined) {
+            return type.description.definition;
+        }
+
+        // encode the one declared in code
+        const { source } = type;
+        const { name: _name, ...definition } = Position.root(type.name).encodeObject(source);
+
+        return definition;
     },
 
     /** Read a method's input or output as a standalone JSON Schema. */
@@ -511,6 +526,7 @@ export class ObjectTypePool {
             return ObjectType.declare(
                 { ...definition, ...(methods === undefined ? {} : { methods }) },
                 { package: description.package },
+                description,
             );
         } catch (error) {
             // NOTE #Suspicious: an engine bug's TypeError reads as an invalid declaration too, until rules throw their own error
@@ -528,7 +544,7 @@ export class ObjectTypePool {
     missing(descriptions: readonly ObjectDescription[]): ObjectTypeReference[] {
         const described = new Set(descriptions.map((each) => ObjectDescription.key(each)));
         const missing = descriptions
-            .flatMap((each) => this.references(each))
+            .flatMap((each) => this.references(each.definition))
             .filter((reference) => !described.has(ObjectTypeReference.key(reference)));
 
         return [...new Map(missing.map((each) => [ObjectTypeReference.key(each), each])).values()];
@@ -543,9 +559,9 @@ export class ObjectTypePool {
         return [...new Map(references).values()];
     }
 
-    /** List the types and policies a description refers to that the pool lacks, lazy ones too. */
-    references(description: ObjectDescription): ObjectTypeReference[] {
-        const references = ObjectTypePool.#references(description.definition, true)
+    /** List the types and policies a definition refers to that the pool lacks, lazy ones too. */
+    references(definition: JsonObject): ObjectTypeReference[] {
+        const references = ObjectTypePool.#references(definition, true)
             .filter(({ reference, kind }) => {
                 const key = ObjectTypeReference.key(reference);
 

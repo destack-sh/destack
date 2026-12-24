@@ -61,7 +61,7 @@ test("digest the channel beside its format", async () => {
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.object.channel/19",
         oldest: 19,
-        digest: "f181bdb3a8106459dd345568d8d88f748beaf20ee24e7e8c80185c754e5f551f",
+        digest: "6962ec65b591e5f0099670af9b0bfa2942bc02491ca5cc9c381c062644dc3aa8",
     });
 });
 
@@ -247,7 +247,7 @@ test("fail a send the node refuses", async () => {
     // declare an object's reference as its type, which the node's schema refuses
     const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-00000000c0de");
     const reference = { packageId, type: "note", scope: "inbox", id: "note-1" };
-    const declared = refusal(party.declare("inbox", [reference]));
+    const declared = refusal(party.declare("inbox", [reference], []));
 
     // fail the declare with the node's refusal instead of waiting
     expect(await declared).toEqual([

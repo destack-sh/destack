@@ -97,7 +97,7 @@ test("refer to every type a description refers to", () => {
     const types = [pin, ...ObjectType.dependencies([pin])];
     const keys = new Set(types.map((type) => ObjectTypeReference.key(type.typeReference)));
     const missing = types
-        .flatMap((type) => ObjectTypePool.of([]).references(ObjectDescription.of(type)))
+        .flatMap((type) => ObjectTypePool.of([]).references(ObjectDescription.definition(type)))
         .filter((reference) => !keys.has(ObjectTypeReference.key(reference)));
 
     expect(missing).toEqual([]);
@@ -320,10 +320,10 @@ const host = defineObject({
     },
 });
 test("roundtrip fields and methods", () => {
-    // describe the type, declare it again and describe that
+    // declare the type again and describe its copy, as the declared one returns the description given
     const described = ObjectDescription.of(sample);
     const declared = nth(ObjectTypePool.of(TYPES).declare([described]), 0);
-    expect(ObjectDescription.of(declared)).toEqual(described);
+    expect(ObjectDescription.of(declared.with({}))).toEqual(described);
 
     // fill a declared input's default as the written type does
     expect(declared.method("create").input?.parse({})).toEqual({ copies: 1 });
@@ -337,6 +337,17 @@ test("roundtrip fields and methods", () => {
         readProcedures(sample),
         declareState([...SYSTEM_TABLES, ...sample.tables], "sqlite"),
         declareState([...SYSTEM_TABLES, ...sample.tables], "postgresql"),
+    ]);
+});
+
+test("describe a declared type by its description", () => {
+    // take the same description, and describe the type anew once a member changes
+    const described = ObjectDescription.of(sample);
+    const declared = nth(ObjectTypePool.of(TYPES).declare([described]), 0);
+    const changed = ObjectDescription.of(declared.with({}));
+    expect([ObjectDescription.of(declared) === described, changed === described]).toEqual([
+        true,
+        false,
     ]);
 });
 
@@ -361,7 +372,7 @@ test("read one host as earlier releases wrote it", () => {
 
     // declare the same type from either, and describe it as this release does
     const declared = nth(ObjectTypePool.of(TYPES).declare([earlier]), 0);
-    expect(ObjectDescription.of(declared)).toEqual(described);
+    expect(ObjectDescription.of(declared.with({}))).toEqual(described);
 });
 
 test("describe an attachment without kinds as before kinds", () => {
@@ -617,7 +628,7 @@ test("roundtrip a named schema in two fields", () => {
     const described = ObjectDescription.of(hours);
     const stored = ObjectDescription.parse(JSON.parse(canonicalize(described)));
     const declared = nth(ObjectTypePool.of([space]).declare([stored]), 0);
-    expect(ObjectDescription.of(declared)).toEqual(described);
+    expect(ObjectDescription.of(declared.with({}))).toEqual(described);
 });
 
 test("encode message fields", () => {
@@ -643,7 +654,7 @@ test("roundtrip test types", () => {
         ObjectDescription.parse(JSON.parse(canonicalize(description))),
     );
     const declared = ObjectTypePool.of([]).declare(stored);
-    expect(declared.map((type) => ObjectDescription.of(type))).toEqual(described);
+    expect(declared.map((type) => ObjectDescription.of(type.with({})))).toEqual(described);
 
     // read the routes, schemas and tables a manifest and a migration read
     expect([

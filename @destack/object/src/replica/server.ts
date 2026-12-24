@@ -3,6 +3,7 @@ import { type Environment, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type JsonObject, JsonValue, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
+import { ObjectDescription } from "../object/description.ts";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import type { ObjectReplica } from "../client/replica.ts";
 import type { MutationContext } from "../client/submission.ts";
@@ -23,6 +24,7 @@ import {
     type RowChange,
     type Send,
     type SendOf,
+    type DeclareAnswer,
 } from "./channel.ts";
 import type { ObjectRemote, ObjectSync } from "./remote.ts";
 import type { ObjectQueryInput } from "./replica.ts";
@@ -224,12 +226,21 @@ export class ObjectChannelServer {
                 }
                 channel.notify({ kind: "answer", to, id, value: null });
             }
-            // hold more types in the scope's replica, answering how they are described
+            // declare more types in the scope's replica, describing those the party lacks
             else if (send.verb === "declare") {
                 const replica = await this.#replicas(send.scope);
                 await replica.$declare(send.types);
-                const described = replica.$store.types(send.types);
-                channel.notify({ kind: "answer", to, id, value: described });
+                const known = new Set(send.known);
+                const related = replica.$store.related(send.types);
+                const value: DeclareAnswer = {
+                    types: related.map((type) => sync.ObjectTypeReference.of(type.typeReference)),
+                    descriptions: related
+                        .filter(
+                            (type) => !known.has(sync.ObjectTypeReference.key(type.typeReference)),
+                        )
+                        .map((type) => ObjectDescription.of(type)),
+                };
+                channel.notify({ kind: "answer", to, id, value });
             }
             // stream a read's values from the scope's node until abandoned, a measure or check whole
             else if (
