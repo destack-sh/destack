@@ -3447,6 +3447,9 @@ export class ObjectStore {
             for (const entry of mutation.calls) {
                 results.push(await run(entry, caller, "write", CallSite.store));
             }
+
+            // write the predicted changes into the database
+            await transaction.changes.apply(database);
         } catch (error) {
             // leave the mutation to its home when the replica lacks a target
             // NOTE #Suspicious: Submission.predicted types the result, which an unpredicted call leaves undefined
@@ -3459,11 +3462,11 @@ export class ObjectStore {
                 };
             }
 
-            throw error;
-        }
+            // tell a duplicate by the object's names, as its home does
+            const types = mutation.calls.map(({ type }) => this.requireType(type));
 
-        // write the predicted changes into the database
-        await transaction.changes.apply(database);
+            throw types.reduce((failure, type) => type.conflict(failure), error);
+        }
 
         return {
             results,
@@ -4107,6 +4110,7 @@ export class ObjectStore {
                 // log the refusal
                 this.instruments.log.warn("destack.object.mutation.refused", {
                     "destack.object.mutation.id": mutation.id,
+                    "destack.object.mutation.type": nth(mutation.calls, 0).type.type,
                     "destack.object.mutation.method": nth(mutation.calls, 0).method,
                     "destack.caller.subject": Subject.key(caller.subject),
                     "destack.caller.actors": caller.actors
