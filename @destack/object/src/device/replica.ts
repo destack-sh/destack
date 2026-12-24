@@ -1205,13 +1205,12 @@ export class DeviceReplica<
         );
     }
 
-    /** Open a client over a database and a connection only it uses, until the stack closes. */
+    /** Open a client over a database and a lent connection until the stack closes. */
     static async start<const Objects extends Readonly<Record<string, ObjectType>>>(
         options: ObjectClientOptions<Objects> & { readonly remote: ObjectConnection },
         stack: AsyncDisposableStack,
     ): Promise<DeviceClient<Objects>> {
-        // open the client, closed with the stack before its connection
-        stack.defer(() => options.remote.close("the device replica closed"));
+        // open the client, closed with the stack
         const client = await DeviceReplica.open(options);
         stack.defer(() => client.$close());
 

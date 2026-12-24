@@ -111,6 +111,7 @@ import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
 import { testLocal } from "../test/server.ts";
+import { relationship } from "../access/relationship.ts";
 import {
     closingLane,
     closingPackage,
@@ -1644,6 +1645,73 @@ test("declare a type with its package's types", async () => {
     ]);
 });
 
+test("decide a permission that a declared type adds to a held one", async () => {
+    // serve reports, and bulletins that go on archivable objects
+    const report = defineObject(
+        {
+            name: "report",
+            plural: "reports",
+            title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+            scope: space,
+            fields: { owner: field.subject().caller().hidden() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [archivable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const bulletin = defineObject(
+        {
+            name: "bulletin",
+            plural: "bulletins",
+            title: t`${plural(argument("count"), { one: "bulletin", other: "bulletins" })}`,
+            scope: space,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            on: [{ trait: "archivable", by: "read" }],
+            traits: [nested({ in: "any", add: "announce" })],
+        },
+        (method) => ({ list: method.list() }),
+    );
+    const bulletins = definePackage({ ...testIdentity, objects: [report, bulletin] });
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    await using home = await TestObjectStore.open({
+        packages: [bulletins],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+        simulation,
+    });
+
+    // open a device of plain reports, and create one
+    const { environment, scope } = home;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { report });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { report },
+        scope,
+        caller,
+        remote: home.as(alice).connect(bulletins, { scope }),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(() => tasks.close());
+    const reports = client.report.findMany().subscribe();
+    onTestFinished(() => reports.close());
+    await reports.ready;
+    const { id } = await client.report.create({});
+
+    // declare bulletins, then ask to add one to the report
+    await client.$declare([bulletin.typeReference]);
+    const check = bulletin.creationCheck(scope, report.reference(scope, id));
+
+    expect(await client.$permits(check).read()).toBe(true);
+});
+
 test("declare the types a rollup reads", async () => {
     // open a device
     const simulation = testSimulation();
@@ -1676,6 +1744,33 @@ test("declare the types a rollup reads", async () => {
         "note",
         "notebook",
     ]);
+});
+
+test("leave a lent connection open", async () => {
+    // replicate notebooks over a connection of alice
+    const { connection, connect, simulation } = await serveNotes();
+    const environment = simulation.environment("device");
+    const alice = Identifier.create("user", environment);
+    const caller = principal.user.reference("universe", alice);
+    const lent = connection(alice).at(spaceId);
+    const first = await connect(alice).notebook.create({ spaceId, name: "Research" });
+    const replicate = async () => {
+        await using stack = new AsyncDisposableStack();
+        const objects = { notebook, note };
+        const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+        stack.defer(() => storage.close());
+        await DeviceReplica.migrate(storage.database, spaceId, objects);
+        const { database } = storage;
+        const client = await DeviceReplica.start(
+            { environment, database, objects, scope: spaceId, caller, remote: lent },
+            stack,
+        );
+
+        return (await client.notebook.findMany({})).map(({ id }) => id);
+    };
+
+    // replicate them again over it once the first replica closed
+    expect([await replicate(), await replicate()]).toEqual([[first.id], [first.id]]);
 });
 
 test("ready space tabs after chains", async () => {
@@ -2673,6 +2768,80 @@ test("follow nested cards through reopen", async () => {
     // open it again over the same device database, as the next page load does
     const second = await open();
     expect({ first, second }).toEqual({ first: ["Milk"], second: ["Milk"] });
+});
+
+test("show the rows the replica has through a reopen after the follows lapsed", async () => {
+    // serve alice's notes with a notebook, and follow it on a device
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connect, connection, environment } = await serveNotes({ simulation });
+    const alice = Identifier.create("user", world);
+    const machine = connect(alice);
+    await machine.notebook.create({ spaceId, name: "Travel" });
+    const objects = { notebook, note, relationship };
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const open = async () => {
+        const stack = new AsyncDisposableStack();
+        const client = await DeviceReplica.start(
+            {
+                environment,
+                database: storage.database,
+                objects,
+                scope: spaceId,
+                caller: principal.user.reference("universe", alice),
+                remote: connection(alice).at(spaceId),
+            },
+            stack,
+        );
+
+        return { client, stack };
+    };
+    const first = await open();
+    const followed = first.client.notebook.findMany().subscribe();
+    await followed.ready;
+    await followed.close();
+    const related = first.client.relationship.findMany().subscribe();
+    await related.ready;
+    await related.close();
+    await first.stack.disposeAsync();
+
+    // lapse its follows, open the device again with another query, then follow the notebooks
+    await storage.database.transaction(async (transaction) => {
+        await transaction.delete(shapeFollower);
+    });
+    const second = await open();
+    onTestFinished(() => second.stack.disposeAsync());
+    const kept = (await second.client.$store.followers()).flatMap(({ queries }) =>
+        queries.map(({ object }) => object),
+    );
+    const notes = second.client.note.findMany().subscribe();
+    onTestFinished(() => notes.close());
+    const notebooks = second.client.notebook.findMany().subscribe();
+    onTestFinished(() => notebooks.close());
+
+    // read every list until the home's next notebook arrives
+    const lists: string[] = [];
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    await notes.ready;
+    const adding = machine.notebook.create({ spaceId, name: "Recipes" });
+    for await (const { value, isComplete } of Subscription.watch(notebooks, stopping.signal)) {
+        const names = value.map(({ name }) => name).toSorted();
+        const list = `${isComplete ? "complete" : "partial"}: ${names.join(", ")}`;
+        if (lists.at(-1) !== list) {
+            lists.push(list);
+        }
+        if (names.length === 2) {
+            break;
+        }
+    }
+    await adding;
+    expect({ kept: [...new Set(kept)].toSorted(), lists }).toEqual({
+        kept: ["notebook", "relationship"],
+        lists: ["complete: Travel", "complete: Recipes, Travel"],
+    });
 });
 
 test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
