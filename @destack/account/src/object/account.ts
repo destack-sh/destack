@@ -3,7 +3,6 @@ import {
     anyone,
     Authorization,
     Caller,
-    CONTAINED,
     contained,
     none,
     permission,
@@ -86,7 +85,7 @@ export const account = defineObject(
             relations: {
                 merchant: { subjects: [region.members("sell")], grantedBy: "place" },
                 server: { subjects: [principal.machine], grantedBy: "place" },
-                home: { subjects: [principal.space, principal.space.members(CONTAINED)] },
+                home: { subjects: [principal.space] },
                 publisher: {
                     subjects: [principal.user, principal.client],
                     grantedBy: "manage",
@@ -315,13 +314,12 @@ export const Account = {
         const merchant = { relation: "merchant", subject: Region.merchant(regionId) };
         const homed = principal.space.reference(Scope.universe.id, Account.home(object.id));
         const home = { relation: "home", subject: homed };
-        const inside = { relation: "home", subject: { ...homed, relation: CONTAINED } };
         const shown = { relation: "public", subject: anyone.reference("*", "*") };
 
         // leave an organization's account to the organization's members
         const scope = await Scope.object(context, context.scope);
         if (organization.is(scope)) {
-            return { relationships: [merchant, home, inside, shown] };
+            return { relationships: [merchant, home, shown] };
         }
 
         // require a creator of a user's account
@@ -331,7 +329,7 @@ export const Account = {
         }
 
         return {
-            relationships: [{ relation: "owner", subject: creator }, merchant, home, inside, shown],
+            relationships: [{ relation: "owner", subject: creator }, merchant, home, shown],
             owner: { ...object, relation: "owner" },
         };
     },
