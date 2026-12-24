@@ -172,16 +172,18 @@ function splitMethod<const Permission extends string>(permission: Permission) {
             output: ObjectReference,
         })
         .replace(async (call) => {
-            // end or skip in the series, then copy it with what it contains
+            // read what ends or skips in the series, and the values of the new object
             const target = present(call.target, "the object to split");
             const times = present(call.object.timed, `the times of ${call.object.name}`);
             const { series, object } = times.split(
                 Table.json(call.object.table, Row.parse(target)),
                 call.input,
             );
+
+            // write the series, then copy it with what it contains as the installation
             await call.update(series);
             const id = await call.deriveId(call.object.identity);
-            await call.copy(call.object, target, object, id);
+            await call.copy(call.object, target, object, id, await call.as(call.self));
 
             return call.object.reference(call.scope, id);
         });

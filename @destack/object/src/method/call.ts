@@ -161,6 +161,14 @@ export const RowRevision = Object.assign(
 /** A controlled target's generation, stored by its trait beside the record columns. */
 const GENERATION = schema.number().int();
 
+/** Who created a record and who last changed it. */
+interface Authors {
+    /** The subject that created the record, null for the platform. */
+    readonly createdBy: Subject | null;
+    /** The subject that last changed the record, null for the platform. */
+    readonly updatedBy: Subject | null;
+}
+
 /** One call of a method, served or predicted, typed by its method's declaration. */
 export class MethodCall<
     Configuration extends MethodConfiguration = MethodConfiguration,
@@ -208,6 +216,8 @@ export class MethodCall<
     readonly expansion?: readonly BranchEntry[];
     /** Whether the call checks its references per write or once its caller wrote them all. */
     readonly constraints?: "immediate" | "deferred";
+    /** Who created and last changed the object a creation writes, its caller when absent. */
+    readonly authors?: Authors;
     /** The fields the call was made of, which replicates change. */
     readonly #fields: MethodCallOptions<Configuration, Prepared, Id, Target>;
 
@@ -255,6 +265,9 @@ export class MethodCall<
         }
         if (fields.constraints !== undefined) {
             this.constraints = fields.constraints;
+        }
+        if (fields.authors !== undefined) {
+            this.authors = fields.authors;
         }
     }
 
@@ -554,6 +567,22 @@ export class MethodCall<
         changes: Partial<MethodCallOptions<Configuration, Prepared, Id, Target>>,
     ): MethodCall<Configuration, Prepared, Id, Target> {
         return new MethodCall({ ...this.#fields, ...changes });
+    }
+
+    /** Read the call as another caller's, authorized anew in the same transaction. */
+    async as(this: MethodCall, caller: AccessContext): Promise<MethodCall> {
+        // refuse a prediction, which only its home authorizes
+        const location = this.execution;
+        if (location.isPredicted) {
+            throw this.#unauthorized();
+        }
+
+        // authorize the caller at the call's time
+        const { store, transaction } = location;
+        const options = { now: this.now };
+        const authorization = await store.authorize(transaction, this.scope, caller, options);
+
+        return this.with({ caller, location: { ...location, authorization } });
     }
 
     /** Read the context as creating or acting on the object under an identifier. */
@@ -2308,16 +2337,21 @@ export class MethodCall<
         );
     }
 
-    /** Copy an object with its children, pointing the references inside the tree at the copies. */
+    /**
+     * Copy an object with its children, pointing the references inside the tree at the copies.
+     *
+     * A copy another caller creates is refused unless this one may read all of it.
+     */
     async copy(
         this: MethodCall,
         type: ObjectType,
         source: Row,
         overrides: JsonObject,
         id: string,
+        creator: MethodCall = this,
     ): Promise<Select<Table>> {
         // plan the root under its identifier and the rest of the tree under fresh ones
-        const plan = await this.#plan(type, source, { kind: "call" }, id);
+        const plan = await this.#plan(type, source, { kind: "call" }, id, creator);
         const ids = new Map(
             plan.map((copy) => [
                 ObjectReference.key(copy.type.reference(this.scope, copy.sourceId)),
@@ -2332,7 +2366,7 @@ export class MethodCall<
         const rows = [];
         for (const [index, copy] of plan.entries()) {
             const values = index === 0 ? overrides : mark;
-            rows.push(await this.#create(copy, values, ids));
+            rows.push(await this.#create(copy, values, ids, creator));
         }
         if (!this.isPredicted) {
             await this.requireTargets(this.execution.transaction.changes.changes);
@@ -2348,6 +2382,7 @@ export class MethodCall<
         source: Row,
         place: Copy["place"],
         id: string,
+        creator: MethodCall,
     ): Promise<Copy[]> {
         // plan the object under its identifier
         const sourceId = RowRevision.parse(source).id;
@@ -2359,9 +2394,9 @@ export class MethodCall<
         const under = { kind: "parent", type, sourceId } as const;
         for (const child of this.objects.filter((each) => each.nestsIn(type) && each.isCopyable)) {
             const parent = { parent: child.parentOf(type, sourceId) };
-            for (const each of await this.#readable(child, parent, phases)) {
+            for (const each of await this.#readable(child, parent, phases, creator)) {
                 const childId = await this.deriveId(child.identity);
-                plan.push(...(await this.#plan(child, each, under, childId)));
+                plan.push(...(await this.#plan(child, each, under, childId, creator)));
             }
         }
 
@@ -2373,21 +2408,24 @@ export class MethodCall<
             const owner = { [content.reference]: { id: sourceId } };
             const top =
                 content.type.fields["parent"] === undefined ? {} : { parent: { isNull: true } };
-            for (const each of await this.#readable(content.type, { ...owner, ...top }, phases)) {
+            const rows = await this.#readable(content.type, { ...owner, ...top }, phases, creator);
+            for (const each of rows) {
                 const contentId = await this.deriveId(content.type.identity);
-                plan.push(...(await this.#plan(content.type, each, { kind: "source" }, contentId)));
+                const beside = { kind: "source" } as const;
+                plan.push(...(await this.#plan(content.type, each, beside, contentId, creator)));
             }
         }
 
         return plan;
     }
 
-    /** Read the matching rows of a type in some phases that the caller may read. */
+    /** Read the matching rows the caller may read, refusing a hidden one to another creator. */
     async #readable(
         this: MethodCall,
         type: ObjectType,
         match: OpenCondition,
         phases: readonly ObjectPhase[],
+        creator: MethodCall,
     ): Promise<Row[]> {
         // read the matching rows in the phases
         const where = { AND: [{ scope: this.scope }, match, type.lifecycle.where(phases)] };
@@ -2399,7 +2437,20 @@ export class MethodCall<
         // keep the rows the caller may read
         const readable = await MethodCall.#filter(this.authorization, type, type.reading, matched);
 
+        // refuse to leave one out of another creator's copy
+        if (creator !== this && readable.length < matched.length) {
+            throw this.#unreadable();
+        }
+
         return readable.map((record) => Row.parse(record));
+    }
+
+    /** Refuse a copy of the target, whose caller may not read all of it. */
+    #unreadable(this: MethodCall): Error {
+        return ObjectError.of(
+            "WRITE_DENIED",
+            `copy of ${this.object.name} '${this.scope}/${String(this.id)}' is forbidden: the caller cannot read all of it`,
+        );
     }
 
     /** Create one copy of a plan, its references pointing into the tree. */
@@ -2408,6 +2459,7 @@ export class MethodCall<
         copy: Copy,
         overrides: JsonObject,
         ids: ReadonlyMap<string, string>,
+        creator: MethodCall,
     ): Promise<Select<Table>> {
         // redact guarded and sensitive fields before copying values and texts
         const { type, sourceId, id, place } = copy;
@@ -2418,6 +2470,11 @@ export class MethodCall<
             : await this.authorization.redact(type, [source]);
         const visible = redacted?.rows[0] ?? source;
         const hidden = redacted?.hidden[0] ?? [];
+        if (creator !== this && hidden.length > 0) {
+            throw this.#unreadable();
+        }
+
+        // read the values a creation takes
         const json = table.encodeRecord(visible);
         const fields = type.created.flatMap((name): [string, JsonValue][] => {
             // leave out ids, a root's place, texts, states, numbers and guarded defaults
@@ -2449,10 +2506,21 @@ export class MethodCall<
                 : json["parent"] === undefined
                   ? {}
                   : { parent: json["parent"] };
-        const caller = this.#callerFields(type, json);
+        const caller = creator.#callerFields(type, json);
         const input = JsonValue.object({ id, ...values, ...caller, ...nesting, ...overrides });
 
-        return await this.#createAs(type, input, id);
+        // leave the author to another creator's copy, with this caller as its editor
+        const { createdBy } = Table.record(type.table, source);
+        const author = Subject.safeParse(createdBy).data ?? null;
+        const editor = this.caller.subject;
+        const authors = {
+            createdBy: author,
+            updatedBy: editor === undefined ? null : Subject.object(editor),
+        };
+
+        return creator === this
+            ? await this.#createAs(type, input, id)
+            : await creator.with({ authors }).#createAs(type, input, id);
     }
 
     /** Read the fields naming who made a copied object, kept in a copy no person makes. */
@@ -2687,10 +2755,10 @@ export class MethodCall<
             ...(isCreatedTimed ? { createdAt: this.now } : {}),
             ...(isUpdatedTimed ? { updatedAt: this.now } : {}),
             ...(isAuthored
-                ? {
+                ? (this.authors ?? {
                       createdBy: Subject.object(caller),
                       updatedBy: Subject.object(caller),
-                  }
+                  })
                 : {}),
             ...managed,
         };
@@ -3140,6 +3208,7 @@ export type MethodCallOptions<
     | "run"
     | "expansion"
     | "constraints"
+    | "authors"
 > & {
     /** The input, which a creation's or update's hook may extend by any field it writes. */
     readonly input: InputValueOf<Configuration> &

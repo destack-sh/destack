@@ -1,12 +1,22 @@
 import { refuseInput } from "../error/error.ts";
 import { Timed, timed } from "./timed.ts";
-import { principal, Role, through } from "@destack/access";
+import { intersection, principal, relation, resource, Role, through, union } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { PlainDate, present, Repeat, TimeZone } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { Scope } from "@destack/sync";
 import { users } from "../../tests/fixture/user.ts";
-import { defineObject, definePackage, field, shareable, type ObjectType } from "../index.ts";
+import {
+    authored,
+    defineObject,
+    definePackage,
+    field,
+    nested,
+    RICH_TEXT,
+    shareable,
+    tracked,
+    type ObjectType,
+} from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { space } from "../test/space.ts";
@@ -119,6 +129,139 @@ const meetingPackage = definePackage({
 /** Make the days of a trip. */
 function trip(startsOn: string, endsOn: string) {
     return { kind: "days" as const, startsOn, endsOn };
+}
+
+/** Diaries of a space, whose helpers write lessons without organizing them. */
+const diary = defineObject(
+    {
+        name: "diary",
+        plural: "diaries",
+        title: t`${plural(argument("count"), { one: "diary", other: "diaries" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        traits: [shareable({}), tracked({ by: "write" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Lessons of a diary, whose price and notes a helper reads while they are open. */
+const lesson = defineObject(
+    {
+        name: "lesson",
+        plural: "lessons",
+        title: t`${plural(argument("count"), { one: "lesson", other: "lessons" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string().labeled(t`title`),
+            when: field
+                .variant({
+                    days: {
+                        title: t`All day`,
+                        members: { startsOn: field.date(), endsOn: field.date() },
+                    },
+                })
+                .labeled(t`when`),
+            repeat: field
+                .json(Repeat)
+                .optional()
+                .labeled(t`repeat`),
+            replaces: field
+                .struct({
+                    series: field
+                        .reference((): ObjectType => lesson)
+                        .local()
+                        .inverse("changes"),
+                    date: field.date(),
+                })
+                .optional()
+                .labeled(t`replaces`),
+            helper: field
+                .reference(principal.user)
+                .optional()
+                .relate("helper")
+                .labeled(t`helper`),
+            price: field
+                .integer()
+                .default(0)
+                .guard({ read: "inspect" })
+                .guardWrite("organize")
+                .labeled(t`price`),
+            notes: field
+                .text(RICH_TEXT)
+                .guard({ read: "inspect" })
+                .labeled(t`notes`),
+            isOpen: field
+                .boolean()
+                .default(false)
+                .guardWrite("organize")
+                .labeled(t`open`),
+        },
+        access: {
+            attributes: { "is-open": "boolean" },
+            relations: { helper: { subjects: [principal.user] } },
+            permissions: {
+                read: union(relation("helper"), through("parent", "read")),
+                write: union(relation("helper"), through("parent", "write")),
+                organize: through("parent", "write"),
+                inspect: union(
+                    through("parent", "read"),
+                    intersection(relation("helper"), resource({ "is-open": { eq: true } })),
+                ),
+            },
+            reserved: ["read", "write", "organize", "inspect"],
+        },
+        traits: [
+            nested({ in: diary, add: "write", move: "organize" }),
+            timed({
+                in: "when",
+                kinds: { days: { start: "startsOn", end: "endsOn" } },
+                repeat: "repeat",
+                replaces: "replaces",
+                by: "write",
+            }),
+            authored({ by: "write" }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+    }),
+);
+
+/** Diaries and lessons beside the platform's own types. */
+const lessonPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), diary, lesson],
+});
+
+/** Open Alice's diary with a daily lesson Bob helps with, whose price and notes he may read. */
+async function openLesson(isOpen: boolean) {
+    // serve a private space of Alice
+    const objects = await TestObjectStore.open({
+        packages: [lessonPackage],
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const alice = objects.as(users.alice).client(lessonPackage);
+    const { scope } = objects;
+
+    // repeat a lesson each day
+    const { id: diaryId } = await alice.diary.create({ scope, title: "Cello" });
+    const { id } = await alice.lesson.create({
+        scope,
+        parent: { id: diaryId },
+        title: "Cello",
+        when: trip("2027-01-04", "2027-01-04"),
+        repeat: { rules: [{ frequency: "daily" }], firstDay: 1, added: [], skipped: [] },
+        helper: principal.user.reference(Scope.universe.id, users.bob),
+        price: 40,
+        notes: [{ text: "Bring the bow" }],
+        isOpen,
+    });
+    const bob = objects.as(users.bob).client(lessonPackage);
+
+    return { objects, alice, bob, scope, id, diaryId };
 }
 
 /** Read periods in UTC, at a fixed time now. */
@@ -607,6 +750,87 @@ test("refuse splits a series does not allow, and leave it as it was", async () =
         `permission 'meeting.write' is forbidden: user 'universe/${users.bob}' cannot write meeting '${scope}/${id}'`,
     ]);
     expect(await client.meeting.findMany({ scope })).toEqual(before);
+});
+
+test("split a series as a helper, keeping what only its organizer writes", async () => {
+    // serve a daily lesson of Alice's diary, open to Bob, its helper
+    const { alice, bob, scope, id, diaryId } = await openLesson(true);
+    const base = { scope, id, date: "2027-01-06" } as const;
+
+    // try to write the organizer's fields with the period
+    const period = { start: "2027-01-07", end: "2027-01-07" };
+    const forged = {
+        ...period,
+        price: 1,
+        isOpen: false,
+        parent: { id: "diary-1" },
+        createdBy: principal.user.reference(Scope.universe.id, users.bob),
+    };
+    const refusal = await bob.lesson.split({ ...base, take: "one", period: forged }).then(
+        () => "done",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    expect(refusal).toBe(
+        'invalid input: period: unrecognized keys: "price", "isOpen", "parent", "createdBy"',
+    );
+
+    // move one date, then split off the following ones
+    const one = await bob.lesson.split({ ...base, take: "one", period });
+    const following = await bob.lesson.split({ ...base, date: "2027-01-09", take: "following" });
+
+    // expect the organizer's fields, author and diary on every lesson
+    const rows = await alice.lesson.findMany({ scope });
+    const read = await Promise.all(
+        rows.map(async (row) => ({
+            role: row.id === id ? "series" : row.id === one.id ? "one" : "following",
+            startsOn: row.when.startsOn,
+            price: row.price,
+            isOpen: row.isOpen,
+            author: row.createdBy?.id,
+            editor: row.updatedBy?.id,
+            diary: row.parent.id,
+            notes: (await alice.lesson.get({ scope, id: row.id })).notes,
+        })),
+    );
+    const same = {
+        price: 40,
+        isOpen: true,
+        author: users.alice,
+        editor: users.bob,
+        diary: diaryId,
+        notes: [{ text: "Bring the bow" }],
+    };
+    expect(following.type).toBe("lesson");
+    expect(read.toSorted((left, right) => left.role.localeCompare(right.role))).toEqual([
+        { role: "following", startsOn: "2027-01-09", ...same },
+        { role: "one", startsOn: "2027-01-07", ...same },
+        { role: "series", startsOn: "2027-01-04", ...same },
+    ]);
+});
+
+test("refuse a split whose caller cannot read the whole series", async () => {
+    // serve a daily lesson whose price and notes Bob, its helper, cannot read
+    const { objects, alice, bob, scope, id } = await openLesson(false);
+    const before = await alice.lesson.findMany({ scope });
+
+    // split it as Bob, and as Carol, who cannot open the space
+    const base = { scope, id, date: "2027-01-06", take: "one" } as const;
+    const carol = objects.as(users.carol).client(lessonPackage);
+    const refusals = await Promise.all(
+        [bob, carol].map((client) =>
+            client.lesson.split(base).then(
+                () => "done",
+                (error: unknown) => (error instanceof Error ? error.message : String(error)),
+            ),
+        ),
+    );
+
+    // expect both refused, and the series untouched
+    expect(refusals).toEqual([
+        `copy of lesson '${scope}/${id}' is forbidden: the caller cannot read all of it`,
+        `scope '${scope}' not found`,
+    ]);
+    expect(await alice.lesson.findMany({ scope })).toEqual(before);
 });
 
 test("place timed objects on one axis", () => {
