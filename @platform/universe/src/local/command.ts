@@ -158,14 +158,10 @@ export async function publishLocal(
 ): Promise<void> {
     // ship the checkout's releases
     const local = await LocalUniverse.of(arguments_, environment);
-    const isReleased = await local.publish("distribution");
+    const isReleased = await local.ship();
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });
-
-    // wait for a start serving the new manifest
-    const manifest = await local.manifest();
-    await local.awaitStart((start) => start.manifest === manifest);
 }
 
 /** Drop a local universe's state, then serve it: `local reset [--fresh] [<flags>]`. */

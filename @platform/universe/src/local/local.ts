@@ -32,6 +32,7 @@ import { MachineHome } from "@destack/machine/home";
 import { Command } from "@destack/machine/process";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
+import { SpaceMount } from "@destack/object";
 import { Health } from "@destack/object/server";
 import type { HostListening } from "@destack/object/workload";
 import {
@@ -172,6 +173,12 @@ const READINESS = "/readyz";
 
 /** How long the universe's machines may take to serve every space. */
 const READY_MILLISECONDS = 60_000;
+
+/** The name of a stored space's directory, its identifier. */
+const SPACE = schema.identifier("space");
+
+/** How long a stored space may take to serve once its machine does, in milliseconds. */
+const SPACE_MILLISECONDS = 20_000;
 
 /** The longest pause between loopback readiness probes, in milliseconds. */
 const LOOPBACK_POLL_MILLISECONDS = 100;
@@ -910,6 +917,81 @@ export class LocalUniverse {
         this.scope.log.info("platform.distribution.linked", {
             "file.path": this.distribution,
         });
+    }
+
+    /** Publish the checkout's releases and wait until the spaces that served before serve them. */
+    async ship(): Promise<boolean> {
+        // publish, then wait until the universe serves the new distribution
+        const before = await this.#refusals();
+        const isReleased = await this.publish("distribution");
+        const manifest = await this.manifest();
+        await this.awaitStart((start) => start.manifest === manifest);
+
+        // fail for a space that served before and refuses now
+        const refusals = [...(await this.#refusals())].filter(([space]) => !before.has(space));
+        if (refusals.length > 0) {
+            const reasons = refusals.map(([space, reason]) => `space '${space}': ${reason}`);
+            throw new Error(
+                `release cannot serve, correct it and run 'just local restart':\n${reasons.join("\n")}`,
+            );
+        }
+
+        return isReleased;
+    }
+
+    /** Read why each stored space that does not serve refuses, by space. */
+    async #refusals(): Promise<ReadonlyMap<string, string>> {
+        // ask the spaces of each region's machine
+        const { files } = this.environment;
+        const refusals = new Map<string, string>();
+        for (const region of this.deployment.regions) {
+            // read the spaces the region's machine stores, none on workerd
+            const directory = join(this.directory, "machines", region.code, "spaces");
+            const entries = (await files.exists(directory))
+                ? await files.readDirectory(directory)
+                : [];
+            const spaces = entries
+                .map(({ name }) => name)
+                .filter((name) => SPACE.safeParse(name).success);
+
+            // ask each one
+            const origin = this.deployment.machineOrigin(region);
+            await Promise.all(
+                spaces.map(async (space) => {
+                    const refusal = await this.#refusal(SpaceMount.url(origin, space));
+                    if (refusal !== undefined) {
+                        refusals.set(space, refusal);
+                    }
+                }),
+            );
+        }
+
+        return refusals;
+    }
+
+    /** Ask a space until it serves, answering why it does not by the deadline. */
+    async #refusal(url: string): Promise<string | undefined> {
+        // ask again while it starts, as a space starts on demand
+        const { clock, network } = this.environment;
+        const deadline = clock.now() + SPACE_MILLISECONDS;
+        let refusal = "it was not asked";
+        while (clock.now() < deadline) {
+            const answered = await network
+                .fetch(new Request(`${url}${READINESS}`))
+                .catch((error: unknown) => String(error));
+            if (typeof answered === "string") {
+                refusal = answered;
+            } else if (answered.ok) {
+                await answered.body?.cancel();
+
+                return undefined;
+            } else {
+                refusal = (await answered.text()).trim();
+            }
+            await clock.sleep(LOOPBACK_POLL_MILLISECONDS);
+        }
+
+        return refusal;
     }
 
     /** Publish the checkout's releases as a deploy does, answering whether it released any. */
