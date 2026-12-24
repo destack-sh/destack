@@ -1,7 +1,8 @@
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
-import { ReloadStream } from "./reload.ts";
+import { makePageLeave } from "../location/leave.ts";
+import { PageBuilds, ReloadStream } from "./reload.ts";
 
 /** A reload stream's idle frame, as the origin sends it. */
 const KEEPALIVE = ":\n\n";
@@ -118,4 +119,109 @@ test("read a change among a stream's frames", () => {
         ReloadStream.isChanged(`${KEEPALIVE}${KEEPALIVE}`),
         ReloadStream.isChanged(`${KEEPALIVE}${CHANGE}`),
     ]).toEqual([false, false, false, true]);
+});
+
+/** A page as a person left it when its origin serves another build. */
+interface Visit {
+    /** Whether the person touched the page. */
+    readonly isTouched: boolean;
+    /** Whether the page is hidden. */
+    readonly isHidden?: boolean;
+    /** Whether a reload brought the page here. */
+    readonly isReloaded?: boolean;
+    /** Put something on the page, returning how to take it off. */
+    readonly place?: () => () => void;
+}
+
+/** Put a focused element on the page, returning how to take it off. */
+function append(name: "input" | "iframe"): () => void {
+    const element = document.createElement(name);
+    document.body.append(element);
+    element.focus();
+
+    return () => element.remove();
+}
+
+/** Put a frame of another origin on the page, returning how to take it off. */
+function appendFrame(): () => void {
+    // hide its document
+    const remove = append("iframe");
+    const [frame] = document.querySelectorAll("iframe");
+    Object.defineProperty(frame, "contentDocument", { value: null });
+
+    return remove;
+}
+
+/** Serve another build to a visited page, then clear it and hide it. */
+async function outdate({ isTouched, isHidden = false, isReloaded = false, place }: Visit) {
+    // open the page as the person left it
+    await using simulation = testSimulation();
+    const browser = new BrowserSimulation(simulation).environment("page");
+    const { display, navigation } = browser;
+    Object.defineProperty(navigator, "userActivation", {
+        value: { hasBeenActive: isTouched },
+        configurable: true,
+    });
+    onTestFinished(() => void Reflect.deleteProperty(navigator, "userActivation"));
+    const entry = Object.assign(performance.mark("page"), { type: "reload" });
+    const reading = vi.spyOn(performance, "getEntriesByType");
+    reading.mockReturnValue(isReloaded ? [entry] : []);
+    onTestFinished(() => reading.mockRestore());
+    const remove = place?.();
+    if (isHidden) {
+        display.turn("hidden");
+    }
+
+    // serve another build
+    const network = { ...browser.network, fetch: async () => new Response(CHANGE) };
+    const builds = new PageBuilds({ ...browser, network });
+    builds.follow("https://app.test/reload", "build-1", "2026.12.1", new AbortController().signal);
+    await simulation.wait(simulation.clock.sleep(1));
+    const atOnce = navigation.loads.length;
+    const isOffered = builds.isOutdated();
+
+    // clear the page and hide it
+    remove?.();
+    display.turn("visible");
+    await simulation.wait(simulation.clock.sleep(1));
+    display.turn("hidden");
+    await simulation.wait(simulation.clock.sleep(1));
+
+    return { atOnce, isOffered, afterHiding: navigation.loads.length };
+}
+
+test("reload an outdated page once nobody uses it", async () => {
+    // reload an untouched page and a hidden one at once
+    const reloaded = { atOnce: 1, isOffered: false, afterHiding: 1 };
+    expect({
+        untouched: await outdate({ isTouched: false }),
+        autofocused: await outdate({ isTouched: false, place: () => append("input") }),
+        hidden: await outdate({ isTouched: true, isHidden: true }),
+    }).toEqual({ untouched: reloaded, autofocused: reloaded, hidden: reloaded });
+
+    // offer the reload in front, and take it once the person leaves
+    const offered = { atOnce: 0, isOffered: true, afterHiding: 1 };
+    expect(await outdate({ isTouched: true })).toEqual(offered);
+
+    // keep a page with work on it until it is clear
+    const hidden = { isTouched: true, isHidden: true };
+    expect({
+        unsaved: await outdate({ ...hidden, place: makePageLeave }),
+        typing: await outdate({ ...hidden, place: () => append("input") }),
+    }).toEqual({ unsaved: offered, typing: offered });
+
+    // reload a page by itself only once until the person touches it
+    expect(await outdate({ isTouched: false, isReloaded: true })).toEqual({
+        atOnce: 0,
+        isOffered: true,
+        afterHiding: 0,
+    });
+});
+
+test("leave an outdated page with a frame of another origin", async () => {
+    expect(await outdate({ isTouched: true, isHidden: true, place: appendFrame })).toEqual({
+        atOnce: 0,
+        isOffered: true,
+        afterHiding: 1,
+    });
 });

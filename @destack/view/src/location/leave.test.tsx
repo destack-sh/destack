@@ -1,21 +1,13 @@
 import { expect, test } from "@destack/test";
 import { createRoot, createSignal, flush } from "solid-js";
-import { createPageLeaveBlocker, makePageLeave } from "./leave.ts";
-
-/** Try to leave the page, reading whether something blocked it. */
-function leave(): boolean {
-    const event = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(event);
-
-    return event.defaultPrevented;
-}
+import { createPageLeaveBlocker, isPageLeaveBlocked, makePageLeave } from "./leave.ts";
 
 test("block leaving the page until cleared", () => {
     const clear = makePageLeave();
-    const blocked = leave();
+    const blocked = isPageLeaveBlocked();
     clear();
 
-    expect([blocked, leave()]).toEqual([true, false]);
+    expect([blocked, isPageLeaveBlocked()]).toEqual([true, false]);
 });
 
 test("block leaving the page", () => {
@@ -27,12 +19,12 @@ test("block leaving the page", () => {
 
             return dispose;
         });
-        results.push(leave());
+        results.push(isPageLeaveBlocked());
         disposeDefault();
-        results.push(leave());
+        results.push(isPageLeaveBlocked());
         createRoot((dispose) => {
             createPageLeaveBlocker(false);
-            results.push(leave());
+            results.push(isPageLeaveBlocked());
             dispose();
         });
 
@@ -42,7 +34,7 @@ test("block leaving the page", () => {
         for (const next of [true, false, true]) {
             setIsEnabled(next);
             flush();
-            results.push(leave());
+            results.push(isPageLeaveBlocked());
         }
         disposeRoot();
 

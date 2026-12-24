@@ -5,6 +5,9 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { BUILD_PARAMETER, RELOAD_EVENT } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
+import { isPageLeaveBlocked } from "../location/leave.ts";
+import { isTextField } from "../page/action.ts";
+import { isEscapeTaken } from "../primitives/escape.ts";
 
 /**
  * The wait before reopening a lost reload stream.
@@ -137,14 +140,14 @@ export class PageBuilds {
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
-        "network" | "navigation" | "clock" | "telemetry" | "locks"
+        "network" | "navigation" | "clock" | "telemetry" | "locks" | "display"
     >;
 
     /** Start with every build on the page current. */
     constructor(
         environment: Pick<
             Environment<BrowserCapability>,
-            "network" | "navigation" | "clock" | "telemetry" | "locks"
+            "network" | "navigation" | "clock" | "telemetry" | "locks" | "display"
         >,
     ) {
         // start every build current
@@ -166,7 +169,7 @@ export class PageBuilds {
         // mark or reload the page once its build changes
         new ReloadStream(path, build, this.#environment)
             .follow(signal)
-            .then((ending) => {
+            .then(async (ending) => {
                 // leave a stopped page
                 if (ending === "stop") {
                     return;
@@ -175,12 +178,49 @@ export class PageBuilds {
                 else if (!Version.isRelease(release)) {
                     this.#environment.navigation.reload();
                 }
-                // mark a release page outdated
+                // renew a release page
                 else {
-                    this.#outdate();
+                    await this.#renew(signal);
                 }
             })
-            .catch(reportError);
+            .catch((error: unknown) => {
+                if (!signal.aborted) {
+                    reportError(error);
+                }
+            });
+    }
+
+    /** Reload the page once nobody uses it, marking it outdated until then. */
+    async #renew(signal: AbortSignal): Promise<void> {
+        // leave a page in a frame to the shell around it
+        const { display, navigation } = this.#environment;
+        if (window.parent !== window) {
+            this.#outdate();
+
+            return;
+        }
+
+        while (!signal.aborted) {
+            // read whether the person left it, or never touched it since they opened it
+            const isTouched = navigator.userActivation.hasBeenActive;
+            const isLeft =
+                display.visibility() === "hidden" && !isTextField(document.activeElement);
+            const isUnused = isTouched ? isLeft : !isReloaded();
+
+            // reload it where nothing is lost
+            if (isUnused && !isBusy()) {
+                navigation.reload();
+
+                return;
+            }
+
+            // offer the reload
+            this.#outdate();
+
+            // look again the next time the person leaves it
+            await display.until("visible", signal);
+            await display.until("hidden", signal);
+        }
     }
 
     /** Fetch and cache one catalog JSON body by URL on this page, evicting on failure. */
@@ -214,4 +254,20 @@ export class PageBuilds {
 
         return pending;
     }
+}
+
+/** Report whether a reload brought the page here. */
+function isReloaded(): boolean {
+    return performance
+        .getEntriesByType("navigation")
+        .some((entry) => "type" in entry && entry.type === "reload");
+}
+
+/** Report whether a reload may lose unsaved work, an open layer or what a frame shows. */
+function isBusy(): boolean {
+    // count each frame of another origin
+    const frames = [...document.querySelectorAll("iframe")];
+    const isFraming = frames.some((frame) => frame.contentDocument === null);
+
+    return isPageLeaveBlocked() || isEscapeTaken() || isFraming;
 }
