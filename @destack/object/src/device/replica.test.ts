@@ -307,7 +307,7 @@ test("fail a live read whose answer the party cannot read", async () => {
     const hold = () => {
         throw refused;
     };
-    const found = party.hits(spaceId, hold, "Travel", { types: [notebook], limit: 5 });
+    const found = party.hits(spaceId, hold, [], "Travel", { types: [notebook], limit: 5 });
     await expect(found.ready).rejects.toBe(refused);
     await found.close();
 });

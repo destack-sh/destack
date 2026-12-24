@@ -130,6 +130,8 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("hits"),
         scope: schema.string(),
+        /** The types the party knows, by reference key, which its hits come without. */
+        known: schema.array(schema.string()),
         text: schema.string(),
         types: schema.array(TYPE).exactOptional(),
         limit: schema.number(),
@@ -338,7 +340,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 17, oldest: 17 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 18, oldest: 18 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -1423,6 +1425,7 @@ export class ObjectChannel implements ObjectRemote {
             described: readonly ObjectDescription[],
             references: readonly sync.ObjectTypeReference[],
         ) => void,
+        known: readonly string[],
         text: string,
         options: SearchOptions,
     ): Subscription<SearchResult> {
@@ -1431,6 +1434,7 @@ export class ObjectChannel implements ObjectRemote {
             options;
         const send: Send = {
             verb: "hits",
+            known: [...known],
             scope,
             text,
             ...(types === undefined
@@ -1920,7 +1924,7 @@ export class ObjectChannel implements ObjectRemote {
                           ? ObjectChannel.#follow(
                                 followed,
                                 ObjectChannel.#hits(send, replica),
-                                ObjectChannel.#hitChanges(replica),
+                                ObjectChannel.#hitChanges(replica, send.known),
                             )
                           : ObjectChannel.#follow(
                                 followed,
@@ -2359,9 +2363,12 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Reduce a search's result to a changed one, with each type of its hits the first time. */
-    static #hitChanges(replica: DeviceReplica): (result: SearchResult) => unknown {
+    static #hitChanges(
+        replica: DeviceReplica,
+        known: readonly string[],
+    ): (result: SearchResult) => unknown {
         const changes = ObjectChannel.#wholeChanges();
-        const sent = new Set<string>();
+        const sent = new Set(known);
 
         return (result) => {
             // send nothing for the same result
@@ -2602,7 +2609,7 @@ export class ObjectChannel implements ObjectRemote {
         send: Extract<Send, { readonly verb: "hits" }>,
         replica: DeviceReplica,
     ): Subscription<SearchResult> {
-        const { scope: _scope, verb: _verb, text, types, ...options } = send;
+        const { scope: _scope, verb: _verb, known: _known, text, types, ...options } = send;
 
         return replica.$search(text, {
             ...options,

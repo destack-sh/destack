@@ -170,6 +170,7 @@ export class ChannelReplica<
         return this.#remote.hits(
             this.$scope,
             (described, references) => this.#add(described, references),
+            [...this.#pool.objects.keys()],
             text,
             options,
         );
