@@ -32,6 +32,7 @@ import {
 import { FrameFailure, PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
+import { ViewHost } from "../page/context.ts";
 import { VIEW_PARAMETER } from "./page/address.ts";
 import { ViewError } from "../error/error.ts";
 import { CallError } from "@destack/object";
@@ -510,7 +511,14 @@ export class ScenarioServer {
                 `a view of '${name}' at '${url.pathname}'`,
             ),
         );
-        location.searchParams.set("properties", JSON.stringify({ path }));
+
+        // keep the view's own query in its path
+        const query = new URLSearchParams(url.search);
+        for (const [parameter] of ViewHost.parameters(url)) {
+            query.delete(parameter);
+        }
+        const at = query.size === 0 ? path : `${path}?${query.toString()}`;
+        location.searchParams.set("properties", JSON.stringify({ path: at }));
 
         return Response.redirect(location.href, 303);
     }
