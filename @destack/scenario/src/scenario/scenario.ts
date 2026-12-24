@@ -154,8 +154,8 @@ export const Selector = schema.object({
 /** The signals a check selects. */
 export type Selector = schema.Infer<typeof Selector>;
 
-/** A check of the telemetry an operation's repetitions emit, after OpenTelemetry's signals. */
-export const TelemetryCheck = schema.union([
+/** The check of an operation's telemetry, before its verb. */
+const telemetryCheck = schema.union([
     schema.object({
         /** The spans that ended. */
         spans: Selector,
@@ -189,15 +189,30 @@ export const TelemetryCheck = schema.union([
         atMost: schema.number().nonnegative(),
     }),
 ]);
+/** A check of the telemetry an operation's repetitions emit, after OpenTelemetry's signals. */
+export const TelemetryCheck = Object.assign(telemetryCheck, {
+    /** Report whether a check is one of telemetry, instead of an observation. */
+    is(check: object): check is TelemetryCheck {
+        return "spans" in check || "logs" in check || "metric" in check;
+    },
+});
 /** A check of the telemetry an operation's repetitions emit. */
-export type TelemetryCheck = schema.Infer<typeof TelemetryCheck>;
+export type TelemetryCheck = schema.Infer<typeof telemetryCheck>;
 
-/** A check of what a step does: its telemetry, or the value an observation beside `is` reads. */
+/** A check of what a step does: its telemetry, or what an observation beside its limit reads. */
 export const Check = schema.union([
     TelemetryCheck,
     schema.looseObject({
         /** The value the observation beside it must read, once the step is taken. */
         is: schema.json(),
+        /** Absent beside an exact value. */
+        atMost: schema.never().exactOptional(),
+    }),
+    schema.looseObject({
+        /** The most the observation beside it may read, once the step is taken. */
+        atMost: schema.number().nonnegative(),
+        /** Absent beside a limit. */
+        is: schema.never().exactOptional(),
     }),
 ]);
 /** A check of what a step does: the telemetry it emits, or an observation it reads. */
@@ -206,6 +221,14 @@ export type Check<Observation = { readonly [key: string]: unknown }> =
     | (Observation & {
           /** The value the observation must read. */
           readonly is: JsonValue;
+          /** Absent beside an exact value. */
+          readonly atMost?: never;
+      })
+    | (Observation & {
+          /** The most the observation may read. */
+          readonly atMost: number;
+          /** Absent beside a limit. */
+          readonly is?: never;
       });
 
 /** How a step is taken beside its verb: repeated, measured under a name, refused, and checked. */
@@ -825,8 +848,8 @@ function requireChecks(
     interaction: Interaction | undefined,
 ): void {
     for (const check of schema.array(Check).parse(checks)) {
-        if ("is" in check) {
-            const { is: _, ...observation } = check;
+        if (!TelemetryCheck.is(check)) {
+            const { is: _, atMost: _limit, ...observation } = check;
             present(interaction, `the interaction of scenario '${name}'`).observation.parse(
                 observation,
             );

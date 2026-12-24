@@ -96,11 +96,12 @@ interface Operation {
 }
 ```
 
-A check reads an observation and compares it with `is`, or counts the telemetry of the steps.
+A check reads an observation and compares it with `is` or `atMost`, or counts the telemetry of the steps.
 
 | Check                                       | What it checks                                  |
 | ------------------------------------------- | ----------------------------------------------- |
 | `{ count: "marks", is: 0 }`                 | an observation reads a value                    |
+| `{ count: "marks", atMost: 3 }`             | an observation reads a number, at most          |
 | `{ spans: { name }, count: 2 }`             | how many spans ended in all repetitions         |
 | `{ metric: { name }, atMost: 1 }`           | how much a metric grows per repetition, at most |
 | `{ logs: { severity: "ERROR" }, count: 0 }` | how many log records were emitted               |
