@@ -367,12 +367,6 @@
             "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Zuständig"
         },
-        "15el6gimlygsp": {
-            "source": "Windows",
-            "context": "option",
-            "locations": ["src/value-field/palette.tsx"],
-            "translation": "Fenster"
-        },
         "15j1mmv4ui08o": {
             "source": "Symbols",
             "context": "title",
@@ -2083,12 +2077,6 @@
                 "one {{Notiz}}",
                 "* {{Notizen}}"
             ]
-        },
-        "1tvxps6wjve9j": {
-            "source": "Recent",
-            "context": "option",
-            "locations": ["src/value-field/palette.tsx"],
-            "translation": "Zuletzt verwendet"
         },
         "1tw8icx21m1h2": {
             "source": "Light skin tone",
@@ -3988,12 +3976,6 @@
             "source": "Refuses changes where the curve cannot change now.",
             "locations": ["src/curve-field/curve-field.tsx"],
             "translation": "Lehnt Änderungen ab, wo sich die Kurve gerade nicht ändern kann."
-        },
-        "2l9v06a0vd143": {
-            "source": "Spaces",
-            "context": "option",
-            "locations": ["src/value-field/palette.tsx"],
-            "translation": "Spaces"
         },
         "2ldf49h8e3w1v": {
             "source": "Outline",

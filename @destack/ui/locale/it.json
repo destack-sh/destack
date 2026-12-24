@@ -367,12 +367,6 @@
             "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Assegnatario"
         },
-        "15el6gimlygsp": {
-            "source": "Windows",
-            "context": "option",
-            "locations": ["src/value-field/palette.tsx"],
-            "translation": "Finestre"
-        },
         "15j1mmv4ui08o": {
             "source": "Symbols",
             "context": "title",
@@ -2083,12 +2077,6 @@
                 "one {{nota}}",
                 "* {{note}}"
             ]
-        },
-        "1tvxps6wjve9j": {
-            "source": "Recent",
-            "context": "option",
-            "locations": ["src/value-field/palette.tsx"],
-            "translation": "Recenti"
         },
         "1tw8icx21m1h2": {
             "source": "Light skin tone",
@@ -3988,12 +3976,6 @@
             "source": "Refuses changes where the curve cannot change now.",
             "locations": ["src/curve-field/curve-field.tsx"],
             "translation": "Rifiuta le modifiche quando la curva non può cambiare ora."
-        },
-        "2l9v06a0vd143": {
-            "source": "Spaces",
-            "context": "option",
-            "locations": ["src/value-field/palette.tsx"],
-            "translation": "Spazi"
         },
         "2ldf49h8e3w1v": {
             "source": "Outline",
