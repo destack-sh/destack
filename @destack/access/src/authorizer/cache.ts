@@ -1,5 +1,6 @@
 import {
     type Change,
+    DatabaseError,
     type LogPosition,
     type Select,
     type RecordImage,
@@ -74,8 +75,8 @@ export class AuthorizerCache {
         | {
               /** The position. */
               readonly through: LogPosition;
-              /** The changes to some tables after a sequence, by both. */
-              readonly ranges: Map<string, Promise<readonly Change[]>>;
+              /** The changes to some tables after a sequence, by both, absent once compacted. */
+              readonly ranges: Map<string, Promise<readonly Change[] | undefined>>;
           }
         | undefined;
 
@@ -331,16 +332,16 @@ export class AuthorizerCache {
         }
         const changes = await this.#changesBetween(tables, after.sequence, through, database);
 
-        return !changes.some((change) => reads.touches(change));
+        return changes !== undefined && !changes.some((change) => reads.touches(change));
     }
 
-    /** Read the logged changes to some tables after a sequence, once for all entries. */
+    /** Read the changes to some tables after a sequence once, absent once compacted. */
     #changesBetween(
         tables: readonly Table[],
         after: number,
         through: LogPosition,
         database: DatabaseConnection,
-    ): Promise<readonly Change[]> {
+    ): Promise<readonly Change[] | undefined> {
         // start again at another position
         const known = this.#changes;
         const isKnown =
@@ -356,7 +357,15 @@ export class AuthorizerCache {
         // take the range another entry reads, else read it
         const names = tables.map((table) => table[TABLE].sqlName).toSorted();
         const key = JSON.stringify([after, names]);
-        const range = ranges.get(key) ?? database.log.range({ tables, after }, through.sequence);
+        const range =
+            ranges.get(key) ??
+            database.log.range({ tables, after }, through.sequence).catch((error: unknown) => {
+                if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                    throw error;
+                }
+
+                return undefined;
+            });
         ranges.set(key, range);
 
         // let the next entry read it again once it fails

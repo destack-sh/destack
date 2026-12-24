@@ -1135,6 +1135,41 @@ databaseTest("read the log once for every cached access after a commit", async (
     expect(reads).toEqual([0, 1, 1]);
 });
 
+databaseTest("decide again once the log dropped the changes since", async ({ fixture }) => {
+    // cache bob's access, then let a stranger join
+    const { database, authorizer, bob } = fixture;
+    const { clock } = fixture.environment;
+    const before = await authorizer.resolve(database.snapshot(), "personal", bob);
+    const join = async (name: string) =>
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({
+                    table: accessRelationship,
+                    before: null,
+                    after: Table.complete(accessRelationship, {
+                        ...Relationship.encode({
+                            id: Identifier.create("relationship", fixture.environment),
+                            object: node.reference("personal", name),
+                            relation: "editor",
+                            subject: userSubject(name),
+                            createdAt: bob.now,
+                            expiresAt: null,
+                        }),
+                        ...Manager.values(null),
+                    }),
+                }),
+        );
+    await join("one");
+    await join("two");
+
+    // drop the log's changes, then resolve him again
+    const now = clock.now();
+    await database.log.compact(now + 1, now);
+    await join("three");
+    const after = await authorizer.resolve(database.snapshot(), "personal", bob);
+    expect(after).toEqual(before);
+});
+
 databaseTest("reuse a cached access as a replica advances", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
