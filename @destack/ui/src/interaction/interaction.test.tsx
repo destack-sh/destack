@@ -605,6 +605,28 @@ test("press an element again after what moves it took the finger", () => {
     expect(calls).toEqual(["moved", "press"]);
 });
 
+test("cancel the press of a moved element whose pressed child is gone", () => {
+    // press a child of an element that a finger also moves, and take the child away
+    const calls: string[] = [];
+    const clock = new ManualClock();
+    const gestures = rooted(() => ({
+        move: new Move({ delay: 500 }, clock),
+        press: new Press({
+            onPressEnd: ({ isCancelled }) => calls.push(`end ${String(isCancelled)}`),
+        }),
+    }));
+    const element = drawElement(() =>
+        mergeProperties(gestures.press.attributes(), gestures.move.attributes()),
+    );
+    const child = document.createElement("span");
+    element.append(child);
+    pointer(child, "pointerdown", 10, 10, { pointerType: "touch" });
+    child.remove();
+    clock.pass(500);
+
+    expect(calls).toEqual(["end true"]);
+});
+
 test("start touch moves after a hold", () => {
     // drift before the delay, then hold still for it and move
     const { element, steps, ends, clock } = drawMove({ delay: 300 });

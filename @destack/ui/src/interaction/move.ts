@@ -351,7 +351,7 @@ export class Move {
 
         // take the pointer from the element's other gestures
         this.#isTaking = true;
-        takePointer(run.pressed, run.event);
+        takePointer(run.element, run.pressed, run.event);
         this.#isTaking = false;
 
         // start from where the pointer pressed
