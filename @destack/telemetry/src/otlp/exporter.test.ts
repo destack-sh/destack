@@ -1,3 +1,4 @@
+import { resourceFromAttributes } from "@opentelemetry/resources";
 import { type ExportResult, ExportResultCode } from "@opentelemetry/core";
 import { testSimulation } from "@destack/test/world";
 import { SPAN_ELAPSED_ATTRIBUTE } from "@destack/environment";
@@ -307,6 +308,55 @@ test("post per signal", async () => {
             method: "POST",
             type: "application/json",
         },
+    ]);
+});
+
+test("export database timings without their tables", async () => {
+    // record a statement's timing, its table's rows and a controller's pass
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const points: { readonly name: string; readonly hasTable: boolean }[] = [];
+    const Metrics = schema.looseObject({
+        resourceMetrics: schema.array(
+            schema.looseObject({
+                scopeMetrics: schema.array(
+                    schema.looseObject({
+                        metrics: schema.array(schema.looseObject({ name: schema.string() })),
+                    }),
+                ),
+            }),
+        ),
+    });
+    const exporter = new OtlpExporter(
+        async (_, body) => {
+            const { resourceMetrics } = Metrics.parse(JSON.parse(new TextDecoder().decode(body)));
+            const metrics = resourceMetrics.flatMap(({ scopeMetrics }) =>
+                scopeMetrics.flatMap((each) => each.metrics),
+            );
+            points.push(
+                ...metrics.map((metric) => ({
+                    name: metric.name,
+                    hasTable: JSON.stringify(metric).includes("db.collection.name"),
+                })),
+            );
+        },
+        (error) => {
+            throw error;
+        },
+    );
+    const provider = new OtlpMetricExporter(exporter).provider(resourceFromAttributes({}));
+    const meter = provider.getMeter("test");
+    const attributes = { "db.operation.name": "SELECT", "db.collection.name": "note" };
+    meter.createHistogram("db.client.operation.duration").record(1, attributes);
+    meter.createCounter("destack.db.rows").add(1, attributes);
+    meter.createCounter("destack.controller.wakes").add(1);
+    await simulation.wait(provider.forceFlush());
+    await provider.shutdown();
+
+    // expect the timing without its table, and nothing of the rows
+    expect(points).toEqual([
+        { name: "db.client.operation.duration", hasTable: false },
+        { name: "destack.controller.wakes", hasTable: false },
     ]);
 });
 

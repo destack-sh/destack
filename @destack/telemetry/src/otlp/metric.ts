@@ -4,17 +4,32 @@ import type { Resource } from "@opentelemetry/resources";
 import {
     AggregationTemporality,
     AggregationType,
+    createDenyListAttributesProcessor,
     InstrumentType,
     MeterProvider,
     PeriodicExportingMetricReader,
     type PushMetricExporter,
     type ResourceMetrics,
+    type ViewOptions,
 } from "@opentelemetry/sdk-metrics";
 import type { TelemetryMeterProvider } from "../sdk/index.ts";
 import type { OtlpExporter } from "./exporter.ts";
 
 /** How often metrics export: once a minute, the resolution observability stores points at. */
 const METRIC_INTERVAL_MILLISECONDS = 60_000;
+
+/**
+ * What an export leaves out: a database's timings by table, about three of four points of a space.
+ *
+ * Tests and benches read them in the process, and a slow statement keeps its span.
+ */
+const EXPORTED_VIEWS: readonly ViewOptions[] = [
+    { instrumentName: "destack.db.*", aggregation: { type: AggregationType.DROP } },
+    {
+        instrumentName: "db.client.operation.duration",
+        attributesProcessors: [createDenyListAttributesProcessor(["db.collection.name"])],
+    },
+];
 
 /** A server realm's metric exporter over OTLP, which makes its meter provider. */
 export class OtlpMetricExporter {
@@ -43,6 +58,7 @@ export class OtlpMetricExporter {
     provider(resource: Resource): TelemetryMeterProvider {
         return new MeterProvider({
             resource,
+            views: [...EXPORTED_VIEWS],
             readers: [
                 new PeriodicExportingMetricReader({
                     exporter: this.metrics,
