@@ -7,7 +7,7 @@ import { ObjectRemote, type UndoSelection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import type { Environment } from "@destack/environment";
 import { ActionHost, ActionRegistry } from "./action.ts";
 import { PageUndo } from "./undo.ts";
@@ -138,6 +138,37 @@ test("undo and redo across stacks", async () => {
     // toggle each group, none started by an action
     expect(done).toEqual(steps.flatMap(({ titles: expected }) => [null, expected]));
     await expect.poll(can).toEqual({ undo: true, redo: true });
+});
+
+test("close only groups changed since the last gesture", async () => {
+    // follow two scopes' stacks, counting the closes of each
+    const { tab } = testWorld();
+    const [first, second] = [await openClient(tab), await openClient(tab)];
+    const stacks = [first.$undoStack, second.$undoStack];
+    const closes = stacks.map((stack) => vi.spyOn(stack, "close"));
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    new PageUndo(stacks).listen(stopping.signal);
+    const press = () => {
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+
+        return closes.map((close) => close.mock.calls.length);
+    };
+
+    // press twice, change the second scope, and press twice again
+    const before = [press(), press()];
+    await second.card.create({ title: "b" }).predicted;
+    const after = [press(), press()];
+    expect({ before, after }).toEqual({
+        before: [
+            [1, 1],
+            [1, 1],
+        ],
+        after: [
+            [1, 2],
+            [1, 2],
+        ],
+    });
 });
 
 test("allow undo once a change queues", async () => {
