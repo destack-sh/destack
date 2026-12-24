@@ -422,8 +422,9 @@ function renameState(state: TableState, name: (relation: string) => string): Tab
 /** Create the stamp table within a database's namespace. */
 export function createStamp(namespace?: string): string {
     return `CREATE TABLE IF NOT EXISTS ${quote(relation(STAMP, namespace))} (
-        manager TEXT PRIMARY KEY,
-        digest TEXT NOT NULL
+        manager TEXT NOT NULL,
+        digest TEXT NOT NULL,
+        PRIMARY KEY (manager, digest)
     )`;
 }
 
@@ -584,13 +585,13 @@ export interface AppliedState {
     readonly state: TableState;
 }
 
-/** The stamp of a database's last declaration: its digest, none before stamps, or none yet. */
+/** The declarations a manager's tables meet: their digests, none before stamps, or none yet. */
 export type Stamp =
-    | { readonly kind: "stamped"; readonly digest: string; readonly scope: string }
+    | { readonly kind: "stamped"; readonly digests: readonly string[]; readonly scope: string }
     | { readonly kind: "unstamped" }
     | { readonly kind: "new" };
 
-/** Read the stamp of the declaration a manager applied last, given the database's tables. */
+/** Read the stamps of the declarations a manager's tables meet, given the database's tables. */
 export async function readStamp(
     database: DatabaseConnection,
     manager: string,
@@ -606,10 +607,11 @@ export async function readStamp(
             : { kind: "new" };
     }
 
-    // read the manager's stamp with the whole epoch row, which an older format shapes differently
-    const [row] = await database.execute(
-        sql`SELECT *, (SELECT digest FROM ${sql.relation(STAMP)} WHERE manager = ${manager}) AS stamp
-            FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1`,
+    // read the manager's stamps, each with the whole epoch row, which an older format shapes differently
+    const rows = await database.execute(
+        sql`SELECT epoch.*, stamp.digest AS stamp FROM ${sql.relation(LOG_EPOCH)} AS epoch
+            LEFT JOIN ${sql.relation(STAMP)} AS stamp ON stamp.manager = ${manager}
+            WHERE epoch.slot = 1`,
         schema.looseObject({
             stamp: schema.string().nullable(),
             scope: schema.string().nullable(),
@@ -617,16 +619,17 @@ export async function readStamp(
         }),
     );
 
-    // refuse a format this code does not read, then answer the stamp in the log's scope
-    const epoch = present(row, "the log's epoch");
+    // refuse a format this code does not read, then answer the stamps in the log's scope
+    const epoch = present(rows[0], "the log's epoch");
     refuseFormat(epoch.format);
+    const digests = rows.flatMap(({ stamp }) => (stamp === null ? [] : [stamp]));
 
-    return epoch.stamp === null
+    return digests.length === 0
         ? { kind: "new" }
-        : { kind: "stamped", digest: epoch.stamp, scope: present(epoch.scope, "the log's scope") };
+        : { kind: "stamped", digests, scope: present(epoch.scope, "the log's scope") };
 }
 
-/** Record the stamp of a manager's applied declaration, creating a missing stamp table first. */
+/** Record the stamp of a declaration a manager's tables meet. */
 export async function writeStamp(
     database: DatabaseConnection,
     manager: string,
@@ -639,8 +642,13 @@ export async function writeStamp(
     }
     await database.run(
         sql`INSERT INTO ${sql.relation(STAMP)} (manager, digest) VALUES (${manager}, ${digest})
-            ON CONFLICT (manager) DO UPDATE SET digest = excluded.digest`,
+            ON CONFLICT (manager, digest) DO NOTHING`,
     );
+}
+
+/** Delete a manager's stamps, before its tables stop meeting their declarations. */
+export async function deleteStamps(database: DatabaseConnection, manager: string): Promise<void> {
+    await database.run(sql`DELETE FROM ${sql.relation(STAMP)} WHERE manager = ${manager}`);
 }
 
 /** Read every managed table's applied state, with its manager. */

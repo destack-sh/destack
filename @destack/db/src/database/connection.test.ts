@@ -309,6 +309,41 @@ test("read no scope before the first migration", async () => {
     });
 });
 
+onSqlite("skip each of two declarations a database meets, until a table changes", async () => {
+    // declare one table, the same beside another, and the first with a column more
+    const world = testSimulation().environment("test");
+    const sqlite = await init();
+    const client = new WasmClient(new sqlite.oo1.DB(":memory:"), world);
+    const environment = { ...world, build: Digest.parse("a".repeat(64)) };
+    const released = { package: { ...import.meta.destack.package, version: "2026.1.0" } };
+    const next = { package: { ...import.meta.destack.package, version: "2026.1.1" } };
+    const id = { id: text("id").primaryKey() };
+    const tally = defineTable("connection_tally", id, {}, released);
+    const total = defineTable("connection_total", id, {}, released);
+    const grown = defineTable("connection_tally", { ...id, note: text("note") }, {}, next);
+    const migrate = async (tables: readonly Table[]) => {
+        const simulation = testSimulation();
+        const database = connectWasmSqlite(client, tables, {
+            name: "memory",
+            environment: { ...environment, telemetry: simulation.telemetry },
+        });
+        onTestFinished(() => database.close());
+        await database.migrate(tables, { scope: TEST_SCOPE });
+
+        return simulation.telemetry.spans.some((span) => span.name === "destack.database.plan");
+    };
+
+    // plan each declaration once, and the first again after its table changed
+    expect([
+        await migrate([tally]),
+        await migrate([tally, total]),
+        await migrate([tally]),
+        await migrate([tally, total]),
+        await migrate([grown, total]),
+        await migrate([tally, total]),
+    ]).toEqual([true, true, false, false, true, true]);
+});
+
 onSqlite(
     "replicate the replicated tables again on a connection that finds them migrated",
     async () => {

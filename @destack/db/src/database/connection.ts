@@ -1,3 +1,4 @@
+import { Address } from "@destack/resource";
 import { Cache } from "../cache/cache.ts";
 import {
     type StatementTemplate,
@@ -44,6 +45,7 @@ import {
     type TableState,
     readStamp,
     type Stamp,
+    deleteStamps,
     writeStamp,
 } from "../migration/state.ts";
 import { applyPlan } from "../migration/apply.ts";
@@ -646,8 +648,8 @@ export class DatabaseConnection<
             .toSorted();
         const stamp = await stampOf(left);
 
-        // skip a declaration the manager applied last with the same tables left to others
-        if (stamped.kind === "stamped" && stamped.digest === stamp) {
+        // skip a declaration the manager's tables meet with the same tables left to others
+        if (stamped.kind === "stamped" && stamped.digests.includes(stamp)) {
             // refuse another owner's log, then declare the tables and their replicas
             requireScope(owner, stamped.scope);
             this.state.declare(tables);
@@ -658,11 +660,22 @@ export class DatabaseConnection<
             return { plan: emptyPlan(this.dialect), outcome: "stamped", stamp: stamped.kind };
         }
 
-        // plan the declared and given tables, then apply the plan and stamp the declaration
+        // plan the declared and given tables
         const merged = mergeStates(await describe());
         const plan = await scope.span("destack.database.plan", {}, () =>
             this.plan({ ...merged, purged }, manager),
         );
+
+        // delete the earlier stamps first, unless the plan only adds tables they do not describe
+        const tableNames = plan.steps.map((step) => Address.split(step.target)[1]);
+        const isAdding =
+            plan.dropped.length === 0 &&
+            tableNames.every((name) => name !== undefined && !existing.includes(name));
+        if (stamped.kind === "stamped" && !isAdding) {
+            await deleteStamps(this, manager);
+        }
+
+        // apply the plan, then stamp the declaration
         await scope.span("destack.database.apply", {}, () => this.apply(plan, manager, owner));
         await writeStamp(
             this,

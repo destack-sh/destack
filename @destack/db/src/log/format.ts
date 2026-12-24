@@ -3,8 +3,8 @@ import { Format } from "@destack/schema";
 /** The SQL name of the applied state table. */
 export const STATE = "__destack_state";
 
-/** The table with each manager's last applied declaration digest. */
-export const STAMP = "__destack_stamp";
+/** The table with a stamp per declaration a manager's tables meet: its digest. */
+export const STAMP = "__destack_stamps";
 
 /** The manager of a database's own tables. */
 export const DATABASE_MANAGER = "database";
