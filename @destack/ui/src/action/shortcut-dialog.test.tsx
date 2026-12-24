@@ -1,6 +1,6 @@
-import { t } from "@destack/locale";
+import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { defineAction } from "@destack/object";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { ActionRegistry, flush, onCleanup } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { ShortcutDialog, ShortcutHint, showShortcuts } from "./index.ts";
@@ -78,6 +78,49 @@ test("show and run stroke continuations", () => {
         after: null,
         ran: ["drafts"],
     });
+});
+
+test("list the keys of the focused app with the page's", async () => {
+    // focus a framed app that writes by the page's own key, and long texts by another
+    const { actions } = drawPage();
+    const listing = [drafts, write].map((action) =>
+        actions.paletteEntry(action, null, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" })),
+    );
+    const element = document.createElement("iframe");
+    document.body.append(element);
+    onTestFinished(() => element.remove());
+    actions.setFrame(() => ({
+        element,
+        document: () => null,
+        actions: () =>
+            listing.map((entry) => ({
+                ...entry,
+                keybindings: [
+                    ...entry.keybindings.map((each) => ({
+                        ...each,
+                        title: `${each.title} in Notes`,
+                    })),
+                    ...(entry.name === "write"
+                        ? [
+                              {
+                                  input: { length: 2 },
+                                  title: "Write more",
+                                  shortcut: "shift+c" as const,
+                              },
+                          ]
+                        : []),
+                ],
+            })),
+        run: async () => undefined,
+    }));
+    await actions.run(showShortcuts, null);
+    flush();
+
+    expect(listed()).toEqual([
+        ["Navigation", "Go to drafts in NotesGthenD", "Go to inboxGthenI"],
+        ["Help", "Keyboard shortcutsCtrl/"],
+        ["Other", "Write in NotesC", "Write moreShiftC"],
+    ]);
 });
 
 test("list and filter keys by category", async () => {

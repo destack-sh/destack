@@ -28,7 +28,6 @@ import {
     merge,
     omit,
     onCleanup,
-    onSettled,
     type Setter,
     Show,
     useContext,
@@ -938,6 +937,8 @@ export function CommandDialogContent(properties: {
     readonly description?: string | undefined;
     /** Whether its content still loads, which keeps it clear, by default not. */
     readonly isLoading?: boolean | undefined;
+    /** Whether the content stays rendered while the dialog is closed, for opening it at once. */
+    readonly keepMounted?: boolean;
     /** The command, or a frame showing one. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -946,6 +947,7 @@ export function CommandDialogContent(properties: {
     return (
         <DialogContent
             placement="custom"
+            keepMounted={properties.keepMounted === true}
             data-slot="command-dialog"
             showCloseButton={false}
             xstyle={[
@@ -989,8 +991,7 @@ export function CommandWindow(
     const focusSearch = () =>
         element?.querySelector<HTMLElement>('[data-slot="command-input"]')?.focus();
 
-    // take the focus on open, and the window's focus whenever nothing has it
-    onSettled(focusSearch);
+    // take the window's focus whenever nothing has it
     const returned = () => {
         const active = document.activeElement;
         if (active === null || active === document.body) {

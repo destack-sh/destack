@@ -6,7 +6,6 @@ import { createSignal, For, type JSX, onCleanup, useActions, useLocale } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../dialog/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { SearchField } from "../search-field/index.ts";
-import { Keybinding } from "@destack/object";
 import { showShortcuts } from "./action.ts";
 
 /** The styles of a dialog of shortcuts. */
@@ -34,12 +33,14 @@ const styles = style.create({
     },
 });
 
-/** An action's title and keys. */
+/** An action's title, keys and category. */
 interface ShortcutRow {
     /** The title. */
     readonly title: string;
     /** The keys. */
     readonly keys: string;
+    /** The category's title. */
+    readonly category: string;
 }
 
 /** Render the dialog of what the keys do where a person is, which a search narrows. */
@@ -60,34 +61,43 @@ export function ShortcutDialog(): JSX.Element {
         }),
     );
 
-    // list the actions there by category, those whose title has the words
+    // group the keys there whose title has the words by category
+    const other = () => locale().render(t.context("title")`Other`);
     const groups = (): readonly (readonly [string, readonly ShortcutRow[]])[] => {
-        // list those with keys
+        // read the actions of the focused app, then the views' from the innermost
+        const listed = isOpen()
+            ? [
+                  ...(actions.frame(place())?.actions() ?? []),
+                  ...actions
+                      .around(place())
+                      .flatMap((view) =>
+                          view
+                              .actions(place())
+                              .map((action) => view.paletteEntry(action, place(), locale())),
+                      ),
+              ]
+            : [];
+        const rows = listed.flatMap(({ keybindings, category }) =>
+            keybindings.map(({ title, shortcut }) => ({
+                title,
+                keys: shortcut,
+                category: category ?? other(),
+            })),
+        );
+
+        // take each keys once, the innermost first
+        const first = new Map(rows.toReversed().map((row) => [row.keys, row]));
         const sought = words().trim().toLowerCase();
-        const rows = (isOpen() ? actions.actions(place()) : []).flatMap((action) => {
-            // take the first keys of each binding's input values, titled by what they run
-            const category = locale().render(action.category ?? t.context("title")`Other`);
-            const bindings = actions.keybindings(action);
-            const firsts = bindings.filter(
-                (binding, index) =>
-                    bindings.findIndex((other) => Keybinding.isFor(other, binding.input)) === index,
-            );
-
-            return firsts.flatMap((binding) => {
-                // title the first keys on the person's keyboard by what they run
-                const title = actions.sentence(action, place(), locale(), binding.input);
-                const [keys] = Keybinding.on(binding, actions.keyboard());
-                const isSought = keys !== undefined && title.toLowerCase().includes(sought);
-
-                return isSought ? [{ title, keys, category }] : [];
-            });
-        });
+        const found = rows.filter(
+            (row) => first.get(row.keys) === row && row.title.toLowerCase().includes(sought),
+        );
 
         // put those of no category last
-        const other = locale().render(t.context("title")`Other`);
-        const grouped = [...Map.groupBy(rows, ({ category }) => category)];
+        const grouped = [...Map.groupBy(found, ({ category }) => category)];
 
-        return grouped.toSorted(([one], [two]) => Number(one === other) - Number(two === other));
+        return grouped.toSorted(
+            ([one], [two]) => Number(one === other()) - Number(two === other()),
+        );
     };
 
     return (

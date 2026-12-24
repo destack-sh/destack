@@ -8,7 +8,6 @@ import {
     type JSX,
     LocationState,
     onCleanup,
-    onSettled,
     Show,
     untrack,
     useActions,
@@ -19,17 +18,21 @@ import {
     usePrincipals,
 } from "@destack/view";
 import type * as style from "@destack/style";
-import { ViewState } from "@destack/view/declare";
+import { FOCUS_PARAMETER, ViewAddress } from "@destack/view/declare";
 import type { Address } from "@destack/object";
-import { Frame, useFramePreload, useFrames } from "@destack/view/frame";
+import { Frame, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/pane.tsx";
-import { Palette, usePalette } from "@destack/view/palette";
+import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
+import { requestIdle } from "@destack/view/primitives/scheduled";
 import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
-import { Dialog } from "../dialog/index.ts";
+import { Dialog, useDialog } from "../dialog/index.ts";
 import { LOADING_DELAY } from "../loader/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { useToast } from "../toast/index.ts";
+
+/** How long the page rests before the closed palette loads: 1 s, past its last reads. */
+const EARLY_PAUSE = 1000;
 
 /** Show the space's command palette over the page in a command dialog, opened by its action. */
 export function PaletteDialog(): JSX.Element {
@@ -37,29 +40,46 @@ export function PaletteDialog(): JSX.Element {
     const palette = usePalette();
     onCleanup(palette.handle());
 
-    // load the palette's view once an app shows, before the person opens it
-    const preload = useFramePreload();
+    // mount the palette in Home once its apps show, elsewhere at its first opening
     const frames = useFrames();
     const view = useView();
-    const { navigation } = useEnvironment();
-    const isReady = createMemo(() =>
-        frames()
-            .frames()
-            .some((frame) => frame.isShown()),
+    const isHome = () => {
+        const { installation } = present(
+            ViewAddress.from(Palette.view(view().address)),
+            "the palette's address",
+        );
+
+        return view().installation.name === installation;
+    };
+    const isSettled = () => {
+        const all = frames().frames();
+
+        return all.length > 0 && all.every((frame) => frame.isShown());
+    };
+    const [isEarly, setEarly] = createSignal(false, { ownedWrite: true });
+    const { clock, display } = useEnvironment();
+    createEffect(
+        () => isHome() && isSettled() && !isEarly(),
+        (isWaiting) => {
+            // load it after a pause, in idle time
+            if (!isWaiting) {
+                return undefined;
+            }
+            let cancel: (() => void) | undefined;
+            const load = () => {
+                cancel = requestIdle(() => setEarly(true), undefined, display);
+            };
+            const pause = clock.setTimeout(load, EARLY_PAUSE);
+
+            return () => {
+                clock.clearTimeout(pause);
+                cancel?.();
+            };
+        },
     );
-    const closing = new AbortController();
-    onCleanup(() => closing.abort());
-    createEffect(isReady, (ready) => {
-        // load it until the dialog goes, as an opening palette shares the load
-        if (ready) {
-            const address = Palette.view(untrack(() => view().address));
-            preload(address, closing.signal).catch((error: unknown) => {
-                if (!closing.signal.aborted) {
-                    ViewState.report(error);
-                }
-            });
-        }
-    });
+    const isReady = createMemo<boolean>(
+        (wasReady) => wasReady === true || palette.opening() !== null || isEarly(),
+    );
 
     // show the palette in a command dialog while open, closing it with the dialog
     const locale = useLocale();
@@ -73,30 +93,64 @@ export function PaletteDialog(): JSX.Element {
             open={palette.opening() !== null}
             onOpenChange={(isOpen) => void (isOpen || palette.close())}
         >
-            <CommandDialogContent title={title()} isLoading={isLoading()}>
-                <Show when={palette.opening()} keyed>
-                    {(opening) => (
-                        <PaletteWindow
-                            address={palette.address(view().address, navigation.currentEntry.url)}
-                            focus={opening.focus}
-                            title={title()}
-                            onClose={() => palette.close()}
-                            onLoadingChange={setLoading}
-                            xstyle={commandFrame.window}
-                        />
-                    )}
+            <CommandDialogContent keepMounted title={title()} isLoading={isLoading()}>
+                <Show when={isReady()}>
+                    <Show when={Palette.view(view().address)} keyed>
+                        <PaletteOpenings title={title()} onLoadingChange={setLoading} />
+                    </Show>
                 </Show>
             </CommandDialogContent>
         </Dialog>
     );
 }
 
+/** Render the palette of each opening in one window, which waits for the next in between. */
+function PaletteOpenings(properties: {
+    /** The palette's title. */
+    readonly title: string;
+    /** Handle the palette starting to load, and showing, failing or taking long. */
+    readonly onLoadingChange: (isLoading: boolean) => void;
+}): JSX.Element {
+    // keep the last opening until the closed dialog left the page
+    const palette = usePalette();
+    const dialog = useDialog();
+    const opening = createMemo<PaletteOpening | null>(
+        (last) => palette.opening() ?? (dialog.state.isPresent() ? (last ?? null) : null),
+    );
+
+    // address the palette over the page's location, and over none in between
+    const view = useView();
+    const { navigation } = useEnvironment();
+    const address = createMemo(() => {
+        const current = opening();
+
+        return current === null
+            ? Palette.view(view().address)
+            : Palette.address(
+                  untrack(() => view().address),
+                  untrack(() => navigation.currentEntry.url),
+                  current.action,
+              );
+    });
+
+    return (
+        <PaletteWindow
+            address={address()}
+            opening={opening()}
+            title={properties.title}
+            onClose={() => palette.close()}
+            onLoadingChange={properties.onLoadingChange}
+            xstyle={commandFrame.window}
+        />
+    );
+}
+
 /** Render the palette in a page or in its own window. */
 export function PaletteWindow(properties: {
-    /** The palette's address. */
+    /** The palette's address, whose query says what it opens over. */
     readonly address: Address;
-    /** The element focused before, null for none. */
-    readonly focus: Element | null;
+    /** The opening it shows, null for none. */
+    readonly opening: PaletteOpening | null;
     /** The palette's title. */
     readonly title: string;
     /** Handle the palette closing. */
@@ -113,10 +167,8 @@ export function PaletteWindow(properties: {
     const toaster = useToast();
     const navigation = useContext(ObjectNavigationContext);
     const environment = useEnvironment();
-    const { focus, address } = untrack(() => ({
-        focus: properties.focus,
-        address: properties.address,
-    }));
+    const address = untrack(() => properties.address);
+    const focus = () => untrack(() => properties.opening?.focus ?? null);
 
     // keep the palette's own history in memory, showing each entry in its frame
     const history = new MemoryNavigation(new URL("/", document.baseURI).href);
@@ -162,15 +214,12 @@ export function PaletteWindow(properties: {
             properties.onClose();
             present(navigation, "the page's object navigation").show(location, placement);
         },
-        run: (action, input) => {
-            const nearest = actions.nearest(focus);
-            nearest.start(nearest.require(action), focus, input);
-        },
+        run: (action, input) => palette.start(action, focus(), input),
         blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
         prompt: async (question) => await actions.ask(question),
-        actions: async () => await palette.actions(focus),
+        actions: async () => await palette.actions(focus()),
         principals,
-        start: (reference) => palette.start(reference, focus),
+        start: (reference) => palette.start(reference, focus()),
         toast: (toast, run) => void toaster.receive(toast, run),
         dismiss: (id) => toaster.dismiss(id),
         close: () => properties.onClose(),
@@ -189,8 +238,29 @@ export function PaletteWindow(properties: {
     );
     onCleanup(() => properties.onLoadingChange?.(true));
 
-    // take the focus into the palette as it opens, to its search
-    onSettled(() => frame.focus("first"));
+    // read each opening's address, a repeated one included
+    const shown = () => {
+        const { path } = present(ViewAddress.from(properties.address), "the palette's address");
+        const { search, searchParams } = new URL(path, document.baseURI);
+
+        return { opening: properties.opening, search, isOver: searchParams.has(FOCUS_PARAMETER) };
+    };
+
+    // show it in the frame, and focus the search
+    createEffect(shown, ({ search, isOver }, previous) => {
+        // close the opening before
+        if (isOver && previous?.isOver === true) {
+            history.navigate(new URL("/", document.baseURI).href, { history: "replace" });
+        }
+
+        // show the next
+        if (previous !== undefined) {
+            history.navigate(new URL(`/${search}`, document.baseURI).href, { history: "replace" });
+        }
+        if (isOver) {
+            untrack(() => frame.focus("first"));
+        }
+    });
 
     // send early keys to the palette
     onCleanup(palette.follow((text) => frame.type(text)));

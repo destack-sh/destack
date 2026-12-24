@@ -1,4 +1,4 @@
-import { type JSX, onSettled, untrack } from "@destack/view";
+import { type JSX, onSettled, untrack, useActions } from "@destack/view";
 import { OpenChange } from "../layer/index.ts";
 import { Tooltip, TooltipContent, TooltipState } from "./tooltip.tsx";
 
@@ -10,7 +10,8 @@ const DESCRIBED = "[data-slot=tooltip-trigger], [data-preview], [title]";
 
 /** Show the whole of a text the page cuts short, while a pointer rests on it. */
 export function TruncationTooltip(): JSX.Element {
-    // follow the pointer from one cut text to the next
+    // follow the pointer from one cut text of the view to the next
+    const actions = useActions();
     const tooltip = new TooltipState<string>();
     onSettled(() => {
         // close as the pointer leaves the text, or presses
@@ -21,7 +22,7 @@ export function TruncationTooltip(): JSX.Element {
             // leave the text the pointer moves within
             const { target } = event;
             const isResting = event.pointerType !== "touch" && target instanceof Element;
-            const cut = isResting ? truncationAround(target) : undefined;
+            const cut = isResting && actions.isIn(target) ? truncationAround(target) : undefined;
             if (cut === shown) {
                 return;
             }

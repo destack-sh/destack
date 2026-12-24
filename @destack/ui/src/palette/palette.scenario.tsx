@@ -222,12 +222,12 @@ export const commandPaletteLaunch = defineScenario({
     },
 });
 
-/** A palette whose recent tasks still load above its commands. */
+/** A palette that waits for its recent tasks. */
 export const commandPaletteLoading = defineScenario({
     of: CommandPalette,
     name: "loading",
     render: () => {
-        // reserve the recent tasks' rows above the launch's other groups
+        // search the recent tasks without an end
         const [isOpen, setOpen] = createSignal(true);
         const root = rootOf(() => undefined);
         const recent: PaletteGroup = {
@@ -236,7 +236,6 @@ export const commandPaletteLoading = defineScenario({
             items: () => [],
             ranking: "owner",
             isPending: () => true,
-            limit: 5,
         };
 
         return (

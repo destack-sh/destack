@@ -10,6 +10,7 @@ export const newTab = defineAction({
     icon: "plus",
     category: t.context("title")`Tabs`,
     keybinding: "mod+t",
+    focus: "any",
 });
 
 /** Close a tab. */
@@ -19,6 +20,7 @@ export const closeTab = defineAction({
     icon: "tab-x",
     category: t.context("title")`Tabs`,
     keybinding: "mod+w",
+    focus: "any",
     input: { items: items.exactOptional() },
 });
 
@@ -56,6 +58,7 @@ export const reopenTab = defineAction({
     icon: "tab-rotate-ccw",
     category: t.context("title")`Tabs`,
     keybinding: "mod+shift+t",
+    focus: "any",
 });
 
 /** Select the next tab. */
@@ -65,6 +68,7 @@ export const nextTab = defineAction({
     icon: "chevron-right",
     category: t.context("title")`Tabs`,
     keybinding: "mod+alt+right",
+    focus: "any",
 });
 
 /** Select the previous tab. */
@@ -74,6 +78,7 @@ export const previousTab = defineAction({
     icon: "chevron-left",
     category: t.context("title")`Tabs`,
     keybinding: "mod+alt+left",
+    focus: "any",
 });
 
 /** Select a tab by its place. */

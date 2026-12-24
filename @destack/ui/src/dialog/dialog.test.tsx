@@ -65,6 +65,28 @@ test("open a modal from its trigger", () => {
     );
 });
 
+test("keep the content of a closed dialog that stays mounted", () => {
+    const { container } = render(() => (
+        <>
+            <Dialog>
+                <DialogContent>Rename</DialogContent>
+            </Dialog>
+            <Dialog>
+                <DialogContent keepMounted showCloseButton={false}>
+                    Find
+                </DialogContent>
+            </Dialog>
+        </>
+    ));
+
+    // expect both closed, the second with its content
+    const dialogs = [...container.querySelectorAll("dialog")];
+    expect(dialogs.map(({ open, textContent }) => [open, textContent])).toEqual([
+        [false, ""],
+        [false, "Find"],
+    ]);
+});
+
 test("close and report changes", () => {
     const changes: boolean[] = [];
     const { container } = render(() => (

@@ -1,4 +1,4 @@
-import type { Search } from "@destack/db";
+import { SEARCH_SCORE, type Search } from "@destack/db";
 import type { TextSpan } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import {
@@ -96,10 +96,8 @@ export interface PaletteGroup {
     readonly ranking?: "palette" | "owner";
     /** The text the entries match, which they mark, the typed one when absent. */
     readonly text?: Accessor<string | undefined>;
-    /** Whether the owner still searches, which an empty palette says. */
+    /** Whether the owner still searches. */
     readonly isPending?: Accessor<boolean>;
-    /** The most entries the owner searches for, whose rows a pending group reserves. */
-    readonly limit?: number;
 }
 
 /** A page of a palette: its groups of entries and its search's placeholder. */
@@ -122,15 +120,13 @@ export interface PaletteResult {
     readonly group: PaletteGroup;
     /** Its entries that match, best first. */
     readonly items: readonly PaletteItem[];
-    /** The rows left for entries the owner still searches for, none once it is done. */
-    readonly reserved: number;
 }
 
 /** The shown page's entries as a search ranks them: the recent ones, then each group's. */
 export interface PaletteResults {
     /** The most frecent entries, listed first on an empty root search. */
     readonly recent: readonly PaletteItem[];
-    /** Each group's other matching entries, groups without any entry or reserved row left out. */
+    /** Each group with other matching entries, those with a title the search opens first. */
     readonly groups: readonly PaletteResult[];
 }
 
@@ -305,14 +301,14 @@ export class PaletteState {
         const shown = new Set(recent.map((item) => item.id));
         const limit = search.isEmpty ? GROUP_SHOWN : SEARCH_SHOWN;
         const groups = ranked
-            .map(({ group, items: matching }) => {
-                // reserve rows for the entries a pending group still finds
-                const items = matching.filter((item) => !shown.has(item.id)).slice(0, limit);
-                const expected = group.isPending?.() === true ? (group.limit ?? 0) : 0;
-
-                return { group, items, reserved: Math.max(0, expected - matching.length) };
-            })
-            .filter(({ items, reserved }) => items.length + reserved > 0);
+            .map(({ group, items }) => ({
+                group,
+                items: items.filter((item) => !shown.has(item.id)).slice(0, limit),
+            }))
+            .filter(({ items }) => items.length > 0)
+            .map((result) => ({ result, score: openingScore(result.items, search) }))
+            .toSorted((left, right) => right.score - left.score)
+            .map(({ result }) => result);
 
         return { recent, groups };
     }
@@ -320,6 +316,11 @@ export class PaletteState {
     /** Report whether an owner of a shown group still searches. */
     isPending(): boolean {
         return this.page().groups.some((group) => group.isPending?.() === true);
+    }
+
+    /** Report whether the empty search waits for a group's entries. */
+    isOpening(): boolean {
+        return this.command.search.search().isEmpty && this.isPending();
     }
 
     /** List the entries a search matches, the best first, lifting the frecent ones. */
@@ -382,6 +383,17 @@ export class PaletteState {
         );
         this.#onUsesChange(next);
     }
+}
+
+/** Score the best title a search is or opens, 0 for an empty search or no such title. */
+function openingScore(items: readonly PaletteItem[], search: Search): number {
+    // keep the groups in their order without words
+    if (search.isEmpty) {
+        return 0;
+    }
+    const best = Math.max(0, ...items.map(({ title }) => search.score([title]) ?? 0));
+
+    return best >= SEARCH_SCORE.opening ? best : 0;
 }
 
 /** List what a search finds an entry by: its title, its other words, and its subtitle. */
