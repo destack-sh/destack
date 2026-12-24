@@ -133,7 +133,7 @@ export function ValueSet(properties: ValueSetProperties): JSX.Element {
                 >
                     {properties.label}
                     <FieldAction>
-                        <For each={actions.items()}>{(each) => each()}</For>
+                        <For each={actions.items()}>{(each) => <>{each()}</>}</For>
                         {heading?.reset}
                     </FieldAction>
                 </FieldLegend>

@@ -370,23 +370,18 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     return (
         <ObjectLayoutDisplayContext value={state}>
             <span hidden ref={container.attach} />
-            <Show
-                when={properties.children}
-                fallback={
-                    <>
-                        <ObjectLayoutTable />
-                        <ObjectLayoutList />
-                        <ObjectLayoutBoard />
-                        <ObjectLayoutCalendar />
-                        <ObjectLayoutTimeline />
-                        <ObjectLayoutGallery />
-                        <ObjectLayoutFeed />
-                        <ObjectLayoutActionBar />
-                    </>
-                }
-            >
-                {(content) => content()}
-            </Show>
+            {properties.children ?? (
+                <>
+                    <ObjectLayoutTable />
+                    <ObjectLayoutList />
+                    <ObjectLayoutBoard />
+                    <ObjectLayoutCalendar />
+                    <ObjectLayoutTimeline />
+                    <ObjectLayoutGallery />
+                    <ObjectLayoutFeed />
+                    <ObjectLayoutActionBar />
+                </>
+            )}
         </ObjectLayoutDisplayContext>
     );
 }
@@ -535,19 +530,14 @@ export function ObjectLayoutActionBar(properties: ObjectLayoutActionBarPropertie
             reference={display.reference}
             onClear={() => display.select([])}
         >
-            <Show
-                when={properties.children}
-                fallback={
-                    <>
-                        <ActionBarCount />
-                        <ActionBarActions />
-                        <ActionBarMenu />
-                        <ActionBarClear />
-                    </>
-                }
-            >
-                {(content) => content()}
-            </Show>
+            {properties.children ?? (
+                <>
+                    <ActionBarCount />
+                    <ActionBarActions />
+                    <ActionBarMenu />
+                    <ActionBarClear />
+                </>
+            )}
         </ActionBar>
     );
 }
@@ -720,16 +710,11 @@ export function ObjectLayoutGalleryItem(
 
     return (
         <GalleryItem reference={reference()} {...open()}>
-            <Show
-                when={properties.children}
-                fallback={
-                    <GalleryItemMedia>
-                        <ObjectRowIcon object={display.object} row={properties.row} />
-                    </GalleryItemMedia>
-                }
-            >
-                {(content) => content()}
-            </Show>
+            {properties.children ?? (
+                <GalleryItemMedia>
+                    <ObjectRowIcon object={display.object} row={properties.row} />
+                </GalleryItemMedia>
+            )}
             <GalleryItemTitle>
                 <LineText text={appearance(properties.row).title} />
             </GalleryItemTitle>

@@ -497,14 +497,9 @@ export function PaletteStatus(properties: {
 
     return (
         <CommandFooterLocation>
-            <Show
-                when={properties.children}
-                fallback={
-                    <Show when={count() > 0}>{locale().render(RESULTS, { count: count() })}</Show>
-                }
-            >
-                {(message) => message()}
-            </Show>
+            {properties.children ?? (
+                <Show when={count() > 0}>{locale().render(RESULTS, { count: count() })}</Show>
+            )}
         </CommandFooterLocation>
     );
 }
