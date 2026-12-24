@@ -610,12 +610,16 @@ export class CommitWatch {
 
         // end at the next commit or failure, or at the abort or cancel
         const { promise, resolve, reject } = Promise.withResolvers<void>();
+        const close = abortTrace.open(abortTrace.begin());
         const end = () => {
+            // take the wait out with its listeners
+            close();
             this.#waiting.delete(wake);
             signal.removeEventListener("abort", end);
             resolve();
         };
         const wake = (failure?: unknown) => {
+            close();
             signal.removeEventListener("abort", end);
             if (failure === undefined) {
                 resolve();
