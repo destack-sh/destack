@@ -1315,7 +1315,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         if (parent !== undefined) {
             const { add } = present(this.parent, `the parents of '${this.name}'`);
 
-            return { ...parent, permission: add };
+            return { ...parent, permission: add, child: this.typeReference };
         }
 
         return {
