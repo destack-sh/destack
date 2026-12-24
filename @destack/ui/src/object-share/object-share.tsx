@@ -548,7 +548,7 @@ export function ObjectAccess(properties: {
     // limit access to the people listed here, or take it from above again, where updates take it
     const isLimitable = () =>
         Object.hasOwn(properties.object.methods, "update") &&
-        properties.object.inputs("update").some((input) => input.name === "inheritance");
+        properties.object.hasInput("update", "inheritance");
     const inheritance = () =>
         isLimitable() ? properties.object.fields?.["inheritance"] : undefined;
     const inherit = (value: string) => {

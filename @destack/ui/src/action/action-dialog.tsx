@@ -2125,7 +2125,7 @@ function valuesOf(
             // leave an empty optional value, the first parent's and one the input takes
             const value = values[input.name];
             const isEmptyTaken = input.presence !== "required" || input.name === parent;
-            const isTaken = value === undefined ? isEmptyTaken : input.takes(value);
+            const isTaken = value === undefined ? isEmptyTaken : input.accepts(value);
             if (!isTaken) {
                 // ask to choose a value a list offers, and to enter another
                 const isPicked = value === undefined && PICKED_KINDS.has(input.type.kind);
