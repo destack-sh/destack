@@ -46,7 +46,18 @@ function withoutSwatches(style: ThemeStyle): Readonly<Record<string, string>> {
 }
 
 /** The spacing steps of tokens.json. */
-const SPACE = [4, 8, 12, 16, 24, 32, 40, 48, 64];
+const SPACE = {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 24,
+    "6": 32,
+    "7": 40,
+    "8": 48,
+    "9": 64,
+    "surface-inset": 20,
+};
 
 /** The control and row heights of tokens.json, by their custom property's name. */
 const SIZE = { "1": 24, "2": 32, "3": 40, "4": 48, row: 28 };
@@ -751,8 +762,7 @@ test("emit custom properties", () => {
         "--destack-space-control-sm": "var(--destack-space-2)",
         "--destack-space-control-base": "var(--destack-space-3)",
         "--destack-space-control-lg": "var(--destack-space-4)",
-        "--destack-space-surface-inset": "var(--destack-space-4)",
-        "--destack-space-sheet-inset": "var(--destack-space-5)",
+        "--destack-space-surface-inset": "20px",
         "--destack-size-1": "24px",
         "--destack-size-2": "32px",
         "--destack-size-3": "40px",
@@ -848,7 +858,7 @@ test("apply personal overrides", () => {
         "color-scheme": "dark",
         ...LARGEST_TEXT,
         // spacing, control heights and icons grow with density and the text, widths with density alone
-        ...Object.fromEntries(scaled("space", SPACE, 1.125 * TEXT_SCALES.xxxLarge)),
+        ...Object.fromEntries(keyed("space", SPACE, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("size", SIZE, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("icon", ICON, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("width", WIDTH, 1.125)),
@@ -888,7 +898,7 @@ test("apply radius scale and fonts", () => {
         "--destack-font-text": TYPEFACES.plex,
         "--destack-font-code": TYPEFACES.plexMono,
         ...Object.fromEntries(text),
-        ...Object.fromEntries(scaled("space", SPACE, 0.9)),
+        ...Object.fromEntries(keyed("space", SPACE, 0.9)),
         ...Object.fromEntries(keyed("size", SIZE, 0.9)),
         ...Object.fromEntries(keyed("icon", ICON, 0.9)),
         ...Object.fromEntries(keyed("width", WIDTH, 0.9)),

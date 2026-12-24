@@ -556,10 +556,8 @@ export const space = defineConsts({
     controlBase: "var(--destack-space-control-base)",
     /** The room beside the content of a large control. */
     controlLg: "var(--destack-space-control-lg)",
-    /** The room around the content of a popover, a toast or another small floating surface. */
+    /** The room around the content of a floating surface, such as a dialog or a popover. */
     surfaceInset: "var(--destack-space-surface-inset)",
-    /** The room around the content of a large surface, such as a dialog's or a sheet's. */
-    sheetInset: "var(--destack-space-sheet-inset)",
 });
 
 /** Control heights, scaled by the scaling and density. */
