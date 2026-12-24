@@ -328,6 +328,9 @@ export interface LazySubscription<Value> extends Omit<Subscription<Value>, "list
 export const Subscription = {
     /** Follow a lazy subscription, reading it while anyone listens. */
     from<Value>(lazy: LazySubscription<Value>): Subscription<Value> {
+        // leave a failed readiness to its readers
+        lazy.ready.catch(() => undefined);
+
         // read once the first observer listens, and stop once the last stops
         let subject = new QuerySubject<Value>();
         let listening = 0;
@@ -563,10 +566,12 @@ export const Subscription = {
 
             return snapshot;
         });
+        const ready = read.then(() => undefined);
         read.catch((error: unknown) => subject.error(error));
+        ready.catch(() => undefined);
 
         return {
-            ready: read.then(() => undefined),
+            ready,
             read: async () => (await read).value,
             latest: () => subject.latest,
             listen: (observer) => subject.listen(observer),
@@ -858,8 +863,12 @@ export const Subscription = {
                       isComplete: read.isComplete && other.isComplete,
                   };
 
+        // leave a failed readiness to its readers
+        const ready = Promise.all([left.ready, right.ready]).then(() => undefined);
+        ready.catch(() => undefined);
+
         return {
-            ready: Promise.all([left.ready, right.ready]).then(() => undefined),
+            ready,
             read: async () => shaped(await left.read(), await right.read()),
             latest: () => joined(left.latest(), right.latest()),
             listen(observer) {

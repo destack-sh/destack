@@ -297,6 +297,26 @@ test("search rich text as read", async () => {
     });
 });
 
+test("leave a failed readiness to its readers", async () => {
+    // fail a lazy read, a single read, and both joined
+    const reason = new Error("refused");
+    const position = { log: "test", epoch: "0", sequence: 1 };
+    const lazy = Subscription.from<number>({
+        ready: Promise.reject(reason),
+        read: () => Promise.reject(reason),
+        latest: () => undefined,
+        async *watch() {},
+        close: () => Promise.resolve(),
+    });
+    const once = Subscription.once(Promise.reject<number>(reason), position);
+    const joined = Subscription.join(lazy, once, (left, right) => left + right);
+
+    // expect the failure of each read alone, as nobody reads the readiness
+    const reads = await Promise.allSettled([lazy, once, joined].map((live) => live.read()));
+    const failure = { status: "rejected", reason };
+    expect(reads).toEqual([failure, failure, failure]);
+});
+
 test("stop a reader between values", async () => {
     // yield one value, then fail on abort
     const reason = new Error("stopped");
