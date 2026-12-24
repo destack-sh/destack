@@ -2,6 +2,7 @@ import { type Localization, t } from "@destack/locale";
 import { ObjectError } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
+import { makePageLeave } from "../location/leave.ts";
 import { useLocale } from "../page/locale.ts";
 import { type Accessor, createSignal, onSettled, type Setter } from "../solid/reactive.ts";
 
@@ -295,6 +296,23 @@ export class FormControl<Values extends object> {
         this.#setWaiting = setWaiting;
     }
 
+    /** Explain what a native control refuses in the person's language, empty for nothing. */
+    static explain(
+        control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+        locale: Localization,
+    ): string {
+        // take the words the control's owner set
+        const { validity } = control;
+        if (validity.valid || validity.customError) {
+            return control.validationMessage;
+        }
+
+        // explain the refusal as a schema's issue with the value
+        const value = validity.valueMissing ? undefined : control.value;
+
+        return explain(issueOf(control), value, locale);
+    }
+
     /** Read the values as edited, cleared ones left out. */
     values(): Values {
         this.#revision();
@@ -325,6 +343,13 @@ export class FormControl<Values extends object> {
         });
     }
 
+    /** Show every refusal from now on, and report whether the values have none. */
+    check(): boolean {
+        this.#isSubmitted = true;
+
+        return this.#check();
+    }
+
     /** Submit the values unless refused or waiting, and report whether they went. */
     submit(): boolean {
         // show every refusal from the first submit on
@@ -333,11 +358,15 @@ export class FormControl<Values extends object> {
         return !this.isWaiting() && this.#send();
     }
 
-    /** Hold submits until some work a value needs settles, such as a file on its way. */
+    /** Hold submits and the page until some work a value needs settles, such as a file's upload. */
     wait(work: Promise<unknown>): void {
         // count the work until it settles either way
         this.#setWaiting((count) => count + 1);
-        const settle = () => void this.#setWaiting((count) => count - 1);
+        const clear = makePageLeave();
+        const settle = () => {
+            this.#setWaiting((count) => count - 1);
+            clear();
+        };
         work.then(settle, settle);
     }
 
@@ -694,6 +723,47 @@ function firstUnder(problems: ReadonlyMap<string, string>, pointer: string): str
     }
 
     return undefined;
+}
+
+/** Read what a native control refuses as the issue a schema reports. */
+function issueOf(
+    control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+): schema.Issue {
+    // read the bounds of its attributes
+    const { validity, type } = control;
+    const issue = { path: [], message: UNWORDED, input: control.value };
+    const bound = (name: string): number => Number(control.getAttribute(name));
+
+    // a missing choice, yes or value
+    if (validity.valueMissing && ["select-one", "select-multiple", "radio"].includes(type)) {
+        return { ...issue, code: "invalid_value", values: [""] };
+    } else if (validity.valueMissing && type === "checkbox") {
+        return { ...issue, code: "invalid_value", values: [true] };
+    } else if (validity.valueMissing) {
+        return { ...issue, code: "too_small", origin: "string", minimum: 1 };
+    }
+    // lengths of text
+    else if (validity.tooShort) {
+        return { ...issue, code: "too_small", origin: "string", minimum: bound("minlength") };
+    } else if (validity.tooLong) {
+        return { ...issue, code: "too_big", origin: "string", maximum: bound("maxlength") };
+    }
+    // bounds of numbers
+    else if (validity.rangeUnderflow && type === "number") {
+        return { ...issue, code: "too_small", origin: "number", minimum: bound("min") };
+    } else if (validity.rangeOverflow && type === "number") {
+        return { ...issue, code: "too_big", origin: "number", maximum: bound("max") };
+    }
+    // formats of text and numbers
+    else if (validity.typeMismatch) {
+        return { ...issue, code: "invalid_format", format: type };
+    } else if (validity.badInput && type === "number") {
+        return { ...issue, code: "invalid_type", expected: "number" };
+    }
+    // anything else, such as a pattern
+    else {
+        return { ...issue, code: "custom" };
+    }
 }
 
 /** Explain a problem a schema reports with a value in the person's language. */
