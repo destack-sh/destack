@@ -625,6 +625,8 @@ export class ObjectStore {
     readonly #emptyTables = new Map<string, number>();
     /** The pool describing the types. */
     readonly #pool: ObjectTypePool;
+    /** The follow of each followed scope's access rows, by scope. */
+    readonly #accessFollows = new Map<string, SubscriberEntry>();
     /** Cached map of served and dependency builds by digest for the current catalog. */
     #buildsCache:
         | { readonly catalog: Catalog; readonly builds: Promise<Map<Digest, BuildReader>> }
@@ -1934,10 +1936,14 @@ export class ObjectStore {
         );
     }
 
-    /** Describe types, their packages' types and their references, else all served. */
+    /**
+     * Describe types, their packages' types and their references, else all served.
+     *
+     * A reader that knows some types gets the others, with the package's served types alone.
+     */
     types(
         types?: readonly ObjectTypeReference[],
-        except: ReadonlySet<string> = new Set(),
+        except?: ReadonlySet<string>,
     ): ObjectDescription[] {
         // index the known types and every type they refer to, the served ones with their attachments
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
@@ -1954,7 +1960,7 @@ export class ObjectStore {
         const asked = types ?? this.#catalog.declared.map((type) => type.typeReference);
         const packages = new Set(asked.map((reference) => reference.packageId));
         const askedKeys = new Set(asked.map((reference) => ObjectTypeReference.key(reference)));
-        const siblings = declared
+        const siblings = (except === undefined ? declared : served)
             .map((type) => type.typeReference)
             .filter(
                 (reference) =>
@@ -1974,7 +1980,11 @@ export class ObjectStore {
                     "TYPE_NOT_FOUND",
                     `object type ${reference.type} of '${reference.packageId}' not found`,
                 );
-            } else if (!described.has(key) && !except.has(key) && !pool.isExported(reference)) {
+            } else if (
+                !described.has(key) &&
+                except?.has(key) !== true &&
+                !pool.isExported(reference)
+            ) {
                 const description = pool.describe(type);
                 described.set(key, description);
                 const attached = type.attachments.map(({ object }) => object.typeReference);
@@ -2002,21 +2012,29 @@ export class ObjectStore {
 
     /** List the access replicas a predicting store follows: one per scope of replicated rows. */
     #accessEntries(rows: readonly Select<typeof shapeFollower>[]): SubscriberEntry[] {
-        // take each live followed scope
-        const scopes = [
-            ...new Set(rows.filter((row) => this.#isReplicated(row)).map((row) => row.scope)),
-        ].toSorted();
+        // take each live followed scope from its first replicated shape
+        const scopes = new Set<string>();
+        for (const row of rows) {
+            if (!scopes.has(row.scope) && this.#isReplicated(row)) {
+                scopes.add(row.scope);
+            }
+        }
 
         // follow each scope's access rows at its home, placed in the store's scope
-        return scopes.map((scope) => ({
-            subscription: this.source.accessPublication.subscription({
-                name: this.accessReplica(scope).name,
-                scope,
-                target: this.scope,
-                parameters: {},
-            }),
-            home: scope,
-        }));
+        return [...scopes].toSorted().map((scope) => {
+            const entry = this.#accessFollows.get(scope) ?? {
+                subscription: this.source.accessPublication.subscription({
+                    name: this.accessReplica(scope).name,
+                    scope,
+                    target: this.scope,
+                    parameters: {},
+                }),
+                home: scope,
+            };
+            this.#accessFollows.set(scope, entry);
+
+            return entry;
+        });
     }
 
     /** Report whether a followed shape reads replicated rows: access, or a type not local. */
