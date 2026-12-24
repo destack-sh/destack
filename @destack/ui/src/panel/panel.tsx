@@ -92,6 +92,10 @@ const styles = style.create({
         minHeight: 0,
         overflow: "auto",
     },
+    // set the lines of loading groups in from the panel's edges
+    lines: {
+        padding: space[4],
+    },
     input: {
         width: "100%",
         backgroundColor: surfaces.ground,
@@ -311,7 +315,7 @@ export function PanelFooter(
 export function PanelContent(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "panel-content", bounded(properties), styles.content);
+    return renderElement("div", "panel-content", bounded(properties, styles.lines), styles.content);
 }
 
 /** Render a search or filter field of a panel, an input sized to it. */
@@ -700,11 +704,18 @@ export type PanelMenuSubButtonProperties = ComponentProperties<typeof PanelMenuS
 /** Load a part's children, and catch their failure, inside the part. */
 function bounded(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+    lines?: style.Styles,
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
     return merge(properties, {
         get children() {
             return (
-                <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+                <AsyncBoundary
+                    fallback={
+                        <div {...style.attrs(lines)}>
+                            <SkeletonText lines={3} />
+                        </div>
+                    }
+                >
                     {properties.children}
                 </AsyncBoundary>
             );
