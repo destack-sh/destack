@@ -469,6 +469,8 @@ export class PartyFollows {
     #position: LogPosition | undefined;
     /** The changes to send once the other follows of their replicas reach their positions. */
     #changes: Advance[] = [];
+    /** The latest position each replica was beaten for. */
+    readonly #beats = new WeakMap<PartyFollow["replica"], LogPosition>();
     /** Stops the wait for the other follows, none while no change waits. */
     #waiting: AbortController | undefined;
 
@@ -524,10 +526,15 @@ export class PartyFollows {
         }
         this.#settle();
 
-        // beat the follows the commit left as they were, which publish no position by themselves
+        // beat the follows the commit left as they were once, as they publish no position otherwise
+        const { replica } = follow;
         const { signal } = this.#waiting ?? {};
-        if (signal !== undefined && this.#late().some((late) => late.replica === follow.replica)) {
-            follow.replica.$beat(change.position, signal).catch((error: unknown) => {
+        const beaten = this.#beats.get(replica);
+        const isLater = beaten === undefined || LogPosition.isAfter(change.position, beaten);
+        const isLate = isLater && this.#late().some((late) => late.replica === replica);
+        if (signal !== undefined && isLate) {
+            this.#beats.set(replica, change.position);
+            replica.$beat(change.position, signal).catch((error: unknown) => {
                 if (!signal.aborted) {
                     globalThis.reportError(error);
                 }

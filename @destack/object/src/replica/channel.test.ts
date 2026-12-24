@@ -318,6 +318,13 @@ test("send the changes of a commit together, and those of a follow in order", as
     // send a change alone once the other follow took too long
     send(1, 5, "fifth");
     await simulation.sleep(33);
+
+    // send a commit three follows change
+    party.add(4, { replica, isAwaited: true, attributes: {} });
+    send(4, 5, "third first");
+    send(1, 6, "sixth");
+    send(4, 6, "third sixth");
+    send(2, 6, "other sixth");
     expect(frames).toEqual([
         [[1, "first"]],
         [[2, "other first"]],
@@ -332,8 +339,14 @@ test("send the changes of a commit together, and those of a follow in order", as
         [[3, "elsewhere"]],
         [[3, "elsewhere again"]],
         [[1, "fifth"]],
+        [[4, "third first"]],
+        [
+            [1, "sixth"],
+            [4, "third sixth"],
+            [2, "other sixth"],
+        ],
     ]);
 
-    // expect a beat for each change that waits for the other follow
-    expect(beats).toEqual([2, 3, 5]);
+    // expect one beat for each position a follow is late for
+    expect(beats).toEqual([2, 3, 5, 6]);
 });
