@@ -842,25 +842,31 @@ export class ActionRegistry {
 
     /** List the actions on the nearest target around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
-        // list those the rows allow, leaving out those with nothing under the objects to pick
-        const listed = await this.#allowed(
-            this.actionsOn(element),
-            this.targetAt(element)?.places ?? [],
-        );
-        const isOffered = await Promise.all(
-            listed.map(async (action) => {
-                const under = action.inputs.find(
-                    ({ type }) => type.kind === "object" && type.under !== undefined,
-                );
+        // list those the rows allow, reading at once what the running ones have to pick
+        const running = this.actionsOn(element);
+        const [listed, ...pickable] = await Promise.all([
+            this.#allowed(running, this.targetAt(element)?.places ?? []),
+            ...running.map(async (action) => await this.#isPickable(action, element)),
+        ]);
+        const known = new Map(running.map((action, index) => [action, pickable[index] === true]));
 
-                return (
-                    under === undefined ||
-                    (await this.#children(action, under, element)).rows.length > 0
-                );
-            }),
+        // leave out those with nothing to pick, reading it for the ones the rows added
+        const isPickable = await Promise.all(
+            listed.map(async (action) => known.get(action) ?? this.#isPickable(action, element)),
         );
 
-        return listed.filter((_action, index) => isOffered[index] === true);
+        return listed.filter((_action, index) => isPickable[index] === true);
+    }
+
+    /** Report whether an action picking an object under those at an element has one to pick. */
+    async #isPickable(action: Action, element: Element | null): Promise<boolean> {
+        const under = action.inputs.find(
+            ({ type }) => type.kind === "object" && type.under !== undefined,
+        );
+
+        return (
+            under === undefined || (await this.#children(action, under, element)).rows.length > 0
+        );
     }
 
     /** Find the nearest target of actions around an element, undefined for none. */
@@ -882,54 +888,76 @@ export class ActionRegistry {
 
     /** List running actions as the rows of some places allow, and those rows' methods. */
     async #allowed(running: readonly Action[], places: readonly Place[]): Promise<Action[]> {
-        // read the rows of the nearest objects of each type the page opens
+        // read the rows of the nearest objects of each type the page opens, all types at once
         const types = new Set(
             [...(this.#host?.clients.values() ?? [])].flatMap(
                 ({ $objects: objects }) => objects.value,
             ),
         );
-        const lists: Action[] = [];
-        const listed: ObjectType[] = [];
-        const refused = new Set<Action>();
-        for (const type of types) {
-            // read each scope's referenced rows at once on its client, the page's clients sharing one moment
-            const references = selected(type).read(places);
-            const known: JsonObject[] = [];
-            const held: { readonly client: ObjectReplica; readonly id: string }[] = [];
-            let context: ActionContext | undefined;
-            for (const scope of new Set(references.map((each) => each.scope))) {
-                const client = this.#host?.clients.get(scope);
-                if (client !== undefined) {
-                    const inScope = references.filter((each) => each.scope === scope);
-                    const rows = await client.$collection(type).getMany(inScope);
-                    known.push(...rows.map((row) => JsonValue.object(row)));
-                    held.push(...inScope.map(({ id }) => ({ client, id })));
-                    context ??= client.$context();
-                }
-            }
-
-            // list the actions the rows allow and the caller may run on every one of them
-            if (context !== undefined && known.length > 0) {
-                listed.push(type);
-                const actions = type.actions(known, running, context);
-                const named = running.filter(
-                    (action) => action.call === undefined && type.methodOf(action) !== undefined,
-                );
-                const allowed = await permitted(type, [...actions, ...named], held);
-                lists.push(...actions.filter((action) => allowed(action)));
-                named.filter((action) => !allowed(action)).forEach((action) => refused.add(action));
-            }
-        }
+        const read = await Promise.all(
+            [...types].map(async (type) => await this.#allowedOn(type, running, places)),
+        );
+        const listed = read.flatMap((each) => each ?? []);
+        const refused = new Set(listed.flatMap((each) => each.refused));
 
         // put the rest of the running actions first, without those named for a refused method
         const others = running.filter(
             (action) =>
                 !refused.has(action) &&
                 (action.call?.target === undefined ||
-                    !listed.some((type) => type.same(action.call?.object))),
+                    !listed.some(({ type }) => type.same(action.call?.object))),
         );
 
-        return [...others, ...lists];
+        return [...others, ...listed.flatMap((each) => each.allowed)];
+    }
+
+    /** List the actions that one type's rows at some places allow, and those they refuse. */
+    async #allowedOn(
+        type: ObjectType,
+        running: readonly Action[],
+        places: readonly Place[],
+    ): Promise<
+        | {
+              readonly type: ObjectType;
+              readonly allowed: readonly Action[];
+              readonly refused: readonly Action[];
+          }
+        | undefined
+    > {
+        // read each scope's referenced rows at once on its client, the page's clients sharing one moment
+        const references = selected(type).read(places);
+        const held = [...Map.groupBy(references, ({ scope }) => scope)].flatMap(
+            ([scope, inScope]) => {
+                const client = this.#host?.clients.get(scope);
+
+                return client === undefined ? [] : inScope.map(({ id }) => ({ client, scope, id }));
+            },
+        );
+        const rows = await Promise.all(
+            [...Map.groupBy(held, ({ client }) => client)].map(async ([client, inScope]) =>
+                client.$collection(type).getMany(inScope),
+            ),
+        );
+
+        // read nothing where no row is known
+        const known = rows.flat().map((row) => JsonValue.object(row));
+        const [first] = held;
+        if (first === undefined || known.length === 0) {
+            return undefined;
+        }
+
+        // list the actions the rows allow and the caller may run on every one of them
+        const actions = type.actions(known, running, first.client.$context());
+        const named = running.filter(
+            (action) => action.call === undefined && type.methodOf(action) !== undefined,
+        );
+        const isAllowed = await permitted(type, [...actions, ...named], held);
+
+        return {
+            type,
+            allowed: actions.filter((action) => isAllowed(action)),
+            refused: named.filter((action) => !isAllowed(action)),
+        };
     }
 
     /** Report whether what an action turns on is on at an element, absent for nothing. */
