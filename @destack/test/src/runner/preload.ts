@@ -1,13 +1,13 @@
 import { basename } from "node:path";
-import { abortTrace } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
 import { registerAfterTransform } from "@destack/package/bun";
+import { traceWaits } from "./bun.ts";
 
 /** The modules whose exported scenarios a run plays as tests. */
 const SCENARIO_MODULE = /\.scenario\.tsx?$/u;
 
 // record where waits begin across Bun test workers
-abortTrace.enable();
+traceWaits();
 
 /** The JSON-encoded list of driver module paths configured for scenario modules. */
 const rawDrivers = BunEnvironment.system.process.variables["DESTACK_TEST_SCENARIO_DRIVERS"];

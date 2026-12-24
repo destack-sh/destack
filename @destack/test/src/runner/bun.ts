@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createRequire } from "node:module";
+import { abortTrace } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
 import type * as vitest from "vitest";
 import type {
@@ -32,7 +33,7 @@ interface BunTestModule {
     /** Register a before-each hook. */
     readonly beforeEach: unknown;
     /** Register an after-each hook. */
-    readonly afterEach: unknown;
+    readonly afterEach: (hook: () => void) => void;
     /** Vitest-compatible mock, timer, and global-stub helper. */
     readonly vi: {
         readonly waitFor: <Value>(
@@ -64,6 +65,32 @@ interface BunTestState {
 
 /** The active `bun test` state for the current async execution context. */
 const ACTIVE_TEST = new AsyncLocalStorage<BunTestState>();
+
+/** The most sites of waits a hanging test shows. */
+const WAIT_COUNT = 5;
+
+// NOTE #Architecture: global by design, as Bun's hooks receive no test
+/** The tests whose bodies run now. */
+const RUNNING = new Set<BunTestState>();
+
+/** Record the waits of each test, and refuse a test that ends while its body still runs. */
+export function traceWaits(): void {
+    abortTrace.enable(() => ACTIVE_TEST.getStore());
+    bunTest?.afterEach(() => {
+        // find the test Bun gave up, as concurrent ones run on beside each other
+        const state = [...RUNNING].find((each) => !each.concurrent);
+        if (state === undefined) {
+            return;
+        }
+        RUNNING.delete(state);
+
+        // show where it waits
+        const waits = abortTrace.describe(state, WAIT_COUNT);
+        throw new Error(
+            `test '${state.name}' still runs, waiting at:\n${waits === "" ? "no recorded wait" : waits}`,
+        );
+    });
+}
 
 /** Report whether the current process is running inside a Vitest worker. */
 export function isVitestWorker(): boolean {
@@ -174,6 +201,7 @@ function wrapTestBody(
             state: undefined,
             startTime: BunEnvironment.system.clock.now(),
         };
+        RUNNING.add(state);
         await ACTIVE_TEST.run(state, async () => {
             // execute the test body, then run failure and cleanup hooks in order
             const context = toRunnerTestCase(state).context;
@@ -190,6 +218,7 @@ function wrapTestBody(
                     await hook(context);
                 }
             } finally {
+                RUNNING.delete(state);
                 const finishContext = toRunnerTestCase(state).context;
                 for (let index = state.finished.length - 1; index >= 0; index--) {
                     const hook = state.finished[index];
@@ -288,7 +317,10 @@ function createBunTest(): typeof vitest.test {
                     withFixtures(bodyOrOptions as (context: TestContext) => unknown),
                 );
 
-                return raw(name, wrapped ?? (() => {}));
+                // pass on the limit of test(name, fn, timeout)
+                const timeout = typeof maybeBody === "number" ? maybeBody : undefined;
+
+                return raw(name, wrapped ?? (() => {}), timeout);
             }
             if (typeof maybeBody === "function") {
                 const timeout =
