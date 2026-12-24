@@ -15,6 +15,7 @@ import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
+import { ViewState } from "../declare/state.ts";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
@@ -273,7 +274,7 @@ class BrowserMount {
             return current.replica;
         };
 
-        // track readiness for telemetry and startup failure propagation
+        // track readiness, leaving its failure to its readers
         const userReplica = opened.find(({ scope }) => scope === context.user.id)?.replica;
         const person =
             userReplica === undefined ? [] : [new ViewPerson(context.user.id).follow(userReplica)];
@@ -282,6 +283,7 @@ class BrowserMount {
             ...opened.map((each) => each.ready),
             ...person,
         ]).then(() => {});
+        ready.catch(() => undefined);
 
         return {
             scopes,
@@ -413,6 +415,8 @@ async function attach(
         signal,
     );
     const attaching = opened.follow(actions, signal);
+    const telemetry = TelemetryScope.of(view.package, environment.telemetry);
+    const record = ViewState.recorder(telemetry, update.isOutdated);
 
     // load the view's other pages once its objects are ready, so each opens at once
     attaching
@@ -421,11 +425,7 @@ async function attach(
             signal.throwIfAborted();
             await view.preload();
         })
-        .catch((error: unknown) => {
-            if (!signal.aborted) {
-                reportError(error);
-            }
-        });
+        .catch(record);
 
     // render the view in the context's language, loading only its root component before rendering
     const loaded = new ViewPage(view, declared);
@@ -443,7 +443,7 @@ async function attach(
                 scopes.get(scope) ?? (await open(scope, signal));
             await language.follow(replica, signal);
         })
-        .catch(reportError);
+        .catch(record);
     const inheritedStyle =
         context.user.id === parentDevice.context.user.id ? personStyle?.() : undefined;
     const dispose = renderRoot(
@@ -526,6 +526,7 @@ export async function mount(
             const root = `${origin}${context.base}`;
             const stopping = new AbortController();
             const update = new PageUpdate(environment);
+            const record = ViewState.recorder(instruments, update.isOutdated);
             const catalogs = new CatalogCache(environment.network);
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
@@ -556,7 +557,11 @@ export async function mount(
                         replica === undefined
                             ? (signal, body, abort) =>
                                   OtlpExporter.post(target, signal, body, abort)
-                            : async (signal, body) => await replica.$export(signal, body),
+                            : async (signal, body, abort) =>
+                                  // leave a device of a later build
+                                  await (replica.$end.aborted
+                                      ? OtlpExporter.post(target, signal, body, abort)
+                                      : replica.$export(signal, body)),
                     );
                 },
                 (error: unknown) => sending.reject(error),
@@ -572,7 +577,7 @@ export async function mount(
             //  report a failed load to the view's boundary
             const [language] = await Promise.all([
                 PageLocalization.open(context, root, view.package.id, catalogs),
-                view.component.preload().catch(reportError),
+                view.component.preload().catch(record),
             ]);
             const { localization } = language;
             const started = page.root(
@@ -597,7 +602,7 @@ export async function mount(
                         scopes.get(scope) ?? (await open(scope, signal));
                     await language.follow(replica, signal);
                 })
-                .catch(reportError);
+                .catch(record);
 
             // render once the body exists
             if (document.readyState === "loading") {
@@ -666,7 +671,7 @@ export async function mount(
             await instruments.span("destack.page.ready", {}, () => ready);
 
             // load the view's other pages, so each opens at once
-            view.preload().catch(reportError);
+            view.preload().catch(record);
 
             return unmount;
         },
