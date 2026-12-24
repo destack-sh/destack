@@ -62,6 +62,12 @@ export interface Navigation {
      * The latest handler goes first, and the current entry stays.
      */
     readonly onBack: (handler: () => void) => Disposable;
+    /**
+     * Whether a handler takes the person's way back.
+     *
+     * Read it as the person goes back, since `on` does not tell of its changes.
+     */
+    readonly hasBackHandler: boolean;
     /** Go back as the person does: by the latest handler, else one entry. */
     readonly goBack: () => void;
 }
@@ -224,6 +230,11 @@ class BrowserNavigation implements Navigation {
                 this.#listen();
             },
         };
+    }
+
+    /** Whether a handler takes the person's way back. */
+    get hasBackHandler(): boolean {
+        return !this.#backs.isEmpty;
     }
 
     /** Go back as the person does: by the latest handler, else one entry. */
@@ -427,6 +438,11 @@ export class MemoryNavigation implements Navigation {
         return this.#backs.add(handler);
     }
 
+    /** Whether a handler takes the person's way back. */
+    get hasBackHandler(): boolean {
+        return !this.#backs.isEmpty;
+    }
+
     /** Go back as the person does: by the latest handler, else one entry. */
     goBack(): void {
         this.#backs.run(() => this.back());
@@ -497,6 +513,7 @@ export const Navigation = {
             back: refuse,
             on: () => ({ [Symbol.dispose]: () => {} }),
             onBack: () => ({ [Symbol.dispose]: () => {} }),
+            hasBackHandler: false,
             goBack: refuse,
         };
     },
