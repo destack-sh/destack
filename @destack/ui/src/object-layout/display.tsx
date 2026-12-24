@@ -276,6 +276,8 @@ interface ObjectLayoutDisplayState<Row extends ObjectRow> {
     readonly rows: Accessor<readonly Row[]>;
     /** What scrolls the objects: their own viewport, or the page around them. */
     readonly scroll: Scroll;
+    /** Render an object's row. */
+    readonly row: (item: ObjectListItemProperties<Row>) => JSX.Element;
     /** Whether the display is narrow and shows rows only. */
     readonly isNarrow: Accessor<boolean>;
     /** Find an object shown by its id. */
@@ -310,6 +312,8 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
     readonly scroll?: Scroll;
     /** Handle the person moving to an object in a list or a tree, such as to peek at it. */
     readonly onActiveChange?: (row: Row) => void;
+    /** Render an object's row in a list and a narrow display, the type's default where absent. */
+    readonly row?: (item: ObjectListItemProperties<Row>) => JSX.Element;
     /** The displays it draws, each the default where absent. */
     readonly children?: JSX.Element;
 }
@@ -362,6 +366,12 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         list,
         rows,
         scroll,
+        row: (item: ObjectListItemProperties<Row>) =>
+            properties.row === undefined ? (
+                <ObjectLayoutListItem {...item} />
+            ) : (
+                properties.row(item)
+            ),
         isNarrow,
         rowOf,
         reference,
@@ -399,31 +409,21 @@ function useShows(kind: string): Accessor<boolean> {
 // List and tree
 // ================================================================================
 
-/** The properties of a list's display. */
-export interface ObjectLayoutListProperties<Row extends ObjectRow> {
-    /** Render an object's row, the type's default where absent. */
-    readonly children?: (item: ObjectListItemProperties<Row>) => JSX.Element;
-}
-
 /** Render the objects as rows in their groups, nested where the layout nests them. */
-export function ObjectLayoutList<Row extends ObjectRow>(
-    properties: ObjectLayoutListProperties<Row>,
-): JSX.Element {
+export function ObjectLayoutList(): JSX.Element {
     const shows = useShows("list");
 
     return (
         <Show when={shows()}>
-            <ObjectLayoutRows {...properties} />
+            <ObjectLayoutRows />
         </Show>
     );
 }
 
 /** Render the objects as the list's rows, with their group headings and bulk actions. */
-function ObjectLayoutRows<Row extends ObjectRow>(
-    properties: ObjectLayoutListProperties<Row>,
-): JSX.Element {
+function ObjectLayoutRows(): JSX.Element {
     // total each group by the layout's totals, and create in it where the type creates
-    const display = useDisplay<Row>();
+    const display = useDisplay();
     const { object, query } = display;
     const totals = () => Object.keys(query.layout().totals ?? {});
     const creation = object.creation();
@@ -455,13 +455,7 @@ function ObjectLayoutRows<Row extends ObjectRow>(
                         </ObjectListGroupHeader>
                     )}
                 >
-                    {(item) =>
-                        properties.children === undefined ? (
-                            <ObjectLayoutListItem {...item} />
-                        ) : (
-                            properties.children(item)
-                        )
-                    }
+                    {(item) => display.row(item)}
                 </ObjectListRows>
             </ObjectListViewport>
             <ObjectListLetters state={display.list} />

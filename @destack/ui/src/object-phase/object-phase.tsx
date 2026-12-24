@@ -214,16 +214,18 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                     fallback={<ObjectPhaseEmpty phase="template" status={query.groups.status()} />}
                 >
                     <ObjectLayoutContent query={query}>
-                        <ObjectLayoutDisplay query={query} scroll="page">
-                            <ObjectLayoutList>
-                                {(item) => (
-                                    <ObjectLayoutListItem {...item}>
-                                        <Show when={query.phase() === "template"}>
-                                            <ObjectPhaseSchedule row={item.item} />
-                                        </Show>
-                                    </ObjectLayoutListItem>
-                                )}
-                            </ObjectLayoutList>
+                        <ObjectLayoutDisplay
+                            query={query}
+                            scroll="page"
+                            row={(item) => (
+                                <ObjectLayoutListItem {...item}>
+                                    <Show when={query.phase() === "template"}>
+                                        <ObjectPhaseSchedule row={item.item} />
+                                    </Show>
+                                </ObjectLayoutListItem>
+                            )}
+                        >
+                            <ObjectLayoutList />
                         </ObjectLayoutDisplay>
                     </ObjectLayoutContent>
                 </Show>
