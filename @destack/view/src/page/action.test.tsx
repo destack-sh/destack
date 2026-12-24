@@ -2519,7 +2519,23 @@ test("start a creation in the only parent the person may add to", async () => {
         },
         (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
     );
-    const [client] = await openBoards({ book, note });
+
+    // keep labels on objects of any type
+    const label = defineObject(
+        {
+            name: "label",
+            plural: "labels",
+            title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+            scope: board,
+            traits: [nested({ in: "any", add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ create: method.create({ title: t`New label` }) }),
+    );
+    const [client] = await openBoards({ book, note, label });
     const actions = new ActionRegistry();
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
@@ -2534,7 +2550,8 @@ test("start a creation in the only parent the person may add to", async () => {
         attaching.signal,
     );
 
-    // cancel the question of a note without a book, with another author's, with one and with two
+    // cancel the question of a note without a book, with another author's, with one and with two,
+    //  and of a label with one book
     const questions: JsonObject[] = [];
     actions.prompt(async ({ values }: ActionQuestion) => {
         questions.push(values);
@@ -2546,10 +2563,12 @@ test("start a creation in the only parent the person may add to", async () => {
     await actions.run(note.action("create"), null);
     const { id } = await client.book.create({ title: "Log", author: PERSON }).predicted;
     await actions.run(note.action("create"), null);
+    await actions.run(label.action("create"), null);
     await client.book.create({ title: "Plans", author: PERSON }).predicted;
     await actions.run(note.action("create"), null);
 
-    expect(questions).toEqual([{}, {}, { parent: book.reference(client.$scope, id) }, {}]);
+    const parent = book.reference(client.$scope, id);
+    expect(questions).toEqual([{}, {}, { parent }, {}, {}]);
 });
 
 test("start a creation that needs a time at the next half hour", async () => {

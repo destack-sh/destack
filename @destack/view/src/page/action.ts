@@ -3032,7 +3032,8 @@ export class ActionRegistry {
                 const [reference, ...others] =
                     objects?.types === "any" ? [] : (objects?.types ?? []);
                 const isDeclared = objects?.initial !== undefined;
-                const isParent = others.length === 0 && ActionRegistry.#isParent(action, input);
+                const isOneType = reference !== undefined && others.length === 0;
+                const isParent = isOneType && ActionRegistry.#isParent(action, input);
                 if (objects === undefined || client === undefined || !(isDeclared || isParent)) {
                     return [];
                 }
