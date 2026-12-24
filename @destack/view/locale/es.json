@@ -241,6 +241,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Mediano"
         },
+        "2i7524zgiau6r": {
+            "source": "A new version opens here once it arrives.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Aquí se abre una versión nueva en cuanto llega."
+        },
         "2j10d3zfhzdsv": {
             "source": "Make text and lines stand out more.",
             "locations": ["src/setting/display.ts"],
@@ -306,11 +311,6 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Secciones"
-        },
-        "2y6720qirq6hp": {
-            "source": "This platform does not run its version.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Esta plataforma no ejecuta su versión."
         },
         "30diom4s04k6g": {
             "source": "Not found",

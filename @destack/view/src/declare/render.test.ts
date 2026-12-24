@@ -59,8 +59,12 @@ test("post a frame's failure to its host's origin alone", () => {
 });
 
 test("show a failure's state, loading the page again while it passes", () => {
-    // write the page of a starting space, of one that says no time, and of a missing one
+    // write the page of a starting space, of one that says no time, of an outdated app and of a missing space
     const starting = Failure.http("SERVICE_UNAVAILABLE", "space '<b>' is unavailable: starting");
+    const outdated = {
+        ...Failure.http("NOT_IMPLEMENTED", "unsupported"),
+        reason: "RELEASE_UNSUPPORTED",
+    };
     const missing = Failure.http("NOT_FOUND", "space '<b>' not found");
     const page = {
         role: "status",
@@ -68,9 +72,17 @@ test("show a failure's state, loading the page again while it passes", () => {
         description: "The app opens in a moment.",
         link: [undefined, undefined],
     };
-    expect([pageOf({ ...starting, retryAfter: 2500 }), pageOf(starting), pageOf(missing)]).toEqual([
+    const pages = [{ ...starting, retryAfter: 2500 }, starting, outdated, missing];
+    expect(pages.map((failure) => pageOf(failure))).toEqual([
         { refresh: "3", ...page },
         { refresh: "2", ...page },
+        {
+            refresh: "2",
+            role: "alert",
+            title: ["Outdated app", "Outdated app"],
+            description: "A new version opens here once it arrives.",
+            link: [undefined, undefined],
+        },
         {
             refresh: undefined,
             role: "alert",

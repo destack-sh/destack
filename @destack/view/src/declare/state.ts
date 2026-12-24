@@ -60,7 +60,7 @@ const STATES: Readonly<
     },
     unsupported: {
         title: t.context("title")`Outdated app`,
-        description: t`This platform does not run its version.`,
+        description: t`A new version opens here once it arrives.`,
     },
     failed: {
         title: t.context("title")`Error`,
