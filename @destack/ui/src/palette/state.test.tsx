@@ -229,10 +229,11 @@ test("limit long groups", () => {
     ]);
 });
 
-test("wait for a pending group on an empty search", () => {
-    // list recent notes the owner still searches, above an action
+test("list the entries at hand while a group waits", () => {
+    // search recent notes, above an action whose entry comes later
     const [notes, setNotes] = createSignal<readonly string[]>([]);
     const [status, setStatus] = createSignal<QueryStatus>("pending");
+    const [actions, setActions] = createSignal<readonly string[]>([]);
     const { result } = renderHook(() => {
         const root: PalettePage = {
             id: "root",
@@ -250,11 +251,12 @@ test("wait for a pending group on an empty search", () => {
                     id: "actions",
                     title: "Actions",
                     status: () => "complete",
-                    items: () => [entryOf("new", "New note", [])],
+                    items: () => actions().map((action) => entryOf(action, action, [])),
                 },
             ],
         };
-        const palette = new PaletteState({
+
+        return new PaletteState({
             command: new CommandState(new AutocompleteState({})),
             root: () => root,
             tabs: () => [root],
@@ -263,29 +265,48 @@ test("wait for a pending group on an empty search", () => {
             onUsesChange: () => undefined,
             close: () => undefined,
         });
-
-        return palette;
+    });
+    const read = () => ({
+        isOpening: result.isOpening(),
+        groups: result.results().groups.map(({ group, items }) => [group.id, items.length]),
     });
 
-    // wait at first, not once a person types, and not after the search
-    const waiting = result.isOpening();
+    // open without any entry
+    const opening = read();
+
+    // list the action while the notes wait
+    setActions(["New note"]);
+    flush();
+    const waiting = read();
+
+    // search what is there
     result.command.search.type("new");
     flush();
-    const typing = result.isOpening();
+    const typing = read();
+
+    // list the notes once they are found
     result.command.search.type("");
     setNotes(["Lisbon"]);
     setStatus("complete");
     flush();
-    const found = result.results().groups.map(({ group, items }) => [group.id, items.length]);
 
-    expect({ waiting, typing, found, isOpening: result.isOpening() }).toEqual({
-        waiting: true,
-        typing: false,
-        found: [
-            ["recent", 1],
-            ["actions", 1],
-        ],
-        isOpening: false,
+    expect({ opening, waiting, typing, found: read() }).toEqual({
+        opening: { isOpening: true, groups: [["recent", 0]] },
+        waiting: {
+            isOpening: false,
+            groups: [
+                ["recent", 0],
+                ["actions", 1],
+            ],
+        },
+        typing: { isOpening: false, groups: [["actions", 1]] },
+        found: {
+            isOpening: false,
+            groups: [
+                ["recent", 1],
+                ["actions", 1],
+            ],
+        },
     });
 });
 

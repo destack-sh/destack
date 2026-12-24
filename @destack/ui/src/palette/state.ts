@@ -127,7 +127,7 @@ export interface PaletteResult {
 export interface PaletteResults {
     /** The most frecent entries, listed first on an empty root search. */
     readonly recent: readonly PaletteItem[];
-    /** Each group with other matching entries, those with a title the search opens first. */
+    /** Each group with other matching entries or a wait for them, the best title match first. */
     readonly groups: readonly PaletteResult[];
 }
 
@@ -306,7 +306,11 @@ export class PaletteState {
                 group,
                 items: items.filter((item) => !shown.has(item.id)).slice(0, limit),
             }))
-            .filter(({ items }) => items.length > 0)
+            // show a group on the empty search while it waits for its entries
+            .filter(
+                ({ group, items }) =>
+                    items.length > 0 || (search.isEmpty && group.status() === "pending"),
+            )
             .map((result) => ({ result, score: openingScore(result.items, search) }))
             .toSorted((left, right) => right.score - left.score)
             .map(({ result }) => result);
@@ -319,9 +323,13 @@ export class PaletteState {
         return QueryStatus.join(this.page().groups.map((group) => group.status()));
     }
 
-    /** Report whether the empty search waits for a group's entries. */
+    /** Report whether the empty search waits for its first entries. */
     isOpening(): boolean {
-        return this.command.search.search().isEmpty && this.status() === "pending";
+        return (
+            this.command.search.search().isEmpty &&
+            this.status() === "pending" &&
+            this.#listed().every(({ items }) => items.length === 0)
+        );
     }
 
     /** List the entries a search matches, the best first, lifting the frecent ones. */

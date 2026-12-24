@@ -40,6 +40,7 @@ import {
     CommandHint,
     CommandInput,
     CommandItem,
+    CommandItemSkeleton,
     CommandItemDescription,
     CommandItemLabel,
     CommandItemTitle,
@@ -239,7 +240,7 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         close: properties.close,
     });
 
-    // rank the entries once all are there
+    // rank the entries once there are any
     const isOpen = useContext(OpenContext);
     const results = createMemo<PaletteResults>((last) =>
         isOpen() && !state.isOpening() ? state.results() : (last ?? NONE),
@@ -450,7 +451,7 @@ export function PaletteList(): JSX.Element {
                 </Show>
                 <For each={content.results().groups} keyed={({ group }) => group.id}>
                     {(result) => (
-                        <CommandGroup>
+                        <CommandGroup forceMount>
                             <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
                             <For each={result().items} keyed={(item) => item.id}>
                                 {(item) => (
@@ -461,6 +462,11 @@ export function PaletteList(): JSX.Element {
                                     />
                                 )}
                             </For>
+
+                            {/* Entries on their way */}
+                            <Show when={result().items.length === 0}>
+                                <CommandItemSkeleton />
+                            </Show>
                         </CommandGroup>
                     )}
                 </For>
