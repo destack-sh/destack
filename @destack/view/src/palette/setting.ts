@@ -28,7 +28,7 @@ export const keybindings = defineSetting({
     merge: "key",
 });
 
-/** The sources the command palette offers, by source, merged key by key from every scope. */
+/** The packages whose actions the palette offers, merged key by key from every scope. */
 export const sources = defineSetting({
     name: "palette.sources",
     group: searchGroup,

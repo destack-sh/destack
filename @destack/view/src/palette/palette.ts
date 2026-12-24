@@ -6,15 +6,7 @@ import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
 import { nth, present } from "@destack/schema";
 import { type Address, Keybinding } from "@destack/object";
 import type { ActionDeclaration } from "./declaration.ts";
-import {
-    type ActionEntry,
-    type PaletteEntry,
-    PaletteFocus,
-    type PaletteSource,
-    type PaletteSources,
-} from "./entry.ts";
-import { Search } from "@destack/db";
-import type { Identifier } from "@destack/schema";
+import type { ActionEntry } from "./entry.ts";
 import type { ActionRegistry } from "../page/action.ts";
 import { palette, redo, undo } from "../declare/action.ts";
 import type { FrameResult } from "../frame/method.ts";
@@ -35,9 +27,6 @@ export interface PaletteOpening {
     /** The action the palette opens at, null for its list. */
     readonly action: DeclarationReference | null;
 }
-
-/** How much higher an entry ranks for the focused window. */
-const BOOSTS = { space: 0.25, installation: 0.5, object: 1 } as const;
 
 /** The command palette over a page, and the one place the page's key combinations run. */
 export class Palette {
@@ -254,82 +243,6 @@ export class Palette {
         };
     }
 
-    /** Rank the entries that match a query. */
-    rank(entries: readonly PaletteEntry[], query: string, focus: PaletteFocus): PaletteEntry[] {
-        const search = Search.of(query);
-        const scored = entries.flatMap((entry) => {
-            const match = this.match(entry, search);
-
-            return match === undefined ? [] : [{ entry, score: match + this.boost(entry, focus) }];
-        });
-
-        return scored
-            .toSorted(
-                (left, right) =>
-                    right.score - left.score || left.entry.title.localeCompare(right.entry.title),
-            )
-            .map(({ entry }) => entry);
-    }
-
-    /** Score how an entry's words match a search, undefined where they do not. */
-    match(entry: PaletteEntry, search: Search): number | undefined {
-        const installation = "installation" in entry ? entry.installation : "";
-        const category = "category" in entry ? (entry.category ?? "") : "";
-
-        return search.score([entry.title, installation, category]);
-    }
-
-    /** Score how an entry relates to the focused window. */
-    boost(entry: PaletteEntry, focus: PaletteFocus): number {
-        // read the entry's space and installation against the focus
-        const space = this.space(entry);
-        const installation =
-            entry.kind === "view"
-                ? entry.installation
-                : entry.kind === "action"
-                  ? entry.call?.installation
-                  : undefined;
-        const isSpace = space !== undefined && space === focus.space;
-        const isInstallation = isSpace && installation === focus.installation;
-
-        // read whether an action's call acts on the focused objects' type
-        const call = entry.kind === "action" ? entry.call : null;
-        const isObject = call !== null && PaletteFocus.ids(focus, call).length > 0;
-
-        return (
-            (isSpace ? BOOSTS.space : 0) +
-            (isInstallation ? BOOSTS.installation : 0) +
-            (isObject ? BOOSTS.object : 0)
-        );
-    }
-
-    /** Read the space an entry belongs to, absent for a window or an action of the page. */
-    space(entry: PaletteEntry): Identifier<"space"> | undefined {
-        if (entry.kind === "window") {
-            return undefined;
-        } else if (entry.kind === "action") {
-            return entry.call?.space;
-        } else if (entry.kind === "space") {
-            return entry.id;
-        }
-
-        return entry.space;
-    }
-
-    /** Read the source an entry comes from: its kind's, or the package declaring it. */
-    source(entry: PaletteEntry): PaletteSource {
-        const sources = { window: "windows", space: "spaces", object: "recent" } as const;
-
-        return entry.kind === "view" || entry.kind === "action"
-            ? entry.packageId
-            : sources[entry.kind];
-    }
-
-    /** Report whether the person's sources offer an entry: every source but those turned off. */
-    isOffered(entry: PaletteEntry, sources: PaletteSources): boolean {
-        return sources[this.source(entry)] !== false;
-    }
-
     /** Report whether a target is a field, which handles keys such as undo itself. */
     static #isField(target: EventTarget | null): boolean {
         return (
@@ -384,7 +297,6 @@ export class Palette {
             .flat()
             .filter((action) => action !== palette)
             .map((action) => ({
-                kind: "action",
                 packageId: action.package.id,
                 name: action.reference.name,
                 title: localization.render(action.title),
@@ -392,7 +304,6 @@ export class Palette {
                 category:
                     action.category === undefined ? null : localization.render(action.category),
                 keybinding: bound.get(DeclarationReference.key(action.reference)) ?? null,
-                call: null,
                 creates:
                     action.call?.title === undefined
                         ? null
