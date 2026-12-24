@@ -8,6 +8,8 @@ import { CHUNK_CHARACTERS } from "./rope.ts";
 import { PLAIN_TEXT, type TextContent, TextSchema } from "./schema.ts";
 import { LocalTextBuffer } from "./buffer.ts";
 import { TextState } from "./state.ts";
+import type { TextBuffer } from "./buffer.ts";
+import { Call } from "@destack/sync";
 
 /** A new table of three columns and three rows, as the slash menu inserts it. */
 const TABLE: readonly TextSpan[] = [
@@ -1207,4 +1209,57 @@ test("indent lines with their nested blocks", () => {
         ["paragraph Intro", "toggle More", "  paragraph", "  paragraph Inside"],
         ["paragraph Intro", "  toggle More", "    paragraph", "    paragraph Inside"],
     ]);
+});
+
+test("send the change of another text with an edit", () => {
+    // store a title and a body by a call each, recording what is sent
+    const sent: string[][] = [];
+    const open = (method: string, text: string) => {
+        const local = new LocalTextBuffer(PLAIN_TEXT);
+        local.replace(text);
+        const send = (calls: readonly Call[]) => {
+            sent.push(calls.map((call) => call.method));
+
+            return local.send([]);
+        };
+        const call = Call.parse({
+            type: { packageId: "package-01996ab0-0000-7000-8000-00000000c0de", type: "note" },
+            method,
+            input: {},
+            release: "2026.9.0",
+            edition: 1,
+        });
+        const buffer: TextBuffer = {
+            schema: local.schema,
+            read: () => local.read(),
+            watch: (signal) => local.watch(signal),
+            replace: (value) => local.replace(value),
+            send,
+            edit: (build, submit = send) => {
+                local.edit(build);
+
+                return submit([call]);
+            },
+        };
+
+        return new TextState(buffer, "text");
+    };
+    const title = open("rename", "Hello world");
+    const body = open("write", "");
+
+    // move the title's end to the body, then type in the body alone
+    const erase = () => {
+        title.select(6, 11);
+        title.erase("backward");
+    };
+    body.edit(() => body.insert([{ text: "world" }]), { text: title, change: erase });
+    body.edit(() => body.insert([{ text: "!" }]));
+
+    expect({
+        texts: [title, body].map((state) => read(state).lines.map(({ text }) => text)),
+        sent,
+    }).toEqual({
+        texts: [["Hello "], ["world!"]],
+        sent: [["rename", "write"], ["write"]],
+    });
 });

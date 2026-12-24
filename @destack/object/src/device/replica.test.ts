@@ -2461,7 +2461,7 @@ test("write and read a text field through a tab", async () => {
     // expect the tab to hold the declared types, and the body to keep its text throughout
     expect({
         held: tab.$objects.value.map((each) => each.name),
-        text: body.rope.read().text(),
+        text: body.read().read().text(),
         texts: [...new Set(texts)],
         divergences: rebased.filter((reason) => reason === "divergence").length,
     }).toEqual({
@@ -2567,7 +2567,7 @@ test("write a text once while a hidden tab gives the device away", async () => {
 
     // expect the second tab to lead, and every key once in the tab and at the home
     const sheets = await second.client.sheet.findMany();
-    expect({ led, text: body.rope.read().text(), sheets: sheets.length }).toEqual({
+    expect({ led, text: body.read().read().text(), sheets: sheets.length }).toEqual({
         led: ["first", "second"],
         text: "Ship it on Friday",
         sheets: 1,

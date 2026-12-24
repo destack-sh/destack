@@ -1,11 +1,15 @@
 import { LogPosition } from "@destack/db";
-import { type JsonObject, schema, Uuid } from "@destack/schema";
+import { type JsonObject, present, schema, Uuid } from "@destack/schema";
+import type { Call } from "@destack/sync";
 import type { ObjectType } from "../object/index.ts";
 import {
+    type TextBuffer,
+    TextChange,
     type TextEdit,
     TextMark,
     TextRope,
     TextRun,
+    type TextSchema,
     TextSequence,
     TextTransaction,
     type TextWriter,
@@ -37,7 +41,9 @@ const CHUNK_PAGE = schema.object({
 });
 
 /** One text field of an object as an editor edits it. */
-export class TextDocument {
+export class TextDocument implements TextBuffer {
+    /** The marks and nodes the text allows. */
+    readonly schema: TextSchema;
     /** Settles once the device has text, the home answers, or the replica is offline. */
     readonly ready: Promise<void>;
     /** The client editing the text. */
@@ -73,6 +79,7 @@ export class TextDocument {
         if (!object.text.includes(field)) {
             throw new TypeError(`object '${object.name}' has no text field '${field}'`);
         }
+        this.schema = present(object.field(field)?.textSchema, `text field '${field}'`);
         this.#client = client;
         this.#object = object;
         this.#id = id;
@@ -135,8 +142,8 @@ export class TextDocument {
         });
     }
 
-    /** The text as it stands here, with the pending edits. */
-    get rope(): TextRope {
+    /** Read the text as it stands here, with the pending edits. */
+    read(): TextRope {
         return this.#rope.value;
     }
 
@@ -145,29 +152,29 @@ export class TextDocument {
         return this.#rope.watch(signal);
     }
 
-    /** Run an action's edits as one transaction, applied locally and sent as one call. */
-    edit(build: (transaction: TextTransaction) => void): Submission<void> {
+    /** Run edits as one transaction, applied locally, and send the call that stores them. */
+    edit(
+        build: (transaction: TextTransaction) => void,
+        send: (calls: readonly Call[]) => Submission<void> = (calls) => this.send(calls),
+    ): Submission<void> {
         // build the edits on this document's run
-        const transaction = new TextTransaction(this.rope, this.#writer);
+        const transaction = new TextTransaction(this.read(), this.#writer);
         build(transaction);
         this.#writer = transaction.writer;
         const { edits } = transaction;
 
-        // send nothing for no edits
+        // store nothing for no edits
         if (edits.length === 0) {
-            return new Submission(Promise.resolve(), Promise.resolve());
+            return send([]);
         }
 
         // apply the edits locally
         this.#pending.push(edits);
         this.#rope.set(transaction.rope);
 
-        // predict and push them as one call
-        const submission = this.#client.$call(this.#object, "edit", {
-            id: this.#id,
-            field: this.#field,
-            edits,
-        });
+        // send the call that stores them
+        const input = { id: this.#id, field: this.#field, edits };
+        const submission = send([this.#object.call("edit", input)]);
 
         // drop the edits once settled
         const settled = async () => {
@@ -180,10 +187,39 @@ export class TextDocument {
             await settled();
         });
 
+        return submission;
+    }
+
+    /** Predict and push calls as one mutation. */
+    send(calls: readonly Call[]): Submission<void> {
+        // send nothing for no calls
+        if (calls.length === 0) {
+            return new Submission(Promise.resolve(), Promise.resolve());
+        }
+
+        // send one alone, else several in a mutation
+        const client = this.#client;
+        const [only] = calls;
+        const submission: Submission<unknown> =
+            calls.length === 1 && only !== undefined
+                ? client.$call(client.$type(only.type), only.method, only.input)
+                : client.$mutation(async (mutation) => {
+                      for (const { type, method, input } of calls) {
+                          await mutation.call(client.$type(type), method, input);
+                      }
+                  });
+
         return new Submission(
             submission.predicted.then(() => {}),
             Promise.resolve(submission).then(() => {}),
         );
+    }
+
+    /** Replace the whole text with a new value as one change. */
+    replace(value: string): Submission<void> {
+        const change = TextChange.between(this.read().read().text(), value);
+
+        return this.edit((transaction) => transaction.change(change));
     }
 
     /** Stop following the text. */

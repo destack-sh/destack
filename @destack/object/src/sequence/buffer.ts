@@ -1,6 +1,6 @@
+import type { Call } from "@destack/sync";
 import { Observable } from "../client/observable.ts";
 import { Submission } from "../client/submission.ts";
-import type { UndoSelection } from "../client/undo.ts";
 import { TextChange } from "./edit.ts";
 import { TextRope } from "./rope.ts";
 import type { TextSchema } from "./schema.ts";
@@ -14,11 +14,13 @@ export interface TextBuffer {
     readonly read: () => TextRope;
     /** Yield the text now and again after each change, local or remote, until aborted. */
     readonly watch: (signal: AbortSignal) => AsyncIterable<TextRope>;
-    /** Run an action's edits as one transaction, which undo reverts to a selection. */
+    /** Run edits as one transaction, sending the calls that store them. */
     readonly edit: (
         build: (transaction: TextTransaction) => void,
-        selection: UndoSelection,
+        send?: (calls: readonly Call[]) => Submission<void>,
     ) => Submission<void>;
+    /** Send calls as one mutation, such as this text's beside another's. */
+    readonly send: (calls: readonly Call[]) => Submission<void>;
     /** Replace the whole text with a new value as one change. */
     readonly replace: (value: string) => Submission<void>;
 }
@@ -48,13 +50,25 @@ export class LocalTextBuffer implements TextBuffer {
         return this.#rope.watch(signal);
     }
 
-    /** Run an action's edits as one transaction, applied at once, without undo. */
-    edit(build: (transaction: TextTransaction) => void): Submission<void> {
+    /** Run edits as one transaction, applied at once, without calls of its own. */
+    edit(
+        build: (transaction: TextTransaction) => void,
+        send: (calls: readonly Call[]) => Submission<void> = (calls) => this.send(calls),
+    ): Submission<void> {
         // build the edits where it types, then apply them
         const transaction = new TextTransaction(this.#rope.value, this.#writer);
         build(transaction);
         this.#writer = transaction.writer;
         this.#rope.set(transaction.rope);
+
+        return send([]);
+    }
+
+    /** Send no calls, refusing any, which need an object's text. */
+    send(calls: readonly Call[]): Submission<void> {
+        if (calls.length > 0) {
+            throw new TypeError("a text in memory has no calls to send");
+        }
 
         return new Submission(Promise.resolve(), Promise.resolve());
     }

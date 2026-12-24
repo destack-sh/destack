@@ -1,3 +1,5 @@
+import type { Call } from "@destack/sync";
+import type { Submission } from "../client/submission.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import { type JsonObject, JsonValue, nth, present } from "@destack/schema";
 import { TextBlock, type TextLine } from "./block.ts";
@@ -173,6 +175,8 @@ export class TextState {
     readonly lineContent: TextContent;
     /** The text it edits. */
     readonly #text: TextBuffer;
+    /** Run an edit whose undo restores a selection. */
+    readonly #select: (selection: UndoSelection, edit: () => Submission<void>) => Submission<void>;
     /** The listeners told of each change. */
     readonly #listeners = new Set<(edges: TextRange, change: TextStateChange) => void>();
     /** The block and mark types people may add. */
@@ -199,11 +203,19 @@ export class TextState {
     #stored: ReadonlyMap<string, boolean>;
 
     /** Edit a text of words or code, with the caret at the start. */
-    constructor(text: TextBuffer, lineContent: TextContent = "text") {
+    constructor(
+        text: TextBuffer,
+        lineContent: TextContent = "text",
+        select: (selection: UndoSelection, edit: () => Submission<void>) => Submission<void> = (
+            _selection,
+            edit,
+        ) => edit(),
+    ) {
         // start empty with the caret at the start
         this.schema = text.schema;
         this.lineContent = lineContent;
         this.#text = text;
+        this.#select = select;
         this.#edges = { anchor: { edge: "start" }, head: { edge: "start" }, kind: "text" };
         this.#reading = new Reading(undefined, [], [], new Map());
         this.#transaction = undefined;
@@ -447,25 +459,49 @@ export class TextState {
         return this.read(this.#rope()).slice(from, to);
     }
 
-    /** Run verbs as one edit, which one undo reverts. */
-    edit(build: () => void): void {
+    /** Run verbs as one edit, with a change of another text sent and undone with it. */
+    edit(
+        build: () => void,
+        other?: { readonly text: TextState; readonly change: () => void },
+    ): void {
         // join an open transaction
         if (this.#transaction !== undefined) {
             build();
-
-            return;
         }
+        // run the verbs in a new one
+        else if (other === undefined) {
+            this.#submit(build);
+        }
+        // change the other text first, and send both texts' calls together
+        else {
+            const { text, change } = other;
+            text.#submit(change, (changed) =>
+                this.#submit(build, (calls) => this.#text.send([...changed, ...calls])),
+            );
+        }
+    }
 
-        // run the verbs in a new transaction, with the edges before them
-        this.#text.edit((transaction) => {
+    /** Run verbs in a new transaction, whose undo restores the edges before them. */
+    #submit(
+        build: () => void,
+        send?: (calls: readonly Call[]) => Submission<void>,
+    ): Submission<void> {
+        // run the verbs while the transaction is open
+        const run = (transaction: TextTransaction) => {
             this.#transaction = transaction;
             try {
                 build();
             } finally {
                 this.#transaction = undefined;
             }
-        }, this.#undoSelection(this.#edges));
+        };
+
+        // edit the text under the edges as they are
+        const selection = this.#undoSelection(this.#edges);
+        const submission = this.#select(selection, () => this.#text.edit(run, send));
         this.#tell("edit");
+
+        return submission;
     }
 
     /** Insert spans at an anchor's current offset, with the selection unchanged. */

@@ -109,6 +109,7 @@ test.for([3, 29, 113])(
                 read: () => rope,
                 watch: (signal) => new Observable(rope).watch(signal),
                 edit: () => settled,
+                send: () => settled,
                 replace: () => settled,
             },
             "text",
