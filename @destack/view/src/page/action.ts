@@ -1685,14 +1685,14 @@ export class ActionRegistry {
     }
 
     /** Read an input's value as a choice. */
-    async choice(
+    choice(
         action: Action,
         input: ActionInput,
         value: JsonValue,
         handled: readonly Choice[],
         localization: Localization,
         moment: Moment,
-    ): Promise<Choice> {
+    ): Choice | Promise<Choice> {
         // find the handler's choice, or write the value
         const listed = handled.find((each) => JSON.stringify(each.value) === JSON.stringify(value));
         const { kind } = input.type;
@@ -1700,11 +1700,15 @@ export class ActionRegistry {
             return listed;
         } else if (kind !== "object" && kind !== "person") {
             return action.choice(input, value, localization, moment);
+        } else {
+            return this.#objectChoice(ValueType.reference(input.type, value), localization);
         }
+    }
 
-        // title an object by its row, opening its scope's replica
+    /** Title an object by its row. */
+    async #objectChoice(reference: ObjectReference, localization: Localization): Promise<Choice> {
+        // open its scope's replica
         // NOTE #Performance: titling a reference outside an open scope opens and drops its replica per value
-        const reference = ValueType.reference(input.type, value);
         const host = present(this.#host, "the page's host");
         const opening = new AbortController();
         try {
@@ -2845,7 +2849,10 @@ export class ActionRegistry {
             );
         }
 
-        return this.#run(action, element, values, "missing", trigger);
+        // place a question beside the control as it stood when pressed
+        const anchor = trigger === null ? null : ActionRegistry.#box(trigger);
+
+        return this.#run(action, element, values, "missing", anchor);
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -2854,7 +2861,7 @@ export class ActionRegistry {
         element: Element | null,
         given: JsonObject,
         asking: Asking,
-        trigger: Element | null,
+        anchor: FrameRect | null,
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
@@ -2929,7 +2936,7 @@ export class ActionRegistry {
                   title: call === undefined ? null : await this.#title(call, values),
                   asked,
                   element,
-                  anchor: trigger === null ? null : ActionRegistry.#box(trigger),
+                  anchor,
                   isAgain:
                       asking === "again" ||
                       (asking === "missing" &&
@@ -2954,7 +2961,7 @@ export class ActionRegistry {
             opened !== undefined &&
             (await this.#isDiffering(action, element, resolved.values, opened))
         ) {
-            return await this.#run(action, element, answered, asking, trigger);
+            return await this.#run(action, element, answered, asking, anchor);
         }
 
         // prepare the form for a refusal
@@ -2967,7 +2974,7 @@ export class ActionRegistry {
                           element,
                           answered,
                           answer.again === null ? "refused" : "again",
-                          trigger,
+                          anchor,
                       )
                 : undefined;
 
@@ -3027,7 +3034,7 @@ export class ActionRegistry {
             // ask again at the same place from the values the person goes on with, as when creating more
             const { again } = answer;
             if (again !== null) {
-                void this.#run(action, element, { ...given, ...again }, "again", trigger).catch(
+                void this.#run(action, element, { ...given, ...again }, "again", anchor).catch(
                     (error: unknown) =>
                         this.fail(ActionRegistry.change(action, again, null), error),
                 );

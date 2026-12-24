@@ -3134,6 +3134,21 @@ test("title a chosen object by its row", async () => {
     });
 });
 
+test("title a declared choice at once", async () => {
+    // title the state a card is marked with
+    const { actions } = await openPage();
+    const state = present(
+        markCard.inputs.find(({ name }) => name === "state"),
+        "the input 'state'",
+    );
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const moment = { now: 0, timeZone: "UTC" };
+    const titled = actions.choice(markCard, state, "done", [], localization, moment);
+
+    // expect its title without a promise
+    expect(titled).toEqual(markCard.choice(state, "done", localization, moment));
+});
+
 test("title a value once while its place is given anew", async () => {
     // show the state of a card
     const { actions, cards } = await openPage();
