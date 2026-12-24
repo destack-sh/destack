@@ -1278,6 +1278,12 @@ const PERSON = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000003",
 );
 
+/** Another person. */
+const OTHER = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000004",
+);
+
 /** Open two boards of a space on the person's device. */
 async function openBoards<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
@@ -2476,8 +2482,8 @@ test("create more from the first question inside an object of the same type", as
     expect(questions).toEqual([false, true]);
 });
 
-test("start a creation in the only parent it can have", async () => {
-    // keep notes in books
+test("start a creation in the only parent the person may add to", async () => {
+    // keep notes in books, each written in by its author
     const owned = { owner: field.reference(principal.user).caller() };
     const title = field.string(schema.string()).labeled(t`Title`);
     const book = defineObject(
@@ -2486,9 +2492,9 @@ test("start a creation in the only parent it can have", async () => {
             plural: "books",
             title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
             scope: board,
-            fields: { ...owned, title },
+            fields: { ...owned, author: field.reference(principal.user), title },
             access: {
-                permissions: { read: relation("owner"), write: relation("owner") },
+                permissions: { read: relation("owner"), write: relation("author") },
                 reserved: ["read", "write"],
             },
         },
@@ -2523,7 +2529,7 @@ test("start a creation in the only parent it can have", async () => {
         attaching.signal,
     );
 
-    // cancel the question of a note without a book, with one and with two
+    // cancel the question of a note without a book, with another author's, with one and with two
     const questions: JsonObject[] = [];
     actions.prompt(async ({ values }: ActionQuestion) => {
         questions.push(values);
@@ -2531,12 +2537,14 @@ test("start a creation in the only parent it can have", async () => {
         return undefined;
     });
     await actions.run(note.action("create"), null);
-    const { id } = await client.book.create({ title: "Log" }).predicted;
+    await client.book.create({ title: "Almanac", author: OTHER }).predicted;
     await actions.run(note.action("create"), null);
-    await client.book.create({ title: "Plans" }).predicted;
+    const { id } = await client.book.create({ title: "Log", author: PERSON }).predicted;
+    await actions.run(note.action("create"), null);
+    await client.book.create({ title: "Plans", author: PERSON }).predicted;
     await actions.run(note.action("create"), null);
 
-    expect(questions).toEqual([{}, { parent: book.reference(client.$scope, id) }, {}]);
+    expect(questions).toEqual([{}, {}, { parent: book.reference(client.$scope, id) }, {}]);
 });
 
 test("start a creation that needs a time at the next half hour", async () => {

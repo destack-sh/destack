@@ -2996,21 +2996,35 @@ export class ActionRegistry {
                 await client.$declare([reference]);
                 const type = client.$type(reference);
 
-                // take the object meeting the initial condition, or a parent without another one
+                // read the object meeting the initial condition, or the possible parents
                 const live = client
                     .$collection(type)
                     .findMany({
                         where: { ...objects.where, ...objects.initial },
-                        limit: isDeclared ? 1 : 2,
+                        limit: isDeclared ? 1 : CHOICES,
                     })
                     .subscribe();
-                const [row, second] = await this.#read(live, client.$source.connection);
-                const id =
-                    row === undefined || second !== undefined
-                        ? undefined
-                        : schema.string().parse(row["id"]);
+                const rows = await this.#read(live, client.$source.connection);
+                const ids = rows.map((row) => schema.string().parse(row["id"]));
 
-                return id === undefined ? [] : [[input.name, type.reference(client.$scope, id)]];
+                // take the parents the person may add to, up to a second one
+                const add = isDeclared ? undefined : action.call?.object.parent?.add;
+                const possible: string[] = [];
+                for (const id of ids) {
+                    if (add === undefined || (await client.$check(type, id, add).read())) {
+                        possible.push(id);
+                    }
+                    if (possible.length > 1) {
+                        break;
+                    }
+                }
+
+                // start at the one possible object
+                const [id, second] = possible;
+
+                return id === undefined || second !== undefined
+                    ? []
+                    : [[input.name, type.reference(client.$scope, id)]];
             }),
         );
 
