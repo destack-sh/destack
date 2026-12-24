@@ -418,7 +418,7 @@ test("send only changed rows", async () => {
     await written;
     const [again, added] = await travel.read();
 
-    // send the travel notebooks once, and nothing for the work notebooks
+    // send the added travel notebook alone, and nothing for the work notebooks
     const sent = simulation.telemetry.spans
         .slice(before)
         .filter((span) => span.name === "destack.channel.value");
@@ -427,7 +427,7 @@ test("send only changed rows", async () => {
         isKept: again === first,
         added: added?.name,
         work: await work.read(),
-    }).toEqual({ sent: [2], isKept: true, added: "Travel", work: [] });
+    }).toEqual({ sent: [1], isKept: true, added: "Travel", work: [] });
 });
 
 test("show a write in a follow opened alongside it", async () => {

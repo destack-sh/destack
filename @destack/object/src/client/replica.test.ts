@@ -1979,25 +1979,27 @@ test("share a device between tabs", async () => {
     await Promise.all(travels.map((each) => each.close()));
     expect(sent).toEqual(1);
 
-    // count the frames of a synced note, then beside three lists it leaves as they are
-    const advancesOf = async (title: string) => {
+    // count the frames of a synced note that one list shows, then of one that three show
+    const advancesOf = async (limits: readonly number[], title: string) => {
+        // follow the lists in the second tab
+        const lists = limits.map((limit) => second.note.findMany({ limit }).subscribe());
+        await Promise.all(lists.map((each) => each.ready));
+        await simulation.idle();
+
+        // create the note, and let the lists close
         const before = received("advance");
         const made = await alice.note.create({ spaceId, parent: parentOf(id), title });
         await simulation.idle();
         const advances = received("advance") - before;
+        await Promise.all(lists.map((each) => each.close()));
         await alice.note.delete({ spaceId, id: made.id });
         await simulation.idle();
 
         return advances;
     };
-    const alone = await advancesOf("Lima");
-    const lists = ["Rome", "Oslo", "Bern"].map((name) =>
-        second.notebook.findMany({ where: { name } }).subscribe(),
-    );
-    await Promise.all(lists.map((each) => each.ready));
-    const beside = await advancesOf("Quito");
-    await Promise.all(lists.map((each) => each.close()));
-    expect(beside).toBe(alone);
+    const one = await advancesOf([10], "Lima");
+    const three = await advancesOf([10, 20, 30], "Quito");
+    expect([one > 0, three]).toEqual([true, one]);
 
     // follow a tab's query at the device while the tab reads it, and unfollow it after its time to live
     const followed = async () =>

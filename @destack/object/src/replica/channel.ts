@@ -260,20 +260,14 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
     schema.object({
         kind: schema.literal("advance"),
         to: schema.string(),
-        id: schema.number().int(),
-        position: LogPosition,
-        value: schema.unknown().exactOptional(),
-        /** Whether the value is whole, not rows or hits before every home answered. */
-        isComplete: schema.boolean(),
-    }),
-    schema.object({
-        kind: schema.literal("positions"),
-        to: schema.string(),
-        /** The latest position of each follow whose value stayed as it was, by its send. */
-        follows: schema.array(
+        /** What a commit changed for the party's follows and predictions, in order. */
+        changes: schema.array(
             schema.object({
                 id: schema.number().int(),
                 position: LogPosition,
+                /** The new value, absent for the one it had. */
+                value: schema.unknown().exactOptional(),
+                /** Whether the value is whole, not rows or hits before every home answered. */
                 isComplete: schema.boolean(),
             }),
         ),
@@ -295,13 +289,7 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
 export type ChannelFrame = schema.Infer<typeof ChannelFrame>;
 
 /** A follow's or a prediction's position, with its value once changed. */
-type Advance = Omit<Extract<ChannelFrame, { readonly kind: "advance" }>, "kind" | "to">;
-
-/** The positions of some follows of a party, each with the value it had. */
-type FollowPosition = Extract<ChannelFrame, { readonly kind: "positions" }>["follows"][number];
-
-/** Make a followed query decide again once its replica passes a position. */
-type Beat = (position: LogPosition, signal: AbortSignal) => Promise<void>;
+type Advance = Extract<ChannelFrame, { readonly kind: "advance" }>["changes"][number];
 
 /** A query's rows as a node sends them once, each a found object. */
 const FOUND = schema.array(schema.record(schema.string(), schema.unknown()));
@@ -350,7 +338,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 16, oldest: 16 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 17, oldest: 17 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -394,6 +382,13 @@ interface OpenSend {
  */
 const PREDICTION_STALL = 1000;
 
+/**
+ * The longest a commit's changes wait for the party's other follows, in milliseconds.
+ *
+ * It is two frames of a 60 Hz display, as a page's title follows its text within one to two.
+ */
+const COMMIT_WAIT = 33;
+
 /** The RPC system of a channel's calls, as OpenTelemetry's `rpc.system.name` reports it. */
 const CHANNEL_SYSTEM = "destack.channel";
 
@@ -409,6 +404,17 @@ const EphemeralObject = schema.looseObject({ id: schema.string() });
 /** Wait until a party ends, such as a tab that closes or crashes, or until the signal aborts. */
 export type PartyEnd = (party: string, signal: AbortSignal) => Promise<void>;
 
+/** Make a followed query decide again once its replica passes a position. */
+type Beat = (position: LogPosition, signal: AbortSignal) => Promise<void>;
+
+/** One follow of a party. */
+interface PartyFollow {
+    /** Make it decide again at a position. */
+    readonly beat: Beat;
+    /** Whether the party's other follows wait for it, as for all but a search. */
+    readonly isAwaited: boolean;
+}
+
 /** The node a channel's parties reach, with what it has open for them. */
 interface ChannelHost {
     /** The node's remote, for the replica verbs. */
@@ -417,12 +423,8 @@ interface ChannelHost {
     readonly replicas: (scope: string) => Promise<DeviceReplica>;
     /** The serving node, which stores the parties' telemetry. */
     readonly node: Pick<DeviceReplica, "$export">;
-    /** Each party's followed queries, which its write's prediction beats. */
-    readonly follows: Map<string, Set<Beat>>;
-    /** The latest position each party was sent, which its later frames never go below. */
-    readonly positions: Map<string, LogPosition>;
-    /** The positions of each party's unchanged follows to send together, by send. */
-    readonly unchanged: Map<string, Map<number, FollowPosition>>;
+    /** The follows of each party that has any. */
+    readonly parties: Map<string, PartyFollows>;
     /** The parties' open mutations, by identifier. */
     readonly mutations: Map<string, ChannelMutation>;
     /** The predictions running now, which the node tells their parties before it stops. */
@@ -435,6 +437,150 @@ interface ChannelHost {
     readonly tasks: TaskGroup;
     /** The spans of the node's answers. */
     readonly scope: TelemetryScope;
+}
+
+/** What records the follows of a party until it ends. */
+type PartyHost = Pick<ChannelHost, "parties" | "ended" | "tasks" | "scope">;
+
+/** The follows of one party at the serving node, which send what a commit changed together. */
+export class PartyFollows {
+    /** The channel to the party. */
+    readonly #channel: Pick<Channel<ChannelFrame>, "notify">;
+    /** The party. */
+    readonly #party: string;
+    /** The clock and telemetry of the node. */
+    readonly #environment: Environment;
+    /** The spans of the node's answers. */
+    readonly #scope: TelemetryScope;
+    /** Each follow by its send, with the position it reached, none until it has a whole value. */
+    readonly #follows = new Map<number, PartyFollow & { position: LogPosition | undefined }>();
+    /** The latest position a follow of the party reached or was asked for. */
+    #position: LogPosition | undefined;
+    /** The changes to send once the other follows reach the latest position. */
+    #changes: Advance[] = [];
+    /** Stops the wait for the other follows, none while no change waits. */
+    #waiting: Disposable | undefined;
+
+    /** Start without follows. */
+    constructor(
+        channel: Pick<Channel<ChannelFrame>, "notify">,
+        party: string,
+        environment: Environment,
+        scope: TelemetryScope,
+    ) {
+        // send to the party
+        this.#channel = channel;
+        this.#party = party;
+        this.#environment = environment;
+        this.#scope = scope;
+    }
+
+    /** The latest position of the party, which its later changes never go below. */
+    get position(): LogPosition | undefined {
+        return this.#position;
+    }
+
+    /** Add a follow by its send. */
+    add(id: number, follow: PartyFollow): void {
+        this.#follows.set(id, { ...follow, position: undefined });
+    }
+
+    /** Make each follow decide again at a position. */
+    async beat(position: LogPosition, signal: AbortSignal): Promise<void> {
+        this.#advance(position);
+        const follows = [...this.#follows.values()];
+        await Promise.all(follows.map((follow) => follow.beat(position, signal)));
+    }
+
+    /** Send a follow's change with those of the party's other follows at its position. */
+    send(change: Advance): void {
+        // read whether the others wait for the follow, as they do after its first whole value
+        const follow = present(this.#follows.get(change.id), `the follow '${change.id}'`);
+        const isAwaited = follow.position !== undefined;
+        follow.position = follow.isAwaited && change.isComplete ? change.position : undefined;
+        this.#advance(change.position);
+
+        // let a change the others wait for wait for them too
+        if (isAwaited) {
+            this.#changes.push(change);
+        }
+        // send another at once, after the earlier ones of its follow
+        else {
+            const earlier = this.#changes.filter(({ id }) => id === change.id);
+            this.#changes = this.#changes.filter(({ id }) => id !== change.id);
+            this.#notify([...earlier, change]);
+        }
+        this.#settle();
+    }
+
+    /** Let the others go on without a follow until its next whole value. */
+    skip(id: number): void {
+        const follow = present(this.#follows.get(id), `the follow '${id}'`);
+        follow.position = undefined;
+        this.#settle();
+    }
+
+    /** Delete a follow, with its changes. */
+    delete(id: number): void {
+        this.#follows.delete(id);
+        this.#changes = this.#changes.filter((change) => change.id !== id);
+        this.#settle();
+    }
+
+    /** Take a later position as the latest. */
+    #advance(position: LogPosition): void {
+        if (this.#position === undefined || LogPosition.isAfter(position, this.#position)) {
+            this.#position = position;
+        }
+    }
+
+    /** Send the changes once every follow reached the latest position, or after a wait. */
+    #settle(): void {
+        const latest = this.#position;
+        const isReached = [...this.#follows.values()].every(
+            ({ position }) =>
+                position === undefined ||
+                latest === undefined ||
+                !LogPosition.isAfter(latest, position),
+        );
+        if (isReached || this.#changes.length === 0) {
+            this.#flush();
+        } else if (this.#waiting === undefined) {
+            const { clock } = this.#environment;
+            const timer = clock.setTimeout(() => this.#flush(), COMMIT_WAIT);
+            this.#waiting = { [Symbol.dispose]: () => clock.clearTimeout(timer) };
+        }
+    }
+
+    /** Send the changes there are. */
+    #flush(): void {
+        // stop waiting
+        this.#waiting?.[Symbol.dispose]();
+        this.#waiting = undefined;
+
+        // send them
+        const changes = this.#changes;
+        this.#changes = [];
+        if (changes.length > 0) {
+            this.#notify(changes);
+        }
+    }
+
+    /** Send changes in one frame, untraced where no value is new. */
+    #notify(changes: Advance[]): void {
+        const frame: ChannelFrame = { kind: "advance", to: this.#party, changes };
+        const items = itemsOf(changes);
+        if (items === undefined) {
+            this.#environment.telemetry.untraced(() => this.#channel.notify(frame));
+        } else {
+            const sent = this.#scope.span(
+                "destack.channel.value",
+                { [ITEMS_ATTRIBUTE]: items },
+                () => this.#channel.notify(frame),
+            );
+            sent.catch((error: unknown) => globalThis.reportError(error));
+        }
+    }
 }
 
 /** A party's mutation open at the serving node, until it commits or cancels. */
@@ -574,8 +720,7 @@ export class ObjectChannel implements ObjectRemote {
         const trace = traceCalls("server", CHANNEL_SYSTEM, environment);
         const tasks = new TaskGroup();
         const running = new Map<string, AbortController>();
-        const follows = new Map<string, Set<Beat>>();
-        const positions = new Map<string, LogPosition>();
+        const parties: ChannelHost["parties"] = new Map();
         const mutations = new Map<string, ChannelMutation>();
         const predictions: ChannelHost["predictions"] = new Set();
         const ephemerals: ChannelHost["ephemerals"] = new Map();
@@ -600,9 +745,7 @@ export class ObjectChannel implements ObjectRemote {
                                             remote,
                                             replicas,
                                             node,
-                                            follows,
-                                            positions,
-                                            unchanged: new Map(),
+                                            parties,
                                             mutations,
                                             predictions,
                                             ephemerals,
@@ -1491,21 +1634,15 @@ export class ObjectChannel implements ObjectRemote {
         open.fail(reason);
     }
 
-    /** Hand a page, value or advance to its send, abandoning the send when its handler fails. */
-    #take(
-        frame: Extract<ChannelFrame, { readonly kind: "page" | "value" | "advance" }>,
-        open: OpenSend | undefined,
-    ): void {
+    /** Hand something to an open send, abandoning the send when its handler fails. */
+    #take(id: number, hand: (open: OpenSend) => void): void {
+        const open = this.#open.get(id);
         try {
-            if (frame.kind === "page") {
-                open?.page(frame.page);
-            } else if (frame.kind === "value") {
-                open?.value(frame.value);
-            } else {
-                open?.advance(frame);
+            if (open !== undefined) {
+                hand(open);
             }
         } catch (error) {
-            this.#abandon(frame.id, error);
+            this.#abandon(id, error);
         }
     }
 
@@ -1627,18 +1764,19 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Take an answer frame of this party's open sends. */
     #receive(frame: ChannelFrame): void {
-        // take a page, a value, an advance, an answer or a failure of this party's open send
+        // take a page, a value, an answer or a failure of this party's open send
         if (
             (frame.kind === "page" ||
                 frame.kind === "value" ||
-                frame.kind === "advance" ||
                 frame.kind === "answer" ||
                 frame.kind === "fail") &&
             frame.to === this.party
         ) {
             const open = this.#open.get(frame.id);
-            if (frame.kind === "page" || frame.kind === "value" || frame.kind === "advance") {
-                this.#take(frame, open);
+            if (frame.kind === "page") {
+                this.#take(frame.id, (each) => each.page(frame.page));
+            } else if (frame.kind === "value") {
+                this.#take(frame.id, (each) => each.value(frame.value));
             } else if (frame.kind === "answer") {
                 this.#open.delete(frame.id);
                 open?.answer(frame.value);
@@ -1647,10 +1785,10 @@ export class ObjectChannel implements ObjectRemote {
                 open?.fail(Failure.error(frame.failure));
             }
         }
-        // take the position of each unchanged follow of this party
-        else if (frame.kind === "positions" && frame.to === this.party) {
-            for (const follow of frame.follows) {
-                this.#take({ kind: "advance", to: frame.to, ...follow }, this.#open.get(follow.id));
+        // take what a commit changed for each of this party's sends
+        else if (frame.kind === "advance" && frame.to === this.party) {
+            for (const change of frame.changes) {
+                this.#take(change.id, (open) => open.advance(change));
             }
         }
     }
@@ -1748,7 +1886,7 @@ export class ObjectChannel implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, node, follows, positions, unchanged, mutations, scope } = host;
+        const { remote, replicas, node, mutations, scope } = host;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1771,19 +1909,9 @@ export class ObjectChannel implements ObjectRemote {
                 send.verb === "hits" ||
                 send.verb === "check"
             ) {
-                const party = follows.get(to) ?? new Set();
-                follows.set(to, party);
                 const replica = await ObjectChannel.#replica(send, replicas);
-                const followed = {
-                    channel,
-                    frame,
-                    party,
-                    positions,
-                    unchanged,
-                    replica,
-                    scope,
-                    signal,
-                };
+                const party = ObjectChannel.#party(channel, to, host, replica.$environment);
+                const followed = { frame, party, replica, signal };
                 const following =
                     send.verb === "rows"
                         ? ObjectChannel.#follow(
@@ -1802,13 +1930,7 @@ export class ObjectChannel implements ObjectRemote {
                                 ObjectChannel.#followed(send, replica),
                                 ObjectChannel.#wholeChanges(),
                             );
-                await following.finally(() => {
-                    // forget a party and its position once it follows nothing
-                    if (party.size === 0) {
-                        follows.delete(to);
-                        positions.delete(to);
-                    }
-                });
+                await following;
             }
             // send a read's value once, then end
             else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
@@ -2116,11 +2238,10 @@ export class ObjectChannel implements ObjectRemote {
                                         return;
                                     }
                                     span.setAttribute(FRAME_ATTRIBUTE, frame.kind);
-                                    if (
-                                        frame.kind === "value" ||
-                                        (frame.kind === "advance" && "value" in frame)
-                                    ) {
+                                    if (frame.kind === "value") {
                                         span.setAttribute(ITEMS_ATTRIBUTE, count(frame.value));
+                                    } else if (frame.kind === "advance") {
+                                        span.setAttribute(ITEMS_ATTRIBUTE, itemsOf(frame.changes));
                                     }
                                     listener.receive(frame);
                                 }),
@@ -2132,25 +2253,48 @@ export class ObjectChannel implements ObjectRemote {
         };
     }
 
+    /** Find the follows of a party, recording them until it ends. */
+    static #party(
+        channel: Channel<ChannelFrame>,
+        id: string,
+        { parties, ended, tasks, scope }: PartyHost,
+        environment: Environment,
+    ): PartyFollows {
+        // take the recorded ones
+        const known = parties.get(id);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // record none at first
+        const party = new PartyFollows(channel, id, environment, scope);
+        parties.set(id, party);
+        tasks.run(async (signal) => {
+            await ended(id, signal);
+            parties.delete(id);
+        });
+
+        return party;
+    }
+
     /** Send a party its prediction at its commit's position, and beat the party's follows. */
     static async #advance(
         channel: Channel<ChannelFrame>,
         frame: Extract<ChannelFrame, { readonly kind: "send" }>,
-        host: Pick<ChannelHost, "follows" | "positions">,
+        host: PartyHost,
         replica: DeviceReplica,
         predicted: { readonly value?: unknown },
         signal: AbortSignal,
     ): Promise<void> {
         // send the prediction at the latest commit's position, at or past the prediction's own
         const { from: to, id } = frame;
-        const { follows, positions } = host;
         const position = await replica.$database.log.position();
-        ObjectChannel.#sent(positions, to, position);
-        channel.notify({ kind: "advance", to, id, position, isComplete: true, ...predicted });
+        const change = { id, position, isComplete: true, ...predicted };
+        channel.notify({ kind: "advance", to, changes: [change] });
 
         // make each of the party's follows decide at the position, so the party sees it
-        const beats = [...(follows.get(to) ?? [])];
-        await Promise.all(beats.map((beat) => beat(position, signal)));
+        const party = ObjectChannel.#party(channel, to, host, replica.$environment);
+        await party.beat(position, signal);
     }
 
     /** Run a prediction and tell its party, which the node waits for before it stops. */
@@ -2163,35 +2307,26 @@ export class ObjectChannel implements ObjectRemote {
         await predicting.finally(() => predictions.delete(predicting));
     }
 
-    /** Record a position a party was sent, keeping its latest. */
-    static #sent(positions: ChannelHost["positions"], party: string, position: LogPosition): void {
-        const latest = positions.get(party);
-        if (latest === undefined || LogPosition.isAfter(position, latest)) {
-            positions.set(party, position);
-        }
-    }
-
     /** Stream a read's positions from a node, each with its value once changed. */
     static async #follow<Value>(
         followed: {
-            readonly channel: Channel<ChannelFrame>;
             readonly frame: Extract<ChannelFrame, { readonly kind: "send" }>;
-            readonly party: Set<Beat>;
-            readonly positions: ChannelHost["positions"];
-            readonly unchanged: ChannelHost["unchanged"];
+            readonly party: PartyFollows;
             readonly replica: DeviceReplica;
-            readonly scope: TelemetryScope;
             readonly signal: AbortSignal;
         },
         live: Subscription<Value>,
         changes: (value: Value) => unknown,
     ): Promise<void> {
         // follow the read on the node, as long as its party keeps it, beaten by the party's writes
-        const { channel, frame, party, positions, unchanged, replica, scope, signal } = followed;
-        const { from: to, id } = frame;
-        const beat: Beat = (position, beaten) => replica.$beat(position, beaten);
+        const { frame, party, replica, signal } = followed;
+        const { id } = frame;
         const { verb } = frame.send;
         const isEarly = verb === "rows" || verb === "hits";
+        party.add(id, {
+            beat: (position, beaten) => replica.$beat(position, beaten),
+            isAwaited: verb !== "hits",
+        });
         try {
             // wait until a measure or a check is whole, as a part of one misleads
             if (!isEarly) {
@@ -2199,13 +2334,12 @@ export class ObjectChannel implements ObjectRemote {
             }
 
             // send rows and hits as they arrive
-            party.add(beat);
             let last: { readonly value: Value } | undefined;
             for await (const { value, position, isComplete } of Subscription.watch(live, signal)) {
                 // skip an incomplete measure or check
-                const latest = positions.get(to);
+                const latest = party.position;
                 if (!isComplete && !isEarly) {
-                    continue;
+                    party.skip(id);
                 }
                 // decide again at the party's latest position when the read stands before it
                 else if (latest !== undefined && LogPosition.isAfter(latest, position)) {
@@ -2216,68 +2350,18 @@ export class ObjectChannel implements ObjectRemote {
                     const changed =
                         last !== undefined && value === last.value ? undefined : changes(value);
                     last = { value };
-                    ObjectChannel.#sent(positions, to, position);
-                    if (changed === undefined) {
-                        ObjectChannel.#sendPosition(followed, { id, position, isComplete });
-                    } else {
-                        unchanged.get(to)?.delete(id);
-                        await scope.span(
-                            "destack.channel.value",
-                            { [ITEMS_ATTRIBUTE]: count(value) },
-                            () =>
-                                channel.notify({
-                                    kind: "advance",
-                                    to,
-                                    id,
-                                    position,
-                                    value: changed,
-                                    isComplete,
-                                }),
-                        );
-                    }
+                    party.send({
+                        id,
+                        position,
+                        isComplete,
+                        ...(changed === undefined ? {} : { value: changed }),
+                    });
                 }
             }
         } finally {
-            party.delete(beat);
-            unchanged.get(to)?.delete(id);
+            party.delete(id);
             await live.close();
         }
-    }
-
-    /** Send an unchanged follow's position with those of the party's other follows. */
-    static #sendPosition(
-        {
-            channel,
-            frame,
-            unchanged,
-            replica,
-        }: Pick<ChannelHost, "unchanged"> & {
-            readonly channel: Channel<ChannelFrame>;
-            readonly replica: DeviceReplica;
-            readonly frame: { readonly from: string };
-        },
-        follow: FollowPosition,
-    ): void {
-        // replace the follow's position while the party's others wait
-        const { from: to } = frame;
-        const waiting = unchanged.get(to);
-        if (waiting !== undefined) {
-            waiting.set(follow.id, follow);
-
-            return;
-        }
-
-        // send all of them once the follows that decide now did, untraced as nothing changed
-        const follows = new Map([[follow.id, follow]]);
-        unchanged.set(to, follows);
-        queueMicrotask(() => {
-            unchanged.delete(to);
-            if (follows.size > 0) {
-                replica.$environment.telemetry.untraced(() =>
-                    channel.notify({ kind: "positions", to, follows: [...follows.values()] }),
-                );
-            }
-        });
     }
 
     /** Reduce a search's result to a changed one, with each type of its hits the first time. */
@@ -2663,9 +2747,19 @@ export class ObjectChannel implements ObjectRemote {
     }
 }
 
-/** Count a value's items: an array's length, one for another value. */
+/** Count the items of a frame's value: a change's new rows, a list's items, else one. */
 function count(value: unknown): number {
-    return Array.isArray(value) ? value.length : 1;
+    const isChange = typeof value === "object" && value !== null && "rows" in value;
+    const items = isChange ? value.rows : value;
+
+    return Array.isArray(items) ? items.length : 1;
+}
+
+/** Count the items of the new values among changes, undefined without any. */
+function itemsOf(changes: readonly Advance[]): number | undefined {
+    const values = changes.flatMap((change) => ("value" in change ? [count(change.value)] : []));
+
+    return values.length === 0 ? undefined : values.reduce((sum, each) => sum + each, 0);
 }
 
 /** Address a frame: the node's to their party or to every party, a party's to the node. */

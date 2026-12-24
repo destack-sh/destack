@@ -4,7 +4,14 @@ import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { broadcastChannel } from "@destack/db/channel";
-import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
+import { TelemetryScope } from "@destack/telemetry";
+import {
+    CHANNEL_FORMAT,
+    ChannelEnvelope,
+    ChannelFrame,
+    ObjectChannel,
+    PartyFollows,
+} from "./channel.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";
 import { defineObject, field } from "../index.ts";
@@ -58,9 +65,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/16",
-        oldest: 16,
-        digest: "86d7695e6511ba637f1543dc83b9cd495e6cfaf394b38603339d6c5640cdc2e1",
+        format: "destack.object.channel/17",
+        oldest: 17,
+        digest: "0aa706c35dfc6261e435c2aad01d7f8139e8aa15912d199ea51a94d61ad69093",
     });
 });
 
@@ -83,7 +90,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const described = refusal(party.describe("inbox"));
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
-    for (const format of ["destack.object.channel/15", "destack.object.channel/17"]) {
+    for (const format of ["destack.object.channel/16", "destack.object.channel/18"]) {
         other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
     }
 
@@ -91,7 +98,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const failure = [
         "CONFLICT",
         "BUILD_CONFLICT",
-        "cannot read the channel: a later page runs format 'destack.object.channel/17'",
+        "cannot read the channel: a later page runs format 'destack.object.channel/18'",
     ];
     expect({ described: await described, reported: reported.length }).toEqual({
         described: failure,
@@ -266,4 +273,52 @@ test("tell undo listeners of stored changes only", async () => {
     party.mutate("inbox", note, "update", {}, "request-note");
     party.mutate("inbox", cursor, "update", {}, "request-cursor");
     expect(told).toEqual(["request-note"]);
+});
+
+test("send the changes of a commit together, and those of a follow in order", async () => {
+    // follow two reads for a tab, recording the changes of each frame
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const frames: (readonly (readonly [number, unknown])[])[] = [];
+    const channel = {
+        notify: (frame: ChannelFrame) => {
+            if (frame.kind === "advance") {
+                frames.push(frame.changes.map(({ id, value }) => [id, value]));
+            }
+        },
+    };
+    const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+    const party = new PartyFollows(channel, "tab", environment, scope);
+    const beat = async () => {};
+    party.add(1, { beat, isAwaited: true });
+    party.add(2, { beat, isAwaited: true });
+    const send = (id: number, sequence: number, value: string, isComplete = true) =>
+        party.send({ id, position: { log: "log", epoch: "epoch", sequence }, value, isComplete });
+
+    // send the first whole values at once, then a commit both change
+    send(1, 1, "first");
+    send(2, 1, "other first");
+    send(1, 2, "second");
+    send(2, 2, "other second");
+
+    // send an incomplete value and a whole one while the other follow stays behind
+    send(1, 3, "third", false);
+    send(1, 4, "fourth");
+
+    // send a change alone once the other follow took too long
+    send(1, 5, "fifth");
+    await simulation.sleep(33);
+    expect(frames).toEqual([
+        [[1, "first"]],
+        [[2, "other first"]],
+        [
+            [1, "second"],
+            [2, "other second"],
+        ],
+        [
+            [1, "third"],
+            [1, "fourth"],
+        ],
+        [[1, "fifth"]],
+    ]);
 });
