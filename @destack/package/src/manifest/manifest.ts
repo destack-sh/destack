@@ -2,8 +2,6 @@ import {
     Digest,
     type DigestCrypto,
     Instant,
-    type JsonObject,
-    JsonValue,
     schema,
     Version,
     Format,
@@ -26,8 +24,8 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 9,
-    oldest: 9,
+    current: 10,
+    oldest: 10,
 });
 
 /** How a space installs a build: as a server or through a protocol's server. */
@@ -124,41 +122,6 @@ export const BuildManifest = Object.assign(manifest, {
         }
 
         return value.package;
-    },
-
-    /** Set the package of each owned entry of a resource state to an identity. */
-    identifyState(
-        name: string,
-        state: JsonObject,
-        owner: PackageVersion,
-        identity: JsonObject,
-    ): JsonObject {
-        // identify the tables of the main database state
-        const tables = name === "main" ? state["tables"] : undefined;
-        if (tables !== undefined && JsonValue.isObject(tables)) {
-            return {
-                ...state,
-                tables: BuildManifest.identifyTables(tables, owner, identity),
-            };
-        }
-
-        return state;
-    },
-
-    /** Set the package of each table of a tables list to an identity where it is the owner's. */
-    identifyTables(tables: JsonObject, owner: PackageVersion, identity: JsonObject): JsonObject {
-        return Object.fromEntries(
-            Object.entries(tables).map(([dialect, list]) => [
-                dialect,
-                list !== undefined && JsonValue.isArray(list)
-                    ? list.map((entry) =>
-                          JsonValue.isObject(entry)
-                              ? PackageVersion.identify(entry, owner, identity)
-                              : entry,
-                      )
-                    : list,
-            ]),
-        );
     },
 
     /** Write a new build's manifest as canonical bytes. */

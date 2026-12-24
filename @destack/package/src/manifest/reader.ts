@@ -1,5 +1,5 @@
 import { type Crypto, type FileHandle, type FileSystem, Once } from "@destack/environment";
-import { Digest, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { Digest, JsonValue, present, schema } from "@destack/schema";
 import { PackageFile, PackagePath } from "../file/file.ts";
 import { Declaration } from "../graph/declaration.ts";
 import { Edge } from "../graph/edge.ts";
@@ -436,26 +436,6 @@ export class BuildReader {
     /** Read the relationships between the package's declarations and members, as edges. */
     relationships(): Promise<Edge[]> {
         return this.read<Edge[]>(this.manifest.lists.relationships);
-    }
-
-    /** Read a static resource state by name, at the release's version, absent when none. */
-    async state(name: string): Promise<JsonObject | undefined> {
-        // read the listed state file and attach the release's package identity
-        const listed = this.manifest.lists.states[name];
-        if (listed === undefined) {
-            return undefined;
-        }
-        const state = JsonValue.object(await this.read<JsonValue>(listed));
-        const { manifest } = this;
-
-        return BuildManifest.isPackage(manifest)
-            ? BuildManifest.identifyState(
-                  name,
-                  state,
-                  manifest.package,
-                  PackageVersion.of(manifest.package),
-              )
-            : state;
     }
 
     /** Read the declaration list once per release, identifying the package's own declarations. */

@@ -153,12 +153,13 @@ export class BuildWriter {
         );
         // leave a Destack package's version out of its lists, as the manifest carries it
         const owner = contents.package;
-        const { declarations, states: identifiedStates } =
+        const listed = contents.declarations ?? [];
+        const declarations =
             "id" in owner
-                ? BuildWriter.#identified(contents, owner, { id: owner.id, name: owner.name })
-                : { declarations: contents.declarations ?? [], states: contents.states ?? {} };
+                ? BuildWriter.#identified(listed, owner, { id: owner.id, name: owner.name })
+                : listed;
         const states: BuildManifest["lists"]["states"] = {};
-        for (const [name, state] of Object.entries(identifiedStates)) {
+        for (const [name, state] of Object.entries(contents.states ?? {})) {
             states[name] = await this.#writeJson(`${STATE_LISTS}/${name}.json`, state);
         }
         const lists = {
@@ -238,28 +239,16 @@ export class BuildWriter {
         return bytes;
     }
 
-    /** Set an identity on the declarations and states that are the owner's. */
+    /** Set an identity on the declarations that are the owner's. */
     static #identified(
-        contents: Pick<BuildContent, "declarations" | "states">,
+        declarations: readonly Declaration[],
         owner: PackageVersion,
         identity: JsonObject,
-    ): {
-        readonly declarations: readonly Declaration[];
-        readonly states: Readonly<Record<string, JsonObject>>;
-    } {
-        // set the identity on each declaration and each state that is the owner's
-        const declarations = (contents.declarations ?? []).map((declaration) => ({
+    ): Declaration[] {
+        return declarations.map((declaration) => ({
             ...declaration,
             description: PackageVersion.identify(declaration.description, owner, identity),
         }));
-        const states = Object.fromEntries(
-            Object.entries(contents.states ?? {}).map(([name, state]) => [
-                name,
-                BuildManifest.identifyState(name, state, owner, identity),
-            ]),
-        );
-
-        return { declarations, states };
     }
 
     /** Refuse a page whose file is missing. */
