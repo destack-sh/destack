@@ -22,6 +22,7 @@ import {
     onCleanup,
     untrack,
     useContext,
+    useActions,
 } from "@destack/view";
 import type { TextEditorBlock } from "./block.tsx";
 import type { TextEditorMark } from "./mark.tsx";
@@ -117,7 +118,10 @@ export class TextEditorState {
         this.#menus = new Set();
         this.#bubble = undefined;
         this.text = text;
-        this.state = new TextState(text, lineContent);
+        const actions = useActions();
+        this.state = new TextState(text, lineContent, (selection, edit) =>
+            actions.select(selection, edit),
+        );
 
         // offer the kinds and marks the schema allows, and their types to the state
         this.kinds = offered.kinds.filter((each) => this.allows(each));

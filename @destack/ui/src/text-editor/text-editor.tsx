@@ -379,18 +379,21 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         // move the text after the caret to a new first line of the next editor
         else if (after !== undefined && event.key === "Enter" && editor.state.isLine) {
             const rest = editor.state.slice(head, length);
-            if (head < length) {
-                editor.state.select(head, length);
-                editor.state.erase("backward");
-            }
-            after.state.edit(() => {
+            const erase = () => {
+                if (head < length) {
+                    editor.state.select(head, length);
+                    editor.state.erase("backward");
+                }
+            };
+            const open = () => {
                 // open a first line in the next editor and write the rest into it
                 after.state.select(after.state.start(nth(after.state.current(), 0)));
                 after.split();
                 after.state.select(after.state.start(nth(after.state.current(), 0)));
                 after.state.insert(rest);
                 after.state.select(after.state.start(nth(after.state.current(), 0)));
-            });
+            };
+            after.state.edit(open, { text: editor.state, change: erase });
             after.focus();
         }
         // join a first paragraph onto the end of the previous editor
@@ -403,14 +406,16 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         ) {
             const rest = editor.state.slice(editor.state.start(first), editor.state.end(0));
             const end = before.state.length();
-            editor.state.selectBlocks(0, 0);
-            editor.state.remove();
-            before.state.edit(() => {
-                // append the paragraph's text to the previous editor
+            const append = () => {
                 before.state.select(end);
                 before.state.insert(rest);
                 before.state.select(end);
-            });
+            };
+            const remove = () => {
+                editor.state.selectBlocks(0, 0);
+                editor.state.remove();
+            };
+            editor.state.edit(remove, { text: before.state, change: append });
             before.focus();
         }
         // leave other keys to the browser
