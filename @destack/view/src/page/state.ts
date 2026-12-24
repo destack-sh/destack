@@ -217,8 +217,8 @@ export function useAction<Inputs extends ActionInputs>(
         { equals: (one, other) => Choice.reuse(one, other) === one },
     );
 
-    // title each current value, the last titles while the next ones load
-    const current = createDeferred(
+    // title each current value
+    const titles = createMemo(
         (): readonly Choice[] | Promise<readonly Choice[]> => {
             // drop an unset value unless the input lists one, such as no priority
             const asked = input();
@@ -231,21 +231,21 @@ export function useAction<Inputs extends ActionInputs>(
                 return [];
             }
 
-            return Promise.all(
-                set.map((value) =>
-                    actions.choice(
-                        own.action,
-                        asked,
-                        value,
-                        offered(),
-                        locale(),
-                        Moment.of(environment),
-                    ),
-                ),
+            // title declared values at once, and wait for the rows of objects
+            const moment = Moment.of(environment);
+            const titled = set.map((value) =>
+                actions.choice(own.action, asked, value, offered(), locale(), moment),
             );
+
+            return titled.every((choice): choice is Choice => !(choice instanceof Promise))
+                ? titled
+                : Promise.all(titled.map(async (choice) => await choice));
         },
-        { loadingValue: [], equals: (one, other) => Choice.reuse(one, other) === one },
+        { equals: (one, other) => Choice.reuse(one, other) === one },
     );
+
+    // show the last titles while the next ones load
+    const current = createDeferred(titles, { loadingValue: [] });
 
     return {
         isEnabled,
@@ -348,20 +348,21 @@ function followChecks(
     actions: ActionRegistry,
     checks: Accessor<readonly PermissionCheck[] | undefined>,
 ): Accessor<boolean | undefined> {
-    return createDeferred<boolean | undefined>(
-        () => {
-            // pass no checks at once
-            const current = checks();
-            if (current === undefined || current.length === 0) {
-                return current === undefined ? undefined : true;
-            }
+    // decide them anew as they change
+    const decided = createMemo((): boolean | undefined | AsyncGenerator<boolean> => {
+        // pass no checks at once
+        const current = checks();
+        if (current === undefined || current.length === 0) {
+            return current === undefined ? undefined : true;
+        }
 
-            // follow the others until the checks change
-            const stopping = new AbortController();
-            onCleanup(() => stopping.abort());
+        // follow the others until the checks change
+        const stopping = new AbortController();
+        onCleanup(() => stopping.abort());
 
-            return actions.permits(current, stopping.signal);
-        },
-        { loadingValue: undefined },
-    );
+        return actions.permits(current, stopping.signal);
+    });
+
+    // show the last decision while the next one loads
+    return createDeferred(decided, { loadingValue: undefined });
 }

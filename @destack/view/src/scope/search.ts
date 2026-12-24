@@ -18,7 +18,7 @@ import {
 } from "@destack/object/client";
 import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
-import { type JsonValue, nth } from "@destack/schema";
+import { JsonValue, nth } from "@destack/schema";
 import type { Clock } from "@destack/environment";
 import { useContext } from "solid-js";
 import {
@@ -213,7 +213,8 @@ export function useSearch(
     };
 
     // answer nothing until the first results, so what else the reader shows never waits for them
-    const result = createDeferred<SearchResults | undefined>(find, { loadingValue: undefined });
+    const results = createMemo(find, { equals: (one, other) => JsonValue.equals(one, other) });
+    const result = createDeferred(results, { loadingValue: undefined });
 
     // read the types the searched scopes know
     const searchable = () => {
