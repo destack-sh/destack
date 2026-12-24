@@ -220,7 +220,7 @@ export const canvasSvg = defineScenario({
     ],
 });
 
-/** Pick a tool from the overflow menu on a phone. */
+/** Pick a tool from the canvas menu on a phone. */
 export const canvasPhone = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
@@ -235,7 +235,7 @@ export const canvasPhone = defineScenario({
         { count: { role: "button", name: "Undo" }, is: 1 },
     ],
     when: [
-        { click: { role: "button", name: "More" } },
+        { click: { role: "button", name: "Canvas menu" } },
         {
             click: { role: "menuitemcheckbox", name: "Laser pointer" },
             then: [{ count: { role: "radio", name: "Laser pointer", checked: true }, is: 1 }],
