@@ -526,7 +526,7 @@ export class PartyFollows {
 
         // beat the follows the commit left as they were, which publish no position by themselves
         const { signal } = this.#waiting ?? {};
-        if (signal !== undefined && !this.#isReached(follow)) {
+        if (signal !== undefined && this.#late().some((late) => late.replica === follow.replica)) {
             follow.replica.$beat(change.position, signal).catch((error: unknown) => {
                 if (!signal.aborted) {
                     globalThis.reportError(error);
@@ -559,9 +559,12 @@ export class PartyFollows {
     /** Send the changes of each replica whose follows are at one position, others after a wait. */
     #settle(): void {
         // send the changes nothing waits for
-        this.#flush(({ id }) =>
-            this.#isReached(present(this.#follows.get(id), `the follow '${id}'`)),
-        );
+        const late = new Set(this.#late().map(({ replica }) => replica));
+        this.#flush(({ id }) => {
+            const { replica } = present(this.#follows.get(id), `the follow '${id}'`);
+
+            return !late.has(replica);
+        });
 
         // stop waiting without a change
         if (this.#changes.length === 0) {
@@ -582,37 +585,42 @@ export class PartyFollows {
         }
     }
 
-    /** Report whether no follow of a replica waits for another, as a commit writes to one. */
-    #isReached({ replica }: PartyFollow): boolean {
-        return [...this.#follows.values()].every(
-            (follow) => follow.replica !== replica || this.#isCurrent(follow),
-        );
-    }
+    /** List the follows behind another of their replica, as a commit writes to one replica. */
+    #late(): FollowState[] {
+        // read the latest position of each replica
+        const latest = new Map<FollowState["replica"], LogPosition>();
+        for (const { replica, position } of this.#follows.values()) {
+            const known = latest.get(replica);
+            const isLater =
+                position !== undefined &&
+                (known === undefined || LogPosition.isAfter(position, known));
+            if (isLater) {
+                latest.set(replica, position);
+            }
+        }
 
-    /** Report whether a follow is at its replica's latest position, unless its value is partial. */
-    #isCurrent({ replica, position, isWhole }: FollowState): boolean {
-        return (
-            !isWhole ||
-            position === undefined ||
-            ![...this.#follows.values()].some(
-                (other) =>
-                    other.replica === replica &&
-                    other.position !== undefined &&
-                    LogPosition.isAfter(other.position, position),
-            )
-        );
+        // leave out a follow with a partial value, which the others go on without
+        return [...this.#follows.values()].filter(({ replica, position, isWhole }) => {
+            const known = latest.get(replica);
+
+            return (
+                isWhole &&
+                position !== undefined &&
+                known !== undefined &&
+                LogPosition.isAfter(known, position)
+            );
+        });
     }
 
     /** Log each follow the waiting changes go on without. */
     #logLate(): void {
         const waiting = new Set(this.#changes.map(({ id }) => this.#follows.get(id)?.replica));
-        for (const follow of this.#follows.values()) {
-            if (waiting.has(follow.replica) && !this.#isCurrent(follow)) {
-                this.#scope.log.debug("destack.channel.commit.late", {
-                    ...follow.attributes,
-                    "destack.position.sequence": present(follow.position, "its position").sequence,
-                });
-            }
+        const late = this.#late().filter(({ replica }) => waiting.has(replica));
+        for (const { attributes, position } of late) {
+            this.#scope.log.debug("destack.channel.commit.late", {
+                ...attributes,
+                "destack.position.sequence": present(position, "its position").sequence,
+            });
         }
     }
 
