@@ -49,6 +49,10 @@ const THURSDAY = 4;
 const DATE_TEXT =
     /^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$/u;
 
+/** A valid day of a year written MM-DD, the leap day among them. */
+const MONTH_DAY_TEXT =
+    /^(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|[12]\d))$/u;
+
 /** A weekday as ISO 8601 numbers it, Monday 1 through Sunday 7. */
 export const Weekday = schema.number().int().min(1).max(7);
 /** A weekday, Monday 1 through Sunday 7. */
@@ -215,6 +219,36 @@ export const PlainDate = Object.assign(plainDateSchema, {
         return Math.floor(days / WEEK_DAYS) + 1;
     },
 });
+
+/** A day that returns each year, written MM-DD, as Temporal's PlainMonthDay. */
+export const PlainMonthDay = Object.assign(
+    schema
+        .string()
+        .regex(MONTH_DAY_TEXT, { error: "must be a day of the year such as 12-31" })
+        .meta({ id: "schema.plainMonthDay", title: "Day of the year" }),
+    {
+        /** Read the day of a date. */
+        of(date: PlainDate): string {
+            return date.slice(5);
+        },
+
+        /** Write the date of the day in a year, 28 February for a leap day the year lacks. */
+        in(day: PlainMonthDay, year: number): PlainDate {
+            const month = Number(day.slice(0, 2));
+
+            return PlainDate.of(year, month, Math.min(Number(day.slice(3)), daysIn(year, month)));
+        },
+    },
+);
+/** A day that returns each year, written MM-DD. */
+export type PlainMonthDay = schema.Infer<typeof PlainMonthDay>;
+
+/** A date whose year may be unknown, such as a birthday, after JSContact's PartialDate. */
+export const PartialDate = schema
+    .union([PlainDate, PlainMonthDay])
+    .meta({ id: "schema.partialDate", title: "Date with or without a year" });
+/** A date written YYYY-MM-DD, or MM-DD without its year. */
+export type PartialDate = schema.Infer<typeof PartialDate>;
 
 /** A time of day written HH:MM on a 24-hour clock, as Temporal's PlainTime without seconds. */
 export const PlainTime = Object.assign(

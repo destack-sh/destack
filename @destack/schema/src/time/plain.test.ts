@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { PlainDate } from "./plain.ts";
+import { PlainDate, PlainMonthDay } from "./plain.ts";
 
 test("order dates", () => {
     const dates: PlainDate[] = ["2026-10-04", "2025-12-31", "2026-02-28", "2026-10-01"];
@@ -135,4 +135,18 @@ test("count a 400-year era", () => {
     expect(() => PlainDate.fromEpochDay(PlainDate.epochDay("9999-12-31") + 1)).toThrow(
         new RangeError("not a date: '10000-01-01'"),
     );
+});
+
+test("write a day of the year in a year", () => {
+    // move the leap day to the last of February in a common year
+    expect([
+        PlainMonthDay.in("03-14", 2027),
+        PlainMonthDay.in("02-29", 2028),
+        PlainMonthDay.in("02-29", 2027),
+        PlainMonthDay.of("1988-03-14"),
+    ]).toEqual(["2027-03-14", "2028-02-29", "2027-02-28", "03-14"]);
+
+    // take a day some year has, and no other text
+    const days = ["01-31", "02-29", "02-30", "04-31", "13-01", "00-10", "3-14", "1988-03-14"];
+    expect(days.filter((day) => PlainMonthDay.safeParse(day).success)).toEqual(["01-31", "02-29"]);
 });
