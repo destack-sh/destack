@@ -3,7 +3,8 @@ import { TestAccess } from "@destack/access/test";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { eq } from "@destack/db";
+import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field, presentable, RICH_TEXT, shareable } from "../index.ts";
 import objectPackage from "../package.ts";
 import { space } from "../test/space.ts";
@@ -81,6 +82,48 @@ test("read a memo's summary but not its body through PRESENT", async () => {
             },
         ],
         frame: [{ title: "Launch", summary: [{ text: "Ship the engine." }], body: [] }],
+    });
+});
+
+test("refuse to change the text of a managed object but as its manager", async () => {
+    // serve alice's space with a memo a declaration manages
+    await using objects = await TestObjectStore.open({
+        packages: [memosPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(memosPackage);
+    const { scope, store } = objects;
+    const created = await alice.memo.create({ scope, title: "Launch" });
+    await store.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(memo.table)
+                .set({
+                    managerInstallationId: schema
+                        .identifier("installation")
+                        .parse("installation-01996ab0-0000-7000-8000-000000000002"),
+                    managerPackageId: schema
+                        .identifier("package")
+                        .parse("package-01996ab0-0000-7000-8000-000000000003"),
+                    managerName: "launch",
+                })
+                .where(eq(memo.table.id, created.id)),
+    );
+
+    // replace, splice and detach its body as alice, then replace it again
+    const text = { scope, id: created.id, field: "body", text: [{ text: "Mine" }] } as const;
+    const refused = [
+        await refusal(alice.memo.replace({ ...text, run: "one" })),
+        await refusal(alice.memo.splice({ ...text, run: "two" })),
+    ];
+    await alice.memo.detach({ scope, id: created.id, fields: ["body"] });
+    await alice.memo.replace({ ...text, run: "three" });
+    const [read] = await alice.memo.findMany({ scope });
+    const message = "cannot change 'memo': managed by its declaration, so detach it first";
+    const blocked = ["PRECONDITION_FAILED", "DECLARATION_BLOCKED", message];
+    expect({ refused, body: read?.body }).toEqual({
+        refused: [blocked, blocked],
+        body: [{ text: "Mine" }],
     });
 });
 

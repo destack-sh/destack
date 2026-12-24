@@ -380,8 +380,11 @@ function textMethod<const Kind extends "edit" | "replace" | "splice">(
                   ];
         },
         async execute(context) {
-            // require the field's write permission when it guards writes
+            // refuse the text of a managed object, as its manager writes it
             const field = schema.string().parse(context.input["field"]);
+            context.requireUnmanagedFields([field]);
+
+            // require the field's write permission when it guards writes
             const guard = present(
                 context.object.fields[field],
                 `the text field ${field} of ${context.object.name}`,
