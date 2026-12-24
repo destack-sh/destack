@@ -19,7 +19,7 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { MCP_PATH, MCP_PROTECTED_RESOURCE_PATH, StreamableHttp } from "../http/http.ts";
 import { StdioTransport } from "../stdio/stdio.ts";
-import { ObjectStoreBackend } from "./backend.ts";
+import { SpaceMcpBackend } from "./backend.ts";
 import { McpServer } from "./server.ts";
 
 /** Fixture package metadata for MCP object tests. */
@@ -155,7 +155,7 @@ async function openMcp() {
     onTestFinished(() => served[Symbol.asyncDispose]());
 
     const caller = AccessContext.of(Caller.of(alice), served.environment.clock.now());
-    const backend = new ObjectStoreBackend({
+    const backend = new SpaceMcpBackend({
         store: served.store,
         spaceId: served.scope,
         spaceAddress: "@alice/home",

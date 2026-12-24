@@ -231,8 +231,8 @@ export const ResourceUri = {
     },
 };
 
-/** Options for an `ObjectStoreBackend` serving one space's live `ObjectStore`. */
-export interface ObjectStoreBackendOptions {
+/** Options for a `SpaceMcpBackend` serving one space's live `ObjectStore`. */
+export interface SpaceMcpBackendOptions {
     /** The live object store serving the space. */
     readonly store: Pick<
         ObjectStore,
@@ -251,9 +251,9 @@ export interface ObjectStoreBackendOptions {
 }
 
 /** An `McpBackend` running directly against a space's live `ObjectStore`. */
-export class ObjectStoreBackend implements McpBackend {
+export class SpaceMcpBackend implements McpBackend {
     /** The live object store. */
-    readonly #store: ObjectStoreBackendOptions["store"];
+    readonly #store: SpaceMcpBackendOptions["store"];
     /** The space identifier. */
     readonly #spaceId: string;
     /** The human-readable space address. */
@@ -261,12 +261,12 @@ export class ObjectStoreBackend implements McpBackend {
     /** The authenticated caller. */
     readonly #caller: AccessContext;
     /** Find the person of a handle. */
-    readonly #person: ObjectStoreBackendOptions["person"];
+    readonly #person: SpaceMcpBackendOptions["person"];
     /** Writes the objects it returns as people read them. */
     readonly #format: ObjectFormat;
 
     /** Create an MCP backend over one live `ObjectStore`. */
-    constructor(options: ObjectStoreBackendOptions) {
+    constructor(options: SpaceMcpBackendOptions) {
         // bind the store, space, and authenticated caller
         this.#store = options.store;
         this.#spaceId = options.spaceId;
@@ -419,7 +419,7 @@ export class ObjectStoreBackend implements McpBackend {
                 `method '${input.method}' on '${type.name}' is invalid: mutating methods require 'call'`,
             );
         }
-        ObjectStoreBackend.#requireTarget(type, declared, input);
+        SpaceMcpBackend.#requireTarget(type, declared, input);
         const { read } = await this.#read(type, input, new Map());
         const target = input.id === undefined ? undefined : await this.#locate(type, input.id);
         const given = { ...input, ...(target === undefined ? {} : { id: target.id }) };
@@ -614,7 +614,7 @@ export class ObjectStoreBackend implements McpBackend {
         }
 
         // take the object by its identifier, number, key, title or name
-        ObjectStoreBackend.#requireTarget(type, declared, input);
+        SpaceMcpBackend.#requireTarget(type, declared, input);
         const { environment } = this.#store;
         const target =
             input.id === undefined
@@ -724,7 +724,7 @@ export class ObjectStoreBackend implements McpBackend {
     async #flags(type: ObjectType, method: string): Promise<FlagSet> {
         // add them where the method writes them
         const flags = FlagSet.method(type, method);
-        const isAdding = type.inputs(method).some(({ name }) => name === "properties");
+        const isAdding = type.hasInput(method, "properties");
 
         return isAdding ? flags.adding(await this.#properties(type), SOURCE) : flags;
     }

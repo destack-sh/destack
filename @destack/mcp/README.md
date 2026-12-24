@@ -5,9 +5,9 @@ Expose Destack spaces and installed objects over the Model Context Protocol (Str
 ## Overview
 
 `@destack/mcp` is Destack's Model Context Protocol server, like an MCP SDK derived directly from a space's live `ObjectStore` declarations.
-You wrap a space's `ObjectStore` in `ObjectStoreBackend` and `McpServer`, and agents discover and call every installed object with no MCP-specific code in apps.
+You wrap a space's `ObjectStore` in `SpaceMcpBackend` and `McpServer`, and agents discover and call every installed object with no MCP-specific code in apps.
 
-1. **Server**: expose spaces, objects, methods and `destack://` resources with `McpServer` and `ObjectStoreBackend`.
+1. **Server**: expose spaces, objects, methods and `destack://` resources with `McpServer` and `SpaceMcpBackend`.
 2. **Streamable HTTP**: serve `POST /mcp`, `OPTIONS` preflight, Origin checks and RFC 9728 metadata with `StreamableHttp`.
 3. **Stdio**: serve local CLI agents over newline-delimited JSON-RPC with `StdioTransport`.
 
@@ -15,7 +15,7 @@ For example, this is how you serve a space's live `ObjectStore` over Streamable 
 
 ```ts
 import type { AccessContext } from "@destack/access";
-import { McpServer, ObjectStoreBackend, type ObjectStoreBackendOptions } from "@destack/mcp";
+import { McpServer, SpaceMcpBackend, type SpaceMcpBackendOptions } from "@destack/mcp";
 import { StreamableHttp } from "@destack/mcp/http";
 import type { ObjectStore } from "@destack/object/server";
 
@@ -24,7 +24,7 @@ export function createMcpHandler(
     store: ObjectStore,
     spaceId: string,
     issuer: string,
-    { address, person }: Pick<ObjectStoreBackendOptions, "address" | "person">,
+    { address, person }: Pick<SpaceMcpBackendOptions, "address" | "person">,
     authenticate: (request: Request) => Promise<AccessContext | undefined>,
 ) {
     return new StreamableHttp({
@@ -35,7 +35,7 @@ export function createMcpHandler(
             if (caller === undefined) {
                 return undefined;
             }
-            const backend = new ObjectStoreBackend({ store, spaceId, caller, address, person });
+            const backend = new SpaceMcpBackend({ store, spaceId, caller, address, person });
 
             return new McpServer(backend);
         },
@@ -77,7 +77,7 @@ export async function listTools(backend: McpBackend) {
 }
 ```
 
-`ObjectStoreBackend` derives tool schemas and `destack://` resources directly from the live `ObjectStore`, and rejects calls whose `space` argument does not match its space.
+`SpaceMcpBackend` derives tool schemas and `destack://` resources directly from the live `ObjectStore`, and rejects calls whose `space` argument does not match its space.
 It writes and reads objects in titles, handles, days and Markdown, and writes resources as their stored JSON.
 
 ```ts excerpt src/server/server.ts
