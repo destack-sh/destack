@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import * as style from "@destack/style";
 import {
     createControllableSignal,
     type JSX,
@@ -26,13 +25,6 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-
-/** The styles of a search field. */
-const styles = style.create({
-    input: {
-        "::-webkit-search-cancel-button": { display: "none" },
-    },
-});
 
 /** The properties of a search field besides its declared ones: its input's other attributes. */
 export type SearchFieldAttributes = Omit<
@@ -162,7 +154,6 @@ export const SearchField = defineComponent({
                     )}
                     type="search"
                     value={value()}
-                    xstyle={styles.input}
                 />
                 <Show when={value() !== "" && isEditable()}>
                     <InputGroupAddon align="inline-end">
