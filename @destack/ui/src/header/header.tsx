@@ -6,6 +6,7 @@ import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import { bands, bar } from "../shell/bands.stylex.ts";
 import {
     children,
+    createEffect,
     createSignal,
     For,
     isServer,
@@ -13,8 +14,10 @@ import {
     omit,
     onSettled,
     Show,
-    untrack,
+    usePageWindow,
+    useRouteCreation,
 } from "@destack/view";
+import { useShell } from "@destack/view/frame";
 import {
     Overflow,
     OverflowHiddenContext,
@@ -22,6 +25,7 @@ import {
     type OverflowState,
     useOverflow,
 } from "../overflow/index.ts";
+import { createContainer, createNarrow } from "../position/index.ts";
 import { touchBar } from "../position/touch.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
@@ -40,8 +44,12 @@ const MENU = "[data-slot=action-menu-button]";
 /** The icon in an action. */
 const ICON = "[data-slot=icon]";
 
-/** The pixels by which browsers round a length. */
-const ROUNDING = 1;
+/**
+ * The width below which only the main action shows its words, in rem.
+ *
+ * A title, four layouts, their save button and three actions with words take about 720 px.
+ */
+const FULL_WIDTH = 48;
 
 /** The styles of a header and its parts. */
 const styles = style.create({
@@ -138,11 +146,29 @@ function HeaderActionList(
 ): JSX.Element {
     // read the actions, and whether they have a menu of their own
     const actions = children(() => properties.children);
+    const shell = useShell();
+    const pageWindow = usePageWindow();
+    const creation = useRouteCreation();
+    const shown = () => {
+        // leave out the creation the shell's bar runs on a phone
+        const isBarred = shell !== null && pageWindow.size() === "compact";
+        const barred = isBarred ? creation()?.name : undefined;
+
+        return actions
+            .toArray()
+            .filter(
+                (action) =>
+                    barred === undefined ||
+                    isServer ||
+                    !(action instanceof HTMLElement) ||
+                    action.dataset["action"] !== barred,
+            );
+    };
     const hasMenu = () =>
         actions
             .toArray()
             .some((action) => !isServer && action instanceof HTMLElement && action.matches(MENU));
-    let element: HTMLElement | undefined;
+    const container = createContainer();
 
     return renderElement(
         "div",
@@ -150,16 +176,14 @@ function HeaderActionList(
         omit(properties, "children", "onOverflow"),
         styles.actions,
         {
-            ref: (created: HTMLElement) => {
-                element = created;
-            },
+            ref: container.attach,
             get children() {
                 return (
                     <Overflow xstyle={styles.overflow}>
                         <Show when={!hasMenu()}>
                             <OverflowMenu />
                         </Show>
-                        <For each={actions.toArray()}>
+                        <For each={shown()}>
                             {(action) =>
                                 // take each element as an action, popovers and server markup as is
                                 !isServer &&
@@ -173,9 +197,9 @@ function HeaderActionList(
                         </For>
                         <HeaderOverflow
                             onOverflow={properties.onOverflow}
-                            header={() => element?.parentElement ?? undefined}
+                            header={container.element}
                             actions={() =>
-                                actions.toArray().filter((action) => action instanceof HTMLElement)
+                                shown().filter((action) => action instanceof HTMLElement)
                             }
                         />
                     </Overflow>
@@ -185,7 +209,7 @@ function HeaderActionList(
     );
 }
 
-/** Hand on the overflow around it, and shorten its actions to icons where room is short. */
+/** Hand on the overflow around it, and show its actions with the words its width fits. */
 function HeaderOverflow(properties: {
     /** Take the overflow. */
     readonly onOverflow: (overflow: OverflowState) => void;
@@ -194,115 +218,36 @@ function HeaderOverflow(properties: {
     /** List the actions' elements. */
     readonly actions: () => readonly HTMLElement[];
 }): JSX.Element {
+    // hand on the overflow
     const overflow = useOverflow();
     onSettled(() => {
-        // hand on the overflow
         properties.onOverflow(overflow);
-        const header = properties.header();
-        if (header === undefined) {
-            return undefined;
-        }
-
-        // measure the header again as what stands in it changes, and fit it as its room does
-        let whole = 0;
-        const fit = () => shortenActions(untrack(properties.actions), overflow, header, whole);
-        const measure = () => {
-            whole = measureWhole(header, untrack(properties.actions), overflow);
-            fit();
-            changes.takeRecords();
-        };
-        const changes = new MutationObserver((records) => {
-            if (records.some((record, index) => isChanging(record, records.slice(0, index)))) {
-                measure();
-            }
-        });
-        changes.observe(header, {
-            subtree: true,
-            childList: true,
-            characterData: true,
-            attributeFilter: ["style"],
-            attributeOldValue: true,
-        });
-        const resizes = new ResizeObserver(fit);
-        resizes.observe(header);
-        measure();
-
-        return () => {
-            changes.disconnect();
-            resizes.disconnect();
-        };
     });
+
+    // show the words of every action, then of the last one alone, then of none
+    const isNarrow = createNarrow(properties.header);
+    const isShort = createNarrow(properties.header, FULL_WIDTH);
+    createEffect(
+        () => ({ actions: properties.actions(), isNarrow: isNarrow(), isShort: isShort() }),
+        (shown) => {
+            labeledOf(shown.actions).forEach((action, index, labeled) =>
+                action.toggleAttribute(
+                    "data-compact",
+                    shown.isNarrow || (shown.isShort && index < labeled.length - 1),
+                ),
+            );
+            overflow.measure();
+        },
+    );
 
     return null;
 }
 
-/** List the actions with an icon and words, which show the icon alone where room is short. */
+/** List the actions with an icon and words, whose words a header hides. */
 function labeledOf(actions: readonly HTMLElement[]): readonly HTMLElement[] {
     return actions.filter(
         (action) => action.querySelector(ICON) !== null && action.textContent.trim() !== "",
     );
-}
-
-/** Measure how wide a header is with all its layouts, its whole title and its actions' words. */
-function measureWhole(
-    header: HTMLElement,
-    actions: readonly HTMLElement[],
-    overflow: OverflowState,
-): number {
-    // show every word
-    labeledOf(actions).forEach((action) => action.removeAttribute("data-compact"));
-    overflow.measure();
-
-    // let the header take the width it asks for
-    const { inlineSize } = header.style;
-    header.style.inlineSize = "max-content";
-    const whole = header.offsetWidth;
-    header.style.inlineSize = inlineSize;
-
-    return whole;
-}
-
-/** Show a header's actions as icons where its whole width does not fit. */
-function shortenActions(
-    actions: readonly HTMLElement[],
-    overflow: OverflowState,
-    header: HTMLElement,
-    whole: number,
-): void {
-    // leave actions that already show as they should
-    const isCompact = whole > header.offsetWidth + ROUNDING;
-    const changed = labeledOf(actions).filter(
-        (action) => action.hasAttribute("data-compact") !== isCompact,
-    );
-    if (changed.length === 0) {
-        return;
-    }
-
-    // change the others before the browser draws them
-    changed.forEach((action) => action.toggleAttribute("data-compact", isCompact));
-    overflow.measure();
-}
-
-/** Report whether a mutation changes a header's width, given those before it. */
-function isChanging(record: MutationRecord, earlier: readonly MutationRecord[]): boolean {
-    // leave out popovers, which take no room in a header
-    const { target } = record;
-    const element = target instanceof Element ? target : target.parentElement;
-    if (element === null || element.closest("[popover]") !== null) {
-        return false;
-    }
-    // compare a style with the one before the first change, as measuring sets and restores it
-    else if (record.type === "attributes") {
-        const isFirst = !earlier.some(
-            (each) => each.type === "attributes" && each.target === target,
-        );
-
-        return isFirst && (record.oldValue ?? "") !== (element.getAttribute("style") ?? "");
-    }
-    // take any other change
-    else {
-        return true;
-    }
 }
 
 /** Render one of a header's actions, which hides in the menu where it does not fit. */

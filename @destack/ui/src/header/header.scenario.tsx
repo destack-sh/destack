@@ -27,7 +27,8 @@ import {
 /** The widths of the panes headers stand in. */
 const styles = style.create({
     narrow: { inlineSize: "16rem" },
-    pane: { inlineSize: "36rem" },
+    wide: { inlineSize: "40rem" },
+    pane: { inlineSize: "34rem" },
     column: { inlineSize: "22rem" },
 });
 
@@ -90,6 +91,14 @@ export const headerViews = defineScenario({
     render: (properties) => <ViewsHeader {...properties} width="pane" />,
 });
 
+/** A list pane's header with room for the words of its main action. */
+export const headerWide = defineScenario({
+    of: Header,
+    name: "wide",
+    layout: "padded",
+    render: (properties) => <ViewsHeader {...properties} width="wide" />,
+});
+
 /** A list pane's header in a column, too narrow for its layouts and actions. */
 export const headerColumn = defineScenario({
     of: Header,
@@ -102,7 +111,7 @@ export const headerColumn = defineScenario({
 function ViewsHeader(
     properties: HeaderElementProperties & {
         /** The width of the pane it stands in. */
-        readonly width: "pane" | "column";
+        readonly width: "wide" | "pane" | "column";
     },
 ): JSX.Element {
     return (

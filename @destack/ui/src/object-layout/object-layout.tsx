@@ -114,7 +114,6 @@ export function ObjectLayoutTabsSave(): JSX.Element {
                 attach(created);
             }}
             action={saveLayout}
-            icon="plus"
             variant="ghost"
             size="sm"
             isIconOnly

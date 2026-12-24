@@ -5,7 +5,7 @@ import { defineAction, field } from "@destack/object";
 export const saveLayout = defineAction({
     name: "layout.save",
     title: t.context("action")`Save as new layout`,
-    icon: "plus",
+    icon: "bookmark",
     category: t.context("title")`View`,
     input: {
         title: field.string().labeled(t.context("label")`title`),

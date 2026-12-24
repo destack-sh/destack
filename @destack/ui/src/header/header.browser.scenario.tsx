@@ -1,7 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Header } from "./header.tsx";
-import { headerColumn, headerViews } from "./header.scenario.tsx";
+import { headerColumn, headerViews, headerWide } from "./header.scenario.tsx";
 
 /** Fit a list pane's actions as icons beside its title and views, none of them in a menu. */
 export const headerFitViews = defineScenario({
@@ -20,6 +20,24 @@ export const headerFitViews = defineScenario({
                 { visible: { role: "button", name: "Display" }, is: true },
                 { visible: { role: "button", name: "New task" }, is: true },
                 { count: { css: "[data-compact]" }, is: 3 },
+            ],
+        },
+    ],
+});
+
+/** Show the words of the main action alone in a wider pane. */
+export const headerFitWords = defineScenario({
+    of: Header,
+    interaction: viewInteraction,
+    name: "fitWords",
+    from: headerWide,
+    parameters: {},
+    when: [
+        {
+            focus: { role: "tab", name: "All tasks" },
+            then: [
+                { texts: { css: "[data-compact]" }, is: ["Filter", "Display"] },
+                { visible: { role: "button", name: "New task" }, is: true },
             ],
         },
     ],
