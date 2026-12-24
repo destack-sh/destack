@@ -3305,7 +3305,7 @@ export class ActionRegistry {
         const refused = action.inputs.find((input) => {
             const value = resolved.values[input.name];
 
-            return value !== undefined && !input.takes(value);
+            return value !== undefined && !input.accepts(value);
         });
         if (refused !== undefined) {
             const key = DeclarationReference.key(action.reference);
