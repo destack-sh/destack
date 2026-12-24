@@ -38,9 +38,10 @@ import { users, userContext } from "../../tests/fixture/user.ts";
 import { createRouterClient } from "@destack/object/server";
 import { defineDatabase, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
-import { principal, relation } from "@destack/access";
+import { principal, relation, Role } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
-import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
+import { Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
 import { graph, Kind, PackageVersion, Distribution } from "@destack/package";
 import {
     HANDLER_KIND,
@@ -2447,4 +2448,84 @@ test("run new jobs before the declarations of a build are read", async () => {
     fixture.apply([notes, added]);
     await simulation.idle();
     expect(await hearing.promise).toBe(packing.id);
+});
+
+/** Slips a person signs, whose package alone may stamp them. */
+const slip = defineObject(
+    {
+        name: "slip",
+        plural: "slips",
+        title: t`${plural(argument("count"), { one: "slip", other: "slips" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [shareable({})],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        stamp: method.mutation({
+            title: t.context("action")`Stamp`,
+            permission: "write",
+            visibility: "package",
+        }),
+        sign: method.mutation({
+            title: t.context("action")`Sign`,
+            permission: "read",
+            prepared: schema.string(),
+            isPredicted: false,
+        }),
+    }),
+);
+
+test("call the package's own methods for a person while preparing, within their access", async () => {
+    // stamp a slip for the person who signs it, before the transaction
+    const slips = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), slip],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [
+            defineServer(slips, {
+                objects: {
+                    slip: {
+                        methods: {
+                            stamp: (call) =>
+                                call.update({ title: `${call.target.title}, stamped` }),
+                            sign: {
+                                prepare: async (call) => {
+                                    const stamp = slip.call("stamp", slip.target(call.target));
+                                    const [stamped] = await call.mutate(call.caller, [stamp]);
+
+                                    return stamped.title;
+                                },
+                                handle: async (call) => call.target,
+                            },
+                        },
+                    },
+                },
+            }),
+        ],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000410"),
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(slips).slip;
+    const target = { spaceId: objects.scope };
+    const { id } = await alice.create({ ...target, title: "Lease" });
+
+    // let bob read it, and sign it as each person
+    await new TestAccess(objects.database, objects.environment).relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: slip.reference(objects.scope, id),
+        role: Role.VIEWER.id,
+        subject: principal.user.reference(Scope.universe.id, users.bob),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    const bob = objects.as(users.bob).client(slips).slip;
+    const denied = await refusal(bob.sign({ ...target, id }));
+    const signed = await alice.sign({ ...target, id });
+    expect({ denied: denied.slice(0, 2), signed: signed.title }).toEqual({
+        denied: ["FORBIDDEN", "PERMISSION_DENIED"],
+        signed: "Lease, stamped",
+    });
 });

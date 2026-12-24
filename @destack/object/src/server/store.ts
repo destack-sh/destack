@@ -6352,8 +6352,8 @@ export class ObjectStore {
         );
         let runs = 0;
 
-        return async (entry, caller, effect) => {
-            // place the call in the phase's scope under the next key, then run or read it
+        return async (entry, caller, effect, site) => {
+            // place the call in the phase's scope under the next key, then run or read it at its code's site
             const placed = this.#place(entry, parent.scope);
             runs += 1;
             const id = await RequestId.derive(
@@ -6363,8 +6363,8 @@ export class ObjectStore {
             );
 
             return effect === "read"
-                ? this.query(caller, placed)
-                : (await this.mutate(caller, { id, calls: [placed] }))[0];
+                ? this.query(caller, placed, site)
+                : (await this.mutate(caller, { id, calls: [placed] }, { site }))[0];
         };
     }
 
