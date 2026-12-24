@@ -18,8 +18,14 @@ test("show where hanging tests wait", async () => {
     const { process } = testHost();
     const command = ["bun", "test", "--timeout=100", `--preload=${PRELOAD}`, FILE];
 
-    // leave out GitHub's variable, which adds an annotation to each failure
-    const { GITHUB_ACTIONS: _, ...variables } = process.variables;
+    // give it only what it needs, as Bun writes other lines on GitHub and for an agent
+    const variables = Object.fromEntries(
+        ["PATH", "HOME", "TMPDIR"].flatMap((name) => {
+            const value = process.variables[name];
+
+            return value === undefined ? [] : [[name, value]];
+        }),
+    );
     const { code, stderr } = await process.run(command, { variables });
 
     // write its lines without times and positions
@@ -45,6 +51,7 @@ test("show where hanging tests wait", async () => {
             "no recorded wait",
             "(fail) await a promise [0ms]",
             "  ^ this test timed out after 100ms.",
+            "(pass) end at once [0ms]",
             " 1 pass",
             " 2 fail",
             "Ran 3 tests across 1 file. [0ms]",
