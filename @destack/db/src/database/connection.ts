@@ -10,7 +10,6 @@ import {
     type SQLWrapper,
 } from "../sql/index.ts";
 import type { Clock, Environment } from "@destack/environment";
-import { STATEMENT_EXECUTION_METRIC, STATEMENT_PREPARE_METRIC } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
 import { Digest, schema, Version } from "@destack/schema";
 import {
@@ -1113,10 +1112,6 @@ export class DatabaseConnectionState {
     readonly rows: Counter<StatementAttributes>;
     /** The host seconds statements and transactions ran, by operation and table. */
     readonly durations: Histogram<StatementAttributes>;
-    /** The host seconds statements executed in the engine, by operation and table. */
-    readonly executions: Histogram<StatementAttributes>;
-    /** The host seconds of each statement prepare, by operation and table. */
-    readonly prepares: Histogram<StatementAttributes>;
     /** The spans this process's latest logging transactions ran in. */
     readonly transactionSpans: TransactionSpans;
     /** The SQL names of the tables the declaration replicates, empty over bare tables. */
@@ -1209,14 +1204,6 @@ export class DatabaseConnectionState {
             attributes: STATEMENT_ATTRIBUTES,
         });
         this.durations = this.scope.metric.histogram("db.client.operation.duration", {
-            unit: "s",
-            attributes: STATEMENT_ATTRIBUTES,
-        });
-        this.executions = this.scope.metric.histogram(STATEMENT_EXECUTION_METRIC, {
-            unit: "s",
-            attributes: STATEMENT_ATTRIBUTES,
-        });
-        this.prepares = this.scope.metric.histogram(STATEMENT_PREPARE_METRIC, {
             unit: "s",
             attributes: STATEMENT_ATTRIBUTES,
         });

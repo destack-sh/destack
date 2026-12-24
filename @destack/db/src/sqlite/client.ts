@@ -2,7 +2,6 @@ import type { DatabaseEnvironment } from "../database/connection.ts";
 import { type Environment, type Scheduler, SpanPath } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { Cache } from "../cache/cache.ts";
-import { StatementWork } from "../database/driver.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { DriverValue } from "../table/column.ts";
 import type { SqlLimits } from "../database/session.ts";
@@ -33,8 +32,6 @@ export interface SqliteQueryClient {
     readonly isExclusive?: boolean;
     /** How SQLite log triggers install: lazily as TEMP triggers, or persistently. */
     readonly triggers?: "lazy" | "persistent";
-    /** The prepared statement cache, when the engine reports statement work directly. */
-    readonly statements?: { work: StatementWork | undefined };
     /** Read every row as an array of values, integers exact where the engine stores them. */
     readonly values: (sql: string, parameters: readonly DriverValue[]) => Promise<unknown[][]>;
     /** Read every row by column name. */
@@ -88,11 +85,6 @@ export class SqliteStatementCache<Statement> {
     readonly #finalize: (statement: Statement) => void;
     /** The statements by text, finalized once dropped past the bound. */
     readonly #statements: Cache<Statement>;
-    /** The telemetry whose active statement counts the prepares and execution time. */
-    readonly #telemetry: DatabaseEnvironment["telemetry"];
-
-    /** The active statement's work counter during a synchronous turn, avoiding context lookups. */
-    work: StatementWork | undefined;
 
     /** Create the cache, counting its takes and evictions as the statement cache. */
     constructor(
@@ -100,10 +92,9 @@ export class SqliteStatementCache<Statement> {
         prepare: (sql: string) => Statement,
         finalize: (statement: Statement) => void,
     ) {
-        // keep the prepare, the finalize and the telemetry, and count takes and evictions
+        // store how to prepare and finalize, and count takes and evictions
         this.#prepare = prepare;
         this.#finalize = finalize;
-        this.#telemetry = environment.telemetry;
         this.#statements = new Cache({
             name: "statement",
             capacity: PREPARED_SQL_BYTES,
@@ -113,41 +104,19 @@ export class SqliteStatementCache<Statement> {
         });
     }
 
-    /** Run a text's statement, preparing it the first time, adding both to the statement's work. */
+    /** Run a text's statement, preparing it the first time. */
     run<Value>(sql: string, execute: (statement: Statement) => Value): Value {
         // prepare and finalize giant one-off SQL texts without pinning megabytes of VDBE bytecode
-        const { monotonic } = this.#telemetry;
-        const work = this.work;
         if (sql.length > CACHED_SQL_LENGTH) {
-            const started = monotonic.now();
             const statement = this.#prepare(sql);
-            work?.prepare(monotonic.now() - started);
-            const executed = monotonic.now();
             try {
                 return execute(statement);
             } finally {
-                work?.execute(monotonic.now() - executed);
                 this.#finalize(statement);
             }
         }
 
-        // take the statement, timing a prepare
-        const statement = this.#statements.take(sql, () => {
-            // prepare it on a miss, adding the time to the statement's work
-            const started = monotonic.now();
-            const created = this.#prepare(sql);
-            work?.prepare(monotonic.now() - started);
-
-            return created;
-        });
-
-        // execute it, timing the engine's work
-        const executed = monotonic.now();
-        try {
-            return execute(statement);
-        } finally {
-            work?.execute(monotonic.now() - executed);
-        }
+        return execute(this.#statements.take(sql, () => this.#prepare(sql)));
     }
 
     /** Finalize every statement. */

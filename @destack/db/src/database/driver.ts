@@ -3,7 +3,7 @@ import type { DatabaseConnectionState, Logging, WriteOperation } from "./connect
 import { classifyError, DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DriverStatement } from "../sql/index.ts";
-import { SqliteSession, type Session } from "./session.ts";
+import type { Session } from "./session.ts";
 import { SpanPath, STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
@@ -106,8 +106,7 @@ export class DatabaseDriver {
         const { context } = this.state.environment.telemetry;
         const active = context.active();
         const target = this.#context(active);
-        const invoke = (session: Session) =>
-            this.#measure(statement, () => operation(session), session);
+        const invoke = (session: Session) => this.#measure(statement, () => operation(session));
         const measured =
             this.transaction !== undefined && target === active
                 ? invoke
@@ -125,11 +124,7 @@ export class DatabaseDriver {
     }
 
     /** Run a statement measured on its owner's span, a transaction outside any on its own. */
-    #measure<Value>(
-        statement: DriverStatement,
-        run: () => PromiseLike<Value>,
-        session?: Session,
-    ): Promise<Value> {
+    #measure<Value>(statement: DriverStatement, run: () => PromiseLike<Value>): Promise<Value> {
         // reuse the connection's cached attributes for this operation and table
         const { state } = this;
         const operation = OPERATIONS.has(statement.operation) ? statement.operation : undefined;
@@ -145,22 +140,13 @@ export class DatabaseDriver {
         const { clock } = state.environment;
         const started = clock.now();
         const measured = () => {
-            // count a transaction's statements in its own context, and bind a SQLite statement's work directly
+            // count a transaction's statements in its own context
             const entered = context.active();
             const isSpanned = SpanPath.of(entered) !== undefined;
             const counted = isTransaction ? new StatementTime() : undefined;
-            const statements =
-                !isTransaction && session instanceof SqliteSession
-                    ? session.client.statements
-                    : undefined;
-            const work = statements === undefined ? undefined : new StatementWork();
             const execute = async (): Promise<Value> => {
                 // run and time the statement directly without an extra measure wrapper
                 const startedMonotonic = state.environment.telemetry.monotonic.now();
-                const previous = statements?.work;
-                if (statements !== undefined) {
-                    statements.work = work;
-                }
                 let failure: unknown;
                 try {
                     const value = await run();
@@ -178,9 +164,6 @@ export class DatabaseDriver {
                     failure = classified;
                     throw classified;
                 } finally {
-                    if (statements !== undefined) {
-                        statements.work = previous;
-                    }
                     const seconds =
                         (state.environment.telemetry.monotonic.now() - startedMonotonic) /
                         MILLISECONDS_PER_SECOND;
@@ -213,17 +196,6 @@ export class DatabaseDriver {
                     }
                     if (rows > 0) {
                         state.rows.add(rows, attributes);
-                    }
-
-                    // record the engine work of a statement its engine reports: its execution, and each prepare
-                    if (work !== undefined && work.isExecuted) {
-                        state.executions.record(
-                            work.execution / MILLISECONDS_PER_SECOND,
-                            attributes,
-                        );
-                        for (const prepare of work.prepares) {
-                            state.prepares.record(prepare / MILLISECONDS_PER_SECOND, attributes);
-                        }
                     }
 
                     // span a slow statement over its time, showing its text except for scripts
@@ -493,27 +465,6 @@ class StatementTime {
     /** Add a statement's seconds. */
     add(seconds: number): void {
         this.seconds += seconds;
-    }
-}
-
-/** The host milliseconds one statement spent in its engine: its prepares and its execution. */
-export class StatementWork {
-    /** The milliseconds preparing it, at most once per connection and text. */
-    prepares: number[] = [];
-    /** Whether the engine reported executing it, which only SQLite engines do. */
-    isExecuted = false;
-    /** The milliseconds executing it. */
-    execution = 0;
-
-    /** Add a prepare's milliseconds. */
-    prepare(milliseconds: number): void {
-        this.prepares.push(milliseconds);
-    }
-
-    /** Add an execution's milliseconds. */
-    execute(milliseconds: number): void {
-        this.isExecuted = true;
-        this.execution += milliseconds;
     }
 }
 
