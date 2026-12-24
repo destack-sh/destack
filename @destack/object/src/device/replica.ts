@@ -242,6 +242,15 @@ export class DeviceReplica<
     #routes: Routes;
     /** Settles once the declarations so far are done. */
     #declaring: Promise<void> = Promise.resolve();
+    /** The types that wait for the declaration running now, declared together after it. */
+    #undeclared:
+        | {
+              /** The types. */
+              readonly types: sync.ObjectTypeReference[];
+              /** Settles once they are declared. */
+              readonly declared: Promise<void>;
+          }
+        | undefined;
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
     /** The node's queued mutations, predicted here and pushed to the remote. */
@@ -452,6 +461,7 @@ export class DeviceReplica<
         const { branch, storage, refresh, publisher } = options;
 
         return new ObjectStore({
+            pool: this.#pool,
             servers: DeviceReplica.#servers(this.$objects.value, this.#follows, {
                 isLocalServed: !this.#isLocalFollowed,
             }),
@@ -705,9 +715,41 @@ export class DeviceReplica<
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // declare the bare types after the declarations before, so each type is added once
+        // join the types that wait for the declaration running now
         const bare = types.map((type) => sync.ObjectTypeReference.of(type));
-        const declaring = this.#declaring.then(async () => await this.#declare(bare));
+        const waiting = this.#undeclared;
+        if (waiting !== undefined) {
+            waiting.types.push(...bare);
+
+            // declare them apart from another reader's types that fail
+            return waiting.declared.catch(() => this.#queueDeclaration([...bare]));
+        }
+
+        // else declare them next, with those that join until then
+        const joined = [...bare];
+        const declared = this.#queueDeclaration(joined, () => {
+            this.#undeclared = undefined;
+        });
+        this.#undeclared = { types: joined, declared };
+
+        return declared.catch((error: unknown) => {
+            if (joined.length === bare.length) {
+                throw error;
+            }
+
+            return this.#queueDeclaration(bare);
+        });
+    }
+
+    /** Declare types after the declarations before, so each type is added once. */
+    #queueDeclaration(
+        types: readonly sync.ObjectTypeReference[],
+        start: () => void = () => {},
+    ): Promise<void> {
+        const declaring = this.#declaring.then(async () => {
+            start();
+            await this.#declare(types);
+        });
         this.#declaring = declaring.catch(() => undefined);
 
         return declaring;
@@ -741,10 +783,16 @@ export class DeviceReplica<
                 : await this.#remote.types(this.$scope, missing, this.#closing.signal);
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
-        // serve the asked and described types
+        // serve the asked and described types with the others of their packages, which a view reads next
+        const packages = new Set(lacking.map((reference) => reference.packageId));
+        const siblings = [...pool.objects].filter(
+            ([, type]) =>
+                packages.has(type.typeReference.packageId) && !pool.isExported(type.typeReference),
+        );
         const keys = new Set([
             ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
             ...described.map((each) => ObjectDescription.key(each)),
+            ...siblings.map(([key]) => key),
         ]);
         const declared = [...keys]
             .filter((key) => !known.has(key))

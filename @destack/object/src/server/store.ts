@@ -516,6 +516,8 @@ interface StoreComposition {
     readonly policies?: readonly (Policy | ObjectType | TableMapping)[];
     /** The built-in types the host knows beside those it serves, which installations refer to. */
     readonly known?: readonly ObjectType[];
+    /** The pool describing the types, one of its own when absent. */
+    readonly pool?: ObjectTypePool;
     /** The database with the objects. */
     readonly database: DatabaseConnection;
     /** The storage of the partition's blobs, which its rows' blob columns keep alive. */
@@ -621,8 +623,8 @@ export class ObjectStore {
     #search: SearchIndex | undefined;
     /** Tables confirmed empty at their current commit version, avoiding repeated scans. */
     readonly #emptyTables = new Map<string, number>();
-    /** The exported declarations, which also keeps each type's description. */
-    readonly #exported = ObjectTypePool.of([]);
+    /** The pool describing the types. */
+    readonly #pool: ObjectTypePool;
     /** Cached map of served and dependency builds by digest for the current catalog. */
     #buildsCache:
         | { readonly catalog: Catalog; readonly builds: Promise<Map<Digest, BuildReader>> }
@@ -818,6 +820,7 @@ export class ObjectStore {
         // take the blobs of the event log, else the given ones, and their database
         this.blobs = given.events === undefined ? given.blobs : given.events.blobs;
         this.database = this.blobs.database;
+        this.#pool = given.pool ?? ObjectTypePool.of([]);
 
         // run as the installation serving the store, else as the given principal, refusing a second remote
         const { server } = given;
@@ -1942,7 +1945,7 @@ export class ObjectStore {
                 type,
             ]),
         );
-        const loaded = this.#exported;
+        const pool = this.#pool;
 
         // add each asked type's package siblings
         const asked = types ?? this.#catalog.declared.map((type) => type.typeReference);
@@ -1968,11 +1971,11 @@ export class ObjectStore {
                     "TYPE_NOT_FOUND",
                     `object type ${reference.type} of '${reference.packageId}' not found`,
                 );
-            } else if (!described.has(key) && !loaded.objects.has(key)) {
-                const description = loaded.describe(type);
+            } else if (!described.has(key) && !pool.isExported(reference)) {
+                const description = pool.describe(type);
                 described.set(key, description);
                 const attached = type.attachments.map(({ object }) => object.typeReference);
-                pending.push(...loaded.references(description), ...attached);
+                pending.push(...pool.unexported(description), ...attached);
             }
             reference = pending.pop();
         }

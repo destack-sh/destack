@@ -1665,6 +1665,7 @@ test("declare the types a rollup reads", async () => {
     await other.$declare([notebook.typeReference]);
     expect(other.$objects.value.map((each) => each.name).toSorted()).toEqual([
         "draft",
+        "edit",
         "note",
         "notebook",
     ]);

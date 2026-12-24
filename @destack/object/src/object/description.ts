@@ -585,9 +585,17 @@ export class ObjectTypePool {
 
     /** List every type and policy a description refers to beyond the exported ones. */
     unexported(description: ObjectDescription): ObjectTypeReference[] {
-        this.#exported ??= ObjectTypePool.of([]);
+        return this.#exports().references(description);
+    }
 
-        return this.#exported.references(description);
+    /** Report whether a reference is to an exported object type. */
+    isExported(reference: ObjectTypeReference): boolean {
+        return this.#exports().objects.has(ObjectTypeReference.key(reference));
+    }
+
+    /** Pool the exported declarations alone, once. */
+    #exports(): ObjectTypePool {
+        return (this.#exported ??= ObjectTypePool.of([]));
     }
 
     /** Report whether the pool knows a type or policy by its reference. */
