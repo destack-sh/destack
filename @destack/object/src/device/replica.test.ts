@@ -111,6 +111,7 @@ import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectRemote } from "../replica/remote.ts";
 import { testLocal } from "../test/server.ts";
+import { relationship } from "../access/relationship.ts";
 import {
     closingLane,
     closingPackage,
@@ -2693,6 +2694,80 @@ test("follow nested cards through reopen", async () => {
     // open it again over the same device database, as the next page load does
     const second = await open();
     expect({ first, second }).toEqual({ first: ["Milk"], second: ["Milk"] });
+});
+
+test("show the rows the replica has through a reopen after the follows lapsed", async () => {
+    // serve alice's notes with a notebook, and follow it on a device
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connect, connection, environment } = await serveNotes({ simulation });
+    const alice = Identifier.create("user", world);
+    const machine = connect(alice);
+    await machine.notebook.create({ spaceId, name: "Travel" });
+    const objects = { notebook, note, relationship };
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const open = async () => {
+        const stack = new AsyncDisposableStack();
+        const client = await DeviceReplica.start(
+            {
+                environment,
+                database: storage.database,
+                objects,
+                scope: spaceId,
+                caller: principal.user.reference("universe", alice),
+                remote: connection(alice).at(spaceId),
+            },
+            stack,
+        );
+
+        return { client, stack };
+    };
+    const first = await open();
+    const followed = first.client.notebook.findMany().subscribe();
+    await followed.ready;
+    await followed.close();
+    const related = first.client.relationship.findMany().subscribe();
+    await related.ready;
+    await related.close();
+    await first.stack.disposeAsync();
+
+    // lapse its follows, open the device again with another query, then follow the notebooks
+    await storage.database.transaction(async (transaction) => {
+        await transaction.delete(shapeFollower);
+    });
+    const second = await open();
+    onTestFinished(() => second.stack.disposeAsync());
+    const kept = (await second.client.$store.followers()).flatMap(({ queries }) =>
+        queries.map(({ object }) => object),
+    );
+    const notes = second.client.note.findMany().subscribe();
+    onTestFinished(() => notes.close());
+    const notebooks = second.client.notebook.findMany().subscribe();
+    onTestFinished(() => notebooks.close());
+
+    // read every list until the home's next notebook arrives
+    const lists: string[] = [];
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    await notes.ready;
+    const adding = machine.notebook.create({ spaceId, name: "Recipes" });
+    for await (const { value, isComplete } of Subscription.watch(notebooks, stopping.signal)) {
+        const names = value.map(({ name }) => name).toSorted();
+        const list = `${isComplete ? "complete" : "partial"}: ${names.join(", ")}`;
+        if (lists.at(-1) !== list) {
+            lists.push(list);
+        }
+        if (names.length === 2) {
+            break;
+        }
+    }
+    await adding;
+    expect({ kept: [...new Set(kept)].toSorted(), lists }).toEqual({
+        kept: ["notebook", "relationship"],
+        lists: ["complete: Travel", "complete: Recipes, Travel"],
+    });
 });
 
 test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(

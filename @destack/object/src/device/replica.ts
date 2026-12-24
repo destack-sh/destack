@@ -40,6 +40,7 @@ import {
     BlobStore,
     type DatabaseConnection,
     type RowChange,
+    type Snapshot,
     Transaction,
 } from "@destack/db/database";
 import {
@@ -677,8 +678,8 @@ export class DeviceReplica<
         // declare the types stored changes and follows name, before the store reads them
         await client.#declareStored();
 
-        // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
-        await client.#unfollowLeft();
+        // follow what a closed client left for a time, and its scope's access rows when it replicates any
+        await client.#followLeft();
         await client.#followAccess();
 
         return DeviceReplica.#collected(client);
@@ -975,26 +976,23 @@ export class DeviceReplica<
         }
     }
 
-    /** Declare the types stored changes and follows name, which other scopes' clients declared. */
+    /** Declare the types stored changes, follows and replicas name, of every scope's client. */
     async #declareStored(): Promise<void> {
-        // read the types the queued and refused changes call and the follows query
+        // read the types the queued and refused changes call and the follows and replicas query
         const view = this.$database.snapshot();
         const mutations = await view.read(sync.mutation).findMany({});
         const followers = await this.$store.followers();
+        const replicated = await DeviceReplica.#replicated(view);
         const named = [
-            ...mutations.flatMap(({ calls }) => calls.map(({ type }) => type)),
-            ...followers.flatMap(({ queries }) =>
-                queries.map((query) => ({ packageId: query.package, type: query.object })),
+            ...mutations.flatMap(({ calls }) =>
+                calls.map(({ type }) => sync.ObjectTypeReference.key(type)),
             ),
+            ...[...followers, ...replicated].flatMap(({ queries }) => queries.map(queryKey)),
         ];
 
         // take the ones the store lacks
-        const served = new Set(
-            this.#types.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
-        );
-        const lacking = [
-            ...new Set(named.map((type) => sync.ObjectTypeReference.key(type))),
-        ].filter((key) => !served.has(key));
+        const served = new Set(this.#types.flatMap((type) => DeviceReplica.#keys(type)));
+        const lacking = [...new Set(named)].filter((key) => !served.has(key));
         if (lacking.length === 0) {
             return;
         }
@@ -1014,13 +1012,18 @@ export class DeviceReplica<
                 pool.objects.has(key) ? [] : [description],
             ),
         );
-        const missing: string[] = [];
+        const known = new Map(
+            [...pool.objects.values()].flatMap((type) =>
+                DeviceReplica.#keys(type).map((key) => [key, type] as const),
+            ),
+        );
+        const missing = new Map<string, readonly string[]>();
         const types: ObjectType[] = [];
         for (const key of lacking) {
-            const type = pool.objects.get(key);
+            const type = known.get(key);
             const closure = type && DeviceReplica.#references([type], pool);
             if (closure === undefined || closure.missing.length > 0) {
-                missing.push(key);
+                missing.set(key, closure?.missing ?? [key]);
             } else {
                 types.push(...closure.listed);
             }
@@ -1028,9 +1031,10 @@ export class DeviceReplica<
         await this.#serve([...new Set(types)]);
 
         // report the types no earlier client stored whole
-        if (missing.length > 0) {
+        if (missing.size > 0) {
             this.#instruments.log.warn("destack.client.undescribed", {
-                "destack.object.types": missing,
+                "destack.object.types": [...missing.keys()],
+                "destack.object.missing": [...new Set([...missing.values()].flat())],
             });
         }
     }
@@ -1087,9 +1091,7 @@ export class DeviceReplica<
                 ...subscriptions.flatMap((row) =>
                     DeviceReplica.#namedQueries(row.publication, row.parameters),
                 ),
-            ].map((query) =>
-                sync.ObjectTypeReference.key({ packageId: query.package, type: query.object }),
-            ),
+            ].map(queryKey),
         );
 
         // read the types the outbox's changes call
@@ -1117,9 +1119,9 @@ export class DeviceReplica<
             .map((row) => typeOf(row.key))
             .filter(
                 (type) =>
-                    queryKeys.has(sync.ObjectTypeReference.key(type.typeReference)) ||
-                    queued.has(sync.ObjectTypeReference.key(type.typeReference)) ||
-                    tables.has(type.sqlName),
+                    DeviceReplica.#keys(type).some(
+                        (key) => queryKeys.has(key) || queued.has(key),
+                    ) || tables.has(type.sqlName),
             );
         const keys = new Set(
             DeviceReplica.#withReferences(types, pool).map((type) =>
@@ -1201,8 +1203,8 @@ export class DeviceReplica<
 
     /** Read the named queries of a replica's parameters, none for a publication without them. */
     static #namedQueries(publication: string, parameters: JsonObject): readonly ObjectQueryInput[] {
-        // read the queries of the durable and ephemeral publications
-        if (publication === DURABLE_PUBLICATION) {
+        // read the queries of the durable and external publications
+        if (publication === DURABLE_PUBLICATION || publication === EXTERNAL_PUBLICATION) {
             return Object.values(DurableParameters.parse(parameters).queries ?? {});
         }
         // read the ephemeral ones
@@ -1215,13 +1217,41 @@ export class DeviceReplica<
         }
     }
 
-    /** Unfollow the shapes an earlier client's live queries and access left open. */
-    async #unfollowLeft(): Promise<void> {
-        // unfollow every open shape in one transaction, as each client follows its own again
+    /** Follow what earlier clients left open and the replicas have for a time to live. */
+    async #followLeft(): Promise<void> {
+        // list the open shapes, which each client follows again itself
         const left = (await this.$store.followers()).filter(
             (each) => each.follower.startsWith(CLIENT_FOLLOWER) && each.expiresAt === null,
         );
-        await this.$store.unfollowAll(left, QUERY_TTL);
+
+        // add the queries the replicas have, as a query the replica has reads as complete at once
+        const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
+        const served = new Set(this.#types.flatMap((type) => DeviceReplica.#keys(type)));
+        const replicated = (await DeviceReplica.#replicated(this.$database.snapshot()))
+            .filter(({ queries }) => queries.every((query) => served.has(queryKey(query))))
+            .map((shape) => ({ ...shape, follower }));
+        await this.$store.unfollowAll([...left, ...replicated], QUERY_TTL);
+    }
+
+    /** List the keys naming a type: its reference's, and the one of its queries. */
+    static #keys({ typeReference, package: { id }, name }: ObjectType): readonly string[] {
+        return [
+            sync.ObjectTypeReference.key(typeReference),
+            queryKey({ package: id, object: name }),
+        ];
+    }
+
+    /** List the queries the replicas of a database have, one shape each. */
+    static async #replicated(view: Snapshot): Promise<Shape[]> {
+        const subscriptions = await sync.ReplicaSet.subscriptions(view, "pull");
+
+        return subscriptions.flatMap(({ publication, scope, subject, parameters }) =>
+            DeviceReplica.#namedQueries(publication, parameters).map((query) => ({
+                scope,
+                queries: [query],
+                ...(subject === undefined ? {} : { subject }),
+            })),
+        );
     }
 
     /** Open a client over a database and a lent connection until the stack closes. */
@@ -4354,4 +4384,12 @@ function mergeSearchResults(
 /** Write a query for telemetry: its type and its filter without values. */
 function maskQuery({ object, where }: ObjectQueryInput): string {
     return `${object} ${Condition.mask(where ?? {})}`;
+}
+
+/** Key the type a query reads, by the package declaring it. */
+function queryKey({
+    package: packageId,
+    object,
+}: Pick<ObjectQueryInput, "package" | "object">): string {
+    return sync.ObjectTypeReference.key({ packageId, type: object });
 }
