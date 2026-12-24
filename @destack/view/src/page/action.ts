@@ -15,11 +15,13 @@ import {
     createMemo,
     createSignal,
     latest,
+    NotReadyError,
     onCleanup,
     runWithOwner,
     type Setter,
     type Signal,
     until,
+    untrack,
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope, Subject, SyncError } from "@destack/sync";
@@ -849,8 +851,17 @@ export class ActionRegistry {
         return await this.#allowed(running, element, places);
     }
 
-    /** Read a value once it loads, also when an effect asks. */
+    /** Read a value at once, else once it loads, also when an effect asks. */
     async #loaded<Value extends object>(read: () => Value): Promise<Value> {
+        // read what has loaded, as the page stands now
+        try {
+            return untrack(read);
+        } catch (error) {
+            if (!(error instanceof NotReadyError)) {
+                throw error;
+            }
+        }
+
         // leave the effect, which may start no reader
         await Promise.resolve();
 
