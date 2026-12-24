@@ -3195,11 +3195,12 @@ export class CanvasState {
         return { x, y, width, height };
     }
 
-    /** Read an arrow's end at a point: bound to the shape there, or free. */
+    /** Read an arrow's end at a point: bound to the shape there, or free beside its other end. */
     endAt(
         arrow: Pick<CanvasShape, "parent" | "x" | "y"> & { readonly id?: string },
         point: CanvasPoint,
         isExact: boolean,
+        other?: CanvasEnd,
     ): CanvasEnd {
         // bind to the shape under the point, besides the arrow itself
         const besides = new Set(arrow.id === undefined ? [] : [arrow.id]);
@@ -3210,7 +3211,10 @@ export class CanvasState {
             ? undefined
             : this.#bindable(besides).findLast((shape) => this.#isNear(shape, point));
         const target = under ?? beside;
-        if (target !== undefined) {
+
+        // leave an inexact end free at its other end's shape, as both would meet in the middle
+        const isMet = !isExact && other?.kind === "bound" && other.shape === target?.id;
+        if (target !== undefined && !isMet) {
             // bind to the exact place in the shape's own frame, else to its middle
             const box = this.box(target);
             const at = CanvasState.rotated(point, CanvasState.center(box), -target.rotation);

@@ -3065,7 +3065,13 @@ function pressWith(
         const first = canvas.endAt(origin, start, isUnsnapped(event));
         const head = tool === "arrow" ? "arrow" : "none";
         const arrowTo = (point: CanvasPoint, step: PointerEvent): CanvasDraft =>
-            arrowOf(canvas, origin, first, canvas.endAt(origin, point, isUnsnapped(step)), head);
+            arrowOf(
+                canvas,
+                origin,
+                first,
+                canvas.endAt(origin, point, isUnsnapped(step), first),
+                head,
+            );
         const reached = (screen: CanvasPoint, step: PointerEvent): CanvasPoint => {
             // turn the line in steps with Shift
             const point = canvas.toCanvas(screen);
@@ -3246,7 +3252,7 @@ function growFrom(
     const middle = CanvasState.center(canvas.box(shape));
     const start = canvas.endAt(origin, middle, false);
     const arrowTo = (screen: CanvasPoint, step: PointerEvent): CanvasDraft => {
-        const end = canvas.endAt(origin, canvas.toCanvas(screen), isUnsnapped(step));
+        const end = canvas.endAt(origin, canvas.toCanvas(screen), isUnsnapped(step), start);
 
         return arrowOf(canvas, origin, start, end, "arrow");
     };
@@ -3443,7 +3449,8 @@ function dragHandle(
         const { form } = shape;
         // move an arrow's end, bound to the shape under it
         if (isEnd && form.kind === "arrow") {
-            const end = canvas.endAt(shape, point, isUnsnapped(step));
+            const other = handle === "start" ? form.end : form.start;
+            const end = canvas.endAt(shape, point, isUnsnapped(step), other);
             canvas.preview([
                 { ...shape, form: handle === "start" ? { ...form, start: end } : { ...form, end } },
             ]);
