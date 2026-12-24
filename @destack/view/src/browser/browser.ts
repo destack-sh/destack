@@ -411,6 +411,19 @@ async function attach(
     );
     const attaching = opened.follow(actions, signal);
 
+    // load the view's other pages once its objects are ready, so each opens at once
+    attaching
+        .then(async ({ ready }) => {
+            await ready;
+            signal.throwIfAborted();
+            await view.preload();
+        })
+        .catch((error: unknown) => {
+            if (!signal.aborted) {
+                reportError(error);
+            }
+        });
+
     // render the view in the context's language, loading only its root component before rendering
     const loaded = new ViewPage(view, declared);
     const [language] = await Promise.all([
@@ -449,17 +462,8 @@ async function attach(
         actions.offer(action);
     }
 
-    // let the view render and stream queries without blocking on access readiness
-    const { ready } = await attaching;
-
-    // load the view's other pages once its objects are ready, so each opens at once
-    ready
-        .then(async () => await view.preload())
-        .catch((error: unknown) => {
-            if (!signal.aborted) {
-                reportError(error);
-            }
-        });
+    // fail with the scopes
+    await attaching;
 }
 
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
