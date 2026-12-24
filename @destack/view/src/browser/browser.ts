@@ -357,6 +357,9 @@ async function attach(
         throw new TypeError(`page module '${url}' is invalid: must export a view of this runtime`);
     }
 
+    // open nothing for an element that left meanwhile
+    signal.throwIfAborted();
+
     // share the window's single user device across all mounted trusted apps
     const { view, declared } = module;
     let device: PageDevice;
@@ -415,6 +418,9 @@ async function attach(
         view.component.preload(),
     ]);
     const { localization } = language;
+
+    // render nothing once the element left, as nothing would take it down
+    signal.throwIfAborted();
     attaching
         .then(async ({ scopes, open }) => {
             const replica = async (scope: string) =>
