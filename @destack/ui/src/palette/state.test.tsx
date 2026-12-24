@@ -85,6 +85,49 @@ test("rank search matches", () => {
     expect(shownIds(palette)).toEqual([[], ["archive", "pricing"]]);
 });
 
+test("list the group with the typed title first", () => {
+    // find notes for a part of the text, a command by its title, and a person by a later word
+    const page: PalettePage = {
+        id: "root",
+        title: "Launch",
+        groups: [
+            {
+                id: "notes",
+                title: "Notes",
+                ranking: "owner",
+                items: () => [entryOf("canvas", "New canvas", [])],
+            },
+            { id: "people", title: "People", items: () => [entryOf("person", "A new page", [])] },
+            { id: "commands", title: "Commands", items: () => [entryOf("create", "New page", [])] },
+        ],
+    };
+    const { result: palette } = renderHook(
+        () =>
+            new PaletteState({
+                command: new CommandState(new AutocompleteState({})),
+                root: () => page,
+                tabs: () => [page],
+                onTabChange: () => undefined,
+                uses: () => [],
+                onUsesChange: () => undefined,
+                close: () => undefined,
+            }),
+    );
+
+    // type the title's start, all of it, then a text no title opens with
+    const shown = ["New pa", "New page", "page"].map((text) => {
+        palette.command.search.type(text);
+        flush();
+
+        return shownIds(palette);
+    });
+    expect(shown).toEqual([
+        [[], ["create"], ["canvas"], ["person"]],
+        [[], ["create"], ["canvas"], ["person"]],
+        [[], ["canvas"], ["person"], ["create"]],
+    ]);
+});
+
 test("run and remember an entry", async () => {
     // run the demo entry, then read the root again with an empty search
     const { palette, ran, uses, closes } = openPalette();

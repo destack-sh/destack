@@ -1,4 +1,4 @@
-import type { Search } from "@destack/db";
+import { SEARCH_SCORE, type Search } from "@destack/db";
 import type { TextSpan } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import {
@@ -126,7 +126,7 @@ export interface PaletteResult {
 export interface PaletteResults {
     /** The most frecent entries, listed first on an empty root search. */
     readonly recent: readonly PaletteItem[];
-    /** Each group's other matching entries, groups without any entry left out. */
+    /** Each group with other matching entries, those with a title the search opens first. */
     readonly groups: readonly PaletteResult[];
 }
 
@@ -305,7 +305,10 @@ export class PaletteState {
                 group,
                 items: items.filter((item) => !shown.has(item.id)).slice(0, limit),
             }))
-            .filter(({ items }) => items.length > 0);
+            .filter(({ items }) => items.length > 0)
+            .map((result) => ({ result, score: openingScore(result.items, search) }))
+            .toSorted((left, right) => right.score - left.score)
+            .map(({ result }) => result);
 
         return { recent, groups };
     }
@@ -380,6 +383,17 @@ export class PaletteState {
         );
         this.#onUsesChange(next);
     }
+}
+
+/** Score the best title a search is or opens, 0 for an empty search or no such title. */
+function openingScore(items: readonly PaletteItem[], search: Search): number {
+    // keep the groups in their order without words
+    if (search.isEmpty) {
+        return 0;
+    }
+    const best = Math.max(0, ...items.map(({ title }) => search.score([title]) ?? 0));
+
+    return best >= SEARCH_SCORE.opening ? best : 0;
 }
 
 /** List what a search finds an entry by: its title, its other words, and its subtitle. */
