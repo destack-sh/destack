@@ -1,4 +1,3 @@
-import type { DatabaseState } from "@destack/db";
 import type { Crypto } from "@destack/environment";
 import { PackageId, PackageVersion } from "@destack/package";
 import {
@@ -20,12 +19,7 @@ import {
 } from "../declare/index.ts";
 import { describePackage } from "../inspect/index.ts";
 import { ObjectPackage } from "../server/implementation.ts";
-import {
-    type KnownDeclaration,
-    OBJECT_KIND,
-    ObjectDescription,
-    ObjectType,
-} from "../object/index.ts";
+import { ObjectDescription, ObjectType } from "../object/index.ts";
 
 /** The output of every test build: a Bun server output exporting the server, running nothing. */
 const SERVER_OUTPUT: PackageOutput = {
@@ -95,7 +89,7 @@ export async function testBuild(
     }));
     const space = ObjectDescription.space(parsed, outputs);
     const protocols = PackageDescription.find(parsed)?.protocols ?? [];
-    const states = ObjectDescription.states(parsed, testTables(handle));
+    const states = ObjectDescription.states(parsed);
 
     // write the build with a server output unless given others
     return MemoryBuild.of(PackageVersion.of(handle), all, crypto, {
@@ -106,22 +100,6 @@ export async function testBuild(
         ...contents,
         requires,
     });
-}
-
-/** List the tables a package's stored types keep, with its protocols', as its compiler does. */
-function testTables(
-    handle: Package & PackageIdentity & { readonly objects: Readonly<Record<string, ObjectType>> },
-): DatabaseState["tables"] {
-    // take its own types, as a protocol's tables are the host's
-    const types = Object.values(handle.objects);
-
-    // know the types theirs refer to as the loaded code has them
-    const known = new Set(ObjectType.dependencies(types));
-
-    // describe each type and derive the tables from the descriptions
-    const described = types.map((type) => ObjectDescription.of(type));
-
-    return ObjectDescription.tables(described, [handle.id], known).tables;
 }
 
 /** Describe a hand-written build's space role, protocols and static resource states. */
@@ -136,8 +114,6 @@ export function describedBuild(
         /** The declaration's description. */
         readonly description?: Readonly<Record<string, unknown>>;
     }[],
-    packageId: PackageId,
-    known: Iterable<KnownDeclaration>,
     outputs: Readonly<Record<string, { readonly exports: Readonly<Record<string, unknown>> }>> = {},
 ): {
     readonly space?: SpaceRole;
@@ -160,14 +136,9 @@ export function describedBuild(
             },
         ];
     });
-    const { kind, kindPackageId } = OBJECT_KIND.identity;
-    const descriptions = parsed
-        .filter((each) => each.kind === kind && each.kindPackageId === kindPackageId)
-        .map((each) => ObjectDescription.parse(each.description));
-    const tables = ObjectDescription.tables(descriptions, [packageId], known).tables;
     const space = ObjectDescription.space(parsed, outputs);
     const protocols = PackageDescription.find(parsed)?.protocols ?? [];
-    const states = ObjectDescription.states(parsed, tables);
+    const states = ObjectDescription.states(parsed);
 
     return {
         ...(space === undefined ? {} : { space }),

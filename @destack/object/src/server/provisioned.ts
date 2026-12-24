@@ -53,7 +53,10 @@ export interface ResourceControllerOptions {
 /** What one reconcile of a resource uses: the process's providers and its desired states. */
 interface ReconcileOptions extends ResourceControllerOptions {
     /** Read the desired states of some digests a resource lists. */
-    readonly states: (row: Resource, digests: readonly Digest[]) => Promise<unknown[]>;
+    readonly states: (
+        provider: ApplyPass["provider"],
+        digests: readonly Digest[],
+    ) => Promise<unknown[]>;
 }
 
 /** One pass applying a resource's desired states. */
@@ -267,7 +270,8 @@ export class ResourceController {
                 reconciliation,
                 {
                     ...this.#options,
-                    states: (_row, digests) => this.#read(reconciliation.store.blobs, digests),
+                    states: (provider, digests) =>
+                        this.#read(provider, reconciliation.store.blobs, digests),
                 },
             );
         })().finally(() => {
@@ -280,13 +284,21 @@ export class ResourceController {
         return run;
     }
 
-    /** Read the desired states of some digests a resource lists, each parsed once by the kind. */
-    async #read(blobs: BlobStore, digests: readonly Digest[]): Promise<unknown[]> {
+    /** Read and parse the desired states of some digests once. */
+    async #read(
+        { reconcile }: ApplyPass["provider"],
+        blobs: BlobStore,
+        digests: readonly Digest[],
+    ): Promise<unknown[]> {
         // read and parse the states not stored
         const missing = digests.filter((digest) => !this.#states.has(digest));
         if (missing.length > 0) {
             const parsed = await Promise.all(
-                missing.map((digest) => blobs.readJson(digest, this.#kind.provisioned.state)),
+                missing.map(async (digest) =>
+                    reconcile?.parse === undefined
+                        ? await blobs.readJson(digest, this.#kind.provisioned.state)
+                        : reconcile.parse(await blobs.readJson(digest, schema.jsonObject())),
+                ),
             );
             for (const [digest, state] of zip(missing, parsed)) {
                 this.#states.set(digest, state);
@@ -513,7 +525,7 @@ export class ResourceController {
         const settled: { readonly state: ResourceState; readonly message: string | null }[] = [];
         for (const state of pending) {
             try {
-                const read = await options.states(row, [...digests, state.state]);
+                const read = await options.states(provider, [...digests, state.state]);
                 const plan = (await provider.reconcile?.plan(record, read)) ?? { steps: [] };
                 if (Plan.isAtLeast(plan, approval)) {
                     break;
@@ -610,7 +622,7 @@ export class ResourceController {
             provider.reconcile !== undefined
                 ? provider.reconcile.plan(
                       ResourceRecord.of(provider.kind, row),
-                      await options.states(row, digests),
+                      await options.states(provider, digests),
                   )
                 : { steps: [] };
         try {
@@ -659,7 +671,7 @@ export class ResourceController {
         const { object, row, provider, states, reconciliation, options } = pass;
         const record = ResourceRecord.of(provider.kind, row);
         if (provider.reconcile !== undefined) {
-            await provider.reconcile.apply(record, await options.states(row, desired), plan);
+            await provider.reconcile.apply(record, await options.states(provider, desired), plan);
         }
 
         // record the applied states

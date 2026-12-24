@@ -37,8 +37,8 @@ export const PROVISIONED_CONDITION = "provisioned";
 /** The controller provisioning resources, releasing a deleted one. */
 export const PROVISION_CONTROLLER = "provision";
 
-/** Who needs a desired state: active consumers, only draining ones, or none until a purge. */
-export const STATE_PHASES = ["active", "draining", "retained"] as const;
+/** The phases of the consumers that need a desired state. */
+export const STATE_PHASES = ["active", "draining"] as const;
 
 /** Where a desired state stands at its resource's provider. */
 export const STATE_STATUSES = ["pending", "applied", "failed"] as const;

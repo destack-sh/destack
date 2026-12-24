@@ -403,15 +403,9 @@ export const ObjectDescription = Object.assign(objectDescription, {
             graph.Declaration,
             "kind" | "kindPackageId" | "provisioned" | "description"
         >[],
-        tables?: DatabaseState["tables"],
     ): Record<string, JsonObject> {
-        // include the main database tables when present
+        // take each static resource state except installation bindings
         const states: Record<string, JsonObject> = {};
-        if (tables !== undefined && (tables.sqlite.length > 0 || tables.postgresql.length > 0)) {
-            states["main"] = { tables };
-        }
-
-        // include each static stateful resource declaration, leaving installation bindings to image time
         for (const declaration of declarations) {
             if (declaration.provisioned === true && !InstallationKind.has(declaration)) {
                 const { name, spec: _spec, ...state } = declaration.description;
@@ -422,6 +416,14 @@ export const ObjectDescription = Object.assign(objectDescription, {
         }
 
         return states;
+    },
+
+    /** Report whether a described type stores its objects in tables. */
+    isStored(description: ObjectDescription): boolean {
+        const storage = description.definition["storage"] ?? "durable";
+        const kind = JsonValue.isObject(storage) ? storage["kind"] : storage;
+
+        return kind === "durable" || kind === "events";
     },
 
     /** Read the object descriptions among an installation's declarations. */

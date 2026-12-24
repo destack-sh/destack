@@ -17,6 +17,19 @@ import {
     defineObject,
     definePackage,
     field,
+    archivable,
+    authored,
+    controlled,
+    customizable,
+    mergeable,
+    numbered,
+    orderable,
+    presentable,
+    searchable,
+    shareable,
+    suspendable,
+    templated,
+    tracked,
     trashable,
     tablesOf,
     ObjectDescription,
@@ -27,7 +40,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users, userName } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
-import { defineDatabase, Change, Table } from "@destack/db";
+import { defineDatabase, Change, Table, TABLE } from "@destack/db";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { ObjectStore } from "../server/store.ts";
 
@@ -1648,3 +1661,48 @@ test("refuse references to missing objects", async () => {
 function person(id: string) {
     return principal.user.reference(Scope.universe.id, id);
 }
+
+test("require a value in no column the engine adds later", () => {
+    // declare an object with each trait that adds columns
+    const record = defineObject({
+        name: "record",
+        plural: "records",
+        title: t`${plural(argument("count"), { one: "record", other: "records" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        access: { permissions: { read: none(), write: none() } },
+        traits: [
+            archivable({ by: "write" }),
+            authored({ by: "write" }),
+            controlled(),
+            customizable(),
+            mergeable({ by: "write" }),
+            nested({ in: "self", optional: true, add: "write" }),
+            numbered(),
+            orderable(),
+            presentable({ title: "title" }),
+            searchable({ text: ["title"] }),
+            shareable({}),
+            suspendable({ by: "write" }),
+            templated({ by: "write" }),
+            tracked({ by: "read" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+        ],
+    });
+
+    // list the columns that need a value
+    const required = record.table[TABLE].entries.flatMap(([property, { definition }]) =>
+        definition.nullable || definition.default !== undefined ? [] : [property],
+    );
+    expect(required).toEqual([
+        "id",
+        "createdAt",
+        "updatedAt",
+        "scope",
+        "ownerPackageId",
+        "ownerType",
+        "ownerScope",
+        "ownerId",
+        "title",
+    ]);
+});

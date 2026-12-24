@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { type DeclarationDescription, PackageError } from "@destack/package";
 import type {
     BuildContext,
@@ -7,7 +6,6 @@ import type {
     Compilation,
     Plugin,
 } from "@destack/package/build";
-import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
 import { OBJECT_KIND, ObjectDescription } from "../object/description.ts";
 import { HANDLER_KIND, HandlerDescription, PackageDescription } from "../declare/description.ts";
 
@@ -47,53 +45,23 @@ export const objectExtension: BuildExtension = {
 
         return [handlerPlugin(), objectsPlugin(declared, compilation)];
     },
-    describeBuild(context) {
+    async describeBuild(context) {
         return describeObjectBuild(context);
     },
 };
 
 /** Classify a build's space role, protocols and static resource states from its declarations. */
-async function describeObjectBuild(context: BuildContext): Promise<BuildDescription> {
+function describeObjectBuild(context: BuildContext): BuildDescription {
     // leave packages with no declarations untouched
-    const { package: source, declarations, outputs, tree, environment } = context;
+    const { declarations, outputs } = context;
     if (declarations.length === 0) {
         return {};
-    }
-
-    // describe the tables of any declared object types with its dependencies' types
-    const own = ObjectDescription.installed(declarations);
-    let tables;
-    if (own.length > 0) {
-        const { files } = environment;
-        const directories = Object.entries(tree).filter(([name]) => name !== source.name);
-        const depended = await Promise.all(
-            directories.map(async ([, directory]) => {
-                // pass a directory without a build, such as an npm package's
-                if (!(await files.exists(join(directory, MANIFEST_PATH)))) {
-                    return [];
-                }
-
-                // read the build's declarations at its release's version
-                const reader = await BuildReader.openDirectory(
-                    directory,
-                    files,
-                    environment.crypto,
-                    new BuildListCache(),
-                );
-
-                return ObjectDescription.installed([
-                    ...(await reader.declarations()),
-                    ...(await reader.members()),
-                ]);
-            }),
-        );
-        tables = ObjectDescription.tables([...depended.flat(), ...own], [source.id]).tables;
     }
 
     // classify the build's space role, protocols and static resource states
     const space = ObjectDescription.space(declarations, outputs);
     const protocols = PackageDescription.find(declarations)?.protocols ?? [];
-    const states = ObjectDescription.states(declarations, tables);
+    const states = ObjectDescription.states(declarations);
 
     return {
         ...(space === undefined ? {} : { space }),
