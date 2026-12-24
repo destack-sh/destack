@@ -2424,6 +2424,57 @@ test("ask again while creating more", async () => {
     });
 });
 
+test("create more from the first question inside an object of the same type", async () => {
+    // nest chores, each asked for its title
+    const chore = defineObject(
+        {
+            name: "chore",
+            plural: "chores",
+            title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+            scope: board,
+            traits: [nested({ in: "self", optional: true, add: "write" })],
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`Title`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New chore` }) }),
+    );
+    const [client] = await openBoards({ chore });
+    const { id } = await client.chore.create({ title: "Clean" }).predicted;
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // cancel the question of a chore on the board, then of one inside the first
+    const questions: boolean[] = [];
+    actions.prompt(async ({ isAgain }: ActionQuestion) => {
+        questions.push(isAgain);
+
+        return undefined;
+    });
+    await actions.run(chore.action("create"), null);
+    await actions.run(chore.action("create"), null, {
+        parent: chore.reference(client.$scope, id),
+    });
+
+    expect(questions).toEqual([false, true]);
+});
+
 test("ask again for a refused creation with what the person gave", async () => {
     // refuse a card, then cancel the second question
     const { actions, clients, state } = await openPage();

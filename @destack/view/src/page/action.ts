@@ -1044,12 +1044,8 @@ export class ActionRegistry {
     ): string {
         // title a creation under an object of its own type as adding one inside
         const { call } = action;
-        const isInside =
-            call?.isCreation === true &&
-            call.object.parent?.object === call.object &&
-            "parent" in given;
 
-        return isInside
+        return call !== undefined && ActionRegistry.#isInside(call, given)
             ? localization.render(t.context("action")`Add ${argument("type")} inside`, {
                   type: localization.render(call.object.declared.title, { count: 1 }),
               })
@@ -2783,7 +2779,11 @@ export class ActionRegistry {
                   asked,
                   element,
                   anchor: trigger === null ? null : ActionRegistry.#box(trigger),
-                  isAgain: asking === "again",
+                  isAgain:
+                      asking === "again" ||
+                      (asking === "missing" &&
+                          call !== undefined &&
+                          ActionRegistry.#isInside(call, given)),
               })
             : { values: initial, again: null };
         if (answer === undefined) {
@@ -2895,6 +2895,11 @@ export class ActionRegistry {
         } finally {
             ran?.resolve();
         }
+    }
+
+    /** Report whether a call creates an object under one of its own type, such as a sub-task. */
+    static #isInside(call: ActionCall, given: Readonly<Record<string, unknown>>): boolean {
+        return call.isCreation && call.object.parent?.object === call.object && "parent" in given;
     }
 
     /** Start each asked input at the one target's field of its name, a title at its title. */
