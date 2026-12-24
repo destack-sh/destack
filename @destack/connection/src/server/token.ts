@@ -41,6 +41,7 @@ import {
     ACCESS_TOKEN_TYPE,
     AUTHORIZED,
     Connection,
+    type ConnectionLease,
     type ConnectionProtocolKind,
     connection,
     DISCONNECTED,
@@ -211,6 +212,20 @@ export class ConnectionCredential {
     /** Act as the space connections run in. */
     self(now: number): AccessContext {
         return AccessContext.of(Caller.of(this.options.space), now);
+    }
+
+    /** Lease an authorized connection's protocol and current credential. */
+    async lease(runner: Runner, row: Connection): Promise<ConnectionLease> {
+        // require an authorized connection, or one whose live token fails to refresh
+        if (!Connection.isLeasable(row, runner.now)) {
+            throw ConnectionError.of(
+                "CONNECTION_BLOCKED",
+                `cannot use connection '${row.id}': not authorized`,
+            );
+        }
+        const credential = await this.current(runner, row, runner.now);
+
+        return { protocol: row.protocol, credential, resource: row.spec.resource };
     }
 
     /** Read a connection's credential, refusing one without a token or with a lapsed one. */

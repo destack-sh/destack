@@ -13,6 +13,12 @@ const oauthRefusal = schema.object({
     error: schema.string(),
 });
 
+/** The scopes a loan needs and its connection was not granted. */
+const MissingScopes = schema.object({
+    /** The scopes, as the provider names them. */
+    scopes: schema.array(schema.string().min(1)),
+});
+
 /** An authorization server's refusal, and the code a failure carries of one. */
 export const OAuthRefusal = Object.assign(oauthRefusal, {
     /** Create the failure of an OAuth error, a server fault or outage as the server's. */
@@ -63,10 +69,12 @@ export const ConnectionError = defineErrorFamily({
         CLIENT_SECRET_REQUIRED: {},
         INTEGRATION_REQUIRED: {},
         REDIRECT_URI_REQUIRED: {},
+        SCOPES_REQUIRED: { data: MissingScopes },
 
         // denied
         AUTHORIZATION_DENIED: { data: OAuthRefusal },
         EXCHANGE_SOURCE_DENIED: {},
+        LOAN_DENIED: {},
         PRIMARY_DENIED: {},
         SESSION_DENIED: {},
 

@@ -1,6 +1,7 @@
+import { user } from "@destack/account/object";
 import { definePackage } from "@destack/object";
 import { ConnectionError } from "./error/error.ts";
-import { authorizationRequest, connection, integration } from "./object/index.ts";
+import { authorizationRequest, connection, integration, loan } from "./object/index.ts";
 import { connectionVault } from "./stack/vault.ts";
 import { t } from "@destack/locale";
 
@@ -16,7 +17,7 @@ export default definePackage({
     description: t`Connect external accounts once, and call their APIs with credentials in a vault.`,
     icon: "app/connection",
     color: "cyan",
-    objects: [integration, connection, authorizationRequest],
+    objects: [integration, connection, authorizationRequest, loan],
     // the vault the connections keep their credentials in
     resources: [connectionVault],
     capabilities: [
@@ -25,6 +26,8 @@ export default definePackage({
             reason: t`Use the services you connect for your apps`,
             on: "install",
             sandbox: { network: { connect: ["*"] } },
+            // ask whether a person who lends an account is in the borrower's space
+            grants: { space: { universe: [user.permission("contact")] } },
         },
     ],
     errors: ConnectionError,

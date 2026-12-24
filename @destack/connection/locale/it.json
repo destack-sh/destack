@@ -17,10 +17,26 @@
             "locations": ["src/object/integration.ts"],
             "translation": ".input {$count :number} .match $count one {{integrazione}} * {{integrazioni}}"
         },
+        "1t8lalii62dgi": {
+            "source": [".input {$count :number}", ".match $count", "one {{loan}}", "* {{loans}}"],
+            "locations": ["src/object/loan.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{prestito}}",
+                "* {{prestiti}}"
+            ]
+        },
+        "1xtu0pasq4lsa": {
+            "source": "person",
+            "context": "label",
+            "locations": ["src/object/loan.ts"],
+            "translation": "persona"
+        },
         "279r74o66f6sh": {
             "source": "Lease",
             "context": "action",
-            "locations": ["src/object/connection.ts"],
+            "locations": ["src/object/connection.ts", "src/object/loan.ts"],
             "translation": "Noleggiare"
         },
         "2deiqcpe4hxpd": {
@@ -52,6 +68,12 @@
             "context": "action",
             "locations": ["src/object/issuer.ts"],
             "translation": "Emetti"
+        },
+        "32tzkibm3lcgy": {
+            "source": "app",
+            "context": "label",
+            "locations": ["src/object/loan.ts"],
+            "translation": "app"
         },
         "35hd4yzu97idb": {
             "source": "Connect external accounts once, and call their APIs with credentials in a vault.",

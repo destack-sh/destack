@@ -5,6 +5,7 @@ import { connectionVault } from "./stack/vault.ts";
 import connectionPackage from "./package.ts";
 import { connectionServer } from "./server/connection.ts";
 import { integrationServer } from "./server/integration.ts";
+import { loanServer } from "./server/loan.ts";
 import { Connection } from "./object/connection.ts";
 import { integration } from "./object/integration.ts";
 import { ConnectionCredential } from "./server/token.ts";
@@ -28,6 +29,7 @@ export default defineServer(connectionPackage, (context) => {
         objects: {
             connection: connectionServer(tokens),
             integration: integrationServer(tokens),
+            loan: loanServer(tokens),
         },
         follows: [integration],
         shapes: [Connection.shape()],

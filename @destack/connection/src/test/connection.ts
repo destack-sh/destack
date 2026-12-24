@@ -53,6 +53,7 @@ import { ISSUING, testIssuer } from "./issuer.ts";
 import {
     integrationServer,
     connectionServer,
+    loanServer,
     Runner,
     ConnectionCredential,
 } from "../server/index.ts";
@@ -694,6 +695,7 @@ export class TestConnection {
                     implementation: defineServer(connectionPackage, {
                         objects: {
                             connection: connectionServer(tokens),
+                            loan: loanServer(tokens),
                             ...(primary === undefined
                                 ? { integration: integrationServer(tokens) }
                                 : {}),
