@@ -1,6 +1,14 @@
 import { defineScenario } from "@destack/scenario";
-import type { JSX } from "@destack/view";
+import type { JSX, LinkAttributes } from "@destack/view";
+import { ObjectPath } from "@destack/view/declare";
 import { LinkItem, LinkList } from "./link-list.tsx";
+
+/** A link to nowhere. */
+const LINK: LinkAttributes = {
+    href: "#",
+    [ObjectPath.attribute]: undefined,
+    onClick: (event) => event.preventDefault(),
+};
 
 /** Render a task's links: one it blocks, one blocking it, and one it relates to. */
 function Links(): JSX.Element {
@@ -14,7 +22,7 @@ function Links(): JSX.Element {
                     icon: { icon: "contrast" },
                     color: "yellow",
                 }}
-                link={{ href: "#", onClick: (event) => event.preventDefault() }}
+                link={LINK}
             />
             <LinkItem
                 title="Blocked by"
@@ -24,7 +32,7 @@ function Links(): JSX.Element {
                     icon: { icon: "circle-check" },
                     color: "green",
                 }}
-                link={{ href: "#", onClick: (event) => event.preventDefault() }}
+                link={LINK}
             />
             <LinkItem
                 title="Related to"
@@ -34,7 +42,7 @@ function Links(): JSX.Element {
                     icon: { icon: "circle-dashed" },
                     color: "gray",
                 }}
-                link={{ href: "#", onClick: (event) => event.preventDefault() }}
+                link={LINK}
             />
         </LinkList>
     );

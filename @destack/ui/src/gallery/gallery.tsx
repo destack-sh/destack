@@ -343,9 +343,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
                             )}
                         </Match>
                         <Match when={properties.link}>
-                            {(link) => (
-                                <a href={link().href} onClick={link().onClick} {...opener()} />
-                            )}
+                            {(link) => <a {...link()} {...opener()} />}
                         </Match>
                     </Switch>
                 </>
