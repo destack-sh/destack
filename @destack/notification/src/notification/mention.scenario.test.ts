@@ -582,3 +582,37 @@ test("notify a mentioned group's members", async () => {
     // notify each member once, beside the space shared with them
     expect(await counts()).toEqual([2, 2, 0]);
 });
+
+test("mention only readers of a guarded text, without its passage", async () => {
+    // share a document with bob, who reads it, and carol, who writes it
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...scope, title: "Launch plan", body: [] }),
+    );
+    for (const [person, role] of [
+        ["bob", Role.VIEWER],
+        ["carol", Role.EDITOR],
+    ] as const) {
+        await fixture.call(
+            "alice",
+            relationship.call("create", {
+                object: document.reference(scope.spaceId, plan.id),
+                role,
+                subject: fixture.subject(person),
+            }),
+        );
+    }
+
+    // mention both in the remarks
+    const mentioned = [fixture.subject("bob"), fixture.subject("carol")];
+    await fixture.call("alice", remark(scope, plan.id, ", cut zinc", mentioned, "remarks"));
+    await fixture.simulation.idle();
+    const told = (await fixture.notices())
+        .filter((row) => row.name === "mention")
+        .map((row) => [row.recipient, row.body]);
+
+    // expect carol alone told, with what happened in place of the passage
+    expect(told).toEqual([[fixture.subject("carol"), "Edited document"]]);
+});

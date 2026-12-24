@@ -52,6 +52,8 @@ export const document = defineObject(
             title: field.string(schema.string().min(1)),
             /** The text, with its mentions. */
             body: field.text(RICH_TEXT),
+            /** The remarks only its writers read. */
+            remarks: field.text(RICH_TEXT).guard({ read: "write" }),
             /** The person asked to approve it, absent until requested. */
             reviewer: field.subject().optional(),
             /** Where publishing it stands, absent before it is published. */
@@ -666,6 +668,7 @@ export function remark(
     id: Identifier<"document">,
     text: string,
     mentions: readonly Subject[],
+    into: "body" | "remarks" = "body",
 ) {
     const nodes = mentions.flatMap((value, index) => [
         ...(index === 0 ? [] : [{ text: " " }]),
@@ -675,7 +678,7 @@ export function remark(
     return document.call("replace", {
         ...scope,
         id,
-        field: "body",
+        field: into,
         text: [...nodes, { text }],
         run: `remark ${text}`,
     });

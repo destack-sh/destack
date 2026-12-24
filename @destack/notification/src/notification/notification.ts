@@ -849,13 +849,18 @@ export class NotificationType {
         const nodes = await context.read(textNode).findMany({
             where: { parent: { packageId, type, id }, type: "mention" },
         });
-        const mentions = nodes.map(({ value }) => Subject.parse(value));
 
-        // notify each mentioned principal, and the members of each mentioned set
+        // notify each mentioned principal who reads the text, and the members of each mentioned set
         const expanded = await Promise.all(
-            mentions.map(async (subject) =>
-                subject.relation === undefined ? [subject] : await this.#members(context, subject),
-            ),
+            nodes.map(async ({ field, value }) => {
+                const subject = Subject.parse(value);
+                const people =
+                    subject.relation === undefined
+                        ? [subject]
+                        : await this.#members(context, subject);
+
+                return await this.#readers(context, source, field, people);
+            }),
         );
         const found = expanded
             .flat()
@@ -869,6 +874,29 @@ export class NotificationType {
         const unique = new Map(found.map((subject) => [Subject.key(subject), subject]));
 
         return [...unique.values()].filter((subject) => !known.has(Subject.key(subject)));
+    }
+
+    /** List the principals who may read a text field of the source. */
+    async #readers(
+        context: MethodCall,
+        source: ObjectReference,
+        field: string,
+        people: readonly Subject[],
+    ): Promise<readonly Subject[]> {
+        // take everyone without a guard
+        const type = context.requireType(source);
+        const guard = type.guards[field];
+        if (guard === undefined) {
+            return people;
+        }
+
+        // check the guard for each principal
+        const permission = type.permission(guard);
+        const readable = await Promise.all(
+            people.map(async (person) => await context.permits(person, permission, source)),
+        );
+
+        return people.filter((_person, index) => readable[index] === true);
     }
 
     /** Read every principal in a subject set, through its nested sets, page by page. */

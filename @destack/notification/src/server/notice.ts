@@ -426,17 +426,22 @@ async function readObject(
     };
 }
 
-/** Read the start of an object's text, its mentions by their subjects' titles. */
+/** Read the start of an object's text, its mentions by their subjects' titles, empty if guarded. */
 export async function readPassage(
     call: MethodCall,
     type: ObjectType,
     source: ObjectReference,
     field: string,
 ): Promise<string> {
+    // leave a guarded text to the object, as every recipient gets one passage
+    if (type.concealable(type.reading?.name).includes(field)) {
+        return "";
+    }
+
     // read the text's spans
     const { scope: _scope, ...parent } = source;
     const chunks = await call.read(textChunk).findMany({ where: { parent, field } });
-    const spans = Chunk.text(type, chunks)[field] ?? [];
+    const spans = Chunk.text(type, chunks, [])[field] ?? [];
     const labels = await Promise.all(
         spans.map(async (span) => {
             // write text as is
