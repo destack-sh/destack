@@ -308,7 +308,7 @@ test("leave a click in a mounted view to that view", async () => {
     expect({ isTaken: await askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
 });
 
-test("leave a click outside a mounted view to the page", () => {
+test("leave a click outside a mounted view to the page", async () => {
     // render the menu of a view beside an element of its page
     stubPopovers();
     const page = new ActionRegistry();
@@ -324,7 +324,7 @@ test("leave a click outside a mounted view to the page", () => {
     render(() => <ActionMenu />, { actions });
     flush();
 
-    expect([askAt(view), askAt(beside)]).toEqual([true, false]);
+    expect([await askAt(view), await askAt(beside)]).toEqual([true, false]);
 });
 
 test("list the actions of a part that takes no focus", async () => {

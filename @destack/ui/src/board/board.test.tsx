@@ -1210,6 +1210,7 @@ async function choose(
             clientY: 10,
         }),
     );
+    await wait(0);
     flush();
     for (const title of path) {
         [...document.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio]")]
@@ -1250,7 +1251,7 @@ test("move a card from its menu", async () => {
     }).toEqual({ cards: { todo: [], done: ["d", "a"] }, focused: "a" });
 });
 
-test("confine arrow keys to the menu", () => {
+test("confine arrow keys to the menu", async () => {
     // the menu opened on a, then the right arrow pressed in it
     const board = drawLive({ todo: ["a"], doing: ["b"] });
     find(board.container, "board-item", "a").dispatchEvent(
@@ -1261,6 +1262,7 @@ test("confine arrow keys to the menu", () => {
             clientY: 10,
         }),
     );
+    await wait(0);
     flush();
     const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
         (each) => each.textContent === "DeleteDelete",
@@ -1547,7 +1549,7 @@ test("refuse a virtual list without text", () => {
     );
 });
 
-test("open the menu by keyboard", () => {
+test("open the menu by keyboard", async () => {
     // open the first card's menu by pointer, close it, then open it by key
     stubPopovers();
     const board = drawTeam({ todo: ["a"], doing: [], done: [] });
@@ -1555,11 +1557,14 @@ test("open the menu by keyboard", () => {
     card.dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 9, clientY: 9 }),
     );
+    await wait(0);
     flush();
     const byPointer = highlighted();
     pressKeyOn(document.activeElement, "Escape");
     card.focus();
     pressKeyOn(card, "F10", { shiftKey: true });
+    await wait(0);
+    flush();
     const byKey = highlighted();
 
     // focus the menu's first action
