@@ -191,7 +191,8 @@ export const ViewState = {
         else if (
             failure.reason === "FRAME_FORMAT_UNSUPPORTED" ||
             failure.reason === "STORE_FORMAT_UNSUPPORTED" ||
-            failure.reason === "BUNDLE_UNSUPPORTED"
+            failure.reason === "BUNDLE_UNSUPPORTED" ||
+            failure.reason === "RELEASE_UNSUPPORTED"
         ) {
             return "unsupported";
         }
