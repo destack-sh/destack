@@ -437,14 +437,12 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Read the name of the layout shown: the address's, else the catalog's first. */
     name(): string {
-        // take the first layout, which every type declares at least one of
+        // take the address's layout, else the first, which every type declares at least one of
         const [location] = this.#outlet;
-        const [first] = this.catalog.layouts();
+        const layouts = this.catalog.layouts();
+        const picked = layouts.find((each) => each.name === location().query.layout);
 
-        return (
-            location().query.layout ??
-            present(first, `a layout of '${this.catalog.type.name}'`).name
-        );
+        return present(picked ?? layouts[0], `a layout of '${this.catalog.type.name}'`).name;
     }
 
     /** Read the lifecycle phase whose objects alone it shows, none for the live. */
