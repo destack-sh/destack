@@ -1,4 +1,5 @@
-import { isHydrating, isServer, onSettled } from "@destack/view";
+import { isHydrating, isServer, onSettled, useContext } from "@destack/view";
+import { PreviewCaptureContext } from "@destack/view/media";
 
 /** How far outside the screen an element is near it, about a screen. */
 const MARGIN = "800px 0px";
@@ -8,12 +9,13 @@ export function isRenderedAtOnce(): boolean {
     return isServer || isHydrating();
 }
 
-/** Run once an element comes near the screen, at once where nothing observes that. */
+/** Run once an element comes near the screen, at once in a capture or where nothing observes it. */
 export function onNear(element: () => Element | undefined, run: () => void): void {
+    const isCaptured = useContext(PreviewCaptureContext);
     onSettled(() => {
         // run at once
         const observed = element();
-        if (observed === undefined || typeof IntersectionObserver === "undefined") {
+        if (isCaptured || observed === undefined || typeof IntersectionObserver === "undefined") {
             run();
 
             return undefined;
