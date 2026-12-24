@@ -3875,12 +3875,15 @@ export class ObjectStore {
 
     /** Read the key the store signs files with, refusing a store serving no methods. */
     fileKey(): Promise<HmacKey> {
-        // read it once
+        // read it once, and again after a failed read
         this.#fileKey ??= (async () => {
             const read = present(this.#callKey, "the key of a store whose rows have files");
 
             return new HmacKey(await read(this.environment.crypto), this.environment.crypto);
-        })();
+        })().catch((error: unknown) => {
+            this.#fileKey = undefined;
+            throw error;
+        });
 
         return this.#fileKey;
     }

@@ -1,3 +1,4 @@
+import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
     testEvents,
@@ -6,7 +7,7 @@ import {
     TestObjectStore,
 } from "../test/index.ts";
 import { defineObject, field, tablesOf } from "../index.ts";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
 import { ObjectFile, ObjectFilePart } from "./index.ts";
 import { principal, relation } from "@destack/access";
@@ -65,7 +66,7 @@ const photo = defineObject(
 );
 
 /** Serve photos in a space, asking as one of its users. */
-async function open() {
+async function open(callKey = testCallKey) {
     // serve photos to their owner and to someone else
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create(
@@ -86,7 +87,7 @@ async function open() {
         environment: world,
         principal: spacePrincipal(spaceId),
         servers: serversOf([photo]),
-        callKey: testCallKey,
+        callKey,
         events: await testEvents(storage.database, world),
         origin: { package: photo.package },
     });
@@ -156,7 +157,7 @@ async function open() {
         return updated;
     };
 
-    return { storage, ask, send, create, update };
+    return { world, storage, ask, send, create, update };
 }
 
 test("store a made file", async () => {
@@ -209,6 +210,26 @@ test("store a made file", async () => {
             "file 'gone.png' is invalid: its bytes are gone, so send it again",
         ],
     });
+});
+
+test("sign a part after a failed read of the key", async () => {
+    // fail the first read of the key, then send the same bytes twice
+    const callKey = vi.fn(testCallKey).mockRejectedValueOnce(new TypeError("key is unavailable"));
+    const { world, ask } = await open(callKey);
+    const body = new TextEncoder().encode("a photo");
+    const path = `/${await Digest.of(body, world.crypto)}`;
+    const failed = await ask(path, { method: "PUT", body });
+    await failed.text();
+    const sent = await ask(path, { method: "PUT", body });
+    const part = ObjectFilePart.parse(await sent.json());
+
+    expect({
+        statuses: [failed.status, sent.status],
+        size: part.size,
+        reported: worldTelemetry(world)
+            .take()
+            .map(({ message }) => message),
+    }).toEqual({ statuses: [500, 200], size: body.length, reported: ["key is unavailable"] });
 });
 
 test("serve files over HTTP to readers", async () => {
