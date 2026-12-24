@@ -30,6 +30,40 @@ import {
     launch,
 } from "./test/origin.ts";
 
+test("tell another origin why an installation does not serve", async () => {
+    // ask for an installation the space lacks, as a page of Home does
+    const opened = await openHome();
+    const origin = await originOf(opened, "missing");
+    const refused = await opened.computer.computer.fetch(
+        new Request(`${origin}/`, { headers: { origin: "http://home.example.test" } }),
+    );
+
+    // ask first whether the page may send a header
+    const preflight = await opened.computer.computer.fetch(
+        new Request(`${origin}/`, {
+            method: "OPTIONS",
+            headers: {
+                origin: "http://home.example.test",
+                "access-control-request-method": "GET",
+                "access-control-request-headers": "authorization",
+            },
+        }),
+    );
+
+    // expect a refusal the page can read
+    expect({
+        preflight: preflight.status,
+        status: refused.status,
+        shared: refused.headers.get("access-control-allow-origin"),
+        reason: schema.looseObject({ reason: schema.string() }).parse(await refused.json()).reason,
+    }).toEqual({
+        preflight: 204,
+        status: 404,
+        shared: "*",
+        reason: "INSTALLATION_NOT_FOUND",
+    });
+});
+
 test("serve another origin by bearer", async () => {
     // consent to notes, then exchange Home's session for it
     const opened = await openHome();

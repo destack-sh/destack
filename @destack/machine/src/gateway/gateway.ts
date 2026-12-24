@@ -419,6 +419,12 @@ export class Gateway {
             );
         }
 
+        // answer a preflight whether the installation serves or not, so a page reads why it does not
+        const preflight = Origin.preflight(request);
+        if (preflight !== undefined) {
+            return preflight;
+        }
+
         // address its packages below their paths, else serve the origin
         const url = new URL(request.url);
         if (PackageMount.parse(url.pathname) !== undefined) {
@@ -456,8 +462,8 @@ export class Gateway {
             return await this.#originServer.telemetry(request, mount, installationId, served);
         }
 
-        // require the served installation for every other origin request
-        const found = await this.#space.waitServing(
+        // require the served installation for every other origin request, sharing why it does not serve
+        const finding = this.#space.waitServing(
             () =>
                 Installation.requireServed(this.#space.database, {
                     spaceId: this.#space.id,
@@ -465,8 +471,17 @@ export class Gateway {
                 }),
             request.signal,
         );
+        const found = await finding.catch((error: unknown) => {
+            if (request.signal.aborted) {
+                throw error;
+            }
 
-        return await this.#originServer.serve(request, found, mount);
+            return Origin.share(this.refuse(request, error));
+        });
+
+        return found instanceof Response
+            ? found
+            : await this.#originServer.serve(request, found, mount);
     }
 
     /** Read an installation's identifier by identifier or name in this space, served or not. */
