@@ -989,8 +989,7 @@ export class ActionRegistry {
                     !listed.some(({ type }) => type.same(action.call?.object))),
         );
 
-        // leave out the creations and attachments' methods the person may not run,
-        //  as the rows leave out the calls on them
+        // leave out creations and attached methods the person may not run
         const allowed = [...others, ...listed.flatMap((each) => each.allowed)];
         const isPermitted = await Promise.all(
             allowed.map(
