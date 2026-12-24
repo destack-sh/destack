@@ -55,6 +55,7 @@ import {
     ObjectType,
     Package,
     Published,
+    revision,
 } from "@destack/object";
 import {
     ObjectConnection,
@@ -1446,10 +1447,13 @@ export class MemorySpace {
             const { scope: parent } = await Space.read(universe.database.snapshot(), scope);
             const reference = space.reference(parent, scope);
 
-            // serve the scope's shared types and its settings
-            const served = objects.filter(
+            // serve the scope's shared types and the revisions they record, as every space does
+            const shared = objects.filter(
                 (object) => object.package.id !== settingPackage.id && object.storage !== "local",
             );
+            const served = shared.some((object) => object.same(revision))
+                ? shared
+                : [...shared, revision];
             // act as the space, as a machine's store does
             const principalOf = Subject.parse(principal.space.reference(Scope.universe.id, scope));
 
