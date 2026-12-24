@@ -556,13 +556,14 @@ export class MenuState<Payload = unknown> {
     /** Set the menu element and show or hide it as the menu opens and closes. */
     setContent(element: HTMLElement): void {
         this.#content = element;
+        this.#isShown = false;
     }
 
     /** Show or hide the menu element for an open state. */
     sync(isOpen: boolean): void {
-        // wait for the menu element to mount
+        // wait for the menu element to mount, and for a change
         const content = this.#content;
-        if (content === undefined) {
+        if (content === undefined || isOpen === this.#isShown) {
             return;
         }
 
@@ -652,6 +653,7 @@ export class MenuState<Payload = unknown> {
         const isDismissed = this.#content?.matches(":popover-open") === false;
         if (this.#isShown && untrack(this.isOpen) && isDismissed) {
             this.#unplace();
+            this.#isShown = false;
             this.sync(true);
         }
     }

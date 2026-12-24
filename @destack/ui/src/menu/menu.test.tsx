@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { focused, press, render, stubPopovers } from "@destack/view/test";
@@ -135,6 +135,24 @@ function SearchedMenu(properties: { readonly onSelect: (name: string) => void })
         </Menu>
     );
 }
+
+test("wait for the exit motion of a shown menu alone", () => {
+    // draw a closed menu, then open and close it
+    const reads = vi.spyOn(Element.prototype, "getAnimations");
+    onTestFinished(() => reads.mockRestore());
+    const [container] = drawMenu(() => <Items onSelect={() => undefined} />);
+    const drawn = reads.mock.calls.length;
+    open(container);
+    const opened = reads.mock.calls.length;
+    press("Escape");
+    flush();
+
+    expect({ drawn, opened, closed: reads.mock.calls.length }).toEqual({
+        drawn: 0,
+        opened: 0,
+        closed: 1,
+    });
+});
 
 test("filter items by a search and run the highlighted one", () => {
     // open the menu, which focuses its search
