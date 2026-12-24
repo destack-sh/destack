@@ -119,10 +119,10 @@ export class LongPress {
         const element = pressed.currentTarget;
         const isSecond = this.#run !== undefined;
         this.#end(pressed, true);
+        this.#leftovers.abort();
         if (isSecond || !this.#accepts(pressed) || !(element instanceof HTMLElement)) {
             return;
         }
-        this.#leftovers.abort();
         this.#options.onLongPressStart?.(
             stepOf("longpressstart", element, pressed, pressed, false),
         );

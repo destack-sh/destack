@@ -921,6 +921,20 @@ test("leave the menu to a gesture that takes the finger", () => {
     expect(menu.defaultPrevented).toBe(false);
 });
 
+test("open the menu of a right click after a finger drifted", () => {
+    // let a finger drift into scrolling, then press the right button
+    const { element } = drawLongPress();
+    const finger = { pointerType: "touch" };
+    pointer(element, "pointerdown", 10, 10, finger);
+    pointer(element, "pointermove", 10, 40, finger);
+    pointer(element, "pointercancel", 10, 40, finger);
+    pointer(element, "pointerdown", 10, 10, { button: 2 });
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    element.dispatchEvent(menu);
+
+    expect(menu.defaultPrevented).toBe(false);
+});
+
 test("limit long-press to pointers", () => {
     // hold a key and a mouse on an element that long-presses by finger alone
     const { element, calls, clock } = drawLongPress({
