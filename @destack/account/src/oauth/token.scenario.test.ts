@@ -237,6 +237,7 @@ test("issue and revoke a token client", async () => {
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
+        managerObject: null,
         detachedAt: null,
         detachedFields: [],
         updatedAt: issued.createdAt,

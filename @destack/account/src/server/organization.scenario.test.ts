@@ -303,6 +303,7 @@ test("serve accounts on verified domains", async () => {
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
+        managerObject: null,
         detachedAt: null,
         detachedFields: [],
     });
