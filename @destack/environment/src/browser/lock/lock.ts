@@ -19,6 +19,12 @@ export interface HeldLock {
     readonly mode: LockMode;
 }
 
+/** The locks held at a moment. */
+export interface LockSnapshot {
+    /** Each hold, one per holder of a shared lock. */
+    readonly held: readonly HeldLock[];
+}
+
 /** The origin's named locks every tab and worker shares, as the Web LockManager API has them. */
 export interface LockManager {
     /** Take a named lock while a callback runs, answering the callback's result. */
@@ -27,6 +33,8 @@ export interface LockManager {
         options: LockOptions,
         callback: (lock: HeldLock | null) => Promise<Value>,
     ) => Promise<Value>;
+    /** Read the locks held now. */
+    readonly query: () => Promise<LockSnapshot>;
 }
 
 /** Lock managers. */
@@ -34,5 +42,10 @@ export const LockManager: { readonly system: LockManager } = {
     /** The browser's lock manager. */
     system: {
         request: (name, options, callback) => navigator.locks.request(name, options, callback),
+        query: async () => {
+            const { held = [] } = await navigator.locks.query();
+
+            return { held: held.map(({ name = "", mode = "exclusive" }) => ({ name, mode })) };
+        },
     },
 };

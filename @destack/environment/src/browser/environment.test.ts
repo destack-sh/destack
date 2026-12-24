@@ -136,6 +136,7 @@ test("grant locks across tabs", async () => {
         third.request("leader", { mode: "shared" }, async () => void order.push("third shared")),
     ];
     const skipped = await second.request("leader", { ifAvailable: true }, async (lock) => lock);
+    const { held } = await second.query();
 
     // give up one waiting request, abort the holder's lifetime after its grant, then release
     const controller = new AbortController();
@@ -148,10 +149,12 @@ test("grant locks across tabs", async () => {
     expect({
         order,
         skipped,
+        held,
         aborted: await aborted.catch((error: Error) => error.message),
     }).toEqual({
         order: ["first exclusive", "second shared", "third shared"],
         skipped: null,
+        held: [{ name: "leader", mode: "exclusive" }],
         aborted: "gave up",
     });
 });

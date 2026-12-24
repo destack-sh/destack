@@ -80,6 +80,11 @@ export class LockTable {
     of(node: string): LockManager {
         return {
             request: (name, options, callback) => this.#request(node, name, options, callback),
+            query: async () => ({
+                held: [...this.#held].flatMap(([name, holds]) =>
+                    holds.map(({ mode }) => ({ name, mode })),
+                ),
+            }),
         };
     }
 
