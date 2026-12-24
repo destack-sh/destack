@@ -43,7 +43,7 @@ const styles = style.create({
     },
     bar: {
         padding: space[2],
-        paddingInline: space[3],
+        paddingInline: space[4],
         borderBlockEndWidth: stroke.border,
         borderBlockEndColor: color.border,
         cursor: "grab",

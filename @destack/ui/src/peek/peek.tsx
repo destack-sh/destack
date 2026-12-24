@@ -94,7 +94,7 @@ const styles = style.create({
         alignItems: "start",
         gap: space[2],
         paddingBlock: space[4],
-        paddingInline: space[5],
+        paddingInline: space.surfaceInset,
     },
     title: {
         flexGrow: 1,
@@ -106,8 +106,8 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         gap: space[5],
-        paddingInline: space[5],
-        paddingBlockEnd: space[5],
+        paddingInline: space.surfaceInset,
+        paddingBlockEnd: space.surfaceInset,
     },
 });
 

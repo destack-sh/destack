@@ -113,6 +113,6 @@ const styles = style.create({
         position: "relative",
         boxSizing: "border-box",
         blockSize: "100%",
-        padding: space.sheetInset,
+        padding: space.surfaceInset,
     },
 });

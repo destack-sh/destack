@@ -82,8 +82,8 @@ import { surface } from "@destack/theme/surface";
 /** The widest a command dialog grows, 720px. */
 const DIALOG_WIDTH = width.palette;
 
-/** The width of the column a command dialog's icons share, 20px. */
-const DIALOG_ICON = `calc(5 * ${space[1]})`;
+/** The room beside an icon in the column the options' icons and avatars share. */
+const ICON_ROOM = `(${icon.lg} - ${icon.base}) / 2`;
 
 /** The widest a small command dialog grows, 480px. */
 const DIALOG_SMALL_WIDTH = `calc(2 / 3 * ${width.palette})`;
@@ -94,8 +94,8 @@ const DIALOG_CHROME = `(2 * ${dialogs.top} + 2 * ${size[4]})`;
 /** The tallest a command dialog's options grow, and their fixed height in a body. */
 const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${keyboard.height} - ${DIALOG_CHROME})`;
 
-/** The inset of a command dialog's icons, headings and footer: the list's and an option's. */
-const DIALOG_INSET = `calc(${space.popupInset} + ${space.rowInset})`;
+/** The room before a command dialog's icons, headings and footer. */
+const DIALOG_INSET = `calc(${space.popupInset} + ${space.rowInset} + ${ICON_ROOM})`;
 
 /** A command too narrow for a detail beside a list of readable rows, under 36rem. */
 const NARROW_QUERY = "@container command (width < 36rem)";
@@ -156,7 +156,7 @@ const styles = style.create({
         flexShrink: 0,
         alignItems: "center",
         justifyContent: "center",
-        width: "1em",
+        width: icon.lg,
     },
     list: {
         flexGrow: 1,
@@ -295,18 +295,15 @@ const styles = style.create({
 
 /** The styles a command and its elements add inside a dialog. */
 const dialogStyles = style.create({
-    // start every icon on the row inset, at one size
+    // start the icons and the text on a panel's edges
     command: {
         [icons.size]: icon.base,
         "--destack-space-popup-inset": space[2],
-        "--destack-space-row-inset": `calc(${space[3]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
+        "--destack-space-row-inset": space[2],
         borderRadius: radius[5],
     },
-    // start the text on the options' titles
     search: {
-        gap: `calc(${space[2]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
         height: size[4],
-        paddingInline: DIALOG_INSET,
     },
     // read as the text typed after it
     page: {
@@ -322,9 +319,6 @@ const dialogStyles = style.create({
         maxHeight: DIALOG_LIST_HEIGHT,
         padding: space[2],
     },
-    icon: {
-        width: DIALOG_ICON,
-    },
     group: {
         marginBlockStart: { default: space[2], ":first-child": 0 },
     },
@@ -334,15 +328,15 @@ const dialogStyles = style.create({
     },
     heading: {
         paddingBlockStart: space[1],
-        paddingInline: space.rowInset,
+        paddingInline: `calc(${space.rowInset} + ${ICON_ROOM})`,
     },
     // start every title on one edge, keeping the icon's room in an option without one
     item: {
         gap: space[2],
         minHeight: `calc(${size[2]} + ${space[1]})`,
         paddingInlineStart: {
-            default: `calc(${space[3]} + ${DIALOG_ICON} + ${space[2]})`,
-            [style.when.descendant(":is(*)", iconMarker)]: space[3],
+            default: `calc(${space.rowInset} + ${icon.lg} + ${space[2]})`,
+            [style.when.descendant(":is(*)", iconMarker)]: space.rowInset,
         },
         paddingInlineEnd: space[3],
         borderRadius: radius[3],
@@ -824,19 +818,13 @@ export function CommandItemTitle(
     return renderElement("span", "command-item-title", properties, styles.itemTitle);
 }
 
-/** Render an option's icon, below the search's in a dialog. */
+/** Render an option's icon below the search's. */
 export function CommandItemIcon(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    const isDialog = useContext(CommandPlacementContext) !== "inline";
-
-    return renderElement(
-        "span",
-        "command-item-icon",
-        properties,
-        [iconMarker, styles.icon, isDialog && dialogStyles.icon],
-        { "aria-hidden": "true" as const },
-    );
+    return renderElement("span", "command-item-icon", properties, [iconMarker, styles.icon], {
+        "aria-hidden": "true" as const,
+    });
 }
 
 /** The properties of a command, the list box option's included. */
