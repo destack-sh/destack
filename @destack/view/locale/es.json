@@ -148,6 +148,11 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Resultados"
         },
+        "1wwwt8cj9gpa9": {
+            "source": "Waiting for an update",
+            "context": "title",
+            "locations": ["src/declare/state.ts"]
+        },
         "1x4bmhlbgvb41": {
             "source": "Enter a value",
             "locations": ["src/form/form.ts"],
@@ -398,7 +403,7 @@
         "3khfr4kivztck": {
             "source": "Outdated app",
             "context": "title",
-            "locations": ["src/declare/state.ts"],
+            "locations": [],
             "translation": "App obsoleta"
         },
         "3lgugfp3h3t7y": {

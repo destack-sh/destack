@@ -59,7 +59,7 @@ const STATES: Readonly<
         description: t`Reload to open the new version.`,
     },
     unsupported: {
-        title: t.context("title")`Outdated app`,
+        title: t.context("title")`Waiting for an update`,
         description: t`A new version opens here once it arrives.`,
     },
     failed: {

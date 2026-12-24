@@ -76,7 +76,7 @@ test("show a failure's state, loading the page again while it passes", () => {
         {
             refresh: "5",
             role: "alert",
-            title: ["Outdated app", "Outdated app"],
+            title: ["Waiting for an update", "Waiting for an update"],
             description: "A new version opens here once it arrives.",
             link: [undefined, undefined],
         },
