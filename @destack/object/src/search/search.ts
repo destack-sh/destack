@@ -11,7 +11,7 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
-import { JsonValue } from "@destack/schema";
+import { JsonValue, zip } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -29,6 +29,9 @@ export const FACET_CAP = 500;
 
 /** Matches a word containing a digit, which typo correction preserves verbatim. */
 const DIGIT = /\d/u;
+
+/** Maximum near words a typo correction tries for each word, as each runs a search of its own. */
+const MAX_CORRECTIONS = 4;
 
 /** Maximum recency bonus added to full-text relevance in SQL. */
 const RECENCY_BOOST = 2;
@@ -53,6 +56,8 @@ interface PermittedCandidate {
     readonly row: Row | undefined;
     /** What the caller may see of it: the whole object, or its presentation alone. */
     readonly access: "read" | "present";
+    /** The document's texts the caller may read, absent where it may read all of them. */
+    readonly shown?: readonly string[];
 }
 
 /** Space-wide and type-scoped full-text search over `search_document`. */
@@ -141,7 +146,7 @@ export class SearchIndex {
         }
 
         // fall back to typo-corrected terms over search_document when exact search is empty or weak
-        const corrected = await this.#correct(scope, text, options, exact.hits.length > 0);
+        const corrected = await this.#correct(caller, scope, text, options, exact.hits.length > 0);
         if (corrected === undefined) {
             return {
                 text,
@@ -185,6 +190,7 @@ export class SearchIndex {
 
     /** Resolve matching object identifiers for one type's `SEARCH` condition. */
     async matchIds(
+        authorization: Authorization,
         scope: string,
         object: ObjectType,
         searchText: string,
@@ -195,19 +201,79 @@ export class SearchIndex {
         if (Search.of(trimmed).isEmpty) {
             return [];
         }
-        const rows = await this.#database
-            .snapshot()
-            .read(searchDocumentTable)
-            .findMany({
-                where: {
-                    scope,
-                    packageId: object.policy.definition.packageId,
-                    type: object.name,
-                    SEARCH: trimmed,
-                },
-            });
+        const snapshot = this.#database.snapshot();
+        const documents = await snapshot.read(searchDocumentTable).findMany({
+            where: {
+                scope,
+                packageId: object.policy.definition.packageId,
+                type: object.name,
+                SEARCH: trimmed,
+            },
+        });
 
-        return rows.map((row) => row.objectId);
+        // leave out those matching only by fields hidden from the caller
+        const ids = documents.map((document) => document.objectId);
+        if (SearchIndex.#guarded(object).length === 0 || ids.length === 0) {
+            return ids;
+        }
+        const rows = await snapshot.ordered(object.table, {
+            where: { scope, id: { in: ids } },
+            orderBy: { id: "asc" },
+            limit: ids.length,
+        });
+        const { hidden } = await authorization.concealed(object, rows);
+        const hiddenById = new Map<unknown, readonly string[]>(
+            zip(rows, hidden).map(([row, names]) => [row["id"], names]),
+        );
+        const parsed = Search.of(trimmed);
+        const matching = documents.filter((document) => {
+            // show nothing of an object gone meanwhile
+            const names = hiddenById.get(document.objectId);
+            const shown = names === undefined ? [] : SearchIndex.#shown(object, document, names);
+
+            return shown === undefined || parsed.isIn(shown);
+        });
+
+        return matching.map((document) => document.objectId);
+    }
+
+    /** List the fields of a type's documents that some of its readers may not read. */
+    static #guarded(object: ObjectType): readonly string[] {
+        // list the fields the documents have
+        const { title, subtitle } = object.presentation;
+        const names = [title, subtitle, "labels", ...(object.search?.text ?? object.text)];
+        const searched = object.table[TABLE].stored(names.filter((name) => name !== undefined));
+
+        // take those another permission than the type's reading guards
+        const guarded = object.concealable(object.reading?.name);
+
+        return searched.filter((name) => guarded.includes(name));
+    }
+
+    /** List a document's texts with no field hidden from the caller, absent where none is. */
+    static #shown(
+        object: ObjectType,
+        document: SearchDocument,
+        hidden: readonly string[],
+    ): readonly string[] | undefined {
+        // return no list where the caller reads every field
+        if (!SearchIndex.#guarded(object).some((name) => hidden.includes(name))) {
+            return undefined;
+        }
+
+        // leave out each text with a hidden field
+        const { title, subtitle } = object.presentation;
+        const isShown = (names: readonly (string | undefined)[]) =>
+            object.table[TABLE]
+                .stored(names.filter((name) => name !== undefined))
+                .every((name) => !hidden.includes(name));
+
+        return [
+            document.key,
+            ...(isShown([title]) ? [document.title] : []),
+            ...(isShown([subtitle, "labels"]) ? [document.subtitle] : []),
+            ...(isShown(object.search?.text ?? object.text) ? [document.body] : []),
+        ];
     }
 
     /** Execute one search pass against `search_document` and authorize candidate rows in batch. */
@@ -245,8 +311,12 @@ export class SearchIndex {
         const facetLimit = options.facets === true ? FACET_CAP : 0;
         const windowSize =
             facetLimit > 0 ? Math.max(limit * 4, FACET_CAP) : Math.max(limit * 4, 40);
-        const hits: Hit[] = [];
-        let hasTitleMatch = false;
+        const found: {
+            readonly document: SearchDocument;
+            readonly match: PermittedCandidate;
+            readonly row: Row;
+            readonly weight: number;
+        }[] = [];
         const facetCounts: Record<string, Record<string, number>> = {};
         let tallied = 0;
         let after: Row | undefined;
@@ -257,7 +327,7 @@ export class SearchIndex {
         // scan up to MAX_WINDOWS cursor pages for ACL post-filtering and optional facet tallying
         for (
             let window = 0;
-            window < MAX_WINDOWS && (hits.length < limit || tallied < facetLimit);
+            window < MAX_WINDOWS && (found.length < limit || tallied < facetLimit);
             window++
         ) {
             const rawRows = await snapshot.ordered<
@@ -296,42 +366,33 @@ export class SearchIndex {
                 scope,
                 candidates.map(({ document }) => document),
                 options.permission,
-                kept === undefined ? limit - hits.length : candidates.length,
+                kept === undefined ? limit - found.length : candidates.length,
             );
             for (const { document, score } of candidates) {
-                // match a PRESENT result by title, key and subtitle only, and never through a filter
+                // match by the texts it shows the caller, a PRESENT result never through a filter
                 const match = permitted.get(document.id);
-                const shown = [document.title, document.key, document.subtitle];
+                const shown = match?.shown;
                 const isHidden =
-                    match?.access === "present" &&
-                    (isFiltered || (!parsed.isEmpty && !parsed.isIn(shown)));
+                    (match?.access === "present" && isFiltered) ||
+                    (shown !== undefined && !parsed.isEmpty && !parsed.isIn(shown));
                 if (match === undefined || isHidden || !matches(match.type, match.row)) {
                     continue;
                 }
 
-                // tally the facets of the objects it reads
+                // tally the facets of the objects it reads, by the fields it reads
                 if (match.access === "read" && tallied < facetLimit) {
-                    SearchIndex.tally(facetCounts, document);
+                    const facets =
+                        match.row === undefined
+                            ? undefined
+                            : SearchProjector.facets(match.type, match.row);
+                    SearchIndex.tally(facetCounts, { ...document, ...facets });
                     tallied += 1;
                 }
 
-                // add the hit, without excerpt or weight for a PRESENT result
-                if (hits.length < limit && match.row !== undefined) {
-                    if (!parsed.isEmpty && parsed.isIn([document.title, document.key])) {
-                        hasTitleMatch = true;
-                    }
-                    const excerpt =
-                        match.access === "read" ? excerptOf(document, parsed) : undefined;
-                    const weight = match.access === "read" ? score : (parsed.score(shown) ?? 0);
-                    hits.push({
-                        reference: match.type.reference(document.scope, document.objectId),
-                        row: JsonValue.object(match.row),
-                        relevance: weight,
-                        ...(excerpt === undefined ? {} : { excerpt }),
-                    });
-                }
-                if (hits.length >= limit && tallied >= facetLimit) {
-                    break;
+                // add the hit, weighed by the texts it shows
+                if (match.row !== undefined) {
+                    const weight = shown === undefined ? score : (parsed.score(shown) ?? 0);
+                    found.push({ document, match, row: match.row, weight });
                 }
             }
             if (rawRows.length < windowSize) {
@@ -340,6 +401,34 @@ export class SearchIndex {
             after = rawRows.at(-1);
         }
 
+        // take the best by what each shows, as the index ranks by hidden texts too
+        const isRanked = relevance !== undefined && options.sort !== "edited";
+        const ranked = isRanked ? found.toSorted((one, other) => other.weight - one.weight) : found;
+        const best = ranked.slice(0, limit);
+
+        // cut an excerpt from the documents shown whole
+        const hits = best.map(({ document, match, row, weight }): Hit => {
+            const excerpt = match.shown === undefined ? excerptOf(document, parsed) : undefined;
+
+            return {
+                reference: match.type.reference(document.scope, document.objectId),
+                row: JsonValue.object(row),
+                relevance: weight,
+                ...(excerpt === undefined ? {} : { excerpt }),
+            };
+        });
+
+        // look for the words in a title or key shown
+        const hasTitleMatch =
+            !parsed.isEmpty &&
+            best.some(({ document, match }) =>
+                parsed.isIn(
+                    [document.title, document.key].filter(
+                        (each) => match.shown?.includes(each) !== false,
+                    ),
+                ),
+            );
+
         return {
             hits,
             hasTitleMatch,
@@ -347,54 +436,57 @@ export class SearchIndex {
         };
     }
 
-    /** Suggest a typo-corrected query from `search_document`'s full-text vocabulary. */
+    /** Suggest a typo-corrected query that finds something the caller may read. */
     async #correct(
+        caller: AccessContext,
         scope: string,
         text: string,
         options: SearchOptions,
         excludeExact = false,
     ): Promise<string | undefined> {
-        // read closest terms from search_document's FTS index
+        // look for words in the index
         const fullText = searchDocumentTable[TABLE].fullText;
         const { words } = Search.of(text);
         if (fullText === undefined || words.length === 0) {
             return undefined;
         }
+        const isFound = async (candidate: string) => {
+            const only = { ...options, limit: 1, facets: false };
+
+            return (await this.#execute(caller, scope, candidate, only)).hits.length > 0;
+        };
+
+        // take the nearest word found for each, preserving words with digits such as dates
         const closest = await Promise.all(
             words.map(async (word, index) => {
-                // preserve tokens containing digits such as IDs or dates
-                if (DIGIT.test(word)) {
+                if (DIGIT.test(word) || (!excludeExact && (await isFound(word)))) {
                     return word;
                 }
-                const terms = await fullText.terms(this.#database, word);
-                const candidates = excludeExact
-                    ? terms.filter((entry) => entry.term !== word)
-                    : terms;
 
-                return Search.closest(word, candidates, index === words.length - 1);
+                // order equally near words by letters, as counts include hidden documents
+                const terms = (await fullText.terms(this.#database, word))
+                    .filter(({ term }) => !term.startsWith(word))
+                    .map(({ term }) => ({ term, rows: 0 }));
+                const isLast = index === words.length - 1;
+                for (const near of Search.near(word, terms, isLast).slice(0, MAX_CORRECTIONS)) {
+                    if (await isFound(near)) {
+                        return near;
+                    }
+                }
+
+                return excludeExact ? word : undefined;
             }),
         );
 
-        // relax trailing non-digit words only when exact search found nothing
+        // relax trailing words without digits until something is found
         let kept = closest.filter((word) => word !== undefined);
-        if (excludeExact && kept.length < words.length) {
-            return undefined;
-        }
-        const snapshot = this.#database.snapshot();
         while (kept.length > 0) {
             const candidate = kept.join(" ");
-            const parsed = Search.of(candidate);
-            const { compared } = SearchOptions.split(options.where);
-            const where = this.#buildWhere(scope, candidate, parsed, options, compared);
-            const rows = await snapshot.ordered(searchDocumentTable, {
-                where,
-                orderBy: { updatedAt: "desc" },
-                limit: 1,
-            });
-            if (rows.length > 0) {
-                return candidate === words.join(" ") ? undefined : candidate;
-            }
-            if (excludeExact) {
+            if (candidate === words.join(" ")) {
+                return undefined;
+            } else if (await isFound(candidate)) {
+                return candidate;
+            } else if (excludeExact) {
                 return undefined;
             }
             const last = kept.findLastIndex((word) => !DIGIT.test(word));
@@ -580,7 +672,14 @@ export class SearchIndex {
                 if (permission === undefined) {
                     return;
                 }
-                if (named === undefined && authorization.access.hasEverywhere(permission)) {
+                const isWhole = [...new Set(Object.values(object.guards))].every((guard) =>
+                    authorization.access.hasEverywhere(object.permission(guard)),
+                );
+                if (
+                    named === undefined &&
+                    isWhole &&
+                    authorization.access.hasEverywhere(permission)
+                ) {
                     // only load live rows for the documents needed to fill the page
                     const displayDocuments = neededRows > 0 ? documents.slice(0, neededRows) : [];
                     const loadedById = new Map<string, Row>();
@@ -591,7 +690,7 @@ export class SearchIndex {
                             orderBy: { id: "asc" },
                             limit: displayIds.length,
                         });
-                        for (const row of rows) {
+                        for (const row of (await authorization.redact(object, rows)).rows) {
                             const id = row["id"];
                             if (typeof id === "string") {
                                 loadedById.set(id, row);
@@ -631,17 +730,23 @@ export class SearchIndex {
                               snapshot,
                               scope,
                           );
-                const allowedById = new Map<string, Row>();
-                for (const row of allowed) {
-                    const id = row["id"];
-                    if (typeof id === "string") {
-                        allowedById.set(id, row);
-                    }
-                }
+                const redacted = await authorization.redact(object, allowed);
+                const allowedById = new Map<unknown, { row: Row; hidden: readonly string[] }>(
+                    zip(redacted.rows, redacted.hidden).map(([row, hidden]) => [
+                        row["id"],
+                        { row, hidden },
+                    ]),
+                );
                 for (const document of documents) {
-                    const row = allowedById.get(document.objectId);
-                    if (row !== undefined) {
-                        permitted.set(document.id, { type: object, row, access: "read" });
+                    const found = allowedById.get(document.objectId);
+                    if (found !== undefined) {
+                        const shown = SearchIndex.#shown(object, document, found.hidden);
+                        permitted.set(document.id, {
+                            type: object,
+                            row: found.row,
+                            access: "read",
+                            ...(shown === undefined ? {} : { shown }),
+                        });
                     }
                 }
 
@@ -660,13 +765,14 @@ export class SearchIndex {
                 for (const document of documents) {
                     const row = describedById.get(document.objectId);
                     if (row !== undefined) {
-                        const shown = Object.entries(row).filter(
-                            ([column]) => object.guards[column] === undefined,
-                        );
+                        const guarded = Object.keys(object.guards);
+                        const texts = SearchIndex.#shown(object, document, guarded);
+                        const presented = [document.title, document.key, document.subtitle];
                         permitted.set(document.id, {
                             type: object,
-                            row: Object.fromEntries(shown),
+                            row: object.table[TABLE].conceal(row, guarded),
                             access: "present",
+                            shown: presented.filter((each) => texts?.includes(each) !== false),
                         });
                     }
                 }

@@ -36,7 +36,7 @@ import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
 import { space, openSpace, spacePrincipal } from "../test/space.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
 import { createRouterClient } from "@destack/object/server";
-import { defineDatabase, TABLE } from "@destack/db";
+import { defineDatabase, TABLE, type Table } from "@destack/db";
 import { Failure } from "@destack/error";
 import { principal, relation, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
@@ -752,9 +752,12 @@ test("use handler session capabilities", async () => {
                         const reference = card.reference(call.scope, call.target.id);
                         const decision = await call.check(card.permission("write"), reference);
                         await call.require(card.permission("write"), reference);
+                        const permission = card.permission("write");
+                        const permitted = await call.filter(card, permission, [call.target]);
                         const id = await call.deriveId(cardNote.identity);
                         seen.push({
                             isAllowed: decision.isAllowed,
+                            permitted: permitted.map(({ name }) => name),
                             isNote: cardNote.idSchema.safeParse(id).success,
                             hasBase: typeof call.base === "object",
                             self: schema.json().parse(call.self.subject ?? null),
@@ -771,13 +774,14 @@ test("use handler session capabilities", async () => {
     await run(store, card.call("remark", { spaceId, id: created.id, text: "ship it" }));
     const context = await testServerContext(card.package, spaceId, world);
 
-    // answer the check, the requirement and the position in the handler's session
+    // answer the check, the requirement, the filter and the position in the handler's session
     const reference = { packageId: card.package.id, type: "card", scope: spaceId, id: created.id };
     const write = { packageId: card.package.id, type: "card", name: "write" };
     expect({ seen, exchange: exchange.filter(([, kind]) => kind !== "handle") }).toEqual({
         seen: [
             {
                 isAllowed: true,
+                permitted: ["Plan"],
                 isNote: true,
                 hasBase: true,
                 self: schema
@@ -790,10 +794,101 @@ test("use handler session capabilities", async () => {
             ["session 1", "answer", { isAllowed: true }],
             ["session 1", "require", { kind: "require", permission: write, object: reference }],
             ["session 1", "answer", null],
+            [
+                "session 1",
+                "filter",
+                {
+                    kind: "filter",
+                    table: card.table[TABLE].sqlName,
+                    permission: "write",
+                    ids: [created.id],
+                },
+            ],
+            ["session 1", "answer", [created.id]],
             ["session 1", "position", { kind: "position" }],
             ["session 1", "answer", 0],
             ["session 1", "answer", { name: "Plan" }],
         ],
+    });
+});
+
+test("filter objects from a handler in one request", async () => {
+    // filter cards beside single checks in their space, and photos, which the cards do not serve
+    const world = testSimulation().environment("test");
+    const other = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000409");
+    const seen: { filtered: unknown; checked: unknown; refused: string }[] = [];
+    const given: { id: string; scope: string; name: string }[] = [];
+    const { store, exchange } = await serveCards(
+        world,
+        definePackage({ ...testIdentity, objects: [card, cardNote] }),
+        [
+            defineHandler(
+                card,
+                {
+                    remark: async (call) => {
+                        const permission = card.permission("write");
+                        const filtered = await call.filter(card, permission, given);
+                        const checked: string[] = [];
+                        for (const { id, name } of given.filter(({ scope }) => scope === spaceId)) {
+                            const decision = await call.check(
+                                permission,
+                                card.reference(spaceId, id),
+                            );
+                            checked.push(...(decision.isAllowed ? [name] : []));
+                        }
+                        const photos = call.filter(photo, photo.permission("read"), given);
+                        seen.push({
+                            filtered: filtered.map(({ name }) => name),
+                            checked,
+                            refused: await photos.then(
+                                () => "answered",
+                                (error: unknown) => Failure.of(error).reason,
+                            ),
+                        });
+
+                        return call.target;
+                    },
+                },
+                { package: card.package },
+            ),
+        ],
+    );
+
+    // give alice's cards, bob's, one of each in another space, and a note
+    const plan = await run(store, card.call("create", { spaceId, name: "Plan" }));
+    const list = await run(store, card.call("create", { spaceId, name: "List" }));
+    const written = [
+        { scope: spaceId, name: "Bob's", owner: users.bob },
+        { scope: other, name: "Alice's elsewhere", owner: users.alice },
+        { scope: other, name: "Bob's elsewhere", owner: users.bob },
+    ].map(({ owner, ...each }) => ({
+        ...each,
+        id: Identifier.create("card", world),
+        owner: principal.user.reference(Scope.universe.id, owner),
+        createdAt: 1,
+        updatedAt: 1,
+    }));
+    const table: Table = card.table;
+    const rows = written.map((each) => table[TABLE].row(each));
+    await store.database.transaction(async (transaction) => await transaction.upsert(table, rows));
+    given.push(
+        ...[plan, list].map(({ id, name }) => ({ id, scope: spaceId, name })),
+        ...written.map(({ id, scope, name }) => ({ id, scope, name })),
+        {
+            id: Identifier.create("note", world),
+            scope: spaceId,
+            name: "Note",
+        },
+    );
+    await run(store, card.call("remark", { spaceId, id: plan.id, text: "ship it" }));
+
+    // expect one request for all cards, and a refusal of the photos
+    expect({
+        seen,
+        requests: exchange.filter(([, kind]) => kind === "filter").length,
+    }).toEqual({
+        seen: [{ filtered: ["Plan", "List"], checked: ["Plan", "List"], refused: "TABLE_DENIED" }],
+        requests: 2,
     });
 });
 

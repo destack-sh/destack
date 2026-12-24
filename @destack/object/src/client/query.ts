@@ -179,13 +179,15 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
             ([name]) => Object.hasOwn(extras, name) || isSelected(name),
         );
 
-        // join a text owner's chunks into its selected texts
+        // join a text owner's chunks, which the caller may read, into its selected texts
         const owner = objects.find((object) => object.table === query.table);
         const chunks = Chunk.included(item.with[CHUNKS]?.map((entry) => entry.row));
         const texts =
             owner === undefined || owner.text.length === 0
                 ? []
-                : Object.entries(Chunk.text(owner, chunks)).filter(([name]) => isSelected(name));
+                : Object.entries(Chunk.text(owner, chunks, [])).filter(([name]) =>
+                      isSelected(name),
+                  );
 
         // nest each relation's items, one item or null for a one relation, a reference's in its place
         const relations = db.FindOptions.includes(options).map(

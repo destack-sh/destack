@@ -26,6 +26,12 @@ export interface Session {
         permission: PermissionReference,
         target: sync.ObjectReference,
     ) => Promise<Decision>;
+    /** List which of some objects of a type the hook's caller has a permission on. */
+    readonly filter: (
+        table: Table,
+        permission: string,
+        ids: readonly string[],
+    ) => Promise<readonly string[]>;
     /** Require the hook's caller to have a permission on an object. */
     readonly require: (
         permission: PermissionReference,

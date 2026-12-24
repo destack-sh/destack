@@ -765,7 +765,11 @@ export type RowSchema<Object extends ObjectType> = schema.Object<
     RowFields<
         JsonFields<Omit<SelectRecord<Object["table"]>, SensitiveField<Object["fields"]>>>,
         GuardedField<Object["fields"]> | GuardedColumn<Object>
-    > & { [Name in TextFieldName<Object["fields"]>]: schema.Schema<readonly TextSpan[]> }
+    > &
+        RowFields<
+            { [Name in TextFieldName<Object["fields"]>]: readonly TextSpan[] },
+            GuardedField<Object["fields"]>
+        >
 >;
 
 /** One object as reads see it, in its JSON form: its row with its rollups. */
@@ -809,7 +813,14 @@ const ObjectProcedure = {
                         : column,
                 ]),
             ),
-            ...Object.fromEntries(object.text.map((name) => [name, TEXT_SPANS_READ])),
+            ...Object.fromEntries(
+                object.text.map((name) => [
+                    name,
+                    Object.hasOwn(object.guards, name)
+                        ? schema.exactOptional(TEXT_SPANS_READ)
+                        : TEXT_SPANS_READ,
+                ]),
+            ),
         });
     },
 

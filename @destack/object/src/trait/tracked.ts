@@ -167,11 +167,11 @@ export const Tracked = {
                     }),
                 );
 
-                // return each text field to the position, as edits that merge with others'
+                // return each text the caller reads and writes to the position, as edits that merge
                 const reference = context.reference();
                 const view = context.transaction.view();
                 const inverse: Record<string, TextEdit[]> = {};
-                for (const field of context.object.text) {
+                for (const field of await context.authorization.editable(context.object, target)) {
                     const version = await Chunk.sequence(snapshot, context.scope, reference, field);
                     const text = await Chunk.sequence(view, context.scope, reference, field);
                     const edits = text.restore(version);
@@ -295,13 +295,13 @@ export const Tracked = {
             await context.write({ table, ...write });
         }
 
-        // return each text of the contents that stood then, as edits that merge with others'
+        // return each text the caller reads and writes of the contents that stood then
         const view = context.transaction.view();
         const owned = context.with({ object: content.type });
         let isTextChanged = false;
-        for (const id of then.keys()) {
+        for (const [id, row] of then) {
             const reference = content.type.reference(context.scope, id);
-            for (const field of content.type.text) {
+            for (const field of await context.authorization.editable(content.type, row)) {
                 const version = await Chunk.sequence(snapshot, context.scope, reference, field);
                 const text = await Chunk.sequence(view, context.scope, reference, field);
                 const edits = text.restore(version);

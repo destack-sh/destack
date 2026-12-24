@@ -236,6 +236,15 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
                 Decision.parse(
                     await this.#request(mutation, { kind: "check", permission, object }),
                 ),
+            filter: async (table, permission, ids) =>
+                schema.array(schema.string()).parse(
+                    await this.#request(mutation, {
+                        kind: "filter",
+                        table: table[TABLE].sqlName,
+                        permission,
+                        ids: [...ids],
+                    }),
+                ),
             require: async (permission, object) => {
                 await this.#request(mutation, { kind: "require", permission, object });
             },

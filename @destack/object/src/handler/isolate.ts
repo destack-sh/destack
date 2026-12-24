@@ -188,6 +188,19 @@ export class Isolate {
         else if (asked.kind === "check") {
             return Decision.parse(await context.check(asked.permission, asked.object));
         }
+        // list the objects the handler's caller has a permission on
+        else if (asked.kind === "filter") {
+            const type = this.#type(asked.table);
+            const where = { id: { in: asked.ids } };
+            const records = await context.read<Table>(type.table).findMany({ where });
+            const permitted = await context.filter(
+                type,
+                type.permission(asked.permission),
+                records,
+            );
+
+            return permitted.map((record) => schema.string().parse(record["id"]));
+        }
         // require a permission of the handler's caller
         else if (asked.kind === "require") {
             await context.require(asked.permission, asked.object);

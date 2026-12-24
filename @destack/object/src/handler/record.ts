@@ -352,6 +352,16 @@ export const SessionRequest = schema.object({
             object: ObjectReference,
         }),
         schema.object({
+            /** List which of some objects the handler's caller has a permission on. */
+            kind: schema.literal("filter"),
+            /** The type's table SQL name. */
+            table: schema.string().min(1),
+            /** The name of the type's permission. */
+            permission: schema.string().min(1),
+            /** The objects' identifiers. */
+            ids: schema.array(schema.string().min(1)),
+        }),
+        schema.object({
             /** Require the handler's caller to have a permission on an object. */
             kind: schema.literal("require"),
             /** The permission. */

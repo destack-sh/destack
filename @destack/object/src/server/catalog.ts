@@ -961,9 +961,13 @@ export class ObjectTypeIndex {
         return this.#objects.get(table);
     }
 
-    /** List an object type's guarded fields, but those a permission reads. */
+    /** List an object type's guarded columns, but those a permission reads. */
     concealable(table: Table, permission?: string): readonly string[] {
-        return this.#objects.get(table)?.concealable(permission) ?? [];
+        // leave out texts, whose chunks are rows of their own
+        const { columns } = table[TABLE];
+        const guarded = this.#objects.get(table)?.concealable(permission) ?? [];
+
+        return guarded.filter((name) => Object.hasOwn(columns, name));
     }
 
     /** List the permissions guarding some columns of an object type. */

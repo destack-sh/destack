@@ -205,7 +205,12 @@ async function rewriteTextSearch(
         const extensions = object.extensions.filter((extension) => extension.search !== undefined);
         // match via search_document directly when there are no searchable extensions
         if (extensions.length === 0) {
-            const ids = await call.execution.store.searchIndex.matchIds(call.scope, object, search);
+            const ids = await call.execution.store.searchIndex.matchIds(
+                call.authorization,
+                call.scope,
+                object,
+                search,
+            );
             extra.push({ id: { in: [...ids] } });
         }
         // expand each word across the object and its searchable extensions via search_document
@@ -213,6 +218,7 @@ async function rewriteTextSearch(
             for (const word of Search.parse(search).words) {
                 const branches: OpenCondition[] = [];
                 const ids = await call.execution.store.searchIndex.matchIds(
+                    call.authorization,
                     call.scope,
                     object,
                     word,
@@ -220,6 +226,7 @@ async function rewriteTextSearch(
                 branches.push({ id: { in: [...ids] } });
                 for (const extension of extensions) {
                     const extensionIds = await call.execution.store.searchIndex.matchIds(
+                        call.authorization,
                         call.scope,
                         extension,
                         word,

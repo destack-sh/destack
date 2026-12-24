@@ -16,5 +16,6 @@ function textPolicy(name: string): Policy {
         attributes: { "parent-package": "string", "parent-type": "string", field: "string" },
         relations: { parent: { subjects: [], grantedBy: null, open: true } },
         permissions: { read: none() },
+        reserved: ["read"],
     });
 }

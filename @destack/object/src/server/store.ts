@@ -6478,7 +6478,9 @@ export class ObjectStore {
 
             // read each object as its record, gathering what its relations include
             const included: ListIncluded = { records: {}, relations: {} };
-            const objects = redacted.rows.map((row) => this.#read(object, row, included, "item"));
+            const objects = zip(redacted.rows, redacted.hidden).map(([row, hidden]) =>
+                this.#read(object, row, included, "item", hidden),
+            );
 
             return {
                 ...page,
@@ -6490,12 +6492,14 @@ export class ObjectStore {
         else {
             const read = isPlainRow(executed) ? executed : Row.parse(executed);
             let row: Row;
+            let hidden: readonly string[] = [];
             if (Object.keys(object.guards).length === 0 && object.sensitive.length === 0) {
                 row = read;
             } else {
                 const stored = table[TABLE].row(read);
                 const redacted = await authorization.redact(object, [stored]);
                 row = nth(redacted.rows, 0);
+                hidden = nth(redacted.hidden, 0);
                 if (redacted.isRevealing) {
                     await this.recordReveal({
                         scope,
@@ -6510,35 +6514,22 @@ export class ObjectStore {
                 }
             }
             const id = requireIdentifier(row["id"]);
-            // assemble a new object's text from its chunks
+            // assemble a new object's texts from its chunks, without those hidden from the caller
             const isFreshCreate = method.kind === "create" && method.onConflict === undefined;
             const hasNoTextChunks =
                 object.text.length > 0 &&
                 authorization.transaction.changes.writes([textChunkTable]) === 0 &&
                 (isFreshCreate ||
                     (await this.isTableEmpty(textChunkTable, authorization.transaction)));
+            const { changes } = authorization.transaction.changes;
             const texts =
-                object.text.length === 0
-                    ? undefined
-                    : hasNoTextChunks
-                      ? new Map([[id, Object.fromEntries(object.text.map((field) => [field, []]))]])
-                      : isFreshCreate
-                        ? new Map([
-                              [
-                                  id,
-                                  Chunk.fromChanges(
-                                      object,
-                                      scope,
-                                      id,
-                                      authorization.transaction.changes.changes,
-                                  ),
-                              ],
-                          ])
-                        : await Chunk.texts(view, object, scope, [id]);
+                object.text.length === 0 || hasNoTextChunks
+                    ? Chunk.text(object, [], hidden)
+                    : isFreshCreate
+                      ? Chunk.fromChanges(object, scope, id, changes, hidden)
+                      : await Chunk.texts(view, object, scope, id, hidden);
             const formatted = table[TABLE].encodeRecord(row);
-            if (texts !== undefined) {
-                Object.assign(formatted, texts.get(id));
-            }
+            Object.assign(formatted, texts);
             if (method.kind === "get") {
                 for (const name of Object.keys(object.rollups)) {
                     formatted[name] = lists.rollupValue(read[name]);
@@ -6555,6 +6546,7 @@ export class ObjectStore {
         row: Row,
         included: ListIncluded,
         role: "item" | "related",
+        hidden: readonly string[],
     ): JsonObject {
         // classify non-column entries into rollups vs chunks and relations in one pass
         const table = object.table[TABLE];
@@ -6591,7 +6583,7 @@ export class ObjectStore {
         for (const [name, value] of relations) {
             // read the texts its chunks hold
             if (name === CHUNKS) {
-                Object.assign(texts, Chunk.text(object, Chunk.included(value)));
+                Object.assign(texts, Chunk.text(object, Chunk.included(value), hidden));
             }
             // gather each related record once, by its identifier
             else {
@@ -6603,6 +6595,7 @@ export class ObjectStore {
                             isPlainRow(each) ? each : Row.parse(each),
                             included,
                             "related",
+                            [],
                         )["id"],
                     );
                 const ids =

@@ -12,7 +12,7 @@ import {
 } from "@destack/access/authorizer";
 import { and, type Condition, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
-import { present, schema, zip } from "@destack/schema";
+import { nth, present, schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
 import type { MethodCall } from "../method/call.ts";
 import { EventLog } from "../query/event.ts";
@@ -22,8 +22,8 @@ import { ObjectPolicy } from "../object/access.ts";
 import { Shareable } from "../trait/shareable.ts";
 import { accessRequest } from "../access/ask.ts";
 
-/** How a decision treats replicas of other scopes: passed as included, or checked as local rows. */
-type ReplicaDecision = "included" | "checked";
+/** How a decision treats replicas of other scopes: passed as included, checked or left out. */
+type ReplicaDecision = "included" | "checked" | "excluded";
 
 /** The most related rows a read decides exactly: 10,000 identifiers, ~450 KB in one parameter. */
 const MAX_READABLE_ROWS = 10_000;
@@ -250,6 +250,8 @@ export class Authorization extends access.Authorization {
             readonly scope?: string;
             readonly reader?: Reader;
             readonly required?: Permission;
+            /** How replicas of other scopes pass: included ones by default. */
+            readonly replicas?: ReplicaDecision;
         } = {},
     ): Promise<{
         readonly rows: Filtered[];
@@ -261,14 +263,8 @@ export class Authorization extends access.Authorization {
             { "destack.object.type": object.name, "destack.access.permission": permission.name },
             async (span) => {
                 // filter by the permission, then by the required one checked on replicas too
-                const { required, ...deciding } = options;
-                const permitted = await this.#filter(
-                    object,
-                    permission,
-                    rows,
-                    deciding,
-                    "included",
-                );
+                const { required, replicas = "included", ...deciding } = options;
+                const permitted = await this.#filter(object, permission, rows, deciding, replicas);
                 const held =
                     required === undefined
                         ? permitted
@@ -326,13 +322,13 @@ export class Authorization extends access.Authorization {
 
         // pass rows a replica of the subject includes, as far as the grants give them in this scope
         const included =
-            replicas === "checked"
-                ? new Map<string, readonly string[]>()
-                : await this.#replicaKeys(
+            replicas === "included"
+                ? await this.#replicaKeys(
                       object,
                       others.map((entry) => entry.row),
                       scope,
-                  );
+                  )
+                : new Map<string, readonly string[]>();
         const mapping = ObjectPolicy.mapping(object);
         const isGranted = (row: Row) =>
             this.access.allows(permission, Access.object(scope, mapping, row));
@@ -1067,6 +1063,27 @@ export class Authorization extends access.Authorization {
         }
     }
 
+    /** List the texts of an object the caller may both read and write. */
+    async editable(object: ObjectType, record: Row): Promise<string[]> {
+        // leave out the texts hidden from the caller
+        const row = object.table[TABLE].row(record);
+        const hidden = nth((await this.concealed(object, [row])).hidden, 0);
+        const texts: string[] = [];
+        for (const name of object.text.filter((each) => !hidden.includes(each))) {
+            // take those without a write permission, or with one the caller has
+            const write = object.fields[name]?.access?.write;
+            const isWritable =
+                write === undefined ||
+                (await this.checkRows(object.permission(write), this.access.scope, [row])).permitted
+                    .size > 0;
+            if (isWritable) {
+                texts.push(name);
+            }
+        }
+
+        return texts;
+    }
+
     /** Require the write permission of every guarded field a call sets. */
     async requireWritable(context: MethodCall, id: string): Promise<void> {
         for (const [name, declared] of Object.entries(context.object.fields)) {
@@ -1201,8 +1218,8 @@ export class Authorization extends access.Authorization {
         }
         const until = earliest(moments);
 
-        // list each row's hidden columns in the table's order
-        const order = Object.keys(object.table[TABLE].columns);
+        // list each row's hidden columns in the table's order, then its hidden texts
+        const order = [...Object.keys(object.table[TABLE].columns), ...object.text];
         const ordered = hidden.map((fields) => order.filter((name) => fields.includes(name)));
 
         return { hidden: ordered, ...(until === undefined ? {} : { until }) };
@@ -1212,11 +1229,15 @@ export class Authorization extends access.Authorization {
     async redact(
         object: ObjectType,
         rows: readonly Row[],
-    ): Promise<{ readonly rows: Row[]; readonly isRevealing: boolean }> {
+    ): Promise<{
+        readonly rows: Row[];
+        readonly hidden: readonly (readonly string[])[];
+        readonly isRevealing: boolean;
+    }> {
         // return rows unchanged when the type has neither guarded nor sensitive fields
         const guarded = Object.keys(object.guards);
         if (guarded.length === 0 && object.sensitive.length === 0) {
-            return { rows: [...rows], isRevealing: false };
+            return { rows: [...rows], hidden: rows.map(() => []), isRevealing: false };
         }
 
         // decide the guarded fields the caller may not read on each row
@@ -1230,6 +1251,7 @@ export class Authorization extends access.Authorization {
             rows: zip(rows, hidden).map(([row, fields]) =>
                 table.conceal(row, [...object.sensitive, ...fields]),
             ),
+            hidden,
             isRevealing: object.reveals(rows, hidden),
         };
     }

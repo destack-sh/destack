@@ -652,15 +652,15 @@ export class Merge {
         const { object, scope, authorization } = this.#call;
         for (const name of names) {
             // read each guard on the object it protects
-            const access = object.fields[name]?.access;
+            const [column = name] = object.table[TABLE].stored([name]);
             const guards = [
                 {
-                    permission: access?.read,
+                    permission: object.guards[column],
                     id: this.#duplicateId,
                     message: `field '${name}' is forbidden: not readable`,
                 },
                 {
-                    permission: access?.write,
+                    permission: object.fields[name]?.access?.write,
                     id: this.#id,
                     message: `field '${name}' is forbidden: not writable`,
                 },

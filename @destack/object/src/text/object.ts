@@ -41,6 +41,7 @@ function nestedInOwner<Rows extends typeof textChunkTable | typeof textNodeTable
         attributes: policy.definition.attributes,
         relations: policy.definition.relations,
         permissions: policy.definition.permissions,
+        reserved: policy.definition.reserved ?? [],
         methods,
         mapping: {
             table,

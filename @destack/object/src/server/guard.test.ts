@@ -1,0 +1,418 @@
+import { principal, relation, Role } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { TestDatabase } from "@destack/db/test";
+import { argument, plural, t } from "@destack/locale";
+import { Identifier } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, test, vi } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
+import {
+    authored,
+    comment,
+    defineObject,
+    definePackage,
+    field,
+    link,
+    mergeable,
+    presentable,
+    RICH_TEXT,
+    searchable,
+    shareable,
+    TextSequence,
+} from "../index.ts";
+import objectPackage from "../package.ts";
+import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { textChunk, textNode } from "../text/object.ts";
+import { textChunkTable } from "../text/table.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
+
+/** Reports whose findings and budget only their author reads, and whose verdict they write. */
+const report = defineObject(
+    {
+        name: "report",
+        plural: "reports",
+        title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+        scope: [principal.space],
+        fields: {
+            author: field
+                .reference(principal.user)
+                .caller()
+                .relate("author")
+                .labeled(t.context("label")`author`),
+            title: field.string().labeled(t.context("label")`title`),
+            outline: field.text(RICH_TEXT).labeled(t.context("label")`outline`),
+            findings: field
+                .text(RICH_TEXT)
+                .guard({ read: "audit" })
+                .labeled(t.context("label")`findings`),
+            verdict: field
+                .text(RICH_TEXT)
+                .guardWrite("audit")
+                .labeled(t.context("label")`verdict`),
+            budget: field
+                .string()
+                .default("")
+                .guard({ read: "audit" })
+                .labeled(t.context("label")`budget`),
+        },
+        access: {
+            relations: { author: { subjects: [principal.user] } },
+            permissions: { audit: relation("author") },
+            reserved: ["audit"],
+        },
+        attachments: [comment.attach({ by: "comment" }), link.attach({ by: "write" })],
+        traits: [
+            authored({ by: "write" }),
+            mergeable({ by: "write" }),
+            presentable({ title: "title" }),
+            searchable({ text: ["findings"], filter: ["budget"] }),
+            shareable({}),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+        copy: method.copy({ permission: "write" }),
+        get: method.get(),
+        list: method.list(),
+    }),
+);
+
+/** Replies of the reports. */
+const reply = defineObject(
+    {
+        name: "reply",
+        plural: "replies",
+        title: t`${plural(argument("count"), { one: "reply", other: "replies" })}`,
+        scope: [principal.space],
+        fields: {
+            report: field
+                .reference(report)
+                .inverse("replies")
+                .labeled(t.context("label")`report`),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), get: method.get(), list: method.list() }),
+);
+
+/** Reports and their replies beside the platform's own types. */
+const reportPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), report, reply],
+});
+
+/** Serve alice's private space with bob as an editor. */
+async function serveReports() {
+    const objects = await TestObjectStore.open({
+        packages: [reportPackage],
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope, environment } = objects;
+    await new TestAccess(objects.database, environment).relate({
+        id: Identifier.create("relationship", environment),
+        object: principal.space.reference(Scope.universe.id, scope),
+        role: Role.EDITOR.id,
+        subject: principal.user.reference(Scope.universe.id, users.bob),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    const access = (user: Identifier<"user">) =>
+        userContext(user, scope, { environment: objects.store.environment }).access();
+
+    return {
+        objects,
+        scope,
+        access,
+        alice: objects.as(users.alice).client(reportPackage),
+        bob: objects.as(users.bob).client(reportPackage),
+    };
+}
+
+/** Tell what a call answers: whether it shows the secret, or the message it is refused with. */
+async function outcomeOf(call: PromiseLike<unknown>): Promise<string> {
+    try {
+        return (JSON.stringify(await call) ?? "").includes("zinc") ? "shown" : "left out";
+    } catch (error) {
+        return error instanceof Error ? error.message : "not an error";
+    }
+}
+
+test("answer every method without the fields hidden from the caller", async () => {
+    const { objects, scope, access, alice, bob } = await serveReports();
+    await using _objects = objects;
+
+    // write a report twice, and a duplicate, each with a secret
+    const secret = { findings: [{ text: "zinc" }], budget: "zinc" };
+    const first = await alice.report.create({ scope, title: "First", ...secret });
+    const at = await objects.database.log.position();
+    const target = { scope, id: first.id };
+    const latest = [{ text: "zinc zinc" }];
+    await alice.report.replace({ ...target, field: "findings", text: latest, run: "a" });
+    await alice.report.replace({ ...target, field: "verdict", text: [{ text: "Pass" }], run: "b" });
+    const other = await alice.report.create({ scope, title: "Other", ...secret });
+    await alice.reply.create({ scope, report: report.reference(scope, first.id) });
+
+    // call each method as a person
+    const written = { ...target, field: "findings" } as const;
+    const insert = new TextSequence().change(
+        { from: 0, to: 0, insert: "a" },
+        { run: "c", offset: 0 },
+    );
+    const outcomes = async (user: Identifier<"user">, client: typeof alice) => {
+        const query = async (type: typeof textChunk | typeof textNode) =>
+            await objects.store.query(access(user), type.call("list", type.in(scope)));
+        const duplicate = report.reference(scope, other.id);
+        const calls = {
+            get: () => client.report.get(target),
+            list: () => client.report.findMany({ scope }),
+            included: () => client.reply.findMany({ scope, with: { report: true } }),
+            update: () => client.report.update({ ...target, title: "First" }),
+            copy: () => client.report.copy({ ...target, title: "Copy" }),
+            contains: () =>
+                client.report.contains({ ...written, elements: [{ run: "a", offset: 0 }] }),
+            edit: () => client.report.edit({ ...written, edits: insert }),
+            splice: () => client.report.splice({ ...written, text: [{ text: "b" }], run: "d" }),
+            replace: () => client.report.replace({ ...written, text: latest, run: "e" }),
+            revert: () => client.report.revert({ ...target, at }),
+            merge: () => client.report.merge({ ...target, duplicate }),
+            delete: () => client.report.delete(target),
+            restore: () => client.report.restore(target),
+            revisions: () => client.revision.findMany({ scope }),
+            chunks: () => query(textChunk),
+        };
+        const told: Record<string, string> = {};
+        for (const [name, call] of Object.entries(calls)) {
+            told[name] = await outcomeOf(call());
+        }
+
+        return told;
+    };
+    const forBob = await outcomes(users.bob, bob);
+    const { findings, verdict } = await alice.report.get(target);
+    const forAlice = await outcomes(users.alice, alice);
+
+    // expect the secret and the verdict as alice left them, shown to alice alone
+    const denied = "field 'findings' is forbidden: not readable";
+    expect({ findings, verdict, forBob, forAlice }).toEqual({
+        findings: latest,
+        verdict: [{ text: "Pass" }],
+        forBob: {
+            get: "left out",
+            list: "left out",
+            included: "left out",
+            update: "left out",
+            copy: "left out",
+            contains: denied,
+            edit: denied,
+            splice: denied,
+            replace: denied,
+            revert: "left out",
+            merge: denied,
+            delete: "left out",
+            restore: "left out",
+            revisions: "left out",
+            chunks: "left out",
+        },
+        forAlice: {
+            get: "shown",
+            list: "shown",
+            included: "shown",
+            update: "shown",
+            copy: "shown",
+            contains: "left out",
+            edit: "left out",
+            splice: "left out",
+            replace: "shown",
+            revert: "shown",
+            merge: "shown",
+            delete: "left out",
+            restore: "shown",
+            revisions: "left out",
+            chunks: "shown",
+        },
+    });
+
+    // expect no method but these uncalled, which answer the caller's own report, a filtered one or none
+    const called = new Set(Object.keys(forBob));
+    expect(Object.keys(report.methods).filter((name) => !called.has(name))).toEqual([
+        "create",
+        "purge",
+        "unmerge",
+        "series",
+        "detach",
+        "attach",
+        "undo",
+    ]);
+});
+
+/** Search four reports as a person, with or without their secrets. */
+async function searchReports(user: Identifier<"user">, hasSecrets: boolean) {
+    // write the reports as alice
+    const { objects, scope, access, alice } = await serveReports();
+    await using _objects = objects;
+    const written = { Plan: "", "Plan B": "plan plan zinc", Harbour: "margin", Marvin: "" };
+    for (const [title, secret] of Object.entries(written)) {
+        const budget = hasSecrets ? secret : "";
+        await alice.report.create({ scope, title, findings: [{ text: budget }], budget });
+    }
+
+    // read each result with its facets, correction, order and excerpts
+    const search = async (text: string, limit = 10) => {
+        const { hits, ...result } = await objects.store.search(access(user), scope, text, {
+            limit,
+            types: [report],
+            facets: true,
+            typos: "correct",
+        });
+        const shown = hits.map(({ row, excerpt }) => [row["title"], row["budget"], excerpt]);
+
+        return { ...result, hits: shown };
+    };
+
+    return {
+        hidden: await search("zinc"),
+        open: await search("plan"),
+        limited: await search("plan", 1),
+        phrase: await search('"plan zinc"'),
+        typo: await search("zimc"),
+        near: await search("marxin"),
+    };
+}
+
+test("search as if a hidden match did not exist", async () => {
+    // expect bob's results the same either way, and alice's to find the secrets
+    const forBob = await searchReports(users.bob, true);
+    const forAlice = await searchReports(users.alice, true);
+    const titles = (results: typeof forBob) =>
+        Object.fromEntries(
+            Object.entries(results).map(([name, { text, hits }]) => [
+                name,
+                [text, ...hits.map(([title]) => title)],
+            ]),
+        );
+    expect(forBob).toEqual(await searchReports(users.bob, false));
+    expect({ forBob: titles(forBob), forAlice: titles(forAlice) }).toEqual({
+        forBob: {
+            hidden: ["zinc"],
+            open: ["plan", "Plan", "Plan B"],
+            limited: ["plan", "Plan"],
+            phrase: ["plan", "Plan", "Plan B"],
+            typo: ["zimc"],
+            near: ["marvin", "Marvin"],
+        },
+        forAlice: {
+            hidden: ["zinc", "Plan B"],
+            open: ["plan", "Plan", "Plan B"],
+            limited: ["plan", "Plan"],
+            phrase: ['"plan zinc"', "Plan B"],
+            typo: ["zinc", "Plan B"],
+            near: ["margin", "Harbour"],
+        },
+    });
+});
+
+test("list forty reports in the statements of one", async () => {
+    const { objects, scope, alice, bob } = await serveReports();
+    await using _objects = objects;
+
+    // count the statements of a list
+    const count = async () => {
+        const before = await Recording.read(objects.simulation.telemetry);
+        const { length } = await bob.report.findMany({ scope });
+        const statements = (await Recording.read(objects.simulation.telemetry))
+            .since(before)
+            .count(TestDatabase.statements(objects.database));
+
+        return { length, statements };
+    };
+
+    // list one report, then forty, each once the log settled
+    await alice.report.create({ scope, title: "Report" });
+    await count();
+    const one = await count();
+    for (let index = 1; index < 40; index += 1) {
+        await alice.report.create({ scope, title: "Report" });
+    }
+    await count();
+
+    // expect the same statements for both
+    expect([one, await count()]).toEqual([
+        { length: 1, statements: 2 },
+        { length: 40, statements: 2 },
+    ]);
+});
+
+test("sync a device without the texts hidden from its person", async () => {
+    const { objects, scope, alice } = await serveReports();
+    await using _objects = objects;
+    const secret = { findings: [{ text: "zinc" }], budget: "zinc" };
+    const outline = [{ text: "Scope" }];
+    const { id } = await alice.report.create({ scope, title: "First", outline, ...secret });
+
+    // follow the reports on a device of each person
+    const follow = async (user: Identifier<"user">) => {
+        const caller = principal.user.reference(Scope.universe.id, user);
+        const device = await objects.replicate({ report }, { scope, caller });
+        const reports = device.report.findMany({});
+        reports.subscribe();
+
+        return async () => ({
+            rows: (await reports).map(({ title, budget, outline: scoped, findings }) => ({
+                title,
+                budget,
+                outline: scoped,
+                findings,
+            })),
+            chunks: Object.fromEntries(
+                (await device.$database.select().from(textChunkTable)).map(
+                    ({ field: name, runs }) => [name, JSON.stringify(runs).includes("zinc")],
+                ),
+            ),
+        });
+    };
+    const [forAlice, forBob] = [await follow(users.alice), await follow(users.bob)];
+
+    // change the secret while they follow
+    await vi.waitFor(async () => expect((await forBob()).rows.length).toBe(1));
+    await alice.report.update({ scope, id, title: "Second", budget: "zinc two" });
+    await vi.waitFor(async () => expect((await forBob()).rows[0]?.["title"]).toBe("Second"));
+
+    // expect the secrets on alice's device alone
+    const outlined = { title: "Second", outline };
+    expect({ alice: await forAlice(), bob: await forBob() }).toEqual({
+        alice: {
+            rows: [{ ...outlined, budget: "zinc two", findings: secret.findings }],
+            chunks: { outline: false, findings: true },
+        },
+        bob: {
+            rows: [{ ...outlined, budget: null, findings: [] }],
+            chunks: { outline: false },
+        },
+    });
+});
+
+test("point a guarded text's mention at the merged object, without a link", async () => {
+    const { objects, scope, alice, bob } = await serveReports();
+    await using _objects = objects;
+
+    // mention a duplicate in the secret of a third report
+    const target = await alice.report.create({ scope, title: "First" });
+    const other = await alice.report.create({ scope, title: "Other" });
+    const node = { type: "mention", value: report.reference(scope, other.id) } as const;
+    const third = await alice.report.create({ scope, title: "Third", findings: [{ node }] });
+
+    // merge the duplicate, and read the mention and what links to it
+    const duplicate = report.reference(scope, other.id);
+    await alice.report.merge({ scope, id: target.id, duplicate });
+    const { findings } = await alice.report.get({ scope, id: third.id });
+    const links = await Promise.all(
+        [alice, bob].map(async (client) => (await client.link.findMany({ scope })).length),
+    );
+
+    expect({ findings, links }).toEqual({
+        findings: [{ node: { type: "mention", value: report.reference(scope, target.id) } }],
+        links: [0, 0],
+    });
+});

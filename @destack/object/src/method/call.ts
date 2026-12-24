@@ -90,7 +90,6 @@ import { TextSpan } from "../sequence/index.ts";
 import type { Access, Reader } from "@destack/access/authorizer";
 import { CallError } from "../error/index.ts";
 import { Chunk } from "../text/chunk.ts";
-import { textChunkTable } from "../text/table.ts";
 import { Method, type MethodConflict } from "./method.ts";
 import { Step, StoredStep } from "./step.ts";
 import { EventLog } from "../query/event.ts";
@@ -749,17 +748,12 @@ export class MethodCall<
             return records;
         }
 
-        // check the records as their rows store them, and keep the permitted ones
-        const table = this.object.table[TABLE];
-        const rows = records.map((record) => table.row(record));
-        const { rows: kept } = await this.authorization.filter(
+        return await MethodCall.#filter(
+            this.authorization,
             this.object,
             this.permission(),
-            rows,
+            records,
         );
-        const ids = new Set(kept.map((row) => row["id"]));
-
-        return records.filter((record) => ids.has(record["id"]));
     }
 
     /** Find a type the call's store serves, replicates or follows, refusing a sandbox's call. */
@@ -1022,6 +1016,50 @@ export class MethodCall<
         }
 
         throw this.#unauthorized();
+    }
+
+    /**
+     * Filter the records of a type the caller has a permission on, refusing a prediction.
+     *
+     * Replicas of other scopes are left out, as their own stores decide them.
+     */
+    async filter<Recorded extends Row>(
+        object: ObjectType,
+        permission: Permission,
+        records: readonly Recorded[],
+    ): Promise<readonly Recorded[]> {
+        // decide through the home store's authorization, else through the hook's session
+        const location = this.#location;
+        if (location.kind === "store" && !location.isPredicted) {
+            return await MethodCall.#filter(location.authorization, object, permission, records, {
+                replicas: "excluded",
+            });
+        } else if (location.kind === "sandbox") {
+            const ids = records.map((record) => schema.string().parse(record["id"]));
+            const { table } = object;
+            const permitted = new Set(await location.session.filter(table, permission.name, ids));
+
+            return records.filter((_record, index) => permitted.has(nth(ids, index)));
+        }
+
+        throw this.#unauthorized();
+    }
+
+    /** Filter records by the rows that store them. */
+    static async #filter<Recorded extends Row>(
+        authorization: Authorization,
+        object: ObjectType,
+        permission: Permission,
+        records: readonly Recorded[],
+        options: Parameters<Authorization["filter"]>[3] = {},
+    ): Promise<readonly Recorded[]> {
+        // check the records as their rows store them
+        const table = object.table[TABLE];
+        const rows = records.map((record) => table.row(record));
+        const permitted = await authorization.filter(object, permission, rows, options);
+        const ids = new Set(permitted.rows.map((row) => row["id"]));
+
+        return records.filter((record) => ids.has(record["id"]));
     }
 
     /** Decide whether another subject has a permission on an object now. */
@@ -2359,17 +2397,9 @@ export class MethodCall<
         }
 
         // keep the rows the caller may read
-        const table = type.table[TABLE];
-        const { rows: kept } = await this.authorization.filter(
-            type,
-            type.reading,
-            matched.map((record) => table.row(record)),
-        );
-        const allowed = new Set(kept.map((row) => row["id"]));
+        const readable = await MethodCall.#filter(this.authorization, type, type.reading, matched);
 
-        return matched
-            .filter((record) => allowed.has(record["id"]))
-            .map((record) => Row.parse(record));
+        return readable.map((record) => Row.parse(record));
     }
 
     /** Create one copy of a plan, its references pointing into the tree. */
@@ -2380,11 +2410,15 @@ export class MethodCall<
         ids: ReadonlyMap<string, string>,
     ): Promise<Select<Table>> {
         // redact guarded and sensitive fields before copying values and texts
-        const { type, source, sourceId, id, place } = copy;
-        const visible = this.isPredicted
-            ? source
-            : ((await this.authorization.redact(type, [source])).rows[0] ?? source);
-        const json = Table.json(type.table, visible);
+        const { type, sourceId, id, place } = copy;
+        const table = type.table[TABLE];
+        const source = table.row(copy.source);
+        const redacted = this.isPredicted
+            ? undefined
+            : await this.authorization.redact(type, [source]);
+        const visible = redacted?.rows[0] ?? source;
+        const hidden = redacted?.hidden[0] ?? [];
+        const json = table.encodeRecord(visible);
         const fields = type.created.flatMap((name): [string, JsonValue][] => {
             // leave out ids, a root's place, texts, states, numbers and guarded defaults
             const field = type.fields[name];
@@ -2401,7 +2435,10 @@ export class MethodCall<
 
             return isOmitted ? [] : [[name, value]];
         });
-        const texts = await this.#texts(type, sourceId);
+        const texts =
+            type.text.length === 0
+                ? {}
+                : await Chunk.texts(this.snapshot, type, this.scope, sourceId, hidden);
 
         // point references, embeds and parents into the copied tree
         const content = { ...Object.fromEntries(fields), ...texts };
@@ -2500,22 +2537,6 @@ export class MethodCall<
         );
 
         return Object.fromEntries(entries);
-    }
-
-    /** Read an object's texts by field, as its chunks give them. */
-    async #texts(this: MethodCall, type: ObjectType, id: string) {
-        // read nothing of a type without texts
-        if (type.text.length === 0) {
-            return {};
-        }
-
-        // assemble the chunks of the object's text fields
-        const parent = { packageId: type.policy.definition.packageId, type: type.name, id };
-        const chunks = await this.read(textChunkTable).findMany({
-            where: { scope: this.scope, parent },
-        });
-
-        return Chunk.text(type, chunks);
     }
 
     /** Write the first text a creation's input gives each of its object's text fields. */

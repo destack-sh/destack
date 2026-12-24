@@ -1005,7 +1005,17 @@ export type InstanceOf<Type extends ObjectType> =
                           keyof RecordImage<Configuration["table"]>
                   >
               > & {
-                  readonly [Name in TextFieldName<Configuration["fields"]>]: readonly TextSpan[];
+                  readonly [
+                      Name in Exclude<
+                          TextFieldName<Configuration["fields"]>,
+                          GuardedField<Configuration["fields"]>
+                      >
+                  ]: readonly TextSpan[];
+              } & {
+                  readonly [
+                      Name in TextFieldName<Configuration["fields"]> &
+                          GuardedField<Configuration["fields"]>
+                  ]?: readonly TextSpan[];
               } & RollupValues<Configuration["fields"]>
         : never;
 
@@ -1388,14 +1398,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#leaves;
     }
 
-    /** List the guarded columns, but those a permission reads. */
+    /** List the guarded columns and texts, but those a permission reads. */
     concealable(permission: string | undefined): readonly string[] {
         return Object.entries(this.guards).flatMap(([column, guard]) =>
             guard === permission ? [] : [column],
         );
     }
 
-    /** The read permission each guarded column needs, in column order. */
+    /** The read permission each guarded column needs, in column order, then each guarded text. */
     get guards(): Readonly<Record<string, string>> {
         this.cache.guards ??= ObjectType.#guards(
             this.definition,
@@ -6299,28 +6309,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         guard: ObjectGuard | undefined,
         fields: readonly (readonly [string, Field])[],
     ): Readonly<Record<string, string>> {
-        // read a field's columns: none for text, a reference's, else its own, refusing others
+        // read a field's columns: a reference's, else its own or its text, refusing others
         const { columns, composites } = definition.table[TABLE];
         const texts = new Set(
             fields.flatMap(([name, field]) => (field.type === "text" ? [name] : [])),
         );
         const stored = (name: string): readonly string[] => {
+            // refuse a field stored nowhere
             const composite = composites[name];
-            if (texts.has(name)) {
-                return [];
-            } else if (composite === undefined && !Object.hasOwn(columns, name)) {
+            const isStored = texts.has(name) || Object.hasOwn(columns, name);
+            if (composite === undefined && !isStored) {
                 throw new TypeError(`object '${definition.name}' guard names no field '${name}'`);
             }
 
             return composite?.columns ?? [name];
         };
 
-        // take each field's own read guard on its columns
+        // take each field's own read guard on its columns, or on its text
         const guards: Readonly<Record<string, string>> = Object.fromEntries(
             fields.flatMap(([name, declared]) => {
                 const read = declared.access?.read;
 
-                return read === undefined ? [] : stored(name).map((column) => [column, read]);
+                return read === undefined ? [] : stored(name).map((each) => [each, read]);
             }),
         );
         // apply the type's guard to the other columns
@@ -6328,9 +6338,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const guarded = (column: string) =>
             guards[column] ?? (guard === undefined || shown.has(column) ? undefined : guard.read);
 
-        // list the guards in column order
+        // list the guards in column order, then the texts
         return Object.fromEntries(
-            Object.keys(columns).flatMap((column) => {
+            [...Object.keys(columns), ...texts].flatMap((column) => {
                 const read = guarded(column);
 
                 return read === undefined ? [] : [[column, read]];

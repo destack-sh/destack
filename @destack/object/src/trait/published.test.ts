@@ -30,7 +30,7 @@ import {
     RequestId,
     type Subscription,
 } from "@destack/sync";
-import { defineObject, field, published, DURABLE_PUBLICATION } from "../index.ts";
+import { defineObject, field, published, DURABLE_PUBLICATION, RICH_TEXT } from "../index.ts";
 import { Published } from "./published.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import { ObjectStore } from "../server/index.ts";
@@ -578,7 +578,7 @@ test("refuse publishing guarded fields or reads resting on relationships", () =>
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
-            body: field.string().guard({ read: "write" }),
+            body: field.text(RICH_TEXT).guard({ read: "write" }),
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
         traits: [published({ to: "universe" })],

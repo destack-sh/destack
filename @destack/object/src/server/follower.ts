@@ -457,7 +457,7 @@ export class Follower implements Audience {
         return this.#store.index.guards(table, columns);
     }
 
-    /** List the guarded fields the caller may not read on each row. */
+    /** List the guarded columns the caller may not read on each row. */
     async conceals(
         table: Table,
         rows: readonly Row[],
@@ -486,7 +486,12 @@ export class Follower implements Audience {
             });
         }
 
-        return concealed.hidden;
+        // leave out texts, whose chunks are rows of their own
+        const { columns } = table[TABLE];
+
+        return concealed.hidden.map((names) =>
+            names.filter((name) => Object.hasOwn(columns, name)),
+        );
     }
 
     /** Read the earliest time the caller's access changes by itself. */

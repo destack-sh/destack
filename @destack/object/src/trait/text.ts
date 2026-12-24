@@ -3,7 +3,7 @@ import { ObjectError } from "../error/error.ts";
 
 import { Step } from "../method/step.ts";
 import type { TextField } from "../field/field.ts";
-import { defineMethod, Method } from "../method/method.ts";
+import { defineMethod, Method, type MethodConfiguration } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
 import {
     type Procedure,
@@ -315,8 +315,11 @@ export const Text = {
                 output: Containment,
             }),
             handler: async (context) => {
-                // look the elements up among the field's runs in the call's view
+                // require the field's read permission
                 const field = schema.string().parse(context.input["field"]);
+                await requireGuard(context, field, context.object.guards[field], "readable");
+
+                // look the elements up among the field's runs in the call's view
                 const elements = schema.array(TextElement).parse(context.input["elements"]);
                 const isContained = await Chunk.contains(
                     context.snapshot,
@@ -384,25 +387,42 @@ function textMethod<const Kind extends "edit" | "replace" | "splice">(
             const field = schema.string().parse(context.input["field"]);
             context.requireUnmanagedFields([field]);
 
-            // require the field's write permission when it guards writes
-            const guard = present(
+            // require the field's write permission, and its read, as an edit answers what it replaces
+            const declared = present(
                 context.object.fields[field],
                 `the text field ${field} of ${context.object.name}`,
-            ).access?.write;
-            if (!context.isPredicted && guard !== undefined) {
-                const decision = await context.check(
-                    context.object.permission(guard),
-                    context.reference(),
-                );
-                if (!decision.isAllowed) {
-                    throw ObjectError.of(
-                        "FIELD_DENIED",
-                        `field '${field}' is forbidden: not writable`,
-                    );
-                }
-            }
+            );
+            await requireGuard(context, field, declared.access?.write, "writable");
+            await requireGuard(context, field, context.object.guards[field], "readable");
 
             return Method.handle(this, context);
         },
     });
+}
+
+/** Refuse a caller without a permission guarding a text field, but not a prediction. */
+async function requireGuard(
+    context: MethodCall<MethodConfiguration, unknown, string>,
+    field: string,
+    guard: string | undefined,
+    ability: "readable" | "writable",
+): Promise<void> {
+    // pass a prediction, and a field without the guard
+    if (context.isPredicted || guard === undefined) {
+        return;
+    }
+
+    // check the guard on the object
+    const { isAllowed } = await context.check(
+        context.object.permission(guard),
+        context.reference(),
+    );
+    if (!isAllowed) {
+        throw ObjectError.of(
+            "FIELD_DENIED",
+            ability === "readable"
+                ? `field '${field}' is forbidden: not readable`
+                : `field '${field}' is forbidden: not writable`,
+        );
+    }
 }

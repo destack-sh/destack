@@ -81,7 +81,7 @@ test("read a memo's summary but not its body through PRESENT", async () => {
                 body: [{ text: "The plan in full." }],
             },
         ],
-        frame: [{ title: "Launch", summary: [{ text: "Ship the engine." }], body: [] }],
+        frame: [{ title: "Launch", summary: [{ text: "Ship the engine." }], body: undefined }],
     });
 });
 
@@ -199,7 +199,7 @@ test("read each type's text at its own guard under an app's grant", async () => 
 
     expect({ alice: await read(alice), frame: await read(frame) }).toEqual({
         alice: { letters: [body], minutes: [body], memos: [body] },
-        frame: { letters: [[]], minutes: [[]], memos: [body] },
+        frame: { letters: [undefined], minutes: [undefined], memos: [body] },
     });
 });
 

@@ -48,11 +48,6 @@ const STORED_LINK = schema.looseObject({
 /** The kinds of the links texts make. */
 const TEXT_KINDS = ["mention", "embed"] as const;
 
-/** The object a link is from, whose text made it. */
-const LINK_PARENT = schema.looseObject({
-    parent: ObjectReference,
-});
-
 /** The input of an edit: the text field and its edits in order. */
 const EDIT_INPUT = schema.looseObject({
     field: schema.string(),
@@ -151,37 +146,19 @@ export const Chunk = {
         );
     },
 
-    /** Read the texts of some owners in a view, by owner identifier. */
+    /** Read an owner's texts in a view by field, without those hidden from the reader. */
     async texts(
         view: Snapshot,
         owner: ObjectType,
         scope: string,
-        ids: readonly string[],
-    ): Promise<Map<string, Record<string, TextSpan[]>>> {
-        // read the owners' chunks
-        const rows =
-            ids.length === 0
-                ? []
-                : await view.read(textChunkTable).findMany({
-                      where: {
-                          scope,
-                          parent: {
-                              packageId: owner.policy.definition.packageId,
-                              type: owner.name,
-                              id: { in: [...ids] },
-                          },
-                      },
-                  });
+        id: string,
+        hidden: readonly string[],
+    ): Promise<Record<string, TextSpan[]>> {
+        // read the owner's chunks
+        const parent = { packageId: owner.policy.definition.packageId, type: owner.name, id };
+        const rows = await view.read(textChunkTable).findMany({ where: { scope, parent } });
 
-        return new Map(
-            ids.map((id) => [
-                id,
-                Chunk.text(
-                    owner,
-                    rows.filter((row) => row.parent.id === id),
-                ),
-            ]),
-        );
+        return Chunk.text(owner, rows, hidden);
     },
 
     /** Read the chunk rows a listed page includes for one owner, in their JSON form. */
@@ -195,6 +172,7 @@ export const Chunk = {
         scope: string,
         id: string,
         changes: readonly RowChange[],
+        hidden: readonly string[],
     ): Record<string, TextSpan[]> {
         // take the latest chunk image for each chunk written for this owner
         const packageId = owner.policy.definition.packageId;
@@ -221,16 +199,19 @@ export const Chunk = {
             }
         }
 
-        return Chunk.text(owner, [...byId.values()]);
+        return Chunk.text(owner, [...byId.values()], hidden);
     },
 
-    /** Assemble an owner's texts from its chunks as spans, by field. */
+    /** Assemble an owner's texts from its chunks by field, without those hidden from the reader. */
     text(
         owner: ObjectType,
         rows: readonly Pick<Chunk, "field" | "position" | "runs" | "marks">[],
+        hidden: readonly string[],
     ): Record<string, TextSpan[]> {
+        const shown = owner.text.filter((field) => !hidden.includes(field));
+
         return Object.fromEntries(
-            owner.text.map((field) => [
+            shown.map((field) => [
                 field,
                 joinChunks(rows.filter((row) => row.field === field)).spans(
                     textSchema(owner, field),
@@ -264,19 +245,17 @@ export const Chunk = {
         from: ObjectReference,
         to: ObjectReference,
     ): Promise<TextRetarget[]> {
-        // find the owners of texts with the object, by the links their texts made
-        const link = context.type({ packageId: import.meta.destack.package.id, type: "link" });
-        const rows =
-            link === undefined
-                ? []
-                : await context.read(link.table).findMany({
-                      where: {
-                          scope: context.scope,
-                          target: { id: from.id },
-                          kind: { in: [...TEXT_KINDS] },
-                      },
-                  });
-        const parents = rows.map((row) => LINK_PARENT.parse(row).parent);
+        // find the owners of texts with the object, by the nodes of their texts
+        const nodes = await context.read(textNodeTable).findMany({
+            where: {
+                scope: context.scope,
+                type: { in: [...TEXT_KINDS] },
+                key: { like: `%${from.id}%` },
+            },
+        });
+        const parents = nodes
+            .filter(({ type, value }) => linkTarget(type, value)?.target.id === from.id)
+            .map(({ parent }) => parent);
         const owners = new Map(parents.map((parent) => [ObjectReference.key(parent), parent]));
 
         // replace the node in each text of an owner
@@ -1101,14 +1080,15 @@ function linkTarget(
     }
 }
 
-/** Maintain derived mention and embed link rows when a parent's total count crosses zero. */
+/** Maintain the links of a parent's texts, but guarded ones, as a total count crosses zero. */
 async function syncLinks(
     context: MethodCall,
     parent: Parent,
     nodes: readonly { readonly before: TextNodeRow | null; readonly after: TextNodeRow | null }[],
 ): Promise<RowChange[]> {
-    // skip predictions, edits without referencing node changes, and stores not serving link
-    if (context.isPredicted || nodes.length === 0) {
+    // skip predictions, guarded texts, edits without node changes, and stores not serving link
+    const guarded = context.object.concealable(context.object.reading?.name);
+    if (context.isPredicted || nodes.length === 0 || guarded.includes(parent.field)) {
         return [];
     }
     const linkType = context.type({ packageId: import.meta.destack.package.id, type: "link" });
@@ -1156,7 +1136,7 @@ async function syncLinks(
 
     // sum the parent's current total for each affected (kind, target) across all fields and views
     const totals = new Map<string, number>();
-    for (const row of storedNodes) {
+    for (const row of storedNodes.filter(({ field }) => !guarded.includes(field))) {
         const linked = linkTarget(row.type, row.value);
         if (linked === undefined) {
             continue;
