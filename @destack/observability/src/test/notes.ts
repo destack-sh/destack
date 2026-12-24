@@ -82,13 +82,6 @@ export const TestNotes = {
                     },
                 },
                 declarations: (await notesModule()).declarations,
-                states: {
-                    main: ObjectDescription.tables(
-                        [ObjectDescription.of(note)],
-                        [NOTES.id],
-                        [space],
-                    ),
-                },
             },
             testHost().crypto,
         );
