@@ -553,18 +553,6 @@ export class ScenarioServer {
         return page;
     }
 
-    /** Build once on demand, coalescing concurrent callers. */
-    async ensure(): Promise<void> {
-        if (this.#build !== undefined) {
-            return;
-        }
-        this.#building ??= this.rebuild().finally(() => {
-            this.#building = undefined;
-        });
-
-        await this.#building;
-    }
-
     /** Build the package again and serve that build, else its failure until the next build. */
     async rebuild(): Promise<void> {
         // coalesce concurrent rebuilds triggered by file-watch and open-session reruns

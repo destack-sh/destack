@@ -83,8 +83,7 @@ test("refuse paths the scenario page does not serve", async () => {
 });
 
 test("list the packages a page is built from", async () => {
-    // build the page, and take two of the packages behind it with its own
-    await server.ensure();
+    // take two of the packages behind the page with its own
     const expected = ["@destack/object", "@destack/view"].map((name) =>
         fileURLToPath(new URL(`../../../${name.split("/")[1]}`, import.meta.url)),
     );
