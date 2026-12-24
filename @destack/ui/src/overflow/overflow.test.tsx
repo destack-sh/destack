@@ -32,15 +32,23 @@ function rowOf(element: Element): Element {
     return element.closest("[data-slot=overflow]") ?? element;
 }
 
-/** Give every row room for some steps, each shown one taking one. */
-function measureSteps(room: number): void {
+/** Give every row room for some steps, each shown one taking one, and a menu as many as given. */
+function measureSteps(room: number, menu = 1): void {
     // lay the shown steps of a row out one after the other
     stubPopovers();
+    const width = (step: Element) =>
+        step.matches("[data-slot=overflow-menu-trigger]") ? menu * 10 : 10;
     const sizes = {
         clientWidth: () => room * 10,
-        offsetWidth: (element: Element) => (shownSteps(rowOf(element)).includes(element) ? 10 : 0),
-        offsetLeft: (element: Element) =>
-            Math.max(0, shownSteps(rowOf(element)).indexOf(element)) * 10,
+        offsetWidth: (element: Element) =>
+            shownSteps(rowOf(element)).includes(element) ? width(element) : 0,
+        offsetLeft: (element: Element) => {
+            // add up the steps before it
+            const steps = shownSteps(rowOf(element));
+            const before = steps.slice(0, Math.max(0, steps.indexOf(element)));
+
+            return before.reduce((left, step) => left + width(step), 0);
+        },
         offsetParent: (element: Element) =>
             element === rowOf(element).firstElementChild
                 ? rowOf(element)
@@ -80,6 +88,33 @@ function measureSteps(room: number): void {
             }
         });
     });
+}
+
+/** Replace the resize observers of a test, to resize every element when called. */
+function stubResizes(): () => void {
+    // collect the callbacks in place of the browser's observers
+    const callbacks: (() => void)[] = [];
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class implements ResizeObserver {
+        /** Take the callback to fire. */
+        constructor(callback: ResizeObserverCallback) {
+            callbacks.push(() => callback([], this));
+        }
+
+        /** Observe an element. */
+        observe(): void {}
+
+        /** Stop observing an element. */
+        unobserve(): void {}
+
+        /** Stop observing. */
+        disconnect(): void {}
+    };
+    onTestFinished(() => {
+        globalThis.ResizeObserver = original;
+    });
+
+    return () => callbacks.forEach((callback) => callback());
 }
 
 /** List the steps shown in an element, a menu in an item as one with it. */
@@ -200,6 +235,23 @@ test("reflow on change", () => {
     }
 
     expect(shown).toEqual(["a b c", "a b …", "b c d"]);
+});
+
+test("show everything once it fits without a wide menu", async () => {
+    // hide two of four, as the menu is wider than one
+    const resize = stubResizes();
+    measureSteps(3.7, 1.5);
+    const { container } = render(() => <Letters letters={["a", "b", "c", "d"]} />);
+    const shown = [shownIn(container)];
+
+    // give room for all four, but not for three and the menu
+    measureSteps(4, 1.5);
+    resize();
+    await frame();
+    flush();
+    shown.push(shownIn(container));
+
+    expect(shown).toEqual(["a b …", "a b c d"]);
 });
 
 test("separate shown items", () => {

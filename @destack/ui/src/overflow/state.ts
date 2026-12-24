@@ -277,7 +277,7 @@ export class OverflowState {
                     most = middle;
                 } else {
                     fewest = middle + 1;
-                    next = this.#length(container, overflow) - ROUNDING;
+                    next = Math.min(whole, this.#length(container, overflow)) - ROUNDING;
                 }
             }
             hidden = new Set(order.slice(0, fewest));
