@@ -448,7 +448,48 @@ export class ActionHost {
         const isHere = isOpen || governing === scope;
         const decider = isHere ? client : await this.client(governing, signal);
         await decider.$declare(types);
-        yield* Subscription.values(decider.$source.check(object, check), signal);
+
+        // look for a parent of a new child, else ask for the permission
+        if (id === null && child !== undefined) {
+            yield* this.#permitsChild(decider, object, check, signal);
+        } else {
+            yield* Subscription.values(decider.$source.check(object, check), signal);
+        }
+    }
+
+    /** Follow whether the person has a parent to add a child to, or may create one. */
+    #permitsChild(
+        client: ObjectReplica,
+        parent: ObjectType,
+        { permission }: PermissionCheck,
+        signal: AbortSignal,
+    ): AsyncGenerator<boolean> {
+        // follow one parent they may add to, answering no once the home told so
+        const query = client.$collection(parent).findMany({ permission, limit: 1 });
+        const live = query.subscribe();
+        const having = async function* (): AsyncGenerator<boolean> {
+            try {
+                for await (const { value, isComplete } of Subscription.watch(live, signal)) {
+                    // read again before a no, as a query opened again starts at its earlier result
+                    if (value.length > 0) {
+                        yield true;
+                    } else if (isComplete) {
+                        yield (await query).length > 0;
+                    }
+                }
+            } finally {
+                await live.close();
+            }
+        };
+
+        // follow whether they may create one, which a parent under another needs first
+        const isFree = parent.parent === undefined || parent.parent.optional;
+        const making =
+            isFree && parent.creation() !== undefined
+                ? [this.permits(parent.creationCheck(client.$scope), signal)]
+                : [];
+
+        return Observable.latest([having(), ...making], (answers) => answers.some(Boolean));
     }
 
     /** Take the client of the universe the page's people live in. */
@@ -1152,6 +1193,25 @@ export class ActionRegistry {
         return handler?.accepts?.(given, element) ?? true;
     }
 
+    /** Read the types of the objects an input takes, for a parent of any type the hosts. */
+    objectTypes(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        given: JsonObject,
+    ): readonly ObjectTypeReference[] | "any" {
+        // take the types the input lists
+        const types = input.objectTypes(given);
+        const client = this.clientOf(action, input, element);
+        const object = action.call?.object;
+        const isParent = ActionRegistry.#isParent(action, input);
+        if (types !== "any" || !isParent || client === undefined || object === undefined) {
+            return types;
+        }
+
+        return object.parents(client.$objects.value).map((each) => each.typeReference);
+    }
+
     /** Report whether a person picks an input from a list at an element. */
     isListed(action: Action, input: ActionInput, element: Element | null): boolean {
         const key = DeclarationReference.key(action.reference);
@@ -1202,7 +1262,7 @@ export class ActionRegistry {
             const where = await this.where(action, input, element, given);
 
             return this.search(
-                { ...taken, types: input.objectTypes(given), where },
+                { ...taken, types: this.objectTypes(action, input, element, given), where },
                 text,
                 scope,
                 localization,
@@ -1846,17 +1906,30 @@ export class ActionRegistry {
         if (isAdding && parents.length > 0) {
             return parents.map((each) => object.creationCheck(each.scope, each));
         }
-        // check nothing for another method on the scope, or while the person has not chosen a parent
-        else if (!call.isCreation || (object.parent !== undefined && !object.parent.optional)) {
+        // check nothing for another method on the scope
+        const client = this.#clientOf(object.typeReference, this.#host?.scope);
+        if (!call.isCreation || client === undefined) {
             return [];
         }
-
         // check creating it in the space
-        const client = this.#clientOf(object.typeReference, this.#host?.scope);
+        else if (object.parent === undefined || object.parent.optional) {
+            return [object.creationCheck(client.$scope, undefined, call.method)];
+        }
 
-        return client === undefined
+        // check having a parent of its one type, while the person has not chosen one
+        const [possible, ...others] = object.parents(client.$objects.value);
+
+        return possible === undefined || others.length > 0
             ? []
-            : [object.creationCheck(client.$scope, undefined, call.method)];
+            : [
+                  {
+                      ...possible.typeReference,
+                      scope: client.$scope,
+                      id: null,
+                      permission: object.parent.add,
+                      child: object.typeReference,
+                  },
+              ];
     }
 
     /** Read the references in an input's value whose scope the page opens. */
@@ -3030,8 +3103,9 @@ export class ActionRegistry {
                 // read the input's one type in the replica of the objects the action is on
                 const objects = input.objects;
                 const client = this.clientOf(action, input, element);
-                const [reference, ...others] =
-                    objects?.types === "any" ? [] : (objects?.types ?? []);
+                const types =
+                    objects === undefined ? [] : this.objectTypes(action, input, element, {});
+                const [reference, ...others] = types === "any" ? [] : types;
                 const isDeclared = objects?.initial !== undefined;
                 const isOneType = reference !== undefined && others.length === 0;
                 const isParent = isOneType && ActionRegistry.#isParent(action, input);

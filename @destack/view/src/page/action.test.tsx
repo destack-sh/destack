@@ -1544,7 +1544,7 @@ test("offer to add what the home alone attaches to a memo", async () => {
     expect((await host.permits(check, asking.signal).next()).value).toBe(true);
 });
 
-test("check nothing for a nested object until its parent is chosen", async () => {
+test("check a nested object by its parent, any possible one until it is chosen", async () => {
     // offer a step, which goes under a card alone
     const step = defineObject(
         {
@@ -1553,22 +1553,43 @@ test("check nothing for a nested object until its parent is chosen", async () =>
             title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
             scope: board,
             fields: {},
-            access: { permissions: { read: through("parent", "read") } },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
             traits: [nested({ in: card, add: "write" })],
         },
-        (method) => ({ create: method.create({ title: t`New step` }) }),
+        (method) => ({ list: method.list(), create: method.create({ title: t`New step` }) }),
     );
-    const { actions, cards, clients } = await openPage();
-    const [client] = clients;
-    const apples = present(cards[0], "the first card");
+    const [client] = await openBoards({ card, step });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const { id } = await client.card.create({ title: "Apples" });
+    const apples = card.policy.reference(client.$scope, id);
     const create = step.action("create");
 
     // choose no card, then one
-    expect([
-        actions.checks(create, null),
-        actions.checks(create, null, { parent: JsonValue.object(apples) }),
-    ]).toEqual([
-        [],
+    const possible = present(actions.checks(create, null), "the checks without a card");
+    expect([possible, actions.checks(create, null, { parent: JsonValue.object(apples) })]).toEqual([
+        [
+            {
+                ...card.typeReference,
+                scope: client.$scope,
+                id: null,
+                permission: "write",
+                child: step.typeReference,
+            },
+        ],
         [
             {
                 ...card.typeReference,
@@ -1579,6 +1600,19 @@ test("check nothing for a nested object until its parent is chosen", async () =>
             },
         ],
     ]);
+
+    // permit it while the board has a card
+    const asking = new AbortController();
+    onTestFinished(() => asking.abort());
+    const permitted = actions.permits(possible, asking.signal);
+    expect((await permitted.next()).value).toBe(true);
+    await client.card.delete({ id });
+    for await (const isPermitted of permitted) {
+        // stop once the board has none
+        if (!isPermitted) {
+            break;
+        }
+    }
 });
 
 test("create in the space a type whose field alone is called parent", async () => {
@@ -2488,9 +2522,26 @@ test("create more from the first question inside an object of the same type", as
 });
 
 test("start a creation in the only parent the person may add to", async () => {
-    // keep notes in books, each written in by its author
     const owned = { owner: field.reference(principal.user).caller() };
     const title = field.string(schema.string()).labeled(t`Title`);
+
+    // keep labels on any type that takes them
+    const label = defineObject(
+        {
+            name: "label",
+            plural: "labels",
+            title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+            scope: board,
+            traits: [nested({ in: "any", add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ create: method.create({ title: t`New label` }) }),
+    );
+
+    // keep notes in books, each written in by its author
     const book = defineObject(
         {
             name: "book",
@@ -2498,6 +2549,7 @@ test("start a creation in the only parent the person may add to", async () => {
             title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
             scope: board,
             fields: { ...owned, author: field.reference(principal.user), title },
+            attachments: [label.attach({ by: "write" })],
             access: {
                 permissions: { read: relation("owner"), write: relation("author") },
                 reserved: ["read", "write"],
@@ -2519,22 +2571,6 @@ test("start a creation in the only parent the person may add to", async () => {
         },
         (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
     );
-
-    // keep labels on objects of any type
-    const label = defineObject(
-        {
-            name: "label",
-            plural: "labels",
-            title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
-            scope: board,
-            traits: [nested({ in: "any", add: "write" })],
-            fields: { title },
-            access: {
-                permissions: { read: through("parent", "read"), write: through("parent", "write") },
-            },
-        },
-        (method) => ({ create: method.create({ title: t`New label` }) }),
-    );
     const [client] = await openBoards({ book, note, label });
     const actions = new ActionRegistry();
     const attaching = new AbortController();
@@ -2550,8 +2586,8 @@ test("start a creation in the only parent the person may add to", async () => {
         attaching.signal,
     );
 
-    // cancel the question of a note without a book, with another author's, with one and with two,
-    //  and of a label with one book
+    // ask nothing without a book and with another author's
+    //  and cancel the question of a note and a label with one book, and of a note with two
     const questions: JsonObject[] = [];
     actions.prompt(async ({ values }: ActionQuestion) => {
         questions.push(values);
@@ -2569,17 +2605,18 @@ test("start a creation in the only parent the person may add to", async () => {
 
     // list the books the question offers
     const localization = Localization.of("en", [], { timeZone: "UTC" });
-    const parent = note.action("create").inputs.find(({ name }) => name === "parent");
-    const objects = present(parent?.objects, "the books of a new note");
+    const input = note.action("create").inputs.find(({ name }) => name === "parent");
+    const objects = present(input?.objects, "the books of a new note");
     const offered = await actions.search(objects, "", client.$scope, localization);
 
+    const parent = book.reference(client.$scope, id);
     expect({
         questions,
         offered: offered
             .map((choice) => choice.title)
             .toSorted((left, right) => left.localeCompare(right)),
     }).toEqual({
-        questions: [{}, {}, { parent: book.reference(client.$scope, id) }, {}, {}],
+        questions: [{ parent }, { parent }, {}],
         offered: ["Log", "Plans"],
     });
 });
