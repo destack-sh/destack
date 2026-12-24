@@ -20,12 +20,14 @@ const ICON_SIZE = `calc(${MEDIA_SIZE} * 3 / 5)`;
 
 /** The styles of a tile and its parts. */
 const styles = style.create({
+    // start the title at the icon's edge
     tile: {
         display: "grid",
-        justifyItems: "center",
+        justifyItems: "start",
         gap: space[2],
+        boxSizing: "border-box",
         inlineSize: TILE_WIDTH,
-        paddingBlock: space[3],
+        padding: space[2],
         borderRadius: radius[4],
         color: color.foreground,
         textDecoration: "none",
