@@ -1,4 +1,4 @@
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Message } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import { DeclarationName, defineKind, PackageVersion } from "@destack/package";
