@@ -36,16 +36,25 @@ export function PaletteDialog(): JSX.Element {
     const palette = usePalette();
     onCleanup(palette.handle());
 
-    // mount the palette's view once an app shows, before the person opens it
+    // mount the palette in Home once an app shows, elsewhere at its first opening
     const frames = useFrames();
     const view = useView();
+    const isHome = () => {
+        const { installation } = present(
+            ViewAddress.from(Palette.view(view().address)),
+            "the palette's address",
+        );
+
+        return view().installation.name === installation;
+    };
     const isReady = createMemo<boolean>(
         (wasReady) =>
             wasReady === true ||
             palette.opening() !== null ||
-            frames()
-                .frames()
-                .some((frame) => frame.isShown()),
+            (isHome() &&
+                frames()
+                    .frames()
+                    .some((frame) => frame.isShown())),
     );
 
     // show the palette in a command dialog while open, closing it with the dialog
