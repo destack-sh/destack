@@ -8,6 +8,7 @@ import { text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { connectPostgres } from "./connection.ts";
 import { PostgresConnector } from "./connector.ts";
+import { testHost } from "@destack/test/host";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
 
@@ -26,10 +27,10 @@ onPostgresql(
         // run in a world of its own
         const world = testSimulation().environment("test");
 
-        // store the notes in a schema dropped after the test
+        // store the notes in a schema of this run, dropped after the test
         const address = TestDatabase.address();
         const administration = postgres(address, { max: 1 });
-        const name = `test_${Uuid.v4(world.random).replaceAll("-", "")}`;
+        const name = `test_${Uuid.v4(testHost().random).replaceAll("-", "")}`;
         await administration.unsafe(`CREATE SCHEMA "${name}"`);
         onTestFinished(async () => {
             await administration.unsafe(`DROP SCHEMA "${name}" CASCADE`);
