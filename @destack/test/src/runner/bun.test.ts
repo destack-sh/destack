@@ -17,7 +17,10 @@ test("show where hanging tests wait", async () => {
     // run a file with a wait, a plain promise and a test that ends
     const { process } = testHost();
     const command = ["bun", "test", "--timeout=100", `--preload=${PRELOAD}`, FILE];
-    const { code, stderr } = await process.run(command);
+
+    // leave out GitHub's variable, which adds an annotation to each failure
+    const { GITHUB_ACTIONS: _, ...variables } = process.variables;
+    const { code, stderr } = await process.run(command, { variables });
 
     // write its lines without times and positions
     const lines = new TextDecoder()
