@@ -2700,6 +2700,13 @@ test("list the rows a caller has a named permission on, live on the device", asy
     await device.client.notebook.create({ spaceId, name: "Diary" }).predicted;
     await follow(1);
 
+    // find it alone behind the ones he only reads
+    const [last] = await device.client.notebook.findMany({
+        orderBy: { name: "desc" },
+        permission: "write",
+        limit: 1,
+    });
+
     // replicate a notebook of another space, whose home alone decides it
     const { $database } = device.client;
     const [stored] = await $database.select().from(notebook.table).limit(1);
@@ -2722,11 +2729,13 @@ test("list the rows a caller has a named permission on, live on the device", asy
 
     expect({
         listed,
+        last: last?.name,
         everywhere,
         readable: await readable(),
         errors: device.errors,
     }).toEqual({
         listed: [[], ["Research"], [], ["Diary"]],
+        last: "Diary",
         everywhere: ["Diary", "Elsewhere"],
         readable: ["Diary", "Research", "Travel"],
         errors: [],
