@@ -129,6 +129,8 @@ interface Visit {
     readonly isHidden?: boolean;
     /** Whether a reload brought the page here. */
     readonly isReloaded?: boolean;
+    /** Whether another page of the origin is open until the person hides this one. */
+    readonly isAccompanied?: boolean;
     /** Put something on the page, returning how to take it off. */
     readonly place?: () => () => void;
 }
@@ -161,11 +163,23 @@ function play(): () => void {
     return () => audio.remove();
 }
 
+/** Open a reload stream that sends nothing. */
+async function idle(): Promise<Response> {
+    return new Response(new ReadableStream<Uint8Array>());
+}
+
 /** Serve another build to a visited page, then clear it and hide it. */
-async function outdate({ isTouched, isHidden = false, isReloaded = false, place }: Visit) {
+async function outdate({
+    isTouched,
+    isHidden = false,
+    isReloaded = false,
+    isAccompanied = false,
+    place,
+}: Visit) {
     // open the page as the person left it
     await using simulation = testSimulation();
-    const browser = new BrowserSimulation(simulation).environment("page");
+    const browsers = new BrowserSimulation(simulation);
+    const browser = browsers.environment("page");
     const { display, navigation } = browser;
     Object.defineProperty(navigator, "userActivation", {
         value: { hasBeenActive: isTouched },
@@ -181,6 +195,14 @@ async function outdate({ isTouched, isHidden = false, isReloaded = false, place 
         display.turn("hidden");
     }
 
+    // open another page, which stays on its build
+    const closing = new AbortController();
+    if (isAccompanied) {
+        const other = browsers.environment("other");
+        const standing = new PageBuilds({ ...other, network: { ...other.network, fetch: idle } });
+        standing.follow("https://app.test/other", "build-1", "2026.12.1", closing.signal);
+    }
+
     // serve another build
     const network = { ...browser.network, fetch: async () => new Response(CHANGE) };
     const builds = new PageBuilds({ ...browser, network });
@@ -189,8 +211,9 @@ async function outdate({ isTouched, isHidden = false, isReloaded = false, place 
     const atOnce = navigation.loads.length;
     const isOffered = builds.isOutdated();
 
-    // clear the page and hide it
+    // clear the page, close the other one and hide it
     remove?.();
+    closing.abort();
     display.turn("visible");
     await simulation.wait(simulation.clock.sleep(1));
     display.turn("hidden");
@@ -224,6 +247,15 @@ test("reload an outdated page once nobody uses it", async () => {
     expect({
         untouched: await outdate({ isTouched: false, isReloaded: true }),
         hidden: await outdate({ ...hidden, isReloaded: true }),
+    }).toEqual({ untouched: offered, hidden: offered });
+});
+
+test("offer the reload while another page of the origin is open", async () => {
+    // reload once the other page closed and the person leaves
+    const offered = { atOnce: 0, isOffered: true, afterHiding: 1 };
+    expect({
+        untouched: await outdate({ isTouched: false, isAccompanied: true }),
+        hidden: await outdate({ isTouched: true, isHidden: true, isAccompanied: true }),
     }).toEqual({ untouched: offered, hidden: offered });
 });
 

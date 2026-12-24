@@ -1,4 +1,4 @@
-import type { Environment } from "@destack/environment";
+import { type Environment, waitAborted } from "@destack/environment";
 import { Version } from "@destack/schema";
 import { type Accessor, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
@@ -18,6 +18,9 @@ const RECONNECT_MILLISECONDS = 3_000;
 
 /** The status of a briefly unavailable origin (RFC 9110). */
 const UNAVAILABLE_STATUS = 503;
+
+/** The lock each open page of an origin shares while it lives. */
+const PAGE_LOCK = "destack:page";
 
 /** How a reload stream ends: a change of build, or the page's stop. */
 export type ReloadEnd = "change" | "stop";
@@ -166,6 +169,11 @@ export class PageBuilds {
         }
         this.#builds.add(key);
 
+        // count the page among its origin's open pages with its first build
+        if (this.#builds.size === 1) {
+            this.#stand(signal).catch(reportError);
+        }
+
         // mark or reload the page once its build changes
         new ReloadStream(path, build, this.#environment)
             .follow(signal)
@@ -190,6 +198,25 @@ export class PageBuilds {
             });
     }
 
+    /** Share the lock of the origin's open pages until the signal aborts. */
+    async #stand(signal: AbortSignal): Promise<void> {
+        const { locks } = this.#environment;
+        await locks
+            .request(PAGE_LOCK, { mode: "shared", signal }, async () => await waitAborted(signal))
+            .catch((error: unknown) => {
+                if (!signal.aborted) {
+                    throw error;
+                }
+            });
+    }
+
+    /** Report whether no other page of the origin is open. */
+    async #isAlone(): Promise<boolean> {
+        const { held } = await this.#environment.locks.query();
+
+        return held.filter(({ name }) => name === PAGE_LOCK).length <= 1;
+    }
+
     /** Reload the page once nobody uses it, marking it outdated until then. */
     async #renew(signal: AbortSignal): Promise<void> {
         // leave a page in a frame to the shell around it
@@ -203,13 +230,17 @@ export class PageBuilds {
         // offer first on a page a reload brought here, which would reload without end
         let isOffering = isReloaded();
         while (!signal.aborted) {
+            // look for other pages, whose device a new build would take
+            const isAlone = await this.#isAlone();
+
             // read whether the person left it or never touched it
             const isTouched = navigator.userActivation.hasBeenActive;
             const isLeft =
                 display.visibility() === "hidden" && !isTextField(document.activeElement);
 
             // reload it where nothing is lost
-            if (!isOffering && (isLeft || !isTouched) && !isBusy(isTouched)) {
+            const isUnused = (isLeft || !isTouched) && !isBusy(isTouched);
+            if (!isOffering && isAlone && isUnused) {
                 navigation.reload();
 
                 return;
