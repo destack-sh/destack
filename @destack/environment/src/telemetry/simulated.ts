@@ -28,12 +28,7 @@ import type { Random } from "../random/random.ts";
 import { TraceIdGenerator } from "./generator.ts";
 import { type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
 import { SpanPath } from "./span.ts";
-import {
-    STATEMENT_EXECUTION_METRIC,
-    STATEMENT_PREPARE_METRIC,
-    STATEMENT_SHAPES_ATTRIBUTE,
-    StatementShape,
-} from "./statement.ts";
+import { STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "./statement.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
 import { STATE_ATTRIBUTE } from "./state.ts";
 import { recordSpanDuration } from "./runner.ts";
@@ -522,51 +517,24 @@ export class SimulatedTelemetry implements Telemetry {
 
     /** Count and time the statements by shape, their operation and table, the most first. */
     async shapes(): Promise<StatementShape[]> {
-        // add each database's points of the statements' histograms under their shape, apart from transactions
+        // add each database's points under their shape, apart from transactions
         const counts = new Map<string, StatementShape>();
         for (const { metrics } of (await this.metrics()).flatMap((each) => each.scopeMetrics)) {
             for (const metric of metrics) {
-                const { name } = metric.descriptor;
                 if (
-                    (name === DURATION ||
-                        name === STATEMENT_EXECUTION_METRIC ||
-                        name === STATEMENT_PREPARE_METRIC) &&
+                    metric.descriptor.name === DURATION &&
                     metric.dataPointType === DataPointType.HISTOGRAM
                 ) {
                     for (const { attributes, value } of metric.dataPoints) {
                         // name the shape by its operation and table, a query without either by its kind
-                        const shape = StatementShape.key(attributes);
+                        const name = StatementShape.key(attributes);
                         if (attributes["db.operation.name"] !== TRANSACTION) {
-                            const known = counts.get(shape) ?? {
-                                name: shape,
-                                count: 0,
-                                seconds: 0,
-                                execution: 0,
-                                prepares: 0,
-                                preparation: 0,
-                            };
-                            const sum = value.sum ?? 0;
-
-                            // add a duration point's statements and time
-                            if (name === DURATION) {
-                                counts.set(shape, {
-                                    ...known,
-                                    count: known.count + value.count,
-                                    seconds: known.seconds + sum,
-                                });
-                            }
-                            // add an execution point's engine time
-                            else if (name === STATEMENT_EXECUTION_METRIC) {
-                                counts.set(shape, { ...known, execution: known.execution + sum });
-                            }
-                            // add a prepare point's prepares and their time
-                            else {
-                                counts.set(shape, {
-                                    ...known,
-                                    prepares: known.prepares + value.count,
-                                    preparation: known.preparation + sum,
-                                });
-                            }
+                            const known = counts.get(name);
+                            counts.set(name, {
+                                name,
+                                count: (known?.count ?? 0) + value.count,
+                                seconds: (known?.seconds ?? 0) + (value.sum ?? 0),
+                            });
                         }
                     }
                 }
