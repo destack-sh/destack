@@ -25,6 +25,7 @@ import {
 import { Digest, present, schema } from "@destack/schema";
 import {
     HOST_PARAMETER,
+    HOSTED_PARAMETERS,
     SCENARIO_ADDRESS,
     SCENARIO_VIEW,
     ViewContext,
@@ -32,7 +33,6 @@ import {
 import { FrameFailure, PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
-import { ViewHost } from "../page/context.ts";
 import { VIEW_PARAMETER } from "./page/address.ts";
 import { ViewError } from "../error/error.ts";
 import { CallError } from "@destack/object";
@@ -514,7 +514,7 @@ export class ScenarioServer {
 
         // keep the view's own query in its path
         const query = new URLSearchParams(url.search);
-        for (const [parameter] of ViewHost.parameters(url)) {
+        for (const parameter of HOSTED_PARAMETERS) {
             query.delete(parameter);
         }
         const at = query.size === 0 ? path : `${path}?${query.toString()}`;
