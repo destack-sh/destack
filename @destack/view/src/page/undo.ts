@@ -182,6 +182,9 @@ export class PageUndo {
 
     /** Follow what each stack can undo and redo, and close groups at gestures, until aborted. */
     listen(signal: AbortSignal): void {
+        // close every group at the first gesture, then those of the stacks changed since
+        const open = new Set(this.stacks);
+
         // follow each stack's undo and redo, and note the run acting as each mutation is queued
         const tasks = TaskGroup.detached(signal);
         for (const [position, stack] of this.stacks.entries()) {
@@ -200,6 +203,9 @@ export class PageUndo {
                 }
             });
             const stop = stack.listen((mutation) => {
+                // close its group at the next gesture
+                open.add(stack);
+
                 // note the acting run and the edit's selection, the run's change now the newest
                 const run = this.#acting ?? null;
                 origins.set(mutation, { run, selection: this.#selecting ?? null });
@@ -224,19 +230,12 @@ export class PageUndo {
             signal.addEventListener("abort", stop, { once: true });
         }
 
-        // close every open group as a gesture starts, once for the events one input fires in one task
-        let isClosing = false;
+        // close the open groups as a gesture starts
         const close = () => {
-            if (isClosing) {
-                return;
-            }
-            isClosing = true;
-            queueMicrotask(() => {
-                isClosing = false;
-            });
-            for (const stack of this.stacks) {
+            for (const stack of open) {
                 void stack.close().catch((error: unknown) => globalThis.reportError(error));
             }
+            open.clear();
         };
         for (const gesture of GESTURES) {
             window.addEventListener(gesture, close, { capture: true, signal });
