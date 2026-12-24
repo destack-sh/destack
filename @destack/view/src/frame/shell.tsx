@@ -89,6 +89,7 @@ export const copyLink = defineAction({
     title: t.context("action")`Copy link`,
     icon: "link",
     keybinding: "mod+l",
+    focus: "any",
     input: { object: currentObject },
 });
 
