@@ -513,31 +513,34 @@ export class Feed implements Cache {
             : { ...followed, sequence: this.#sequence };
     }
 
-    /** Follow one query's items at each decided position until the signal aborts. */
+    /** Follow one query's items for an audience at each position until the signal aborts. */
     watch(
         name: string,
         query: Query,
+        audience: Audience,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
-        return this.#watched(name, query, signal, (dataflow) => dataflow.read(name));
+        return this.#watched(name, query, audience, signal, (dataflow) => dataflow.read(name));
     }
 
-    /** Follow one aggregate query's groups at each decided position until the signal aborts. */
+    /** Follow an aggregate query's groups for an audience at each position until aborted. */
     watchResults(
         name: string,
         query: Query,
+        audience: Audience,
         signal: AbortSignal,
     ): AsyncGenerator<{
         readonly value: readonly AggregateGroup[];
         readonly position: LogPosition;
     }> {
-        return this.#watched(name, query, signal, (dataflow) => dataflow.results(name));
+        return this.#watched(name, query, audience, signal, (dataflow) => dataflow.results(name));
     }
 
     /** Follow one query's result through the shared dataflow, deciding at each change or beat. */
     async *#watched<Result>(
         name: string,
         query: Query,
+        audience: Audience,
         signal: AbortSignal,
         resultOf: (dataflow: Dataflow) => Promise<Result>,
     ): AsyncGenerator<{ readonly value: Result; readonly position: LogPosition }> {
@@ -562,9 +565,14 @@ export class Feed implements Cache {
                 const since = last?.changed;
                 const isFirst = last === undefined;
                 const beats = this.beats.signal;
+
+                // decide by the audience's access as it is now
+                if (!isFirst) {
+                    await audience.refresh();
+                }
                 const read = await this.#useShared(
                     { [name]: query },
-                    EVERYONE,
+                    audience,
                     undefined,
                     async () => (isFirst ? this.database.log.position() : this.#head()),
                     async (shared) => ({
