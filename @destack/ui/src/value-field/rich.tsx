@@ -2,7 +2,7 @@ import { TaskGroup } from "@destack/environment";
 import { t } from "@destack/locale";
 import { type ActionType, LocalTextBuffer, TextSpan, TextState } from "@destack/object";
 import { schema } from "@destack/schema";
-import { createEffect, createSignal, type JSX, onCleanup, untrack, useLocale } from "@destack/view";
+import { type JSX, onCleanup, untrack, useLocale } from "@destack/view";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import {
@@ -54,18 +54,14 @@ export function RichTextInput(properties: RichTextInputProperties): JSX.Element 
     }
 
     // give its spans after each edit, none once blank
-    const [rope, setRope] = createSignal(text.read(), { ownedWrite: true, equals: false });
     const controller = new AbortController();
     onCleanup(() => controller.abort());
     TaskGroup.detached(controller.signal).run(async (signal) => {
-        for await (const next of text.watch(signal)) {
-            setRope(next);
+        for await (const rope of text.watch(signal)) {
+            const read = rope.read();
+            const isBlank = read.text().trim() === "";
+            properties.onValueChange(isBlank ? undefined : read.spans(text.schema));
         }
-    });
-    createEffect(rope, (next) => {
-        const read = next.read();
-        const isBlank = read.text().trim() === "";
-        properties.onValueChange(isBlank ? undefined : read.spans(text.schema));
     });
 
     return (
