@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import type { SimulatedTelemetry } from "@destack/environment/simulation";
 import { SpanPath } from "@destack/environment";
-import type { Check, Selector, TelemetryCheck } from "@destack/scenario";
+import { type Check, type Selector, TelemetryCheck } from "@destack/scenario";
 
 /** The span attribute counting the statements run inside a span, nested ones included. */
 const STATEMENTS = "db.client.operation.count";
@@ -453,5 +453,5 @@ function describe(selector: object): string {
 
 /** Keep the checks of telemetry, leaving those of observations to the driver. */
 function telemetryOf(checks: readonly Check[]): TelemetryCheck[] {
-    return checks.filter((check): check is TelemetryCheck => !("is" in check));
+    return checks.filter((check) => TelemetryCheck.is(check));
 }

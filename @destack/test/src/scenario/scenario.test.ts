@@ -158,11 +158,14 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
 };
 
 test("check observations", async () => {
-    // expect other marks after the second step and at the end
+    // expect other marks after the second step and at the end, and a limit of a text
     const misread = {
         ...createTallyMarkTwice,
         when: [{ mark: {} }, { mark: {}, then: [{ count: "marks", is: "5" }] }],
-        then: [{ count: "marks", is: "0" }],
+        then: [
+            { count: "marks", is: "0" },
+            { count: "marks", atMost: 5 },
+        ],
     } as const;
 
     expect([
@@ -173,6 +176,7 @@ test("check observations", async () => {
         [
             '{"mark":{}} observed {"count":"marks"} as "4", not "5"',
             'the end observed {"count":"marks"} as "4", not "0"',
+            'the end observed {"count":"marks"} as "4", not a number of at most 5',
         ],
     ]);
 });

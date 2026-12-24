@@ -6,6 +6,7 @@ import {
     type Interaction,
     Scenario,
     type SetStep,
+    TelemetryCheck,
 } from "@destack/scenario";
 import { Clock } from "@destack/environment";
 import {
@@ -1210,15 +1211,19 @@ class Watch {
 async function observe(driver: Driver, checks: readonly Check[], label: string): Promise<string[]> {
     const failures: string[] = [];
     for (const check of checks) {
-        // compare the observation with the expected value
-        if ("is" in check) {
-            const { is: _, ...observation } = check;
-            const value = await driver.observe(observation);
-            if (!isDeepStrictEqual(value, check.is)) {
-                failures.push(
-                    `${label} observed ${JSON.stringify(observation)} as ${JSON.stringify(value)}, not ${JSON.stringify(check.is)}`,
-                );
-            }
+        // leave telemetry to the recording
+        if (TelemetryCheck.is(check)) {
+            continue;
+        }
+
+        // compare the observation with its limit, else with the expected value
+        const { is, atMost, ...observation } = check;
+        const value = await driver.observe(observation);
+        const observed = `${label} observed ${JSON.stringify(observation)} as ${JSON.stringify(value)}`;
+        if (atMost !== undefined && !(typeof value === "number" && value <= atMost)) {
+            failures.push(`${observed}, not a number of at most ${atMost}`);
+        } else if (atMost === undefined && !isDeepStrictEqual(value, is)) {
+            failures.push(`${observed}, not ${JSON.stringify(is)}`);
         }
     }
 
