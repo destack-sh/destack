@@ -79,6 +79,7 @@ import {
 import { replicaCaller } from "../replica/caller.ts";
 import { Observable } from "../client/observable.ts";
 import {
+    abortable,
     Backoff,
     Notify,
     Pipe,
@@ -1725,6 +1726,10 @@ export class DeviceReplica<
         if (scope !== this.$scope && id !== this.$scope) {
             throw new TypeError(`object '${id}' is invalid: neither '${this.$scope}' nor in it`);
         }
+        // look for any object to add a child to
+        else if (id === null && check.child !== undefined) {
+            return this.#permitsChild(this.$type({ packageId, type }), name);
+        }
 
         // decide in the store over the replicated access rows
         const permission = PermissionReference.parse({ packageId, type, name });
@@ -1822,6 +1827,72 @@ export class DeviceReplica<
             watch: changes,
             close: async () => {},
         });
+    }
+
+    /** Follow whether the caller has an object of a type to add a child to, or may create one. */
+    #permitsChild(parent: ObjectType, permission: string): Subscription<boolean> {
+        // follow one they may add to, and the creation of one, which another parent needs first
+        const query = this.$collection(parent).findMany({ permission, limit: 1 });
+        const having = query.subscribe();
+        const isFree = parent.parent === undefined || parent.parent.optional;
+        const creating =
+            isFree && parent.creation() !== undefined
+                ? this.$permits(parent.creationCheck(this.$scope))
+                : undefined;
+        const { connection } = this.#connections;
+
+        // answer from the latest commit on, as an open query starts at its earlier result
+        const settle = (signal: AbortSignal) => this.#settle(signal);
+        const settled = async function* (
+            signal: AbortSignal,
+        ): AsyncGenerator<QuerySnapshot<boolean>> {
+            await settle(signal);
+            yield* Observable.latest<
+                QuerySnapshot<boolean> | ObjectConnectionState,
+                QuerySnapshot<boolean>
+            >(
+                [
+                    Subscription.watch(
+                        Subscription.map(having, (rows) => rows.length > 0),
+                        signal,
+                    ),
+                    ...(creating === undefined ? [] : [Subscription.watch(creating, signal)]),
+                    connection.watch(signal),
+                ],
+                (latest) => {
+                    // complete a no once the home answered or is out of reach
+                    const answers = latest.filter((each) => "value" in each);
+                    const isOffline = latest.some(
+                        (each) => "status" in each && ObjectConnectionState.isOffline(each),
+                    );
+                    const value = answers.some((each) => each.value);
+                    const [first, ...rest] = answers.map(({ position }) => position);
+
+                    return {
+                        value,
+                        position: LogPosition.earliest(present(first, "an answer"), ...rest),
+                        isComplete: value || isOffline || answers.every((each) => each.isComplete),
+                    };
+                },
+            );
+        };
+
+        // give a yes at once, and a no once it is complete
+        const possible = Subscription.from<boolean>({
+            ready: this.#access(),
+            read: async () => {
+                await this.#settle(this.#closing.signal);
+
+                return (await query).length > 0 || (await creating?.read()) === true;
+            },
+            latest: () => undefined,
+            watch: (signal) => settled(signal),
+            close: async () => {
+                await Promise.all([having.close(), creating?.close()]);
+            },
+        });
+
+        return Subscription.whole(possible, (isPossible) => isPossible);
     }
 
     /** List the tables of a type and of the types its objects may be under, at any depth. */
@@ -2530,17 +2601,15 @@ export class DeviceReplica<
             ? options.types
             : options.types.filter((type) => type.isTextSearched);
 
-        // match only types with the condition's fields
-        const { where: condition } = options;
-        const types =
-            condition === undefined
-                ? texted
-                : texted.filter((type) => SearchOptions.covers(type, condition));
+        // match only types with the condition's fields and the permission
+        const { where: condition, permission } = options;
+        const types = texted.filter((type) => SearchOptions.covers(type, options));
         const members = Object.fromEntries(
             types.map((type) => [
                 type.key,
                 this.$collection(type).findMany({
                     where: { AND: [condition ?? {}, where] },
+                    ...(permission === undefined ? {} : { permission }),
                     extras: { relevance: relevanceOf(type, search), changed: changedOf(type) },
                 }),
             ]),
@@ -2724,6 +2793,19 @@ export class DeviceReplica<
         const isReplicating = this.$objects.value.some((type) => type.storage !== "local");
 
         return isReplicating ? this.#access() : Promise.resolve();
+    }
+
+    /** Wait until every watch of the replica decided the commits so far. */
+    async #settle(signal: AbortSignal): Promise<void> {
+        // read the latest commit
+        const { sequence } = await this.$database.log.position();
+        const { promise, resolve } = Promise.withResolvers<void>();
+
+        // check now and each time the watches settle
+        const check = () => (this.$isSettled(sequence) ? resolve() : undefined);
+        const stop = this.$listen(check);
+        check();
+        await abortable(promise, signal).finally(stop);
     }
 
     /** Report whether every watch of the replica decided a commit. */
