@@ -445,11 +445,15 @@ async function attach(
 
     // let the view render and stream queries without blocking on access readiness
     const { ready } = await attaching;
-    ready.catch((error: unknown) => {
-        if (!signal.aborted) {
-            reportError(error);
-        }
-    });
+
+    // load the view's other pages once its objects are ready, so each opens at once
+    ready
+        .then(async () => await view.preload())
+        .catch((error: unknown) => {
+            if (!signal.aborted) {
+                reportError(error);
+            }
+        });
 }
 
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
@@ -644,6 +648,9 @@ export async function mount(
             // fail with a device that cannot open
             const { ready } = await attaching;
             await instruments.span("destack.page.ready", {}, () => ready);
+
+            // load the view's other pages, so each opens at once
+            view.preload().catch(reportError);
 
             return unmount;
         },
