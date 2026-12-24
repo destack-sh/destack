@@ -2567,8 +2567,21 @@ test("start a creation in the only parent the person may add to", async () => {
     await client.book.create({ title: "Plans", author: PERSON }).predicted;
     await actions.run(note.action("create"), null);
 
-    const parent = book.reference(client.$scope, id);
-    expect(questions).toEqual([{}, {}, { parent }, {}, {}]);
+    // list the books the question offers
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const parent = note.action("create").inputs.find(({ name }) => name === "parent");
+    const objects = present(parent?.objects, "the books of a new note");
+    const offered = await actions.search(objects, "", client.$scope, localization);
+
+    expect({
+        questions,
+        offered: offered
+            .map((choice) => choice.title)
+            .toSorted((left, right) => left.localeCompare(right)),
+    }).toEqual({
+        questions: [{}, {}, { parent: book.reference(client.$scope, id) }, {}, {}],
+        offered: ["Log", "Plans"],
+    });
 });
 
 test("start a creation that needs a time at the next half hour", async () => {

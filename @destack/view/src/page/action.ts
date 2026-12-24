@@ -1597,7 +1597,7 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<Choice[]> {
         // search the types' objects in the scope, else in the page's space, any type it has for any
-        const { types, where } = objects;
+        const { types, where, permission } = objects;
         const client = this.#clientOf(types === "any" ? undefined : types[0], scope);
         if (client === undefined) {
             return [];
@@ -1609,6 +1609,7 @@ export class ActionRegistry {
         const live = client.$search(text, {
             ...(types === "any" ? {} : { types: types.map((type) => client.$type(type)) }),
             ...(where === undefined ? {} : { where }),
+            ...(permission === undefined ? {} : { permission }),
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$source.connection);
@@ -3045,32 +3046,20 @@ export class ActionRegistry {
                 await client.$declare([reference]);
                 const type = client.$type(reference);
 
-                // read the object meeting the initial condition, or the possible parents
+                // read the object meeting the initial condition, or the possible parents up to a second
+                const { where, initial, permission } = objects;
                 const live = client
                     .$collection(type)
                     .findMany({
-                        where: { ...objects.where, ...objects.initial },
-                        limit: isDeclared ? 1 : CHOICES,
+                        where: { ...where, ...initial },
+                        limit: isDeclared ? 1 : 2,
+                        ...(permission === undefined ? {} : { permission }),
                     })
                     .subscribe();
                 const rows = await this.#read(live, client.$source.connection);
-                const ids = rows.map((row) => schema.string().parse(row["id"]));
-
-                // take the parents the person may add to, up to a second one
-                const add = isDeclared ? undefined : action.call?.object.parent?.add;
-                const possible: string[] = [];
-                for (const id of ids) {
-                    if (add === undefined || (await client.$check(type, id, add).read())) {
-                        possible.push(id);
-                    }
-                    if (possible.length > 1) {
-                        break;
-                    }
-                }
+                const [id, second] = rows.map((row) => schema.string().parse(row["id"]));
 
                 // start at the one possible object
-                const [id, second] = possible;
-
                 return id === undefined || second !== undefined
                     ? []
                     : [[input.name, type.reference(client.$scope, id)]];
