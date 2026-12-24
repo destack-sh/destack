@@ -32,6 +32,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    useReadable,
     useLocationState,
     usePageWindow,
     useAction,
@@ -214,6 +215,16 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const isLocked = () =>
         writing.isPermitted() === false || object.lifecycle.isLocked(properties.row, clock.now());
 
+    // leave out a description hidden from the person
+    const isDescribed =
+        subtitle === undefined
+            ? () => false
+            : useReadable(
+                  object,
+                  () => ({ scope: properties.row.scope, id: properties.row.id }),
+                  subtitle,
+              );
+
     // send images to the object's files, at the store of its scope
     const lookup = useContext(ObjectLookupContext);
     const objects = useClient({ type: object }, { scope: () => properties.row.scope });
@@ -375,30 +386,34 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
 
             {/* Description: a text field's characters, else a string, asked for by its label */}
             {subtitle !== undefined && (
-                <PageDescription>
-                    {object.fields[subtitle]?.type === "text" ? (
-                        <Show when={properties.row.id} keyed>
-                            {(id) => (
-                                <ObjectText
-                                    object={object}
-                                    scope={properties.row.scope}
-                                    id={id}
-                                    field={subtitle}
-                                    placeholder={placeholder()}
-                                    readonly={isLocked()}
-                                />
-                            )}
-                        </Show>
-                    ) : (
-                        <Editable
-                            multiline
-                            disabled={isLocked()}
-                            placeholder={isLocked() ? "" : placeholder()}
-                            value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
-                            onValueCommitted={(value) => write(subtitle, value)}
-                        />
-                    )}
-                </PageDescription>
+                <Show when={isDescribed()}>
+                    <PageDescription>
+                        {object.fields[subtitle]?.type === "text" ? (
+                            <Show when={properties.row.id} keyed>
+                                {(id) => (
+                                    <ObjectText
+                                        object={object}
+                                        scope={properties.row.scope}
+                                        id={id}
+                                        field={subtitle}
+                                        placeholder={placeholder()}
+                                        readonly={isLocked()}
+                                    />
+                                )}
+                            </Show>
+                        ) : (
+                            <Editable
+                                multiline
+                                disabled={isLocked()}
+                                placeholder={isLocked() ? "" : placeholder()}
+                                value={
+                                    schema.string().nullish().parse(properties.row[subtitle]) ?? ""
+                                }
+                                onValueCommitted={(value) => write(subtitle, value)}
+                            />
+                        )}
+                    </PageDescription>
+                </Show>
             )}
         </PageHeader>
     );
