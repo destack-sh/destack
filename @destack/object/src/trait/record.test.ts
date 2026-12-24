@@ -1555,6 +1555,7 @@ test("insert from another method", async () => {
         detachedFields: [],
         managerInstallationId: null,
         managerName: null,
+        managerObject: null,
         managerPackageId: null,
         createdAt: START,
         updatedAt: START,

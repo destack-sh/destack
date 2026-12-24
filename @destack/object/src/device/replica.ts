@@ -1764,16 +1764,19 @@ export class DeviceReplica<
         return this.$permits({ ...object.typeReference, scope: this.$scope, id, permission });
     }
 
-    /** Report whether an object's manager decides the change that a check asks about. */
-    async #isManaged(check: PermissionCheck, database: DatabaseConnection): Promise<boolean> {
+    /** Report whether an object's manager leaves people the change that a check asks about. */
+    async #isChangeable(check: PermissionCheck, database: DatabaseConnection): Promise<boolean> {
         // pass a check of a permission alone
         const { packageId, type, id, method, field } = check;
-        const object = this.$type({ packageId, type });
-        if (method === undefined || id === null || !object.isDeclarable()) {
-            return false;
+        if (method === undefined || id === null) {
+            return true;
         }
 
-        // ask the object's row
+        // ask the object's row, unless nothing manages its type
+        const object = this.$type({ packageId, type });
+        if (!object.isDeclarable()) {
+            return true;
+        }
         const row = await database
             .snapshot()
             .read(object.table)
@@ -1781,7 +1784,10 @@ export class DeviceReplica<
                 where: { id: object.identifier(id) },
             });
 
-        return row !== undefined && object.isManagedChange(method, row, field);
+        return (
+            row === undefined ||
+            object.isChangeable(row, field === undefined ? { method } : { field })
+        );
     }
 
     /** Follow whether the caller has a permission on the scope, an object in it or a new one. */
@@ -1815,7 +1821,7 @@ export class DeviceReplica<
                     id,
                 });
 
-                return decision.isAllowed && !(await this.#isManaged(check, database));
+                return decision.isAllowed && (await this.#isChangeable(check, database));
             }
 
             // else check it on the row of a new object, which no caller of another kind creates

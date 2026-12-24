@@ -312,6 +312,7 @@ test("guard columns by field", () => {
         detachedFields: "read",
         managerInstallationId: "read",
         managerName: "read",
+        managerObject: "read",
         managerPackageId: "read",
         note: "manage",
         revision: "read",

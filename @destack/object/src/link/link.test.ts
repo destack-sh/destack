@@ -739,6 +739,7 @@ test("read backlinks and live presentations through PRESENT", async () => {
             detachedFields: null,
             managerInstallationId: null,
             managerName: null,
+            managerObject: null,
             managerPackageId: null,
         },
         renamed: "Q4 Roadmap",

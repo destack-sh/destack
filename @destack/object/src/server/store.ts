@@ -6384,7 +6384,7 @@ export class ObjectStore {
         };
         const recorded = steps === undefined ? cascaded : { ...cascaded, steps };
 
-        return async (entry, caller, effect, code) => {
+        return async (entry, caller, effect, code, manager) => {
             // run the nested call in the method's scope, without undo steps for a cascade
             const result = await this.#runInside(
                 transaction,
@@ -6393,7 +6393,9 @@ export class ObjectStore {
                 effect !== "read",
                 code,
                 parent,
-                effect === "cascade" ? cascaded : recorded,
+                effect === "cascade"
+                    ? { ...cascaded, ...(manager === undefined ? {} : { manager }) }
+                    : recorded,
             );
 
             return result;

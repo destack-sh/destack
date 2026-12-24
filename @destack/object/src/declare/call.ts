@@ -384,7 +384,7 @@ export class ActionCall {
     applies(row: JsonObject, context: ActionContext): boolean {
         // leave out a change of what something manages
         const { object, method, field } = this;
-        if (object.isManagedChange(method, row, field)) {
+        if (!object.isChangeable(row, field === undefined ? { method } : { field })) {
             return false;
         }
         const where = this.#where(this.target);

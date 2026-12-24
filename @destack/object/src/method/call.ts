@@ -522,12 +522,13 @@ export class MethodCall<
         entry: sync.Call,
         effect: CallEffect,
         site: CallSite,
+        manager?: Manager,
     ): Promise<unknown> {
         if (this.run === undefined) {
             throw new TypeError(`'${this.object.name}.${this.name}' cannot run nested calls`);
         }
 
-        return this.run(entry, caller, effect, site);
+        return this.run(entry, caller, effect, site, manager);
     }
 
     /** Read the answers of calls as their methods' results, parsed by their output schemas. */
@@ -3081,7 +3082,8 @@ export class MethodCall<
             for (const child of children) {
                 const target = { scope: this.scope, id: RowRevision.parse(child).id };
                 const call = type.call(verb, type.target(target));
-                await this.#run(this.self, call, "cascade", this.#site());
+                const manager = await this.#managerWithin(type, child, parentId);
+                await this.#run(this.self, call, "cascade", this.#site(), manager);
             }
 
             // mark them trashed with the parent, or no longer
@@ -3149,21 +3151,77 @@ export class MethodCall<
         return id;
     }
 
+    /**
+     * Read the manager of a child that goes with its parent, absent for any other child.
+     *
+     * An object manages the child, and hangs on the same parent, so both go together.
+     * A stack's declaration hangs on no object, so its child refuses.
+     */
+    async #managerWithin(
+        type: ObjectType,
+        child: Row,
+        parentId: string,
+    ): Promise<Manager | undefined> {
+        // read the child's manager, leaving one people made or a stack declares
+        const columns = type.isDeclarable() ? Table.record(type.table, child) : undefined;
+        const manager =
+            columns === undefined || !Manager.isManaged(columns) ? null : Manager.read(columns);
+        if (manager?.object === undefined) {
+            return undefined;
+        }
+        const { id } = manager.object;
+
+        // take a child of the object that manages this one too
+        const own = this.manager;
+        if (
+            own !== null &&
+            own.installationId === manager.installationId &&
+            own.packageId === manager.packageId &&
+            own.object?.id === id
+        ) {
+            return manager;
+        }
+
+        // find the managing object, of a type its installation serves
+        const managing = this.objects.find((each) => each.identifies(id));
+        const location = this.#location;
+        if (
+            managing === undefined ||
+            location.kind !== "store" ||
+            location.store.as(managing, this.now).subject?.id !== manager.installationId
+        ) {
+            return undefined;
+        }
+
+        // require it below the parent
+        const table = managing.table[TABLE];
+        const row = await this.read<Table>(managing.table).findFirst({ where: { id } });
+        const parent =
+            row === undefined
+                ? undefined
+                : managing.parentReference(table.encode(table.row(Row.parse(row))));
+
+        return parent?.id === parentId ? manager : undefined;
+    }
+
     /** Refuse changing a managed object as a whole, such as deleting it, but as its manager. */
     requireUnmanaged(this: MethodCall): void {
-        // let the record's manager through
-        const manager = this.manager;
-        if (this.isDeclarable() && this.target !== undefined) {
+        // leave an object whose manager lets others delete it
+        const { manager } = this;
+        if (this.isDeclarable() && this.target !== undefined && !Manager.isDeletable(this.target)) {
             Manager.requireChangeable(this.target, manager, this.object.name);
         }
     }
 
-    /** Refuse changing a managed object's declared fields from anyone but its manager. */
+    /** Refuse changing the fields a manager decides from anyone but it. */
     requireUnmanagedFields(this: MethodCall, changed: readonly string[]): void {
-        // leave the fields no declaration sets, and the detached ones, to their own permissions
-        const { object, target } = this;
-        if (target !== undefined && changed.some((name) => object.isManaged(target, name))) {
-            this.requireUnmanaged();
+        // leave the fields nothing decides, and the detached ones, to their own permissions
+        const { object, manager } = this;
+        if (this.isDeclarable() && this.target !== undefined) {
+            const { target } = this;
+            if (changed.some((name) => !object.isChangeable(target, { field: name }))) {
+                Manager.requireChangeable(target, manager, object.name);
+            }
         }
     }
 
@@ -3248,6 +3306,7 @@ export type Run = (
     caller: AccessContext,
     effect: CallEffect,
     site: CallSite,
+    manager?: Manager,
 ) => Promise<unknown>;
 
 /** The input a call reads: the output of its method's input schema, a JSON object without one. */

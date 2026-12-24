@@ -128,6 +128,7 @@ export const record: TraitBehavior<{
                   managerInstallationId: present(columns["managerInstallationId"], "the manager"),
                   managerPackageId: present(columns["managerPackageId"], "the manager package"),
                   managerName: present(columns["managerName"], "the manager name"),
+                  managerObject: present(columns["managerObject"], "the managing object"),
                   detachedAt: present(columns["detachedAt"], "the detachment"),
               })
             : storage !== "events"

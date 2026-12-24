@@ -1092,6 +1092,7 @@ test("prepare and settle external work", async () => {
         managerInstallationId: null,
         managerPackageId: null,
         managerName: null,
+        managerObject: null,
         detachedAt: null,
         detachedFields: [],
         owner: principal.user.reference(Scope.universe.id, users.frank),
