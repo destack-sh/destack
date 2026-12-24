@@ -10,6 +10,7 @@ import {
     defineAction,
     currentObject,
     definePlaceKey,
+    ObjectConnectionState,
     ObjectError,
     Place,
     type Choice,
@@ -3178,8 +3179,56 @@ test("stop waiting for a silent scope", async () => {
     await testWorld().simulation.sleep(600);
     expect({ waiting, late: read() }).toEqual({
         waiting: [undefined, true, false],
-        late: [[], false, false],
+        late: [[], false, true],
     });
+});
+
+test("complete an offline scope with what it has", async () => {
+    // attach a board that is offline and has no card
+    const { actions, clients } = await openPage();
+    const [client] = clients;
+    client.$source.connection.set(ObjectConnectionState.offline(new Error("network is down")));
+    vi.spyOn(client, "$search").mockImplementation(() =>
+        Subscription.from({
+            ready: new Promise(() => {}),
+            read: () => new Promise(() => {}),
+            latest: () => undefined,
+            watch: async function* () {
+                const position = { log: "board", epoch: "first", sequence: 0 };
+                const value: SearchResult = { text: "zebra", isCorrected: false, hits: [] };
+                yield { value, position, isComplete: false };
+                await new Promise(() => {});
+            },
+            close: async () => {},
+        }),
+    );
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // search well before the wait for a silent scope ends
+    let found: SearchState | undefined;
+    render(
+        () => {
+            found = useSearch(() => "zebra", { types: [card], limit: 5 });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    await testWorld().simulation.sleep(100);
+    flush();
+
+    expect([found?.choices(), found?.isPending(), found?.isComplete()]).toEqual([[], false, true]);
 });
 
 test("search scopes live", async () => {

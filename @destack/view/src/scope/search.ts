@@ -1,5 +1,12 @@
 import { type Localization, t } from "@destack/locale";
-import { ActionInput, Choice, FilterField, type ObjectType, RECORD_TIMES } from "@destack/object";
+import {
+    ActionInput,
+    Choice,
+    FilterField,
+    ObjectConnectionState,
+    type ObjectType,
+    RECORD_TIMES,
+} from "@destack/object";
 import {
     Subscription,
     type ObjectReplica,
@@ -50,7 +57,7 @@ export interface SearchState {
     readonly choices: Accessor<readonly Choice[] | undefined>;
     /** Whether an answer is on its way, the last one shown meanwhile. */
     readonly isPending: Accessor<boolean>;
-    /** Whether every scope answered, so the order of the choices no longer changes. */
+    /** Whether every scope answered, is offline or took too long. */
     readonly isComplete: Accessor<boolean>;
     /** The counts of what it found by dimension and value, summed over its scopes. */
     readonly facets: Accessor<SearchFacets | undefined>;
@@ -321,7 +328,7 @@ interface SearchResults {
     readonly choices: readonly Choice[];
     /** The counts of what it found by dimension and value, summed over its scopes. */
     readonly facets: SearchFacets | undefined;
-    /** Whether every replica answered, so the choices keep their order. */
+    /** Whether every replica answered, is offline or took too long. */
     readonly isComplete: boolean;
 }
 
@@ -377,13 +384,22 @@ async function* follow(
                 results: answers.flatMap(({ search, latest }) =>
                     latest === null ? [] : [{ ...latest.value, ...search }],
                 ),
-                isComplete: answers.every(({ latest }) => latest?.isComplete === true),
+                isComplete:
+                    isLate ||
+                    answers.every(
+                        ({ search, latest }) =>
+                            latest !== null &&
+                            (latest.isComplete ||
+                                ObjectConnectionState.isOffline(
+                                    search.replica.$source.connection.value,
+                                )),
+                    ),
             };
         });
 
-        // list what is found so far, and that nothing is once every scope answered or one is late
+        // list what is found so far, or that nothing is once complete
         for await (const { results, isComplete } of watched) {
-            if (isComplete || isLate || results.some(({ hits }) => hits.length > 0)) {
+            if (isComplete || results.some(({ hits }) => hits.length > 0)) {
                 yield combine(results, isComplete);
             }
         }
