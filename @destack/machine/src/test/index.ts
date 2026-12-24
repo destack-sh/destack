@@ -11,5 +11,6 @@ export * from "./bucket.ts";
 export * from "./install.ts";
 export * from "./package.ts";
 export * from "./home.ts";
+export { JOTTER, TestRelease } from "./release.ts";
 export * from "./world.ts";
 export * from "../scenario/interaction.ts";
