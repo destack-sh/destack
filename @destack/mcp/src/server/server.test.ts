@@ -487,6 +487,16 @@ test("run several calls as one change", async () => {
                 "'title', 'priority', 'due', 'assignee', 'board', 'body', 'tags', 'labels'",
         ),
     );
+
+    // refuse a change of an object given inside the input
+    const misplaced = callTool(server, "call", {
+        calls: [{ object: "card", method: "update", input: { id: "$ship", body: "Sail" } }],
+    });
+    await expect(misplaced).rejects.toThrow(
+        new TypeError(
+            "BAD_REQUEST: method 'update' on 'card' is invalid: takes the object's 'id' beside 'input'",
+        ),
+    );
 });
 
 test("write and find tags and custom properties by name, and undo a change", async () => {

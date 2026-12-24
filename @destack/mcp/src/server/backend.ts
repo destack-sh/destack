@@ -3,6 +3,7 @@ import { Condition, Predicate } from "@destack/db";
 import { Failure } from "@destack/error";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import {
+    type Method,
     CallSite,
     type FlagContext,
     type FlagObjects,
@@ -418,6 +419,7 @@ export class ObjectStoreBackend implements McpBackend {
                 `method '${input.method}' on '${type.name}' is invalid: mutating methods require 'call'`,
             );
         }
+        ObjectStoreBackend.#requireTarget(type, declared, input);
         const { read } = await this.#read(type, input, new Map());
         const target = input.id === undefined ? undefined : await this.#locate(type, input.id);
         const given = { ...input, ...(target === undefined ? {} : { id: target.id }) };
@@ -589,6 +591,16 @@ export class ObjectStoreBackend implements McpBackend {
         }
     }
 
+    /** Refuse a call of an object's method that does not say which object. */
+    static #requireTarget(type: ObjectType, declared: Method, { id, method }: McpCallInput): void {
+        if (id === undefined && declared.target !== "scope") {
+            throw McpError.of(
+                "METHOD_INVALID",
+                `method '${method}' on '${type.name}' is invalid: takes the object's 'id' beside 'input'`,
+            );
+        }
+    }
+
     /** Read a mutating call's words, and name the object it creates for later calls. */
     async #prepare(input: McpCallInput, created: Map<string, ObjectReference>): Promise<McpWrite> {
         // resolve the method, and refuse read-only methods on the mutating call tool
@@ -602,6 +614,7 @@ export class ObjectStoreBackend implements McpBackend {
         }
 
         // take the object by its identifier, number, key, title or name
+        ObjectStoreBackend.#requireTarget(type, declared, input);
         const { environment } = this.#store;
         const target =
             input.id === undefined
