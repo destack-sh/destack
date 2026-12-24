@@ -913,8 +913,14 @@ function ToastItem(properties: {
     );
 
     // stand it behind the newer ones, and leave from where it stood last
-    const place = createMemo<ToastPlace>((last) =>
-        isLeaving() && last !== undefined ? last : stack.place(entry.id),
+    const place = createMemo<ToastPlace>(
+        (last) => (isLeaving() && last !== undefined ? last : stack.place(entry.id)),
+        {
+            equals: (one, other) =>
+                one.index === other.index &&
+                one.offset === other.offset &&
+                one.height === other.height,
+        },
     );
     const transform = () => {
         // shift it away from the edge, sliding it off while it leaves
