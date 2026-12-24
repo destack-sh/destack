@@ -1,6 +1,6 @@
 import { Cover, Glyph, Icon, Keybindings, ObjectFile } from "@destack/object";
 import { Shortcut } from "@destack/locale";
-import { Hours, PlainTime, Repeat, Timing } from "@destack/schema";
+import { Hours, PartialDate, PlainTime, Repeat, Timing } from "@destack/schema";
 import { ThemeDefinition } from "@destack/theme";
 import { PaletteSources } from "@destack/view/palette";
 import { createContext, useContext } from "@destack/view";
@@ -12,6 +12,7 @@ import { ShortcutInput } from "./shortcut.tsx";
 import { defineSchemaInput, SchemaInputs } from "./schema.tsx";
 import { ThemeInput } from "./theme.tsx";
 import { PlainTimeInput } from "./clock.tsx";
+import { PartialDateInput } from "./partial-date.tsx";
 import { PaletteSourcesInput } from "./palette.tsx";
 import { HoursInput } from "./hours.tsx";
 import { RepeatInput } from "./repeat.tsx";
@@ -24,6 +25,7 @@ const KIT_INPUTS = new SchemaInputs([
     defineSchemaInput({ schema: ObjectFile, placement: "inline", render: FileInput }),
     defineSchemaInput({ schema: Cover, placement: "block", render: CoverInput }),
     defineSchemaInput({ schema: PlainTime, placement: "inline", render: PlainTimeInput }),
+    defineSchemaInput({ schema: PartialDate, placement: "inline", render: PartialDateInput }),
     defineSchemaInput({ schema: Hours, placement: "inline", render: HoursInput }),
     defineSchemaInput({ schema: Repeat, placement: "inline", render: RepeatInput }),
     defineSchemaInput({ schema: Timing, placement: "block", render: TimingInput }),

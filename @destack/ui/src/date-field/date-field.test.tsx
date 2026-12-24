@@ -1,5 +1,5 @@
 import { Locale, Localization } from "@destack/locale";
-import { PlainDate, TimeZone } from "@destack/schema";
+import { type PartialDate, PlainDate, TimeZone } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { flush, type JSX, LocaleContext, useEnvironment } from "@destack/view";
 import { markup, press, render } from "@destack/view/test";
@@ -66,6 +66,27 @@ test("lay out segments by locale", () => {
             literal(".") +
             emptySegment("year", "Year", 9999, "yyyy") +
             "</div>",
+    ]);
+});
+
+test("take a day without its year where the year is optional", () => {
+    // type the leap day, then its year, then clear the year
+    const changes: (PartialDate | undefined)[] = [];
+    const container = drawIn("en-US", () => (
+        <DateField
+            isYearOptional
+            aria-label="Birthday"
+            onValueChange={(value) => changes.push(value)}
+        />
+    ));
+    focus(container, "month");
+    type("2", "2", "9", "1", "9", "8", "8", "Backspace");
+    const year = container.querySelector("[data-segment=year]");
+
+    expect([changes, container.textContent, year?.getAttribute("aria-label")]).toEqual([
+        ["02-29", "1988-02-29", "02-29"],
+        "02/29/yyyy",
+        "Year (optional)",
     ]);
 });
 

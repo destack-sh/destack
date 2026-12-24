@@ -6655,6 +6655,11 @@
             "locations": ["src/timeline/bar.tsx"],
             "translation": "Scadenza: {$p0}"
         },
+        "3lz6t4zjslc2u": {
+            "source": "Takes a day without its year, such as a birthday, while the year is empty.",
+            "locations": ["src/date-field/date-field.tsx"],
+            "translation": "Accetta un giorno senza anno, come un compleanno, finché l'anno è vuoto."
+        },
         "3m1l1jm6v71ph": {
             "source": "Paste style",
             "context": "action",
@@ -7303,6 +7308,12 @@
                 "src/resizable/resizable.tsx"
             ],
             "translation": "direzione"
+        },
+        "3ulczpwv33z75": {
+            "source": "Year (optional)",
+            "context": "label",
+            "locations": ["src/date-segment/format.ts"],
+            "translation": "Anno (facoltativo)"
         },
         "3uoxafbez5td": {
             "source": "Whether its files lie in rows or as a grid of cards.",
@@ -8558,6 +8569,12 @@
             "context": "label",
             "locations": ["src/text-editor/text-editor.tsx"],
             "translation": "Equazione"
+        },
+        "lf0ovw6bad4m": {
+            "source": "year optional",
+            "context": "label",
+            "locations": ["src/date-field/date-field.tsx"],
+            "translation": "anno facoltativo"
         },
         "lg1rpiwnafo": {
             "source": "added {$after} to {$field}",

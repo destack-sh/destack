@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { type Localization, t } from "@destack/locale";
-import { PlainDate, PlainTime, TimeZone } from "@destack/schema";
+import { type PartialDate, PlainDate, PlainMonthDay, PlainTime, TimeZone } from "@destack/schema";
 import type { DateSegmentFormat, DateSegmentKind, DateSegmentValues } from "./date-segment.tsx";
 
 /** The kinds of the parts `formatToParts` lists that a segment edits. */
@@ -15,6 +15,9 @@ const KINDS: ReadonlySet<string> = new Set<DateSegmentKind>([
 
 /** The earliest and latest year a date field takes, as four digits write them. */
 const YEARS = [1, 9999] as const;
+
+/** A year with a leap day, which has every day of the year. */
+const LEAP_YEAR = 2000;
 
 /** The months of a year. */
 const MONTHS = 12;
@@ -59,14 +62,17 @@ export type HourCycle = keyof typeof HOUR_CYCLES;
 const MINUTE = 60_000;
 
 /** The year, month and day segments of a date in a locale's order, bounds and numerals. */
-export class DateFormat implements DateSegmentFormat<PlainDate> {
+export class DateFormat implements DateSegmentFormat<PartialDate> {
     /** The segments and the literals between them in the locale's order. */
     readonly layout: readonly Intl.DateTimeFormatPart[];
     /** The locale the segments write and name themselves in. */
     readonly #locale: Localization;
+    /** Whether a date may lack its year, its segment empty. */
+    readonly #isYearOptional: boolean;
 
     /** Lay out a locale's date segments in the Gregorian calendar. */
-    constructor(locale: Localization) {
+    constructor(locale: Localization, isYearOptional = false) {
+        // lay out the segments
         const format = new Intl.DateTimeFormat(locale.tag, {
             year: "numeric",
             month: "2-digit",
@@ -77,7 +83,10 @@ export class DateFormat implements DateSegmentFormat<PlainDate> {
         this.layout = format
             .formatToParts(SAMPLE_DATE)
             .filter((part) => isDateSegment(part) || part.type === "literal");
+
+        // set the locale and the year
         this.#locale = locale;
+        this.#isYearOptional = isYearOptional;
     }
 
     /** Read the bounds of a segment, a day within its month once the month is known. */
@@ -113,7 +122,11 @@ export class DateFormat implements DateSegmentFormat<PlainDate> {
     name(kind: DateSegmentKind): string {
         // the year
         if (kind === "year") {
-            return this.#locale.render(t.context("label")`Year`);
+            return this.#locale.render(
+                this.#isYearOptional
+                    ? t.context("label")`Year (optional)`
+                    : t.context("label")`Year`,
+            );
         }
         // the month
         else if (kind === "month") {
@@ -175,11 +188,15 @@ export class DateFormat implements DateSegmentFormat<PlainDate> {
     }
 
     /** Read the date of the segments, undefined while one is empty or the date does not exist. */
-    valueOf(values: DateSegmentValues): PlainDate | undefined {
-        // wait for every segment
+    valueOf(values: DateSegmentValues): PartialDate | undefined {
+        // wait for every segment, but for an optional year
         const { year, month, day } = values;
-        if (year === undefined || month === undefined || day === undefined) {
+        if (month === undefined || day === undefined) {
             return undefined;
+        } else if (year === undefined) {
+            return this.#isYearOptional
+                ? PlainMonthDay.safeParse(`${pad(month)}-${pad(day)}`).data
+                : undefined;
         }
 
         // refuse a date outside its year's months and its month's days
@@ -194,28 +211,32 @@ export class DateFormat implements DateSegmentFormat<PlainDate> {
     }
 
     /** Split a date into the values of its segments, none for no date. */
-    valuesOf(date: PlainDate | undefined): DateSegmentValues {
-        return date === undefined
-            ? {}
-            : {
-                  year: PlainDate.year(date),
-                  month: PlainDate.month(date),
-                  day: PlainDate.day(date),
-              };
+    valuesOf(date: PartialDate | undefined): DateSegmentValues {
+        // leave every segment empty
+        if (date === undefined) {
+            return {};
+        }
+
+        // read the day in a leap year where the date lacks its year
+        const isYearless = PlainMonthDay.safeParse(date).success;
+        const full = isYearless ? PlainMonthDay.in(date, LEAP_YEAR) : date;
+        const day = { month: PlainDate.month(full), day: PlainDate.day(full) };
+
+        return isYearless ? day : { year: PlainDate.year(full), ...day };
     }
 
     /** Order two dates. */
-    compare(left: PlainDate, right: PlainDate): number {
+    compare(left: PartialDate, right: PartialDate): number {
         return PlainDate.compare(left, right);
     }
 
     /** Write a date as people read it. */
-    label(date: PlainDate): string {
-        return this.#locale.plainDate(date, { dateStyle: "medium" });
+    label(date: PartialDate): string {
+        return this.#locale.partialDate(date);
     }
 
     /** Write a date as a form submits it. */
-    write(date: PlainDate): string {
+    write(date: PartialDate): string {
         return date;
     }
 }
