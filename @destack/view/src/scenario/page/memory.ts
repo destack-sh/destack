@@ -1326,7 +1326,7 @@ export class MemorySpace {
         await home.database.migrate(declared.tables, { scope: MemorySpace.space });
 
         // serve the package
-        home.apply(servers, home.isolates);
+        home.apply(servers, home.handlerClients);
     }
 
     /** Open the person's replica of a scope once, keeping it as the scope's. */
