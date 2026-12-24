@@ -3115,6 +3115,10 @@ export class DeviceReplica<
         if (permission === undefined || object === undefined) {
             return EVERYONE;
         }
+        // show every local object, which only the device itself reads and writes
+        else if (object.storage === "local") {
+            return EVERYONE;
+        }
 
         // follow the caller's access as the replica has it, again with its groups on each refresh
         const follow = async () => {
