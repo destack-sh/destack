@@ -623,7 +623,15 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 
                 return (
                     <ObjectPicker
-                        types={typesIn(found(), input.objectTypes(properties.values))}
+                        types={typesIn(
+                            found(),
+                            actions.objectTypes(
+                                question.action,
+                                input,
+                                question.element,
+                                properties.values,
+                            ),
+                        )}
                         where={where}
                         permission={type.kind === "object" ? type.permission : undefined}
                         scope={() => found().$scope}
@@ -1933,7 +1941,10 @@ function ActionMenuPick(properties: {
 
     // create an object of the input's one type by its title
     const creating = createMemo(() => {
-        const types = input.type.kind === "object" ? input.objectTypes(properties.given) : "any";
+        const types =
+            input.type.kind === "object"
+                ? actions.objectTypes(action, input, element, properties.given)
+                : "any";
         const client = actions.clientOf(action, input, element);
 
         return types === "any" || client === undefined
