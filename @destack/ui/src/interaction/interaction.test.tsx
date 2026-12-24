@@ -908,6 +908,19 @@ test("suppress long-press leftovers", () => {
     }).toEqual({ prevented: [true, true, false], isFocused: true });
 });
 
+test("leave the menu to a gesture that takes the finger", () => {
+    // take a finger that waits, then ask for a menu as it lets go
+    const { element } = drawLongPress();
+    const finger = { pointerType: "touch" };
+    pointer(element, "pointerdown", 10, 10, finger);
+    pointer(element, "pointercancel", 10, 10, finger);
+    pointer(element, "pointerup", 10, 10, finger);
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    element.dispatchEvent(menu);
+
+    expect(menu.defaultPrevented).toBe(false);
+});
+
 test("limit long-press to pointers", () => {
     // hold a key and a mouse on an element that long-presses by finger alone
     const { element, calls, clock } = drawLongPress({

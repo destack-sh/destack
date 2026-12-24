@@ -151,7 +151,15 @@ export class LongPress {
         };
         view.addEventListener("pointermove", drift, options);
         view.addEventListener("pointerup", (event) => follow(event, false), options);
-        view.addEventListener("pointercancel", (event) => follow(event, true), options);
+
+        // leave the click and the menu to a gesture that takes the pointer
+        const lose = (event: PointerEvent): void => {
+            if (event.pointerId === pressed.pointerId) {
+                this.#end(event, true);
+                this.#leftovers.abort();
+            }
+        };
+        view.addEventListener("pointercancel", lose, options);
 
         // open the menu of a finger's long press nowhere but here
         this.#leftovers = new AbortController();
