@@ -153,7 +153,30 @@ test("wait for the exit motion of a shown menu alone", () => {
     expect({ drawn, opened, closed: reads.mock.calls.length }).toEqual({
         drawn: 0,
         opened: 0,
-        closed: 1,
+        closed: 2,
+    });
+});
+
+test("take the items off the page once the menu closed", async () => {
+    // open and close it, then let its exit motion end
+    const [container, menu] = drawMenu(() => <Items onSelect={() => undefined} />);
+    open(container);
+    const opened = menu()?.state.isPresent();
+    press("Escape");
+    flush();
+    const closing = menu()?.state.isPresent();
+    await vi.waitFor(() => expect(container.querySelectorAll("[role=menuitem]").length).toBe(0));
+
+    // open it again with its items
+    const closed = menu()?.state.isPresent();
+    open(container);
+    const items = [...container.querySelectorAll("[data-slot=menu-item]")];
+
+    expect({ opened, closing, closed, items: items.map((item) => item.textContent) }).toEqual({
+        opened: true,
+        closing: true,
+        closed: false,
+        items: ["Copy", "Paste", "Delete"],
     });
 });
 

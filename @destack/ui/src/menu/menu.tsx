@@ -577,12 +577,13 @@ export class MenuState<Payload = unknown> {
                 () => untrack(this.isOpen),
             );
         }
-        // hide it, and let go of its place once it is gone
+        // hide it, and let go of its place and its items once it is gone
         else {
             this.#dismissal.stop();
             const layer = TopLayer.of(content);
             layer.hidePopover(content);
             layer.leave(content, () => this.#unplace());
+            this.state.unmount(content);
 
             // move the focus where the owner asks
             const finalFocus = untrack(() => this.#options.finalFocus);
