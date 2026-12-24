@@ -830,7 +830,10 @@ export class DeviceReplica<
             .filter(({ key, description }) => {
                 const before = stored.get(key);
 
-                return before === undefined || !JsonValue.equals(before, description);
+                return (
+                    before === undefined ||
+                    (before !== description && !JsonValue.equals(before, description))
+                );
             });
         await this.$database.transaction(async (transaction) => {
             for (const row of rows) {
@@ -1055,6 +1058,9 @@ export class DeviceReplica<
         pool.declare(
             rows.filter((row) => !pool.objects.has(row.key)).map((row) => row.description),
         );
+        for (const row of rows) {
+            pool.recall(row.description);
+        }
         const typeOf = (key: string) => present(pool.objects.get(key), `the type ${key}`);
         const types = rows
             .map((row) => typeOf(row.key))

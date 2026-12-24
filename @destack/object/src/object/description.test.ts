@@ -742,6 +742,29 @@ test("refuse a description this engine's types reject", async () => {
     ]);
 });
 
+test("recall a stored description of the same release alone", () => {
+    // pool a type, and store its description as releases and source of its package wrote it
+    const described = ObjectDescription.of(note);
+    const stored = (version: string) => ({
+        ...described,
+        package: { ...described.package, version },
+    });
+    const isRecalled = (own: string, version: string) => {
+        const pool = ObjectTypePool.of([]);
+        const [type] = pool.declare([stored(own)]);
+        const description = stored(version);
+        pool.recall(description);
+
+        return pool.describe(present(type, "the declared type")) === description;
+    };
+
+    expect({
+        same: isRecalled("2026.9.1", "2026.9.1"),
+        earlier: isRecalled("2026.9.1", "2026.9.0"),
+        source: isRecalled("2026.9.1-dev", "2026.9.1-dev"),
+    }).toEqual({ same: true, earlier: false, source: false });
+});
+
 test("reference a type by the principal it represents", () => {
     // describe an own type and a principal type
     const own = ObjectDescription.reference(ObjectDescription.of(space));

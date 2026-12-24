@@ -21,6 +21,7 @@ import {
     toJsonSchema,
     type JsonObject,
     JsonValue,
+    Version,
 } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
@@ -505,6 +506,16 @@ export class ObjectTypePool {
         return descriptions.map((each) =>
             present(declared.get(ObjectDescription.key(each)), "the declared type"),
         );
+    }
+
+    /** Take the description an earlier process stored of a pooled type at the same release. */
+    recall(description: ObjectDescription): void {
+        const type = this.objects.get(ObjectDescription.key(description));
+        const { version } = description.package;
+        const isSame = type?.package.version === version && Version.isRelease(version);
+        if (type !== undefined && isSame) {
+            this.#descriptions.set(type, description);
+        }
     }
 
     /** Describe an object type as the description that declared it, else encode it once. */
