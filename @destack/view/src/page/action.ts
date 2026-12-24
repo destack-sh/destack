@@ -1914,10 +1914,14 @@ export class ActionRegistry {
         const { values } = this.#resolve(action, element, given);
         if (call.target !== undefined) {
             const { permission } = object.method(call.method);
+            const change = {
+                method: call.method,
+                ...(call.field === undefined ? {} : { field: call.field }),
+            };
 
             return this.#opened(values[call.target])
                 .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
-                .map((target) => ({ ...target, permission }));
+                .map((target) => ({ ...target, permission, ...change }));
         }
 
         // check adding to each parent an attachment or a nested object goes under
