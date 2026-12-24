@@ -123,8 +123,8 @@ export const CallRecord = Object.assign(callRecord, {
 
 /** A store's request to an installation's sandbox to run one handler of a call. */
 export const HandlerRequest = schema.object({
-    /** The session of the handler's mutation, which its requests to the store present. */
-    mutation: schema.string().min(1),
+    /** The run of the handler, which its requests to the store present. */
+    run: schema.string().min(1),
     /** The call the handler runs for. */
     call: CallRecord,
     /** The phase the handler runs, with the phase's arguments. */
@@ -140,7 +140,7 @@ export const HandlerRequest = schema.object({
 export type HandlerRequest = schema.Infer<typeof HandlerRequest>;
 
 /** The schema of an answer to a request. */
-const handlerAnswer = schema.union([
+const answerSchema = schema.union([
     schema.object({
         /** The result as JSON, null for none. */
         result: schema.json(),
@@ -153,12 +153,12 @@ const handlerAnswer = schema.union([
     }),
 ]);
 /** The answer to a request: its result as JSON, or its failure. */
-export type HandlerAnswer = schema.Infer<typeof handlerAnswer>;
+export type Answer = schema.Infer<typeof answerSchema>;
 
 /** The answer to a request: its result as JSON, or its failure. */
-export const HandlerAnswer = Object.assign(handlerAnswer, {
+export const Answer = Object.assign(answerSchema, {
     /** Answer what a request runs: its result, or what it threw. */
-    async of(run: () => Promise<JsonValue>): Promise<HandlerAnswer> {
+    async of(run: () => Promise<JsonValue>): Promise<Answer> {
         try {
             return { result: await run() };
         } catch (error) {
@@ -169,7 +169,7 @@ export const HandlerAnswer = Object.assign(handlerAnswer, {
     },
 
     /** Read an answer's result, throwing its failure as the call error it was. */
-    result(answer: HandlerAnswer): JsonValue {
+    result(answer: Answer): JsonValue {
         // throw the failure, caused by an error at the answering side's stack
         if ("error" in answer) {
             const { stack } = answer;
@@ -309,10 +309,10 @@ export const ExpandRequest = schema.object({
 /** A page of the principals in a subject set, as a handler asks for it. */
 export type ExpandRequest = schema.Infer<typeof ExpandRequest>;
 
-/** A handler's request to its store in its mutation's session. */
-export const SessionRequest = schema.object({
-    /** The session of the mutation the handler runs in. */
-    mutation: schema.string().min(1),
+/** A handler's request to its store in its run. */
+export const StoreRequest = schema.object({
+    /** The run that asks, by its random identifier. */
+    run: schema.string().min(1),
     /** What the handler asks of its store. */
     request: schema.discriminatedUnion("kind", [
         schema.object({
@@ -411,8 +411,8 @@ export const SessionRequest = schema.object({
         }),
     ]),
 });
-/** A handler's request to its store in its mutation's session. */
-export type SessionRequest = schema.Infer<typeof SessionRequest>;
+/** A handler's request to its store in its run. */
+export type StoreRequest = schema.Infer<typeof StoreRequest>;
 
 /** A method's result as JSON: its object's row, its page of rows, or its value. */
 export const HandlerResult = {

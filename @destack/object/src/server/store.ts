@@ -185,7 +185,7 @@ import type { RevisionShare } from "../history/line.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
-import type { Isolate } from "../handler/isolate.ts";
+import type { HandlerClient } from "../handler/client.ts";
 import type { MountFetch, ObjectPackage, PackageSource } from "./implementation.ts";
 import * as lists from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
@@ -464,8 +464,8 @@ export type ObjectStoreOptions = Omit<
     CallLog & {
         /** The package sources, the first one running the store's controllers. */
         readonly servers: readonly PackageSource[];
-        /** The isolates of the installations whose packages run here without a workload. */
-        readonly isolates?: readonly Isolate[];
+        /** The handler clients of the installations whose packages run here without a workload. */
+        readonly handlerClients?: readonly HandlerClient[];
         /** Open a package's release a scope runs, or a given version, absent for none. */
         readonly release?: ObjectStore["release"];
         /** The machine running the servers' provisioned resources, which providers require. */
@@ -698,8 +698,8 @@ export class ObjectStore {
     readonly #readers = new Map<string, Reader>();
     /** Each row shape's last listing. */
     readonly #rowListings = new Map<RowShape, RowListing>();
-    /** The options each catalog compiles with, apart from the servers and isolates. */
-    readonly #compiling: Omit<CatalogOptions, "servers" | "isolates">;
+    /** The options each catalog compiles with, apart from the servers and handler clients. */
+    readonly #compiling: Omit<CatalogOptions, "servers" | "handlerClients">;
     /** The policies of described types no server here serves yet. */
     #established: readonly Policy[] = [];
     /** The installations the store will serve once they start, with their packages. */
@@ -860,7 +860,7 @@ export class ObjectStore {
         this.#catalog = Catalog.compile({
             ...this.#compiling,
             servers: given.servers,
-            isolates: given.isolates ?? [],
+            handlerClients: given.handlerClients ?? [],
         });
         this.#recordCompile("open", this.#catalog, undefined, start);
         this.feed = new dataflow.Feed(this.database, this.#catalog.tables, {});
@@ -917,7 +917,7 @@ export class ObjectStore {
             {
                 ...this.#compiling,
                 servers: this.servers,
-                isolates: this.isolates,
+                handlerClients: this.handlerClients,
                 policies: combined,
             },
             this.#catalog,
@@ -927,16 +927,16 @@ export class ObjectStore {
         this.#catalog = catalog;
     }
 
-    /** Compile a catalog of some servers and isolates, with the established policies they leave. */
+    /** Compile a catalog of servers and handler clients, with the policies they leave. */
     #compile(
         servers: readonly PackageSource[],
-        isolates: readonly Isolate[],
+        handlerClients: readonly HandlerClient[],
         established: readonly Policy[],
         cause: CatalogCause,
     ): { readonly catalog: Catalog; readonly established: readonly Policy[] } {
         // compile the servers' catalog, then keep the undecided established policies
         const start = this.#startCompile();
-        const options = { ...this.#compiling, servers, isolates };
+        const options = { ...this.#compiling, servers, handlerClients };
         const served = Catalog.compile(options, this.#catalog);
         const left = established.filter(
             (policy) => served.authorizer.schema.find(policy.typeReference) === undefined,
@@ -986,7 +986,7 @@ export class ObjectStore {
             {
                 "destack.object.catalog.cause": cause,
                 "destack.object.catalog.servers": catalog.servers.length,
-                "destack.object.catalog.isolates": catalog.isolates.length,
+                "destack.object.catalog.handler_clients": catalog.handlerClients.length,
                 "destack.object.catalog.types": catalog.declared.length,
                 "destack.object.catalog.is_changed": isChanged,
             },
@@ -998,23 +998,23 @@ export class ObjectStore {
         );
     }
 
-    /** Serve other servers and isolates, keeping the handlers of the packages read before. */
+    /** Serve other servers and handler clients, keeping the packages read before. */
     apply(
         servers: readonly PackageSource[],
-        isolates: readonly Isolate[],
+        handlerClients: readonly HandlerClient[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
-        // skip recompilation when the servers and isolates are unchanged
+        // skip recompilation when the servers and handler clients are unchanged
         if (
             servers.length === this.servers.length &&
-            isolates.length === this.isolates.length &&
+            handlerClients.length === this.handlerClients.length &&
             servers.every((each, index) => each === this.servers[index]) &&
-            isolates.every((each, index) => each === this.isolates[index])
+            handlerClients.every((each, index) => each === this.handlerClients[index])
         ) {
             return this.packages;
         }
 
         // compile the new catalog, reusing the current one's reads of unchanged servers
-        const compiled = this.#compile(servers, isolates, this.#established, "apply");
+        const compiled = this.#compile(servers, handlerClients, this.#established, "apply");
         const { catalog } = compiled;
 
         // refuse methods in a store started without the journal recording them
@@ -1039,9 +1039,9 @@ export class ObjectStore {
         return this.#catalog.servers;
     }
 
-    /** The isolates the store serves the installations of. */
-    get isolates(): readonly Isolate[] {
-        return this.#catalog.isolates;
+    /** The handler clients the store serves the installations of. */
+    get handlerClients(): readonly HandlerClient[] {
+        return this.#catalog.handlerClients;
     }
 
     /** The installations the store refuses, with why. */
@@ -1410,8 +1410,8 @@ export class ObjectStore {
         // describe each isolated installation serving no package here, such as one shipping views alone
         const described = new Set(served.map((each) => each.installation?.id));
         const unserved = await Promise.all(
-            this.#catalog.isolates
-                .filter((isolate) => !described.has(isolate.server.installation))
+            this.#catalog.handlerClients
+                .filter((client) => !described.has(client.server.installation))
                 .map(async ({ server }) => {
                     const build = await server.build.digest();
 
@@ -1469,7 +1469,10 @@ export class ObjectStore {
         }
         const builds = (async () => {
             // digest each served package, isolate and dependency build once per catalog
-            const sources = [...catalog.served.map((entry) => entry.source), ...catalog.isolates];
+            const sources = [
+                ...catalog.served.map((entry) => entry.source),
+                ...catalog.handlerClients,
+            ];
             const opened = [
                 ...sources.map((source) => ObjectStore.#build(source)),
                 ...(await this.#dependencies()),
@@ -1555,7 +1558,7 @@ export class ObjectStore {
     async #dependencies(): Promise<BuildReader[]> {
         const sources = [
             ...this.#catalog.served.map((entry) => entry.source),
-            ...this.#catalog.isolates,
+            ...this.#catalog.handlerClients,
         ];
         const opened = await Promise.all(
             sources.map(async (source) => await ObjectStore.#dependenciesOf(source)),
@@ -1565,7 +1568,9 @@ export class ObjectStore {
     }
 
     /** Read the dependency builds of a served package or isolate. */
-    static async #dependenciesOf(source: PackageSource | Isolate): Promise<readonly BuildReader[]> {
+    static async #dependenciesOf(
+        source: PackageSource | HandlerClient,
+    ): Promise<readonly BuildReader[]> {
         // open an isolate's, then a builtin's or an installation's
         if (!("kind" in source)) {
             return await source.server.dependencies();
@@ -1581,7 +1586,7 @@ export class ObjectStore {
     }
 
     /** Read the build a served package runs from, refusing local code, which has none. */
-    static #build(source: PackageSource | Isolate): BuildReader {
+    static #build(source: PackageSource | HandlerClient): BuildReader {
         // read an isolate's build, then a builtin's or an installation's
         if (!("kind" in source)) {
             return source.server.build;
@@ -1705,7 +1710,7 @@ export class ObjectStore {
             server === undefined ? [] : [server],
         );
         const known = new Set(served.map((server) => server.installation));
-        const isolated = this.#catalog.isolates
+        const isolated = this.#catalog.handlerClients
             .map(({ server }) => server)
             .filter((server) => !known.has(server.installation));
 

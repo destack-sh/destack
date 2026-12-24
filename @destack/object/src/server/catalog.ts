@@ -28,7 +28,7 @@ import type { ExternalStorage } from "./external.ts";
 import { Provisioned } from "../trait/provisioned.ts";
 import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
 import { TrackedHistory } from "./tracked.ts";
-import type { Isolate } from "../handler/isolate.ts";
+import type { HandlerClient } from "../handler/client.ts";
 import type { PackageSource, ObjectPackage, PackageImplementation } from "./implementation.ts";
 import { mapInstalledPackages } from "../installation/package.ts";
 
@@ -65,12 +65,12 @@ type CatalogStores = Pick<
     readonly external: readonly ExternalStorage[];
 };
 
-/** What a catalog compiles from: a store's servers and isolates over its database. */
+/** What a catalog compiles from: a store's servers and handler clients over its database. */
 export interface CatalogOptions {
     /** The packages the store serves, as builtins, installations or local code. */
     readonly servers: readonly PackageSource[];
-    /** The isolates of the installations whose packages run here without a workload. */
-    readonly isolates?: readonly Isolate[];
+    /** The handler clients of the installations whose packages run here without a workload. */
+    readonly handlerClients?: readonly HandlerClient[];
     /** The principal of the store's work. */
     readonly principal: Subject;
     /** The device the store runs on, whose partition stores device-scoped local objects. */
@@ -101,8 +101,8 @@ export interface CatalogOptions {
 export class Catalog {
     /** The package sources it compiled from. */
     readonly servers: readonly PackageSource[];
-    /** The isolates it compiled from. */
-    readonly isolates: readonly Isolate[];
+    /** The handler clients it compiled from. */
+    readonly handlerClients: readonly HandlerClient[];
     /** The served packages, each with its code, its types and the installation serving it. */
     readonly served: readonly {
         /** The package. */
@@ -114,7 +114,7 @@ export class Catalog {
         /** The installation serving the package, absent for a builtin. */
         readonly server: ServerContext | undefined;
         /** The server or isolate the package was read from, which a later compile reuses it for. */
-        readonly source: PackageSource | Isolate;
+        readonly source: PackageSource | HandlerClient;
     }[];
     /** The types the packages declare, without the text types serving their text. */
     readonly declared: readonly ObjectType[];
@@ -186,7 +186,7 @@ export class Catalog {
     ) {
         // keep each compiled field
         this.servers = fields.servers;
-        this.isolates = fields.isolates;
+        this.handlerClients = fields.handlerClients;
         this.served = fields.served;
         this.declared = fields.declared;
         this.durable = fields.durable;
@@ -251,7 +251,7 @@ export class Catalog {
         return this.declared.length > 0;
     }
 
-    /** Compile a store's servers and isolates into its types, routes, tables and access. */
+    /** Compile a store's servers and handler clients into its types, routes, tables and access. */
     static compile(given: CatalogOptions, previous?: Catalog): Catalog {
         return Catalog.#compile(given, previous, []);
     }
@@ -263,8 +263,8 @@ export class Catalog {
         refused: readonly CatalogExclusion[],
     ): Catalog {
         // read each server's package, reusing a previous catalog's read of the same server
-        const { servers, isolates = [], machine, database } = given;
-        const reused = (source: PackageSource | Isolate) =>
+        const { servers, handlerClients = [], machine, database } = given;
+        const reused = (source: PackageSource | HandlerClient) =>
             previous?.served.filter((entry) => entry.source === source) ?? [];
         const implementations = servers.map(
             (each) => reused(each)[0] ?? Catalog.#packageOf(each, given.blobs),
@@ -297,19 +297,19 @@ export class Catalog {
         const waiting: CatalogExclusion[] = [];
         const served: Served[] = [
             ...implementations,
-            ...isolates.flatMap((isolate) => {
+            ...handlerClients.flatMap((client) => {
                 // reuse a previous read, else leave an isolate referring to types this store does not serve yet waiting
-                const earlier = reused(isolate);
+                const earlier = reused(client);
                 if (earlier.length > 0) {
                     return earlier;
                 }
                 try {
-                    return Catalog.#isolatePackages(isolate, known);
+                    return Catalog.#clientPackages(client, known);
                 } catch (error) {
                     const { message } = Failure.of(error);
                     waiting.push({
-                        installation: isolate.server.installation,
-                        packageId: BuildManifest.package(isolate.server.build.manifest).id,
+                        installation: client.server.installation,
+                        packageId: BuildManifest.package(client.server.build.manifest).id,
                         error: new Error(
                             `its types refer to ones this start does not serve yet: ${message}`,
                             { cause: error },
@@ -441,7 +441,7 @@ export class Catalog {
 
         return new Catalog({
             servers,
-            isolates,
+            handlerClients,
             served,
             declared,
             relations,
@@ -770,7 +770,7 @@ export class Catalog {
             {
                 ...given,
                 servers: given.servers.filter((each) => !sources.has(each)),
-                isolates: (given.isolates ?? []).filter((each) => !sources.has(each)),
+                handlerClients: (given.handlerClients ?? []).filter((each) => !sources.has(each)),
             },
             previous,
             [...refused, ...left],
@@ -858,9 +858,9 @@ export class Catalog {
     }
 
     /** Serve an installation's package, running the code of its types in its isolate. */
-    static #isolatePackages(isolate: Isolate, known: Iterable<KnownDeclaration>): Served[] {
+    static #clientPackages(client: HandlerClient, known: Iterable<KnownDeclaration>): Served[] {
         // declare the installation's types and index them beside the known ones by reference
-        const { declarations, server } = isolate;
+        const { declarations, server } = client;
         const platform = [...known];
         const types = ObjectTypePool.of(platform).declare(
             ObjectDescription.installed(declarations),
@@ -888,10 +888,7 @@ export class Catalog {
                     }
 
                     // implement the package's types in the isolate and route other types as declared
-                    return [
-                        name,
-                        reference.packageId === owner.id ? isolate.implement(type) : type,
-                    ];
+                    return [name, reference.packageId === owner.id ? client.implement(type) : type];
                 }),
             );
 
@@ -915,7 +912,7 @@ export class Catalog {
                         definition: {},
                         objects: Object.values(objects),
                         server,
-                        source: isolate,
+                        source: client,
                     },
                 ];
             });

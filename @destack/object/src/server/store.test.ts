@@ -7,16 +7,16 @@ import {
     defineHandler,
     defineObject,
     field,
-    HandlerAnswer,
+    Answer,
     HandlerRequest,
-    Isolate,
+    HandlerClient,
     HandlerServer,
     ObjectController,
     ObjectDescription,
     type ObjectHandler,
     ObjectType,
     ObjectTypePool,
-    SessionRequest,
+    StoreRequest,
     tablesOf,
     controlled,
     definePackage,
@@ -211,41 +211,41 @@ async function serveCards(
 
     // run the handlers in an isolate called by the store
     const context = await testServerContext(card.package, spaceId, world);
-    const started: { isolate?: Isolate } = {};
+    const started: { client?: HandlerClient } = {};
     const server = new HandlerServer({
         handlers,
         packages: [cards],
         server: context,
         session: async (message) => {
-            const { mutation, request: asked } = SessionRequest.parse(travel(message));
-            exchange.push([session(mutation), asked.kind, schema.json().parse(asked)]);
-            const answer = await present(started.isolate, "the isolate").answer({
-                mutation,
+            const { run: runId, request: asked } = StoreRequest.parse(travel(message));
+            exchange.push([session(runId), asked.kind, schema.json().parse(asked)]);
+            const answer = await present(started.client, "the client").answer({
+                run: runId,
                 request: asked,
             });
-            exchange.push([session(mutation), "answer", describe(answer)]);
+            exchange.push([session(runId), "answer", describe(answer)]);
 
             return answer;
         },
     });
-    const isolate = new Isolate({
+    const client = new HandlerClient({
         server: context,
         declarations: [...declarationsOf(cards, handlers), dependency],
         send: async (message) => {
             const sent = HandlerRequest.parse(travel(message));
             const { call } = sent;
             exchange.push([
-                session(sent.mutation),
+                session(sent.run),
                 sent.phase.name,
                 { method: call.method, input: call.input, target: call.target?.["name"] ?? null },
             ]);
-            const answer = HandlerAnswer.parse(travel(await server.answer(sent)));
-            exchange.push([session(sent.mutation), "answer", describe(answer)]);
+            const answer = Answer.parse(travel(await server.answer(sent)));
+            exchange.push([session(sent.run), "answer", describe(answer)]);
 
             return answer;
         },
     });
-    started.isolate = isolate;
+    started.client = client;
 
     // serve the cards as the build describes them, their routed handlers run in the isolate
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
@@ -257,7 +257,7 @@ async function serveCards(
         events: await testEvents(storage.database, world),
         origin: { package: card.package },
         policies: [space],
-        isolates: [isolate],
+        handlerClients: [client],
     });
 
     return { store, exchange };
@@ -355,7 +355,7 @@ function moved(entry: Declaration, installed: PackageVersion): Declaration {
 }
 
 /** Summarize an answer: a result's card name, else the failure's code. */
-function describe(answer: HandlerAnswer): JsonValue {
+function describe(answer: Answer): JsonValue {
     if ("error" in answer) {
         return { error: answer.error.code };
     }
@@ -1056,8 +1056,8 @@ test("refuse two installations of a package", async () => {
         objects: [card],
     });
     const installed = await testServerContext(card.package, spaceId, world);
-    const isolate = (id: Identifier<"installation">) =>
-        new Isolate({
+    const client = (id: Identifier<"installation">) =>
+        new HandlerClient({
             server: { ...installed, installation: id },
             declarations: declarationsOf(cards),
             send: () => Promise.reject(new TypeError("the cards do not have handlers")),
@@ -1081,7 +1081,7 @@ test("refuse two installations of a package", async () => {
             events,
             origin: { package: card.package },
             policies: [space],
-            isolates: [isolate(first), isolate(second)],
+            handlerClients: [client(first), client(second)],
         });
 
     // refuse the second installation alone, serving the first
@@ -1161,7 +1161,7 @@ test("serve platform and package cards", async () => {
         objects: [card],
     });
     const installed = { ...card.package, id: OTHER_PACKAGE, name: "@app/cards" };
-    const isolate = new Isolate({
+    const client = new HandlerClient({
         server: await testServerContext(installed, spaceId, world),
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
         send: () => Promise.reject(new TypeError("the cards do not have handlers")),
@@ -1177,7 +1177,7 @@ test("serve platform and package cards", async () => {
         events: await testEvents(storage.database, world),
         origin: { package: card.package },
         policies: [space],
-        isolates: [isolate],
+        handlerClients: [client],
     });
 
     // serve both types, each package routing its type under the card route
@@ -1218,7 +1218,7 @@ test("describe both packages", async () => {
         objects: [card],
     });
     const installed = { ...card.package, id: OTHER_PACKAGE, name: "@app/cards" };
-    const isolate = new Isolate({
+    const client = new HandlerClient({
         server: await testServerContext(installed, spaceId, world),
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
         send: () => Promise.reject(new TypeError("the cards do not have handlers")),
@@ -1232,7 +1232,7 @@ test("describe both packages", async () => {
         events: await testEvents(storage.database, world),
         origin: { package: card.package },
         policies: [space],
-        isolates: [isolate],
+        handlerClients: [client],
     });
 
     // declare every type the store describes, the photo's image with its limits
@@ -1291,10 +1291,10 @@ test("list handler phases", () => {
 test("rethrow handler failures faithfully", async () => {
     // fail a handler, and read its answer as JSON on the other side
     const thrown = new TypeError("the card has no title");
-    const answer = HandlerAnswer.parse(
+    const answer = Answer.parse(
         JSON.parse(
             JSON.stringify(
-                await HandlerAnswer.of(() => {
+                await Answer.of(() => {
                     throw thrown;
                 }),
             ),
@@ -1304,7 +1304,7 @@ test("rethrow handler failures faithfully", async () => {
     // throw its code, status and message, caused by an error at the thrown stack
     const failed = (() => {
         try {
-            return HandlerAnswer.result(answer);
+            return Answer.result(answer);
         } catch (error) {
             return error;
         }
@@ -1347,7 +1347,7 @@ test("describe a view-only installation", async () => {
         ...(await testServerContext(pagesVersion, spaceId, world)),
         build: await MemoryBuild.of(pagesVersion, [view], world.crypto),
     };
-    const isolate = new Isolate({
+    const client = new HandlerClient({
         server: installed,
         declarations: [],
         send: () => Promise.reject(new TypeError("the pages do not have handlers")),
@@ -1360,7 +1360,7 @@ test("describe a view-only installation", async () => {
         principal: spacePrincipal(spaceId),
         origin: { package: PackageVersion.of(objectPackage) },
         policies: [space],
-        isolates: [isolate],
+        handlerClients: [client],
     });
 
     // describe it by its build, with no types
@@ -2201,7 +2201,7 @@ async function editorApp(
     },
     categories: readonly "main"[],
     environment: Environment,
-): Promise<Isolate> {
+): Promise<HandlerClient> {
     // compile the editor into the app's browser output
     const version = PackageVersion.parse({
         ...ADDRESSES,
@@ -2256,7 +2256,7 @@ async function editorApp(
         build,
     };
 
-    return new Isolate({
+    return new HandlerClient({
         server,
         declarations: [],
         send: () => Promise.reject(new TypeError(`'${name}' does not have handlers`)),
@@ -2300,7 +2300,7 @@ test("resolve, page and address a space's paths", async () => {
         scope: space.reference(Scope.universe.id, spaceId),
         simulation,
         owners: [principal.user.reference(Scope.universe.id, users.alice)],
-        isolates: [
+        handlerClients: [
             await editorApp(
                 "writer",
                 writerId,

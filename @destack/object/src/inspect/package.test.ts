@@ -22,7 +22,7 @@ import { ObjectTypeReference, RequestId } from "@destack/sync";
 import {
     defineObject,
     field,
-    Isolate,
+    HandlerClient,
     OBJECT_KIND,
     ObjectDescription,
     ObjectType,
@@ -467,8 +467,8 @@ async function isolated(
     id: Identifier<"installation">,
     declarations: readonly Declaration[],
     environment: Environment,
-): Promise<Isolate> {
-    return new Isolate({
+): Promise<HandlerClient> {
+    return new HandlerClient({
         server: { ...(await testServerContext(owner, spaceId, environment)), installation: id },
         declarations,
         send: () => Promise.reject(new TypeError("the installation does not have handlers")),
@@ -509,7 +509,7 @@ test("serve two packages from one store", async () => {
     );
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
-    const isolates = [
+    const handlerClients = [
         await isolated(
             notebooks,
             schema
@@ -536,7 +536,7 @@ test("serve two packages from one store", async () => {
         events: await testEvents(storage.database, world),
         origin: { package: notebooks },
         policies: [space],
-        isolates,
+        handlerClients,
     });
 
     // migrate both packages' tables as the space's main database resource does

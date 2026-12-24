@@ -570,7 +570,7 @@ test("search a type the store serves after it opened", async () => {
     const before = await store.search(alice, spaceId, "tomato", { limit: 10 });
 
     // serve tasks too, then create one
-    store.apply(serversOf([page, task]), store.isolates);
+    store.apply(serversOf([page, task]), store.handlerClients);
     await store.mutate(alice, {
         id: RequestId.create(world),
         calls: [task.call("create", { spaceId, title: "Order tomato seeds" })],
@@ -743,7 +743,7 @@ test("search existing objects once a release makes their type searchable", async
     const before = await store.search(alice, spaceId, "tomato", { limit: 10 });
 
     // serve the searchable release of tasks
-    store.apply(serversOf([task]), store.isolates);
+    store.apply(serversOf([task]), store.handlerClients);
     const after = await store.search(alice, spaceId, "tomato", { limit: 10 });
 
     expect({
@@ -785,7 +785,7 @@ test("stop finding a type once a release makes it unsearchable", async () => {
     const before = await store.search(alice, spaceId, "tomato", { limit: 10 });
 
     // serve the release of tasks opted out of search
-    store.apply(serversOf([hiddenTask]), store.isolates);
+    store.apply(serversOf([hiddenTask]), store.handlerClients);
     const after = await store.search(alice, spaceId, "tomato", { limit: 10 });
     const documents = await storage.database
         .snapshot()
@@ -881,7 +881,7 @@ test("rebuild an older document once a store declares its type", async () => {
     );
 
     // declare the type again, as a starting store does
-    store.apply(serversOf([task]), store.isolates);
+    store.apply(serversOf([task]), store.handlerClients);
     const found = await store.search(alice, spaceId, "venue soon", { limit: 10 });
 
     expect(found.hits.map((hit) => hit.excerpt)).toEqual([[{ text: "Book the venue soon" }]]);

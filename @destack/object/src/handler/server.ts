@@ -19,11 +19,11 @@ import type { Session } from "../method/reader.ts";
 import { ObjectType } from "../object/object.ts";
 import {
     type CallRecord,
-    HandlerAnswer,
+    Answer,
     HandlerRequest,
     HandlerResult,
     RehearsedRow,
-    type SessionRequest,
+    type StoreRequest,
 } from "./record.ts";
 import { ObjectError } from "../error/index.ts";
 import type { ObjectHandler } from "../declare/handler.ts";
@@ -34,8 +34,8 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
     readonly types: readonly ObjectType[];
     /** The relations between the types the handlers' calls may name. */
     readonly relations: RelationGraph;
-    /** Send a handler's request to the store in its mutation's session. */
-    readonly #session: (request: SessionRequest) => Promise<HandlerAnswer>;
+    /** Send a handler's request to the store in its run's session. */
+    readonly #session: (request: StoreRequest) => Promise<Answer>;
     /** The server context of the installation the sandbox runs as. */
     readonly #server: ServerContext;
 
@@ -45,8 +45,8 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
         readonly packages: readonly { readonly objects: Readonly<Record<string, unknown>> }[];
         /** The code of the packages' types. */
         readonly handlers: readonly ObjectHandler[];
-        /** Send a handler's request to the store in its mutation's session. */
-        readonly session: (request: SessionRequest) => Promise<HandlerAnswer>;
+        /** Send a handler's request to the store in its run's session. */
+        readonly session: (request: StoreRequest) => Promise<Answer>;
         /** The server context of the installation the sandbox runs as. */
         readonly server: ServerContext;
     }) {
@@ -73,11 +73,11 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
     }
 
     /** Run a handler of a call its store sends, answering its result or its failure. */
-    answer(request: HandlerRequest): Promise<HandlerAnswer> {
-        return HandlerAnswer.of(async () => {
+    answer(request: HandlerRequest): Promise<Answer> {
+        return Answer.of(async () => {
             // find the type's method and the code of the phase
-            const { call: record, phase, mutation } = request;
-            const call = this.#call(record, mutation);
+            const { call: record, phase, run } = request;
+            const call = this.#call(record, run);
             const code = call.method.phases;
 
             // authorize the call
@@ -103,7 +103,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
                 const next = async (changed: MethodCall = call) =>
                     HandlerResult.decode(
                         call,
-                        await this.#request(mutation, { kind: "next", input: changed.input }),
+                        await this.#request(run, { kind: "next", input: changed.input }),
                     );
 
                 return HandlerResult.encode(call, await code.handle(call, next));
@@ -118,7 +118,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
     }
 
     /** Rebuild a recorded call in the isolate, its calls and reads sent to the store. */
-    #call(record: CallRecord, mutation: string): MethodCall {
+    #call(record: CallRecord, run: string): MethodCall {
         // find the type and its method
         const object = ObjectType.find(this.types, record);
         if (object === undefined) {
@@ -128,7 +128,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
         }
         const method = object.method(record.method);
 
-        // rebuild the call, reading and running further calls in the mutation's session
+        // rebuild the call, reading and running further calls in the run's session
         const context: MethodCall = new MethodCall({
             object,
             name: record.method,
@@ -142,7 +142,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
             caller: AccessContext.of(record.caller, record.now),
             location: {
                 kind: "sandbox",
-                session: this.#open(mutation),
+                session: this.#open(run),
                 server: this.#server,
                 ...(record.base === undefined ? {} : { base: record.base }),
             },
@@ -161,7 +161,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
                 : { idempotencyKey: record.idempotencyKey }),
             ...(record.expansion === undefined ? {} : { expansion: record.expansion }),
             run: (entry, caller, effect) =>
-                this.#request(mutation, {
+                this.#request(run, {
                     kind: "call",
                     as: this.#as(record, caller),
                     call: entry,
@@ -172,9 +172,9 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
         return context;
     }
 
-    /** Query a table in a mutation, decoding its rows as the store answers them. */
+    /** Query a table in a run, decoding its rows as the store answers them. */
     #query<Definition extends Table, Read>(
-        mutation: string,
+        run: string,
         table: Definition,
         columns: "logged" | "all",
         decode: (row: JsonValue) => Row,
@@ -188,7 +188,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
                 readonly limit?: number;
             },
         ) =>
-            this.#request(mutation, {
+            this.#request(run, {
                 kind,
                 table: table[TABLE].sqlName,
                 ...(query.where === undefined
@@ -219,26 +219,24 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
         );
     }
 
-    /** Open the store in a mutation's session: its reads, decisions and positions. */
-    #open(mutation: string): Session {
+    /** Open the store in a run's session: its reads, decisions and positions. */
+    #open(run: string): Session {
         return {
             read: (table) =>
-                this.#query(mutation, table, "logged", (row) =>
+                this.#query(run, table, "logged", (row) =>
                     Table.parse(table, JsonValue.object(row)),
                 ),
             reveal: (table) =>
-                this.#query(mutation, table, "all", (row) =>
+                this.#query(run, table, "all", (row) =>
                     Table.complete(table, Table.parse(table, JsonValue.object(row))),
                 ),
             events: (table, read) =>
-                this.#request(mutation, { kind: "events", table: table[TABLE].sqlName, read }),
+                this.#request(run, { kind: "events", table: table[TABLE].sqlName, read }),
             check: async (permission, object) =>
-                Decision.parse(
-                    await this.#request(mutation, { kind: "check", permission, object }),
-                ),
+                Decision.parse(await this.#request(run, { kind: "check", permission, object })),
             filter: async (table, permission, ids) =>
                 schema.array(schema.string()).parse(
-                    await this.#request(mutation, {
+                    await this.#request(run, {
                         kind: "filter",
                         table: table[TABLE].sqlName,
                         permission,
@@ -246,34 +244,30 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
                     }),
                 ),
             require: async (permission, object) => {
-                await this.#request(mutation, { kind: "require", permission, object });
+                await this.#request(run, { kind: "require", permission, object });
             },
             rehearse: async (over, calls) =>
                 schema.array(RehearsedRow).parse(
-                    await this.#request(mutation, {
+                    await this.#request(run, {
                         kind: "rehearse",
                         over: [...over],
                         calls: schema.array(BranchEntry).parse(calls),
                     }),
                 ),
             lookup: async (lookup) =>
-                schema
-                    .array(Subject)
-                    .parse(await this.#request(mutation, { kind: "lookup", lookup })),
+                schema.array(Subject).parse(await this.#request(run, { kind: "lookup", lookup })),
             expand: async (expand) =>
-                schema
-                    .array(Subject)
-                    .parse(await this.#request(mutation, { kind: "expand", expand })),
+                schema.array(Subject).parse(await this.#request(run, { kind: "expand", expand })),
             update: async (changes) =>
-                JsonValue.object(await this.#request(mutation, { kind: "update", changes })),
+                JsonValue.object(await this.#request(run, { kind: "update", changes })),
             remove: async () => {
-                await this.#request(mutation, { kind: "remove" });
+                await this.#request(run, { kind: "remove" });
             },
             takePosition: async () =>
                 schema
                     .number()
                     .int()
-                    .parse(await this.#request(mutation, { kind: "position" })),
+                    .parse(await this.#request(run, { kind: "position" })),
         };
     }
 
@@ -302,8 +296,8 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
         }
     }
 
-    /** Send a request to the store in a mutation's session, throwing its failure. */
-    async #request(mutation: string, request: SessionRequest["request"]): Promise<JsonValue> {
-        return HandlerAnswer.result(await this.#session({ mutation, request }));
+    /** Send a request to the store in a run's session, throwing its failure. */
+    async #request(run: string, request: StoreRequest["request"]): Promise<JsonValue> {
+        return Answer.result(await this.#session({ run, request }));
     }
 }

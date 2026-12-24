@@ -19,10 +19,10 @@ import {
     CallRecord,
     CreationRecord,
     type EventRequest,
-    HandlerAnswer,
+    Answer,
     type HandlerRequest,
     HandlerResult,
-    type SessionRequest,
+    type StoreRequest,
 } from "./record.ts";
 
 /** A mutation's call whose handler runs in the isolate, with the behaviour a handle phase wraps. */
@@ -41,7 +41,7 @@ const ISOLATED_PHASES: readonly MethodPhase[] = METHOD_PHASES.filter(
 );
 
 /** An installation's object handlers, run in its isolate and answered in their sessions. */
-export class Isolate {
+export class HandlerClient {
     /** The server context of the installation the isolate runs as. */
     readonly server: ServerContext;
     /** The declarations of the installation's followed build, its object types among them. */
@@ -50,7 +50,7 @@ export class Isolate {
         "symbol" | "kind" | "kindPackageId" | "description"
     >[];
     /** Send a request to run a handler to the isolate. */
-    readonly #send: (request: HandlerRequest) => Promise<HandlerAnswer>;
+    readonly #send: (request: HandlerRequest) => Promise<Answer>;
     /** The types the installation serves, whose rows its handlers read, by their SQL names. */
     readonly #types = new Map<string, ObjectType>();
     /** The calls of the handlers running now, by their sessions' tokens. */
@@ -66,7 +66,7 @@ export class Isolate {
             "symbol" | "kind" | "kindPackageId" | "description"
         >[];
         /** Send a request to run a handler to the isolate. */
-        readonly send: (request: HandlerRequest) => Promise<HandlerAnswer>;
+        readonly send: (request: HandlerRequest) => Promise<Answer>;
     }) {
         this.server = options.server;
         this.declarations = options.declarations;
@@ -105,11 +105,11 @@ export class Isolate {
         return type.implement({ methods });
     }
 
-    /** Answer a request a handler sends in its mutation's session. */
-    answer(request: SessionRequest): Promise<HandlerAnswer> {
-        return HandlerAnswer.of(async () => {
+    /** Answer a request a handler sends in its run's session. */
+    answer(request: StoreRequest): Promise<Answer> {
+        return Answer.of(async () => {
             // require the handler's open session
-            const session = this.#sessions.get(request.mutation);
+            const session = this.#sessions.get(request.run);
             if (session === undefined) {
                 throw ObjectError.of("HANDLER_SESSION_NOT_FOUND", "handler session not found");
             }
@@ -127,7 +127,7 @@ export class Isolate {
     }
 
     /** Answer a handler's request in its session. */
-    async #answer(session: Session, asked: SessionRequest["request"]): Promise<JsonValue> {
+    async #answer(session: Session, asked: StoreRequest["request"]): Promise<JsonValue> {
         // run a call as the handler's caller or as the installation, allowing the package's own methods
         const { context } = session;
         if (asked.kind === "call") {
@@ -164,7 +164,10 @@ export class Isolate {
         }
         // read events of a type the installation serves
         else if (asked.kind === "events") {
-            return Isolate.#events(context.events(this.#type(asked.table).eventKind()), asked.read);
+            return HandlerClient.#events(
+                context.events(this.#type(asked.table).eventKind()),
+                asked.read,
+            );
         }
         // list the subjects with a permission on an object
         else if (asked.kind === "lookup") {
@@ -349,20 +352,20 @@ export class Isolate {
     /** Run one phase of a call in the isolate, answering its requests in a session meanwhile. */
     async #run(session: Session, phase: HandlerRequest["phase"]): Promise<JsonValue> {
         // open the session while the handler runs
-        const mutation = Uuid.v4(this.server.environment.random);
-        this.#sessions.set(mutation, session);
+        const run = Uuid.v4(this.server.environment.random);
+        this.#sessions.set(run, session);
         try {
             const call = CallRecord.of(session.context);
-            const answer = await this.#send({ mutation, call, phase });
+            const answer = await this.#send({ run, call, phase });
 
             // fail with the race a request lost, else with the handler's failure
             if ("error" in answer && session.lost !== undefined) {
                 throw session.lost;
             }
 
-            return HandlerAnswer.result(answer);
+            return Answer.result(answer);
         } finally {
-            this.#sessions.delete(mutation);
+            this.#sessions.delete(run);
         }
     }
 }

@@ -1,6 +1,6 @@
 import { WorkloadPath } from "@destack/package";
 import { schema } from "@destack/schema";
-import { HandlerAnswer, HandlerRequest } from "../handler/record.ts";
+import { Answer, HandlerRequest } from "../handler/record.ts";
 import {
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
@@ -50,7 +50,7 @@ export const WORKLOAD_METHODS = {
         from: "host",
         path: WorkloadPath.handler,
         body: HandlerRequest,
-        answer: HandlerAnswer,
+        answer: Answer,
     },
     /** Render a view as its visitor, with a body the view package defines, answering the page. */
     view: { from: "host", path: WorkloadPath.view, body: schema.json(), answer: null },

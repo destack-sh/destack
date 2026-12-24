@@ -41,7 +41,7 @@ import { testLocal } from "./server.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
 import { ObjectStore } from "../server/store.ts";
-import type { Isolate } from "../handler/isolate.ts";
+import type { HandlerClient } from "../handler/client.ts";
 import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
 import { TestCaller, type TestScope } from "./caller.ts";
@@ -111,7 +111,7 @@ export interface TestObjectStoreOptions {
     /** Open the release of a package a scope runs, none by default. */
     readonly release?: ObjectStore["release"];
     /** The installations whose packages run here without a workload, none by default. */
-    readonly isolates?: readonly Isolate[];
+    readonly handlerClients?: readonly HandlerClient[];
 }
 
 /** An object store serving packages in one space over a test database, called as its users. */
@@ -194,7 +194,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
 
     /** Serve installed package sources as a host applies them, closing the dropped ones. */
     apply(servers: readonly PackageSource[]): void {
-        this.serve(this.store.apply(servers, this.store.isolates));
+        this.serve(this.store.apply(servers, this.store.handlerClients));
     }
 
     /** Serve another set of a store's handlers, draining the replaced servers. */
@@ -349,7 +349,9 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             ...(ephemeral === undefined ? {} : { ephemeral }),
             ...(options.publisher === undefined ? {} : { publisher: options.publisher }),
             ...(options.release === undefined ? {} : { release: options.release }),
-            ...(options.isolates === undefined ? {} : { isolates: options.isolates }),
+            ...(options.handlerClients === undefined
+                ? {}
+                : { handlerClients: options.handlerClients }),
             environment,
         });
 
