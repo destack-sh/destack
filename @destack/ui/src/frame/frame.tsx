@@ -269,12 +269,12 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                 <ActionDialog />
                             </Show>
 
-                            {/* The palette outside a shell */}
+                            {/* The palette and the shortcuts outside a shell */}
                             <Show when={host === null}>
                                 <PaletteDialog />
+                                <ShortcutDialog />
                             </Show>
                             <ActionMenu />
-                            <ShortcutDialog />
                             <ShortcutHint />
                             <TruncationTooltip />
                         </Toaster>
