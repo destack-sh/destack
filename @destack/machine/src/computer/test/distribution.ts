@@ -66,6 +66,9 @@ declare module "vitest" {
 /** The directory in the run's images entry with the dependency trees its computers share. */
 const TREES_DIRECTORY = "trees";
 
+/** The link to a run's layer in the image stores whose worlds use it. */
+const LAYER_LINK = "layer";
+
 /** The variable the run's setup writes templates with: its images' digests by name. */
 export const BUILDS_VARIABLE = "DESTACK_MACHINE_BUILDS";
 
@@ -249,6 +252,9 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 TestRun.setup(module, { variables, images, shared })(project),
             );
 
+            // keep the builds while a cached world uses them
+            await TestDistribution.#root({ built, scenario, layer });
+
             // move the computers' state directories into one trash, removed with the run
             const { files } = host;
             const trash = await files.makeTemporaryDirectory("destack-machine-trash-");
@@ -274,6 +280,22 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         };
 
         return Object.assign(run, { fixtures });
+    }
+
+    /** Root a distribution's builds by the image stores of the run, until each is evicted. */
+    static async #root({ built, scenario, layer }: DistributionBuild): Promise<void> {
+        // read the images and the stores
+        await using store = await testStore();
+        const images = new Set([...Object.values(built), ...Object.values(scenario)]);
+        const own = await testImageStore();
+        const shared = await testImageStore("@destack/machine");
+
+        // link the layer from each store and root the images by the link
+        for (const directory of new Set([own.directory, shared.directory])) {
+            const path = join(directory, LAYER_LINK);
+            await store.link(layer, path);
+            await store.rootDirectory(path, images);
+        }
     }
 
     /** Select scenarios referenced by explicitly filtered test files. */
