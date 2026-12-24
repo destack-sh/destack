@@ -1136,10 +1136,9 @@ databaseTest("read the log once for every cached access after a commit", async (
 });
 
 databaseTest("decide again once the log dropped the changes since", async ({ fixture }) => {
-    // cache bob's access, then let a stranger join
+    // let strangers join
     const { database, authorizer, bob } = fixture;
     const { clock } = fixture.environment;
-    const before = await authorizer.resolve(database.snapshot(), "personal", bob);
     const join = async (name: string) =>
         await database.commit(
             async (transaction) =>
@@ -1160,6 +1159,9 @@ databaseTest("decide again once the log dropped the changes since", async ({ fix
                 }),
         );
     await join("one");
+
+    // cache bob's access before another joins
+    const before = await authorizer.resolve(database.snapshot(), "personal", bob);
     await join("two");
 
     // drop the log's changes, then resolve him again
