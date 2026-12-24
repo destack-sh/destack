@@ -209,7 +209,7 @@ export const IconPicker = defineComponent({
         const autocomplete = new AutocompleteState({});
         const { scheduler } = useEnvironment();
         const icons = createMemo<readonly IconEntry[] | null>(
-            async () => await scheduler.task(loadIcons),
+            async () => await scheduler.run(loadIcons),
             { loadingValue: null },
         );
         const fit = new ColumnFit(() => properties.columns);
@@ -449,7 +449,7 @@ export function useIconSearch(
     // load the icons once
     const { scheduler } = useEnvironment();
     const icons = createMemo<readonly IconEntry[] | null>(
-        async () => await scheduler.task(loadIcons),
+        async () => await scheduler.run(loadIcons),
         { loadingValue: null },
     );
 
