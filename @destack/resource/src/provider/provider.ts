@@ -1,5 +1,5 @@
 import type { Environment } from "@destack/environment";
-import { type Digest, type JsonValue, schema } from "@destack/schema";
+import { type Digest, type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { ResourceId, type ResourceDeclaration } from "../declare/declaration.ts";
 import type { Kind, Provisioning } from "@destack/package";
 import type { Plan } from "../plan/plan.ts";
@@ -149,6 +149,8 @@ export type Provider<
 export interface Reconciler<
     Provisioned extends Kind<schema.Schema, Provisioning> = Kind<schema.Schema, Provisioning>,
 > {
+    /** Parse a desired state stored in the provider's own form. */
+    readonly parse?: (stored: JsonObject) => schema.Output<Provisioned["provisioned"]["state"]>;
     /** Plan the steps taking the resource to the union of the desired states. */
     plan(
         record: ResourceRecord<Provisioned>,
