@@ -146,6 +146,37 @@ jobs:
                       exit 1
                   fi
 
+    apps:
+        name: app ${{ matrix.app }}
+        needs: [prepare]
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                app: [home, tasks, pages, canvas, calendar, contacts]
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+                  filter: tree:0
+            - name: Set up the toolchain
+              uses: ./.github/actions/setup-toolchain
+            - name: Check the app against the platform
+              env:
+                  APP: ${{ matrix.app }}
+                  BRANCH: ${{ github.head_ref || github.ref_name }}
+              run: |
+                  # take the app's branch of the same name, else its main
+                  url="https://github.com/destack-sh/$APP.git"
+                  app="$RUNNER_TEMP/$APP"
+                  git clone --quiet --depth 1 --branch "$BRANCH" "$url" "$app" 2> /dev/null ||
+                      git clone --quiet --depth 1 --branch main "$url" "$app"
+                  git -C "$app" log -1 --format='%h %s'
+                  bun run --cwd @destack/cli --silent dev check "$app"
+
     unit:
         name: ${{ matrix.label }}
         needs: [prepare]
