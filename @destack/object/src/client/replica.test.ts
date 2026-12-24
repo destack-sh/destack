@@ -2635,8 +2635,34 @@ test("list the rows a caller has a named permission on, live on the device", asy
     await device.client.notebook.create({ spaceId, name: "Diary" }).predicted;
     await follow(1);
 
-    expect({ listed, readable: await readable(), errors: device.errors }).toEqual({
+    // replicate a notebook of another space, whose home alone decides it
+    const { $database } = device.client;
+    const [stored] = await $database.select().from(notebook.table).limit(1);
+    const elsewhere = {
+        ...present(stored, "a notebook on the device"),
+        id: notebook.generateId(device.client.$environment),
+        scope: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000ff"),
+        name: "Elsewhere",
+    };
+    await $database.transaction((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction.insert(notebook.table).values([elsewhere]).execute(),
+        ),
+    );
+    const every = device.client.notebook
+        .findMany({ orderBy, scope: EVERY_SCOPE, permission: "write" })
+        .subscribe();
+    const everywhere = (await every.read()).map(({ name }) => name);
+    await every.close();
+
+    expect({
+        listed,
+        everywhere,
+        readable: await readable(),
+        errors: device.errors,
+    }).toEqual({
         listed: [[], ["Research"], [], ["Diary"]],
+        everywhere: ["Diary", "Elsewhere"],
         readable: ["Diary", "Research", "Travel"],
         errors: [],
     });

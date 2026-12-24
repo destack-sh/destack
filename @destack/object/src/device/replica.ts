@@ -32,6 +32,7 @@ import {
     LogPosition,
     Search,
     asc,
+    sql,
     type Select,
     DatabaseError,
 } from "@destack/db";
@@ -3071,15 +3072,13 @@ export class DeviceReplica<
             signal: AbortSignal,
         ) => AsyncGenerator<Result>,
     ): AsyncGenerator<Result> {
-        // read for the query's audience under the name it follows
-        const name = await named;
-        const audience = await this.#audience(query);
-
         // watch again each time the scopes change
+        const name = await named;
         while (!signal.aborted) {
-            // read the scopes the replica reads now
+            // read the scopes the replica reads now, and the caller's access in them
             const scopes = canonicalize(await this.$replica.chain(this.$database));
             const read = await this.#read(query);
+            const audience = await this.#audience(query);
 
             // watch them until they change
             const rescoping = new AbortController();
@@ -3140,8 +3139,17 @@ export class DeviceReplica<
                 return follower.key;
             },
             watches,
-            candidates: (of, named) =>
-                (named === undefined ? EVERYONE : follower).candidates(of, named),
+            candidates: async (of, named) => {
+                // match every related row
+                if (named === undefined) {
+                    return await EVERYONE.candidates(of);
+                }
+
+                // match the rows of other scopes beside the scope's candidates
+                const elsewhere = Condition.render({ scope: { ne: this.$scope } }, of);
+
+                return sql`(${elsewhere} OR ${await follower.candidates(of, named)})`;
+            },
             isExact: (of, named, scopes) =>
                 (named === undefined ? EVERYONE : follower).isExact(of, named, scopes),
             visible: async (of, rows, position, named) => {
