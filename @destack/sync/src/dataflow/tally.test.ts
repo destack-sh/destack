@@ -170,6 +170,60 @@ test.each(["sqlite", "postgresql"] as const)(
     },
 );
 
+test.each(["sqlite", "postgresql"] as const)(
+    "count rows by a boolean column in %s",
+    async (dialect) => {
+        // store two secret tasks and a public one
+        const simulation = testSimulation({ seed: 1, start: START });
+        const database = await open({ simulation, dialect });
+        const stored = {
+            scope: "inbox",
+            projectId: null,
+            state: "open",
+            rank: 1,
+            points: null,
+            title: null,
+        };
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(task).values([
+                    { ...stored, id: "t1", isSecret: true },
+                    { ...stored, id: "t2", isSecret: true },
+                    { ...stored, id: "t3", isSecret: false },
+                ]),
+        );
+        const feed = new Feed(database, [task], {});
+        const query: Query = {
+            table: task,
+            scopes: ["inbox"],
+            aggregate: { groupBy: ["isSecret"], values: { count: { function: "count" } } },
+        };
+        const pages = feed.subscribe({ query }, undefined, AbortSignal.timeout(5000));
+        const counted = async () =>
+            (await until(pages, (read) => read.complete))
+                .at(-1)
+                ?.results?.map(({ group, values }) => [group?.["isSecret"], values?.["count"]])
+                .toSorted();
+
+        // count them, then publish a task
+        const before = await counted();
+        await database.transaction(
+            async (transaction) =>
+                await transaction.update(task).set({ isSecret: false }).where(eq(task.id, "t1")),
+        );
+        expect([before, await counted()]).toEqual([
+            [
+                [false, 1],
+                [true, 2],
+            ],
+            [
+                [false, 2],
+                [true, 1],
+            ],
+        ]);
+    },
+);
+
 test("count a revoked task", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // grant t1 and t2, then revoke t2

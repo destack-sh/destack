@@ -559,7 +559,10 @@ export class Tally implements Result {
         // find the group's tally, starting it empty
         const group = node.rowGroup(
             Object.fromEntries(
-                selected.grouping.map((name, index) => [name, DriverValue.parse(row[`g${index}`])]),
+                selected.grouping.map((name, index) => [
+                    name,
+                    Tally.#decoded(node, name, row[`g${index}`], dialect),
+                ]),
             ),
         );
         const name = JSON.stringify(group);
@@ -614,9 +617,9 @@ export class Tally implements Result {
         }
     }
 
-    /** Decode a selected measured value as the rows store it: a column's by its column. */
+    /** Decode a selected value as the rows store it: a column's by its column. */
     static #decoded(node: Node, name: string, value: unknown, dialect: Dialect): DriverValue {
-        return node.extras[name] === undefined && value !== null
+        return Object.hasOwn(node.columns, name) && value !== null
             ? DriverValue.parse(node.column(name).definition.decode(value, dialect))
             : DriverValue.parse(value);
     }
