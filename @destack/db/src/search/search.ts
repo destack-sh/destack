@@ -233,21 +233,27 @@ export class Search {
             return word;
         }
 
-        // take the fewest typos, then the most rows, comparing the start of a term with a last word
+        return Search.near(word, terms, isLast)[0];
+    }
+
+    /** List the words of an index someone may have meant: fewest typos first, then most rows. */
+    static near(word: string, terms: readonly Term[], isLast: boolean): string[] {
+        // compare the start of a term with a last word
         const allowed = TYPOS.filter((length) => word.length >= length).length;
         const near = terms.flatMap(({ term, rows }) => {
             const typos = typosOf(word, term, isLast);
 
             return typos <= allowed ? [{ term, rows, typos }] : [];
         });
-        const [best] = near.toSorted(
-            (one, other) =>
-                one.typos - other.typos ||
-                other.rows - one.rows ||
-                (one.term < other.term ? -1 : 1),
-        );
 
-        return best?.term;
+        return near
+            .toSorted(
+                (one, other) =>
+                    one.typos - other.typos ||
+                    other.rows - one.rows ||
+                    (one.term < other.term ? -1 : 1),
+            )
+            .map(({ term }) => term);
     }
 
     /** Cut the passage around the first match of a text, undefined for none. */
