@@ -29,7 +29,6 @@ import { createAutofocus } from "@destack/view/primitives/focus";
 import {
     Composer,
     ComposerAddon,
-    ComposerFooter,
     ComposerFrame,
     ComposerSubmit,
     ComposerText,
@@ -622,9 +621,9 @@ export function ActivityComposer(properties: {
         <ActivityCommentForm onComment={properties.onComment}>
             <ComposerFrame size="sm">
                 <ActivityCommentInput>{properties.children}</ActivityCommentInput>
-                <ComposerFooter>
-                    <ComposerSubmit />
-                </ComposerFooter>
+                <ComposerAddon>
+                    <ComposerSubmit size="sm" />
+                </ComposerAddon>
             </ComposerFrame>
         </ActivityCommentForm>
     );
