@@ -20,6 +20,8 @@ import {
     field,
     nested,
     presentable,
+    relationship,
+    shareable,
     picked,
     searchable,
     selected,
@@ -1295,12 +1297,10 @@ async function openBoards<const Objects extends Readonly<Record<string, ObjectTy
     objects: Objects,
     others: readonly ObjectType[] = [],
 ) {
-    // serve the types in a public space, others at the home alone
+    // serve the package's types in a public space, others at the home alone
     const { simulation } = testWorld();
-    const served = definePackage({
-        ...testIdentity,
-        objects: [board, ...Object.values(objects), ...others],
-    });
+    const own = Object.values(objects).filter((each) => each.package.id === board.package.id);
+    const served = definePackage({ ...testIdentity, objects: [board, ...own, ...others] });
     const home = await TestObjectStore.open({ simulation, packages: [served] });
     onTestFinished(() => home[Symbol.asyncDispose]());
 
@@ -2318,6 +2318,44 @@ test("list an attached creation to those who may create it", async () => {
         allowed: [["memo.remark.create"], ["memo.remark.create"]],
         refused: [[], []],
     });
+});
+
+test("check sharing an object by the permission its type shares by", async () => {
+    // offer sharing a memo, which its host's permission decides
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            traits: [shareable({})],
+        },
+        (method) => ({ list: method.list(), create: method.create() }),
+    );
+    const [client] = await openBoards({ memo, relationship });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const { id } = await client.memo.create({ title: "Groceries" }).predicted;
+    const groceries = memo.policy.reference(client.$scope, id);
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    actions.place(() => new Place().with(selected(memo), [groceries]), part);
+    const share = relationship.action("create", client.$type(memo.typeReference));
+
+    expect(actions.checks(share, part)).toEqual([{ ...groceries, permission: "share" }]);
 });
 
 test("write a command for each target or parent", async () => {

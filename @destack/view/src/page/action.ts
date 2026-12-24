@@ -989,12 +989,13 @@ export class ActionRegistry {
                     !listed.some(({ type }) => type.same(action.call?.object))),
         );
 
-        // leave out the creations the person may not run, as the rows leave out the calls on them
+        // leave out the creations and attachments' methods the person may not run,
+        //  as the rows leave out the calls on them
         const allowed = [...others, ...listed.flatMap((each) => each.allowed)];
         const isPermitted = await Promise.all(
             allowed.map(
                 async (action) =>
-                    action.call?.isCreation !== true ||
+                    (action.call?.isCreation !== true && action.call?.parent === undefined) ||
                     (await this.#isPermitted(this.checks(action, element))),
             ),
         );
@@ -1937,7 +1938,11 @@ export class ActionRegistry {
         const parents = parent === undefined ? [] : this.#opened(values[parent]);
         const isAdding = call.parent !== undefined || call.isCreation;
         if (isAdding && parents.length > 0) {
-            return parents.map((each) => object.creationCheck(each.scope, each));
+            return parents.map((each) =>
+                object.parent === undefined
+                    ? this.#hostCheck(object, each)
+                    : object.creationCheck(each.scope, each),
+            );
         }
         // check nothing for another method on the scope
         const client = this.#clientOf(object.typeReference, this.#host?.scope);
@@ -1963,6 +1968,16 @@ export class ActionRegistry {
                       child: object.typeReference,
                   },
               ];
+    }
+
+    /** Read what a method of an attachment without a parent takes: the host's permission for it. */
+    #hostCheck(attachment: ObjectType, host: ObjectReference): PermissionCheck {
+        // find how the host takes the attachment
+        const client = present(this.#host?.clients.get(host.scope), "the host's client");
+        const { attachments } = client.$type(host);
+        const hosted = attachments.find(({ object }) => object.same(attachment));
+
+        return { ...host, permission: present(hosted, "the host's attachment").by };
     }
 
     /** Read the references in an input's value whose scope the page opens. */
