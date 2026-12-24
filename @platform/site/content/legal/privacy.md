@@ -19,10 +19,11 @@ We are at Baslerstrasse 77, 8048 Zürich, Switzerland (UID CHE-146.865.821).
 - **Sign-in**: your sessions with their IP address and browser, your GitHub, Google or Microsoft identity, your passkeys' public keys, and your encrypted authenticator secret.
 - **Calls**: who did what in your account and when, without passwords, codes or tokens.
 - **Spaces**: what you and your apps store in them.
+- **Connections**: the accounts you connect, and the keys to them, encrypted.
 - **Billing**: your plan and invoices, while Stripe keeps your card details.
 - **Usage**: how our sites and the service are used, from our own analytics.
 
-We collect it from you, from your apps, and from the sign-in provider you choose.
+We collect it from you, from your apps, from the sign-in provider you choose, and from the accounts you connect.
 
 ## Why we keep it
 
@@ -30,8 +31,6 @@ We collect it from you, from your apps, and from the sign-in provider you choose
 - **To keep your account secure**: our legitimate interest.
 - **To improve Destack**: our legitimate interest.
 - **To follow the law**: invoices and tax records.
-
-**We don't sell your data, and we don't train AI models on your spaces.**
 
 ## Where it lives
 
@@ -56,6 +55,7 @@ Transfers to the US rely on the Data Privacy Frameworks of the EU, the UK and Sw
 
 - **Your account**: until you delete it, plus 30 days to restore it.
 - **Sessions**: until they expire or you sign out.
+- **Connections**: until you disconnect them.
 - **Sign-in codes**: a few minutes, and only as hashes.
 - **Calls**: as long as they help keep your account secure.
 - **Invoices**: ten years, as Swiss law requires.
