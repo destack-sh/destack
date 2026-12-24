@@ -2472,6 +2472,13 @@ export class ActionRegistry {
         return this.#mounted(target)?.nearest(target) ?? this;
     }
 
+    /** Report whether a target is in the registry's own view, outside the views mounted in it. */
+    contains(target: Element): boolean {
+        const isInside = this.element?.contains(target) ?? true;
+
+        return isInside && this.#mounted(target) === undefined;
+    }
+
     /** List the registries acting at a target: its views', else the front view's, this last. */
     around(target: EventTarget | null): readonly ActionRegistry[] {
         // act in the front view outside every view, unless something covers it

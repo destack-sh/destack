@@ -419,10 +419,14 @@ test("run the front view's keys from outside it, sparing what destroys", () => {
     pressOn(inside, "p");
     pressOn(mounted, "d");
 
-    // expect the rail to stay the page's own
-    expect({ ran, isNearest: page.nearest(rail) === page }).toEqual({
+    // expect the rail to stay the page's own, and the view to have its own element alone
+    const contained = [page, view].map((each) => [each.contains(rail), each.contains(mounted)]);
+    expect({ ran, contained }).toEqual({
         ran: ["page", "view", "page", "drop"],
-        isNearest: true,
+        contained: [
+            [true, false],
+            [false, true],
+        ],
     });
 });
 
