@@ -15,6 +15,7 @@ import { noImportAlias } from "./no-import-alias.ts";
 import { noIndexLogic } from "./no-index-logic.ts";
 import { noInlineConfiguration } from "./no-inline-config.ts";
 import { messageContext } from "./message-context.ts";
+import { messageStyle } from "./message-style.ts";
 import { noMissingTranslations } from "./no-missing-translations.ts";
 import { noManifestImport } from "./no-manifest-import.ts";
 import { noOverloadCast } from "./no-overload-cast.ts";
@@ -68,6 +69,7 @@ export const rules = {
     "no-ambient-effect": noAmbientEffect,
     "no-manifest-import": noManifestImport,
     "message-context": messageContext,
+    "message-style": messageStyle,
     "no-missing-translations": noMissingTranslations,
     "no-overload-cast": noOverloadCast,
     "no-partial-assertions": noPartialAssertions,

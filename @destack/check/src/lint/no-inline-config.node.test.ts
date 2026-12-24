@@ -1066,6 +1066,36 @@ tester.run("no-missing-translations", rules["no-missing-translations"], {
     ],
 });
 
+tester.run("message-style", rules["message-style"], {
+    valid: [
+        {
+            code: "const text = t`Your data stays in the space.`;",
+            filename: SOURCE,
+            settings: SETTINGS,
+        },
+        { code: "const text = t`These files do not fit`;", filename: SOURCE, settings: SETTINGS },
+        { code: "const text = t`It already exists.`;", filename: TEST, settings: SETTINGS },
+    ],
+    invalid: [
+        {
+            code: "const text = t`Its data stays if you uninstall it.`;",
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [
+                {
+                    message: "write what 'Its' refers to in 'Its data stays if you uninstall it.'",
+                },
+            ],
+        },
+        {
+            code: 'const text = t.context("label")`${app} failed. It tries again.`;',
+            filename: SOURCE,
+            settings: SETTINGS,
+            errors: [{ message: "write what 'It' refers to in '… failed. It tries again.'" }],
+        },
+    ],
+});
+
 tester.run("message-context", rules["message-context"], {
     valid: [
         { code: "const text = t`Saved the note`;", filename: SOURCE, settings: SETTINGS },
