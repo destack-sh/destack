@@ -61,7 +61,7 @@ export type ObjectTableProperties = TableElementProperties<JSX.HTMLAttributes<HT
 /** Render a table of objects of a type, the place that creates them. */
 export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
     // create the table's objects from it, and from the page where no part nearer starts any
-    const starting = () => new Place().with(creating(properties.object), {});
+    const starting = () => new Place().with(creating(properties.object), () => ({}));
     const actions = useActions();
     onCleanup(actions.place(starting));
 

@@ -78,6 +78,9 @@ const styles = style.create({
         gap: 0,
         inset: "auto",
         margin: 0,
+        // stay on its side of the line
+        marginInlineStart: 0,
+        positionTryFallbacks: "none",
         padding: 0,
         borderWidth: 0,
         backgroundColor: "transparent",
@@ -740,7 +743,7 @@ export function TextEditorHandle(): JSX.Element {
     });
 
     return (
-        <>
+        <Show when={!editor.isEnded()}>
             {/* Grips beside the line, beside the cell's row, and above its column */}
             <TextEditorGrip
                 state={handle}
@@ -782,7 +785,7 @@ export function TextEditorHandle(): JSX.Element {
             <Show when={!drags.isShared}>
                 <DragAnnouncer manager={drags.manager} />
             </Show>
-        </>
+        </Show>
     );
 }
 

@@ -673,7 +673,7 @@ export function ObjectList<Row extends ObjectRow>(
     const starting = () => {
         const { object, layout } = properties.state;
 
-        return new Place().with(creating(object), object.defaults(layout, context()));
+        return new Place().with(creating(object), () => object.defaults(layout, context()));
     };
 
     return (
@@ -1179,7 +1179,7 @@ export function ObjectListGroupCreate(properties: {
         <GroupDetail>
             <span
                 {...style.attrs(styles.create)}
-                ref={place(() => new Place().with(creating(heading.state.object), defaults()))}
+                ref={place(() => new Place().with(creating(heading.state.object), defaults))}
             >
                 <ActionButton
                     action={properties.action}

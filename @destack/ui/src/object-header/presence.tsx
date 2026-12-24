@@ -32,7 +32,8 @@ export function ObjectTextPresence(properties: ObjectTextPresenceProperties): JS
     createEffect(editor.content, (element) => {
         if (element !== undefined) {
             return actions.place(
-                () => new Place().with(caret, { field: properties.field, ...editor.edges() }),
+                () =>
+                    new Place().with(caret, () => ({ field: properties.field, ...editor.edges() })),
                 element,
             );
         }

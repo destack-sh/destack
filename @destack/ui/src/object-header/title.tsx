@@ -298,6 +298,7 @@ function TitleEditor(properties: {
     const { method } = present(object.setter(name).call, `the call that sets '${name}'`);
     const buffer: TextBuffer = {
         schema: text.schema,
+        end: text.end,
         read: () => text.read(),
         watch: (signal) => text.watch(signal),
         replace: (value) => text.replace(value),

@@ -217,6 +217,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
         () => [editor.content(), editor.lines(), editor.selection()],
         () => bubble.update(),
     );
+    const isOpen = () => !editor.isEnded() && bubble.box() !== undefined;
 
     // track presses, blur and scroll
     createEffect(editor.content, (element) => {
@@ -245,7 +246,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
     return (
         <TextEditorBubbleContext value={bubble}>
             {/* Bubble over the selection, which leaves the focus in the text */}
-            <Popover open={bubble.box() !== undefined}>
+            <Popover open={isOpen()}>
                 <PopoverContent
                     popover="manual"
                     anchor={bubble.box()}

@@ -72,6 +72,8 @@ export class TextEditorState {
     readonly marks: readonly TextEditorMark[];
     /** The keys of open toggles. */
     readonly opened: Accessor<ReadonlySet<string>>;
+    /** Whether the text takes no more edits. */
+    readonly isEnded: Accessor<boolean>;
     /** The content element, undefined before it mounts. */
     readonly content: Accessor<HTMLElement | undefined>;
     /** Set the content element. */
@@ -134,12 +136,17 @@ export class TextEditorState {
         ];
         this.state.offer(new Set(types));
 
+        // follow the end of the text's edits
+        const stopping = new AbortController();
+        const [isEnded, setEnded] = createSignal(text.end.aborted, { ownedWrite: true });
+        text.end.addEventListener("abort", () => setEnded(true), { signal: stopping.signal });
+        this.isEnded = isEnded;
+
         // read the text again after each change, and at once after each local edit
         const [changed, setChanged] = createSignal<unknown>(undefined, {
             ownedWrite: true,
             equals: false,
         });
-        const stopping = new AbortController();
         onCleanup(() => stopping.abort());
         TaskGroup.detached(stopping.signal).run(async (signal) => {
             for await (const rope of text.watch(signal)) {

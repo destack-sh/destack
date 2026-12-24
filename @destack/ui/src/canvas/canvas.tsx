@@ -802,13 +802,14 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
             // share the pointer and the laser's line
             const trail = canvas.trail();
-            const pointed = at === null ? new Place() : new Place().with(pointer, at);
+            const pointed = at === null ? new Place() : new Place().with(pointer, () => at);
 
             // share the view, unless it is another person's
             const seen = canvas.following() === null ? canvas.seen() : undefined;
-            const place = seen === undefined ? pointed : pointed.with(viewport, { ...seen });
+            const place =
+                seen === undefined ? pointed : pointed.with(viewport, () => ({ ...seen }));
 
-            return trail.length === 0 ? place : place.with(laser, [...trail]);
+            return trail.length === 0 ? place : place.with(laser, () => [...trail]);
         }, view);
 
         // pan by the wheel, leaving one that zooms to the zoom

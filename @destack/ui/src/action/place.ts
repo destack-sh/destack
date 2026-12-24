@@ -26,5 +26,5 @@ export function placeOf(keys: readonly string[], reference?: ItemPlace["referenc
     // read each key's object untracked, since a key's object never changes
     const references = untrack(() => keys.flatMap((key) => reference?.(key) ?? []));
 
-    return Place.selected(references).with(items, keys);
+    return Place.selected(references).with(items, () => keys);
 }

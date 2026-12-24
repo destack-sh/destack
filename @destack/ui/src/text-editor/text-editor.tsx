@@ -181,8 +181,11 @@ export type TextEditorContentProperties = Omit<
 
 /** Render a text's lines for editing. */
 export function TextEditorContent(properties: TextEditorContentProperties): JSX.Element {
-    // track the DOM selection, and restore it after each change while focused
+    // read only as asked, or once the text takes no more edits
     const editor = useTextEditor();
+    const isReadonly = () => properties.readonly === true || editor.isEnded();
+
+    // track the DOM selection, and restore it after each change while focused
     const shell = useShell();
     const actions = useActions();
     const [redrawn, setRedrawn] = createSignal<ReadonlyMap<string, number>>(new Map(), {
@@ -725,7 +728,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         const root = editor.state.current().findLast(({ depth }) => depth === 0);
 
         return (
-            properties.readonly !== true &&
+            !isReadonly() &&
             last !== undefined &&
             root !== undefined &&
             editor.state.contentOf(root) !== "text" &&
@@ -787,9 +790,10 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                     )
                 }
                 ref={editor.setContent}
-                contenteditable={properties.readonly === true ? "false" : "true"}
+                contenteditable={isReadonly() ? "false" : "true"}
                 role="textbox"
-                aria-readonly={properties.readonly === true ? "true" : undefined}
+                aria-readonly={isReadonly() ? "true" : undefined}
+                tabindex={0}
                 aria-multiline={editor.text.schema.isLine ? "false" : "true"}
                 xstyle={[
                     styles.content,

@@ -50,7 +50,9 @@ export function ObjectLayoutContent<Row extends ObjectRow>(
         actions.place(() => {
             const type = query().catalog.type;
 
-            return new Place().with(creating(type), type.defaults(query().layout(), context()));
+            return new Place().with(creating(type), () =>
+                type.defaults(query().layout(), context()),
+            );
         }),
     );
 
@@ -152,8 +154,7 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
                         {(action) => (
                             <EmptyContent
                                 ref={place(() =>
-                                    new Place().with(
-                                        creating(type()),
+                                    new Place().with(creating(type()), () =>
                                         type().defaults(query().layout(), context()),
                                     ),
                                 )}

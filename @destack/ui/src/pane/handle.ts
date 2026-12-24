@@ -149,7 +149,7 @@ export function handlePanes(
             const isOnBar = element?.closest("[data-slot=pane-header]") != null;
             const pane = isOnBar ? group.paneAt(element) : undefined;
 
-            return pane === undefined ? new Place() : new Place().with(currentPane, pane);
+            return pane === undefined ? new Place() : new Place().with(currentPane, () => pane);
         }),
 
         // split, move and cover panes

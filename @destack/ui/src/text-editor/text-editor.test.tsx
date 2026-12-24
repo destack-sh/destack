@@ -1,9 +1,14 @@
 import { Keyboard, Localization } from "@destack/locale";
+import { LocalTextBuffer, RICH_TEXT, TextSchema } from "@destack/object";
 import { present } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { ActionRegistry, flush } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { turnBlock } from "./actions.ts";
+import { TEXT_EDITOR_BLOCKS } from "./block.tsx";
+import { TextEditorHandle } from "./handle.tsx";
+import { TEXT_EDITOR_MARKS } from "./mark.tsx";
+import { TextEditor, TextEditorContent } from "./text-editor.tsx";
 import {
     textEditorDocument,
     textEditorEmpty,
@@ -87,6 +92,47 @@ function placeholders(container: ParentNode): (string | null)[] {
         element.getAttribute("data-placeholder"),
     );
 }
+
+/** A text in memory whose edits a test ends. */
+class EndedText extends LocalTextBuffer {
+    /** Ends the edits. */
+    readonly ending = new AbortController();
+    /** Aborts once the test ends the edits. */
+    override readonly end = this.ending.signal;
+}
+
+test("read only once the text takes no more edits", () => {
+    // edit a line, then end the edits
+    stubPopovers();
+    const text = new EndedText(TextSchema.of(...RICH_TEXT));
+    text.replace("Ship it");
+    const { container } = render(() => (
+        <TextEditor text={text} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+            <TextEditorContent aria-label="Notes" />
+            <TextEditorHandle />
+        </TextEditor>
+    ));
+    const read = () => {
+        const content = container.querySelector("[role='textbox']");
+
+        return {
+            editable: content?.getAttribute("contenteditable"),
+            readonly: content?.getAttribute("aria-readonly"),
+            isFocused: document.activeElement === content,
+            text: content?.textContent,
+            buttons: container.querySelectorAll("button").length > 0,
+        };
+    };
+    contentOf(container).focus();
+    const open = read();
+    text.ending.abort(new TypeError("a later page writes the text"));
+    flush();
+
+    expect([open, read()]).toEqual([
+        { editable: "true", readonly: null, isFocused: true, text: "Ship it", buttons: true },
+        { editable: "false", readonly: "true", isFocused: true, text: "Ship it", buttons: false },
+    ]);
+});
 
 test("write a heading by its shortcut", () => {
     // focus the empty text, then write a heading's shortcut and its title
