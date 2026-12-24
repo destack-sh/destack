@@ -26,6 +26,7 @@ type EncodedRelationship = Omit<
     | "managerInstallationId"
     | "managerPackageId"
     | "managerName"
+    | "managerObject"
     | "detachedAt"
     | "detachedFields"
 >;
