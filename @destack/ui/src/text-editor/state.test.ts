@@ -2,8 +2,14 @@ import { ObjectReference } from "@destack/sync";
 import { RICH_TEXT, TextSchema, type TextTransaction, TextType } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { expect, onTestFinished, test } from "@destack/test";
-import { LocalTextBuffer } from "@destack/object";
-import { createRoot } from "@destack/view";
+import { LocalTextBuffer, type TextBuffer } from "@destack/object";
+import {
+    ActionRegistry,
+    ActionRegistryContext,
+    children,
+    createComponent,
+    createRoot,
+} from "@destack/view";
 import { present } from "@destack/schema";
 import { TEXT_EDITOR_BLOCKS, type TextEditorBlock } from "./block.tsx";
 import { TextEditorState } from "./state.ts";
@@ -16,11 +22,27 @@ const PAGE_ADDRESS =
 /** The kit's block kinds and marks. */
 const KIT = { kinds: TEXT_EDITOR_BLOCKS, marks: TEXT_EDITOR_MARKS };
 
-/** Edit an empty rich text with the kit's blocks and marks, disposed after the test. */
-function edit(): TextEditorState {
+/** Edit a text with the kit's blocks and marks on a page, an empty rich one by default. */
+function edit(
+    text: TextBuffer = new LocalTextBuffer(TextSchema.of(...RICH_TEXT)),
+): TextEditorState {
     return createRoot((dispose) => {
+        // open the editor under the page's actions, disposed after the test
         onTestFinished(dispose);
-        return new TextEditorState(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), KIT);
+        let editor: TextEditorState | undefined;
+        const page = children(() =>
+            createComponent(ActionRegistryContext, {
+                value: new ActionRegistry(),
+                get children() {
+                    editor = new TextEditorState(text, KIT);
+
+                    return null;
+                },
+            }),
+        );
+        page();
+
+        return present(editor, "the editor on the page");
     });
 }
 
@@ -278,11 +300,7 @@ class CountedText extends LocalTextBuffer {
 test("write each verb as one transaction", () => {
     // count the transactions while pasting lines, which writes nodes, text and marks
     const text = new CountedText(TextSchema.of(...RICH_TEXT));
-    const editor = createRoot((dispose) => {
-        onTestFinished(dispose);
-
-        return new TextEditorState(text, KIT);
-    });
+    const editor = edit(text);
     editor.paste(clipboard({ "text/plain": "# Plan\n- **one**\n- two" }), null);
     editor.state.select(editor.state.length());
     editor.state.split();
@@ -296,16 +314,11 @@ test("write each verb as one transaction", () => {
 
 test("offer the blocks and marks a schema allows", () => {
     // read which kit blocks and marks a text of paragraphs, headings, lists and bold allows
-    const editor = createRoot((dispose) => {
-        onTestFinished(dispose);
-
-        return new TextEditorState(
-            new LocalTextBuffer(
-                TextSchema.of(TextType.paragraph, TextType.heading, TextType.list, TextType.bold),
-            ),
-            KIT,
-        );
-    });
+    const editor = edit(
+        new LocalTextBuffer(
+            TextSchema.of(TextType.paragraph, TextType.heading, TextType.list, TextType.bold),
+        ),
+    );
     const blocks = editor.kinds.map(({ id }) => id);
     const marks = editor.marks.map(({ type }) => type);
 
