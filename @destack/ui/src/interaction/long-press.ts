@@ -183,7 +183,7 @@ export class LongPress {
     #turn(element: HTMLElement, pressed: PointerEvent): void {
         // take the pointer from the presses in the element and around it
         this.#end(pressed, false);
-        takePointer(element, pressed);
+        takePointer(pressed.target instanceof Element ? pressed.target : element, pressed);
 
         // click nothing as the pointer lets go: a finger's touch ends where it began
         const { signal } = this.#leftovers;

@@ -90,7 +90,7 @@ interface MoveRun {
     /** The element. */
     readonly element: HTMLElement;
     /** What the pointer pressed in the element. */
-    readonly pressed: Element | null;
+    readonly pressed: Element;
     /** Where the pointer pressed. */
     readonly start: Sample;
     /** The latest sample. */
@@ -351,7 +351,7 @@ export class Move {
 
         // take the pointer from the element's other gestures
         this.#isTaking = true;
-        takePointer(run.element, run.event);
+        takePointer(run.pressed, run.event);
         this.#isTaking = false;
 
         // start from where the pointer pressed

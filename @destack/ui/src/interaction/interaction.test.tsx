@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
@@ -570,6 +571,38 @@ test("move the inner element", () => {
     pointer(inner, "pointerup", 30, 10);
 
     expect(calls).toEqual(["inner", "inner end"]);
+});
+
+test("press an element again after what moves it took the finger", () => {
+    // press a cell in a row a finger lifts
+    const calls: string[] = [];
+    const clock = new ManualClock();
+    const gestures = rooted(() => ({
+        row: new Move({ delay: 500, onMoveEnd: () => calls.push("moved") }, clock),
+        cell: new Press({
+            onPressStart: (event) => event.continuePropagation(),
+            onPress: () => calls.push("press"),
+        }),
+    }));
+    const { container } = render(() => (
+        <div {...gestures.row.attributes()}>
+            <button type="button" {...gestures.cell.attributes()} />
+        </div>
+    ));
+    const cell = present(container.querySelector("button"), "the cell");
+    cell.getBoundingClientRect = () => DOMRect.fromRect({ width: EXTENT, height: EXTENT });
+
+    // lift the row and let go, then tap the cell
+    const finger = { pointerType: "touch" };
+    pointer(cell, "pointerdown", 10, 10, finger);
+    clock.pass(500);
+    pointer(cell, "pointerup", 10, 10, finger);
+    clock.pass(1);
+    pointer(cell, "pointerdown", 10, 10, { ...finger, pointerId: 2 });
+    pointer(cell, "pointerup", 10, 10, { ...finger, pointerId: 2 });
+    pointer(cell, "click", 10, 10, finger);
+
+    expect(calls).toEqual(["moved", "press"]);
 });
 
 test("start touch moves after a hold", () => {
