@@ -32,6 +32,22 @@ const CHECKPOINT_REST_MILLISECONDS = 250;
 /** The prefix of SQLite's warning for a failed step. */
 const STEP_WARNING = "sqlite3_step() rc=";
 
+/** The runtime's pool of access handles to files of the origin's private file system. */
+type WasmPool = Awaited<ReturnType<Awaited<ReturnType<typeof init>>["installOpfsSAHPoolVfs"]>>;
+
+/** An environment with the locks the origin's pages and workers share. */
+interface LockEnvironment {
+    /** The locks, as the Web LockManager API has them. */
+    readonly locks: {
+        /** Take a named lock while a callback runs. */
+        readonly request: (
+            name: string,
+            options: Readonly<Record<string, never>>,
+            callback: () => Promise<void>,
+        ) => Promise<void>;
+    };
+}
+
 /** One prepared WASM SQLite statement with its cached column names for object reads. */
 interface WasmStatement {
     /** The underlying SQLite WASM prepared statement. */
@@ -189,10 +205,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
     /** The realm's SQLite runtime, compiled and instantiated once, as a realm loads a library. */
     static #runtime: ReturnType<typeof init> | undefined;
     /** The realm's installed OPFS SyncAccessHandle pools, keyed by pool name. */
-    static readonly #pools = new Map<
-        string,
-        Promise<Awaited<ReturnType<Awaited<ReturnType<typeof init>>["installOpfsSAHPoolVfs"]>>>
-    >();
+    static readonly #pools = new Map<string, Promise<WasmPool>>();
 
     /** The work queue. */
     readonly #queue: SqliteWorkQueue;
@@ -250,7 +263,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
     /** Open a file of the origin's private file system, which one worker holds at a time. */
     static async opfs(
         name: string,
-        environment: DatabaseEnvironment,
+        environment: DatabaseEnvironment & LockEnvironment,
         poolName?: string,
     ): Promise<WasmClient> {
         // load the runtime, then take or reuse the pool of access handles, each step in its span
@@ -262,14 +275,12 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         const pool = await scope.span("destack.database.pool", {}, () => {
             let opened = WasmClient.#pools.get(key);
             if (opened === undefined) {
-                opened = sqlite
-                    .installOpfsSAHPoolVfs({ name: key, initialCapacity: 4 })
-                    .catch((error: unknown) => {
-                        if (WasmClient.#pools.get(key) === opened) {
-                            WasmClient.#pools.delete(key);
-                        }
-                        throw error;
-                    });
+                opened = WasmClient.#pool(sqlite, key, environment).catch((error: unknown) => {
+                    if (WasmClient.#pools.get(key) === opened) {
+                        WasmClient.#pools.delete(key);
+                    }
+                    throw error;
+                });
                 WasmClient.#pools.set(key, opened);
             }
 
@@ -287,6 +298,25 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
 
             return new WasmClient(database, environment);
         });
+    }
+
+    /** Install a pool of access handles, locking it until the realm ends. */
+    static #pool(
+        sqlite: Awaited<ReturnType<typeof init>>,
+        name: string,
+        { locks }: LockEnvironment,
+    ): Promise<WasmPool> {
+        // wait for the last realm's handles to close
+        const installed = Promise.withResolvers<WasmPool>();
+        locks
+            .request(`destack:${name}:pool`, {}, async () => {
+                const pool = await sqlite.installOpfsSAHPoolVfs({ name, initialCapacity: 4 });
+                installed.resolve(pool);
+                await new Promise<never>(() => {});
+            })
+            .catch(installed.reject);
+
+        return installed.promise;
     }
 
     /** Read the realm's SQLite runtime, loading it at the first database. */
