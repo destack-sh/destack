@@ -527,6 +527,16 @@ export interface ActionDifference {
     readonly fields: readonly string[];
 }
 
+/** The creation of the first parent a new object can go in. */
+export interface ActionParent {
+    /** The input the parent answers. */
+    readonly input: ActionInput;
+    /** The action creating the parent. */
+    readonly creation: Action;
+    /** The values the parent starts with. */
+    readonly values: JsonObject;
+}
+
 /** What a person is asked before an action runs: the inputs left, and to confirm it. */
 export interface ActionQuestion {
     /** The action. */
@@ -3158,6 +3168,61 @@ export class ActionRegistry {
         );
 
         return Object.fromEntries(picked.flat());
+    }
+
+    /** Find how to create the parent of a question's new object, once none is possible. */
+    async firstParent(
+        { action, asked, element, values }: ActionQuestion,
+        localization: Localization,
+    ): Promise<ActionParent | undefined> {
+        // read the one type of parent, where the question leaves it open
+        const input = asked.find((each) => ActionRegistry.#isParent(action, each));
+        const client = input === undefined ? undefined : this.clientOf(action, input, element);
+        if (input === undefined || client === undefined || values[input.name] !== undefined) {
+            return undefined;
+        }
+        const types = this.objectTypes(action, input, element, values);
+        const [reference, ...others] = types === "any" ? [] : types;
+        if (reference === undefined || others.length > 0) {
+            return undefined;
+        }
+
+        // name it by its type, in the person's time zone, leaving a creation that asks for more
+        await client.$declare([reference]);
+        const type = client.$type(reference);
+        const creation = type.creation();
+        const title = creation?.call?.title;
+        if (creation === undefined || title === undefined) {
+            return undefined;
+        }
+        const name = localization.capitalize(
+            localization.render(type.declared.title, { count: 1 }),
+        );
+        const required = creation.inputs.filter(({ presence }) => presence === "required");
+        const zones = required.filter((each) => each.type.kind === "zone");
+        const started: JsonObject = {
+            ...Object.fromEntries(zones.map((each) => [each.name, localization.timeZone])),
+            [title]: name,
+        };
+        if (required.some((each) => started[each.name] === undefined)) {
+            return undefined;
+        }
+
+        // follow the possible parents until the replica has the first of them, or is offline
+        const permission = input.objects?.permission;
+        const query = client
+            .$collection(type)
+            .findMany({ limit: 1, ...(permission === undefined ? {} : { permission }) });
+        const live = query.subscribe();
+        const found = await this.#read(live, client.$source.connection);
+
+        // read again before a no, as a query opened again starts at its earlier result
+        const isNone = found.length === 0 && live.latest()?.isComplete === true;
+        const isFirst = isNone && (await query).length === 0;
+
+        return isFirst && (await this.#isPermitted(this.checks(creation, element, started)))
+            ? { input, creation, values: started }
+            : undefined;
     }
 
     /** Keep the inputs a person may write on every object an action acts on. */

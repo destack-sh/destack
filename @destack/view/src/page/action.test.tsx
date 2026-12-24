@@ -19,6 +19,7 @@ import {
     definePackage,
     field,
     nested,
+    presentable,
     picked,
     searchable,
     selected,
@@ -28,7 +29,7 @@ import {
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema, type JsonObject, JsonValue, present } from "@destack/schema";
+import { schema, type JsonObject, JsonValue, present, TimeZone } from "@destack/schema";
 import {
     type ActionHandler,
     ActionHost,
@@ -2619,6 +2620,76 @@ test("start a creation in the only parent the person may add to", async () => {
         questions: [{ parent }, { parent }, {}],
         offered: ["Log", "Plans"],
     });
+});
+
+test("find the first parent of a creation until there is one", async () => {
+    // keep entries in journals, each with a title and a time zone
+    const owner = field
+        .reference(principal.user)
+        .caller()
+        .labeled(t`Owner`);
+    const title = field.string(schema.string()).labeled(t`Title`);
+    const journal = defineObject(
+        {
+            name: "journal",
+            plural: "journals",
+            title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
+            scope: board,
+            fields: { owner, title, timeZone: field.string(TimeZone).labeled(t`Time zone`) },
+            traits: [presentable({ title: "title" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New journal` }) }),
+    );
+    const entry = defineObject(
+        {
+            name: "entry",
+            plural: "entries",
+            title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
+            scope: board,
+            traits: [nested({ in: journal, add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New entry` }) }),
+    );
+    const [client] = await openBoards({ journal, entry });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // ask for an entry without a journal, then with one
+    const localization = Localization.of("en", [], { timeZone: "Europe/Zurich" });
+    const parents: unknown[] = [];
+    actions.prompt(async (question: ActionQuestion) => {
+        const parent = await actions.firstParent(question, localization);
+        parents.push(parent && [parent.input.name, parent.creation.reference.name, parent.values]);
+
+        return undefined;
+    });
+    await actions.run(entry.action("create"), null);
+    await client.journal.create({ title: "Log", timeZone: "UTC" }).predicted;
+    await actions.run(entry.action("create"), null);
+
+    expect(parents).toEqual([
+        ["parent", "journal.create", { title: "Journal", timeZone: "Europe/Zurich" }],
+        undefined,
+    ]);
 });
 
 test("start a creation that needs a time at the next half hour", async () => {
