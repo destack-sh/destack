@@ -1,5 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
+import { Prose } from "../prose/prose.tsx";
+import "../prose/prose.css";
 import { SpaceFrame } from "./shell.scenario.tsx";
 import { Shell } from "./shell.tsx";
 
@@ -84,4 +86,26 @@ export const shellSmall = defineScenario({
         { style: "width", of: { css: "[data-slot=shell-start]" }, is: "256px" },
         { style: "width", of: { css: "[data-slot=shell-end]" }, is: "288px" },
     ],
+});
+
+/**
+ * The most elements one more element may restyle in the shell.
+ *
+ * It restyles 13, and 140 under a rule that reaches everything below what changes.
+ */
+const RESTYLE_LIMIT = 40;
+
+/** A page in a space's frame, which one more element hardly restyles. */
+export const shellRestyle = defineScenario({
+    of: Shell,
+    interaction: viewInteraction,
+    name: "restyle",
+    layout: "fullscreen",
+    globals: { width: 1280 },
+    render: () => (
+        <SpaceFrame>
+            <Prose innerHTML="<h1>Release notes</h1><p>Spaces sync.</p><ul><li>Builds reuse packages.</li></ul>" />
+        </SpaceFrame>
+    ),
+    then: [{ restyles: { css: "[data-slot=prose]" }, atMost: RESTYLE_LIMIT }],
 });

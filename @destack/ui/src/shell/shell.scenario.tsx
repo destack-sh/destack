@@ -36,8 +36,8 @@ export const shellSpace = defineScenario({
     render: () => <SpaceFrame />,
 });
 
-/** Render a space's frame with its rail, panels, app and statuses. */
-export function SpaceFrame(): JSX.Element {
+/** Render a space's frame with its rail, panels, statuses and the given app. */
+export function SpaceFrame(properties: { readonly children?: JSX.Element }): JSX.Element {
     // store the person's arrangement of the panels
     const [layout, setLayout] = createSignal(ShellLayout.of());
 
@@ -112,25 +112,30 @@ export function SpaceFrame(): JSX.Element {
             </ShellEnd>
 
             {/* Shown app */}
-            <ShellContent>
-                <Empty>
-                    <EmptyHeader>
-                        <EmptyTitle>Tasks</EmptyTitle>
-                    </EmptyHeader>
-
-                    {/* Map of the panels, each folded and unfolded */}
-                    <EmptyContent>
-                        <ShellMap aria-label="Panels" xstyle={styles.map}>
-                            <ShellMapRegion region="start" aria-label="Projects" />
-                            <ShellMapRegion region="end" aria-label="Details" />
-                        </ShellMap>
-                    </EmptyContent>
-                </Empty>
-            </ShellContent>
+            <ShellContent>{properties.children ?? <SpaceStart />}</ShellContent>
 
             {/* Bar on a phone */}
             <SpaceBar />
         </Shell>
+    );
+}
+
+/** Render an app with nothing in it but the map of the panels. */
+function SpaceStart(): JSX.Element {
+    return (
+        <Empty>
+            <EmptyHeader>
+                <EmptyTitle>Tasks</EmptyTitle>
+            </EmptyHeader>
+
+            {/* Map of the panels, each folded and unfolded */}
+            <EmptyContent>
+                <ShellMap aria-label="Panels" xstyle={styles.map}>
+                    <ShellMapRegion region="start" aria-label="Projects" />
+                    <ShellMapRegion region="end" aria-label="Details" />
+                </ShellMap>
+            </EmptyContent>
+        </Empty>
     );
 }
 
