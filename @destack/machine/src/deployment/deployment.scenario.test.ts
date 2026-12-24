@@ -546,6 +546,7 @@ test("redeploy on binding change", async () => {
                         managerInstallationId: null,
                         managerPackageId: null,
                         managerName: null,
+                        managerObject: null,
                         createdAt: now,
                         updatedAt: now,
                     })
