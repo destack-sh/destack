@@ -1,5 +1,6 @@
 import {
     type Context,
+    type HrTime,
     type MeterProvider,
     SeverityNumber,
     SpanStatusCode,
@@ -13,16 +14,16 @@ import { ACTION_EVENT, VISIT_EVENT } from "../scope/analytics.ts";
 import { TelemetryMeter } from "../scope/scope.ts";
 import { SESSION_EVENTS } from "../session/session.ts";
 
-/** How long a local root runs before its trace counts as slow and is kept: a second. */
+/** How long a local trace runs before it counts as slow: a second. */
 const SLOW_MILLISECONDS = 1000;
 
-/** The most local traces with a running root that the sampler follows at once. */
-const PENDING_TRACES = 1000;
+/** The most running local traces that the sampler follows at once. */
+const RUNNING_TRACES = 1000;
 
 /** The most spans or log records one unsampled trace buffers. */
-const PENDING_SIGNALS = 1000;
+const BUFFERED_SIGNALS = 1000;
 
-/** The records counted one by one, which pass whether or not their trace is kept. */
+/** The records counted one by one, which pass whether or not their trace is sampled. */
 const COUNTED_EVENTS: ReadonlySet<string | undefined> = new Set([
     VISIT_EVENT,
     ACTION_EVENT,
@@ -34,7 +35,7 @@ function counters(metric: TelemetryMeter) {
     return {
         evicted: metric.counter("destack.telemetry.tail.evicted", {
             unit: "{trace}",
-            description: "Traces dropped because too many local roots ran at once.",
+            description: "Traces dropped because too many ran at once.",
             attributes: {},
         }),
         dropped: metric.counter("destack.telemetry.tail.dropped", {
@@ -46,26 +47,30 @@ function counters(metric: TelemetryMeter) {
     };
 }
 
-/** The unsampled spans and log records of one local trace, buffered until the trace is decided. */
-interface PendingTrace {
-    /** When the trace's local root started, in epoch milliseconds. */
+/** One unsampled trace in this process, followed while any of its spans runs. */
+interface LocalTrace {
+    /** When its first span started, in epoch milliseconds. */
     readonly startedAt: number;
-    /** The ended spans. */
-    readonly spans: ReadableSpan[];
-    /** The informational and debug log records. */
-    readonly logs: ReadWriteLogRecord[];
+    /** The number of its spans that run. */
+    running: number;
+    /** Whether it is sampled, once it failed or ran slow. */
+    isSampled: boolean;
+    /** The ended spans to pass on once it is sampled. */
+    spans: ReadableSpan[];
+    /** The informational and debug log records to pass on once it is sampled. */
+    logs: ReadWriteLogRecord[];
 }
 
-/** Keeps unsampled local traces that fail or run slow, and drops the rest when their root ends. */
+/** Samples the local traces that fail or run slow, and drops the rest once they end. */
 export class TailSampler {
-    /** The processor receiving kept spans. */
+    /** The processor of the sampled spans. */
     readonly #spans: SpanProcessor;
-    /** The processor receiving kept log records. */
+    /** The processor of the sampled log records. */
     readonly #logs: LogRecordProcessor;
-    /** How long a local root runs before its trace is kept, in milliseconds. */
+    /** How long a local trace runs before it is sampled, in milliseconds. */
     readonly #slowMilliseconds: number;
-    /** The local traces whose root runs, oldest first: pending until decided, then kept. */
-    readonly #traces = new Map<string, PendingTrace | "kept">();
+    /** The local traces with a running span, oldest first. */
+    readonly #traces = new Map<string, LocalTrace>();
     /** The counters of dropped traces and signals, on the telemetry package's meter. */
     readonly #counters: ReturnType<typeof counters>;
 
@@ -84,14 +89,14 @@ export class TailSampler {
         shutdown: () => this.#logs.shutdown(),
     };
 
-    /** Pass kept spans and log records to downstream processors. */
+    /** Pass sampled spans and log records to downstream processors. */
     constructor(
         spans: SpanProcessor,
         logs: LogRecordProcessor,
         meters: MeterProvider,
         slowMilliseconds = SLOW_MILLISECONDS,
     ) {
-        // keep the processors and the threshold
+        // store the processors and the threshold
         this.#spans = spans;
         this.#logs = logs;
         this.#slowMilliseconds = slowMilliseconds;
@@ -101,60 +106,57 @@ export class TailSampler {
         this.#counters = counters(new TelemetryMeter(meters.getMeter(name, version)));
     }
 
-    /** Start buffering an unsampled local root's trace, and pass sampled spans on. */
+    /** Pass a sampled span on, else follow its trace from its first running span. */
     #start(span: Span, context: Context): void {
         // pass sampled spans
         const { traceId, traceFlags } = span.spanContext();
+        const traced = this.#traces.get(traceId);
         if ((traceFlags & TraceFlags.SAMPLED) !== 0) {
             this.#spans.onStart(span, context);
         }
-        // buffer a trace from its unsampled local root
-        else if (!this.#traces.has(traceId)) {
+        // count another span of a running trace
+        else if (traced !== undefined) {
+            traced.running += 1;
+        }
+        // follow a trace from its first span
+        else {
             const startedAt = hrTimeToMilliseconds(span.startTime);
-            this.#traces.set(traceId, { startedAt, spans: [], logs: [] });
+            const started = { startedAt, running: 1, isSampled: false, spans: [], logs: [] };
+            this.#traces.set(traceId, started);
             this.#evict();
         }
     }
 
-    /** Pass on a sampled span or one of a kept trace. */
+    /** Pass a sampled span on, else decide its trace. */
     #end(span: ReadableSpan): void {
-        // find the span's trace and whether it is the trace's local root
+        // pass sampled spans
         const { traceId, traceFlags } = span.spanContext();
         const traced = this.#traces.get(traceId);
-        const isLocalRoot =
-            span.parentSpanContext === undefined || span.parentSpanContext.isRemote === true;
-        const isFailed = span.status.code === SpanStatusCode.ERROR;
-        // pass sampled spans
         if ((traceFlags & TraceFlags.SAMPLED) !== 0) {
             this.#spans.onEnd(span);
         }
-        // pass a kept trace's span, forgetting the trace once its root ends
-        else if (traced === "kept") {
-            this.#spans.onEnd(sampled(span));
-            if (isLocalRoot) {
-                this.#traces.delete(traceId);
-            }
-        }
-        // decide a pending trace as its root ends: keep it when the root failed or ran slow
-        else if (traced !== undefined && isLocalRoot) {
-            this.#traces.delete(traceId);
-            traced.spans.push(span);
-            const milliseconds = hrTimeToMilliseconds(span.duration);
-            if (isFailed || milliseconds >= this.#slowMilliseconds) {
-                this.#pass(traced);
-            }
-        }
-        // buffer another span of a pending trace, keeping the trace once it fails or runs slow
+        // decide by a running trace's span, forgetting the trace with its last one
         else if (traced !== undefined) {
-            this.#buffer(traced.spans, span, "span");
-            const age = hrTimeToMilliseconds(span.endTime) - traced.startedAt;
-            if (isFailed || age >= this.#slowMilliseconds) {
-                this.#keep(traceId, traced);
+            this.#sample(traced, span.endTime, span.status.code === SpanStatusCode.ERROR);
+
+            // pass on a sampled trace's span
+            if (traced.isSampled) {
+                this.#spans.onEnd(sampled(span));
+            }
+            // buffer an undecided trace's span
+            else {
+                this.#buffer(traced.spans, span, "span");
+            }
+
+            // forget it once nothing of it runs
+            traced.running -= 1;
+            if (traced.running === 0) {
+                this.#traces.delete(traceId);
             }
         }
     }
 
-    /** Pass on warnings, counted events, and records outside pending traces or of kept ones. */
+    /** Pass on warnings, counted events, and records outside running traces or of sampled ones. */
     #emit(record: ReadWriteLogRecord, context?: Context): void {
         // find the record's trace
         const span =
@@ -163,54 +165,58 @@ export class TailSampler {
         const isWarning =
             (record.severityNumber ?? SeverityNumber.UNSPECIFIED) >= SeverityNumber.WARN;
         const traced = span === undefined ? undefined : this.#traces.get(span.traceId);
-        // pass warnings, counted events, records outside any trace and of sampled or kept traces
+        // pass warnings, counted events, records outside any trace and of sampled traces
         if (
             isWarning ||
             COUNTED_EVENTS.has(record.eventName) ||
             span === undefined ||
             (span.traceFlags & TraceFlags.SAMPLED) !== 0 ||
-            traced === "kept"
+            traced?.isSampled === true
         ) {
             this.#logs.onEmit(record, context);
         }
-        // buffer a pending trace's record, keeping the trace once it runs slow
+        // buffer a running trace's record, sampling the trace once it runs slow
         else if (traced !== undefined) {
             this.#buffer(traced.logs, record, "log");
-            if (hrTimeToMilliseconds(record.hrTime) - traced.startedAt >= this.#slowMilliseconds) {
-                this.#keep(span.traceId, traced);
-            }
+            this.#sample(traced, record.hrTime, false);
         }
     }
 
-    /** Buffer a signal of a pending trace within its bound, counting one beyond it. */
+    /** Buffer a signal of an undecided trace within its bound, counting one beyond it. */
     #buffer<Signal>(buffered: Signal[], signal: Signal, kind: "span" | "log"): void {
-        if (buffered.length < PENDING_SIGNALS) {
+        if (buffered.length < BUFFERED_SIGNALS) {
             buffered.push(signal);
         } else {
             this.#counters.dropped.add(1, { "destack.telemetry.signal": kind });
         }
     }
 
-    /** Keep a pending trace whose root still runs, passing its buffer and its later signals. */
-    #keep(traceId: string, pending: PendingTrace): void {
-        this.#traces.set(traceId, "kept");
-        this.#pass(pending);
-    }
+    /** Sample a trace that failed or runs slow, passing on what it buffered. */
+    #sample(traced: LocalTrace, now: HrTime, isFailed: boolean): void {
+        // leave a sampled trace, and a quiet one that is still quick
+        const isSlow = hrTimeToMilliseconds(now) - traced.startedAt >= this.#slowMilliseconds;
+        if (traced.isSampled || !(isFailed || isSlow)) {
+            return;
+        }
 
-    /** Pass a kept trace's buffered spans on as sampled, followed by its log records. */
-    #pass(pending: PendingTrace): void {
-        for (const span of pending.spans) {
+        // pass on its spans, then its log records
+        traced.isSampled = true;
+        for (const span of traced.spans) {
             this.#spans.onEnd(sampled(span));
         }
-        for (const record of pending.logs) {
+        for (const record of traced.logs) {
             this.#logs.onEmit(record);
         }
+
+        // release them
+        traced.spans = [];
+        traced.logs = [];
     }
 
     /** Drop the oldest traces beyond the bound, counting each. */
     #evict(): void {
         for (const traceId of this.#traces.keys()) {
-            if (this.#traces.size <= PENDING_TRACES) {
+            if (this.#traces.size <= RUNNING_TRACES) {
                 break;
             }
             this.#traces.delete(traceId);
