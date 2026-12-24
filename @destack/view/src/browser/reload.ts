@@ -200,15 +200,16 @@ export class PageBuilds {
             return;
         }
 
+        // offer first on a page a reload brought here, which would reload without end
+        let isOffering = isReloaded();
         while (!signal.aborted) {
-            // read whether the person left it, or never touched it since they opened it
+            // read whether the person left it or never touched it
             const isTouched = navigator.userActivation.hasBeenActive;
             const isLeft =
                 display.visibility() === "hidden" && !isTextField(document.activeElement);
-            const isUnused = isTouched ? isLeft : !isReloaded();
 
             // reload it where nothing is lost
-            if (isUnused && !isBusy()) {
+            if (!isOffering && (isLeft || !isTouched) && !isBusy()) {
                 navigation.reload();
 
                 return;
@@ -220,6 +221,7 @@ export class PageBuilds {
             // look again the next time the person leaves it
             await display.until("visible", signal);
             await display.until("hidden", signal);
+            isOffering = false;
         }
     }
 
@@ -263,11 +265,15 @@ function isReloaded(): boolean {
         .some((entry) => "type" in entry && entry.type === "reload");
 }
 
-/** Report whether a reload may lose unsaved work, an open layer or what a frame shows. */
+/** Report whether a reload may lose unsaved work, an open layer, a frame's state or a sound. */
 function isBusy(): boolean {
     // count each frame of another origin
     const frames = [...document.querySelectorAll("iframe")];
     const isFraming = frames.some((frame) => frame.contentDocument === null);
 
-    return isPageLeaveBlocked() || isEscapeTaken() || isFraming;
+    // count what plays
+    const media = [...document.querySelectorAll<HTMLMediaElement>("audio, video")];
+    const isPlaying = media.some((each) => !each.paused);
+
+    return isPageLeaveBlocked() || isEscapeTaken() || isFraming || isPlaying;
 }

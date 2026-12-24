@@ -152,6 +152,15 @@ function appendFrame(): () => void {
     return remove;
 }
 
+/** Play a sound on the page, returning how to take it off. */
+function play(): () => void {
+    const audio = document.createElement("audio");
+    Object.defineProperty(audio, "paused", { value: false });
+    document.body.append(audio);
+
+    return () => audio.remove();
+}
+
 /** Serve another build to a visited page, then clear it and hide it. */
 async function outdate({ isTouched, isHidden = false, isReloaded = false, place }: Visit) {
     // open the page as the person left it
@@ -208,14 +217,14 @@ test("reload an outdated page once nobody uses it", async () => {
     expect({
         unsaved: await outdate({ ...hidden, place: makePageLeave }),
         typing: await outdate({ ...hidden, place: () => append("input") }),
-    }).toEqual({ unsaved: offered, typing: offered });
+        playing: await outdate({ ...hidden, place: play }),
+    }).toEqual({ unsaved: offered, typing: offered, playing: offered });
 
-    // reload a page by itself only once until the person touches it
-    expect(await outdate({ isTouched: false, isReloaded: true })).toEqual({
-        atOnce: 0,
-        isOffered: true,
-        afterHiding: 0,
-    });
+    // wait for the person to leave a page a reload brought here
+    expect({
+        untouched: await outdate({ isTouched: false, isReloaded: true }),
+        hidden: await outdate({ ...hidden, isReloaded: true }),
+    }).toEqual({ untouched: offered, hidden: offered });
 });
 
 test("leave an outdated page with a frame of another origin", async () => {
