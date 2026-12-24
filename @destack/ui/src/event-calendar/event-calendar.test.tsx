@@ -14,6 +14,7 @@ import {
     For,
     type JSX,
     LocaleContext,
+    type QueryStatus,
     usePageWindow,
 } from "@destack/view";
 import { render, stubPopovers, testWorld } from "@destack/view/test";
@@ -620,6 +621,71 @@ test("list the days after the date below a phone's month", () => {
         "All dayFair",
         "No more events until 3 January",
     ]);
+});
+
+test("tell of no events once they are whole", () => {
+    // draw days without events on a phone and in an agenda, before and after the answer
+    const [status, setStatus] = createSignal<QueryStatus>("pending");
+    const Phone = (): JSX.Element => {
+        usePageWindow().follow("compact", 0, false);
+
+        return (
+            <For each={["month", "agenda"] as const}>
+                {(view) => (
+                    <EventCalendar
+                        timeZone={ZONE}
+                        events={[]}
+                        status={status()}
+                        defaultDate="2026-11-18"
+                        defaultView={view}
+                    >
+                        <EventCalendarMonth />
+                        <EventCalendarAgenda />
+                    </EventCalendar>
+                )}
+            </For>
+        );
+    };
+    const { container } = render(() => (
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
+            <Phone />
+        </LocaleContext>
+    ));
+    const read = () =>
+        [
+            ...container.querySelectorAll(
+                "[data-slot=event-calendar-day-list], [data-slot=event-calendar-empty]",
+            ),
+        ].map((each) => [
+            plain(each.textContent),
+            each.querySelectorAll("[data-slot=loader]").length,
+        ]);
+
+    // answer, then lose the connection
+    flush();
+    const pending = read();
+    setStatus("complete");
+    flush();
+    const complete = read();
+    setStatus("offline");
+    flush();
+
+    expect({ pending, complete, offline: read() }).toEqual({
+        pending: [
+            ["Wednesday 18 November", 1],
+            ["", 1],
+        ],
+        complete: [
+            ["Wednesday 18 NovemberNo eventsNo more events until 3 January", 0],
+            ["No events this week", 0],
+        ],
+        offline: [
+            ["Wednesday 18 NovemberOfflineThis shows once you are back online.", 0],
+            ["OfflineThis shows once you are back online.", 0],
+        ],
+    });
 });
 
 test("compose the header", () => {

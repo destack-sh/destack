@@ -176,7 +176,7 @@ export function FontPicker(properties: {
                             onValueChange={setTyped}
                         />
                         <CommandList>
-                            <CommandEmpty>
+                            <CommandEmpty status="complete">
                                 {locale().render(t.context("title")`No fonts`)}
                             </CommandEmpty>
                             <For each={groups()}>

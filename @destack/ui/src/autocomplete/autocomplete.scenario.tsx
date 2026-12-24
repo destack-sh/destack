@@ -16,7 +16,7 @@ export const autocompleteFruit = defineScenario({
                 <Autocomplete>
                     <AutocompleteInput aria-label="Fruit" placeholder="Find a fruit" />
                     <ListBox aria-label="Fruits" onAction={(option) => setFruit(option.value())}>
-                        <ListBoxEmpty>No fruit found</ListBoxEmpty>
+                        <ListBoxEmpty status="complete">No fruit found</ListBoxEmpty>
                         <ListBoxItem>Apple</ListBoxItem>
                         <ListBoxItem>Banana</ListBoxItem>
                         <ListBoxItem keywords={["tropical"]}>Mango</ListBoxItem>
@@ -36,7 +36,7 @@ export const autocompleteNoFruit = defineScenario({
         <Autocomplete {...properties}>
             <AutocompleteInput aria-label="Fruit" />
             <ListBox aria-label="Fruits">
-                <ListBoxEmpty>No fruit found</ListBoxEmpty>
+                <ListBoxEmpty status="complete">No fruit found</ListBoxEmpty>
                 <ListBoxItem>Apple</ListBoxItem>
             </ListBox>
         </Autocomplete>

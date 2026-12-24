@@ -357,7 +357,9 @@ export function TokenList(properties: {
         <Command aria-label={locale().render(t.context("title")`Tokens`)}>
             <CommandInput placeholder={locale().render(t.context("label")`Search tokens`)} />
             <CommandList>
-                <CommandEmpty>{locale().render(t.context("title")`No tokens`)}</CommandEmpty>
+                <CommandEmpty status="complete">
+                    {locale().render(t.context("title")`No tokens`)}
+                </CommandEmpty>
                 <For each={groups()}>
                     {(family) => (
                         <CommandGroup>

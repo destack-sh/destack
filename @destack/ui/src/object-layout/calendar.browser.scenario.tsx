@@ -1,6 +1,7 @@
 import { defineScenario } from "@destack/scenario";
+import { createSignal, type JSX, Outlet, Show, useLocation } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { wiki } from "../test/wiki.ts";
+import { sessionRoute, wiki } from "../test/wiki.ts";
 
 /** Four weeks from the first date on. */
 const WEEKLY = {
@@ -93,6 +94,40 @@ export const objectLayoutCalendarPhone = defineScenario({
         {
             click: { role: "button", name: "Saturday, 10 October 2026" },
             then: [{ count: CHOSEN, is: 0 }],
+        },
+    ],
+});
+
+/** The month on a phone while the server has not answered, whose days load. */
+export const objectLayoutCalendarWaiting = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    globals: { device: "phone" },
+    name: "calendarWaiting",
+    parameters: {},
+    when: [{ set: { path: "/waiting" } }],
+    then: [
+        {
+            text: { css: "[data-slot=event-calendar-day-list]" },
+            is: "Thursday, 1 October",
+        },
+        { count: { css: "[data-slot=event-calendar-day-list] [data-slot=loader]" }, is: 1 },
+    ],
+});
+
+/** The month on a phone gone offline before the calendar opened, whose sessions never arrived. */
+export const objectLayoutCalendarOffline = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    globals: { device: "phone" },
+    name: "calendarOffline",
+    parameters: {},
+    render: () => <LateSessions />,
+    when: [{ isolate: "device" }, { click: { role: "button", name: "Open the sessions" } }],
+    then: [
+        {
+            text: { css: "[data-slot=event-calendar-day-list] > [aria-live]" },
+            is: "Thursday, 1 OctoberOfflineThis shows once you are back online.",
         },
     ],
 });
@@ -506,3 +541,27 @@ export const objectLayoutCalendarEditTimeOne = defineScenario({
         { texts: eventsOn("2026-10-19"), is: ["11:00Team sync"] },
     ],
 });
+
+/** Render the wiki's sessions once a press opens them. */
+function LateSessions(): JSX.Element {
+    // move to the sessions as they open
+    const [, navigate] = useLocation(wiki);
+    const [isOpen, setOpen] = createSignal(false);
+    const open = () => {
+        navigate({ route: sessionRoute, parameters: {} });
+        setOpen(true);
+    };
+
+    return (
+        <Show
+            when={isOpen()}
+            fallback={
+                <button type="button" onClick={open}>
+                    Open the sessions
+                </button>
+            }
+        >
+            <Outlet view={wiki} />
+        </Show>
+    );
+}

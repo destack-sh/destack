@@ -14,6 +14,7 @@ import {
     type LayoutSource,
     onCleanup,
     place,
+    QueryStatus,
     Show,
     untrack,
     useClient,
@@ -23,11 +24,16 @@ import {
     useQuery,
 } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
+import {
+    Empty,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+    type EmptyProperties,
+} from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectListItemMeta } from "../object-list/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
-import type { ElementProperties } from "../render/index.ts";
 import {
     LAYOUT_PHASES,
     ObjectLayoutContent,
@@ -61,10 +67,18 @@ const styles = style.create({
     },
 });
 
-/** The sections of a phase's route, each reporting whether it shows none. */
+/** A section of a phase's route, reporting whether it shows none and whether it knows. */
+interface ObjectPhaseSectionState {
+    /** Whether it shows none. */
+    readonly isEmpty: () => boolean;
+    /** Whether its objects are whole. */
+    readonly status: () => QueryStatus;
+}
+
+/** The sections of a phase's route. */
 interface ObjectPhaseState {
-    /** Add whether a section shows none, removed once the section goes. */
-    readonly add: (isEmpty: () => boolean) => void;
+    /** Add a section, removed once it goes. */
+    readonly add: (section: ObjectPhaseSectionState) => void;
 }
 
 /** The phase route's sections around a part, absent outside one. */
@@ -80,23 +94,26 @@ function usePhase(): () => QueryPhase | undefined {
 /** Render a view's objects in the phase its address picks, as one section per type. */
 export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX.Element {
     // follow each section's emptiness, so the route tells when all show none
-    const [sections, setSections] = createSignal<readonly (() => boolean)[]>([], {
+    const [sections, setSections] = createSignal<readonly ObjectPhaseSectionState[]>([], {
         ownedWrite: true,
     });
-    const add = (isEmpty: () => boolean) => {
-        setSections((each) => [...each, isEmpty]);
-        onCleanup(() => void setSections((each) => each.filter((other) => other !== isEmpty)));
+    const add = (section: ObjectPhaseSectionState) => {
+        setSections((each) => [...each, section]);
+        onCleanup(() => void setSections((each) => each.filter((other) => other !== section)));
     };
-    const isEmpty = () => sections().every((each) => each());
+    const isEmpty = () => sections().every((each) => each.isEmpty());
+    const status = () => QueryStatus.join(sections().map((each) => each.status()));
     const phase = usePhase();
 
     return (
         <ObjectPhaseContext value={{ add }}>
             {properties.children}
 
-            {/* None in any section */}
+            {/* None in any section, once each knows */}
             <Show when={isEmpty() ? phase() : undefined}>
-                {(shown) => <ObjectPhaseEmpty phase={shown()} xstyle={styles.none} />}
+                {(shown) => (
+                    <ObjectPhaseEmpty phase={shown()} status={status()} xstyle={styles.none} />
+                )}
             </Show>
         </ObjectPhaseContext>
     );
@@ -104,12 +121,15 @@ export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX
 
 /** Tell that a phase shows none, such as an empty trash. */
 function ObjectPhaseEmpty(
-    properties: Pick<ElementProperties, "xstyle"> & { readonly phase: QueryPhase },
+    properties: Pick<EmptyProperties, "status" | "xstyle"> & {
+        /** The phase. */
+        readonly phase: QueryPhase;
+    },
 ): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Empty role="status" xstyle={properties.xstyle}>
+        <Empty status={properties.status} role="status" xstyle={properties.xstyle}>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <Icon icon={LAYOUT_PHASES[properties.phase].icon} />
@@ -167,7 +187,7 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
         query.phase() === "template" && object.lifecycle.templated !== undefined;
     const isShown = () => !query.isEmpty() || isCreatable();
     const phases = useContext(ObjectPhaseContext);
-    phases?.add(() => !isShown());
+    phases?.add({ isEmpty: () => !isShown(), status: query.groups.status });
     const locale = useLocale();
     const count = () => query.groups().reduce((total, group) => total + group.rows.length, 0);
 
@@ -179,7 +199,9 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                     <SectionTitle>
                         {locale().capitalize(locale().render(object.declared.title, { count: 2 }))}
                     </SectionTitle>
-                    <SectionCount>{count()}</SectionCount>
+                    <Show when={query.groups.status() === "complete"}>
+                        <SectionCount>{count()}</SectionCount>
+                    </Show>
                     <SectionActions>
                         <ObjectPhaseActions query={query} />
                     </SectionActions>
@@ -187,7 +209,10 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                 </SectionHeader>
 
                 {/* Objects, templates with their schedule */}
-                <Show when={!query.isEmpty()} fallback={<ObjectPhaseEmpty phase="template" />}>
+                <Show
+                    when={!query.isEmpty()}
+                    fallback={<ObjectPhaseEmpty phase="template" status={query.groups.status()} />}
+                >
                     <ObjectLayoutContent query={query}>
                         <ObjectLayoutDisplay query={query} scroll="page">
                             <ObjectLayoutList>

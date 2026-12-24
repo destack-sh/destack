@@ -103,7 +103,7 @@ export const listBoxEmpty = defineScenario({
     name: "empty",
     render: (properties) => (
         <ListBox {...properties}>
-            <ListBoxEmpty>No notebooks</ListBoxEmpty>
+            <ListBoxEmpty status="complete">No notebooks</ListBoxEmpty>
         </ListBox>
     ),
     when: [

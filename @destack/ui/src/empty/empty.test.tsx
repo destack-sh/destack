@@ -11,7 +11,7 @@ import {
 
 test("render an empty state", () => {
     const { container } = render(() => (
-        <Empty>
+        <Empty status="complete">
             <EmptyHeader>
                 <EmptyMedia variant="icon">!</EmptyMedia>
                 <EmptyTitle>No files</EmptyTitle>

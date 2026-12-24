@@ -37,6 +37,7 @@ import {
     ListBoxContext,
     ListBoxState,
     ListBoxEmpty,
+    type ListBoxEmptyProperties,
     ListBoxFilteredContext,
     ListBoxItem,
     type ListBoxItemAttributes,
@@ -667,9 +668,7 @@ export function ComboboxItemIndicator(properties: ComboboxItemIndicatorPropertie
 }
 
 /** Render a message while the typed text matches no option. */
-export function ComboboxEmpty(
-    properties: ComboboxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
-): JSX.Element {
+export function ComboboxEmpty(properties: ListBoxEmptyProperties): JSX.Element {
     return <ListBoxEmpty data-slot="combobox-empty" {...properties} />;
 }
 

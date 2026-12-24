@@ -126,6 +126,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
     const rest = omit(
         properties,
         "events",
+        "status",
         "view",
         "defaultView",
         "onViewChange",
@@ -181,6 +182,9 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
                         },
                         get "data-mode"() {
                             return properties.mode ?? "events";
+                        },
+                        get "aria-busy"() {
+                            return state.status() === "pending" ? "true" : undefined;
                         },
                         get children() {
                             return (

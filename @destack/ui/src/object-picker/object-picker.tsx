@@ -149,20 +149,14 @@ export function ObjectPickerList(properties: {
     /** The objects, then what else it offers, such as creating one. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // say what the list waits for, and that the search found nothing
     const locale = useLocale();
     const { found } = useObjectPicker();
-    const searching = (
-        <CommandEmpty>{locale().render(t.context("option")`Searching…`)}</CommandEmpty>
-    );
 
     return (
         <CommandList>
-            <Loading fallback={searching}>
-                <CommandEmpty>
-                    {found.isPending()
-                        ? locale().render(t.context("option")`Searching…`)
-                        : locale().render(t.context("title")`No results`)}
+            <Loading fallback={<CommandEmpty status="pending" />}>
+                <CommandEmpty status={found.status()}>
+                    {locale().render(t.context("title")`No results`)}
                 </CommandEmpty>
                 {properties.children}
 

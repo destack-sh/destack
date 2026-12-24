@@ -23,7 +23,7 @@ export const comboboxMoveNote = defineScenario({
                 <ComboboxTrigger />
             </ComboboxInput>
             <ComboboxContent>
-                <ComboboxEmpty>No notebook found</ComboboxEmpty>
+                <ComboboxEmpty status="complete">No notebook found</ComboboxEmpty>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
                 <ComboboxItem value="Work">Work</ComboboxItem>
                 <ComboboxItem value="Recipes">Recipes</ComboboxItem>
@@ -42,7 +42,7 @@ export const comboboxOpen = defineScenario({
                 <ComboboxTrigger />
             </ComboboxInput>
             <ComboboxContent>
-                <ComboboxEmpty>No notebook found</ComboboxEmpty>
+                <ComboboxEmpty status="complete">No notebook found</ComboboxEmpty>
                 <ComboboxItem value="Trips">Trips</ComboboxItem>
                 <ComboboxItem value="Work">Work</ComboboxItem>
                 <ComboboxItem value="Recipes">Recipes</ComboboxItem>
@@ -303,7 +303,7 @@ export const comboboxFindTimeZone = defineScenario({
                 <ComboboxTrigger />
             </ComboboxInput>
             <ComboboxContent>
-                <ComboboxEmpty>No time zone found.</ComboboxEmpty>
+                <ComboboxEmpty status="complete">No time zone found.</ComboboxEmpty>
                 <ComboboxItems
                     items={Intl.supportedValuesOf("timeZone")}
                     itemValue={(zone) => zone}

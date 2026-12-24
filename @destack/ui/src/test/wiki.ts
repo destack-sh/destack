@@ -70,6 +70,12 @@ export const article = defineObject(
     }),
 );
 
+/** The route of the sessions. */
+export const sessionRoute = defineRoute("/sessions", {
+    collection: session,
+    component: () => import("./sessions.tsx"),
+});
+
 /** A wiki of notes and their terms, whose scenarios render one part at a time or its terms. */
 export const wiki = defineView({
     name: "wiki",
@@ -90,9 +96,10 @@ export const wiki = defineView({
     component: () => import("./root.tsx"),
     routes: [
         defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),
-        defineRoute("/sessions", {
+        sessionRoute,
+        defineRoute("/waiting", {
             collection: session,
-            component: () => import("./sessions.tsx"),
+            component: () => import("./waiting.tsx"),
         }),
         defineRoute("/people", {
             collection: person,

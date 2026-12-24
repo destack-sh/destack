@@ -235,7 +235,7 @@ export const commandPaletteLoading = defineScenario({
             title: "Recently edited",
             items: () => [],
             ranking: "owner",
-            isPending: () => true,
+            status: () => "pending",
         };
 
         return (

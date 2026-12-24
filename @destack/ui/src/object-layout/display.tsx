@@ -32,6 +32,7 @@ import {
     type Accessor,
     ActionRegistry,
     createContext,
+    createDeferred,
     createEffect,
     createMemo,
     createSignal,
@@ -43,6 +44,7 @@ import {
     mapArray,
     omit,
     place,
+    QueryStatus,
     Show,
     untrack,
     useActionContext,
@@ -1222,11 +1224,11 @@ class CalendarPlacement {
 function useCalendarLayout(
     { type, layout }: TypeLayout,
     window: Accessor<TimeScale | undefined>,
-): Accessor<readonly CalendarObject[]> {
+): { readonly objects: Accessor<readonly CalendarObject[]>; readonly status: () => QueryStatus } {
     // skip a type without times
     const { timed } = type;
     if (timed === undefined) {
-        return () => [];
+        return { objects: () => [], status: () => "complete" };
     }
 
     // read the objects once the calendar shows its days
@@ -1247,13 +1249,18 @@ function useCalendarLayout(
               );
     });
 
-    return createMemo(() =>
-        (read()?.() ?? []).map((each) => {
-            const row = ROW.parse(each);
+    // show the calendar without them until they arrive
+    const objects = createDeferred(
+        () =>
+            (read()?.() ?? []).map((each) => {
+                const row = ROW.parse(each);
 
-            return { placement, row, looks: appearance(row) };
-        }),
+                return { placement, row, looks: appearance(row) };
+            }),
+        { loadingValue: [] },
     );
+
+    return { objects, status: () => read()?.status() ?? "pending" };
 }
 
 /** Render the objects on the days of the layout's time or date field, while it shows a calendar. */
@@ -1276,6 +1283,9 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     // read the field placing the objects, and the type's times where it starts them
     const display = useDisplay<Row>();
     const { object, query } = display;
+
+    // show the days before the rows arrive, as the query reads those of the days shown
+    const rows = createDeferred(display.rows, { loadingValue: [] });
     const locale = useLocale();
     const actions = useActions();
     const navigation = useObjectNavigation();
@@ -1301,7 +1311,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     // follow the parents, which color the objects without a color
     const parents = useObjects(() => {
         // take each parent once
-        const references = display.rows().flatMap((row) => parentOf(row) ?? []);
+        const references = rows().flatMap((row) => parentOf(row) ?? []);
 
         return [...new Map(references.map((each) => [ObjectReference.key(each), each])).values()];
     });
@@ -1337,7 +1347,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     const [shown, setShown] = createSignal<TimeScale | undefined>(undefined);
     const placed = createMemo(() => new CalendarPlacement(object, by()));
     const own = createMemo(() =>
-        display.rows().map((row) => ({
+        rows().map((row) => ({
             placement: placed(),
             row,
             looks: { title: appearance(row).title, ...colorOf(row) },
@@ -1351,13 +1361,20 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     const objects = createMemo(
         () =>
             new Map(
-                [...own(), ...others().flatMap((read) => read())].map((each) => [
+                [...own(), ...others().flatMap((each) => each.objects())].map((each) => [
                     each.row.id,
                     each,
                 ]),
             ),
     );
     const objectOf = (key: string) => present(objects().get(key), `the object '${key}'`);
+
+    // join the statuses of every type shown
+    const status = (): QueryStatus => {
+        const each = others().map((other) => other.status());
+
+        return QueryStatus.join([query.groups.status(), ...each]);
+    };
     const reference = (key: string) => {
         const { placement, row } = objectOf(key);
 
@@ -1407,7 +1424,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     const carded = createMemo(() => {
         // find the pressed object
         const { key, date } = card.state.payload() ?? {};
-        const row = display.rows().find((each) => each.id === key);
+        const row = rows().find((each) => each.id === key);
         if (row === undefined || date === undefined) {
             return row;
         }
@@ -1624,6 +1641,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                 xstyle={styles.days}
                 aria-label={locale().render(query.layout().title)}
                 events={events()}
+                status={status()}
                 timeZone={locale().timeZone}
                 reference={reference}
                 onAction={onAction}

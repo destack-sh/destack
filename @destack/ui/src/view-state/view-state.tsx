@@ -74,7 +74,7 @@ const SIGN_IN = {
 
 /** Hold a view's place while it waits. */
 export function ViewLoading(): JSX.Element {
-    return <Empty aria-busy="true" />;
+    return <Empty status="complete" aria-busy="true" />;
 }
 
 /** Show a failure in a part of the page, such as a panel, and the way out of it. */
@@ -171,6 +171,7 @@ function Errored(
 
     return (
         <Empty
+            status="complete"
             data-state={shown()}
             data-reason={properties.failure.reason}
             role={shown() === "starting" ? "status" : "alert"}

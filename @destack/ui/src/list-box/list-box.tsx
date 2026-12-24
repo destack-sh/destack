@@ -12,10 +12,13 @@ import {
     createSignal,
     createUniqueId,
     type JSX,
+    Match,
     merge,
     omit,
     onSettled,
+    type QueryStatus,
     Show,
+    Switch,
     untrack,
     useContext,
     useLocale,
@@ -707,15 +710,38 @@ export function ListBoxItemDescription(
     });
 }
 
-/** Render a message while no option shows, such as when the search matches none. */
-export function ListBoxEmpty(
-    properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
-): JSX.Element {
+/** The properties of the message of a list box without options. */
+export type ListBoxEmptyProperties = ListBoxElementProperties<
+    JSX.HTMLAttributes<HTMLDivElement>
+> & {
+    /** Whether the options are whole, "complete" for those that wait for no answer. */
+    readonly status: QueryStatus;
+};
+
+/** Render a message while no option shows: none once they are whole, else what it waits for. */
+export function ListBoxEmpty(properties: ListBoxEmptyProperties): JSX.Element {
+    // read the options and the element's attributes
     const list = useListBox();
+    const locale = useLocale();
+    const rest = omit(properties, "status", "children");
 
     return (
         <Show when={list.collection.size() === 0}>
-            {renderElement("div", "list-box-empty", properties, styles.note, NOTE)}
+            {renderElement("div", "list-box-empty", rest, styles.note, {
+                ...NOTE,
+                get children() {
+                    return (
+                        <Switch fallback={properties.children}>
+                            <Match when={properties.status === "pending"}>
+                                {locale().render(t.context("option")`Searching…`)}
+                            </Match>
+                            <Match when={properties.status === "offline"}>
+                                {locale().render(t.context("title")`Offline`)}
+                            </Match>
+                        </Switch>
+                    );
+                },
+            })}
         </Show>
     );
 }

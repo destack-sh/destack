@@ -57,6 +57,7 @@ import {
     ListBoxContext,
     ListBoxState,
     ListBoxEmpty,
+    type ListBoxEmptyProperties,
     ListBoxItem,
     ListBoxItemDescription,
     type ListBoxItemAttributes,
@@ -718,9 +719,7 @@ export function CommandList(
 }
 
 /** Render a message while the search matches no option. */
-export function CommandEmpty(
-    properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
-): JSX.Element {
+export function CommandEmpty(properties: ListBoxEmptyProperties): JSX.Element {
     return <ListBoxEmpty data-slot="command-empty" {...properties} />;
 }
 

@@ -27,6 +27,7 @@ import {
     createContext,
     createControllableSignal,
     type JSX,
+    type QueryStatus,
     useContext,
     type useEnvironment,
     type useLocale,
@@ -155,6 +156,8 @@ export type EventCalendarView = (typeof EVENT_CALENDAR_VIEWS)[number];
 export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     /** The events. */
     readonly events: readonly CalendarEvent[];
+    /** Whether the events are whole, which a day without any waits for, complete by default. */
+    readonly status?: QueryStatus;
     /** Read the object an event stands for, which actions on its type take, absent for none. */
     readonly reference?: (key: string) => ObjectReference | undefined;
     /** The view shown, which makes the view controlled. */
@@ -327,6 +330,8 @@ export class EventCalendarState {
     readonly today: Accessor<PlainDate | undefined>;
     /** The time zone the days run in. */
     readonly timeZone: Accessor<string>;
+    /** Whether the events are whole. */
+    readonly status: Accessor<QueryStatus>;
     /** The working hours of the calendar's zone, which hidden days and shading follow. */
     readonly calendar: Accessor<WorkCalendar>;
     /** The selected events, which move, copy and remove together. */
@@ -397,6 +402,7 @@ export class EventCalendarState {
         this.options = options;
         this.#locale = locale;
         this.timeZone = () => options.timeZone ?? locale().timeZone;
+        this.status = () => options.status ?? "complete";
         this.now = () => options.now ?? ticking();
         this.today = createMemo(() => {
             const at = this.now();

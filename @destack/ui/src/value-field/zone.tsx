@@ -57,7 +57,7 @@ export function TimeZoneInput(properties: ValueInputProperties): JSX.Element {
                     <ComboboxTrigger />
                 </ComboboxInput>
                 <ComboboxContent>
-                    <ComboboxEmpty>
+                    <ComboboxEmpty status="complete">
                         {locale().render(t.context("title")`No time zones`)}
                     </ComboboxEmpty>
                     <ComboboxItems

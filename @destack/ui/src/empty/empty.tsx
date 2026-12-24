@@ -3,7 +3,9 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import { color, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, omit } from "@destack/view";
+import { type JSX, Match, omit, type QueryStatus, Switch, useLocale } from "@destack/view";
+import { Icon } from "../icon/index.ts";
+import { Loader } from "../loader/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -105,9 +107,48 @@ const EMPTY_MEDIA_PROPERTIES = {
 /** The properties of an empty state's media besides its declared ones: its native attributes. */
 export interface EmptyMediaAttributes extends EmptyElementProperties {}
 
-/** Render what a list, search or page shows when it has nothing yet. */
-export function Empty(properties: EmptyElementProperties): JSX.Element {
-    return renderElement("div", "empty", properties, styles.empty);
+/** The properties of an empty state. */
+export interface EmptyProperties extends EmptyElementProperties {
+    /** Whether what it tells of is whole, "complete" for what waits for no answer. */
+    readonly status: QueryStatus;
+}
+
+/** Render that a list, search or page has nothing once it is whole, else what it waits for. */
+export function Empty(properties: EmptyProperties): JSX.Element {
+    const rest = omit(properties, "status");
+
+    return (
+        <Switch fallback={renderElement("div", "empty", rest, styles.empty)}>
+            {/* Waiting for an answer, which may still bring some */}
+            <Match when={properties.status === "pending"}>
+                <Loader xstyle={properties.xstyle} />
+            </Match>
+
+            {/* Offline before the answer */}
+            <Match when={properties.status === "offline"}>
+                <EmptyOffline xstyle={properties.xstyle} />
+            </Match>
+        </Switch>
+    );
+}
+
+/** Render that what would show is not on the device while it is offline. */
+function EmptyOffline(properties: Pick<ElementProperties, "xstyle">): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <div data-slot="empty" role="status" {...style.attrs(styles.empty, properties.xstyle)}>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <Icon icon="cloud-off" />
+                </EmptyMedia>
+                <EmptyTitle>{locale().render(t.context("title")`Offline`)}</EmptyTitle>
+                <EmptyDescription>
+                    {locale().render(t`This shows once you are back online.`)}
+                </EmptyDescription>
+            </EmptyHeader>
+        </div>
+    );
 }
 
 /** Render the top of an empty state with its media, title and description. */

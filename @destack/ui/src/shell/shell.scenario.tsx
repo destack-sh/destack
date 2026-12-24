@@ -123,7 +123,7 @@ export function SpaceFrame(properties: { readonly children?: JSX.Element }): JSX
 /** Render an app with nothing in it but the map of the panels. */
 function SpaceStart(): JSX.Element {
     return (
-        <Empty>
+        <Empty status="complete">
             <EmptyHeader>
                 <EmptyTitle>Tasks</EmptyTitle>
             </EmptyHeader>

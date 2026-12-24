@@ -15,7 +15,7 @@ export const emptyNoNotebooks = defineScenario({
     of: EmptyMedia,
     name: "noNotebooks",
     render: (properties) => (
-        <Empty>
+        <Empty status="complete">
             <EmptyHeader>
                 <EmptyMedia {...properties}>
                     <Icon icon="notebook" />
@@ -36,7 +36,7 @@ export const emptySearchNoResults = defineScenario({
     of: Empty,
     name: "searchNoResults",
     render: () => (
-        <Empty>
+        <Empty status="complete">
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <Icon icon="search" />

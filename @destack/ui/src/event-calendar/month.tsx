@@ -34,6 +34,7 @@ import {
     type EventCalendarView,
 } from "./state.ts";
 import { EventCalendarSwipe } from "./swipe.ts";
+import { Empty, EmptyDescription } from "../empty/index.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
 
@@ -772,9 +773,13 @@ export function EventCalendarDayList(): JSX.Element {
             <For each={upcoming()} keyed={(entry) => entry.day}>
                 {(entry) => <DaySection day={entry().day} events={entry().events} />}
             </For>
-            <p {...style.attrs(text.sm, styles.listEmpty)}>
-                {locale().render(t`No more events until ${end()}`)}
-            </p>
+
+            {/* The end of the days read */}
+            <Show when={calendar.status() === "complete"}>
+                <p {...style.attrs(text.sm, styles.listEmpty)}>
+                    {locale().render(t`No more events until ${end()}`)}
+                </p>
+            </Show>
         </div>
     );
 }
@@ -787,6 +792,7 @@ function DaySection(properties: {
     readonly events: readonly CalendarEvent[];
 }): JSX.Element {
     // use the caller's event
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
 
@@ -805,9 +811,11 @@ function DaySection(properties: {
             <Show
                 when={properties.events.length > 0}
                 fallback={
-                    <p {...style.attrs(text.sm, styles.listEmpty)}>
-                        {locale().render(t.context("label")`No events`)}
-                    </p>
+                    <Empty status={calendar.status()}>
+                        <EmptyDescription>
+                            {locale().render(t.context("label")`No events`)}
+                        </EmptyDescription>
+                    </Empty>
                 }
             >
                 <ul {...style.attrs(styles.listEvents)}>

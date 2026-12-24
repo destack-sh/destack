@@ -431,7 +431,9 @@ function FieldCommand(properties: {
         <Command aria-label={locale().render(t.context("title")`Sort`)}>
             <CommandInput placeholder={locale().render(t.context("label")`Sort by`)} />
             <CommandList>
-                <CommandEmpty>{locale().render(t.context("title")`No results`)}</CommandEmpty>
+                <CommandEmpty status="complete">
+                    {locale().render(t.context("title")`No results`)}
+                </CommandEmpty>
                 <CommandGroup>
                     <For each={others()}>
                         {(name) => (

@@ -726,7 +726,9 @@ export function ObjectFilterEditor(properties: {
                     onValueChange={(typed) => state.search(name(), typed)}
                 />
                 <CommandList>
-                    <CommandEmpty>{locale().render(t.context("title")`No results`)}</CommandEmpty>
+                    <CommandEmpty status="complete">
+                        {locale().render(t.context("title")`No results`)}
+                    </CommandEmpty>
                     <CommandGroup>
                         <For each={choices()}>
                             {(choice) => (
@@ -893,7 +895,7 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                         onValueChange={(next) => void setTyped(next)}
                     />
                     <CommandList>
-                        <CommandEmpty>
+                        <CommandEmpty status="complete">
                             {locale().render(t.context("title")`No results`)}
                         </CommandEmpty>
                         <CommandGroup>

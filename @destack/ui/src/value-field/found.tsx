@@ -55,7 +55,9 @@ export function FoundInput(properties: ValueInputProperties): JSX.Element {
                 <ComboboxTrigger disabled={properties.disabled === true} />
             </ComboboxInput>
             <ComboboxContent>
-                <ComboboxEmpty>{locale().render(t.context("title")`No results`)}</ComboboxEmpty>
+                <ComboboxEmpty status="complete">
+                    {locale().render(t.context("title")`No results`)}
+                </ComboboxEmpty>
                 <For each={properties.choices ?? []}>
                     {(choice) => (
                         <ComboboxItem value={keyOf(choice.value)} textValue={choice.title}>

@@ -58,45 +58,11 @@ export function ObjectLayoutContent<Row extends ObjectRow>(
 
     return (
         <AsyncBoundary fallback={<Loader />} failure={ViewErrored}>
-            <Switch>
-                {/* Rows, or the empty groups the layout keeps */}
-                <Match when={!query().isEmpty()}>{properties.children}</Match>
-
-                {/* Waiting for the server, which may still send rows */}
-                <Match when={query().groups.status() === "pending"}>
-                    <Loader />
-                </Match>
-
-                {/* Offline before the server answered */}
-                <Match when={query().groups.status() === "offline"}>
-                    <ObjectLayoutOffline />
-                </Match>
-
-                {/* None */}
-                <Match when={true}>
-                    <ObjectLayoutEmpty query={query()} />
-                </Match>
-            </Switch>
+            {/* Rows, or the empty groups the layout keeps */}
+            <Show when={!query().isEmpty()} fallback={<ObjectLayoutEmpty query={query()} />}>
+                {properties.children}
+            </Show>
         </AsyncBoundary>
-    );
-}
-
-/** Render a query offline before its server answered. */
-export function ObjectLayoutOffline(): JSX.Element {
-    const locale = useLocale();
-
-    return (
-        <Empty role="status">
-            <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon="cloud-off" />
-                </EmptyMedia>
-                <EmptyTitle>{locale().render(t.context("title")`Offline`)}</EmptyTitle>
-                <EmptyDescription>
-                    {locale().render(t`This shows once you are back online.`)}
-                </EmptyDescription>
-            </EmptyHeader>
-        </Empty>
     );
 }
 
@@ -117,7 +83,7 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
             .find((layout) => layout.where === undefined && layout.name !== query().name());
 
     return (
-        <Empty role="status">
+        <Empty status={query().groups.status()} role="status">
             <Switch>
                 {/* None in the trash, archive or templates the layout shows */}
                 <Match when={query().phase()}>

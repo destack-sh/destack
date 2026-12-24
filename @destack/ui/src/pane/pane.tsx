@@ -468,7 +468,7 @@ export function Pane(properties: PaneProperties): JSX.Element {
                             </PaneTabs>
                             <PaneContent>
                                 <PaneEmpty>
-                                    <Empty>
+                                    <Empty status="complete">
                                         <EmptyHeader>
                                             <EmptyTitle>
                                                 {locale().render(t.context("title")`No tabs open`)}

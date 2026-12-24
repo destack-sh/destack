@@ -1710,7 +1710,7 @@
         "1ossujacxklma": {
             "source": "Offline",
             "context": "title",
-            "locations": ["src/object-layout/status.tsx"],
+            "locations": ["src/empty/empty.tsx", "src/list-box/list-box.tsx"],
             "translation": "Offline"
         },
         "1ov4d7n9vp40t": {
@@ -8207,7 +8207,7 @@
         },
         "eyydnmdwm0bp": {
             "source": "This shows once you are back online.",
-            "locations": ["src/object-layout/status.tsx"],
+            "locations": ["src/empty/empty.tsx"],
             "translation": "Das erscheint, sobald du wieder online bist."
         },
         "f0i9m8a5uy91": {
@@ -9628,7 +9628,7 @@
         "zls0csn0ecb8": {
             "source": "Searching…",
             "context": "option",
-            "locations": ["src/object-picker/object-picker.tsx", "src/palette/palette.tsx"],
+            "locations": ["src/list-box/list-box.tsx"],
             "translation": "Suche…"
         },
         "zxi8rp24krkj": {

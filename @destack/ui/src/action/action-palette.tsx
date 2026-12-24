@@ -215,7 +215,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
             items: objects,
             text: found.text,
             ranking: "owner",
-            isPending: found.isPending,
+            status: found.status,
         },
     ];
     const groups = createMemo(() => [...shared, ...(properties.groups ?? [])]);

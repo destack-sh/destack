@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { createMemo, createSignal, flush } from "@destack/view";
+import { createMemo, createSignal, flush, type QueryStatus } from "@destack/view";
 import { renderHook } from "@destack/view/test";
 import { AutocompleteState } from "../autocomplete/index.ts";
 import { CommandState } from "../command/index.ts";
@@ -213,7 +213,7 @@ test("limit long groups", () => {
 test("wait for a pending group on an empty search", () => {
     // list recent notes the owner still searches, above an action
     const [notes, setNotes] = createSignal<readonly string[]>([]);
-    const [isPending, setPending] = createSignal(true);
+    const [status, setStatus] = createSignal<QueryStatus>("pending");
     const { result } = renderHook(() => {
         const root: PalettePage = {
             id: "root",
@@ -225,7 +225,7 @@ test("wait for a pending group on an empty search", () => {
                     title: "Recent",
                     items: () => notes().map((note) => entryOf(note, note, [])),
                     ranking: "owner",
-                    isPending,
+                    status,
                 },
                 {
                     id: "actions",
@@ -254,7 +254,7 @@ test("wait for a pending group on an empty search", () => {
     const typing = result.isOpening();
     result.command.search.type("");
     setNotes(["Lisbon"]);
-    setPending(false);
+    setStatus("complete");
     flush();
     const found = result.results().groups.map(({ group, items }) => [group.id, items.length]);
 

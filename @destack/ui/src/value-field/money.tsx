@@ -86,7 +86,9 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
                     <ComboboxTrigger disabled={properties.disabled === true} />
                 </ComboboxInput>
                 <ComboboxContent>
-                    <ComboboxEmpty>{locale().render(t.context("title")`No results`)}</ComboboxEmpty>
+                    <ComboboxEmpty status="complete">
+                        {locale().render(t.context("title")`No results`)}
+                    </ComboboxEmpty>
                     <ComboboxItems
                         items={currencies()}
                         itemValue={(code) => code}

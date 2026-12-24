@@ -577,7 +577,7 @@ export function ObjectAccess(properties: {
                             )}
                         />
                         <ComboboxContent>
-                            <ComboboxEmpty>
+                            <ComboboxEmpty status="complete">
                                 {locale().render(t.context("title")`Enter a person or an email`)}
                             </ComboboxEmpty>
                             <ComboboxCreate>

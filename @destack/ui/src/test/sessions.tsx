@@ -1,4 +1,11 @@
-import { type JSX, LayoutCatalog, LayoutQuery, useClient } from "@destack/view";
+import {
+    type JSX,
+    LayoutCatalog,
+    LayoutQuery,
+    type LayoutSource,
+    untrack,
+    useClient,
+} from "@destack/view";
 import { ActionMenuButton } from "../action/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { ObjectPropertiesValues, ObjectProperty } from "../object-properties/index.ts";
@@ -20,9 +27,19 @@ function refuse(): never {
 
 /** Render the space's sessions on their calendar. */
 export default function Sessions(): JSX.Element {
-    // follow the sessions by their calendar layout
     const client = useClient({ session });
-    const query = new LayoutQuery<Session>(client.session, {
+
+    return <SessionLayout source={client.session} />;
+}
+
+/** Render the sessions of a source on their calendar. */
+export function SessionLayout(properties: {
+    /** What reads the sessions. */
+    readonly source: LayoutSource<Session>;
+}): JSX.Element {
+    // follow the sessions by their calendar layout
+    const source = untrack(() => properties.source);
+    const query = new LayoutQuery<Session>(source, {
         catalog: new LayoutCatalog(session),
         within: {},
     });

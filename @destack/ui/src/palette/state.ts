@@ -6,6 +6,7 @@ import {
     createMemo,
     createSignal,
     type JSX,
+    QueryStatus,
     type Setter,
     useEnvironment,
 } from "@destack/view";
@@ -96,8 +97,8 @@ export interface PaletteGroup {
     readonly ranking?: "palette" | "owner";
     /** The text the entries match, which they mark, the typed one when absent. */
     readonly text?: Accessor<string | undefined>;
-    /** Whether the owner still searches. */
-    readonly isPending?: Accessor<boolean>;
+    /** Whether the entries are whole, those of an owner that waits for no answer when absent. */
+    readonly status?: Accessor<QueryStatus>;
 }
 
 /** A page of a palette: its groups of entries and its search's placeholder. */
@@ -313,14 +314,14 @@ export class PaletteState {
         return { recent, groups };
     }
 
-    /** Report whether an owner of a shown group still searches. */
-    isPending(): boolean {
-        return this.page().groups.some((group) => group.isPending?.() === true);
+    /** Read whether the entries of the shown groups are whole. */
+    status(): QueryStatus {
+        return QueryStatus.join(this.page().groups.map((group) => group.status?.() ?? "complete"));
     }
 
     /** Report whether the empty search waits for a group's entries. */
     isOpening(): boolean {
-        return this.command.search.search().isEmpty && this.isPending();
+        return this.command.search.search().isEmpty && this.status() === "pending";
     }
 
     /** List the entries a search matches, the best first, lifting the frecent ones. */

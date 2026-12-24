@@ -5,6 +5,7 @@ import { color, radius, space, stroke, weight, swatch } from "@destack/theme/tok
 import { text } from "@destack/theme/text";
 import { createMemo, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./state.ts";
+import { Empty, EmptyDescription } from "../empty/index.ts";
 import { OfferedView } from "./view.tsx";
 import { EventCalendarEvent } from "./chip.tsx";
 
@@ -61,11 +62,6 @@ const styles = style.create({
         padding: 0,
         listStyleType: "none",
     },
-    empty: {
-        paddingBlock: space[6],
-        textAlign: "center",
-        color: color.mutedForeground,
-    },
 });
 
 /** Render the shown week's days with their events in order. */
@@ -90,9 +86,13 @@ function AgendaView(): JSX.Element {
         <Show
             when={days().length > 0}
             fallback={
-                <p data-slot="event-calendar-empty" {...style.attrs(text.sm, styles.empty)}>
-                    {locale().render(t`No events this week`)}
-                </p>
+                <div data-slot="event-calendar-empty">
+                    <Empty status={state.status()}>
+                        <EmptyDescription>
+                            {locale().render(t`No events this week`)}
+                        </EmptyDescription>
+                    </Empty>
+                </div>
             }
         >
             <ul data-slot="event-calendar-agenda" {...style.attrs(styles.agenda)}>

@@ -77,7 +77,7 @@ export const coverNotFound = defineScenario({
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
-                <Empty>
+                <Empty status="complete">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <Icon icon="compass" />
@@ -114,7 +114,7 @@ export const coverForbidden = defineScenario({
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
-                <Empty>
+                <Empty status="complete">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <Icon icon="lock" />
@@ -151,7 +151,7 @@ export const coverError = defineScenario({
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
-                <Empty>
+                <Empty status="complete">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <Icon icon="circle-exclamation-point" />
@@ -201,7 +201,7 @@ export const coverOffline = defineScenario({
     render: (properties) => (
         <Cover {...properties}>
             <CoverCenter>
-                <Empty>
+                <Empty status="complete">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <Icon icon="wifi-off" />

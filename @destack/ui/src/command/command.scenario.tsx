@@ -54,7 +54,7 @@ export const commandDialogNoteActions = defineScenario({
                 <CommandDialog {...properties} open={isOpen()} onOpenChange={setOpen}>
                     <CommandInput placeholder="Type a command" />
                     <CommandList>
-                        <CommandEmpty>No results</CommandEmpty>
+                        <CommandEmpty status="complete">No results</CommandEmpty>
                         <CommandGroup>
                             <CommandGroupLabel>Notes</CommandGroupLabel>
                             <CommandItem>
@@ -87,7 +87,7 @@ export const commandNoteCommands = defineScenario({
                 <Command {...properties}>
                     <CommandInput placeholder="Type a command" />
                     <CommandList>
-                        <CommandEmpty>No results</CommandEmpty>
+                        <CommandEmpty status="complete">No results</CommandEmpty>
                         <CommandGroup>
                             <CommandGroupLabel>Notes</CommandGroupLabel>
                             <CommandItem onSelect={setChosen}>New note</CommandItem>
@@ -149,7 +149,7 @@ export const commandNoResults = defineScenario({
         <Command {...properties}>
             <CommandInput placeholder="Type a command" defaultValue="export" />
             <CommandList>
-                <CommandEmpty>No results</CommandEmpty>
+                <CommandEmpty status="complete">No results</CommandEmpty>
                 <CommandGroup>
                     <CommandGroupLabel>Notes</CommandGroupLabel>
                     <CommandItem>New note</CommandItem>
@@ -197,7 +197,7 @@ export const commandDialogOpen = defineScenario({
         <CommandDialog {...properties}>
             <CommandInput placeholder="Type a command" />
             <CommandList>
-                <CommandEmpty>No results</CommandEmpty>
+                <CommandEmpty status="complete">No results</CommandEmpty>
                 <CommandGroup>
                     <CommandGroupLabel>Notes</CommandGroupLabel>
                     <CommandItem>
@@ -299,7 +299,7 @@ export const commandTaskActions = defineScenario({
                 <Command {...properties}>
                     <CommandInput placeholder="Type a command" />
                     <CommandList>
-                        <CommandEmpty>No results</CommandEmpty>
+                        <CommandEmpty status="complete">No results</CommandEmpty>
                         <TaskActions onRun={setSummary} />
                     </CommandList>
                 </Command>
@@ -434,7 +434,7 @@ export const commandSearchDetail = defineScenario({
                 <CommandInput placeholder="Search or run a command" />
                 <CommandBody>
                     <CommandList>
-                        <CommandEmpty>No results</CommandEmpty>
+                        <CommandEmpty status="complete">No results</CommandEmpty>
                         <For each={SEARCH}>
                             {(group) => (
                                 <CommandGroup>
