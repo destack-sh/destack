@@ -161,6 +161,14 @@ const MILLISECONDS = 1000;
 /** The results of a pushed mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.unknown());
 
+/** Object types that wait to be declared together. */
+interface Undeclared {
+    /** The types. */
+    readonly types: sync.ObjectTypeReference[];
+    /** Settles once they are declared. */
+    readonly declared: Promise<void>;
+}
+
 /** A mutation's request: its identifier and the position of its next derived identifier. */
 export interface MutationRequest {
     /** The mutation's request identifier. */
@@ -245,14 +253,7 @@ export class DeviceReplica<
     /** Settles once the declarations so far are done. */
     #declaring: Promise<void> = Promise.resolve();
     /** The types that wait for the declaration running now, declared together after it. */
-    #undeclared:
-        | {
-              /** The types. */
-              readonly types: sync.ObjectTypeReference[];
-              /** Settles once they are declared. */
-              readonly declared: Promise<void>;
-          }
-        | undefined;
+    #undeclared: Undeclared | undefined;
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
     /** The node's queued mutations, predicted here and pushed to the remote. */
@@ -717,41 +718,38 @@ export class DeviceReplica<
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // join the types that wait for the declaration running now
+        // join the types that wait for the declaration running now, else let them wait for it
         const bare = types.map((type) => sync.ObjectTypeReference.of(type));
-        const waiting = this.#undeclared;
-        if (waiting !== undefined) {
-            waiting.types.push(...bare);
+        const waiting = this.#undeclared ?? this.#await();
+        waiting.types.push(...bare);
 
-            // declare them apart from another reader's types that fail
-            return waiting.declared.catch(() => this.#queueDeclaration([...bare]));
-        }
-
-        // else declare them next, with those that join until then
-        const joined = [...bare];
-        const declared = this.#queueDeclaration(joined, () => {
-            this.#undeclared = undefined;
-        });
-        this.#undeclared = { types: joined, declared };
-
-        return declared.catch((error: unknown) => {
-            if (joined.length === bare.length) {
+        // declare them apart once they failed beside another reader's types
+        return waiting.declared.catch((error: unknown) => {
+            if (waiting.types.length === bare.length) {
                 throw error;
             }
 
-            return this.#queueDeclaration(bare);
+            return this.#queueDeclaration(() => bare);
         });
     }
 
-    /** Declare types after the declarations before, so each type is added once. */
-    #queueDeclaration(
-        types: readonly sync.ObjectTypeReference[],
-        start: () => void = () => {},
-    ): Promise<void> {
-        const declaring = this.#declaring.then(async () => {
-            start();
-            await this.#declare(types);
+    /** Start to gather the types that wait for the declaration running now. */
+    #await(): Undeclared {
+        // take them once the declaration before them ends
+        const types: sync.ObjectTypeReference[] = [];
+        const declared = this.#queueDeclaration(() => {
+            this.#undeclared = undefined;
+
+            return types;
         });
+        this.#undeclared = { types, declared };
+
+        return this.#undeclared;
+    }
+
+    /** Declare types after the declarations before, so each type is added once. */
+    #queueDeclaration(take: () => readonly sync.ObjectTypeReference[]): Promise<void> {
+        const declaring = this.#declaring.then(() => this.#declare(take()));
         this.#declaring = declaring.catch(() => undefined);
 
         return declaring;
