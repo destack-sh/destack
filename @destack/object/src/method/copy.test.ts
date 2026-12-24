@@ -279,7 +279,7 @@ test("fill a creation from the text, its place, the template, then the defaults"
 
     // resolve its creation under a typed title, in a group that sets the title and the stage
     const call = present(note.action("create").call, "the creation's call");
-    const place = new Place().with(creating(note), { title: "place", stage: "place" });
+    const place = new Place().with(creating(note), () => ({ title: "place", stage: "place" }));
     const input = (given: JsonObject) => call.resolve([place], given).values;
     const typed = await notes.create({ scope, ...input({ title: "typed", template: plan }) });
     const placed = await notes.create({ scope, ...input({ template: plan }) });

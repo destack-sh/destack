@@ -448,13 +448,13 @@ test("find the update taking several inputs", () => {
 
 test("give places what objects start with", () => {
     // give an issue's start, then a start of a type known only as some type
-    const known = new Place().with(creating(issue), { status: "doing" });
-    const any = new Place().with(creating<ObjectType>(issue), {});
+    const known = new Place().with(creating(issue), () => ({ status: "doing" }));
+    const any = new Place().with(creating<ObjectType>(issue), () => ({}));
 
     // take a status the issue has, and refuse one it lacks
     type Start =
         ReturnType<typeof creating<typeof issue>> extends PlaceValue<infer Value> ? Value : never;
-    type Given = Parameters<typeof known.with<Start>>[1];
+    type Given = ReturnType<Parameters<typeof known.with<Start>>[1]>;
     expectTypeOf<{ readonly status: "doing" }>().toExtend<Given>();
     expectTypeOf<{ readonly status: "lost" }>().not.toExtend<Given>();
 
@@ -1044,8 +1044,11 @@ test("read selection and creation", () => {
     const atlas = project.reference("device-1", "project-1");
     const first = present(one, "an issue");
     const second = present(two, "an issue");
-    const page = Place.current(first).with(creating(issue), { status: "todo", title: "Plan" });
-    const list = Place.selected([second, atlas]).with(creating(issue), { status: "doing" });
+    const page = Place.current(first).with(creating(issue), () => ({
+        status: "todo",
+        title: "Plan",
+    }));
+    const list = Place.selected([second, atlas]).with(creating(issue), () => ({ status: "doing" }));
 
     expect({
         selection: Place.selection([list, page]),
@@ -1097,10 +1100,10 @@ test("fill from places", () => {
     const [one, two, three] = ["issue-1", "issue-2", "issue-3"].map((id) =>
         issue.policy.reference(scope, id),
     );
-    const page = new Place().with(current(project), atlas);
-    const column = new Place().with(creating(issue), { status: "doing" });
-    const single = new Place().with(current(issue), present(one, "an issue"));
-    const several = new Place().with(selected(issue), [
+    const page = new Place().with(current(project), () => atlas);
+    const column = new Place().with(creating(issue), () => ({ status: "doing" }));
+    const single = new Place().with(current(issue), () => present(one, "an issue"));
+    const several = new Place().with(selected(issue), () => [
         present(two, "an issue"),
         present(three, "an issue"),
     ]);
@@ -1224,11 +1227,10 @@ test("label method inputs", () => {
 test("create from the place", () => {
     // a project's page, with a column that starts issues as doing
     const atlas = project.policy.reference("device-1", "project-1");
-    const page = new Place().with(current(project), atlas);
-    const column = new Place().with(creating(issue), { status: "doing" });
+    const page = new Place().with(current(project), () => atlas);
+    const column = new Place().with(creating(issue), () => ({ status: "doing" }));
     const create = issue.action("create");
-    const inFolder = new Place().with(
-        current(folder),
+    const inFolder = new Place().with(current(folder), () =>
         folder.policy.reference("device-1", "folder-1"),
     );
 
@@ -1529,8 +1531,8 @@ test("read variables by name", async () => {
     const call = present(copy.call, "the action's call");
     const source = team.policy.reference("device-1", "team-1");
     const place = new Place()
-        .with(current(team), source)
-        .with(creating(team), { status: "closed" });
+        .with(current(team), () => source)
+        .with(creating(team), () => ({ status: "closed" }));
     const resolved = call.resolve([place], {});
     const row = { id: "team-1", name: "Atlas" };
 
@@ -1958,8 +1960,8 @@ test("read declared place keys", async () => {
         owner,
     );
     const call = present(plan.call, "the action's call");
-    const calendar = new Place().with(visibleWeek, { start: 1, end: 2 });
-    const page = new Place().with(visibleWeek, { start: 3, end: 4 });
+    const calendar = new Place().with(visibleWeek, () => ({ start: 1, end: 2 }));
+    const page = new Place().with(visibleWeek, () => ({ start: 3, end: 4 }));
     const resolved = call.resolve([calendar, page], {});
 
     expect({

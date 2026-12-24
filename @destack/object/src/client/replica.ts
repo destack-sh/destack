@@ -35,6 +35,8 @@ export interface ObjectReplica<
     readonly $environment: Environment;
     /** Where the replica's collections read live and call, predictions included. */
     readonly $source: ObjectSource;
+    /** Aborts with the error once the replica takes no more changes. */
+    readonly $end: AbortSignal;
     /** Settles once the replica has the caller's access rows. */
     readonly $ready: Promise<void>;
     /** The replica's sync: its connection and the changes it pushes. */

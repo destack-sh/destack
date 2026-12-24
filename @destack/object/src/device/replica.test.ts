@@ -2416,6 +2416,109 @@ const shelf = defineObject(
 /** The package serving the sheets and shelves. */
 const sheetsPackage = definePackage({ ...testIdentity, objects: [sheet, shelf] });
 
+test("leave typed text on a page once a later build leads its device", async () => {
+    // serve a private space alice reads
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const objects = await TestObjectStore.open({
+        packages: [sheetsPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        visibility: "private",
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const access = new TestAccess(objects.database, world);
+    await access.replicateRelationship(
+        space.reference(Scope.universe.id, spaceId),
+        "reader",
+        caller,
+        0,
+    );
+
+    // open a page of sheets through alice's device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const types = { sheet };
+    const worker = deviceWorker({
+        database: await deviceDatabase(types, environment),
+        objects: types,
+        caller,
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: (scope: string) => objects.as(alice).connect(sheetsPackage, { scope }),
+        environment,
+    });
+    const open = async (build: string) => {
+        const page = ChannelReplica.open({
+            environment,
+            name: "notes",
+            objects: types,
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment, build),
+        });
+        onTestFinished(() => page.$close());
+        await page.$ready;
+
+        return page;
+    };
+    const earlier = await open("build-1");
+
+    // type into a sheet there
+    const { id } = await earlier.sheet.create({ spaceId });
+    const body = earlier.$text(sheet, id, "body");
+    onTestFinished(() => body.close());
+    await body.ready;
+    await body.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "Ship it" }));
+
+    // follow its sheets, collecting their failures
+    const live = earlier.sheet.findMany().subscribe();
+    onTestFinished(() => live.close());
+    await live.ready;
+    const failures: unknown[] = [];
+    const stop = live.listen({
+        next: () => undefined,
+        error: (error) => failures.push(error),
+        complete: () => undefined,
+    });
+    onTestFinished(stop);
+
+    // write from a page of a later build, which leads the device
+    await simulation.sleep(1);
+    const later = await open("build-2");
+    await later.sheet.create({ spaceId });
+
+    // expect the earlier page's text and sheets as they were, and its later sends refused
+    const refused = [
+        "CONFLICT",
+        "BUILD_CONFLICT",
+        "cannot lead device 'notes': a later page runs build 'build-2'",
+    ];
+    const written = await refusal(earlier.sheet.create({ spaceId }).predicted);
+    const read = await refusal(earlier.sheet.get({ id }));
+    const typed = await refusal(
+        Promise.try(() =>
+            body.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "Now " })),
+        ),
+    );
+    expect({
+        text: body.read().read().text(),
+        sheets: live.latest()?.value.map((row) => row.id),
+        failures,
+        written,
+        read,
+        typed,
+    }).toEqual({
+        text: "Ship it",
+        sheets: [id],
+        failures: [],
+        written: refused,
+        read: refused,
+        typed: refused,
+    });
+});
+
 test("write and read a text field through a tab", async () => {
     // serve a private space alice reads
     const simulation = testSimulation();
@@ -3059,8 +3162,9 @@ async function openParty(extra: Readonly<Record<string, ObjectType>> = {}) {
 function openElection(
     worker: BrowserTabWorker,
     environment: Environment<"locks" | "broadcast" | "display">,
+    build = "build-1",
 ): DeviceElection {
-    const election = DeviceElection.start("notes", "build", worker, environment);
+    const election = DeviceElection.start("notes", build, worker, environment);
     onTestFinished(() => election.close());
 
     return election;

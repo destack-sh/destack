@@ -61,6 +61,11 @@ export class Observable<Value> {
             for (const reading of pending.values()) {
                 reading.catch(() => undefined);
             }
+
+            // end each stream, after the read it still waits for
+            for (const stream of streams) {
+                stream.return?.().catch(() => undefined);
+            }
         }
     }
 

@@ -7,7 +7,8 @@ import { broadcastChannel } from "@destack/db/channel";
 import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
 import { ObjectChannelServer } from "./server.ts";
 import { Observable } from "../client/observable.ts";
-import { ObjectSync } from "./remote.ts";
+import { ObjectConnectionState, ObjectSync } from "./remote.ts";
+import { ObjectError } from "../error/error.ts";
 import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -215,6 +216,122 @@ test("send a later party's mutation to a serving node once", async () => {
     await party.close();
     await base.close();
     await Promise.all([described, read]);
+});
+
+/** Join a tab's party to the device channel, beside a node the test speaks for. */
+function openParty() {
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(async () => {
+        await other.close();
+        await party.close();
+    });
+
+    // record the verbs the node hears
+    const heard: string[] = [];
+    other.listen({
+        receive: (message) => {
+            const sent = SentFrame.safeParse(message);
+            if (sent.success) {
+                heard.push(sent.data.frame.send.verb);
+            }
+        },
+    });
+    const notify = (to: string, frame: ChannelFrame) =>
+        other.notify({ format: CHANNEL_FORMAT.tag, to, trace: {}, isTraced: false, frame });
+    const serve = (
+        node: string,
+        connection: ObjectConnectionState = ObjectConnectionState.connecting,
+    ) =>
+        notify("parties", {
+            kind: "serving",
+            node,
+            sync: { ...ObjectSync.connecting, connection },
+        });
+
+    return { party, heard, notify, serve };
+}
+
+test("serve sends again once another node serves after a failure", async () => {
+    // fail the party while its node serves
+    const { party, heard, notify, serve } = openParty();
+    serve("node-1");
+    const described = refusal(party.describe("inbox"));
+    await expect.poll(() => heard).toEqual(["describe"]);
+    const broken = ObjectError.of(
+        "DATABASE_UNAVAILABLE",
+        "database 'notes' is unavailable: its worker broke",
+    );
+    party.fail(broken);
+    const later = refusal(party.reconnect());
+    const failed = [
+        "SERVICE_UNAVAILABLE",
+        "DATABASE_UNAVAILABLE",
+        "database 'notes' is unavailable: its worker broke",
+    ];
+    expect([await described, await later]).toEqual([failed, failed]);
+
+    // reconnect at the next node
+    serve("node-2", ObjectConnectionState.online);
+    await expect.poll(() => party.connection.value.status).toBe("online");
+    const reconnected = party.reconnect();
+    await expect.poll(() => heard).toEqual(["describe", "reconnect"]);
+    notify("tab", { kind: "answer", to: "tab", id: 1, value: null });
+    await expect(reconnected).resolves.toBeUndefined();
+});
+
+test("fail the readiness of a refused follow beside its value", async () => {
+    // follow two checks, giving one a value before every home answered
+    const { party, heard, notify, serve } = openParty();
+    serve("node-1");
+    const reads = party.reads("inbox");
+    const follows = ["note-1", "note-2"].map((id) =>
+        reads.check(note, { ...note.policy.reference("inbox", id), permission: "write" }),
+    );
+    const failures: unknown[][] = follows.map(() => []);
+    follows.forEach((follow, index) =>
+        follow.listen({
+            next: () => undefined,
+            error: (error) => failures[index]?.push(error),
+            complete: () => undefined,
+        }),
+    );
+    await expect.poll(() => heard.length).toBe(2);
+    const position = { log: "device", epoch: "first", sequence: 0 };
+    const change = { id: 0, position, value: true, isComplete: false };
+    notify("tab", { kind: "advance", to: "tab", changes: [change] });
+    await expect.poll(() => follows[0]?.latest()).toBeDefined();
+
+    // refuse the party, then serve it again
+    const refused = ObjectError.of(
+        "BUILD_CONFLICT",
+        "cannot lead device 'notes': a later page runs build 'build-2'",
+    );
+    party.refuse(refused);
+    serve("node-2");
+
+    // expect both unready, the first with its value, and later sends refused
+    const expected = [
+        "CONFLICT",
+        "BUILD_CONFLICT",
+        "cannot lead device 'notes': a later page runs build 'build-2'",
+    ];
+    expect({
+        ready: await Promise.all(follows.map((follow) => refusal(follow.ready))),
+        failures,
+        values: follows.map((follow) => follow.latest()?.value),
+        later: await refusal(party.reconnect()),
+    }).toEqual({
+        ready: [expected, expected],
+        failures: [[], [refused]],
+        values: [true, undefined],
+        later: expected,
+    });
 });
 
 test("fail a send the node refuses", async () => {

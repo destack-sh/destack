@@ -230,6 +230,8 @@ export class DeviceReplica<
     readonly $objects: Observable<readonly ObjectType[]>;
     /** Read over the local replica and call the client's methods, for collections and tabs. */
     readonly $source: ObjectSource;
+    /** Never aborts: a device takes changes until it closes. */
+    readonly $end = new AbortController().signal;
     /** The scope whose objects the client replicates. */
     readonly $scope: string;
     /** The calling principal. */

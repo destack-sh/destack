@@ -1173,8 +1173,8 @@ export class Place {
     static objects(references: readonly ObjectReference[]): Place;
     /** Create a place with selected objects, each with those of its type. */
     static selected(references: readonly ObjectReference[]): Place;
-    /** Give a key's value too. */
-    with<Value>(key: PlaceValue<Value>, value: Readonly<Value> & JsonValue): Place;
+    /** Give a key too, with a value that may still load. */
+    with<const Value>(key: PlaceValue<Value>, value: () => Readonly<Value> & JsonValue): Place;
 }
 ```
 

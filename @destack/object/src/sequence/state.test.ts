@@ -1231,6 +1231,7 @@ test("send the change of another text with an edit", () => {
         });
         const buffer: TextBuffer = {
             schema: local.schema,
+            end: local.end,
             read: () => local.read(),
             watch: (signal) => local.watch(signal),
             replace: (value) => local.replace(value),

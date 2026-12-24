@@ -10,6 +10,8 @@ import { TextTransaction, type TextWriter } from "./transaction.ts";
 export interface TextBuffer {
     /** The marks and nodes the text allows. */
     readonly schema: TextSchema;
+    /** Aborts with the error once the text takes no more edits. */
+    readonly end: AbortSignal;
     /** Read the text with the latest local edit. */
     readonly read: () => TextRope;
     /** Yield the text now and again after each change, local or remote, until aborted. */
@@ -29,6 +31,8 @@ export interface TextBuffer {
 export class LocalTextBuffer implements TextBuffer {
     /** The marks and nodes the text allows. */
     readonly schema: TextSchema;
+    /** Never aborts: memory takes every edit. */
+    readonly end = new AbortController().signal;
     /** The text. */
     readonly #rope = new Observable(new TextRope());
     /** Where it types. */

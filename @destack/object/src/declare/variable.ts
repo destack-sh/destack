@@ -245,7 +245,7 @@ export class ObjectStart<Object extends ObjectType = ObjectType> implements Plac
 
     /** Find how near the nearest place giving it is, absent where none does. */
     nearest(places: readonly Place[]): number | undefined {
-        const index = places.findIndex((place) => place.get(this.key) !== undefined);
+        const index = places.findIndex((place) => place.has(this.key));
 
         return index === -1 ? undefined : index;
     }

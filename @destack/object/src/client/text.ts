@@ -147,6 +147,11 @@ export class TextDocument implements TextBuffer {
         return this.#rope.value;
     }
 
+    /** Aborts with the error once the text takes no more edits. */
+    get end(): AbortSignal {
+        return this.#client.$end;
+    }
+
     /** Yield the text now and again after each change, local or from the replica. */
     watch(signal: AbortSignal): AsyncGenerator<TextRope> {
         return this.#rope.watch(signal);
@@ -157,6 +162,9 @@ export class TextDocument implements TextBuffer {
         build: (transaction: TextTransaction) => void,
         send: (calls: readonly Call[]) => Submission<void> = (calls) => this.send(calls),
     ): Submission<void> {
+        // refuse edits the replica no longer takes
+        this.end.throwIfAborted();
+
         // build the edits on this document's run
         const transaction = new TextTransaction(this.read(), this.#writer);
         build(transaction);

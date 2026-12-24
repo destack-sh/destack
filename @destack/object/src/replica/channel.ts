@@ -376,6 +376,8 @@ interface OpenSend {
     readonly answer: (value: JsonValue) => void;
     /** Take the failure, or the reason its signal aborted. */
     readonly fail: (reason: unknown) => void;
+    /** Take the refusal of a later build's node. */
+    readonly refuse: (error: unknown) => void;
 }
 
 /** The RPC system of a channel's calls, as OpenTelemetry's `rpc.system.name` reports it. */
@@ -403,6 +405,10 @@ export class ObjectChannel implements ObjectRemote {
     #node: string | undefined;
     /** Settles once a node serves the channel, renewed each time it stops, as the base keeps it. */
     #serving = Promise.withResolvers<void>();
+    /** Ends the channel once a later build serves it, shared by the parties. */
+    readonly #refusal: AbortController;
+    /** Aborts with the error once a later build serves the channel, shared by the parties. */
+    readonly end: AbortSignal;
     /** The party whose channel this one shares, absent for the party that joined the channel. */
     readonly #base: ObjectChannel | undefined;
     /** The parties sharing this one's channel, by party, which its listener hands their frames. */
@@ -443,6 +449,7 @@ export class ObjectChannel implements ObjectRemote {
             this.#channel = channel.base.#channel;
             this.connection = channel.base.connection;
             this.sync = channel.base.sync;
+            this.#refusal = channel.base.#refusal;
         }
         // else listen for every party sharing the channel, then ask whether a node serves
         else {
@@ -451,12 +458,19 @@ export class ObjectChannel implements ObjectRemote {
                 ObjectConnectionState.connecting,
             );
             this.sync = new Observable<ObjectSync>(ObjectSync.connecting);
+            this.#refusal = new AbortController();
             this.#channel = ObjectChannel.propagate(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
                 (error) => {
-                    // refuse a node of another format, and report it
-                    this.fail(error);
+                    // refuse a later build's node, and report it
+                    if (ObjectError.is(error, "BUILD_CONFLICT")) {
+                        this.refuse(error);
+                    }
+                    // fail at a node of no channel format, and report it
+                    else {
+                        this.fail(error);
+                    }
                     globalThis.reportError(error);
                 },
                 TelemetryScope.of(import.meta.destack.package, environment.telemetry),
@@ -465,6 +479,7 @@ export class ObjectChannel implements ObjectRemote {
             this.#channel.listen({ receive: (frame) => this.#route(frame) });
             this.#channel.notify({ kind: "probe" });
         }
+        this.end = this.#refusal.signal;
     }
 
     /** Read the lock a party has on its origin until it ends. */
@@ -1174,6 +1189,13 @@ export class ObjectChannel implements ObjectRemote {
                     first.resolve();
                 }
             },
+            refuse: (error) => {
+                // fail readiness, and the observers without a value
+                first.reject(error);
+                if (subject.latest === undefined) {
+                    subject.error(error);
+                }
+            },
         });
 
         // fail readiness and the observers when the node refuses the query, unless closed
@@ -1278,6 +1300,8 @@ export class ObjectChannel implements ObjectRemote {
             readonly value?: (value: unknown) => void;
             /** Take a follow's or a prediction's position. */
             readonly advance?: (advance: Advance) => void;
+            /** Take the refusal of a later build's node, failing by default. */
+            readonly refuse?: (error: unknown) => void;
             /** Write the verb for the next node, the same by default. */
             readonly repeat?: () => Send;
         } = {},
@@ -1299,6 +1323,7 @@ export class ObjectChannel implements ObjectRemote {
             advance,
             answer: answered.resolve,
             fail: answered.reject,
+            refuse: options.refuse ?? answered.reject,
         });
 
         // abandon it once its signal aborts
@@ -1317,12 +1342,18 @@ export class ObjectChannel implements ObjectRemote {
                 { signal },
             );
         } finally {
+            this.#open.delete(id);
             signal?.removeEventListener("abort", abandon);
         }
     }
 
     /** Take the node's presence for every party, or hand an answer to the party it answers. */
     #route(frame: ChannelFrame): void {
+        // skip every frame once a later build serves
+        if (this.end.aborted) {
+            return;
+        }
+
         // take a serving node, ending the sends of the one it replaces
         if (frame.kind === "serving") {
             const isNew = this.#node !== frame.node;
@@ -1342,29 +1373,44 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Fail every party's open and later sends. */
+    /** Fail every party's open sends, and the later ones until a node serves. */
     fail(error: unknown): void {
-        // fail the waiting and later sends at the joining party
+        this.#leave(error, (open) => open.fail(error));
+    }
+
+    /** Fail every party's sends at a later build's node for good, except the values of follows. */
+    refuse(error: unknown): void {
+        this.#refusal.abort(error);
+        this.#leave(error, (open) => open.refuse(error));
+    }
+
+    /** End every party's open sends, and fail the later ones until a node serves. */
+    #leave(error: unknown, end: (open: OpenSend) => void): void {
+        // leave the node, and fail the waiting and later sends at the joining party
         const base = this.#base ?? this;
+        base.#node = undefined;
+        base.#ready.clear();
         base.#serving.reject(error);
         base.#serving = Promise.withResolvers<void>();
         base.#serving.reject(error);
         base.#serving.promise.catch(() => {});
 
-        // fail the open sends of every party
+        // end the open sends of every party
         for (const party of [base, ...base.#parties.values()]) {
             for (const open of party.#open.values()) {
-                open.fail(error);
+                end(open);
             }
-            party.#open.clear();
         }
     }
 
     /** Send once a node serves, sending every party's open reads and mutations to a new one. */
     #serve(frame: Extract<ChannelFrame, { readonly kind: "serving" }>, isNew: boolean): void {
-        // let the waiting sends go
+        // let the waiting sends go, and the later ones after a failure
+        const serving = Promise.withResolvers<void>();
+        serving.resolve();
         this.#node = frame.node;
         this.#serving.resolve();
+        this.#serving = serving;
 
         // send the open ones again
         if (isNew) {

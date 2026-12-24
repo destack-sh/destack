@@ -17,6 +17,7 @@ import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import { ObjectType, type PermissionOf } from "../object/object.ts";
+import { ObjectError } from "../error/error.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import type { ObjectSync } from "../replica/remote.ts";
 import { Observable } from "./observable.ts";
@@ -40,6 +41,8 @@ export class ChannelReplica<
     readonly $environment: Environment & BrowserTabEnvironment;
     /** Where the tab's collections read live at the device and call, predictions included. */
     readonly $source: ObjectSource;
+    /** Aborts with the error once a later build leads the device. */
+    readonly $end: AbortSignal;
 
     /** The person's undo and redo at the device. */
     readonly $undoStack: ObjectReplica["$undoStack"];
@@ -121,6 +124,7 @@ export class ChannelReplica<
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a tab's replica"),
         };
+        this.$end = remote.end;
         this.$undoStack = remote.undoStack(options.scope);
 
         // have the party's lock until the tab closes, or the browser releases it after a crash
@@ -134,8 +138,17 @@ export class ChannelReplica<
             })
             .catch(locked.reject);
 
-        // fail the tab's sends once the election fails
-        options.election.failed.catch((error: unknown) => remote.fail(error));
+        // end the tab's sends once the election fails
+        options.election.failed.catch((error: unknown) => {
+            // leave the followed values to a page of an earlier build
+            if (ObjectError.is(error, "BUILD_CONFLICT")) {
+                remote.refuse(error);
+            }
+            // fail them all without a device
+            else {
+                remote.fail(error);
+            }
+        });
 
         // be ready once the device has the scope's access rows
         this.$ready = remote.ready(options.scope);

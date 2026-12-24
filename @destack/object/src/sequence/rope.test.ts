@@ -106,6 +106,7 @@ test.for([3, 29, 113])(
         const state = new TextState(
             {
                 schema: SCHEMA,
+                end: new AbortController().signal,
                 read: () => rope,
                 watch: (signal) => new Observable(rope).watch(signal),
                 edit: () => settled,

@@ -435,7 +435,7 @@ test("merge struct and variant patches on update", async () => {
 test("check a variant patch in its setter", async () => {
     // patch the form by one member, then by an unknown member
     const call = present(shape.setter("form").call, "the setter's call");
-    const place = new Place().with(selected(shape), [
+    const place = new Place().with(selected(shape), () => [
         shape.policy.reference("device-1", "shape-1"),
     ]);
     const runner = {
