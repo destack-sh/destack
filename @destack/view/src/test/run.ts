@@ -167,7 +167,7 @@ async function playOne(
     try {
         await using simulation = new Simulation({
             seed: 1,
-            start: Date.UTC(2026, 9, 1),
+            start: Driver.moment(scenario),
             runtime: new BunSimulationRuntime(),
         });
         await using driver = await BrowserViewDriver.start(
