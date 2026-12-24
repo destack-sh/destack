@@ -1614,6 +1614,17 @@ test("check a nested object by its parent, any possible one until it is chosen",
             break;
         }
     }
+
+    // permit it by a card there is, before the home answers whether they may create one
+    await client.card.create({ title: "Pears" });
+    const { $source } = client;
+    const check = $source.check.bind($source);
+    vi.spyOn($source, "check").mockImplementation((...given) => ({
+        ...check(...given),
+        listen: () => () => undefined,
+    }));
+    const early = actions.permits(possible, asking.signal);
+    expect((await early.next()).value).toBe(true);
 });
 
 test("create in the space a type whose field alone is called parent", async () => {

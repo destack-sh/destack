@@ -474,9 +474,10 @@ export class ActionHost {
             }
         };
 
-        // ask whether they may create one, which a parent under another needs first
+        // ask whether they may create one, null until its home answers, and never one under another
         const isFree = parent.parent === undefined || parent.parent.optional;
-        const making = async function* (host: ActionHost): AsyncGenerator<boolean> {
+        const making = async function* (host: ActionHost): AsyncGenerator<boolean | null> {
+            yield null;
             if (isFree && parent.creation() !== undefined) {
                 yield* host.permits(parent.creationCheck(client.$scope), signal);
             } else {
@@ -491,7 +492,7 @@ export class ActionHost {
             }
         };
 
-        // answer yes at the first yes, and no once every answer is there
+        // answer yes at the first yes, and no once both said no or while offline
         const answers = Observable.latest<boolean | null, readonly (boolean | null)[]>(
             [having(), making(this), reaching()],
             (values) => values,
@@ -500,7 +501,7 @@ export class ActionHost {
             for await (const [isHaving, isMaking, isReached] of answers) {
                 if (isHaving === true || isMaking === true) {
                     yield true;
-                } else if (isHaving === false || isReached !== true) {
+                } else if ((isHaving === false && isMaking === false) || isReached !== true) {
                     yield false;
                 }
             }
@@ -3187,7 +3188,7 @@ export class ActionRegistry {
             return undefined;
         }
 
-        // name it by its type, in the person's time zone, leaving a creation that asks for more
+        // title it by its type, in the person's time zone, leaving a creation that asks for more
         await client.$declare([reference]);
         const type = client.$type(reference);
         const creation = type.creation();
