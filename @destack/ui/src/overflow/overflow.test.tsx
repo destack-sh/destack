@@ -279,6 +279,44 @@ test("show a chosen tab", async () => {
     }).toEqual({ before: "a b …", items: ["c", "d"], after: "a d …", focused: "d" });
 });
 
+test("press a hidden button while it shows", async () => {
+    measureSteps(2);
+    const pressed: string[] = [];
+    const { container } = render(() => (
+        <Toolbar>
+            <Overflow>
+                <For each={["a", "b", "c"]}>
+                    {(letter) => (
+                        <OverflowItem>
+                            <button onClick={() => pressed.push(shownIn(container))}>
+                                {letter}
+                            </button>
+                        </OverflowItem>
+                    )}
+                </For>
+                <OverflowMenu />
+            </Overflow>
+        </Toolbar>
+    ));
+    flush();
+    const before = shownIn(container);
+    container.querySelector<HTMLElement>("[data-slot=overflow-menu-trigger]")?.click();
+    flush();
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    items.find((item) => item.textContent === "c")?.click();
+    flush();
+    await frame();
+    await frame();
+    flush();
+
+    // the pressed button shows beside the menu during the press alone
+    expect({ before, pressed, after: shownIn(container) }).toEqual({
+        before: "a …",
+        pressed: ["a c …"],
+        after: "a …",
+    });
+});
+
 test("report overflow without a menu", () => {
     measureSteps(2);
     let state: OverflowState | undefined;

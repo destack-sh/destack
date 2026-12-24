@@ -15,8 +15,8 @@ import type { Axis } from "../position/index.ts";
 /** What a person presses or types in, in an item. */
 const TARGET = "input, textarea, button, a[href], [role=button], [role=tab], [role=menuitem]";
 
-/** What a press shows and focuses first, as it opens something or takes text. */
-const SHOWN = "[aria-haspopup], [role=tab], input, textarea";
+/** What a press focuses first, as it opens something or takes text. */
+const FOCUSED = "[aria-haspopup], [role=tab], input, textarea";
 
 /** What stays shown: what is selected, the current page, and what has something open. */
 const ACTIVE =
@@ -128,14 +128,18 @@ export class OverflowEntry {
         );
     }
 
-    /** Press it, showing it first where it opens something or takes the focus. */
+    /** Press it while it shows, as what it opens stands beside it. */
     press(): void {
+        // show it, with the focus where it opens something or takes text
         const target = this.target();
-        if (target?.matches(SHOWN) === true) {
-            this.#overflow.show(this);
+        this.#overflow.show(this);
+        if (target?.matches(FOCUSED) === true) {
             target.focus();
         }
         target?.click();
+
+        // hide it again before the browser draws it, unless it is active now
+        this.#overflow.measure();
     }
 }
 
