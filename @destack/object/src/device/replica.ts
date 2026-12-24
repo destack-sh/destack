@@ -32,6 +32,7 @@ import {
     LogPosition,
     Search,
     asc,
+    sql,
     type Select,
     DatabaseError,
 } from "@destack/db";
@@ -92,6 +93,7 @@ import type { OtlpSend, OtlpSignal } from "@destack/telemetry/otlp";
 import { OTLP_DELIVERY_RETRY, REFUSED_EXPORT_CODES, otlpExport } from "./telemetry.ts";
 import { typeDeclaration } from "./declaration.ts";
 import { shapeFollower } from "../replica/follower.ts";
+import { Follower } from "../server/follower.ts";
 import { replicaRequest } from "../replica/request.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
@@ -2888,8 +2890,8 @@ export class DeviceReplica<
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
         // yield each change of the items
-        yield* this.#rescoped(named, query, signal, (name, read, stop) =>
-            this.#local.watch(name, read, stop),
+        yield* this.#rescoped(named, query, signal, (name, read, audience, stop) =>
+            this.#local.watch(name, read, audience, stop),
         );
     }
 
@@ -3038,8 +3040,8 @@ export class DeviceReplica<
         readonly value: readonly sync.AggregateGroup[];
         readonly position: LogPosition;
     }> {
-        return this.#rescoped(named, query, signal, (name, read, stop) =>
-            this.#local.watchResults(name, read, stop),
+        return this.#rescoped(named, query, signal, (name, read, audience, stop) =>
+            this.#local.watchResults(name, read, audience, stop),
         );
     }
 
@@ -3048,13 +3050,20 @@ export class DeviceReplica<
         named: Promise<string>,
         query: sync.Query,
         signal: AbortSignal,
-        watch: (name: string, query: sync.Query, signal: AbortSignal) => AsyncGenerator<Result>,
+        watch: (
+            name: string,
+            query: sync.Query,
+            audience: dataflow.Audience,
+            signal: AbortSignal,
+        ) => AsyncGenerator<Result>,
     ): AsyncGenerator<Result> {
+        // watch again each time the scopes change
         const name = await named;
         while (!signal.aborted) {
-            // read the scopes the replica reads now
+            // read the scopes the replica reads now, and the caller's access in them
             const scopes = canonicalize(await this.$replica.chain(this.$database));
             const read = await this.#read(query);
+            const audience = await this.#audience(query);
 
             // watch them until they change
             const rescoping = new AbortController();
@@ -3068,7 +3077,7 @@ export class DeviceReplica<
                     () => rescoping.abort(),
                 );
             try {
-                yield* watch(name, read, stopped);
+                yield* watch(name, read, audience, stopped);
             } catch (error) {
                 // read again once rescoped
                 if (error !== rescoping.signal.reason) {
@@ -3080,6 +3089,77 @@ export class DeviceReplica<
             }
         }
         signal.throwIfAborted();
+    }
+
+    /** Read who a query reads for: everyone, or the caller by the permission the query names. */
+    async #audience({ table, permission }: sync.Query): Promise<dataflow.Audience> {
+        // show every row the device has, as the source sent only what the caller reads
+        const { EVERYONE } = dataflow;
+        const object = this.$objects.value.find((type) => type.table === table);
+        if (permission === undefined || object === undefined) {
+            return EVERYONE;
+        }
+        // show every local object, which only the device itself reads and writes
+        else if (object.storage === "local") {
+            return EVERYONE;
+        }
+
+        // follow the caller's access as the replica has it, again with its groups on each refresh
+        const follow = async () => {
+            await this.#access();
+            const caller = await this.$store.callerContext(this.$scope, this.$database);
+
+            return Follower.of(this.$store, this.$scope, caller, { storage: object.storage });
+        };
+        let follower = await follow();
+
+        // read the changes of the caller's grants and groups too
+        const watches = (tables?: ReadonlySet<Table>): dataflow.Watch[] => [
+            ...follower.watches(tables),
+            { table: accessGrant, scopes: "every" },
+            { table: sync.replica, scopes: "every" },
+        ];
+        this.#local.declare(watches(new Set([table])).map((each) => each.table));
+
+        // decide the named permission alone, on the scope's rows, as other scopes' homes decide theirs
+        return {
+            ...EVERYONE,
+            get key() {
+                return follower.key;
+            },
+            watches,
+            candidates: async (of, named) => {
+                // match every related row
+                if (named === undefined) {
+                    return await EVERYONE.candidates(of);
+                }
+
+                // match the rows of other scopes beside the scope's candidates
+                const elsewhere = Condition.render({ scope: { ne: this.$scope } }, of);
+
+                return sql`(${elsewhere} OR ${await follower.candidates(of, named)})`;
+            },
+            isExact: (of, named, scopes) =>
+                (named === undefined ? EVERYONE : follower).isExact(of, named, scopes),
+            visible: async (of, rows, position, named) => {
+                // show every related row
+                if (named === undefined) {
+                    return EVERYONE.visible(of, rows, position);
+                }
+
+                // decide the scope's rows
+                const own = rows.filter((row) => ObjectType.scopeOf(row) === this.$scope);
+                const shown = await follower.visible(of, own, position, named);
+                const refused = new Set(own.filter((_row, index) => !shown.has(index)));
+
+                return new Set(rows.flatMap((row, index) => (refused.has(row) ? [] : [index])));
+            },
+            invalidates: (changes) => follower.invalidates(changes),
+            until: () => follower.until(),
+            refresh: async () => {
+                follower = await follow();
+            },
+        };
     }
 
     /** Read a durable query in the scopes the source reads it in, from the replica's chain. */
@@ -3100,18 +3180,18 @@ export class DeviceReplica<
 
     /** Read a query's items from the local replica, stepping its shared dataflow. */
     async #items(name: string, query: sync.Query): Promise<readonly Item[]> {
-        const read = await this.#read(query);
+        const [read, audience] = await Promise.all([this.#read(query), this.#audience(query)]);
 
-        return await this.#local.read({ [name]: read }, dataflow.EVERYONE, undefined, (flow) =>
+        return await this.#local.read({ [name]: read }, audience, undefined, (flow) =>
             flow.read(name),
         );
     }
 
     /** Read an aggregate query's groups from the local replica, stepping its shared dataflow. */
     async #results(name: string, query: sync.Query): Promise<readonly sync.AggregateGroup[]> {
-        const read = await this.#read(query);
+        const [read, audience] = await Promise.all([this.#read(query), this.#audience(query)]);
 
-        return await this.#local.read({ [name]: read }, dataflow.EVERYONE, undefined, (flow) =>
+        return await this.#local.read({ [name]: read }, audience, undefined, (flow) =>
             flow.results(name),
         );
     }
@@ -3370,6 +3450,7 @@ export class DeviceReplica<
             for await (const { value: rows } of this.#local.watch(
                 name,
                 await this.#read(compiled),
+                await this.#audience(compiled),
                 signal,
             )) {
                 // replace each lookup whose keys changed, once the rows changed
