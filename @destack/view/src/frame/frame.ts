@@ -24,12 +24,12 @@ import { type Choice, type Keybinding, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
+import type { ActionEntry } from "../palette/entry.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameMenu } from "./menu.ts";
 import type { PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
 import type {
-    FrameAction,
     FrameApp,
     FrameDirection,
     FrameDocument,
@@ -103,7 +103,7 @@ export class Frame {
     /** What the app shows, null until it says. */
     readonly document: Accessor<FrameDocument | null>;
     /** The actions the app runs where the person is. */
-    readonly actions: Accessor<readonly FrameAction[]>;
+    readonly actions: Accessor<readonly ActionEntry[]>;
     /** The app's statuses, in the order they first showed, each action running in the app. */
     readonly statuses = new StatusRegistry((action, input) => {
         this.run(action, input).catch((error: unknown) => globalThis.reportError(error));
@@ -129,7 +129,7 @@ export class Frame {
     /** Set what the app says of itself. */
     readonly #set: {
         readonly document: (document: FrameDocument | null) => void;
-        readonly actions: (actions: readonly FrameAction[]) => void;
+        readonly actions: (actions: readonly ActionEntry[]) => void;
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
         readonly failure: (failure: Failure | null) => void;
@@ -184,7 +184,7 @@ export class Frame {
             null,
             frameSignal("document"),
         );
-        const [actions, setActions] = createSignal<readonly FrameAction[]>(
+        const [actions, setActions] = createSignal<readonly ActionEntry[]>(
             [],
             frameSignal("actions"),
         );
@@ -260,7 +260,7 @@ export class Frame {
             "navigation.traverse": ({ delta }) => this.#shell.traverse(delta),
             "navigation.leave": ({ url, history }) => this.#shell.leave(url, history),
             "document.set": (document: FrameDocument) => this.#set.document(document),
-            "actions.set": ({ actions }: { readonly actions: readonly FrameAction[] }) =>
+            "actions.set": ({ actions }: { readonly actions: readonly ActionEntry[] }) =>
                 this.#set.actions(actions),
             "object.open": (opened: {
                 readonly object: ObjectReference;

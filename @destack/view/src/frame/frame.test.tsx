@@ -241,10 +241,12 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         content: { text: "Ln 4" },
     };
     const action = {
-        action: DeclarationReference.of(cursor),
+        ...DeclarationReference.of(cursor),
         title: "Go",
-        icon: null,
-        shortcut: null,
+        icon: "circle" as const,
+        category: null,
+        keybindings: [{ input: {}, title: "Go", shortcut: "g" }],
+        creates: null,
     };
     app.channel.notify("navigation.navigate", {
         path: "/task-1",

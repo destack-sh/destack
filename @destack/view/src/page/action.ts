@@ -1,4 +1,6 @@
+import type { Frame } from "../frame/frame.ts";
 import type { FrameQuestion, FrameRect } from "../frame/method.ts";
+import type { ActionEntry } from "../palette/entry.ts";
 import { AccessError, principal } from "@destack/access";
 import { OAuthError } from "@destack/account/authentication";
 import { TaskGroup } from "@destack/environment";
@@ -140,6 +142,9 @@ const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice
 
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
+
+/** The frame in front: its element, what it shows, and the actions it runs. */
+export type ActionFront = Pick<Frame, "element" | "document" | "actions" | "run">;
 
 /** What covers the page: the front view takes no keys pressed in it. */
 const COVERS = "dialog, [role=menu], [role=dialog]";
@@ -603,8 +608,8 @@ export class ActionRegistry {
     readonly element: HTMLElement | undefined;
     /** The registries of the views the page mounts. */
     readonly #adopted = new Set<ActionRegistry>();
-    /** Read the element of the view in front, null for none. */
-    #front: Accessor<Element | null> = () => null;
+    /** Read the frame in front, null for none. */
+    #front: Accessor<ActionFront | null> = () => null;
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
     /** Count the hosts attached, which readers of the host follow. */
@@ -2365,6 +2370,34 @@ export class ActionRegistry {
         return found === undefined ? undefined : Keybinding.on(found, this.keyboard())[0];
     }
 
+    /** Describe an action at an element as the palette offers it to the person. */
+    paletteEntry(action: Action, element: Element | null, localization: Localization): ActionEntry {
+        // take the first keys of each binding's input values
+        const { category, call } = action;
+        const inputs = new Map(
+            this.keybindings(action).map(({ input }) => [canonicalize(input), input]),
+        );
+        const keybindings = [...inputs.values()].flatMap((input) => {
+            const title = this.sentence(action, element, localization, input);
+            const shortcut = this.shortcut(action, input);
+
+            return shortcut === undefined ? [] : [{ input, title, shortcut }];
+        });
+
+        return {
+            packageId: action.package.id,
+            name: action.reference.name,
+            title: localization.render(action.title),
+            icon: action.icon,
+            category: category === undefined ? null : localization.render(category),
+            keybindings,
+            creates:
+                call?.title === undefined
+                    ? null
+                    : { type: call.object.typeReference, title: call.title },
+        };
+    }
+
     /** Read the key combination menus show for another app's action, as the person chose it. */
     shortcutOf(action: ActionDescription): Shortcut | undefined {
         // take the person's combination over the declared one
@@ -2549,11 +2582,24 @@ export class ActionRegistry {
     around(target: EventTarget | null): readonly ActionRegistry[] {
         // act in the front view outside every view, unless something covers it
         const mounted = this.#mounted(target);
-        const isCovered = target instanceof Element && target.closest(COVERS) !== null;
-        const front = mounted !== undefined || isCovered ? null : this.#front();
+        const front = this.#behind(target)?.element ?? null;
         const adopted = mounted ?? this.#mounted(front);
 
         return adopted === undefined ? [this] : [...adopted.around(front ?? target), this];
+    }
+
+    /** Read the front frame acting at a target from its own page, null for none. */
+    framed(target: EventTarget | null): ActionFront | null {
+        const front = this.#behind(target);
+
+        return this.#mounted(front?.element ?? null) === undefined ? front : null;
+    }
+
+    /** Read the front frame for a target outside every view and every cover, null for none. */
+    #behind(target: EventTarget | null): ActionFront | null {
+        const isCovered = target instanceof Element && target.closest(COVERS) !== null;
+
+        return isCovered || this.#mounted(target) !== undefined ? null : this.#front();
     }
 
     /** Find the registry of the view the page mounts around a target. */
@@ -2563,8 +2609,8 @@ export class ActionRegistry {
         );
     }
 
-    /** Follow the element of the view in front, which acts for a focus outside every view. */
-    setFront(front: Accessor<Element | null>): void {
+    /** Follow the frame in front, which acts for a focus outside every view. */
+    setFront(front: Accessor<ActionFront | null>): void {
         this.#front = front;
     }
 

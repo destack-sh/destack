@@ -102,14 +102,12 @@ test("read and start actions at a focus, closing the palette", async () => {
 
     // expect the actions with their keys and the selected objects, and the run once it closed
     const listed = (name: string, title: string, icon: string, keybinding: string) => ({
-        kind: "action",
         packageId: copyLink.package.id,
         name,
         title,
         icon,
         category: null,
-        keybinding,
-        call: null,
+        keybindings: [{ input: {}, title, shortcut: keybinding }],
         creates: null,
     });
     expect({ read, closed, ran }).toEqual({
@@ -300,7 +298,12 @@ test("offer the front view's actions outside it, sparing what destroys", async (
     const view = actions.adopt(mounted, { keys: {} }, stopping.signal);
     view.handle(bold, { run: () => void ran.push("bold") });
     view.handle(drop, { run: () => void ran.push("drop") });
-    actions.setFront(() => mounted);
+    actions.setFront(() => ({
+        element: mounted,
+        document: () => null,
+        actions: () => [],
+        run: async () => {},
+    }));
 
     // list them at the rail, and press the destroying one's key there and in the view
     const { actions: listed } = await shown.actions(rail);
@@ -313,6 +316,43 @@ test("offer the front view's actions outside it, sparing what destroys", async (
         names: ["bold", "drop", "copy-link", "zoom", "send"],
         spared: [],
         ran: ["drop"],
+    });
+});
+
+test("offer and run what a framed app lists before the page's actions", async () => {
+    // put a framed app in front, which copies a link itself and shows a note
+    const { shown, actions, ran } = palette();
+    const element = document.createElement("iframe");
+    const rail = document.createElement("button");
+    const dialog = document.createElement("dialog");
+    document.body.append(element, rail, dialog);
+    onTestFinished(() => void [element.remove(), rail.remove(), dialog.remove()]);
+    const listed = [bold, copyLink].map((action) =>
+        actions.paletteEntry(action, null, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" })),
+    );
+    actions.setFront(() => ({
+        element,
+        document: () => ({ title: "Plan", icon: null, object: NOTE, creation: null }),
+        actions: () => listed,
+        run: async ({ name }, input) => void ran.push(`app ${name} ${JSON.stringify(input)}`),
+    }));
+
+    // list them at the rail and in a dialog over the app, then run one of each
+    const atRail = await shown.actions(rail);
+    const inDialog = await shown.actions(dialog);
+    shown.start(copyLink.reference, rail);
+    shown.start(bold.reference, rail, { size: 2 });
+    shown.start(zoom.reference, rail);
+    shown.start(copyLink.reference, dialog);
+
+    const names = [atRail, inDialog].map((read) => read.actions.map(({ name }) => name));
+    expect({ names, objects: atRail.objects, ran }).toEqual({
+        names: [
+            ["bold", "copy-link", "zoom", "send"],
+            ["copy-link", "zoom", "send"],
+        ],
+        objects: [NOTE],
+        ran: ["app copy-link {}", 'app bold {"size":2}', "zoom", "copy"],
     });
 });
 

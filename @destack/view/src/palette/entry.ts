@@ -23,8 +23,17 @@ export const ActionEntry = schema.object({
     icon: IconName,
     /** The group the palette shows the title under, in the person's language. */
     category: schema.string().min(1).nullable(),
-    /** The key combination that runs it. */
-    keybinding: Shortcut.nullable(),
+    /** The key combinations that run it, one for each of its bound input values. */
+    keybindings: schema.array(
+        schema.object({
+            /** The input values it runs with. */
+            input: schema.jsonObject(),
+            /** What it does with them, in the person's language. */
+            title: schema.string().min(1),
+            /** The keys. */
+            shortcut: Shortcut,
+        }),
+    ),
     /** What it creates with a title, null for an action without. */
     creates: schema
         .object({

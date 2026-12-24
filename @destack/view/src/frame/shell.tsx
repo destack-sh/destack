@@ -1,4 +1,4 @@
-import { Keyboard, type Localization, t } from "@destack/locale";
+import { Keyboard, t } from "@destack/locale";
 import {
     type Action,
     type ActionInputs,
@@ -43,6 +43,7 @@ import { Keybinding } from "@destack/object";
 import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
 import { isEscapeTaken } from "../primitives/escape.ts";
+import type { ActionEntry } from "../palette/entry.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
@@ -50,7 +51,6 @@ import type { FrameBadge } from "./badge.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import { type PageWindow, usePageWindow } from "../page/window.ts";
 import type {
-    FrameAction,
     FrameApp,
     FrameDirection,
     FrameEdge,
@@ -323,7 +323,7 @@ export class Shell {
     }
 
     /** Tell the shell the actions the app runs where the person is. */
-    list(actions: readonly FrameAction[]): void {
+    list(actions: readonly ActionEntry[]): void {
         this.#channel.notify("actions.set", { actions: [...actions] });
     }
 
@@ -889,7 +889,7 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
             actions
                 .actions(actions.last())
                 .filter((action) => action !== palette)
-                .map((action) => frameAction(action, localization(), actions)),
+                .map((action) => actions.paletteEntry(action, actions.last(), localization())),
         {
             effect: (listed) => shell.list(listed),
             error: (error) => {
@@ -951,18 +951,4 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
         observer.observe(document.documentElement);
         signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     }
-}
-
-/** Read an action as the shell lists it, in the person's language and keys. */
-export function frameAction(
-    action: Action,
-    localization: Localization,
-    actions: ActionRegistry,
-): FrameAction {
-    return {
-        action: action.reference,
-        title: localization.render(action.title),
-        icon: action.icon ?? null,
-        shortcut: actions.shortcut(action) ?? null,
-    };
 }

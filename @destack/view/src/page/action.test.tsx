@@ -415,7 +415,12 @@ test("run the front view's keys from outside it, sparing what destroys", () => {
 
     // press on the rail before the view is in front, then after, then in the dialog
     pressOn(rail, "p");
-    page.setFront(() => mounted);
+    page.setFront(() => ({
+        element: mounted,
+        document: () => null,
+        actions: () => [],
+        run: async () => {},
+    }));
     pressOn(rail, "p");
     pressOn(rail, "d");
     pressOn(inside, "p");

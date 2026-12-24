@@ -27,7 +27,7 @@ import { useAction } from "../page/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
-import { frameAction, type Shell, useShell } from "../frame/shell.tsx";
+import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject, useObjects } from "../scope/lookup.ts";
 import { useActionContext } from "../scope/query.ts";
@@ -416,7 +416,7 @@ function followShell<State extends schema.Object>(
     const creation = () => {
         const action = creator.isPermitted() === true ? created() : undefined;
 
-        return action === undefined ? null : frameAction(action, localization(), actions);
+        return action === undefined ? null : actions.paletteEntry(action, null, localization());
     };
     const appearance = createMemo(
         () => {
