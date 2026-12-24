@@ -87,6 +87,19 @@ function drawNote() {
     return { container, ran };
 }
 
+/** Wait for a question to show or close. */
+async function settle(): Promise<void> {
+    await wait(0);
+    flush();
+}
+
+/** Read the titles of the open dialogs. */
+function openTitles(): (string | null | undefined)[] {
+    return [...document.querySelectorAll("dialog[open]")].map(
+        (dialog) => dialog.querySelector("h2")?.textContent,
+    );
+}
+
 /** Press the button with a title, and wait for what it asks. */
 async function pressButton(container: HTMLElement, title: string): Promise<void> {
     [...container.querySelectorAll("button")].find((each) => each.textContent === title)?.click();
@@ -292,6 +305,54 @@ const trip = defineObject(
     },
     (method) => ({ create: method.create({ title: t`New trip` }) }),
 );
+
+test("return to a form with its values after a question inside it", async () => {
+    // type a note's title
+    stubPopovers();
+    const ran: unknown[] = [];
+    const createNote = note.action("create");
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(actions.handle(createNote, { run: ({ values }) => void ran.push(values) }));
+            onCleanup(actions.handle(rename, { run: ({ values }) => void ran.push(values) }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const first = actions.run(createNote, null);
+    await settle();
+    const title = present(
+        document.querySelector<HTMLInputElement>("dialog[open] input[type=text]"),
+        "the title",
+    );
+    title.value = "Plan";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+
+    // ask for another name inside it, and close that
+    const second = actions.run(rename, null);
+    await settle();
+    const shown = openTitles();
+    [...document.querySelectorAll("dialog[open]")]
+        .at(-1)
+        ?.querySelector<HTMLButtonElement>("button[aria-label=Close]")
+        ?.click();
+    await settle();
+    await second;
+    const again = openTitles();
+
+    // create the note
+    document.querySelector<HTMLButtonElement>("dialog[open] button[type=submit]")?.click();
+    await first;
+
+    expect({ shown, again, ran }).toEqual({
+        shown: ["Rename"],
+        again: ["New note"],
+        ran: [{ title: "Plan" }],
+    });
+});
 
 test("create with a text field and the person's time zone", async () => {
     // start a trip, and run what the person creates

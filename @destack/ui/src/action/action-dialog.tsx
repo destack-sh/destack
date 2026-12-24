@@ -358,7 +358,7 @@ interface Prompt {
     readonly choices: ReadonlyMap<string, readonly Choice[]>;
     /** What the action runs on, where something says so. */
     readonly target: string | undefined;
-    /** The prompt it opens within, shown again once it is answered. */
+    /** The unanswered prompt it opens within, shown again once it is answered. */
     readonly outer: Prompt | undefined;
     /** Whether the question is on screen, closing once answered. */
     readonly isOpen: Accessor<boolean>;
@@ -371,7 +371,7 @@ export function ActionDialog(properties: {
     /** The questions it answers, all by default. */
     readonly questions?: ActionQuestions;
 }): JSX.Element {
-    // show one question at a time, with the choices of its inputs
+    // show one question at a time, with the choices of its inputs, over the ones it asks within
     const actions = useActions();
     const locale = useLocale();
     const [prompt, setPrompt] = createSignal<Prompt | undefined>(undefined, { ownedWrite: true });
@@ -407,7 +407,8 @@ export function ActionDialog(properties: {
 
         // read what it runs on, and the question on screen it asks within, such as a pick creating
         const target = await actions.targetTitle(action, element, locale());
-        const outer = untrack(prompt);
+        const last = untrack(prompt);
+        const outer = last !== undefined && untrack(last.isOpen) ? last : undefined;
 
         // answer once the person gives the values or cancels, then show the outer question again,
         //  so a question shows while on top and unanswered, closing in place when it is the last
@@ -434,6 +435,16 @@ export function ActionDialog(properties: {
         });
     };
 
+    // mount the outer questions too, which keeps what the person gave them
+    const prompts = createMemo(() => {
+        const stack: Prompt[] = [];
+        for (let current = prompt(); current !== undefined; current = current.outer) {
+            stack.unshift(current);
+        }
+
+        return stack;
+    });
+
     // prompt while what is around it is open, as a closed dialog shows nothing
     const questions = untrack(() => properties.questions) ?? "all";
     createEffect(useContext(OpenContext), (isShown) =>
@@ -453,7 +464,7 @@ export function ActionDialog(properties: {
     };
 
     return (
-        <Show when={prompt()} keyed>
+        <For each={prompts()}>
             {(current) => (
                 <Show
                     when={current.question.asked.length > 0}
@@ -464,7 +475,7 @@ export function ActionDialog(properties: {
                     </Show>
                 </Show>
             )}
-        </Show>
+        </For>
     );
 }
 
