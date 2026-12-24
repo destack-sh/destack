@@ -1411,6 +1411,7 @@ test("check nothing for a nested object until its parent is chosen", async () =>
                 scope: client.$scope,
                 id: apples.id,
                 permission: "write",
+                child: step.typeReference,
             },
         ],
     ]);
