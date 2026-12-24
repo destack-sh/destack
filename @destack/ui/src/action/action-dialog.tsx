@@ -4,6 +4,7 @@ import { color, icon, size, space, text, weight } from "@destack/theme/tokens.st
 import * as typography from "@destack/theme/text";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import {
+    type Action,
     type ActionContext,
     type ActionInput,
     type ActionType,
@@ -40,6 +41,7 @@ import {
     Loading,
     useLocale,
     useClient,
+    type FormField,
     useForm,
     FormDraft,
     LayoutCatalog,
@@ -110,7 +112,7 @@ import {
 import { Highlight } from "../highlight/index.ts";
 import { ChoiceCheck, Icon } from "../icon/index.ts";
 import { CommandLine } from "../copy-button/index.ts";
-import { FieldSizeContext, FieldGroup, useFieldSize } from "../field/index.ts";
+import { Field, FieldError, FieldSizeContext, FieldGroup, useFieldSize } from "../field/index.ts";
 import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
@@ -250,7 +252,8 @@ const styles = style.create({
     // a creation's icon beside its title
     title: {
         display: "flex",
-        alignItems: "center",
+        // keep the icon beside the title above a problem
+        alignItems: { default: "center", ":has([data-slot=field-error])": "flex-start" },
         columnGap: space[2],
     },
     // a creation's title, typed as a heading without a box
@@ -312,13 +315,20 @@ const styles = style.create({
         width: "100%",
         justifyContent: "flex-start",
     },
+    // an input close to why it is refused, as wide as its content beside others
+    problem: {
+        gap: space[1],
+    },
+    compact: {
+        width: "auto",
+    },
     // an icon of a property without a value, quieter than a value
     unset: {
         color: color.mutedForeground,
         // start the first icon on the edge the title starts on
         marginInlineStart: {
             default: null,
-            ":first-child": `calc((${icon.base} - ${size[1]}) / 2)`,
+            ":is([data-slot=action-chips] > :first-child, [data-slot=action-chips] > :first-child > *)": `calc((${icon.base} - ${size[1]}) / 2)`,
         },
     },
     // an empty chip's name, quieter than a value
@@ -358,7 +368,7 @@ interface Prompt {
     readonly choices: ReadonlyMap<string, readonly Choice[]>;
     /** What the action runs on, where something says so. */
     readonly target: string | undefined;
-    /** The prompt it opens within, shown again once it is answered. */
+    /** The unanswered prompt it opens within, shown again once it is answered. */
     readonly outer: Prompt | undefined;
     /** Whether the question is on screen, closing once answered. */
     readonly isOpen: Accessor<boolean>;
@@ -371,7 +381,7 @@ export function ActionDialog(properties: {
     /** The questions it answers, all by default. */
     readonly questions?: ActionQuestions;
 }): JSX.Element {
-    // show one question at a time, with the choices of its inputs
+    // show one question at a time, with the choices of its inputs, over the ones it asks within
     const actions = useActions();
     const locale = useLocale();
     const [prompt, setPrompt] = createSignal<Prompt | undefined>(undefined, { ownedWrite: true });
@@ -407,7 +417,8 @@ export function ActionDialog(properties: {
 
         // read what it runs on, and the question on screen it asks within, such as a pick creating
         const target = await actions.targetTitle(action, element, locale());
-        const outer = untrack(prompt);
+        const last = untrack(prompt);
+        const outer = last !== undefined && untrack(last.isOpen) ? last : undefined;
 
         // answer once the person gives the values or cancels, then show the outer question again,
         //  so a question shows while on top and unanswered, closing in place when it is the last
@@ -434,6 +445,16 @@ export function ActionDialog(properties: {
         });
     };
 
+    // mount the outer questions too, which keeps what the person gave them
+    const prompts = createMemo(() => {
+        const stack: Prompt[] = [];
+        for (let current = prompt(); current !== undefined; current = current.outer) {
+            stack.unshift(current);
+        }
+
+        return stack;
+    });
+
     // prompt while what is around it is open, as a closed dialog shows nothing
     const questions = untrack(() => properties.questions) ?? "all";
     createEffect(useContext(OpenContext), (isShown) =>
@@ -453,7 +474,7 @@ export function ActionDialog(properties: {
     };
 
     return (
-        <Show when={prompt()} keyed>
+        <For each={prompts()}>
             {(current) => (
                 <Show
                     when={current.question.asked.length > 0}
@@ -464,7 +485,7 @@ export function ActionDialog(properties: {
                     </Show>
                 </Show>
             )}
-        </Show>
+        </For>
     );
 }
 
@@ -604,6 +625,7 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
                     <ObjectPicker
                         types={typesIn(found(), input.objectTypes(properties.values))}
                         where={where}
+                        permission={type.kind === "object" ? type.permission : undefined}
                         scope={() => found().$scope}
                     >
                         <ActionObjects {...properties} />
@@ -634,11 +656,10 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     const context = useActionContext();
     const creating = () => creationType(picker.types);
     const create = async (type: ObjectType, title: string) => {
-        // run the creation with the text as its title, and leave it once canceled
+        // run the creation with any text as its title, and leave it once canceled
         const { element } = properties.prompt.question;
         const creation = present(type.creation(), "the type's creation");
-        const field = present(type.presentation.title, "the type's title field");
-        const results = await actions.run(creation, element, { [field]: title });
+        const results = await actions.run(creation, element, titled(creation, title));
         const [created] = results ?? [];
         if (created === undefined) {
             return;
@@ -962,25 +983,25 @@ function ActionForm(properties: {
     const isRepeatable = isCreation && !action.call?.object.isAttachment;
     const inputs = inputsOf(question);
     const start = Object.fromEntries(
-        inputs.flatMap(({ name, presence, type }) => {
+        inputs.map(({ name, presence, type }): [string, JsonValue | undefined] => {
             const given = question.values[name];
             const isRequired = presence === "required";
 
             // keep a given value
             if (given !== undefined) {
-                return [[name, given]];
+                return [name, given];
             }
             // turn a required switch off
             else if (isRequired && type.kind === "boolean") {
-                return [[name, false]];
+                return [name, false];
             }
             // take the person's time zone
             else if (isRequired && type.kind === "zone") {
-                return [[name, untrack(locale).timeZone]];
+                return [name, untrack(locale).timeZone];
             }
             // leave the others empty
             else {
-                return [];
+                return [name, undefined];
             }
         }),
     );
@@ -992,6 +1013,7 @@ function ActionForm(properties: {
     );
     const form = useForm<ActionValues>({
         values: () => start,
+        schema: valuesOf(inputs, locale),
         submit: (values) => {
             const kept = Object.entries(values).filter(
                 ([name, value]) => value !== undefined && !texts.has(name),
@@ -1004,13 +1026,6 @@ function ActionForm(properties: {
     });
     const values = (): JsonObject => form.values();
     const give = (name: string, value: JsonValue | undefined) => form.field(name).set(value);
-    const isComplete = () =>
-        inputs.every((input) => {
-            // require each required input, and only values its input takes
-            const value = values()[input.name];
-
-            return value === undefined ? input.presence !== "required" : input.takes(value);
-        });
 
     // write the command that runs the action with the values
     const command = (): Promise<string> =>
@@ -1025,18 +1040,12 @@ function ActionForm(properties: {
     const pageWindow = usePageWindow();
     const isRound = () => isCreation && pageWindow.size() === "compact";
     const submission = (): JSX.Element => (
-        <Show
-            when={isRound()}
-            fallback={
-                <FormSubmit disabled={!isComplete()}>{locale().render(action.title)}</FormSubmit>
-            }
-        >
+        <Show when={isRound()} fallback={<FormSubmit>{locale().render(action.title)}</FormSubmit>}>
             <FormSubmit
                 isIconOnly
                 shape="round"
                 size="lg"
                 aria-label={locale().render(action.title)}
-                disabled={!isComplete()}
             >
                 <Icon icon="arrow-up" />
             </FormSubmit>
@@ -1091,6 +1100,7 @@ function ActionForm(properties: {
                                     prompt={properties.prompt}
                                     inputs={inputs}
                                     values={values}
+                                    field={(name) => form.field(name)}
                                     onValueChange={give}
                                 />
                             </div>
@@ -1102,6 +1112,7 @@ function ActionForm(properties: {
                         prompt={properties.prompt}
                         inputs={inputs}
                         values={values}
+                        field={(name) => form.field(name)}
                         onValueChange={give}
                     >
                         {footer(Footer, Close)}
@@ -1155,6 +1166,8 @@ interface ActionInputsProperties {
     readonly inputs: readonly ActionInput[];
     /** The values given so far. */
     readonly values: Accessor<JsonObject>;
+    /** Find the value of an input in the form, which tells why it is refused. */
+    readonly field: (name: string) => FormField<JsonValue | undefined>;
     /** Give an input a value, none to clear it. */
     readonly onValueChange: (name: string, value: JsonValue | undefined) => void;
 }
@@ -1173,9 +1186,10 @@ function ActionCreation(
     const locale = useLocale();
     const pageWindow = usePageWindow();
     const { inputs, values, onValueChange } = properties;
-    const presentation = properties.prompt.question.action.call?.object.presentation;
+    const { call } = properties.prompt.question.action;
+    const presentation = call?.object.presentation;
     const heading =
-        inputs.find(({ name, type }) => name === presentation?.title && type.kind === "text") ??
+        inputs.find(({ name }) => name === call?.title) ??
         inputs.find(({ presence, type }) => presence === "required" && type.kind === "text");
     const glyph = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
@@ -1246,6 +1260,9 @@ function ActionCreation(
         return value === undefined ? undefined : Hue.parse(value);
     };
 
+    // read why the value of an input is refused
+    const problem = (input: ActionInput) => properties.field(input.name).problem();
+
     // read and write a text input, empty for none
     const typed = (name: string) => {
         const value = values()[name];
@@ -1263,34 +1280,49 @@ function ActionCreation(
                 <div {...style.attrs(styles.title)}>
                     <Show when={glyph}>
                         {(input) => (
-                            <GlyphInput
-                                mixed={false}
-                                type={input().type}
-                                aria-label={input().title(locale())}
-                                required={false}
-                                disabled={false}
-                                value={values()[input().name]}
-                                onValueChange={(value) => onValueChange(input().name, value)}
-                                color={hue()}
-                                onColorChange={
-                                    tint === undefined
-                                        ? undefined
-                                        : (value) => onValueChange(tint.name, value)
+                            <ActionProblem
+                                problem={
+                                    problem(input()) ??
+                                    (tint === undefined ? undefined : problem(tint))
                                 }
-                            />
+                                xstyle={styles.compact}
+                            >
+                                <GlyphInput
+                                    mixed={false}
+                                    type={input().type}
+                                    aria-label={input().title(locale())}
+                                    required={false}
+                                    disabled={false}
+                                    value={values()[input().name]}
+                                    onValueChange={(value) => onValueChange(input().name, value)}
+                                    color={hue()}
+                                    onColorChange={
+                                        tint === undefined
+                                            ? undefined
+                                            : (value) => onValueChange(tint.name, value)
+                                    }
+                                />
+                            </ActionProblem>
                         )}
                     </Show>
                     <Show when={heading}>
                         {(input) => (
-                            <input
-                                {...style.attrs(typography.text.title, styles.heading)}
-                                type="text"
-                                autofocus
-                                aria-label={input().title(locale())}
-                                placeholder={input().title(locale())}
-                                value={typed(input().name)}
-                                onInput={(event) => type(input().name, event.currentTarget.value)}
-                            />
+                            <ActionProblem problem={problem(input())}>
+                                <input
+                                    {...style.attrs(typography.text.title, styles.heading)}
+                                    type="text"
+                                    aria-invalid={
+                                        problem(input()) === undefined ? undefined : "true"
+                                    }
+                                    autofocus
+                                    aria-label={input().title(locale())}
+                                    placeholder={input().title(locale())}
+                                    value={typed(input().name)}
+                                    onInput={(event) =>
+                                        type(input().name, event.currentTarget.value)
+                                    }
+                                />
+                            </ActionProblem>
                         )}
                     </Show>
                 </div>
@@ -1300,17 +1332,19 @@ function ActionCreation(
                     {(input) => (
                         <Show when={richTextOf(input.type)}>
                             {(rich) => (
-                                <RichTextInput
-                                    mixed={false}
-                                    type={rich()}
-                                    aria-label={input.title(locale())}
-                                    placeholder={input.title(locale())}
-                                    required={false}
-                                    disabled={false}
-                                    value={values()[input.name]}
-                                    onValueChange={(value) => onValueChange(input.name, value)}
-                                    xstyle={[typography.text.sm, styles.rich]}
-                                />
+                                <ActionProblem problem={problem(input)}>
+                                    <RichTextInput
+                                        mixed={false}
+                                        type={rich()}
+                                        aria-label={input.title(locale())}
+                                        placeholder={input.title(locale())}
+                                        required={false}
+                                        disabled={false}
+                                        value={values()[input.name]}
+                                        onValueChange={(value) => onValueChange(input.name, value)}
+                                        xstyle={[typography.text.sm, styles.rich]}
+                                    />
+                                </ActionProblem>
                             )}
                         </Show>
                     )}
@@ -1340,16 +1374,18 @@ function ActionCreation(
                 >
                     <For each={ordered.filter((input) => chips.includes(input) && isShown(input))}>
                         {(input) => (
-                            <ActionChip
-                                prompt={properties.prompt}
-                                input={input}
-                                value={values()[input.name]}
-                                values={values()}
-                                isOpen={picked().includes(input.name)}
-                                isShort={!isSentence && input.presence !== "required"}
-                                render={chip}
-                                onValueChange={(value) => onValueChange(input.name, value)}
-                            />
+                            <ActionProblem problem={problem(input)} xstyle={styles.compact}>
+                                <ActionChip
+                                    prompt={properties.prompt}
+                                    input={input}
+                                    value={values()[input.name]}
+                                    values={values()}
+                                    isOpen={picked().includes(input.name)}
+                                    isShort={!isSentence && input.presence !== "required"}
+                                    render={chip}
+                                    onValueChange={(value) => onValueChange(input.name, value)}
+                                />
+                            </ActionProblem>
                         )}
                     </For>
                     {/* Properties people add to the type, and the inputs without a chip */}
@@ -1377,6 +1413,26 @@ function ActionCreation(
                 {properties.children}
             </div>
         </div>
+    );
+}
+
+/** Render an input above why its value is refused, once the person submits. */
+function ActionProblem(properties: {
+    /** Why the value is refused, none while it is not. */
+    readonly problem: string | undefined;
+    /** The styles applied after the field's. */
+    readonly xstyle?: style.Styles;
+    /** The input. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <Field
+            invalid={properties.problem !== undefined}
+            xstyle={[styles.problem, properties.xstyle]}
+        >
+            {properties.children}
+            <FieldError errors={[{ message: properties.problem }]} />
+        </Field>
     );
 }
 
@@ -1523,15 +1579,19 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
                         fallback={<ActionField {...properties} input={input} />}
                     >
                         {/* Values of two objects, one kept of each */}
-                        <ActionDifferenceInput
-                            question={properties.prompt.question}
-                            input={input}
-                            values={{
-                                ...properties.prompt.question.values,
-                                ...properties.values(),
-                            }}
-                            onValueChange={(value) => properties.onValueChange(input.name, value)}
-                        />
+                        <ActionProblem problem={properties.field(input.name).problem()}>
+                            <ActionDifferenceInput
+                                question={properties.prompt.question}
+                                input={input}
+                                values={{
+                                    ...properties.prompt.question.values,
+                                    ...properties.values(),
+                                }}
+                                onValueChange={(value) =>
+                                    properties.onValueChange(input.name, value)
+                                }
+                            />
+                        </ActionProblem>
                     </Show>
                 )}
             </For>
@@ -1569,6 +1629,7 @@ function ActionField(
         <ActionInputField
             input={startingInput(properties.prompt, input, properties.values(), context)}
             value={properties.values()[input.name]}
+            field={properties.field(input.name)}
             onValueChange={(value) => properties.onValueChange(input.name, value)}
         >
             {(field) => (
@@ -1763,8 +1824,9 @@ function ActionChip(properties: {
                     />
                     <PopoverContent
                         align="start"
+                        width={STRUCTURED_KINDS.has(input.type.kind) ? "wide" : "fixed"}
                         aria-label={input.title(locale())}
-                        xstyle={styles.beside}
+                        xstyle={!STRUCTURED_KINDS.has(input.type.kind) && styles.beside}
                     >
                         <Show
                             when={isCalendarType(input.type) ? input.type : undefined}
@@ -1786,6 +1848,7 @@ function ActionChip(properties: {
                                     <FieldSizeContext value="sm">
                                         <ActionInputField
                                             input={input}
+                                            layout="fieldset"
                                             value={properties.value}
                                             onValueChange={properties.onValueChange}
                                         >
@@ -1878,11 +1941,10 @@ function ActionMenuPick(properties: {
             : creationType(types.map((each) => client.$type(each)));
     });
     const create = async (type: ObjectType, title: string): Promise<JsonValue | undefined> => {
-        // create it with the text as its title
+        // create it with any text as its title
         const creation = present(type.creation(), "the type's creation");
-        const field = present(type.presentation.title, "the type's title field");
         try {
-            const results = await actions.run(creation, element, { [field]: title });
+            const results = await actions.run(creation, element, titled(creation, title));
             setCreated((count) => count + 1);
             const [made] = creation.call?.created(results ?? []) ?? [];
 
@@ -1906,7 +1968,10 @@ function ActionMenuPick(properties: {
     return (
         <Show when={creating()} fallback={pick()}>
             {(type) => (
-                <MenuChoiceCreate onCreate={(title) => create(type(), title)}>
+                <MenuChoiceCreate
+                    title={locale().render(present(type().creation(), "the creation").title)}
+                    onCreate={(title) => create(type(), title)}
+                >
                     {pick()}
                 </MenuChoiceCreate>
             )}
@@ -2010,6 +2075,27 @@ function fieldOf(piece: Presentation["icon"] | Presentation["color"]): string | 
     return piece !== undefined && "field" in piece ? piece.field : undefined;
 }
 
+/** Refuse the values of inputs that miss a required one, or have one its input does not take. */
+function valuesOf(inputs: readonly ActionInput[], locale: Accessor<Localization>): schema.Schema {
+    return KEPT_VALUES.superRefine((values, context) => {
+        for (const input of inputs) {
+            // leave an empty optional value, and one the input takes
+            const value = values[input.name];
+            const isTaken =
+                value === undefined ? input.presence !== "required" : input.takes(value);
+            if (!isTaken) {
+                // ask to choose a value a list offers, and to enter another
+                const isPicked = value === undefined && PICKED_KINDS.has(input.type.kind);
+                context.addIssue({
+                    code: "custom",
+                    path: [input.name],
+                    ...(isPicked ? { message: locale().render(t`Choose an option`) } : {}),
+                });
+            }
+        }
+    });
+}
+
 /** Read the field whose choice a presentation's icon shows, such as a task's status. */
 function choiceOf(piece: Presentation["icon"]): string | undefined {
     return piece !== undefined && "choice" in piece ? piece.choice : undefined;
@@ -2040,7 +2126,12 @@ function creationType(types: readonly ObjectType[]): ObjectType | undefined {
     // take the one type, with a creation and a title field
     const [only] = types.length === 1 ? types : [];
 
-    return only?.creation() === undefined || only.presentation.title === undefined
-        ? undefined
-        : only;
+    return only?.creation()?.call?.title === undefined ? undefined : only;
+}
+
+/** Give a creation a text as its title, nothing without text. */
+function titled(creation: Action, title: string): JsonObject {
+    const field = present(creation.call?.title, "the creation's title input");
+
+    return title === "" ? {} : { [field]: title };
 }

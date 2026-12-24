@@ -87,6 +87,19 @@ function drawNote() {
     return { container, ran };
 }
 
+/** Wait for a question to show or close. */
+async function settle(): Promise<void> {
+    await wait(0);
+    flush();
+}
+
+/** Read the titles of the open dialogs. */
+function openTitles(): (string | null | undefined)[] {
+    return [...document.querySelectorAll("dialog[open]")].map(
+        (dialog) => dialog.querySelector("h2")?.textContent,
+    );
+}
+
 /** Press the button with a title, and wait for what it asks. */
 async function pressButton(container: HTMLElement, title: string): Promise<void> {
     [...container.querySelectorAll("button")].find((each) => each.textContent === title)?.click();
@@ -122,12 +135,16 @@ test("choose the last remaining input", async () => {
 });
 
 test("ask several inputs by form", async () => {
-    // give the title, then the color, which shows as a select
+    // submit without values, then give the title and the color, which shows as a select
     const { container, ran } = drawNote();
     await pressButton(container, "Rename");
     const form = present(document.querySelector("form"), "the form");
     const submit = present(form.querySelector<HTMLButtonElement>("button[type=submit]"), "submit");
-    const before = submit.disabled;
+    const problems = () =>
+        [...form.querySelectorAll("[role=alert]")].map((alert) => alert.textContent);
+    submit.click();
+    flush();
+    const before = problems();
     const title = present(form.querySelector("input"), "the title");
     const color = present(form.querySelector("select"), "the color");
     const blue = present(
@@ -137,7 +154,9 @@ test("ask several inputs by form", async () => {
     title.value = "Lisbon";
     title.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
-    const between = submit.disabled;
+    submit.click();
+    flush();
+    const between = problems();
     color.value = blue.value;
     color.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
@@ -145,8 +164,9 @@ test("ask several inputs by form", async () => {
     await wait(0);
 
     expect({ before, between, ran }).toEqual({
-        before: true,
-        between: true,
+        // ask for both at once, then for the color
+        before: ["Enter a value", "Choose an option"],
+        between: ["Choose an option"],
         ran: [{ title: "Lisbon", color: "blue", isShared: false }],
     });
 });
@@ -224,14 +244,18 @@ test("create from a title and chips", async () => {
     await wait(0);
     flush();
 
-    // read the form, type the title, and create
+    // read the form, create without a title, then type it and create
     const form = document.querySelector("form");
     const chips = [
         ...(form?.querySelectorAll<HTMLElement>("[data-slot=action-chips] button") ?? []),
     ];
     const heading = form?.querySelector<HTMLInputElement>("input[type=text]");
     const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
-    const before = submit?.disabled;
+    submit?.click();
+    flush();
+    const before = [...(form?.querySelectorAll("[role=alert]") ?? [])].map(
+        (alert) => alert.textContent,
+    );
     const switches = () =>
         [...(form?.querySelectorAll("[data-slot=field]:has([role=switch])") ?? [])].map(
             (each) => each.textContent,
@@ -271,7 +295,7 @@ test("create from a title and chips", async () => {
         items: ["Pinned", "Private"],
         hidden: [],
         shown: ["Pinned"],
-        before: true,
+        before: ["Enter a value"],
         ran: [{ title: "Plan" }],
     });
 });
@@ -292,6 +316,54 @@ const trip = defineObject(
     },
     (method) => ({ create: method.create({ title: t`New trip` }) }),
 );
+
+test("return to a form with its values after a question inside it", async () => {
+    // type a note's title
+    stubPopovers();
+    const ran: unknown[] = [];
+    const createNote = note.action("create");
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(actions.handle(createNote, { run: ({ values }) => void ran.push(values) }));
+            onCleanup(actions.handle(rename, { run: ({ values }) => void ran.push(values) }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const first = actions.run(createNote, null);
+    await settle();
+    const title = present(
+        document.querySelector<HTMLInputElement>("dialog[open] input[type=text]"),
+        "the title",
+    );
+    title.value = "Plan";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+
+    // ask for another name inside it, and close that
+    const second = actions.run(rename, null);
+    await settle();
+    const shown = openTitles();
+    [...document.querySelectorAll("dialog[open]")]
+        .at(-1)
+        ?.querySelector<HTMLButtonElement>("button[aria-label=Close]")
+        ?.click();
+    await settle();
+    await second;
+    const again = openTitles();
+
+    // create the note
+    document.querySelector<HTMLButtonElement>("dialog[open] button[type=submit]")?.click();
+    await first;
+
+    expect({ shown, again, ran }).toEqual({
+        shown: ["Rename"],
+        again: ["New note"],
+        ran: [{ title: "Plan" }],
+    });
+});
 
 test("create with a text field and the person's time zone", async () => {
     // start a trip, and run what the person creates
@@ -334,7 +406,9 @@ test("create with a text field and the person's time zone", async () => {
 
     // type the title and the place, and create
     const form = present(document.querySelector("form"), "the form");
-    const fields = [...form.querySelectorAll("[data-slot=field]")].map((each) => each.textContent);
+    const fields = [...form.querySelectorAll("[data-slot=field]:has([data-slot=field-label])")].map(
+        (each) => each.textContent,
+    );
     const chips = [...form.querySelectorAll("[data-slot=action-chips] button")].map(
         (each) => each.textContent,
     );

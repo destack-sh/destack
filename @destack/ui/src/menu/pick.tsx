@@ -47,9 +47,9 @@ const styles = style.create({
 });
 
 /** Create a choice from a menu's search text. */
-const MenuChoiceCreateContext = createContext<
-    ((title: string) => Promise<JsonValue | undefined>) | null
->(null);
+const MenuChoiceCreateContext = createContext<Omit<MenuChoiceCreateProperties, "children"> | null>(
+    null,
+);
 
 /** Render a search titled by an input, then the choices it finds. */
 export function MenuPick(properties: {
@@ -216,6 +216,8 @@ function MenuChoices(properties: {
 
 /** The properties of a menu's creation of choices. */
 export interface MenuChoiceCreateProperties {
+    /** The title of a creation without text, offered in a menu without choices, none by default. */
+    readonly title?: string | undefined;
     /** Create a choice from the text, answering its value, none once the person cancels. */
     readonly onCreate: (title: string) => Promise<JsonValue | undefined>;
     /** The menus inside, whose searches offer it. */
@@ -225,9 +227,7 @@ export interface MenuChoiceCreateProperties {
 /** Offer to create a choice from the search text in the menus inside. */
 export function MenuChoiceCreate(properties: MenuChoiceCreateProperties): JSX.Element {
     return (
-        <MenuChoiceCreateContext value={properties.onCreate}>
-            {properties.children}
-        </MenuChoiceCreateContext>
+        <MenuChoiceCreateContext value={properties}>{properties.children}</MenuChoiceCreateContext>
     );
 }
 
@@ -238,7 +238,7 @@ function MenuChoiceOffer(properties: {
     /** Run the entry with a value. */
     readonly run: (value: JsonValue) => void;
 }): JSX.Element {
-    // offer new text only, never a title the choices have
+    // offer new text only, never a title the choices have, or a creation without any of both
     const menu = useMenu();
     const create = useContext(MenuChoiceCreateContext);
     const search = useContext(AutocompleteContext);
@@ -248,15 +248,23 @@ function MenuChoiceOffer(properties: {
         const lowered = typed().toLocaleLowerCase();
         const choices = properties.input.choices();
 
-        return (
-            lowered !== "" && !choices.some((each) => each.title.toLocaleLowerCase() === lowered)
-        );
+        return lowered === ""
+            ? create?.title !== undefined && choices.length === 0
+            : !choices.some((each) => each.title.toLocaleLowerCase() === lowered);
     };
+
+    // say what it creates, from the text where there is any
+    const label = () =>
+        typed() === ""
+            ? create?.title
+            : locale().render(t.context("action")`Create '${argument("title")}'`, {
+                  title: typed(),
+              });
 
     // create the choice and pick it, then close every menu
     const pick = async (event: Event, title: string) => {
         event.preventDefault();
-        const value = await present(create, "a menu's creation of choices")(title);
+        const value = await present(create, "a menu's creation of choices").onCreate(title);
         if (value !== undefined) {
             properties.run(value);
             menu.root().close(true, new OpenChange("item-press"));
@@ -269,9 +277,7 @@ function MenuChoiceOffer(properties: {
                 <MenuMedia>
                     <Icon icon="plus" />
                 </MenuMedia>
-                {locale().render(t.context("action")`Create '${argument("title")}'`, {
-                    title: typed(),
-                })}
+                {label()}
             </MenuItem>
         </Show>
     );

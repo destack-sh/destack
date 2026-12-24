@@ -431,6 +431,7 @@ test("resolve the objects a condition names", async () => {
         typesByChoice: undefined,
         under: undefined,
         initial: undefined,
+        permission: undefined,
     });
     const filter = new ObjectFilterState(
         { filters: [person], defaultValue: { owner: { id: "ada" } } },

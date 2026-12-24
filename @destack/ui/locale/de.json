@@ -1297,6 +1297,11 @@
             ],
             "translation": "Schätzung"
         },
+        "1k4lymtoeig9y": {
+            "source": "Choose an option",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "Wähle eine Option"
+        },
         "1k6zj7qutq3p": {
             "source": "Drop a file here, or choose",
             "locations": ["src/dropzone/dropzone.tsx"],

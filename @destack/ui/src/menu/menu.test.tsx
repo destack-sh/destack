@@ -1,4 +1,5 @@
 import { expect, test } from "@destack/test";
+import type { Choice } from "@destack/object";
 import { present } from "@destack/schema";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { focused, press, render, stubPopovers } from "@destack/view/test";
@@ -7,11 +8,13 @@ import { mergeProperties } from "../render/index.ts";
 import {
     Menu,
     MenuCheckboxItem,
+    MenuChoiceCreate,
     MenuContent,
     MenuState,
     MenuEmpty,
     MenuItem,
     MenuMedia,
+    MenuPick,
     MenuRadioGroup,
     MenuRadioItem,
     MenuSeparator,
@@ -186,6 +189,44 @@ test("filter items by a search and run the highlighted one", () => {
         empty: ["No results"],
         chosen: ["Paste"],
     });
+});
+
+test("offer to create a choice where a menu has none", async () => {
+    // list the choices given, creating others
+    const created: string[] = [];
+    const draw = (choices: readonly Choice[]) => {
+        const input = { choices: () => choices, values: () => [], shortcut: () => null };
+        const [container] = drawMenu(() => (
+            <MenuChoiceCreate
+                title="New calendar"
+                onCreate={async (title) => {
+                    created.push(title);
+
+                    return undefined;
+                }}
+            >
+                <MenuPick
+                    title="Calendar"
+                    input={input}
+                    isRepeated={false}
+                    run={() => undefined}
+                    preview={() => undefined}
+                />
+            </MenuChoiceCreate>
+        ));
+        open(container);
+
+        return [...container.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    };
+    const [item, ...others] = draw([]);
+    item?.click();
+    const listed = draw([{ value: "walks", title: "Walks" }]);
+
+    expect({
+        offered: [item, ...others].map((each) => each?.textContent),
+        listed: listed.map((each) => each.textContent).filter((text) => text === "New calendar"),
+        created,
+    }).toEqual({ offered: ["New calendar"], listed: [], created: [""] });
 });
 
 test("open and close submenus", () => {

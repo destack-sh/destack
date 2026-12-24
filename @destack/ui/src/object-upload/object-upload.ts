@@ -2,7 +2,7 @@ import { file, type MethodMessage, type ObjectFile } from "@destack/object";
 import type { ObjectClient, Upload } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { type Accessor, createSignal, type MutationClient } from "@destack/view";
+import { type Accessor, createSignal, makePageLeave, type MutationClient } from "@destack/view";
 
 /** The part of a new file's row an upload reads: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });
@@ -53,7 +53,8 @@ export class ObjectUploads {
         }));
         this.#setList((list) => [...list, ...entries]);
 
-        // add the arrived files as objects
+        // ask the person before the page leaves, and add the arrived files as objects
+        const clear = makePageLeave();
         const landed = Promise.allSettled(entries.map((each) => each.upload.done)).then(
             async (settled) => {
                 // take the files that arrived
@@ -80,7 +81,7 @@ export class ObjectUploads {
                 }
             },
         );
-        landed.then(undefined, (error: unknown) => globalThis.reportError(error));
+        landed.finally(clear).catch((error: unknown) => globalThis.reportError(error));
     }
 
     /** Send a failed file again, landing where it was asked to. */

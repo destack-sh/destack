@@ -3,6 +3,7 @@ import {
     createContext,
     createSignal,
     createUniqueId,
+    FormControl,
     type FormField,
     type JSX,
     merge,
@@ -10,6 +11,7 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
+import type { Localization } from "@destack/locale";
 import { CollectionBuilder } from "../collection/index.ts";
 
 /** The state of the nearest field, null outside a field. */
@@ -33,9 +35,11 @@ export class FieldState {
     readonly isAcross: boolean;
     /** The form's field whose value its control edits, absent outside a form. */
     readonly value: FormField<unknown> | undefined;
-    /** What the browser says is wrong with its control, empty while nothing is. */
+    /** What its control refuses in the person's language, empty while nothing is. */
     readonly refusal: Accessor<string>;
-    /** Set what the browser says. */
+    /** The person's language. */
+    readonly #locale: Accessor<Localization>;
+    /** Set what the control refuses. */
     readonly #setRefusal: Setter<string>;
     /** The errors mounted in the field. */
     readonly #errors: CollectionBuilder<string>;
@@ -48,6 +52,7 @@ export class FieldState {
     constructor(
         isInvalid: Accessor<boolean>,
         isDisabled: Accessor<boolean>,
+        locale: Accessor<Localization>,
         value?: FormField<unknown>,
         isAcross = false,
     ) {
@@ -57,6 +62,7 @@ export class FieldState {
         this.isGrouped = () => this.#groups.size() > 0;
 
         // start without a refusal
+        this.#locale = locale;
         const [refusal, setRefusal] = createSignal("", { ownedWrite: true });
         this.isAcross = isAcross;
         this.value = value;
@@ -90,22 +96,22 @@ export class FieldState {
         this.#setRefusal(refusal);
     }
 
-    /** Take what the browser says is wrong, and report whether the field shows it. */
+    /** Take what the browser refuses, and report whether the field shows it. */
     refuse(control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean {
         // leave it to the browser without an error on screen
         if (untrack(() => this.#errors.size()) === 0) {
             return false;
         }
-        this.#setRefusal(control.validationMessage);
+        this.#setRefusal(FormControl.explain(control, untrack(this.#locale)));
 
         return true;
     }
 
-    /** Read again what the browser says, once it said something. */
+    /** Read again what the control refuses, once it refused something. */
     recheck(control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): void {
         // say nothing new before
         if (untrack(this.refusal) !== "") {
-            this.#setRefusal(control.validity.valid ? "" : control.validationMessage);
+            this.#setRefusal(FormControl.explain(control, untrack(this.#locale)));
         }
     }
 

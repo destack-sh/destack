@@ -1,7 +1,7 @@
 import { Search, type JsonCondition } from "@destack/db";
 import { argument, t } from "@destack/locale";
 import { type Choice, type ObjectType, ValueType } from "@destack/object";
-import { type JsonValue } from "@destack/schema";
+import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectTypeReference, Subject } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -80,6 +80,8 @@ export function ObjectPicker(properties: {
     readonly types: readonly ObjectType[] | "any";
     /** The condition the objects meet, any when absent. */
     readonly where?: Accessor<JsonCondition> | undefined;
+    /** The permission the person also has on them, only reading them when absent. */
+    readonly permission?: string | undefined;
     /** The scope the objects are in, any of the view when absent. */
     readonly scope?: Accessor<string> | undefined;
     /** The search, the list and anything else of the picker. */
@@ -97,6 +99,9 @@ export function ObjectPicker(properties: {
         limit: FOUND,
         get where() {
             return properties.where;
+        },
+        get permission() {
+            return properties.permission;
         },
         get scope() {
             return properties.scope;
@@ -185,26 +190,40 @@ export function ObjectPickerItems(properties: {
     );
 }
 
-/** Render the creation of an object titled by the text typed, absent while an object has it. */
+/** Render the creation of an object by the text typed, or without text where none is found. */
 export function ObjectPickerCreate(properties: {
     /** The type of the object. */
     readonly type: ObjectType;
-    /** Create the object titled by the text. */
+    /** Create the object titled by the text, empty for none. */
     readonly onCreate: (title: string) => void;
 }): JSX.Element {
-    // offer the text typed once objects are found, unless empty or one of them has it as its title
+    // read the text typed
     const locale = useLocale();
     const command = useCommand();
     const { found } = useObjectPicker();
     const typed = () => command.search.value().trim();
-    const isOffered = () => {
-        const text = typed().toLocaleLowerCase();
-        const isTaken = found
-            .choices()
-            ?.some((choice) => choice.title.toLocaleLowerCase() === text);
 
-        return text !== "" && isTaken === false;
+    // offer it once the search answers, unless an object has it as its title
+    const isOffered = () => {
+        // compare titles without their case
+        const text = typed().toLocaleLowerCase();
+        const choices = found.choices();
+        const isTaken = choices?.some((choice) => choice.title.toLocaleLowerCase() === text);
+
+        return text === "" ? choices?.length === 0 : isTaken === false;
     };
+
+    // say what it creates, from the text where there is any
+    const title = () =>
+        typed() === ""
+            ? locale().render(present(properties.type.creation(), "the type's creation").title)
+            : locale().render(
+                  t.context("action")`Create ${argument("type")} '${argument("title")}'`,
+                  {
+                      type: locale().render(properties.type.declared.title, { count: 1 }),
+                      title: typed(),
+                  },
+              );
 
     return (
         <Show when={isOffered()}>
@@ -217,13 +236,7 @@ export function ObjectPickerCreate(properties: {
                     <CommandItemIcon>
                         <Icon icon="plus" />
                     </CommandItemIcon>
-                    {locale().render(
-                        t.context("action")`Create ${argument("type")} '${argument("title")}'`,
-                        {
-                            type: locale().render(properties.type.declared.title, { count: 1 }),
-                            title: typed(),
-                        },
-                    )}
+                    {title()}
                 </CommandItem>
             </CommandGroup>
         </Show>
