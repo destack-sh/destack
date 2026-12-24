@@ -11,7 +11,7 @@ import { PaletteContext, Palette } from "../../palette/palette.ts";
 import { type Catalog, Localization, LocaleTag } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
-import { ViewMountContext } from "../../page/context.ts";
+import { useEnvironment, ViewMountContext } from "../../page/context.ts";
 import { ViewState } from "../../declare/state.ts";
 import { Errored } from "../../solid/flow.ts";
 import { type PropertiesOf, Scenario, type ScenarioLayout } from "@destack/scenario";
@@ -405,7 +405,7 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     // render the part in the memory space
     else {
         const part = scenario.render;
-        const mount = MemorySpace.mount(signal);
+        const mount = MemorySpace.mount(useEnvironment(), signal);
 
         return createComponent(ViewMountContext, {
             value: () => mount,

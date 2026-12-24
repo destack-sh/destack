@@ -9,6 +9,7 @@ import {
     MemoryStorageArea,
 } from "@destack/environment/browser";
 import { BuildReader } from "@destack/package/manifest";
+import { InstallationOrigin } from "@destack/account/address";
 import { AccessContext, Caller, principal } from "@destack/access";
 import {
     Account,
@@ -852,7 +853,7 @@ export class MemorySpace {
 
         // place the person in the space
         const { view } = properties;
-        const context = MemorySpace.#context(view.name, profile, this.person);
+        const context = MemorySpace.#context(view.name, profile, this.person, environment);
 
         // offer the package's actions and those the view offers until it closes
         for (const declaration of properties.actions) {
@@ -1703,26 +1704,32 @@ export class MemorySpace {
     }
 
     /** Mount a view part in the space, with no clients. */
-    static mount(signal: AbortSignal): ViewMount {
+    static mount(environment: BrowserEnvironment, signal: AbortSignal): ViewMount {
         // read the space's person and locale
         const profile = { locale: MemorySpace.locale, timeZone: MemorySpace.timeZone };
         const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
 
         return ViewMount.of({
-            context: MemorySpace.#context("main", profile, person),
+            context: MemorySpace.#context("main", profile, person, environment),
             clients: () => new Map(),
             signal,
         });
     }
 
-    /** Place a person in the space, at a view, in their language and time zone. */
+    /** Place a person at a view of the page's app, in their language and time zone. */
     static #context(
         view: string,
         profile: Pick<ViewContext, "locale" | "timeZone">,
         person: ViewContext["user"],
+        environment: BrowserEnvironment,
     ): ViewContext {
+        // read the app the page's origin has, Home for a page outside a space
+        const { hostname } = new URL(environment.navigation.currentEntry.url);
+        const [label = ""] = hostname.split(".");
+        const name = InstallationOrigin.parse(label)?.name ?? HOME_INSTALLATION;
+
         return {
-            installation: { id: MemorySpace.installation, name: HOME_INSTALLATION },
+            installation: { id: MemorySpace.installation, name },
             space: MemorySpace.space,
             account: MemorySpace.#account,
             address: SCENARIO_ADDRESS,
