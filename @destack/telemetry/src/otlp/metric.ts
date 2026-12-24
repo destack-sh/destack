@@ -27,6 +27,7 @@ const EXPORTED_VIEWS: readonly ViewOptions[] = [
     { instrumentName: "destack.db.*", aggregation: { type: AggregationType.DROP } },
     {
         instrumentName: "db.client.operation.duration",
+        aggregation: { type: AggregationType.EXPONENTIAL_HISTOGRAM },
         attributesProcessors: [createDenyListAttributesProcessor(["db.collection.name"])],
     },
 ];

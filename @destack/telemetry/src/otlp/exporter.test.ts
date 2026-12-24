@@ -314,7 +314,8 @@ test("post per signal", async () => {
 test("export database timings without their tables", async () => {
     // record a statement's timing, its table's rows and a controller's pass
     await using simulation = testSimulation();
-    const points: { readonly name: string; readonly hasTable: boolean }[] = [];
+    const points: { readonly name: string; readonly kind: string; readonly hasTable: boolean }[] =
+        [];
     const Metrics = schema.looseObject({
         resourceMetrics: schema.array(
             schema.looseObject({
@@ -335,6 +336,7 @@ test("export database timings without their tables", async () => {
             points.push(
                 ...metrics.map((metric) => ({
                     name: metric.name,
+                    kind: Object.keys(metric).at(-1) ?? "none",
                     hasTable: JSON.stringify(metric).includes("db.collection.name"),
                 })),
             );
@@ -354,8 +356,8 @@ test("export database timings without their tables", async () => {
 
     // expect the timing without its table, and nothing of the rows
     expect(points).toEqual([
-        { name: "db.client.operation.duration", hasTable: false },
-        { name: "destack.controller.wakes", hasTable: false },
+        { name: "db.client.operation.duration", kind: "exponentialHistogram", hasTable: false },
+        { name: "destack.controller.wakes", kind: "sum", hasTable: false },
     ]);
 });
 
