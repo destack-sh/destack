@@ -7,6 +7,15 @@ resource "cloudflare_dns_record" "site" {
   ttl     = 1
 }
 
+# verify destack.sh for Google
+resource "cloudflare_dns_record" "site_verification" {
+  zone_id = cloudflare_zone.domains["destack.sh"].id
+  name    = "destack.sh"
+  type    = "TXT"
+  content = "\"google-site-verification=Y0uPUxQY9v68KuRuR3SnW6Dj35IuultQWwCfMaV3kAg\""
+  ttl     = 3600
+}
+
 resource "cloudflare_workers_route" "site" {
   pattern = "destack.sh/*"
   script  = "destack-site"
