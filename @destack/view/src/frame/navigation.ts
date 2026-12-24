@@ -160,6 +160,11 @@ export class FrameNavigation implements Navigation {
         return this.#backs.add(handler);
     }
 
+    /** Whether a handler takes the person's way back. */
+    get hasBackHandler(): boolean {
+        return !this.#backs.isEmpty;
+    }
+
     /** Go back as the person does: by the latest handler, else one entry. */
     goBack(): void {
         this.#backs.run(() => this.back());
