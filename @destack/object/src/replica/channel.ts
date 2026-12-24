@@ -404,13 +404,10 @@ const EphemeralObject = schema.looseObject({ id: schema.string() });
 /** Wait until a party ends, such as a tab that closes or crashes, or until the signal aborts. */
 export type PartyEnd = (party: string, signal: AbortSignal) => Promise<void>;
 
-/** Make a followed query decide again once its replica passes a position. */
-type Beat = (position: LogPosition, signal: AbortSignal) => Promise<void>;
-
 /** One follow of a party. */
 interface PartyFollow {
-    /** Make it decide again at a position. */
-    readonly beat: Beat;
+    /** The replica it reads, which makes its follows decide again. */
+    readonly replica: Pick<DeviceReplica, "$beat">;
     /** Whether the party's other follows wait for it, as for all but a search. */
     readonly isAwaited: boolean;
 }
@@ -485,11 +482,11 @@ export class PartyFollows {
         this.#follows.set(id, { ...follow, position: undefined });
     }
 
-    /** Make each follow decide again at a position. */
+    /** Make every follow decide again at a position, those of one replica together. */
     async beat(position: LogPosition, signal: AbortSignal): Promise<void> {
         this.#advance(position);
-        const follows = [...this.#follows.values()];
-        await Promise.all(follows.map((follow) => follow.beat(position, signal)));
+        const replicas = new Set([...this.#follows.values()].map(({ replica }) => replica));
+        await Promise.all([...replicas].map((replica) => replica.$beat(position, signal)));
     }
 
     /** Send a follow's change with those of the party's other follows at its position. */
@@ -2323,10 +2320,7 @@ export class ObjectChannel implements ObjectRemote {
         const { id } = frame;
         const { verb } = frame.send;
         const isEarly = verb === "rows" || verb === "hits";
-        party.add(id, {
-            beat: (position, beaten) => replica.$beat(position, beaten),
-            isAwaited: verb !== "hits",
-        });
+        party.add(id, { replica, isAwaited: verb !== "hits" });
         try {
             // wait until a measure or a check is whole, as a part of one misleads
             if (!isEarly) {

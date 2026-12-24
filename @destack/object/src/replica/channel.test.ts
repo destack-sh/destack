@@ -289,9 +289,9 @@ test("send the changes of a commit together, and those of a follow in order", as
     };
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const party = new PartyFollows(channel, "tab", environment, scope);
-    const beat = async () => {};
-    party.add(1, { beat, isAwaited: true });
-    party.add(2, { beat, isAwaited: true });
+    const replica = { $beat: async () => {} };
+    party.add(1, { replica, isAwaited: true });
+    party.add(2, { replica, isAwaited: true });
     const send = (id: number, sequence: number, value: string, isComplete = true) =>
         party.send({ id, position: { log: "log", epoch: "epoch", sequence }, value, isComplete });
 
