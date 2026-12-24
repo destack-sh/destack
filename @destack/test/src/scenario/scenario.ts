@@ -261,6 +261,14 @@ export const Driver = {
         return saved;
     },
 
+    /** Read the moment a scenario's world starts at: its `start` global, else the run's own. */
+    moment(scenario: Scenario): number {
+        // read the world's globals among the display globals beside them
+        const { start } = SimulationGlobals.loose().parse(scenario.globals ?? {});
+
+        return start === undefined ? TEST_START : Date.parse(start);
+    },
+
     /** Print how long a step or a part of a driver's start took, as the run goes. */
     report(scenario: Scenario, step: string, started: number): void {
         // print the step with its scenario's cell, if the run has a matrix
@@ -309,7 +317,7 @@ export const Driver = {
 
     /** Read the image a scenario ends in, built once per run under the store's lock. */
     async image(scenario: Scenario, type: DriverType): Promise<SimulationImage> {
-        return await imageOf(scenario, type, startOf(scenario));
+        return await imageOf(scenario, type, Driver.moment(scenario));
     },
 
     /** Open the world a scenario ends in, from its image, as a test's world. */
@@ -325,7 +333,7 @@ export const Driver = {
         type: Type,
     ): Promise<Awaited<ReturnType<Type["start"]>>> {
         // open the world, disposed once the test finishes
-        const simulation = await worldOf(scenario, type, startOf(scenario));
+        const simulation = await worldOf(scenario, type, Driver.moment(scenario));
         onTestFinished(() => simulation[Symbol.asyncDispose]());
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a type's start answers its own driver
@@ -498,7 +506,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     const { from } = scenario;
     if (from !== undefined && type.from !== "replay") {
         beforeAll(async () => {
-            await imageOf(from, type, startOf(scenario));
+            await imageOf(from, type, Driver.moment(scenario));
         }, BUILD_MILLISECONDS + BUILD_GRACE_MILLISECONDS);
     }
 
@@ -620,14 +628,6 @@ async function worldOf(scenario: Scenario, type: DriverType, start: number): Pro
     return Simulation.restore(image, scenario.name, options);
 }
 
-/** Read the moment a scenario's world starts at: its `start` global, else the run's own. */
-function startOf(scenario: Scenario): number {
-    // read the world's globals among the display globals beside them
-    const { start } = SimulationGlobals.loose().parse(scenario.globals ?? {});
-
-    return start === undefined ? TEST_START : Date.parse(start);
-}
-
 /** Read a scenario's end image from a world at a moment, playing it once into the run's store. */
 async function imageOf(
     scenario: Scenario,
@@ -708,7 +708,7 @@ async function playthrough(
 ): Promise<Playthrough> {
     // start the driver in a world at the scenario's start, both disposed once played
     const started = testHost().clock.now();
-    await using simulation = await worldOf(scenario, type, startOf(scenario));
+    await using simulation = await worldOf(scenario, type, Driver.moment(scenario));
     await using driver = await Promise.resolve(type.start(scenario, simulation, testContext)).catch(
         async (error: unknown) => {
             // write the world's trace of a failed start beside the error
