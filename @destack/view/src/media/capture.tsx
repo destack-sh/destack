@@ -33,7 +33,7 @@ const CONTROLS = "[role=toolbar], input, textarea, [contenteditable=true]";
 
 /** The styles of a preview's picture, laid out where no one sees it. */
 const styles = style.create({
-    // lay it out at a card's size, beyond the viewport's start, its picture filling it
+    // lay it out at a card's size, unseen in the viewport, where its pictures load
     holder: {
         display: "grid",
         position: "fixed",
@@ -41,7 +41,7 @@ const styles = style.create({
         insetInlineStart: 0,
         inlineSize: PICTURE_WIDTH,
         blockSize: PICTURE_HEIGHT,
-        transform: "translateX(-200vw)",
+        opacity: 0,
         pointerEvents: "none",
     },
 });
