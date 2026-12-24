@@ -74,7 +74,7 @@ import universePackage from "../package.ts";
 import { UniverseDefinition } from "./definition.ts";
 import { UniverseError } from "../error/error.ts";
 import { Failure } from "@destack/error";
-import { FailurePage } from "@destack/view/declare";
+import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
 import destackSchema from "@destack/package/schemas/destack.json" with { type: "json" };
 import { Bearer } from "@destack/access/token";
@@ -810,7 +810,7 @@ export class Universe implements AsyncDisposable {
         const failure = Failure.of(ViewError.of("OBJECT_NOT_FOUND", "object not found"));
         const headers = { "content-type": "text/html; charset=utf-8", ...PAGE_LOAD_HEADERS };
 
-        return new Response(FailurePage.document(failure, new URL(request.url)), {
+        return new Response(FailurePage.document(failure, request), {
             status: 404,
             headers,
         });

@@ -18,7 +18,7 @@ import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { MCP_PATH } from "@destack/mcp/http";
 import { Account, Placement, space } from "@destack/account/object";
 import { Failure } from "@destack/error";
-import { FailurePage } from "@destack/view/declare";
+import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
 import accountPackage from "@destack/account/package";
 import { TEST_UNIVERSE } from "../test/universe.ts";
@@ -547,7 +547,7 @@ test("redirect an object permalink for a person who may list its space", async (
         headers: { ...hidden, "content-type": "text/html; charset=utf-8" },
         text: FailurePage.document(
             Failure.of(ViewError.of("OBJECT_NOT_FOUND", "object not found")),
-            new URL(unknown),
+            new Request(unknown),
         ),
     };
     expect({
