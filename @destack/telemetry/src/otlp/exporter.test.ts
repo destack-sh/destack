@@ -314,7 +314,6 @@ test("post per signal", async () => {
 test("export database timings without their tables", async () => {
     // record a statement's timing, its table's rows and a controller's pass
     await using simulation = testSimulation();
-    const environment = simulation.environment("test");
     const points: { readonly name: string; readonly hasTable: boolean }[] = [];
     const Metrics = schema.looseObject({
         resourceMetrics: schema.array(
