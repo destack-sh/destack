@@ -61,10 +61,7 @@ test("post a frame's failure to its host's origin alone", () => {
 test("show a failure's state, loading the page again while it passes", () => {
     // write the page of a starting space, of one that says no time, of an outdated app and of a missing space
     const starting = Failure.http("SERVICE_UNAVAILABLE", "space '<b>' is unavailable: starting");
-    const outdated = {
-        ...Failure.http("NOT_IMPLEMENTED", "unsupported"),
-        reason: "RELEASE_UNSUPPORTED",
-    };
+    const outdated = { ...starting, reason: "UPDATE_UNAVAILABLE", retryAfter: 5000 };
     const missing = Failure.http("NOT_FOUND", "space '<b>' not found");
     const page = {
         role: "status",
@@ -77,7 +74,7 @@ test("show a failure's state, loading the page again while it passes", () => {
         { refresh: "3", ...page },
         { refresh: "2", ...page },
         {
-            refresh: "2",
+            refresh: "5",
             role: "alert",
             title: ["Outdated app", "Outdated app"],
             description: "A new version opens here once it arrives.",

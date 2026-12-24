@@ -193,18 +193,14 @@ const SIGN_IN = {
 export const FailurePage = {
     /** Write the state a failure leaves the page of a URL in, and the way out of it. */
     document(failure: Failure, url: URL): string {
-        // load the page again after a second at least, the shortest wait a refresh counts in,
-        //  as an app too old for the platform follows its next release
-        const read = ViewState.of(failure);
+        // load the page again after a second at least, the shortest wait a refresh counts in
         const isPassing = Failure.isTransient(failure);
         const wait = failure.retryAfter ?? REFUSED_RETRY_MILLISECONDS;
         const seconds = Math.max(1, Math.ceil(wait / 1000));
-        const refresh =
-            isPassing || read === "unsupported"
-                ? `\n<meta http-equiv="refresh" content="${seconds}">`
-                : "";
+        const refresh = isPassing ? `\n<meta http-equiv="refresh" content="${seconds}">` : "";
 
         // read the words of its state, which contain no markup: a page that asks again is starting
+        const read = ViewState.of(failure);
         const state = isPassing && read === "unavailable" ? "starting" : read;
         const isNew = state === "unauthorized" && failure.reason !== "SESSION_UNAUTHENTICATED";
         const described = isNew ? SIGN_IN : ViewState.describe(state);
