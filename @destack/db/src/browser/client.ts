@@ -26,7 +26,7 @@ const WAL_PAGES = 1000;
 /** Write-ahead pragmas shared by disk-backed WASM SQLite databases (OPFS and file). */
 const WAL_PRAGMAS = `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`;
 
-/** How long commits rest before the log moves into the file, past the gaps between keystrokes. */
+/** How long the queue rests before the log moves into the file, past gaps between keystrokes. */
 const CHECKPOINT_REST_MILLISECONDS = 250;
 
 /** The prefix of SQLite's warning for a failed step. */
@@ -395,14 +395,27 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         return this.#queue.run(() => work(turn), this.#environment);
     }
 
-    /** Move the write-ahead log into the file once commits rest, off every write's path. */
+    /** Move the write-ahead log into the file once the queue rests, or at `WAL_PAGES` by SQLite. */
     checkpointAtRest(): void {
-        // wait again from the latest commit
-        const { clock } = this.#environment;
-        clock.clearTimeout(this.#checkpoint);
+        this.#checkpoint ??= this.#environment.clock.setTimeout(
+            () => this.#checkpointRested(),
+            CHECKPOINT_REST_MILLISECONDS,
+        );
+    }
 
-        // checkpoint in its own turn, behind any work queued by then
-        this.#checkpoint = clock.setTimeout(() => {
+    /** Move the write-ahead log into the file, else wait for the rest of the queue's rest. */
+    #checkpointRested(): void {
+        // wait again while work runs, else from the latest work
+        const { clock } = this.#environment;
+        const rested = this.#queue.rest(clock.now());
+        if (rested < CHECKPOINT_REST_MILLISECONDS) {
+            this.#checkpoint = clock.setTimeout(
+                () => this.#checkpointRested(),
+                CHECKPOINT_REST_MILLISECONDS - rested,
+            );
+        }
+        // checkpoint in its own turn
+        else {
             this.#checkpoint = undefined;
             const checkpoint = async () => {
                 this.database.exec("PRAGMA wal_checkpoint(PASSIVE)");
@@ -410,7 +423,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
             this.#queue
                 .run(checkpoint, this.#environment)
                 .catch((error: unknown) => globalThis.reportError(error));
-        }, CHECKPOINT_REST_MILLISECONDS);
+        }
     }
 }
 

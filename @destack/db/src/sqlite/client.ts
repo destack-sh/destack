@@ -139,6 +139,8 @@ export class SqliteWorkQueue {
     #tail: Promise<unknown> = Promise.resolve();
     /** The work queued or running now. */
     #pending = 0;
+    /** When the latest work ended, in UTC epoch milliseconds. */
+    #endedAt = 0;
     /** The work running now: its scheduler, end and span context, absent while none runs. */
     #running:
         | {
@@ -223,6 +225,11 @@ export class SqliteWorkQueue {
         this.#connectionStates.add(1, this.#idleAttributes);
     }
 
+    /** Read how long no work ran or waited at a time, in milliseconds. */
+    rest(now: number): number {
+        return this.#pending > 0 ? 0 : now - this.#endedAt;
+    }
+
     /** Run work after the earlier work, refusing it once its turn outlasts the wait. */
     run<Value>(
         work: () => Promise<Value>,
@@ -235,7 +242,7 @@ export class SqliteWorkQueue {
             this.#waitTime.record(0, this.#poolAttributes);
             SpanPath.add(queuing, { [WAIT]: 0 });
             this.#pending = 1;
-            const running = this.#start(work, environment.scheduler, queuing, false);
+            const running = this.#start(work, environment, queuing, false);
             const result = running.finally(() => {
                 this.#pending -= 1;
             });
@@ -251,10 +258,8 @@ export class SqliteWorkQueue {
         const turn = this.#tail;
         const start = () =>
             context.active() === queuing
-                ? this.#start(work, environment.scheduler, queuing, true)
-                : context.with(queuing, () =>
-                      this.#start(work, environment.scheduler, queuing, true),
-                  );
+                ? this.#start(work, environment, queuing, true)
+                : context.with(queuing, () => this.#start(work, environment, queuing, true));
         const queued = this.#measureWait(() => this.#turn(turn, environment, queuing)).then(start);
         this.#pending += 1;
 
@@ -276,7 +281,7 @@ export class SqliteWorkQueue {
     /** Start work in its turn, keeping the time of every other world waiting behind it. */
     #start<Value>(
         work: () => Promise<Value>,
-        scheduler: Scheduler,
+        { clock, scheduler }: Pick<DatabaseEnvironment, "clock" | "scheduler">,
         context: ReturnType<Environment["telemetry"]["context"]["active"]>,
         isContended: boolean,
     ): Promise<Value> {
@@ -292,6 +297,7 @@ export class SqliteWorkQueue {
         this.#running = { scheduler, settled, context };
         settled
             .then(() => {
+                this.#endedAt = clock.now();
                 if (isContended) {
                     this.#release();
                 }

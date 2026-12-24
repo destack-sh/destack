@@ -85,7 +85,7 @@ onSqlite(
     },
 );
 
-onSqlite("checkpoint a browser database once its commits rest, never inside a commit", async () => {
+onSqlite("checkpoint a browser database once its reads and commits rest", async () => {
     // follow the statements a browser database runs
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -101,17 +101,27 @@ onSqlite("checkpoint a browser database once its commits rest, never inside a co
                 (statement) => typeof statement === "string" && statement.startsWith("PRAGMA wal"),
             );
 
-    // commit twice in a burst, then let the commits rest
+    // commit twice in a burst, then read past their rest
     const commit = () =>
         client.turn((turn) =>
             turn.transact("immediate", async (query) => await query.run("SELECT 1", [])),
         );
     await commit();
     await commit();
-    const during = checkpoints().length;
-    await simulation.jump(world.clock.now() + 250);
+    const committed = world.clock.now();
+    await simulation.jump(committed + 200);
+    const reading = Promise.withResolvers<void>();
+    const read = client.turn(async () => await reading.promise);
+    await simulation.jump(committed + 600);
 
-    // expect one checkpoint after the burst, and none in it
+    // end the read, then let it rest
+    reading.resolve();
+    await read;
+    await simulation.jump(committed + 800);
+    const during = checkpoints().length;
+    await simulation.jump(committed + 1100);
+
+    // expect one checkpoint after the read, and none before
     expect({ during, after: checkpoints() }).toEqual({
         during: 0,
         after: ["PRAGMA wal_checkpoint(PASSIVE)"],
