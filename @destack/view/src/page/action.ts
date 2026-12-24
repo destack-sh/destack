@@ -458,38 +458,55 @@ export class ActionHost {
     }
 
     /** Follow whether the person has a parent to add a child to, or may create one. */
-    #permitsChild(
+    async *#permitsChild(
         client: ObjectReplica,
         parent: ObjectType,
         { permission }: PermissionCheck,
         signal: AbortSignal,
     ): AsyncGenerator<boolean> {
-        // follow one parent they may add to, answering no once the home told so
+        // look for one parent they may add to, null until the home told of none
         const query = client.$collection(parent).findMany({ permission, limit: 1 });
         const live = query.subscribe();
-        const having = async function* (): AsyncGenerator<boolean> {
-            try {
-                for await (const { value, isComplete } of Subscription.watch(live, signal)) {
-                    // read again before a no, as a query opened again starts at its earlier result
-                    if (value.length > 0) {
-                        yield true;
-                    } else if (isComplete) {
-                        yield (await query).length > 0;
-                    }
-                }
-            } finally {
-                await live.close();
+        const having = async function* (): AsyncGenerator<boolean | null> {
+            for await (const { value, isComplete } of Subscription.watch(live, signal)) {
+                // read again before a no, as a query opened again starts at its earlier result
+                yield value.length > 0 || (isComplete ? (await query).length > 0 : null);
             }
         };
 
-        // follow whether they may create one, which a parent under another needs first
+        // ask whether they may create one, which a parent under another needs first
         const isFree = parent.parent === undefined || parent.parent.optional;
-        const making =
-            isFree && parent.creation() !== undefined
-                ? [this.permits(parent.creationCheck(client.$scope), signal)]
-                : [];
+        const making = async function* (host: ActionHost): AsyncGenerator<boolean> {
+            if (isFree && parent.creation() !== undefined) {
+                yield* host.permits(parent.creationCheck(client.$scope), signal);
+            } else {
+                yield false;
+            }
+        };
 
-        return Observable.latest([having(), ...making], (answers) => answers.some(Boolean));
+        // follow the connection, without which the replica's answer counts
+        const reaching = async function* (): AsyncGenerator<boolean> {
+            for await (const state of client.$source.connection.watch(signal)) {
+                yield !ObjectConnectionState.isOffline(state);
+            }
+        };
+
+        // answer yes at the first yes, and no once every answer is there
+        const answers = Observable.latest<boolean | null, readonly (boolean | null)[]>(
+            [having(), making(this), reaching()],
+            (values) => values,
+        );
+        try {
+            for await (const [isHaving, isMaking, isReached] of answers) {
+                if (isHaving === true || isMaking === true) {
+                    yield true;
+                } else if (isHaving === false || isReached !== true) {
+                    yield false;
+                }
+            }
+        } finally {
+            await live.close();
+        }
     }
 
     /** Take the client of the universe the page's people live in. */
