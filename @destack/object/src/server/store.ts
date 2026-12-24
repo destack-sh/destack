@@ -1936,11 +1936,7 @@ export class ObjectStore {
         );
     }
 
-    /**
-     * Describe types, their packages' types and their references, else all served.
-     *
-     * A reader that knows some types gets the others, with the package's served types alone.
-     */
+    /** Describe types, their packages' types and their references but known ones, else all served. */
     types(
         types?: readonly ObjectTypeReference[],
         except?: ReadonlySet<string>,
@@ -1960,7 +1956,7 @@ export class ObjectStore {
         const asked = types ?? this.#catalog.declared.map((type) => type.typeReference);
         const packages = new Set(asked.map((reference) => reference.packageId));
         const askedKeys = new Set(asked.map((reference) => ObjectTypeReference.key(reference)));
-        const siblings = (except === undefined ? declared : served)
+        const siblings = declared
             .map((type) => type.typeReference)
             .filter(
                 (reference) =>
