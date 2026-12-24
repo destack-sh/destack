@@ -16,7 +16,13 @@ import {
     ObjectError,
     ObjectType,
 } from "@destack/object";
-import { ObjectRemote, type ObjectReplica, Observable, Subscription } from "@destack/object/client";
+import {
+    ObjectQuery,
+    ObjectRemote,
+    type ObjectReplica,
+    Observable,
+    Subscription,
+} from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
@@ -664,6 +670,11 @@ test("stop following a replica's connection once its component goes", async () =
     await expect.poll(() => following).toBe(0);
 });
 
+/** Describe the query of cards a subscription follows. */
+function queryOf<Value>(live: Subscription<Value>): ObjectQuery<Value, Value> {
+    return ObjectQuery.of(card, {}, new Observable(ObjectConnectionState.online), () => live);
+}
+
 test("stop a follow between values", async () => {
     // follow the cards and take one value
     const { simulation } = testWorld();
@@ -672,7 +683,7 @@ test("stop a follow between values", async () => {
     await client.card.create({ title: "Apples" }).predicted;
     const stopping = new AbortController();
     const live = client.card.findMany({}).subscribe();
-    const state = QueryState.of(live, live.ready, card, stopping.signal);
+    const state = QueryState.of(queryOf(live), live, live.ready, stopping.signal);
     const errors: unknown[] = [];
     const first = await new Promise<readonly unknown[]>((resolve) => {
         state.subscribe({ next: resolve, error: (error) => void errors.push(error) });
@@ -708,7 +719,7 @@ test("hold an empty value until it is complete", async () => {
     const offline = new Promise<never>(() => {});
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const state = QueryState.of(live, offline, card, stopping.signal);
+    const state = QueryState.of(queryOf(live), live, offline, stopping.signal);
     let latest: readonly string[] | undefined;
     const errors: unknown[] = [];
     state.subscribe({
@@ -767,7 +778,7 @@ test("reuse each row when another comes before it", async () => {
     });
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const state = QueryState.of(live, new Promise<never>(() => {}), card, stopping.signal);
+    const state = QueryState.of(queryOf(live), live, new Promise(() => {}), stopping.signal);
     const shown: (typeof values)[number][] = [];
     state.subscribe({ next: (value) => void shown.push(value), error: reportError });
     await yieldToEventLoop();
@@ -797,7 +808,7 @@ test("fail a follow that never gets whole only while it shows nothing", async ()
             },
             close: async () => {},
         });
-        const state = QueryState.of(live, new Promise(() => {}), card, stopping.signal);
+        const state = QueryState.of(queryOf(live), live, new Promise(() => {}), stopping.signal);
         state.subscribe({
             next: (rows) => void shown.push(rows),
             error: (error) => void failures.push([value, error]),

@@ -16,10 +16,11 @@ import {
     field,
     layout,
     Layout,
+    ObjectConnectionState,
     Place,
     property,
 } from "@destack/object";
-import { ObjectRemote } from "@destack/object/client";
+import { ObjectRemote, Observable } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
@@ -30,10 +31,12 @@ import { Scope } from "@destack/sync";
 import type { JSX } from "@solidjs/web";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineRoute, defineView } from "../declare/view.ts";
-import { Outlet } from "../location/index.ts";
+import { Outlet, useLocation } from "../location/index.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
+import { Loading } from "../solid/loading.ts";
+import { createSignal } from "../solid/reactive.ts";
 import { LayoutCatalog, LayoutQuery, useClient, useQuery } from "./index.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
@@ -58,15 +61,20 @@ const OPEN = Layout.of({
 });
 
 /** Cards of a space by state, taking the space's properties. */
-const card = defineObject({
-    name: "card",
-    plural: "cards",
-    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
-    scope: [principal.space],
-    fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
-    access: { permissions: { read: through("scope", "read") } },
-    traits: [customizable(), presentable({ layouts: [OPEN] })],
-});
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: [principal.space],
+        fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [customizable(), presentable({ layouts: [OPEN] })],
+    },
+    (method) => ({ create: method.create() }),
+);
 
 /** List fields as name and type. */
 function described(fields: Readonly<Record<string, Field>>): string {
@@ -286,6 +294,117 @@ test("place a saved layout as current once it loads", async () => {
     });
 });
 
+/** List titles. */
+function titlesOf(rows: readonly { readonly title: string }[]): string {
+    return rows.map((row) => row.title).join();
+}
+
+/** Show the cards with a title as rows and in groups, and move on to another title. */
+function Titled(): JSX.Element {
+    const [title, setTitle] = createSignal("Apples");
+    const next = () => setTitle((current) => (current === "Apples" ? "Bread" : "Cherries"));
+    const client = useClient({ card });
+    const found = useQuery(() => client.card.findMany({ where: { title: title() } }));
+    const groups = useQuery(() => client.card.groups({ layout: OPEN, where: { title: title() } }));
+
+    return (
+        <>
+            <Loading fallback="loading">
+                <output>{titlesOf(found())}</output>
+            </Loading>
+            <data>{found.status()}</data>
+            <Loading fallback="loading">
+                <samp>{titlesOf(groups().flatMap(({ rows }) => rows))}</samp>
+            </Loading>
+            <var>{groups.status()}</var>
+            <button type="button" onClick={next} />
+        </>
+    );
+}
+
+/** Show the cards by the layout the address picks, and move on to the layout of the done. */
+function Laid(): JSX.Element {
+    const client = useClient({ card });
+    const query = new LayoutQuery(client.card, { catalog: new LayoutCatalog(card), within: {} });
+    const [, navigate] = useLocation(laid);
+
+    return (
+        <Loading fallback="loading">
+            <output>{titlesOf(query.groups().flatMap(({ rows }) => rows))}</output>
+            <data>{query.groups.status()}</data>
+            <button type="button" onClick={() => navigate({ query: { layout: "done" } })} />
+        </Loading>
+    );
+}
+
+/** The view of the cards by layout. */
+const laid = defineView({
+    name: "laid",
+    title: t`Cards`,
+    objects: [card, layout, property],
+    routes: [defineRoute("/", { title: t`Cards`, component: async () => ({ default: Laid }) })],
+    component: async () => ({ default: () => <Outlet view={laid} /> }),
+});
+
+/** Render over a space with an open card, whose server is online without an answer yet. */
+async function renderPending(part: () => JSX.Element): Promise<HTMLElement> {
+    // open the space
+    const { simulation, tab } = testWorld();
+    const environment = simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID, {
+        ...ObjectRemote.unanswered(),
+        connection: new Observable(ObjectConnectionState.online),
+    });
+    const served = await openSettingStore({ settings: [arrangements], scope: USER, simulation });
+    onTestFinished(async () => await served[Symbol.asyncDispose]());
+    const person = await served.replicate(
+        { setting, deviceSetting },
+        { scope: USER.id, caller: USER },
+    );
+
+    // add a card, a layout of the done and a property, which the page reads before it shows
+    await space.card.create({ title: "Apples" }).predicted;
+    await space.layout.create({
+        of: card.typeReference,
+        name: "done",
+        title: t`Done`,
+        layout: { where: { state: "done" }, display: { kind: "list" } },
+    }).predicted;
+    await space.property.create({
+        of: card.typeReference,
+        key: "size",
+        name: "Size",
+        field: [{ builder: "string", arguments: [] }],
+    }).predicted;
+    const clients = new Map<string, ObjectReplica>([
+        [SPACE_ID, space],
+        [USER.id, person],
+    ]);
+
+    return renderPage(part, new ActionRegistry(), clients, tab);
+}
+
+test("drop the rows of the last filter before its answer", async () => {
+    // show the cards with one title
+    const element = await renderPending(() => <Titled />);
+    await expect.poll(() => element.textContent).toBe("ApplespendingApplespending");
+
+    // filter twice at once, last to a card the device does not have
+    const button = element.querySelector("button");
+    button?.click();
+    button?.click();
+    await expect.poll(() => element.textContent).toBe("pendingpending");
+});
+
+test("drop the rows of the last layout before its answer", async () => {
+    // show the open cards, then the done ones, which the device does not have
+    const element = await renderPending(() => <Outlet view={laid} />);
+    await expect.poll(() => element.textContent).toBe("Applespending");
+    element.querySelector("button")?.click();
+
+    await expect.poll(() => element.textContent).toBe("pending");
+});
+
 /** Render a part of the cards' page over some open scopes. */
 function renderPage(
     part: () => JSX.Element,
@@ -342,6 +461,7 @@ async function openClient<
     environment: ReturnType<ReturnType<typeof testWorld>["simulation"]["environment"]>,
     objects: Objects,
     scope: string,
+    remote: ObjectRemote = ObjectRemote.unanswered(),
 ): Promise<DeviceClient<Objects>> {
     const storage = await TestDatabase.create(DeviceReplica.tables(objects), { environment });
     await DeviceReplica.migrate(storage.database, scope, objects);
@@ -355,7 +475,7 @@ async function openClient<
             Scope.universe.id,
             "device-01996ab0-0000-7000-8000-000000000015",
         ),
-        remote: ObjectRemote.unanswered(),
+        remote,
     });
     onTestFinished(async () => {
         await client.$close();

@@ -545,8 +545,11 @@ export class LayoutQuery<Row extends ObjectRow> {
             return false;
         }
 
-        // count the empty groups a grouped layout keeps as shown, such as a board's columns
-        const isKept = (shown.groupBy ?? []).length > 0 && Layout.showsEmptyGroups(shown);
+        // count the empty groups of a whole layout as shown, such as a board's columns
+        const isKept =
+            (shown.groupBy ?? []).length > 0 &&
+            Layout.showsEmptyGroups(shown) &&
+            this.groups.status() === "complete";
 
         return this.count() === 0 && !(isKept && this.groups().length > 0);
     }

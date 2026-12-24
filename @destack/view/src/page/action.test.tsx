@@ -52,6 +52,7 @@ import {
 } from "./action.ts";
 import { undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
+import type { JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { type SearchResult, Submission, Subscription } from "@destack/object/client";
@@ -3426,6 +3427,53 @@ test("narrow search results at once as a person types", async () => {
     expect(container.textContent).toBe("Zebra stripes");
 });
 
+test("drop the search results of another condition or type at once", async () => {
+    // search all cards by a word
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    await first.card.create({ title: "Zebra crossing" }).predicted;
+    await first.card.create({ title: "Zebra stripes" }).predicted;
+    const [where, setWhere] = createSignal<JsonCondition>({});
+    const [types, setTypes] = createSignal<readonly ObjectType[]>([card]);
+    const { container } = render(
+        () => {
+            const found = useSearch(() => "zebra", {
+                get types() {
+                    return types();
+                },
+                limit: 5,
+                where,
+                scope: () => first.$scope,
+            });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    const settle = async (expected: string) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(expected);
+    };
+    await settle("Zebra stripes,Zebra crossing");
+
+    // ask for one title with the same text, reading before its answer
+    setWhere({ title: "Zebra stripes" });
+    flush();
+    const conditioned = container.textContent;
+    await settle("Zebra stripes");
+
+    // ask for no type
+    setTypes([]);
+    flush();
+
+    expect({ conditioned, typed: container.textContent }).toEqual({ conditioned: "", typed: "" });
+});
+
 test("leave out the objects other inputs have", async () => {
     // select one of three cards, and pick another to put it after
     const { actions, clients } = await openPage();
@@ -3504,7 +3552,7 @@ test("stop waiting for a silent scope", async () => {
     const read = () => {
         flush();
 
-        return [found?.choices(), found?.isPending(), found?.isComplete()];
+        return [found?.choices(), found?.status(), found?.isComplete()];
     };
 
     // expect it to wait less than a second, then to list nothing
@@ -3512,8 +3560,8 @@ test("stop waiting for a silent scope", async () => {
     const waiting = read();
     await testWorld().simulation.sleep(600);
     expect({ waiting, late: read() }).toEqual({
-        waiting: [undefined, true, false],
-        late: [[], false, true],
+        waiting: [undefined, "pending", false],
+        late: [[], "pending", true],
     });
 });
 
@@ -3562,7 +3610,7 @@ test("complete an offline scope with what it has", async () => {
     await testWorld().simulation.sleep(100);
     flush();
 
-    expect([found?.choices(), found?.isPending(), found?.isComplete()]).toEqual([[], false, true]);
+    expect([found?.choices(), found?.status(), found?.isComplete()]).toEqual([[], "offline", true]);
 });
 
 test("search scopes live", async () => {
@@ -3592,7 +3640,7 @@ test("search scopes live", async () => {
             return (
                 <output>
                     {titlesOf(found.choices())}
-                    {found.isPending() ? " pending" : ""}
+                    {found.status() === "pending" ? " pending" : ""}
                     {found.isCorrected() ? found.text() : ""}
                 </output>
             );

@@ -18,7 +18,7 @@ import {
 } from "@destack/object/client";
 import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
-import { JsonValue, nth } from "@destack/schema";
+import { canonicalize, JsonValue, nth } from "@destack/schema";
 import type { Clock } from "@destack/environment";
 import { useContext } from "solid-js";
 import {
@@ -28,6 +28,7 @@ import {
     useTelemetry,
 } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
+import { QueryStatus } from "./query.ts";
 import { debounce } from "../primitives/scheduled.ts";
 import {
     type Accessor,
@@ -55,8 +56,8 @@ export interface SearchState {
     readonly title: Accessor<string | undefined>;
     /** The objects found, undefined until the first answer and without a text. */
     readonly choices: Accessor<readonly Choice[] | undefined>;
-    /** Whether an answer is on its way, the last one shown meanwhile. */
-    readonly isPending: Accessor<boolean>;
+    /** Whether every scope answered what is asked now, the last answer shown meanwhile. */
+    readonly status: Accessor<QueryStatus>;
     /** Whether every scope answered, is offline or took too long. */
     readonly isComplete: Accessor<boolean>;
     /** The counts of what it found by dimension and value, summed over its scopes. */
@@ -154,15 +155,19 @@ export function useSearch(
                     (isGlobal && replica.$scope === Scope.universe.id),
             );
 
+        // tell this question from others with the same text
+        const condition = where?.();
+        const asked = { ...rest, ...(permission === undefined ? {} : { permission }) };
+        const question = canonicalize({
+            ...asked,
+            ...(scope === undefined ? {} : { scope: scope() }),
+            ...(types === undefined ? {} : { types: types.map((type) => type.typeReference) }),
+            ...(condition === undefined ? {} : { where: condition }),
+        });
+
         return current === undefined
             ? undefined
-            : {
-                  typed: current,
-                  replicas,
-                  types,
-                  rest: { ...rest, ...(permission === undefined ? {} : { permission }) },
-                  where: where?.(),
-              };
+            : { typed: current, question, replicas, types, rest: asked, where: condition };
     };
     const find = () => {
         // find nothing without a text
@@ -172,7 +177,7 @@ export function useSearch(
         }
 
         // log each run
-        const { typed, replicas, types, rest, where: condition } = search;
+        const { typed, question, replicas, types, rest, where: condition } = search;
         telemetry.log.debug("destack.view.search.ran", {
             "destack.search.length": typed.length,
             "destack.search.scopes": replicas.map((replica) => replica.$scope),
@@ -202,15 +207,18 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, clock, stopping.signal, (results, isComplete) => {
+        return follow(searches, clock, stopping.signal, (results, status, isComplete) => {
             // keep each choice that looks the same, so its row stays mounted
             const found = merge(typed, results, options.limit, locale());
             const choices = Choice.reuse(last?.choices ?? [], found.choices);
-            last = { ...found, choices, isComplete };
+            last = { ...found, question, choices, status, isComplete };
 
             return last;
         });
     };
+
+    // read what is asked now beside the text
+    const question = createDeferred(() => searched()?.question, { loadingValue: undefined });
 
     // answer nothing until the first results, so what else the reader shows never waits for them
     const results = createMemo(find, { equals: (one, other) => JsonValue.equals(one, other) });
@@ -239,6 +247,12 @@ export function useSearch(
             //  and show a text searched again what it found before
             const typed = text();
             const found = result() ?? (last?.typed === typed ? last : undefined);
+
+            // answer nothing by another condition, scope or types
+            const asked = question();
+            if (found !== undefined && asked !== undefined && found.question !== asked) {
+                return undefined;
+            }
             if (found === undefined || typed === undefined || typed === found.typed) {
                 return found?.choices;
             }
@@ -246,8 +260,18 @@ export function useSearch(
 
             return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
         },
-        isPending: () =>
-            (settled() !== undefined && result() === undefined) || isPending(() => result()),
+        status: () => {
+            // wait for the answer to the text typed and the question asked now
+            const typed = text();
+            const found = result();
+            const isCurrent = found?.typed === typed && found?.question === question();
+
+            return typed === undefined
+                ? "complete"
+                : found === undefined || !isCurrent || isPending(() => result())
+                  ? "pending"
+                  : found.status;
+        },
         isComplete: () => result()?.isComplete === true,
         facets: () => result()?.facets,
         types: searchable,
@@ -321,6 +345,8 @@ export function useSearch(
 interface SearchResults {
     /** The text typed, which the choices answer. */
     readonly typed: string;
+    /** What it asked beside the text: the condition, scope, types and options. */
+    readonly question: string;
     /** The text it found the choices by: the one typed, else what that most likely meant. */
     readonly text: string;
     /** Whether that is another text than the one typed. */
@@ -329,6 +355,8 @@ interface SearchResults {
     readonly choices: readonly Choice[];
     /** The counts of what it found by dimension and value, summed over its scopes. */
     readonly facets: SearchFacets | undefined;
+    /** Whether every replica answered. */
+    readonly status: QueryStatus;
     /** Whether every replica answered, is offline or took too long. */
     readonly isComplete: boolean;
 }
@@ -348,6 +376,7 @@ async function* follow(
     signal: AbortSignal,
     combine: (
         results: readonly (SearchResult & ReplicaSearch)[],
+        status: QueryStatus,
         isComplete: boolean,
     ) => SearchResults,
 ): AsyncGenerator<SearchResults> {
@@ -381,27 +410,32 @@ async function* follow(
                 latest: nth(snapshots, index),
             }));
 
+            // join whether each scope answered, once it told what the device has
+            const status = QueryStatus.join(
+                answers.map(({ search, latest }) =>
+                    latest === null
+                        ? "pending"
+                        : latest.isComplete
+                          ? "complete"
+                          : ObjectConnectionState.isOffline(search.replica.$source.connection.value)
+                            ? "offline"
+                            : "pending",
+                ),
+            );
+
             return {
                 results: answers.flatMap(({ search, latest }) =>
                     latest === null ? [] : [{ ...latest.value, ...search }],
                 ),
-                isComplete:
-                    isLate ||
-                    answers.every(
-                        ({ search, latest }) =>
-                            latest !== null &&
-                            (latest.isComplete ||
-                                ObjectConnectionState.isOffline(
-                                    search.replica.$source.connection.value,
-                                )),
-                    ),
+                status,
+                isComplete: isLate || status !== "pending",
             };
         });
 
         // list what is found so far, or that nothing is once complete
-        for await (const { results, isComplete } of watched) {
+        for await (const { results, status, isComplete } of watched) {
             if (isComplete || results.some(({ hits }) => hits.length > 0)) {
-                yield combine(results, isComplete);
+                yield combine(results, status, isComplete);
             }
         }
     } finally {
@@ -415,7 +449,7 @@ function merge(
     results: readonly (SearchResult & ReplicaSearch)[],
     limit: number,
     locale: Localization,
-): Omit<SearchResults, "isComplete"> {
+): Omit<SearchResults, "status" | "isComplete" | "question"> {
     // take the results by one text
     const found = results.filter(({ hits }) => hits.length > 0);
     const best = found.find((each) => !each.isCorrected) ?? found[0];

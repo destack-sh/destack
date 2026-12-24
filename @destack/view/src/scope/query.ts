@@ -64,6 +64,18 @@ export interface ScopeOptions {
 /** Whether a followed query is whole: pending, complete, or offline before it completed. */
 export type QueryStatus = "pending" | "complete" | "offline";
 
+/** The verbs of query statuses. */
+export const QueryStatus = {
+    /** Join the statuses of queries shown as one: pending or offline while any is. */
+    join(statuses: readonly QueryStatus[]): QueryStatus {
+        return statuses.includes("pending")
+            ? "pending"
+            : statuses.includes("offline")
+              ? "offline"
+              : "complete";
+    },
+};
+
 /** Whether the replica has a followed query whole, or why it failed. */
 type QueryReadiness =
     | { readonly status: "pending" | "complete" }
@@ -101,7 +113,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     });
 
     // follow its plain reads until the next question or the mount's end
-    const follow = createMemo(() => {
+    const follow = createMemo((previous?: QueryState<unknown>) => {
         // follow until the next question or the mount's end, as the world's work until its first value
         const { plain } = question();
         const mount = mounted();
@@ -124,7 +136,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             () => undefined,
         );
 
-        return QueryState.of(live, offline, plain.object, signal);
+        return QueryState.of(plain, live, offline, signal, previous);
     });
 
     // read whether the replica has the whole query, or why it failed
@@ -444,6 +456,8 @@ export class QueryState<Value> {
     readonly readiness: Accessor<QueryReadiness>;
     /** Set whether the replica has the query whole. */
     readonly #setReadiness: Setter<QueryReadiness>;
+    /** Whether its reader shows a value: its own, or the last question's until then. */
+    #isShown: boolean;
     /** The latest value, absent before the first. */
     #latest: { readonly value: Value } | undefined;
     /** The observers of each next value and the failure. */
@@ -452,9 +466,10 @@ export class QueryState<Value> {
     #failure: { readonly error: unknown } | undefined;
 
     /** Start without a value, pending unless the server's read is shown. */
-    private constructor(ready: Promise<void>) {
+    private constructor(ready: Promise<void>, isShown: boolean) {
         // start complete where the server's read shows, else pending
         this.ready = ready;
+        this.#isShown = isShown;
         [this.readiness, this.#setReadiness] = createSignal<QueryReadiness>(
             { status: "pending" },
             { ownedWrite: true },
@@ -476,15 +491,19 @@ export class QueryState<Value> {
         return () => void this.#observers.delete(observer);
     }
 
-    /** Follow a subscription until aborted, then close it. */
+    /** Follow a query's subscription until aborted, in place of the last question's. */
     static of<Value>(
+        query: ObjectQuery<Value, Value>,
         live: Subscription<Value>,
         offline: Promise<unknown>,
-        object: ObjectType,
         signal: AbortSignal,
+        previous?: QueryState<unknown>,
     ): QueryState<Value> {
         // start from the value the browser has, else from the first one watched
-        const state = new QueryState<Value>(live.ready);
+        const state = new QueryState<Value>(
+            live.ready,
+            previous !== undefined && previous.#isShown,
+        );
 
         // take a new value as the latest, reusing the parts equal to the latest's
         const take = (next: Value) => {
@@ -493,17 +512,19 @@ export class QueryState<Value> {
             const value = latest === undefined ? next : (share(latest.value, next) as Value);
             if (latest === undefined || latest.value !== value) {
                 state.#latest = { value };
+                state.#isShown = true;
                 state.#observers.forEach((observer) => observer.next(value));
             }
         };
 
-        // hold an empty value until it is complete or the remote goes offline
+        // withhold an empty first value until it is complete or the remote goes offline
         let held: { readonly value: Value } | undefined;
         let isOffline = false;
         const offer = (snapshot: QuerySnapshot<Value>) => {
             // show the value unless held
             const { value, isComplete } = snapshot;
-            held = !isComplete && !isOffline && isNone(value) ? { value } : undefined;
+            const isWithheld = !state.#isShown && !isComplete && !isOffline && query.isEmpty(value);
+            held = isWithheld ? { value } : undefined;
             if (held === undefined) {
                 take(value);
             }
@@ -545,7 +566,7 @@ export class QueryState<Value> {
                 fail(
                     ViewError.of(
                         "QUERY_UNAVAILABLE",
-                        `query of '${object.name}' is unavailable: its replica closed`,
+                        `query of '${query.object.name}' is unavailable: its replica closed`,
                     ),
                 ),
         });
@@ -571,11 +592,6 @@ function sharing(object: ObjectType, types: readonly ObjectType[]): ObjectType[]
         : types.filter(
               (each) => !each.isGlobal && object.scopes.every((scope) => each.livesInType(scope)),
           );
-}
-
-/** Report whether a query's value holds nothing: no rows, or no object. */
-function isNone(value: unknown): boolean {
-    return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
 /** Reuse the parts of a new value equal to the previous one's, plain objects and arrays deeply. */
