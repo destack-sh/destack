@@ -1,0 +1,310 @@
+import { principal, relation } from "@destack/access";
+import { type RelationalQueryBuilder, TABLE, type Table } from "@destack/db";
+import { argument, plural, t } from "@destack/locale";
+import { graph } from "@destack/package";
+import { type JsonValue, present, schema } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import {
+    Answer,
+    defineHandler,
+    defineObject,
+    definePackage,
+    field,
+    HANDLER_KIND,
+    HandlerClient,
+    HandlerRequest,
+    HandlerServer,
+    type MethodCall,
+    nested,
+    OBJECT_KIND,
+    ObjectDescription,
+    type ObjectType,
+    PACKAGE_KIND,
+    StoreRequest,
+    trashable,
+} from "../index.ts";
+import { describePackage } from "../inspect/index.ts";
+import { testIdentity, TestObjectStore, testServerContext, testSimulation } from "../test/index.ts";
+import { note, notesPackage } from "../test/note.ts";
+import { users } from "../../tests/fixture/user.ts";
+
+/** The space. */
+const SPACE = principal.space.reference(
+    Scope.universe.id,
+    "space-01996ab0-0000-7000-8000-000000000611",
+);
+
+/** Access for the person who made an object. */
+const OWNED = {
+    permissions: { read: relation("owner"), write: relation("owner") },
+} as const;
+
+/** Lists of tasks. */
+const list = defineObject(
+    {
+        name: "list",
+        plural: "lists",
+        title: t`${plural(argument("count"), { one: "list", other: "lists" })}`,
+        scope: [principal.space],
+        fields: {
+            owner: field.reference(principal.user).caller().hidden(),
+            name: field.string().labeled(t.context("label")`name`),
+        },
+        access: OWNED,
+    },
+    (method) => ({
+        create: method.create(),
+        /** Read tasks in each way a handler asks for them. */
+        inspect: method.query({
+            title: t.context("action")`Inspect`,
+            permission: "read",
+            output: schema.record(schema.string(), schema.json()),
+        }),
+    }),
+);
+
+/** Tasks in a list, some blocked by another one. */
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
+        scope: [principal.space],
+        fields: {
+            owner: field.reference(principal.user).caller().hidden(),
+            name: field.string().labeled(t.context("label")`name`),
+            rank: field.integer().labeled(t.context("label")`rank`),
+            token: field.string().sensitive().hidden(),
+            blocker: field
+                .reference((): ObjectType => task)
+                .optional()
+                .labeled(t.context("label")`blocker`),
+        },
+        access: OWNED,
+        traits: [
+            nested({ in: list, add: "write", delete: "cascade" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+        ],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** The identifiers of two lists. */
+const LISTS = [1, 2].map((each) =>
+    list.identifier(`list-01996ab0-0000-7000-8000-00000000070${each}`),
+);
+
+/** The identifiers of four tasks. */
+const TASKS = [1, 2, 3, 4].map((each) =>
+    task.identifier(`task-01996ab0-0000-7000-8000-00000000080${each}`),
+);
+
+/** A query of the tasks. */
+type TaskQuery = NonNullable<Parameters<RelationalQueryBuilder<typeof task.table>["findMany"]>[0]>;
+
+/** The conditions and orders a handler may read by, each in every form it has. */
+const QUERIES: Readonly<Record<string, TaskQuery>> = {
+    all: {},
+    key: { where: { id: present(TASKS[0], "a task") } },
+    "key and column": { where: { id: present(TASKS[0], "a task"), name: "Other" } },
+    column: { where: { name: "Plan" } },
+    comparison: { where: { rank: { gte: 2 } } },
+    parent: { where: { parent: { id: present(LISTS[0], "a list") } } },
+    parents: { where: { parent: { id: { in: LISTS } } } },
+    reference: { where: { blocker: task.reference(SPACE.id, present(TASKS[0], "a task")) } },
+    references: {
+        where: {
+            blocker: { in: TASKS.slice(0, 2).map((id) => task.reference(SPACE.id, id)) },
+        },
+    },
+    null: { where: { blocker: { isNull: true } } },
+    "not null": { where: { blocker: { isNotNull: true } } },
+    nested: {
+        where: {
+            AND: [
+                {
+                    OR: [
+                        { parent: { id: present(LISTS[0], "a list") } },
+                        { blocker: { isNull: true } },
+                    ],
+                },
+                { NOT: { name: "Plan" } },
+            ],
+        },
+    },
+    "sorted by a column": { orderBy: { rank: "desc" }, limit: 2 },
+    "sorted by a reference": { orderBy: { parent: "desc", rank: "asc" } },
+};
+
+/** Pass a value through JSON. */
+function travel(value: unknown): unknown {
+    return JSON.parse(JSON.stringify(value));
+}
+
+/** Read the tasks by every query in each way a handler reads. */
+async function inspect(call: MethodCall): Promise<Record<string, JsonValue>> {
+    const found: Record<string, JsonValue> = {};
+    const [table, type, whole] = [call.read(task.table), call.read(task), call.reveal(task)];
+    const readers = {
+        table: async (query: TaskQuery) => [
+            await table.findMany(query),
+            await table.findFirst(query),
+        ],
+        type: async (query: TaskQuery) => [await type.findMany(query), await type.findFirst(query)],
+        whole: async (query: TaskQuery) => [
+            await whole.findMany(query),
+            await whole.findFirst(query),
+        ],
+    };
+    for (const [through, reader] of Object.entries(readers)) {
+        for (const [name, query] of Object.entries(QUERIES)) {
+            const [rows, first = null] = await reader(query);
+            found[`${through}, ${name}`] = schema.json().parse(travel([rows, first]));
+        }
+    }
+
+    return found;
+}
+
+/** Serve the lists with their handler in the store's process, or in an isolate. */
+async function open(isIsolated: boolean) {
+    // describe the package as its build does
+    const simulation = testSimulation();
+    const environment = simulation.environment("store");
+    const lists = definePackage({ ...testIdentity, objects: [list, task] });
+    const handler = defineHandler(
+        list,
+        { inspect: async (call) => await inspect(call) },
+        { package: list.package },
+    );
+    const symbol = graph.Moniker.of({ packageId: lists.id, module: "src/index.ts", name: "lists" });
+    const context = await testServerContext(list.package, SPACE.id, environment);
+
+    // pass each message through JSON
+    const server = new HandlerServer({
+        handlers: [handler],
+        packages: [lists],
+        server: context,
+        session: async (request) => await client.answer(StoreRequest.parse(travel(request))),
+    });
+    const sent: HandlerRequest[] = [];
+    const client: HandlerClient = new HandlerClient({
+        server: context,
+        declarations: [
+            ...[list, task].map((type) => ({
+                symbol,
+                ...OBJECT_KIND.identity,
+                description: ObjectDescription.of(type),
+            })),
+            { symbol, ...HANDLER_KIND.identity, description: handler.describe() },
+            { symbol, ...PACKAGE_KIND.identity, description: describePackage(lists) },
+        ],
+        send: async (request) => {
+            const received = HandlerRequest.parse(travel(request));
+            sent.push(received);
+            await asked?.(received);
+
+            return Answer.parse(travel(await server.answer(received)));
+        },
+    });
+    let asked: ((request: HandlerRequest) => Promise<void>) | undefined;
+    const tables: readonly Table[] = [...list.tables, ...task.tables];
+    const objects = await TestObjectStore.open({
+        simulation,
+        scope: SPACE,
+        tables: isIsolated ? tables : [],
+        packages: isIsolated ? [notesPackage] : [notesPackage, lists],
+        handlers: isIsolated ? [] : [handler],
+        ...(isIsolated ? { handlerClients: [client] } : {}),
+    });
+
+    // make two lists with four tasks, one of them in the trash
+    const alice = objects.as(users.alice).client(lists);
+    const { scope } = objects;
+    for (const [index, id] of LISTS.entries()) {
+        await alice.list.create({ scope, id, name: `List ${index}` });
+    }
+    const blockers = [undefined, TASKS[0], TASKS[1], undefined];
+    for (const [index, id] of TASKS.entries()) {
+        const blocker = blockers[index];
+        await alice.task.create({
+            scope,
+            id,
+            parent: { id: present(LISTS[index % 2], "a list") },
+            name: index === 0 ? "Plan" : `Task ${index}`,
+            rank: index,
+            token: `secret ${index}`,
+            ...(blocker === undefined ? {} : { blocker: task.reference(scope, blocker) }),
+        });
+    }
+    await alice.task.delete({ scope, id: present(TASKS[3], "a task") });
+    const read = async () => await alice.list.inspect({ scope, id: present(LISTS[0], "a list") });
+
+    return {
+        objects,
+        client,
+        sent,
+        read,
+        /** Run something while a handler runs, in its run. */
+        during: (run: (request: HandlerRequest) => Promise<void>) => {
+            asked = run;
+        },
+    };
+}
+
+test("read the same in an isolate as in the store's process", async () => {
+    const [local, isolated] = [await open(false), await open(true)];
+    await using _local = local.objects;
+    await using _isolated = isolated.objects;
+    const expected = await local.read();
+    const found = await isolated.read();
+
+    // run one of them in the isolate, and find tasks by every query but the one that matches none
+    expect([local.sent.length, isolated.sent.length]).toEqual([0, 1]);
+    expect(
+        Object.entries(expected)
+            .filter(([, rows]) => JSON.stringify(rows) === "[[],null]")
+            .map(([name]) => name),
+    ).toEqual(["table, key and column", "type, key and column", "whole, key and column"]);
+    expect(found).toEqual(expected);
+});
+
+test("refuse a request for what a query never offers", async () => {
+    // ask the store directly while a handler runs
+    const { objects, client, read, during } = await open(true);
+    await using _ = objects;
+    const answers: Record<string, unknown> = {};
+    const requests = {
+        "stored column": { table: task.table[TABLE].sqlName, where: { parentId: "list-1" } },
+        "unknown column": { table: task.table[TABLE].sqlName, where: { missing: 1 } },
+        "nested column": {
+            table: task.table[TABLE].sqlName,
+            where: { OR: [{ NOT: { parentId: "list-1" } }] },
+        },
+        "another package": { table: note.table[TABLE].sqlName },
+    };
+    during(async ({ run }) => {
+        for (const [name, query] of Object.entries(requests)) {
+            const request = StoreRequest.parse({
+                run,
+                request: { kind: "findMany", columns: "logged", ...query },
+            });
+            const answer = await client.answer(request);
+            answers[name] = "error" in answer ? answer.error.message : answer.result;
+        }
+
+        // read the tasks without their sensitive column
+        const request = { kind: "findMany", columns: "logged", table: task.table[TABLE].sqlName };
+        const logged = await client.answer(StoreRequest.parse({ run, request }));
+        answers["logged"] = JSON.stringify(logged).includes("secret");
+    });
+    await refusal(read());
+    expect(answers).toEqual({
+        "stored column": "'parentId' is invalid: a column of 'parent', use 'parent' instead",
+        "unknown column": "condition is invalid: missing field 'missing'",
+        "nested column": "'parentId' is invalid: a column of 'parent', use 'parent' instead",
+        "another package": `table '${note.table[TABLE].sqlName}' is forbidden: handlers can only read tables of their installation's types`,
+        logged: false,
+    });
+});

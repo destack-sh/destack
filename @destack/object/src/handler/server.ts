@@ -6,6 +6,7 @@ import {
     Condition,
     Key,
     OrderBy,
+    type QueryOptions,
     type Row,
     TABLE,
     Table,
@@ -27,6 +28,17 @@ import {
 } from "./record.ts";
 import { ObjectError } from "../error/index.ts";
 import type { ObjectHandler } from "../declare/handler.ts";
+
+/** The queries of one table's records that a handler sends to its store. */
+class StoreQueryBuilder<Definition extends Table, Read> extends RelationalQueryBuilder<
+    Definition,
+    Read
+> {
+    /** Leave a query as the handler wrote it. */
+    protected override rowQuery(options: QueryOptions): QueryOptions {
+        return options;
+    }
+}
 
 /** An installation's object handlers, run in its isolate for its space's store. */
 export class HandlerServer implements NonNullable<WorkloadImplementation["handler"]> {
@@ -201,7 +213,7 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
                 columns,
             });
 
-        return new RelationalQueryBuilder(
+        return new StoreQueryBuilder(
             table,
             async (query) =>
                 schema
