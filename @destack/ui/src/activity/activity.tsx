@@ -244,7 +244,8 @@ const styles = style.create({
         borderRadius: radius.full,
         // clip an avatar in it to the circle
         overflow: "hidden",
-        backgroundColor: color.muted,
+        // cover the line behind the icon
+        backgroundColor: surfaces.ground,
         color: color.mutedForeground,
         // keep the line off the badge's edge
         boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}`,
@@ -377,7 +378,7 @@ export type ActivityItemProperties = ComponentProperties<typeof ActivityItem>;
 
 /** The properties of the badge on the line. */
 export type ActivityBadgeProperties = ActivityElementProperties<HTMLDivElement> & {
-    /** The swatch it takes, the muted colors by default. */
+    /** The swatch it takes, the ground by default. */
     readonly color?: Hue | undefined;
 };
 
