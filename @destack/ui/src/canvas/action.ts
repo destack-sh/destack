@@ -154,6 +154,22 @@ export const pasteLook = defineAction({
     keybinding: "mod+alt+v",
 });
 
+/** Copy the selected shapes to the clipboard. */
+export const copyShapes = defineAction({
+    name: "canvas.copy",
+    title: t.context("action")`Copy`,
+    icon: "clipboard-copy",
+    category: t.context("title")`Edit`,
+});
+
+/** Copy the selected shapes to the clipboard and remove them. */
+export const cutShapes = defineAction({
+    name: "canvas.cut",
+    title: t.context("action")`Cut`,
+    icon: "scissors",
+    category: t.context("title")`Edit`,
+});
+
 /** Paste the shapes, text or images on the clipboard into the canvas. */
 export const pasteShapes = defineAction({
     name: "canvas.paste",

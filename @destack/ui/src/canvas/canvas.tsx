@@ -5,31 +5,36 @@ import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import {
-    color,
-    font,
-    motion,
-    radius,
-    shadow,
-    space,
-    stroke,
-    swatch,
-} from "@destack/theme/tokens.stylex";
+import { color, font, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { autofocus } from "@destack/view/primitives/focus";
 import {
+    alignShapes,
+    arrangeShapes,
     copyImage,
+    copyLook,
+    copyShapes,
+    cutShapes,
+    distributeShapes,
+    editShape,
     embedObject,
     exportShapes,
+    flipShapes,
+    groupShapes,
     importShapes,
-    lockTool,
     laser,
+    lockShapes,
+    lockTool,
     OUTLINES,
+    pasteLook,
     pasteShapes,
     pointer,
-    viewport,
+    searchShapes,
     snapToGrid,
+    tidyShapes,
     TOOLS,
+    ungroupShapes,
     useTool,
+    viewport,
 } from "./action.ts";
 import { ArrowPath } from "./arrow.ts";
 import { CanvasSvg } from "./svg.ts";
@@ -55,6 +60,7 @@ import {
     useEnvironment,
     useLocale,
     useObjectAppearance,
+    PRESENCE_INTERVAL,
     usePresences,
     usePageWindow,
 } from "@destack/view";
@@ -66,6 +72,7 @@ import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboar
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { loopFrames } from "@destack/view/primitives/raf";
 import { isMotionReduced } from "@destack/view/motion";
+import { MOTION_SCALE } from "@destack/theme";
 import { followPerson } from "../object-presence/action.ts";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
@@ -74,6 +81,8 @@ import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
 import { isSameList, present } from "@destack/schema";
 import {
+    duplicateItems,
+    removeItems,
     resetZoom,
     selectAll,
     zoomIn,
@@ -93,9 +102,10 @@ import {
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { ActionButton, MenuAction } from "../action/index.ts";
-import { Overflow, OverflowMenu, useOverflow } from "../overflow/index.ts";
+import { Overflow, OverflowMenuItem, useOverflow } from "../overflow/index.ts";
 import { undo } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
+import { ToolbarSeparator } from "../toolbar/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { TOUCH, Zoom } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
@@ -143,20 +153,20 @@ import { surfaces } from "@destack/theme/surface.stylex";
 /** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
-/** The widths without room for the 558 pixel toolbar beside the 142 pixel zoom, 16 pixels apart. */
-const STACKED_QUERY = "@container canvas (max-width: 47rem)";
+/** The widths without room for six 36 pixel tools beside the 142 pixel zoom and the margins. */
+const STACKED_QUERY = "@container canvas (max-width: 26rem)";
 
 /** The tools a narrow canvas hides last. */
 const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"]);
+
+/** The tools that start a group: shapes, ink, then the rest. */
+const GROUP_STARTS: ReadonlySet<CanvasTool> = new Set(["box", "pen", "frame"]);
 
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
-
-/** The milliseconds a followed view glides, as long as the next takes to arrive. */
-const FOLLOW_DURATION = 200;
 
 /** The canvas pixels across the laser pointer's line. */
 const LASER_WIDTH = 4;
@@ -442,17 +452,22 @@ const styles = style.create({
         inset: 0,
         pointerEvents: "none",
     },
-    // glide another person's pointer to where it rests
-    pointerAt: (left: string, top: string) => ({
+    // glide another person's pointer over the canvas until its next move arrives
+    pointerAt: (left: string, top: string, duration: string) => ({
         position: "absolute",
         insetBlockStart: 0,
         insetInlineStart: 0,
-        display: "flex",
-        alignItems: "flex-start",
         transform: `translate(${left}, ${top})`,
         transitionProperty: "transform",
-        transitionDuration: motion.durationShort,
+        transitionDuration: duration,
         transitionTimingFunction: "linear",
+    }),
+    // draw it in one size at every zoom
+    pointerSize: (scale: string) => ({
+        display: "flex",
+        alignItems: "flex-start",
+        transform: `scale(${scale})`,
+        transformOrigin: "0 0",
     }),
     // frame the view in the color of the person it follows
     following: (hue: string) => ({
@@ -635,11 +650,6 @@ const styles = style.create({
         gridColumn: 1,
         pointerEvents: "auto",
     },
-    // sit at the top start corner
-    start: {
-        insetBlockStart: space[4],
-        insetInlineStart: space[4],
-    },
     side: {
         insetBlockStart: space[4],
         insetInlineEnd: space[4],
@@ -731,7 +741,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     const [isSpaceHeld, setSpaceHeld] = createSignal(false, { ownedWrite: true });
     let pressed: string | undefined;
 
-    // follow the pen on the view, and create the ground's menu
+    // follow the pen on the view, and create the canvas's menu
     let pen: "unused" | "up" | "down" = "unused";
     const menu = new MenuState(null, {}, useMenuSearch(null));
 
@@ -828,6 +838,20 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             },
         });
 
+        // copy and cut from the menu, where no copy event brings the clipboard
+        const uncopyShapes = actions.handle(copyShapes, {
+            isEnabled: () => canvas.isCopyable(),
+            run: () => copyFrom(canvas),
+        });
+        const uncut = actions.handle(cutShapes, {
+            isEnabled: () => canvas.isEditable() && canvas.isCopyable(),
+            run: async () => {
+                const cut = canvas.selection();
+                await copyFrom(canvas);
+                canvas.remove(cut);
+            },
+        });
+
         // paste from the menu, where no paste event brings the clipboard
         const unpaste = actions.handle(pasteShapes, {
             isEnabled: () => canvas.isEditable(),
@@ -858,6 +882,8 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         return () => {
             // stop following the view, and any gesture on it
             canvas.cancel();
+            uncopyShapes();
+            uncut();
             unpaste();
             unembed();
             uncopy();
@@ -928,11 +954,9 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         }
     };
 
-    // open the menu of the empty ground, leaving a shape's to the page
-    const openGround = (event: MouseEvent & { readonly currentTarget: HTMLElement }): void => {
-        // leave a press on a shape, a selection or a text
-        const isShape = shapeOf(event.target) !== undefined || canvas.selection().length > 0;
-        if (event.defaultPrevented || isShape || isEditable(event.target)) {
+    // open the menu of what the press selected, leaving a text editor's to the browser
+    const openMenu = (event: MouseEvent & { readonly currentTarget: HTMLElement }): void => {
+        if (event.defaultPrevented || isEditable(event.target)) {
             return;
         }
 
@@ -1057,7 +1081,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
                 onPointerDown: press,
                 onPointerUp: lift,
                 onPointerCancel: lift,
-                onContextMenu: openGround,
+                onContextMenu: openMenu,
                 onDblClick: doubleClick,
                 onCopy: copy,
                 onCut: copy,
@@ -1081,22 +1105,70 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         <>
             {plane}
 
-            {/* Menu of the empty ground */}
+            {/* Menu of the selection, else of the canvas */}
             <Menu state={menu}>
                 <MenuContent>
-                    <MenuAction action={pasteShapes} />
-                    <MenuAction action={selectAll} />
-                    <MenuSeparator />
-                    <MenuAction action={zoomToFit} />
-                    <MenuAction action={snapToGrid} />
-                    <MenuSeparator />
-                    <MenuAction action={importShapes} />
-                    <MenuAction action={exportShapes} given={{ format: "json" }} />
-                    <MenuAction action={exportShapes} given={{ format: "png" }} />
-                    <MenuAction action={exportShapes} given={{ format: "svg" }} />
-                    <MenuAction action={copyImage} />
+                    <Show when={canvas.selection().length > 0} fallback={<CanvasItems />}>
+                        <SelectionItems />
+                    </Show>
                 </MenuContent>
             </Menu>
+        </>
+    );
+}
+
+/** Render the items of a menu on the whole canvas. */
+function CanvasItems(): JSX.Element {
+    return (
+        <>
+            <MenuAction action={pasteShapes} />
+            <MenuAction action={selectAll} />
+            <MenuAction action={searchShapes} />
+            <MenuSeparator />
+            <MenuAction action={zoomToFit} />
+            <MenuAction action={resetZoom} />
+            <MenuAction action={snapToGrid} />
+            <MenuSeparator />
+            <MenuAction action={importShapes} />
+            <MenuAction action={exportShapes} />
+            <MenuAction action={copyImage} />
+        </>
+    );
+}
+
+/** Render the items of a menu on the selected shapes. */
+function SelectionItems(): JSX.Element {
+    return (
+        <>
+            {/* Clipboard */}
+            <MenuAction action={cutShapes} />
+            <MenuAction action={copyShapes} />
+            <MenuAction action={pasteShapes} />
+            <MenuAction action={duplicateItems} />
+            <MenuSeparator />
+
+            {/* Text and look */}
+            <MenuAction action={editShape} />
+            <MenuAction action={copyLook} />
+            <MenuAction action={pasteLook} />
+            <MenuSeparator />
+
+            {/* Place */}
+            <MenuAction action={arrangeShapes} />
+            <MenuAction action={alignShapes} />
+            <MenuAction action={distributeShapes} />
+            <MenuAction action={tidyShapes} />
+            <MenuAction action={flipShapes} />
+            <MenuAction action={groupShapes} />
+            <MenuAction action={ungroupShapes} />
+            <MenuAction action={lockShapes} />
+            <MenuSeparator />
+
+            {/* File */}
+            <MenuAction action={exportShapes} />
+            <MenuAction action={copyImage} />
+            <MenuSeparator />
+            <MenuAction action={removeItems} />
         </>
     );
 }
@@ -1202,7 +1274,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
         const cancel = loopFrames((time) => {
             // count the time since the first frame
             started ??= time;
-            const elapsed = Math.min(1, (time - started) / FOLLOW_DURATION);
+            const elapsed = Math.min(1, (time - started) / PRESENCE_INTERVAL);
 
             // stop once there
             canvas.approach(camera, elapsed === 1 ? 1 : (elapsed - last) / (1 - last));
@@ -1284,55 +1356,57 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
 
                                     {/* Pointer */}
                                     <Show when={at()}>
-                                        {(point) => {
-                                            const screen = () =>
-                                                canvas.toScreen({
-                                                    ...point(),
-                                                    width: 0,
-                                                    height: 0,
-                                                });
-
-                                            return (
+                                        {(point) => (
+                                            <div {...style.attrs(styles.world(canvas.transform()))}>
                                                 <div
                                                     data-slot="canvas-pointer"
                                                     {...style.attrs(
                                                         styles.pointerAt(
-                                                            `${String(screen().x)}px`,
-                                                            `${String(screen().y)}px`,
+                                                            `${String(point().x)}px`,
+                                                            `${String(point().y)}px`,
+                                                            `calc(${String(PRESENCE_INTERVAL)}ms * var(${MOTION_SCALE}, 1))`,
                                                         ),
                                                     )}
                                                 >
-                                                    {/* Arrow */}
-                                                    <svg
-                                                        viewBox="0 0 20 20"
-                                                        {...style.attrs(styles.pointerArrow)}
-                                                    >
-                                                        <path
-                                                            d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
-                                                            fill={tint().solid}
-                                                            stroke={color.background}
-                                                            stroke-width="1.5"
-                                                            stroke-linejoin="round"
-                                                        />
-                                                    </svg>
-
-                                                    {/* Name */}
-                                                    <span
+                                                    <div
                                                         {...style.attrs(
-                                                            text.xs,
-                                                            styles.pointerName(
-                                                                tint().solid,
-                                                                tint().label,
+                                                            styles.pointerSize(
+                                                                String(1 / canvas.camera().zoom),
                                                             ),
                                                         )}
                                                     >
-                                                        <ObjectTitle
-                                                            reference={presence().principal}
-                                                        />
-                                                    </span>
+                                                        {/* Arrow */}
+                                                        <svg
+                                                            viewBox="0 0 20 20"
+                                                            {...style.attrs(styles.pointerArrow)}
+                                                        >
+                                                            <path
+                                                                d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                                                fill={tint().solid}
+                                                                stroke={color.background}
+                                                                stroke-width="1.5"
+                                                                stroke-linejoin="round"
+                                                            />
+                                                        </svg>
+
+                                                        {/* Name */}
+                                                        <span
+                                                            {...style.attrs(
+                                                                text.xs,
+                                                                styles.pointerName(
+                                                                    tint().solid,
+                                                                    tint().label,
+                                                                ),
+                                                            )}
+                                                        >
+                                                            <ObjectTitle
+                                                                reference={presence().principal}
+                                                            />
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                            );
-                                        }}
+                                            </div>
+                                        )}
                                     </Show>
                                 </>
                             )}
@@ -1366,14 +1440,9 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
         },
         { equals: isSameList },
     );
-    const transform = () => {
-        const { x, y, zoom } = canvas.camera();
-
-        return `translate(${String(x)}px, ${String(y)}px) scale(${String(zoom)})`;
-    };
 
     return (
-        <div data-slot="canvas-world" {...style.attrs(styles.world(transform()))}>
+        <div data-slot="canvas-world" {...style.attrs(styles.world(canvas.transform()))}>
             {/* Highlights beneath every shape */}
             <For each={ordered()} keyed={(shape) => shape.id}>
                 {(shape) => (
@@ -2190,7 +2259,7 @@ export function CanvasSelection(properties: {
     );
 }
 
-/** Render the canvas tools, with a menu for those that do not fit. */
+/** Render the canvas tools, and a menu of those that do not fit and the canvas's actions. */
 export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element {
     // show Undo on phones
     const canvas = useCanvas();
@@ -2219,7 +2288,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
                             <CanvasEmbedButton />
                             <CanvasToolLock />
                         </Show>
-                        <OverflowMenu />
+                        <CanvasMenu />
                     </Overflow>
                 );
             },
@@ -2253,6 +2322,9 @@ function CanvasToolGroup(): JSX.Element {
             <For each={canvas.tools()}>
                 {(tool) => (
                     <>
+                        <Show when={GROUP_STARTS.has(tool)}>
+                            <ToolbarSeparator />
+                        </Show>
                         <CanvasToolItem tool={tool} />
                         <Show when={tool === "box"}>
                             <OutlineMenu
@@ -2265,6 +2337,36 @@ function CanvasToolGroup(): JSX.Element {
                 )}
             </For>
         </ToggleGroup>
+    );
+}
+
+/** Render the menu of the tools that do not fit, then the canvas's actions. */
+function CanvasMenu(): JSX.Element {
+    // show the button beside whatever fits
+    const locale = useLocale();
+    const overflow = useOverflow();
+    let element: HTMLElement | undefined;
+    overflow.add({ kind: "item", element: () => element, priority: () => Infinity });
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                ref={(created: HTMLElement) => (element = created)}
+                render={(trigger) => <Button variant="ghost" isIconOnly size="sm" {...trigger} />}
+                aria-label={locale().render(t.context("label")`Canvas menu`)}
+            >
+                <Icon icon="ellipsis" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" side="top">
+                <Show when={overflow.hidden().length > 0}>
+                    <For each={overflow.hidden()}>
+                        {(entry) => <OverflowMenuItem entry={entry} />}
+                    </For>
+                    <DropdownMenuSeparator />
+                </Show>
+                <CanvasItems />
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -2748,48 +2850,6 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
     return <Show when={!isTouch()}>{buttons()}</Show>;
 }
 
-/** Render the canvas's file menu. */
-export function CanvasMenu(properties: CanvasElementProperties): JSX.Element {
-    // add zoom actions on touch screens
-    const locale = useLocale();
-    const isTouch = createMediaQuery(TOUCH);
-
-    return renderElement(
-        "div",
-        "canvas-menu",
-        properties,
-        [[surface.popover, styles.dock], styles.start],
-        {
-            get children() {
-                return (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger
-                            render={(trigger) => <Button variant="ghost" isIconOnly {...trigger} />}
-                            aria-label={locale().render(t.context("label")`Canvas menu`)}
-                        >
-                            <Icon icon="menu" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" side="bottom">
-                            <Show when={isTouch()}>
-                                <MenuAction action={zoomToFit} />
-                                <MenuAction action={resetZoom} />
-                                <DropdownMenuSeparator />
-                            </Show>
-                            <MenuAction action={snapToGrid} />
-                            <DropdownMenuSeparator />
-                            <MenuAction action={importShapes} />
-                            <MenuAction action={exportShapes} given={{ format: "json" }} />
-                            <MenuAction action={exportShapes} given={{ format: "png" }} />
-                            <MenuAction action={exportShapes} given={{ format: "svg" }} />
-                            <MenuAction action={copyImage} />
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                );
-            },
-        },
-    );
-}
-
 // ================================================================================
 // Gestures
 // ================================================================================
@@ -3073,7 +3133,13 @@ function pressWith(
         const first = canvas.endAt(origin, start, isUnsnapped(event));
         const head = tool === "arrow" ? "arrow" : "none";
         const arrowTo = (point: CanvasPoint, step: PointerEvent): CanvasDraft =>
-            arrowOf(canvas, origin, first, canvas.endAt(origin, point, isUnsnapped(step)), head);
+            arrowOf(
+                canvas,
+                origin,
+                first,
+                canvas.endAt(origin, point, isUnsnapped(step), first),
+                head,
+            );
         const reached = (screen: CanvasPoint, step: PointerEvent): CanvasPoint => {
             // turn the line in steps with Shift
             const point = canvas.toCanvas(screen);
@@ -3254,7 +3320,7 @@ function growFrom(
     const middle = CanvasState.center(canvas.box(shape));
     const start = canvas.endAt(origin, middle, false);
     const arrowTo = (screen: CanvasPoint, step: PointerEvent): CanvasDraft => {
-        const end = canvas.endAt(origin, canvas.toCanvas(screen), isUnsnapped(step));
+        const end = canvas.endAt(origin, canvas.toCanvas(screen), isUnsnapped(step), start);
 
         return arrowOf(canvas, origin, start, end, "arrow");
     };
@@ -3451,7 +3517,8 @@ function dragHandle(
         const { form } = shape;
         // move an arrow's end, bound to the shape under it
         if (isEnd && form.kind === "arrow") {
-            const end = canvas.endAt(shape, point, isUnsnapped(step));
+            const other = handle === "start" ? form.end : form.start;
+            const end = canvas.endAt(shape, point, isUnsnapped(step), other);
             canvas.preview([
                 { ...shape, form: handle === "start" ? { ...form, start: end } : { ...form, end } },
             ]);
@@ -3819,6 +3886,13 @@ function embedInto(
     const view = canvas.view();
     const at = canvas.toCanvas({ x: view.width / 2, y: view.height / 2 });
     onFiles(files, (embeds) => canvas.embed(embeds, at));
+}
+
+/** Copy the selected shapes to the clipboard, without a copy event. */
+async function copyFrom(canvas: CanvasState): Promise<void> {
+    const texts: Record<string, string> = {};
+    canvas.copy({ setData: (type, content) => (texts[type] = content) });
+    await writeClipboard([new ClipboardItem(texts)]);
 }
 
 /** Read clipboard items as a paste event has them: text by its type, and images as files. */

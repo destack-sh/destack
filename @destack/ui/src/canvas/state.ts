@@ -1131,14 +1131,17 @@ export class CanvasState {
 
     /** Find the topmost shape an arrow binds to at a canvas point, besides some shapes. */
     shapeAt(point: CanvasPoint, besides: ReadonlySet<string>): CanvasShape | undefined {
-        return this.shapes().findLast((shape) => {
-            const { kind } = shape.form;
-            const isBindable = !["arrow", "stroke", "path", "group"].includes(kind);
+        return this.#bindable(besides).findLast((shape) =>
+            CanvasState.contains(this.box(shape), point),
+        );
+    }
 
-            return (
-                isBindable && !besides.has(shape.id) && CanvasState.contains(this.box(shape), point)
-            );
-        });
+    /** List the shapes an arrow binds to, besides some shapes, the topmost last. */
+    #bindable(besides: ReadonlySet<string>): CanvasShape[] {
+        return this.shapes().filter(
+            ({ id, form }) =>
+                !["arrow", "stroke", "path", "group"].includes(form.kind) && !besides.has(id),
+        );
     }
 
     /** Find the frame a shape sits in, the innermost one, through its groups. */
@@ -1205,6 +1208,13 @@ export class CanvasState {
         const { x, y, zoom } = this.camera();
 
         return { x: (screen.x - x) / zoom, y: (screen.y - y) / zoom };
+    }
+
+    /** Write the transform that draws canvas units where the camera stands. */
+    transform(): string {
+        const { x, y, zoom } = this.camera();
+
+        return `translate(${String(x)}px, ${String(y)}px) scale(${String(zoom)})`;
     }
 
     /** Read a screen box in the viewport from a canvas box. */
@@ -1556,6 +1566,7 @@ export class CanvasState {
         // run an action on the selection, enabled while there is one outside a text editor
         const isSelected = () =>
             untrack(this.selection).length > 0 && untrack(this.editing) === undefined;
+        const isChangeable = () => this.isEditable() && isSelected();
         const isEditable = (id: string | undefined) => id !== undefined && this.#isEdited(id);
 
         return [
@@ -1601,7 +1612,7 @@ export class CanvasState {
                 },
             }),
             handle(pasteLook, {
-                isEnabled: () => isSelected() && this.#look !== undefined,
+                isEnabled: () => isChangeable() && this.#look !== undefined,
                 run: () => this.restyle(this.#look ?? {}),
             }),
 
@@ -1613,7 +1624,8 @@ export class CanvasState {
             handle(editShape, {
                 isEnabled: () =>
                     untrack(this.sketch) !== undefined ||
-                    (untrack(this.selection).length === 1 &&
+                    (isChangeable() &&
+                        untrack(this.selection).length === 1 &&
                         isEditable(untrack(this.selection)[0])),
                 run: () => {
                     // end the pen's path, else edit the shape
@@ -1627,21 +1639,20 @@ export class CanvasState {
 
             // move, copy, order and delete the selection
             handle(nudgeShapes, {
-                isEnabled: isSelected,
+                isEnabled: isChangeable,
                 run: ({ values }) => this.nudge(values.direction, values.step),
             }),
             handle(duplicateItems, {
-                isEnabled: () => isSelected() && this.options.onShapesChange !== undefined,
+                isEnabled: isChangeable,
                 run: () => void this.duplicate(),
             }),
             handle(arrangeShapes, {
-                isEnabled: () => isSelected() && this.options.onShapesChange !== undefined,
+                isEnabled: isChangeable,
                 run: ({ values }) => this.arrange(values.order),
             }),
             handle(removeItems, {
                 isEnabled: () =>
-                    (isSelected() || untrack(this.node) !== undefined) &&
-                    this.options.onShapesChange !== undefined,
+                    this.isEditable() && (isSelected() || untrack(this.node) !== undefined),
                 run: () => {
                     // take the picked point out of a path, else the shapes
                     if (untrack(this.node) !== undefined) {
@@ -1655,39 +1666,37 @@ export class CanvasState {
             // group, lock and line up the selection
             handle(groupShapes, {
                 isEnabled: () =>
-                    isSelected() &&
-                    this.options.onShapesChange !== undefined &&
+                    isChangeable() &&
                     untrack(() => this.isGroupable(this.movable(this.selection()))),
                 run: () => this.group(),
             }),
             handle(ungroupShapes, {
                 isEnabled: () =>
-                    isSelected() &&
-                    this.options.onShapesChange !== undefined &&
+                    isChangeable() &&
                     untrack(() => this.movable(this.selection())).some(
                         (shape) => shape.form.kind === "group",
                     ),
                 run: () => this.ungroup(),
             }),
-            handle(lockShapes, { isEnabled: isSelected, run: () => this.lock() }),
+            handle(lockShapes, { isEnabled: isChangeable, run: () => this.lock() }),
             handle(flipShapes, {
-                isEnabled: isSelected,
+                isEnabled: isChangeable,
                 run: ({ values }) => this.flip(values.axis),
             }),
             handle(alignShapes, {
                 isEnabled: () =>
-                    isSelected() && untrack(() => this.movable(this.selection())).length > 1,
+                    isChangeable() && untrack(() => this.movable(this.selection())).length > 1,
                 run: ({ values }) => this.align(values.alignment),
             }),
             handle(distributeShapes, {
                 isEnabled: () =>
-                    isSelected() && untrack(() => this.movable(this.selection())).length > 2,
+                    isChangeable() && untrack(() => this.movable(this.selection())).length > 2,
                 run: ({ values }) => this.distribute(values.axis),
             }),
 
             handle(tidyShapes, {
                 isEnabled: () =>
-                    isSelected() && untrack(() => this.movable(this.selection())).length > 1,
+                    isChangeable() && untrack(() => this.movable(this.selection())).length > 1,
                 run: () => this.tidy(),
             }),
 
@@ -2137,6 +2146,11 @@ export class CanvasState {
         const roots = untrack(() => this.movable(this.selection()));
 
         return this.#place(this.#gather(roots), true);
+    }
+
+    /** Report whether an unlocked shape is selected, as a copy leaves locked ones out. */
+    isCopyable(): boolean {
+        return untrack(() => this.movable(this.selection())).length > 0;
     }
 
     /** Write the selected shapes to a clipboard, answering whether there were any. */
@@ -3185,16 +3199,26 @@ export class CanvasState {
         return { x, y, width, height };
     }
 
-    /** Read an arrow's end at a point: bound to the shape there, or free. */
+    /** Read an arrow's end at a point: bound to the shape there, or free beside its other end. */
     endAt(
         arrow: Pick<CanvasShape, "parent" | "x" | "y"> & { readonly id?: string },
         point: CanvasPoint,
         isExact: boolean,
+        other?: CanvasEnd,
     ): CanvasEnd {
         // bind to the shape under the point, besides the arrow itself
         const besides = new Set(arrow.id === undefined ? [] : [arrow.id]);
-        const target = this.shapeAt(point, besides);
-        if (target !== undefined) {
+        const under = this.shapeAt(point, besides);
+
+        // bind an inexact end within an arrow's gap of a shape too, as a bound arrow stops there
+        const beside = isExact
+            ? undefined
+            : this.#bindable(besides).findLast((shape) => this.#isNear(shape, point));
+        const target = under ?? beside;
+
+        // leave an inexact end free at its other end's shape, as both would meet in the middle
+        const isMet = !isExact && other?.kind === "bound" && other.shape === target?.id;
+        if (target !== undefined && !isMet) {
             // bind to the exact place in the shape's own frame, else to its middle
             const box = this.box(target);
             const at = CanvasState.rotated(point, CanvasState.center(box), -target.rotation);

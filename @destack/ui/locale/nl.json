@@ -1230,7 +1230,7 @@
         "1ijyj3h9l87ik": {
             "source": "Copy",
             "context": "action",
-            "locations": ["src/copy-button/copy-button.tsx"],
+            "locations": ["src/canvas/action.ts", "src/copy-button/copy-button.tsx"],
             "translation": "Kopiëren"
         },
         "1illq530essex": {
@@ -2517,6 +2517,12 @@
             "context": "label",
             "locations": ["src/value-field/font.tsx"],
             "translation": "Lettertypen zoeken"
+        },
+        "21c5y9w7xpofv": {
+            "source": "Cut",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Knippen"
         },
         "21e227u7st40k": {
             "source": "Horizontal",

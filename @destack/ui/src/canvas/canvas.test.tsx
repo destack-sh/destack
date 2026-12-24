@@ -3,7 +3,20 @@ import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { ActionRegistry, createSignal, flush, For } from "@destack/view";
 import { render } from "@destack/view/test";
-import { importShapes } from "./action.ts";
+import { duplicateItems, removeItems } from "../action/action.ts";
+import {
+    arrangeShapes,
+    copyImage,
+    copyLook,
+    copyShapes,
+    cutShapes,
+    editShape,
+    exportShapes,
+    flipShapes,
+    importShapes,
+    lockShapes,
+    nudgeShapes,
+} from "./action.ts";
 import { Canvas, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
 import { type CanvasChange, type CanvasShape, CanvasState, useCanvas } from "./state.ts";
 
@@ -388,4 +401,57 @@ test("refuse an import of other JSON", async () => {
         failure: "TypeError: file is invalid: not the JSON of a canvas",
         writes: [],
     });
+});
+
+/** The actions on a selection, with those that change it. */
+const SELECTION_ACTIONS = {
+    cutShapes,
+    copyShapes,
+    duplicateItems,
+    editShape,
+    copyLook,
+    nudgeShapes,
+    arrangeShapes,
+    flipShapes,
+    lockShapes,
+    exportShapes,
+    copyImage,
+    removeItems,
+};
+
+test.each([
+    {
+        name: "every action on a shape a person may change",
+        change: () => new Submission(Promise.resolve(), Promise.resolve()),
+        runs: Object.keys(SELECTION_ACTIONS),
+    },
+    {
+        name: "only what leaves a read only shape as it is",
+        change: undefined,
+        runs: ["copyShapes", "copyLook", "exportShapes", "copyImage"],
+    },
+])("run $name", ({ change, runs }) => {
+    // select a box
+    const actions = new ActionRegistry();
+    const { container } = render(
+        () => (
+            <Canvas
+                shapes={[boxAt(0)]}
+                name="Plan"
+                newId={() => "drawn"}
+                selected={["box"]}
+                onShapesChange={change}
+            >
+                <CanvasViewport />
+            </Canvas>
+        ),
+        { actions },
+    );
+    const viewport = present(container.querySelector("[data-slot=canvas-viewport]"), "the view");
+
+    // list the actions that run on it
+    const running = Object.entries(SELECTION_ACTIONS).flatMap(([name, action]) =>
+        actions.has(action, viewport) ? [name] : [],
+    );
+    expect(running).toEqual(runs);
 });

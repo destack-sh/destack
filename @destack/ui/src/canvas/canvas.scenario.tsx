@@ -8,7 +8,6 @@ import {
     CanvasSelection,
     CanvasShapes,
     CanvasStylePanel,
-    CanvasMenu,
     CanvasFooter,
     CanvasToolbar,
     CanvasViewport,
@@ -273,7 +272,6 @@ export function Plan(properties: {
                 <CanvasShapes />
                 <CanvasSelection />
             </CanvasViewport>
-            <CanvasMenu />
             <CanvasFooter>
                 <CanvasZoom />
                 <CanvasToolbar />

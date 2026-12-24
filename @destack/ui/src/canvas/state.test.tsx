@@ -9,6 +9,7 @@ import {
     type CanvasBox,
     type CanvasChange,
     type CanvasDraft,
+    type CanvasEnd,
     type CanvasForm,
     type CanvasShape,
     CanvasState,
@@ -616,6 +617,31 @@ test("align the selection to an edge or middle, and spread it with equal gaps", 
         ],
         spread: [["b", 100]],
     });
+});
+
+test("bind an arrow's end on a shape and just beside it", () => {
+    // aim at a box 40 wide: inside it, a gap away, past the gap, exactly a gap away,
+    //  and a gap away from the box its other end is bound to, inexactly and exactly
+    const { canvas } = canvasOf([shapeOf("a", null, BOX)]);
+    const origin = { parent: null, x: 0, y: 0 };
+    const bound: CanvasEnd = { kind: "bound", shape: "a", anchor: { x: 0.5, y: 0.5 } };
+    const ends = [
+        canvas.endAt(origin, { x: 30, y: 20 }, false),
+        canvas.endAt(origin, { x: 46, y: 20 }, false),
+        canvas.endAt(origin, { x: 50, y: 20 }, false),
+        canvas.endAt(origin, { x: 46, y: 20 }, true),
+        canvas.endAt(origin, { x: 46, y: 20 }, false, bound),
+        canvas.endAt(origin, { x: 30, y: 20 }, true, bound).kind,
+    ];
+
+    expect(ends).toEqual([
+        bound,
+        bound,
+        { kind: "free", point: { x: 50, y: 20 } },
+        { kind: "free", point: { x: 46, y: 20 } },
+        { kind: "free", point: { x: 46, y: 20 } },
+        "bound",
+    ]);
 });
 
 test("copy shapes to a clipboard and paste them a step on, or text in the middle", () => {
