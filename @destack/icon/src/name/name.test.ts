@@ -4,7 +4,7 @@ import { ICON_NAMES } from "../core/catalog/name.ts";
 import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
 import { toJsonSchema } from "@destack/schema";
-import { IconLibrary } from "../sprite/library.ts";
+import { IconLibrary } from "../library/library.ts";
 import { CatalogIconName, IconName } from "./name.ts";
 
 /** A package declaring its own icons. */

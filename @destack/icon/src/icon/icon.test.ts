@@ -6,7 +6,7 @@ import { testHost } from "@destack/test/host";
 import { RULES } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 import { IconDrawing } from "./icon.ts";
-import { IconLibrary } from "../sprite/library.ts";
+import { IconLibrary } from "../library/library.ts";
 import { FILES } from "../sheet/files.ts";
 import { IconTier, type IconTierName } from "./tier.ts";
 

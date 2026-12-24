@@ -8,7 +8,7 @@
         ".": "./src/index.ts",
         "./declare": "./src/declare/index.ts",
         "./inspect": "./src/inspect/index.ts",
-        "./sprite": "./src/sprite/index.ts",
+        "./library": "./src/library/index.ts",
         "./icons": "./src/core/catalog/index.ts"
     },
     "scripts": {

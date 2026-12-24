@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { IconDrawing, IconSheetName } from "./icon.ts";
 import { ALIASES } from "../core/catalog/alias.ts";
 import type { IconSheetFile } from "../sheet/files.ts";
-import { IconLibrary } from "../sprite/library.ts";
+import { IconLibrary } from "../library/library.ts";
 import { RULES, type Rule } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 

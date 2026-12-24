@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { IconLibrary } from "./library.ts";
+import { IconLibrary } from "../library/library.ts";
 import { IconSprite } from "./sprite.ts";
 
 /** Read the ids of appended symbols, and the ids their masks refer to. */

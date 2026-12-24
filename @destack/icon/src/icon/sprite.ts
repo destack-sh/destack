@@ -1,5 +1,5 @@
-import { IconDrawing, type IconSheetName } from "../icon/icon.ts";
-import type { IconLibrary } from "./library.ts";
+import { IconDrawing, type IconSheetName } from "./icon.ts";
+import type { IconLibrary } from "../library/library.ts";
 import type { IconName, IconReference } from "../name/name.ts";
 
 /** Where a page's symbols go: its document in a browser, its stream on a server. */
