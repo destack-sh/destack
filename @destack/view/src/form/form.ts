@@ -4,7 +4,7 @@ import { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { makePageLeave } from "../location/leave.ts";
 import { useLocale } from "../page/locale.ts";
-import { type Accessor, createSignal, onSettled, type Setter } from "../solid/reactive.ts";
+import { type Accessor, createSignal, onSettled, type Setter, untrack } from "../solid/reactive.ts";
 
 /** The message of a problem whose schema has no words of its own for it. */
 const UNWORDED = "";
@@ -507,10 +507,15 @@ export class FormControl<Values extends object> {
 
     /** Check the values, showing the refusals of settled ones until the first submit. */
     #check(): boolean {
+        // read the values and the language as they are now, also from an effect
+        const held = untrack(() => this.#compose());
+        const fields = untrack(() => this.#options.values());
+        const parsed = untrack(() =>
+            this.#options.schema?.safeParse(held, { error: () => UNWORDED }),
+        );
+        const locale = untrack(() => this.#locale());
+
         // refuse the issues of the form's fields, leaving the rest to the owner
-        const held = this.#compose();
-        const fields = this.#options.values();
-        const parsed = this.#options.schema?.safeParse(held, { error: () => UNWORDED });
         const issues = (parsed === undefined || parsed.success ? [] : parsed.error.issues)
             .filter((issue) => String(issue.path[0] ?? "") in fields)
             .flatMap((issue) => closest(issue, held));
@@ -526,9 +531,7 @@ export class FormControl<Values extends object> {
                 const value = valueAt(held, issue.path);
                 refused.set(
                     pointer,
-                    issue.message === UNWORDED
-                        ? explain(issue, value, this.#locale())
-                        : issue.message,
+                    issue.message === UNWORDED ? explain(issue, value, locale) : issue.message,
                 );
             }
         }
