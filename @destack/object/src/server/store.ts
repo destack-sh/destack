@@ -1935,7 +1935,10 @@ export class ObjectStore {
     }
 
     /** Describe types, their packages' types and their references, else all served. */
-    types(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
+    types(
+        types?: readonly ObjectTypeReference[],
+        except: ReadonlySet<string> = new Set(),
+    ): ObjectDescription[] {
         // index the known types and every type they refer to, the served ones with their attachments
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
         const served = this.#catalog.declared;
@@ -1971,7 +1974,7 @@ export class ObjectStore {
                     "TYPE_NOT_FOUND",
                     `object type ${reference.type} of '${reference.packageId}' not found`,
                 );
-            } else if (!described.has(key) && !pool.isExported(reference)) {
+            } else if (!described.has(key) && !except.has(key) && !pool.isExported(reference)) {
                 const description = pool.describe(type);
                 described.set(key, description);
                 const attached = type.attachments.map(({ object }) => object.typeReference);

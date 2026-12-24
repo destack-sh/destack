@@ -1024,7 +1024,7 @@ test("read through a device restart", async () => {
         environment,
     );
     onTestFinished(() => party.close());
-    await party.declare(spaceId, [notebook.typeReference]);
+    await party.declare(spaceId, [notebook.typeReference], []);
     const followed = party.reads(spaceId).rows(notebook, {});
     onTestFinished(() => followed.close());
     const names = async () => (await followed.read()).map((row) => row["name"]);
@@ -1076,7 +1076,7 @@ test("keep changes through a device restart, each once", async () => {
         environment,
     );
     onTestFinished(() => party.close());
-    await party.declare(spaceId, [notebook.typeReference]);
+    await party.declare(spaceId, [notebook.typeReference], []);
 
     // restart while a call is on its way
     const early = party.mutate(spaceId, notebook, "create", { name: "Early" });
@@ -1141,7 +1141,7 @@ test("keep a follow whole through a device restart", async () => {
         environment,
     );
     onTestFinished(() => party.close());
-    await party.declare(spaceId, [notebook.typeReference]);
+    await party.declare(spaceId, [notebook.typeReference], []);
 
     // follow a notebook whole, recording each value
     await party.mutate(spaceId, notebook, "create", { name: "Travel" });

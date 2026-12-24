@@ -306,7 +306,8 @@ export class ChannelReplica<
         }
 
         // declare them at the device, then add them to the tab as it describes them
-        this.#add(await this.#remote.declare(this.$scope, lacking), lacking);
+        const known = [...this.#pool.objects.keys()];
+        this.#add(await this.#remote.declare(this.$scope, lacking, known), lacking);
     }
 
     /** Add the referenced types the tab lacks, as described. */

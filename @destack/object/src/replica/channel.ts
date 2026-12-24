@@ -96,6 +96,8 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("declare"),
         scope: schema.string(),
+        /** The types the party knows, by reference key, which the answer leaves out. */
+        known: schema.array(schema.string()),
         types: schema.array(sync.ObjectTypeReference),
     }),
     schema.object({ verb: schema.literal("reconnect") }),
@@ -845,12 +847,18 @@ export class ObjectChannel implements ObjectRemote {
         return PushResult.parse(answer);
     }
 
-    /** Hold more object types in a scope's replica at the node, answering their descriptions. */
+    /** Hold more object types in a scope's replica at the node, describing the unknown ones. */
     async declare(
         scope: string,
         types: readonly sync.ObjectTypeReference[],
+        known: readonly string[],
     ): Promise<ObjectDescription[]> {
-        const answer = await this.#send({ verb: "declare", scope, types: [...types] });
+        const answer = await this.#send({
+            verb: "declare",
+            scope,
+            types: [...types],
+            known: [...known],
+        });
 
         return schema.array(ObjectDescription).parse(answer);
     }
@@ -1900,7 +1908,7 @@ export class ObjectChannel implements ObjectRemote {
             else if (send.verb === "declare") {
                 const replica = await replicas(send.scope);
                 await replica.$declare(send.types);
-                const described = replica.$store.types(send.types);
+                const described = replica.$store.types(send.types, new Set(send.known));
                 channel.notify({ kind: "answer", to, id, value: described });
             }
             // stream a read's values from the scope's node until abandoned
@@ -2380,9 +2388,7 @@ export class ObjectChannel implements ObjectRemote {
             const references = result.hits
                 .map(({ reference: { packageId, type } }) => ({ packageId, type }))
                 .filter((type) => !sent.has(sync.ObjectTypeReference.key(type)));
-            const types = (references.length === 0 ? [] : replica.$store.types(references)).filter(
-                (type) => !sent.has(ObjectDescription.key(type)),
-            );
+            const types = references.length === 0 ? [] : replica.$store.types(references, sent);
             for (const type of types) {
                 sent.add(ObjectDescription.key(type));
             }
