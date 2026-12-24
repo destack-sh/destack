@@ -87,6 +87,12 @@ export class Feed implements Cache {
     readonly upstream: Upstream | undefined;
     /** The beats of the caught-up streams. */
     readonly beats = new Notify();
+    /** The watches deciding a commit, each from its first result on. */
+    readonly #deciding = new Set<object>();
+    /** The latest sequence every watch decided. */
+    #settled = -1;
+    /** The listeners told once every watch decided a commit. */
+    readonly #listeners = new Set<() => void>();
     /** The recent changes in commit order. */
     #changes: Change[];
     /** The sequence before the oldest stored change. */
@@ -216,6 +222,35 @@ export class Feed implements Cache {
                 dataflows: evaluation.inspect(),
             })),
         };
+    }
+
+    /** Report whether every watch decided a commit and its results are taken, as without any. */
+    isSettled(sequence: number): boolean {
+        return (
+            this.#reading === undefined || this.#failure !== undefined || this.#settled >= sequence
+        );
+    }
+
+    /** Listen to the watches deciding each commit, until stopped. */
+    listen(listener: () => void): () => void {
+        this.#listeners.add(listener);
+
+        return () => this.#listeners.delete(listener);
+    }
+
+    /** Tell the listeners once no watch decides the commits read so far. */
+    #settle(): void {
+        if (this.#deciding.size === 0 && this.#sequence > this.#settled) {
+            this.#settled = this.#sequence;
+            this.#tell();
+        }
+    }
+
+    /** Tell each listener that the feed settled, or stopped reading. */
+    #tell(): void {
+        for (const listener of this.#listeners) {
+            listener();
+        }
     }
 
     /** The sequence the feed read the log up to. */
@@ -549,6 +584,7 @@ export class Feed implements Cache {
             );
         }
         this.#join();
+        const watch = {};
         try {
             let last:
                 | {
@@ -592,10 +628,12 @@ export class Feed implements Cache {
 
                 // wait for a change of the rows it reads or the rows deciding them, or a beat
                 const woken = AbortSignal.any([signal, beats]);
-                await this.next(read.position.sequence, woken, { watches: read.watches });
+                await this.next(read.position.sequence, woken, { watches: read.watches, watch });
             }
             signal.throwIfAborted();
         } finally {
+            this.#deciding.delete(watch);
+            this.#settle();
             this.#leave();
         }
     }
@@ -878,6 +916,8 @@ export class Feed implements Cache {
             readonly watches: readonly Watch[];
             readonly scopes?: readonly string[];
             readonly routes?: readonly string[];
+            /** The watch that decides once woken, which the feed settles after. */
+            readonly watch?: object;
         },
     ): Promise<void> {
         // return immediately when already failed, aborted or passed, without allocating routes
@@ -898,6 +938,9 @@ export class Feed implements Cache {
                 // wake once past or past a watched change, failed or aborted
                 const wake = () => {
                     if (isPassed() || this.#failure !== undefined || signal.aborted) {
+                        if (watched?.watch !== undefined) {
+                            this.#deciding.add(watched.watch);
+                        }
                         this.#unregister(wake, routes);
                         signal.removeEventListener("abort", wake);
                         resolve();
@@ -905,6 +948,12 @@ export class Feed implements Cache {
                 };
                 this.#register(wake, routes);
                 signal.addEventListener("abort", wake, { once: true });
+
+                // rest the watch, whose results are taken
+                if (watched?.watch !== undefined) {
+                    this.#deciding.delete(watched.watch);
+                    this.#settle();
+                }
                 wake();
             });
         }
@@ -1066,6 +1115,7 @@ export class Feed implements Cache {
                         ? error
                         : new TypeError("feed reading failed", { cause: error });
                 this.#wake();
+                this.#tell();
             }
         };
         this.#follow(reading.signal, added, release).then(release, fail);
@@ -1100,6 +1150,7 @@ export class Feed implements Cache {
             this.#start = Number.POSITIVE_INFINITY;
             this.#lateStarts.clear();
             this.#sequence = -1;
+            this.#settled = -1;
             this.#followed = undefined;
             this.#touchedScopes.clear();
             this.#touchedTables.clear();
@@ -1111,6 +1162,7 @@ export class Feed implements Cache {
                 evaluation.disarm();
             }
             this.#evaluations.clear();
+            this.#tell();
         }
     }
 
@@ -1134,6 +1186,7 @@ export class Feed implements Cache {
             after = latest;
             onReady();
             this.#wake();
+            this.#settle();
         } else {
             if (after > this.#start) {
                 for (const table of added ?? []) {
@@ -1183,6 +1236,7 @@ export class Feed implements Cache {
                 }
             }
             this.#wake(routed);
+            this.#settle();
         }
     }
 

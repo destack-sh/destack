@@ -679,6 +679,64 @@ test("decide a watch again at a beat", async () => {
     expect([beaten.value === initial.value, beaten.position]).toEqual([true, committed]);
 });
 
+test("settle once every watch decided a commit", async () => {
+    // watch the inbox in two orders, and the archive
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const closing = new AbortController();
+    const events: string[] = [];
+    const opened = Promise.withResolvers<void>();
+    const follow = async (name: string, query: Query) => {
+        for await (const { value } of feed.watch(name, query, closing.signal)) {
+            const titles = value.map((item) => schema.string().parse(item.row["title"]));
+            events.push([name, ...titles].join(" "));
+            if (events.length === watching.length) {
+                opened.resolve();
+            }
+        }
+    };
+    const watching: Promise<void>[] = [
+        follow("up", { table: note, scopes: ["inbox"], orderBy: { title: "asc" } }),
+        follow("down", { table: note, scopes: ["inbox"], orderBy: { title: "desc" } }),
+        follow("archive", { table: note, scopes: ["archive"], orderBy: { title: "asc" } }),
+    ];
+
+    // wait until a sequence settles
+    const settled = async (sequence: number) => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const check = () => (feed.isSettled(sequence) ? resolve() : undefined);
+        const stop = feed.listen(check);
+        check();
+        await promise.finally(stop);
+    };
+    await opened.promise;
+    events.length = 0;
+
+    // write two notes in one commit, then one no watch reads
+    const stop = feed.listen(() => events.push("settled"));
+    const write = async (rows: readonly Partial<typeof first>[]) => {
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(note).values(rows.map((row) => ({ ...first, ...row }))),
+        );
+        const { sequence } = await database.log.position();
+        await settled(sequence);
+    };
+    await write([
+        { id: "a", title: "Apples" },
+        { id: "b", title: "Bread" },
+    ]);
+    await write([{ id: "c", scope: "outbox", title: "Cheese" }]);
+    stop();
+    closing.abort();
+    await Promise.allSettled(watching);
+
+    // settle after both results, and after the commit without any
+    expect(events.slice(0, 2).toSorted()).toEqual(["down Bread Apples", "up Apples Bread"]);
+    expect(events.slice(2)).toEqual(["settled", "settled"]);
+});
+
 test("reuse lists until changed", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
