@@ -246,7 +246,7 @@ test("give examples valid values", async () => {
             for (const [key, value] of Object.entries(given)) {
                 const field = component.properties[key];
                 const isTaken =
-                    field === undefined || ActionInput.of(key, field).takes(JsonValue.of(value));
+                    field === undefined || ActionInput.of(key, field).accepts(JsonValue.of(value));
                 if (!isTaken) {
                     refused.push(`${exported}.${key}: ${JSON.stringify(value)}`);
                 }
