@@ -1,7 +1,7 @@
-import { nth } from "@destack/schema";
+import { isSameList, nth } from "@destack/schema";
 import type { ObjectType } from "@destack/object";
 import type { ObjectStoreDescription, TypeLayout } from "@destack/object/client";
-import type { ObjectTypeReference } from "@destack/sync";
+import { ObjectTypeReference } from "@destack/sync";
 import { useMount } from "../page/context.ts";
 import { type Accessor, createMemo } from "solid-js";
 import { openTypes } from "./replica.ts";
@@ -41,13 +41,22 @@ export function useObjectTypes(
     references: Accessor<readonly ObjectTypeReference[]>,
     scope: Accessor<string>,
 ): Accessor<readonly ObjectType[]> {
+    // read the types and the scope apart, so other objects of the same types read nothing again
     const mounted = useMount();
+    const wanted = createMemo(references, {
+        equals: (one, other) =>
+            isSameList(
+                one.map((each) => ObjectTypeReference.key(each)),
+                other.map((each) => ObjectTypeReference.key(each)),
+            ),
+    });
+    const scoped = createMemo(scope);
 
     return createMemo(async () => {
         // declare them at the scope's replica
-        const types = references();
+        const types = wanted();
         const mount = mounted();
-        const replica = await openTypes(mount, scope(), types, mount.signal);
+        const replica = await openTypes(mount, scoped(), types, mount.signal);
 
         return types.map((type) => replica.$type(type));
     });
