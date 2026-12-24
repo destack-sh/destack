@@ -21,7 +21,7 @@ const START_OF_WORD = /^[\p{L}\p{N}]./su;
 
 /** The characters Markdown may read as more than themselves, except an underscore in a word. */
 const SPECIAL =
-    /[\\`*~[\]<&#$]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|(?<=\S)@(?=\S)/giu;
+    /[\\`*~[\]<&#$]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|!(?=\[)|(?<=https?|ftp|mailto|xmpp):|(?<=www)\.|@(?=[\p{L}\p{N}_-])/giu;
 
 /** The start of a line that Markdown may read as a block's. */
 const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
@@ -30,8 +30,8 @@ const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
 interface Run {
     /** The text. */
     readonly text: string;
-    /** What it writes as: text, code, a formula or an icon. */
-    readonly kind: "text" | "code" | "math" | "icon";
+    /** What it writes as: text, code, a formula, an icon or a mention's label. */
+    readonly kind: "text" | "code" | "math" | "icon" | "mention";
     /** Its marks but code, by what tells them apart. */
     readonly marks: ReadonlyMap<string, { readonly type: string; readonly value: JsonValue }>;
 }
@@ -51,29 +51,10 @@ export class Writer {
         label: (subject: Subject) => string = (subject) => subject.id,
         form: MentionForm = "link",
     ): string {
-        // write each mention as its label, linked to its subject in the link form
-        const linked = spans.map((span): TextSpan => {
-            // write an icon as its word but in the link form, and keep text and other nodes
-            const subject = "node" in span ? Mention.of(span.node) : undefined;
-            const icon = "node" in span ? InlineIcon.of(span.node) : undefined;
-            if (icon !== undefined && form !== "link") {
-                return { text: InlineIcon.word(icon) };
-            } else if (subject === undefined) {
-                return span;
-            }
-
-            // write the label, linked in the link form
-            const text = `@${label(subject)}`;
-
-            return form === "link"
-                ? { text, marks: { link: { href: Mention.address(subject) } } }
-                : { text };
-        });
-
         // close what each stretch does not share, and open what it adds, the longest first,
         //  but none at a space
         const writer = new Writer();
-        const runs = runsOf(linked);
+        const runs = runsOf(spans, label, form);
         for (const [index, run] of runs.entries()) {
             const shared = writer.#open.findIndex((key) => !run.marks.has(key));
             writer.#close(shared === -1 ? writer.#open.length : shared, runs[index - 1]);
@@ -105,7 +86,9 @@ export class Writer {
                   ? `$${run.text}$`
                   : run.kind === "icon"
                     ? run.text
-                    : escaped(run.text);
+                    : run.kind === "mention"
+                      ? `@${escaped(run.text)}`
+                      : escaped(run.text);
         const isFirst = this.#open.length === 0 && run.marks.size === 1;
         if (
             isFirst &&
@@ -164,22 +147,47 @@ export function addressOf(href: string): string {
 }
 
 /** Split spans into stretches, the space between two with the marks both have. */
-function runsOf(spans: readonly TextSpan[]): Run[] {
+function runsOf(
+    spans: readonly TextSpan[],
+    label: (subject: Subject) => string,
+    form: MentionForm,
+): Run[] {
     // put what has the same marks together
     const joined: Run[] = [];
-    for (const span of spans) {
-        // write a formula and an icon as their own stretch, and skip other inline nodes
+    for (const [index, span] of spans.entries()) {
         const math = "node" in span && span.node.type === "math" ? span.node.value : undefined;
         const icon = "node" in span ? InlineIcon.of(span.node) : undefined;
+        const subject = "node" in span ? Mention.of(span.node) : undefined;
+
+        // write a formula as its own stretch
         if (typeof math === "string") {
             joined.push({ text: math, kind: "math", marks: new Map() });
             continue;
-        } else if (icon !== undefined) {
-            joined.push({ text: InlineIcon.markdown(icon), kind: "icon", marks: new Map() });
-            continue;
-        } else if (!("text" in span)) {
+        }
+        // write an icon as an image, or as a word for a person to read
+        else if (icon !== undefined) {
+            const text = form === "text" ? InlineIcon.word(icon) : InlineIcon.markdown(icon);
+            joined.push({ text, kind: "icon", marks: new Map() });
             continue;
         }
+        // write a mention as its label, linked where a character beside it would join its word
+        else if (subject !== undefined) {
+            const isJoined =
+                /[\p{L}\p{N}_@]$/u.test(textOf(spans[index - 1])) ||
+                /^[\p{L}\p{N}_-]/u.test(textOf(spans[index + 1]));
+            const isLinked = form === "link" || (form === "word" && isJoined);
+            const value = { href: Mention.address(subject) };
+            const link = [`link ${canonicalize(value)}`, { type: "link", value }] as const;
+            const marks = new Map(isLinked ? [link] : []);
+            joined.push({ text: label(subject), kind: "mention", marks });
+            continue;
+        }
+        // skip any other node
+        else if (!("text" in span)) {
+            continue;
+        }
+
+        // put a text's marks with those before it
         const marks = new Map(
             MARKS.filter((type) => span.marks?.[type] !== undefined).map((type) => {
                 const value = span.marks?.[type] ?? null;
@@ -220,6 +228,11 @@ function runsOf(spans: readonly TextSpan[]): Run[] {
 
         return isSpace(run) ? { ...run, marks: new Map(marks) } : run;
     });
+}
+
+/** Read a span's text, empty for a node or none. */
+function textOf(span: TextSpan | undefined): string {
+    return span !== undefined && "text" in span ? span.text : "";
 }
 
 /** Report whether a stretch is space, which no mark opens or closes at. */

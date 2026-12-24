@@ -18,8 +18,14 @@ const PROBE = "x";
 
 /** Text as Markdown writes it, with GitHub's tables, task lists and strikethrough. */
 export const Markdown = {
-    /** Read the blocks of Markdown, with optional line breaks in paragraphs. */
-    parse(text: string, options: { readonly breaks?: boolean } = {}): readonly TextBlock[] {
+    /** Read the blocks of Markdown, with optional line breaks in paragraphs, and typed mentions. */
+    parse(
+        text: string,
+        options: {
+            readonly breaks?: boolean;
+            readonly mention?: (word: string) => Subject | undefined;
+        } = {},
+    ): readonly TextBlock[] {
         const parser = new MarkdownParser(options);
         parser.append(text);
 

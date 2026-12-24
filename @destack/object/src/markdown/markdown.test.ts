@@ -6,6 +6,9 @@ import { Embed, Markdown, MarkdownParser, Mention } from "./index.ts";
 import { CALLOUT_KINDS, CALLOUTS } from "./dialect.ts";
 import { Writer } from "./writer.ts";
 
+/** The package of the people mentioned. */
+const PEOPLE = "package-01a0c80b-614e-739e-a21a-66fd749e17ca";
+
 /** The summaries of drawn toggles, with characters HTML writes as entities. */
 const SUMMARIES = ["Plan", "a < b & c"] as const;
 
@@ -511,7 +514,7 @@ function shownOf(blocks: readonly TextBlock[]): unknown[] {
 test("roundtrip mentions as links", () => {
     // mention a person in a paragraph
     const ada = Subject.parse({
-        packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
+        packageId: PEOPLE,
         type: "user",
         scope: "universe",
         id: "user-01a21a7f-2e63-7660-89cf-b07f2165d270",
@@ -532,6 +535,62 @@ test("roundtrip mentions as links", () => {
         read: "Ask @ada today",
     });
 });
+
+test("roundtrip mentions as words between any text", () => {
+    // draw text that looks like mentions, icons and marks around two mentions and an icon
+    const people = new Map(
+        ["ada", "BEN-1"].map((id) => [
+            id,
+            Subject.parse({ packageId: PEOPLE, type: "user", scope: "universe", id }),
+        ]),
+    );
+    const nodes = [...people.values()].map((subject) => ({ node: Mention.node(subject) }));
+    const random = new Random(2);
+    const changed: unknown[] = [];
+    for (let draw = 0; draw < 300; draw += 1) {
+        const text = () =>
+            random
+                .many(4, () =>
+                    random.one([
+                        "@ada",
+                        "\\",
+                        "@",
+                        "x",
+                        " ",
+                        "_",
+                        "-",
+                        "#",
+                        ":x:",
+                        "[[a]]",
+                        "`",
+                        "a@b.c",
+                        "é",
+                    ]),
+                )
+                .join("");
+        const spans: TextSpan[] = random
+            .many(4, () => [{ text: text() }, random.one([...nodes, iconSpan("bell")])])
+            .flat();
+
+        // read back what is written, each word found
+        const written = Writer.write(spans, ({ id }) => id, "word");
+        const read = Markdown.parse(written, { mention: (word) => people.get(word) });
+        const shown = lineOf(read.flatMap((block) => block.spans));
+        if (shown !== lineOf(spans)) {
+            changed.push([written, lineOf(spans), shown]);
+        }
+    }
+
+    expect(changed).toEqual([]);
+});
+
+/** Write spans as one line: each node by its value, and text without the space around the line. */
+function lineOf(spans: readonly TextSpan[]): string {
+    return spans
+        .map((span) => ("text" in span ? span.text : `<${Mention.of(span.node)?.id ?? "icon"}>`))
+        .join("")
+        .trim();
+}
 
 test("roundtrip icons as images of their addresses", () => {
     // write an icon within text, one alone, a filled one in a list, and an image that is no icon

@@ -41,12 +41,6 @@ import { OBJECT_SCHEMAS, Presentation } from "../trait/presentable.ts";
 /** The characters a POSIX shell reads as one word without quotes. */
 const PLAIN_WORD = /^[\w@%+=:,./-]+$/u;
 
-/** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
-const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
-
-/** The blocks whose text reads as written, with no mentions in it. */
-const LITERAL_BLOCKS: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
-
 /** The operator matching what another does not, objects without a value included. */
 const NEGATIONS: Readonly<Record<string, string>> = {
     eq: "ne",
@@ -551,32 +545,18 @@ export class Flag {
         textSchema: Extract<ValueType, { readonly form: "spans" }>["schema"],
         context: FlagContext,
     ): Promise<TextSpan[]> {
-        // read the Markdown as the field allows it, and keep it whole without mentions
-        const spans = textSchema.flatten(Markdown.parse(text));
-        if (!textSchema.nodes.has("mention")) {
+        // read the Markdown as the field allows it, noting each typed word where the field has mentions
+        const words = new Set<string>();
+        const note = (word: string) => void words.add(word);
+        const hasMentions = textSchema.nodes.has("mention");
+        const spans = textSchema.flatten(
+            Markdown.parse(text, hasMentions ? { mention: note } : {}),
+        );
+        if (words.size === 0) {
             return spans;
         }
 
-        // find each word typed outside code once
-        let block = "paragraph";
-        const typed = spans.map((span) => {
-            // keep a node, and split text at its words unless code or a link
-            if ("node" in span) {
-                block = textSchema.block(span.node.type) === undefined ? block : span.node.type;
-
-                return { span, parts: undefined };
-            }
-            const { marks } = span;
-            const isLiteral =
-                LITERAL_BLOCKS.has(block) ||
-                marks?.["code"] !== undefined ||
-                marks?.["link"] !== undefined;
-
-            return { span, parts: isLiteral ? undefined : span.text.split(MENTION_WORD) };
-        });
-        const words = new Set(
-            typed.flatMap(({ parts }) => parts?.filter((_, index) => index % 2 === 1) ?? []),
-        );
+        // find the subject of each word once, and read the Markdown with them
         const found = new Map(
             await Promise.all(
                 [...words].map(
@@ -585,20 +565,7 @@ export class Flag {
             ),
         );
 
-        // split each typed text at its mentions, keeping its marks on the text between
-        return typed.flatMap(({ span, parts }) =>
-            parts === undefined
-                ? [span]
-                : parts.flatMap((part, index): TextSpan[] => {
-                      // write a word as its mention, and other text with the span's marks
-                      const subject = index % 2 === 1 ? present(found.get(part), part) : undefined;
-                      if (subject !== undefined) {
-                          return [{ node: { type: "mention", value: subject } }];
-                      }
-
-                      return part === "" ? [] : [{ ...span, text: part }];
-                  }),
-        );
+        return textSchema.flatten(Markdown.parse(text, { mention: (word) => found.get(word) }));
     }
 }
 

@@ -1,6 +1,7 @@
 import { type SyntaxNode, type Tree, TreeFragment } from "@lezer/common";
 import { GFM, parser } from "@lezer/markdown";
 import { canonicalize, nth } from "@destack/schema";
+import type { Subject } from "@destack/sync";
 import { TextBlock } from "../sequence/block.ts";
 import { closed } from "./close.ts";
 import { Embed } from "./embed.ts";
@@ -40,10 +41,18 @@ export class MarkdownParser {
     #references: ReadonlyMap<string, string> = new Map();
     /** Whether a line end in a paragraph is a break, as in pasted text. */
     readonly #isBreaking: boolean;
+    /** Find the subject of a typed word, absent to read each as text. */
+    readonly #mention: ((word: string) => Subject | undefined) | undefined;
 
-    /** Read Markdown; a line end in a paragraph is a space unless breaks are on. */
-    constructor(options: { readonly breaks?: boolean } = {}) {
+    /** Read Markdown, a line end as a space and a typed word as text by default. */
+    constructor(
+        options: {
+            readonly breaks?: boolean;
+            readonly mention?: (word: string) => Subject | undefined;
+        } = {},
+    ) {
         this.#isBreaking = options.breaks === true;
+        this.#mention = options.mention;
     }
 
     /** Read the text so far. */
@@ -68,7 +77,7 @@ export class MarkdownParser {
         const finished = new Map(
             isSame ? this.#sections.slice(0, -1).map((section) => [section.from, section]) : [],
         );
-        const inline = new Inline(this.#text, references, this.#isBreaking);
+        const inline = new Inline(this.#text, references, this.#isBreaking, this.#mention);
         this.#sections = sectionsOf(tree, inline, finished);
     }
 
@@ -87,7 +96,7 @@ export class MarkdownParser {
 
         // else the last from its closed text, its places moved back into the whole
         const text = closed(this.#text.slice(last.from));
-        const inline = new Inline(text, this.#references, this.#isBreaking);
+        const inline = new Inline(text, this.#references, this.#isBreaking, this.#mention);
         const reread = sectionsOf(PARSER.parse(text), inline, new Map(), last.from);
         this.#blocks = TextBlock.kept(
             folded([...this.#sections.slice(0, -1), ...reread].flatMap(({ blocks }) => blocks)),
