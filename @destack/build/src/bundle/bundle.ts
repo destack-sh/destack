@@ -3,8 +3,10 @@ import { MediaType } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
 import {
     BUNDLE_LINKAGES,
+    BuildImage,
     type BuildLayer,
     BuildManifest,
+    type BuildReader,
     parseImports,
 } from "@destack/package/manifest";
 import { canonicalize, Digest, type DigestCrypto, Format, present, schema } from "@destack/schema";
@@ -481,6 +483,19 @@ export class BuildBundle {
     /** Take the bundle runtimes among a machine's targets. */
     static runtimes(targets: readonly Runtime[]): BuildBundleRuntime[] {
         return BUNDLE_RUNTIMES.filter((runtime) => targets.includes(runtime));
+    }
+
+    /** Read the builds a runtime loads of an image: the root alone where a bundle links them. */
+    static async loads(
+        image: BuildImage,
+        runtime: Runtime,
+        read: (build: Digest) => Promise<BuildReader | undefined>,
+    ): Promise<ReadonlySet<Digest>> {
+        const isBundled = BuildBundle.runtimes([runtime]).length > 0;
+
+        return isBundled
+            ? new Set([image.root])
+            : await BuildImage.loads(image, runtime, read, "export");
     }
 
     /** Take the runtimes a layer bundles its platform for. */

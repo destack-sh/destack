@@ -1560,6 +1560,84 @@ test("pull one output", async () => {
     });
 });
 
+test("pull a dependency without the code a bundle links", async () => {
+    // serve an app and a package it imports, both built for the browser and Bun, each with a catalog
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using served = await openStore(join(directory, "served"), environment);
+    await using pulled = await openStore(join(directory, "pulled"), environment);
+    const put = async (
+        name: string,
+        imports: readonly string[],
+        built: BuildManifest["package"],
+    ): Promise<Digest> => {
+        const { bun } = bunOutputs({ ".": imports });
+        const { exports, ...output } = present(bun, "the Bun output");
+        const entry = { ...present(exports["."], "the export"), path: "browser/index.js" };
+        const browser = { ...output, runtime: "browser", directory: "browser" } as const;
+
+        return await served.store.put(
+            await written(
+                {
+                    "package.json": `{"name":"${name}"}\n`,
+                    "locale/de.json": `{"name":"${name}"}\n`,
+                    "bun/index.js": `export const bun = "${name}";\n`,
+                    "browser/index.js": `export const browser = "${name}";\n`,
+                },
+                environment.crypto,
+                { bun: { ...output, exports }, browser: { ...browser, exports: { ".": entry } } },
+                built,
+            ),
+        );
+    };
+    const tiny = await put("tiny", [], TINY);
+    const answer = await put("answer", ["tiny"], ANSWER);
+    const digest = await served.store.putImage(imageOf(answer, { tiny }));
+    const root = { kind: "image", digest } as const;
+    const prefix = `/packages/${BuildObject.path(root)}/`;
+    const client = new RemoteBuildStore(`https://packages.test${prefix}`, (request) =>
+        new BuildStoreServer(served.store, MOUNT, { pull: async () => {} }).fetch(request),
+    );
+
+    // list the files that arrived of both
+    const arrived = () =>
+        Promise.all(
+            [answer, tiny].map(async (build) => {
+                const listed = await (await pulled.store.contents(build)).files();
+                const stored = await pulled.store.has(listed.map((file) => file.digest));
+
+                return listed
+                    .filter((file, index) => stored[index] === true)
+                    .map((file) => file.path)
+                    .filter((path) => !path.startsWith("manifest/"));
+            }),
+        );
+
+    // pull the image for the browser, delete garbage, then pull it for Bun
+    await pulled.store.pull(client, root, ["browser"]);
+    await pulled.store.retain("space", new Set([digest]));
+    await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
+    await collect(pulled.store);
+    const browser = await arrived();
+    await pulled.store.pull(client, root, ["bun"]);
+    expect({
+        browser,
+        isLoadable: await pulled.store.isLoadable(root, ["browser", "bun"]),
+        bun: await arrived(),
+    }).toEqual({
+        browser: [
+            ["browser/index.js", "locale/de.json", "package.json"],
+            ["locale/de.json", "package.json"],
+        ],
+        isLoadable: true,
+        bun: [
+            ["browser/index.js", "bun/index.js", "locale/de.json", "package.json"],
+            ["bun/index.js", "locale/de.json", "package.json"],
+        ],
+    });
+});
+
 test("record later outputs", async () => {
     // serve two builds sharing their Bun output's files
     await using simulation = testSimulation();

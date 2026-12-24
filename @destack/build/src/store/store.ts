@@ -363,12 +363,8 @@ export class BuildStore<
             const loaded =
                 image === undefined
                     ? new Set([root.digest])
-                    : await BuildImage.loads(
-                          image,
-                          runtime,
-                          async (build) =>
-                              (await stored(build, runtime)) ? opened.get(build) : undefined,
-                          "export",
+                    : await BuildBundle.loads(image, runtime, async (build) =>
+                          (await stored(build, runtime)) ? opened.get(build) : undefined,
                       );
             for (const build of loaded) {
                 if (build !== first && !(await stored(build, runtime))) {
@@ -2240,8 +2236,10 @@ export class BuildStore<
                     files: await reader.runFiles([output.runtime]),
                 })),
             );
+            const runtimes = Object.values(reader.manifest.outputs).map(({ runtime }) => runtime);
+            const linked = await reader.linkedFiles(runtimes);
             const size = found(sizes, digest);
-            builds.set(digest, { size, files: distinctFiles(distributed), outputs });
+            builds.set(digest, { size, files: distinctFiles(distributed), linked, outputs });
         }
 
         // find which of every listed file lies in the store itself, at once, and which in its layer
@@ -2295,13 +2293,7 @@ export class BuildStore<
         // record each build whole, else each output whose files are all here, then each image
         await this.database.transaction(async (transaction) => {
             for (const [digest, build] of builds) {
-                await BuildStore.#recordBuild(
-                    transaction,
-                    digest,
-                    build,
-                    locate,
-                    found(readers, digest),
-                );
+                await BuildStore.#recordBuild(transaction, digest, build, locate);
             }
             for (const { digest, size, image } of images) {
                 // record the image over the layer once one of its builds relies on it
@@ -2329,7 +2321,6 @@ export class BuildStore<
         digest: Digest,
         build: RecordedBuild,
         locate: FileLocator,
-        reader: BuildReader,
     ): Promise<void> {
         // record it whole with its files, and the layer holding the ones the store lacks
         const { size } = build;
@@ -2338,10 +2329,12 @@ export class BuildStore<
             const referenced = build.files.map((file) => file.digest);
             await BuildStore.#recordManifest(transaction, digest, size, referenced, whole.layer);
         }
-        // record its lists, then each output whose files are all here
+        // record its lists and the catalogs here, then each output whose files are all here
         else {
-            const lists = reader.lists().map((file) => file.digest);
-            await BuildStore.#reference(transaction, digest, lists);
+            const linked = build.linked.filter((file) => locate([file]) !== undefined);
+            await BuildStore.#reference(transaction, digest, [
+                ...new Set(linked.map((file) => file.digest)),
+            ]);
             await transaction
                 .insert(buildManifest)
                 .values({ digest, size, isComplete: false })
@@ -2541,6 +2534,8 @@ interface RecordedBuild {
     readonly size: number;
     /** The distinct files it distributes. */
     readonly files: readonly PackageFile[];
+    /** The files runtimes read of it beside a bundle: its lists and catalogs. */
+    readonly linked: readonly PackageFile[];
     /** The files each output runs, by name. */
     readonly outputs: readonly { readonly name: string; readonly files: readonly PackageFile[] }[];
 }

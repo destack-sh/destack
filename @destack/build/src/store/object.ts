@@ -3,6 +3,7 @@ import { BuildImage } from "@destack/package/manifest";
 import { PackageFile } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
 import { TarballEntry } from "@destack/package/archive";
+import { BuildBundle } from "../bundle/bundle.ts";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "./store.ts";
 
@@ -98,7 +99,7 @@ export const BuildObject = {
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
         runtimes: readonly Runtime[],
     ): Promise<BuildObject[]> {
-        // take every root's builds once, and the builds each runtime imports
+        // take every root's builds once, and the builds each runtime loads
         const builds = new Set<Digest>();
         const imported = new Map<Digest, Set<Runtime>>();
         for (const root of roots) {
@@ -110,23 +111,20 @@ export const BuildObject = {
                 const reached =
                     image === undefined
                         ? [root.digest]
-                        : await BuildImage.loads(
-                              image,
-                              runtime,
-                              (build) => store.contents(build),
-                              "export",
-                          );
+                        : await BuildBundle.loads(image, runtime, (build) => store.contents(build));
                 for (const build of reached) {
                     imported.set(build, (imported.get(build) ?? new Set()).add(runtime));
                 }
             }
         }
 
-        // take what the runtimes importing each build run of it, from its manifest
+        // take what the runtimes loading each build run of it, and what they read beside a bundle
+        const bundled = BuildBundle.runtimes(runtimes);
         const files = new Map<Digest, BuildObject>();
         for (const build of builds) {
             const reader = await store.contents(build);
-            for (const file of await reader.runFiles([...(imported.get(build) ?? [])])) {
+            const run = await reader.runFiles([...(imported.get(build) ?? [])]);
+            for (const file of [...run, ...(await reader.linkedFiles(bundled))]) {
                 files.set(file.digest, { kind: "file", digest: file.digest, size: file.size });
             }
         }
