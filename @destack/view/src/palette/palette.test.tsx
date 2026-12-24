@@ -1,8 +1,8 @@
-import { Keyboard, Localization, Shortcut, SOURCE_LOCALE, t } from "@destack/locale";
+import { Keyboard, Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineAction, Keybinding, Place } from "@destack/object";
+import { defineAction, Place } from "@destack/object";
 import { ActionRegistry } from "../page/action.ts";
 import { undo } from "../declare/action.ts";
 import { flush } from "../solid/reactive.ts";
