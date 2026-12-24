@@ -1,5 +1,3 @@
-import type { Environment } from "@destack/environment";
-import type {} from "@destack/environment/browser";
 import type { DatabaseEnvironment } from "../database/connection.ts";
 import type { DriverValue } from "../table/column.ts";
 import init, {
@@ -36,6 +34,19 @@ const STEP_WARNING = "sqlite3_step() rc=";
 
 /** The runtime's pool of access handles to files of the origin's private file system. */
 type WasmPool = Awaited<ReturnType<Awaited<ReturnType<typeof init>>["installOpfsSAHPoolVfs"]>>;
+
+/** An environment with the locks the origin's pages and workers share. */
+interface LockEnvironment {
+    /** The locks, as the Web LockManager API has them. */
+    readonly locks: {
+        /** Take a named lock while a callback runs. */
+        readonly request: (
+            name: string,
+            options: Readonly<Record<string, never>>,
+            callback: () => Promise<void>,
+        ) => Promise<void>;
+    };
+}
 
 /** One prepared WASM SQLite statement with its cached column names for object reads. */
 interface WasmStatement {
@@ -252,7 +263,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
     /** Open a file of the origin's private file system, which one worker holds at a time. */
     static async opfs(
         name: string,
-        environment: DatabaseEnvironment & Environment<"locks">,
+        environment: DatabaseEnvironment & LockEnvironment,
         poolName?: string,
     ): Promise<WasmClient> {
         // load the runtime, then take or reuse the pool of access handles, each step in its span
@@ -293,7 +304,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
     static #pool(
         sqlite: Awaited<ReturnType<typeof init>>,
         name: string,
-        { locks }: Environment<"locks">,
+        { locks }: LockEnvironment,
     ): Promise<WasmPool> {
         // wait for the last realm's handles to close
         const installed = Promise.withResolvers<WasmPool>();
