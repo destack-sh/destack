@@ -325,10 +325,13 @@ export class Draggable implements DragSource {
                     if (event.isCancelled) {
                         manager.cancel();
                     }
-                    // open the item's menu
+                    // open the menu of what the finger pressed
                     else if (this.#isResting) {
                         manager.cancel();
-                        requestMenu(event.target, event);
+                        const x = event.clientX - event.offsetX;
+                        const y = event.clientY - event.offsetY;
+                        const pressed = event.target.ownerDocument.elementFromPoint(x, y);
+                        requestMenu(present(pressed, "the element the finger pressed"), event);
                     }
                     // drop the item
                     else {
