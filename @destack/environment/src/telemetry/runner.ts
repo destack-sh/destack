@@ -75,12 +75,20 @@ export interface SpanOptions {
     readonly signal?: AbortSignal;
 }
 
+/** The attributes of a metric: bounded values, so ours take no number, such as a position. */
+export interface MetricAttributes {
+    /** An attribute of ours. */
+    readonly [name: `destack.${string}`]: string | boolean | undefined;
+    /** An attribute of OpenTelemetry's conventions, such as an HTTP status. */
+    readonly [name: string]: string | boolean | number | undefined;
+}
+
 /** The duration a span records: its metric's name and its bounded attributes, never identifiers. */
 export interface SpanDuration {
     /** The metric's name, such as `rpc.server.call.duration`, else `<span>.duration`. */
     readonly name?: string;
     /** The bounded attributes, or a function reading them once the work ends, none by default. */
-    readonly attributes?: Attributes | (() => Attributes);
+    readonly attributes?: MetricAttributes | (() => MetricAttributes);
 }
 
 /** Run work in a child span named by a literal name, or read the active span to add attributes. */
@@ -103,7 +111,7 @@ export interface SpanRunner {
     /** Time work apart from any span, recording its seconds and failure, and handing them over. */
     readonly measure: <Result>(
         name: string,
-        attributes: Attributes,
+        attributes: MetricAttributes,
         run: () => Promise<Result>,
         measured?: (seconds: number) => void,
     ) => Promise<Result>;
