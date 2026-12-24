@@ -196,7 +196,7 @@ test("release traces whose child outlives its root", async () => {
         await stream;
     });
 
-    // keep the slow stream alone, as no quiet trace pushed it out
+    // pass only the slow stream, as no quiet trace pushed it out
     expect(exported).toEqual(["span stream"]);
 });
 

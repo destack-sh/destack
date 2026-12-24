@@ -468,7 +468,7 @@ export class PartyFollows {
     readonly #follows = new Map<number, FollowState>();
     /** The latest position a follow of the party reached or was asked for. */
     #position: LogPosition | undefined;
-    /** The changes to send once the other follows of their replicas reach their positions. */
+    /** The changes to send once the other follows of their replicas are at their positions. */
     #changes: Advance[] = [];
     /** The latest position each replica was beaten for. */
     readonly #beats = new WeakMap<PartyFollow["replica"], LogPosition>();
@@ -923,7 +923,7 @@ export class ObjectChannel implements ObjectRemote {
         return PushResult.parse(answer);
     }
 
-    /** Hold more object types in a scope's replica at the node, describing the unknown ones. */
+    /** Declare more object types in a scope's replica at the node, describing the unknown ones. */
     async declare(
         scope: string,
         types: readonly sync.ObjectTypeReference[],

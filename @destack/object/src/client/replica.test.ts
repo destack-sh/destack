@@ -2106,7 +2106,7 @@ test("show the device's connection and waiting changes in a tab", async () => {
 });
 
 test("tell a predicted duplicate as the home does", async () => {
-    // keep one label of each name
+    // allow one label of each name
     const label = defineObject(
         {
             name: "label",
@@ -2168,7 +2168,7 @@ test("send a presence once its new object is at the home", async () => {
         remote: {
             ...holdRemote(remote, released, new Set()),
             push: async (home, { mutations }) => {
-                // hold the creation, then answer every call as its home does
+                // delay the creation, then answer every call as its home does
                 const calls = mutations.flatMap((each) => each.calls);
                 if (calls.some((call) => call.type.type === "notebook")) {
                     await released;

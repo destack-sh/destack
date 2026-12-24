@@ -1684,7 +1684,7 @@ function titleArgument(title: string | undefined): Pick<Command, "arguments"> {
 
 /** Read a creation's options with its title argument, refusing a title given twice. */
 function titledOptions(title: string | undefined, call: CommandCall): CommandCall["options"] {
-    // keep the options without a title argument
+    // list only the options without a title argument
     const word = title === undefined ? "" : (call.arguments[title] ?? "");
     if (title === undefined || word === "") {
         return call.options;

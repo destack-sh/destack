@@ -584,7 +584,7 @@ test("search a type the store serves after it opened", async () => {
 });
 
 test("find only the objects the caller has a named permission on", async () => {
-    // keep notes each read by their owner, and written by their editor
+    // store notes each read by their owner, and written by their editor
     const note = defineObject(
         {
             name: "note",
@@ -602,7 +602,7 @@ test("find only the objects the caller has a named permission on", async () => {
         (method) => ({ create: method.create({ permission: "read" }), list: method.list() }),
     );
 
-    // keep memos everyone reads, without a permission to write
+    // store memos everyone reads, without a permission to write
     const memo = defineObject(
         {
             name: "memo",

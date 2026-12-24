@@ -68,7 +68,7 @@ export class Inline {
         isBreaking: boolean,
         mention: MentionFinder | undefined,
     ) {
-        // keep the text and how to read it
+        // remember the text and how to read it
         this.#text = text;
         this.#references = references;
         this.#isBreaking = isBreaking;

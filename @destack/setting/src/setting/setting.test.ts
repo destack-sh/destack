@@ -237,7 +237,7 @@ test("remove a key of a merged setting", () => {
         setting.resolve(selection, [{ ...stored, value: inside }], chain),
     );
 
-    // keep the person's other choice, and refuse a value of the wrong type
+    // read the person's other choice, and refuse a value of the wrong type
     const kept = after.resolve(selection, [stored], chain);
     const refused = after.resolve(selection, [broken], chain);
     const standing = { kind: "default", package: notes };

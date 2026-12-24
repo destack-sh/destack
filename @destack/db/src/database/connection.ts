@@ -667,7 +667,7 @@ export class DatabaseConnection<
         );
         await scope.span("destack.database.apply", {}, () => this.apply(plan, manager, owner));
 
-        // keep the earlier stamps while the plan leaves every table they describe as it was
+        // add to the earlier stamps while the plan changes no table they describe
         const tableNames = plan.steps.map((step) => Address.split(step.target)[1]);
         const isAdding =
             plan.dropped.length === 0 &&

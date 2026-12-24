@@ -700,7 +700,7 @@ test("move text from a title to a body as one change", async () => {
     expect(alice.errors).toEqual([]);
 });
 
-/** Open alice's device over a home whose stream the test holds, and bob's beside it. */
+/** Open alice's device over a home whose stream the test delays, and bob's beside it. */
 async function openHeld() {
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -759,7 +759,7 @@ test.for([
     { name: "before the home has it", held: ["stream", "push"] as const },
     { name: "after the home has it", held: ["stream"] as const },
 ])("open the text of a document created here at once, $name", async ({ held: holding }) => {
-    // hold the home's answers, then create a document and open its body
+    // delay the home's answers, then create a document and open its body
     const { held, answer, create, open } = await openHeld();
     const isPushed = holding.length === 1;
     if (!isPushed) {

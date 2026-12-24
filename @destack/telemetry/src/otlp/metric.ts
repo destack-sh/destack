@@ -21,7 +21,7 @@ const METRIC_INTERVAL_MILLISECONDS = 60_000;
 /**
  * What an export leaves out: a database's timings by table, about three of four points of a space.
  *
- * Tests and benches read them in the process, and a slow statement keeps its span.
+ * Tests and benches read them in the process, and a slow statement still has its span.
  */
 const EXPORTED_VIEWS: readonly ViewOptions[] = [
     { instrumentName: "destack.db.*", aggregation: { type: AggregationType.DROP } },
