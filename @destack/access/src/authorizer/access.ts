@@ -72,7 +72,11 @@ export class Access {
     readonly partition: string | undefined;
     /** The next moment time changes the caller's relationships, sets, roles or elevation. */
     readonly until: number | undefined;
-    /** The chain's and the caller's roles as one JSON list of `[permission, role, binding?]`. */
+    /**
+     * The chain's roles by permission and the caller's bindings, as one JSON list.
+     *
+     * A role is `[permission, role, binding?]`, and a binding is `[null, role, binding]`.
+     */
     readonly roleKey: string;
     /** The role bindings of the caller's authority, in any scope. */
     readonly bindings: readonly RoleBinding[];
@@ -179,6 +183,7 @@ export class Access {
                 granted.flatMap((role) => entries(key, role)),
             ),
             ...owning.flatMap((role) => entries(OWNING, role)),
+            ...resolved.bindings.map(({ id, roleId }) => [null, roleId, id]),
         ]);
     }
 

@@ -1327,6 +1327,80 @@ databaseTest(
     },
 );
 
+databaseTest("decide again once a caller loses a role on the scope", async ({ fixture }) => {
+    // let bob read every node of a space by a role
+    const { database, authorizer, bob, environment } = fixture;
+    const access = new TestAccess(database, environment);
+    const reader = { name: "reader", description: "", permissions: [node.permission("read")] };
+    const place = space.reference("account-1", "personal");
+    const role = await access.replicateRole(place, reader, bob.subject, 1);
+    const target = node.reference("personal", "a");
+    const isAllowed = async () => {
+        const snapshot = database.snapshot();
+        const resolved = await authorizer.resolve(snapshot, "personal", bob);
+        const asked = node.permission("read");
+
+        return (await authorizer.check(snapshot, asked, target, resolved)).isAllowed;
+    };
+
+    // decide it twice, then once the role went
+    const bound = [await isAllowed(), await isAllowed()];
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.roleId, schema.identifier("role").parse(role))),
+    );
+    expect({ bound, unbound: await isAllowed() }).toEqual({
+        bound: [true, true],
+        unbound: false,
+    });
+});
+
+databaseTest("decide again once a caller leaves a crew", async ({ fixture }) => {
+    // let the members of the crew in a plan's field read the plan
+    const { database, bob, environment } = fixture;
+    const crew = new Policy(module1.package, {
+        name: "crew",
+        relations: { member: { subjects: [principal.user] } },
+        permissions: { read: none() },
+    });
+    const plan = new Policy(module1.package, {
+        name: "plan",
+        relations: { crew: { subjects: ["crew#member"], grantedBy: null } },
+        permissions: { read: relation("crew") },
+    });
+    const mapping: TableMapping = {
+        policy: plan,
+        table: teamTable,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: { crew: { column: "member" } },
+    };
+    const authorizer = new Authorizer([...policies, crew, plan], [...mappings, mapping]);
+    const target = plan.reference("personal", "plan");
+    await database.insert(teamTable).values({ id: "plan", scope: "personal", member: "crew" });
+    const access = new TestAccess(database, environment);
+    const object = crew.reference("personal", "crew");
+    const id = await access.replicateRelationship(object, "member", bob.subject, 1);
+    const isAllowed = async () => {
+        const snapshot = database.snapshot();
+        const resolved = await authorizer.resolve(snapshot, "personal", bob);
+        const asked = plan.permission("read");
+
+        return (await authorizer.check(snapshot, asked, target, resolved)).isAllowed;
+    };
+
+    // decide it twice, then once bob left
+    const joined = [await isAllowed(), await isAllowed()];
+    await database.transaction(
+        async (transaction) =>
+            await transaction.delete(accessRelationship).where(eq(accessRelationship.id, id)),
+    );
+    expect({ joined, left: await isAllowed() }).toEqual({ joined: [true, true], left: false });
+});
+
 databaseTest(
     "keep accesses that read the caller's scopes apart from given ones",
     async ({ fixture }) => {

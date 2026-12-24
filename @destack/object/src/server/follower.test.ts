@@ -289,6 +289,58 @@ test("redecide on access changes", async () => {
     ]);
 });
 
+test("tell the access with a role from the access without", async () => {
+    // let ada read the notebooks of a space by a role there
+    const world = testSimulation().environment("test");
+    const { tables } = tablesOf({
+        packages: [objectPackage, { objects: { space, notebook, note }, tables: [] }],
+        follows: [],
+        tables: [],
+    });
+    const storage = await TestDatabase.create(tables, { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const place = space.reference(Scope.universe.id, spaceId);
+    const access = new TestAccess(database, world);
+    await access.replicateScope(place, space.policy);
+    const permissions = [notebook.permission("read")];
+    const role = await access.replicateRole(
+        place,
+        { name: "reader", description: "", permissions },
+        ada,
+        1,
+    );
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: principal.space.reference(Scope.universe.id, spaceId),
+        servers: serversOf([space, notebook, note]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: notebook.package },
+    });
+
+    // name her access, then again once she lost the role, which a replica resumes by
+    const named = async () => {
+        const context = AccessContext.of(Caller.of(ada), world.clock.now());
+        const audience = await Follower.of(store, spaceId, context);
+
+        return [audience.key, await audience.digest(world.crypto)];
+    };
+    const [before, again] = [await named(), await named()];
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.roleId, schema.identifier("role").parse(role))),
+    );
+    const after = await named();
+    expect({
+        again: before.map((name, index) => name === again[index]),
+        after: before.map((name, index) => name === after[index]),
+    }).toEqual({ again: [true, true], after: [false, false] });
+});
+
 /** Shelves of a space, read by their viewers. */
 const shelf = defineObject({
     name: "shelf",
