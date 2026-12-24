@@ -63,7 +63,8 @@ import {
 } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { RequestId } from "@destack/sync";
-import { ChannelReplica, ObjectChannel } from "@destack/object/client/browser";
+import { ChannelReplica } from "@destack/object/client/browser";
+import { ObjectChannelServer } from "@destack/object/device/browser";
 import { DeviceElection } from "@destack/object/client/election";
 import { broadcastChannel } from "@destack/db/channel";
 import {
@@ -571,27 +572,33 @@ export class MemorySpace {
             this.channel,
             MemorySpace.#build,
             async () => {
+                // read the person's replica and its connection
                 const node = await this.#served(this.person.id);
                 const remote = present(
                     this.#remotes.get(this.person.id),
                     "the connection of the person's scope",
                 );
 
-                return ObjectChannel.serve(
+                // serve it to the framed pages
+                const server = new ObjectChannelServer(
                     broadcastChannel(`destack:${this.channel}`, this.#environment),
-                    node,
                     {
-                        ...node.$store.asRemote(Caller.of(this.person)),
-                        reconnect: () => remote.reconnect(),
-                        describe: (scope, signal) => remote.describe(scope, signal),
-                        declarations: (scope, build, kind, signal) =>
-                            remote.declarations(scope, build, kind, signal),
-                        types: (scope, types, signal) => remote.types(scope, types, signal),
+                        node,
+                        remote: {
+                            ...node.$store.asRemote(Caller.of(this.person)),
+                            reconnect: () => remote.reconnect(),
+                            describe: (scope, signal) => remote.describe(scope, signal),
+                            declarations: (scope, build, kind, signal) =>
+                                remote.declarations(scope, build, kind, signal),
+                            types: (scope, types, signal) => remote.types(scope, types, signal),
+                        },
+                        replicas: async (scope) => await this.#served(scope),
+                        ended: DeviceElection.ended(this.#environment),
                     },
                     this.#environment,
-                    async (scope) => await this.#served(scope),
-                    DeviceElection.ended(this.#environment),
                 );
+
+                return () => server.close();
             },
             this.#environment,
         );
