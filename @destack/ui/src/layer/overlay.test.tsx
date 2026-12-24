@@ -1,4 +1,5 @@
 import { expect, test } from "@destack/test";
+import { useLocale } from "@destack/view";
 import { render } from "@destack/view/test";
 import { FieldContext, FieldState, useFieldState } from "../field/state.ts";
 import { JoinContext, useJoin } from "../join/index.ts";
@@ -18,6 +19,7 @@ test("render apart from the trigger's group", () => {
                 new FieldState(
                     () => false,
                     () => false,
+                    useLocale(),
                 )
             }
         >

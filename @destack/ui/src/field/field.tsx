@@ -344,6 +344,7 @@ export const Field = defineComponent({
         const fieldState = new FieldState(
             () => properties.invalid,
             () => properties.disabled,
+            useLocale(),
             untrack(() => properties.field),
             untrack(() => properties.orientation) === "horizontal",
         );

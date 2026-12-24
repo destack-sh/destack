@@ -164,9 +164,9 @@ test("ask several inputs by form", async () => {
     await wait(0);
 
     expect({ before, between, ran }).toEqual({
-        // show what the browser says of its own controls
-        before: ["Constraints not satisfied", "Constraints not satisfied"],
-        between: ["Constraints not satisfied"],
+        // ask for both at once, then for the color
+        before: ["Enter a value", "Choose an option"],
+        between: ["Choose an option"],
         ran: [{ title: "Lisbon", color: "blue", isShared: false }],
     });
 });

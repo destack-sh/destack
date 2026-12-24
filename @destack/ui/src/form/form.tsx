@@ -23,7 +23,7 @@ import { type ElementProperties, renderElement } from "../render/index.ts";
 /** What a form and its inputs ask of its draft. */
 type Draft = Pick<
     FormControl<never>,
-    "status" | "error" | "isEdited" | "isWaiting" | "submit" | "reset" | "wait"
+    "status" | "error" | "isEdited" | "isWaiting" | "check" | "submit" | "reset" | "wait"
 >;
 
 /** The draft of the nearest form, which inputs hold submits by, null outside one. */
@@ -55,15 +55,21 @@ export function Form(properties: FormProperties): JSX.Element {
     // submit what neither the browser nor the draft refuses, once at a time
     const rest = omit(properties, "form");
     const send = (event: SubmitEvent & { readonly currentTarget: HTMLFormElement }): void => {
-        // leave a submission under way, and what the browser refuses
+        // leave a submission under way
         event.preventDefault();
         const { currentTarget } = event;
-        const isPending = properties.form.status() === "pending";
-        if (isPending || !currentTarget.reportValidity() || properties.form.submit()) {
+        if (properties.form.status() === "pending") {
             return;
         }
 
-        // focus what the draft refuses first
+        // show what the controls and the draft refuse at once, and submit without a refusal
+        const isValid = currentTarget.reportValidity();
+        const isAccepted = properties.form.check();
+        if (isValid && isAccepted && properties.form.submit()) {
+            return;
+        }
+
+        // focus the first refused control
         flush();
         currentTarget
             .querySelector<HTMLElement>(

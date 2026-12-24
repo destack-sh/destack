@@ -22,6 +22,14 @@ interface Trip {
     readonly isAgreed: boolean;
 }
 
+/** Type a text into an input. */
+function typeInto(input: HTMLInputElement | undefined, text: string): void {
+    const typed = present(input, "the input");
+    typed.value = text;
+    typed.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    flush();
+}
+
 /** Draw a trip's form, settling each submission as the test says. */
 function draw() {
     const [start, setStart] = createSignal<Trip>({
@@ -144,6 +152,58 @@ test("show and focus refusals", () => {
         document.activeElement === title,
         title.getAttribute("aria-invalid"),
     ]).toEqual([[], ["Enter a value", "Check this to go on"], [], true, "true"]);
+});
+
+test("show what controls and the draft refuse at once", () => {
+    // ask for a name and an address by the controls, and for a yes by the draft
+    const sent: unknown[] = [];
+    const { container } = render(() => {
+        const form = useForm({
+            values: () => ({ name: "", email: "", isAgreed: false }),
+            schema: schema.object({ isAgreed: schema.literal(true) }),
+            submit: (values) => void sent.push(values),
+            draft: FormDraft.memory(
+                schema.object({
+                    name: schema.string().exactOptional(),
+                    email: schema.string().exactOptional(),
+                    isAgreed: schema.boolean().exactOptional(),
+                }),
+            ),
+        });
+
+        return (
+            <Form form={form}>
+                <Field field={form.field("name")}>
+                    <Input required />
+                    <FieldError />
+                </Field>
+                <Field field={form.field("email")}>
+                    <Input type="email" />
+                    <FieldError />
+                </Field>
+                <Field field={form.field("isAgreed")}>
+                    <Checkbox />
+                    <FieldError />
+                </Field>
+            </Form>
+        );
+    });
+    const [name, email] = container.querySelectorAll("input");
+    const errors = () =>
+        [...container.querySelectorAll("[role=alert]")].map((each) => each.textContent);
+
+    // submit an address without a host, then name the person
+    typeInto(email, "ada");
+    present(container.querySelector("form"), "the form").requestSubmit();
+    flush();
+    const refused = [errors(), document.activeElement === name];
+    typeInto(name, "Ada");
+
+    expect({ refused, left: errors(), sent }).toEqual({
+        refused: [["Enter a value", "Enter an email address", "Check this to go on"], true],
+        left: ["Enter an email address", "Check this to go on"],
+        sent: [],
+    });
 });
 
 test("report failure and reset", async () => {
