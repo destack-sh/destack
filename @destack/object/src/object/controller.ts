@@ -250,7 +250,7 @@ export const ObjectController = {
                       const context = ObjectController.context(
                           store,
                           object,
-                          work.name,
+                          object.decides(work.name),
                           originated,
                           following,
                       );
@@ -327,7 +327,7 @@ export const ObjectController = {
                     const context = ObjectController.context(
                         store,
                         object,
-                        work.name,
+                        object.decides(work.name),
                         originated,
                         reconciliation,
                     );
@@ -425,7 +425,7 @@ export const ObjectController = {
     context(
         store: ObjectStore,
         object: ObjectType,
-        condition: string,
+        condition: string | undefined,
         rows: readonly Row[],
         reconciliation: Reconciliation,
     ): ObjectReconciliation {
@@ -446,6 +446,13 @@ export const ObjectController = {
                 },
             );
         const observe: ObjectReconciliation["observe"] = async (observed, row, report) => {
+            // require a condition of the observed type
+            if (condition === undefined || !observed.conditions.includes(condition)) {
+                throw new TypeError(
+                    `controller of '${object.name}' cannot observe '${observed.name}': decides no condition of it`,
+                );
+            }
+
             // skip a report the row has
             if (Report.isRecorded(row, report, condition)) {
                 return row;
@@ -484,7 +491,7 @@ export const ObjectController = {
         const context = ObjectController.context(
             store,
             object,
-            declared.name,
+            object.decides(declared.name),
             rows,
             reconciliation,
         );

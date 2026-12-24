@@ -98,8 +98,8 @@ const gate = defineObject(
         {
             name: "sync",
             when: { deletedAt: { isNull: true } },
-            // refuse, fail or hold each gate as its outcome says
-            reconcile: async ({ rows, signal }) => {
+            // end each pass as its outcome says
+            reconcile: async ({ rows, signal, store, observe }) => {
                 for (const row of rows) {
                     passes.outcomes.push(row.outcome);
                     if (row.outcome === "held") {
@@ -120,6 +120,11 @@ const gate = defineObject(
                         throw Failure.error(
                             Failure.http("SERVICE_UNAVAILABLE", "service unavailable"),
                         );
+                    } else if (row.outcome === "closed") {
+                        const { id: packageId } = import.meta.destack.package;
+                        await observe(store.requireType({ packageId, type: "gate" }), row, {
+                            decision: { status: "false", reason: "Closed", message: "until noon" },
+                        });
                     } else if (row.outcome === "malformed") {
                         schema.object({ protocol: schema.object({}) }).parse({});
                     }
@@ -578,6 +583,7 @@ test("record lasting reconcile failures", async () => {
             .then(([written]) => written);
     const refused = await create("refused");
     await create("unavailable");
+    await create("closed");
     await loop.idle();
     const state = async () =>
         Object.fromEntries(
@@ -594,9 +600,10 @@ test("record lasting reconcile failures", async () => {
     });
     await loop.idle();
 
-    // record the refusal with its domain and reason, leave the outage unrecorded, and sync the opened gate
+    // record the refusal and the controller's own decision, and sync the opened gate
     expect({ recorded, synced: await state() }).toEqual({
         recorded: {
+            closed: [1, "false", "Closed", "until noon"],
             refused: [
                 1,
                 "false",
@@ -606,6 +613,7 @@ test("record lasting reconcile failures", async () => {
             unavailable: null,
         },
         synced: {
+            closed: [1, "false", "Closed", "until noon"],
             open: [2, "true", "Synced", ""],
             unavailable: null,
         },
