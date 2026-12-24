@@ -111,7 +111,7 @@ function PaletteOpenings(properties: {
     /** Handle the palette starting to load, and showing, failing or taking long. */
     readonly onLoadingChange: (isLoading: boolean) => void;
 }): JSX.Element {
-    // keep the last opening until the closed dialog left the page
+    // show the last opening until the closed dialog left the page
     const palette = usePalette();
     const dialog = useDialog();
     const opening = createMemo<PaletteOpening | null>(

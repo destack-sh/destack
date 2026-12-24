@@ -235,7 +235,7 @@ test("reload an outdated page once nobody uses it", async () => {
     const offered = { atOnce: 0, isOffered: true, afterHiding: 1 };
     expect(await outdate({ isTouched: true })).toEqual(offered);
 
-    // keep a page with work on it until it is clear
+    // leave a page with work on it until it is clear
     const hidden = { isTouched: true, isHidden: true };
     expect({
         unsaved: await outdate({ ...hidden, place: makePageLeave }),

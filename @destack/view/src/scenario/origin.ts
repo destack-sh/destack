@@ -507,7 +507,7 @@ export class ScenarioServer {
             ),
         );
 
-        // keep the view's own query in its path
+        // leave the view's own query in its path
         const query = new URLSearchParams(url.search);
         for (const parameter of HOSTED_PARAMETERS) {
             query.delete(parameter);

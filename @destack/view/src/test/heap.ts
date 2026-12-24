@@ -39,7 +39,7 @@ export class Heap {
     /** Send it a command, passing each piece of a snapshot on, and answer its result. */
     readonly #send: (command: HeapCommand, take: (chunk: string) => void) => Promise<unknown>;
 
-    /** Reach the heap of a page or a worker. */
+    /** Open the heap of a page or a worker. */
     private constructor(
         name: string,
         send: (command: HeapCommand, take: (chunk: string) => void) => Promise<unknown>,
@@ -50,7 +50,7 @@ export class Heap {
 
     /** Open the heaps of a page and of the workers in its browser context. */
     static async open(page: Page, session: CDPSession): Promise<Heap[]> {
-        // reach the page through its own session
+        // open the page through its own session
         const own = new Heap("page", async ({ method, ...rest }, take) => {
             const read = ({ chunk }: { readonly chunk: string }) => take(chunk);
             session.on("HeapProfiler.addHeapSnapshotChunk", read);
@@ -114,7 +114,7 @@ export class Heap {
         return chunks.join("");
     }
 
-    /** Reach a worker through the browser's session, which relays its messages. */
+    /** Open a worker through the browser's session, which relays its messages. */
     static async #worker(name: string, root: CDPSession, targetId: string): Promise<Heap> {
         // attach to the worker
         const attached = await root.send("Target.attachToTarget", { targetId, flatten: false });

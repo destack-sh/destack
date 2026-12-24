@@ -21,7 +21,7 @@ export interface HeldLock {
 
 /** The locks held at a moment. */
 export interface LockSnapshot {
-    /** Each hold, one per holder of a shared lock. */
+    /** Each held lock, one for every page or worker sharing it. */
     readonly held: readonly HeldLock[];
 }
 

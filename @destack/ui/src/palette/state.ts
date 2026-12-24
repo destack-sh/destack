@@ -387,7 +387,7 @@ export class PaletteState {
 
 /** Score the best title a search is or opens, 0 for an empty search or no such title. */
 function openingScore(items: readonly PaletteItem[], search: Search): number {
-    // keep the groups in their order without words
+    // list the groups in their order without words
     if (search.isEmpty) {
         return 0;
     }

@@ -358,7 +358,7 @@ export class FormControl<Values extends object> {
         return !this.isWaiting() && this.#send();
     }
 
-    /** Hold submits and the page until some work a value needs settles, such as a file's upload. */
+    /** Block submits and leaving until some work a value needs settles, such as a file's upload. */
     wait(work: Promise<unknown>): void {
         // count the work until it settles either way
         this.#setWaiting((count) => count + 1);

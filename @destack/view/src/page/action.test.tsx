@@ -2230,7 +2230,7 @@ test("ask for the fields the caller may write", async () => {
 });
 
 test("list an attached creation to those who may create it", async () => {
-    // keep memos people remark on
+    // declare memos people remark on
     const remark = defineObject(
         {
             name: "remark",
@@ -2359,7 +2359,7 @@ test("check sharing an object by the permission its type shares by", async () =>
 });
 
 test("write a command for each target or parent", async () => {
-    // keep memos people remark on
+    // declare memos people remark on
     const remark = defineObject(
         {
             name: "remark",
@@ -2666,7 +2666,7 @@ test("start a creation in the only parent the person may add to", async () => {
     const owned = { owner: field.reference(principal.user).caller() };
     const title = field.string(schema.string()).labeled(t`Title`);
 
-    // keep labels on any type that takes them
+    // declare labels on any type that takes them
     const label = defineObject(
         {
             name: "label",
@@ -2682,7 +2682,7 @@ test("start a creation in the only parent the person may add to", async () => {
         (method) => ({ create: method.create({ title: t`New label` }) }),
     );
 
-    // keep notes in books, each written in by its author
+    // declare notes in books, each written in by its author
     const book = defineObject(
         {
             name: "book",
@@ -2763,7 +2763,7 @@ test("start a creation in the only parent the person may add to", async () => {
 });
 
 test("find the first parent of a creation until there is one", async () => {
-    // keep entries in journals, each with a title and a time zone
+    // declare entries in journals, each with a title and a time zone
     const owner = field
         .reference(principal.user)
         .caller()

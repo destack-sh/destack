@@ -253,7 +253,7 @@ const styles = style.create({
     // a creation's icon beside its title
     title: {
         display: "flex",
-        // keep the icon beside the title above a problem
+        // align the icon with the title above a problem
         alignItems: { default: "center", ":has([data-slot=field-error])": "flex-start" },
         columnGap: space[2],
     },
@@ -452,7 +452,7 @@ export function ActionDialog(properties: {
         });
     };
 
-    // mount the outer questions too, which keeps what the person gave them
+    // mount the outer questions too, with what the person gave them
     const prompts = createMemo(() => {
         const stack: Prompt[] = [];
         for (let current = prompt(); current !== undefined; current = current.outer) {
