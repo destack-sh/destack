@@ -305,7 +305,11 @@ export const ApplyResult = schema.object({
 /** The position a target's replica reached once it applied pushed pages. */
 export type ApplyResult = schema.Infer<typeof ApplyResult>;
 
-/** Whether a caller has a permission on an object, or on a new one in the scope without an id. */
+/**
+ * Whether a caller has a permission on an object, or on a new one in the scope without an id.
+ *
+ * With a child and without an id, whether they may add the child to any object of the type.
+ */
 export const PermissionCheck = ObjectReference.extend({
     /** The object, null for a new one. */
     id: schema.string().min(1).nullable(),

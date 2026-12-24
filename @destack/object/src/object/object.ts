@@ -3831,6 +3831,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.attachments.find(({ object }) => object.same(attachment));
     }
 
+    /** List the types an object of this one goes under: the declared one, else its hosts. */
+    parents(this: ObjectType, types: readonly ObjectType[]): readonly ObjectType[] {
+        // list the hosts among the given types
+        const declared = this.parent?.object;
+        if (declared === "any") {
+            return types.filter((host) => host.#hosting(this) !== undefined);
+        }
+
+        return declared === undefined ? [] : [declared];
+    }
+
     /** Read the types this host takes at an attachment's field, undefined for any type. */
     narrowed(
         attachment: ObjectType,
