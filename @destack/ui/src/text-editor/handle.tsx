@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { nth, present, Uuid } from "@destack/schema";
 import { TextTable } from "@destack/object";
 import * as style from "@destack/style";
-import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, radius, size, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createEffect,
@@ -30,6 +30,7 @@ import {
 } from "../drag/index.ts";
 import { Icon } from "../icon/index.ts";
 import { TopLayer } from "../layer/index.ts";
+import { bleed } from "../page/bleed.stylex.ts";
 import { type AnchorBox, Position, PositionPopover } from "../position/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { type TextEditorState, useTextEditor } from "./state.ts";
@@ -41,6 +42,9 @@ const GAP = 4;
 
 /** The size of a row or column grip, which sits across the table's border, in pixels. */
 const CELL_GRIP = 16;
+
+/** The least width of a line's grip, which its icon fills. */
+const LINE_GRIP = 16;
 
 /** The thickness of a bar that adds a row or a column, short of the next line, in pixels. */
 const EDGE_BAR = 12;
@@ -84,6 +88,12 @@ const styles = style.create({
         borderRadius: radius[2],
         color: color.mutedForeground,
         cursor: "grab",
+    },
+    // fit the page's margin
+    line: {
+        inlineSize: `clamp(${String(LINE_GRIP)}px, ${bleed.margin} - ${String(GAP)}px, ${size[1]})`,
+        minInlineSize: 0,
+        padding: 0,
     },
     // a small grip on the border of a row or column, over the page
     cell: {
@@ -826,7 +836,7 @@ function TextEditorGrip(properties: {
                         void actions.run(openMenu, event.currentTarget).catch(reportError);
                     }
                 }}
-                xstyle={[styles.button, target !== "line" && styles.cell]}
+                xstyle={[styles.button, target === "line" ? styles.line : styles.cell]}
             >
                 <Icon icon={target === "column" ? "grip" : "grip-vertical"} />
             </Button>
