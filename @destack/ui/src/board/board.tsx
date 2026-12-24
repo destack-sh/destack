@@ -1041,8 +1041,8 @@ export class BoardState {
         );
     }
 
-    /** Report whether a cell takes an item: a hidden cell in a lane only that lane's cards. */
-    takes(cell: BoardCell, key: string): boolean {
+    /** Report whether a cell accepts an item: a hidden cell in a lane only that lane's cards. */
+    accepts(cell: BoardCell, key: string): boolean {
         // refuse a card the owner bars from the column
         const isCard = this.collection.has(key);
         if (isCard && !this.isAllowed(key, cell.column)) {
@@ -2202,7 +2202,7 @@ export function BoardColumnContent<Item>(
                 accepts={accepts()}
                 group={board.laneGroup(cell.lane)}
                 isEndOnly={isHidden()}
-                allows={(item) => board.takes(cell, item)}
+                allows={(item) => board.accepts(cell, item)}
                 target={(element) => board.targetOf(cell, element)}
                 data-slot="board-column-content"
                 data-hidden={isHidden() ? "" : undefined}
