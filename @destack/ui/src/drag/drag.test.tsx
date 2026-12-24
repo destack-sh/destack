@@ -1,5 +1,5 @@
 import { present } from "@destack/schema";
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { flush, useEnvironment, useLocale } from "@destack/view";
 import { render, testWorld } from "@destack/view/test";
 import {
@@ -222,13 +222,10 @@ test("ask for the menu of an event let go in place", async () => {
         asked.push([target, clientX, clientY]);
     });
 
-    // put the title where the finger presses
+    // press the title
     const title = document.createElement("span");
     event.append(title);
-    const finding = vi.spyOn(document, "elementFromPoint");
-    finding.mockImplementation((x, y) => (x === 350 && y === 50 ? title : null));
-    onTestFinished(() => finding.mockRestore());
-    pointer(event, "pointerdown", 350, 50, "touch");
+    pointer(title, "pointerdown", 350, 50, "touch");
     await simulation.sleep(LIFT_DELAY);
     pointer(event, "pointermove", 352, 51, "touch");
     pointer(event, "pointerup", 352, 51, "touch");
