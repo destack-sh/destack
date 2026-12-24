@@ -62,10 +62,12 @@ export interface Navigation {
      * The latest handler goes first, and the current entry stays.
      */
     readonly onBack: (handler: () => void) => Disposable;
+    /** Go back as the person does: by the latest handler, else one entry. */
+    readonly goBack: () => void;
 }
 
 /** What the person's way back closes before the page goes back, the latest first. */
-class BackStack {
+export class BackStack {
     /** The handlers, oldest first. */
     readonly #handlers: (() => void)[] = [];
 
@@ -90,9 +92,10 @@ class BackStack {
         };
     }
 
-    /** Run the latest handler. */
-    run(): void {
-        this.#handlers.at(-1)?.();
+    /** Run the latest handler, else what goes back without one. */
+    run(otherwise: () => void): void {
+        const handler = this.#handlers.at(-1) ?? otherwise;
+        handler();
     }
 }
 
@@ -223,6 +226,11 @@ class BrowserNavigation implements Navigation {
         };
     }
 
+    /** Go back as the person does: by the latest handler, else one entry. */
+    goBack(): void {
+        this.#backs.run(() => this.back());
+    }
+
     /** Listen to the browser's steps while something follows them. */
     #listen(): void {
         // start from the entry the document shows
@@ -252,7 +260,7 @@ class BrowserNavigation implements Navigation {
 
         // hand the person's way back to its handler, once the browser is where it was
         if (step === "undo") {
-            this.#backs.run();
+            this.#backs.run(() => {});
         }
         // undo the person's step back that a handler takes
         else if (step === null && index < this.#index && !this.#backs.isEmpty) {
@@ -419,13 +427,9 @@ export class MemoryNavigation implements Navigation {
         return this.#backs.add(handler);
     }
 
-    /** Go back as a person does with their browser: by the latest handler, else one entry. */
+    /** Go back as the person does: by the latest handler, else one entry. */
     goBack(): void {
-        if (this.#backs.isEmpty) {
-            this.back();
-        } else {
-            this.#backs.run();
-        }
+        this.#backs.run(() => this.back());
     }
 
     /** Call a listener on each load of a new document until the subscription disposes. */
@@ -493,6 +497,7 @@ export const Navigation = {
             back: refuse,
             on: () => ({ [Symbol.dispose]: () => {} }),
             onBack: () => ({ [Symbol.dispose]: () => {} }),
+            goBack: refuse,
         };
     },
 };
