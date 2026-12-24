@@ -88,6 +88,12 @@ export class ReadSet {
         this.match(table, Condition.resolve(where, Namespace.fields(table)), "image");
     }
 
+    /** Record a read of the logged images of the rows whose column has one of some values. */
+    imagesOf(table: Table, column: string, values: readonly string[]): void {
+        const conditions = values.map((value) => Condition.equal({ [column]: value }));
+        this.match(table, Condition.any(conditions, table), "image");
+    }
+
     /** Record an existence check, touched only when a row enters or leaves the condition. */
     exists(table: Table, where: Condition): void {
         const predicate = Condition.resolve(where, Namespace.fields(table));
