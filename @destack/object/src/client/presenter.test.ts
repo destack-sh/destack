@@ -265,6 +265,34 @@ test("measure ordered objects", async () => {
     expect(measured).toEqual([{ group: {}, values: { lists: 2 } }]);
 });
 
+test("tell a read of another layout apart", async () => {
+    // read the tasks by status, then by each layout that groups or orders them otherwise
+    const client = await openClient();
+    const read = { groupBy: ["status"], orderBy: { points: "asc", title: "asc" } } as const;
+    const first = layoutOf(read.groupBy, read.orderBy);
+    const others = {
+        same: layoutOf(read.groupBy, read.orderBy),
+        ungrouped: layoutOf([], { status: "asc", ...read.orderBy }),
+        regrouped: layoutOf(["list"], { status: "asc", title: "asc" }),
+        nested: layoutOf(["status", "title"], { points: "asc" }),
+        reordered: layoutOf(["status"], { title: "asc", points: "asc" }),
+    };
+    const compared = Object.entries(others).map(([name, layout]) => [
+        name,
+        client.task.groups({ layout: first }).isSame(client.task.groups({ layout })),
+        client.task.totals({ layout: first }).isSame(client.task.totals({ layout })),
+    ]);
+
+    // expect the totals to stay the same only in another order
+    expect(compared).toEqual([
+        ["same", true, true],
+        ["ungrouped", false, false],
+        ["regrouped", false, false],
+        ["nested", false, false],
+        ["reordered", false, true],
+    ]);
+});
+
 test("total groups live", async () => {
     // weigh two open tasks and a done one
     const client = await openClient();
@@ -334,6 +362,17 @@ test("count a field's values for a facet", async () => {
         4,
     ]);
 });
+
+/** Lay out every task by some groups and an order. */
+function layoutOf(groupBy: readonly string[], orderBy: NonNullable<Layout["orderBy"]>): Layout {
+    return {
+        name: "all",
+        title: t`All`,
+        display: { kind: "list" },
+        groupBy,
+        orderBy,
+    };
+}
 
 /** Read a facet's values as their value, stored value and count. */
 function counted(facet: ObjectFacet) {

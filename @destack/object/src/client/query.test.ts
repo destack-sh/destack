@@ -414,14 +414,21 @@ test("tell queries apart by type, options and remote", async () => {
         await storage.close();
     });
 
-    // ask the same question twice, then others
-    const ask = (search: string) =>
-        client.$collection(note).findMany({ where: { SEARCH: search }, orderBy: { title: "asc" } });
+    // ask the same question twice, its options in another order too, then others
+    const notes = client.$collection(note);
+    const orderBy = { title: "asc", id: "asc" } as const;
+    const ask = (search: string) => notes.findMany({ where: { SEARCH: search }, orderBy });
     const asked = ask("ord");
-    const others = [ask("ord"), ask("book"), client.$collection(task).findMany({})];
+    const others = [
+        ask("ord"),
+        notes.findMany({ orderBy, where: { SEARCH: "ord" } }),
+        notes.findMany({ where: { SEARCH: "ord" }, orderBy: { id: "asc", title: "asc" } }),
+        ask("book"),
+        client.$collection(task).findMany({}),
+    ];
 
     // expect only the same type and options to ask the same, even through another shape
-    expect(others.map((other) => asked.isSame(other))).toEqual([true, false, false]);
+    expect(others.map((other) => asked.isSame(other))).toEqual([true, true, false, false, false]);
     expect(asked.map((rows) => rows.length).isSame(asked.plain)).toBe(true);
 });
 

@@ -475,7 +475,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
         return ObjectQuery.of(
             this.object,
-            rows.options,
+            { ...rows.options, groupBy },
             this.#source.connection,
             follow,
             undefined,
@@ -534,7 +534,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
         return ObjectQuery.of(
             this.object,
-            whole.options,
+            present(levels.at(-1), "the measure of the innermost groups").options,
             this.#source.connection,
             follow,
             undefined,

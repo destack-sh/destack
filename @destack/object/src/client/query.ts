@@ -1,6 +1,6 @@
 import * as db from "@destack/db";
 import { type Scheduler, abortable } from "@destack/environment";
-import { canonicalize, mapValues, present } from "@destack/schema";
+import { canonicalize, JsonValue, mapValues, present } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
@@ -15,6 +15,12 @@ import type { ObjectConnectionState } from "../replica/remote.ts";
 /** The value a query reads. */
 export type QueryValue<Query> = Query extends Watched<infer Value> ? Value : never;
 
+/** What a query of one type reads, and the fields its rows are grouped by. */
+type QueryOptions = Omit<ObjectQueryInput, "object" | "package"> & {
+    /** The fields its rows are grouped by, outermost first, absent for rows alone. */
+    readonly groupBy?: readonly string[];
+};
+
 /** What yields a value at each change until aborted: an object query, or a subscription. */
 export interface Watched<Value> {
     /** Yield the value at each change until the signal aborts. */
@@ -26,7 +32,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** The queried object type. */
     readonly object: ObjectType;
     /** The query in its open form. */
-    readonly options: Omit<ObjectQueryInput, "object" | "package">;
+    readonly options: QueryOptions;
     /** Whether the remote that makes the query whole answers now. */
     readonly connection: Observable<ObjectConnectionState>;
     /** The shape of a plain read into the value. */
@@ -39,7 +45,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** Describe a read of one type: its plain reads live and once, and the shape of each. */
     private constructor(
         object: ObjectType,
-        options: Omit<ObjectQueryInput, "object" | "package">,
+        options: QueryOptions,
         connection: Observable<ObjectConnectionState>,
         follow: () => Subscription<Read>,
         shape: ObjectQueryShape<Value, Read>,
@@ -57,7 +63,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** Describe a read of one type by how it follows live and reads once, by default once ready. */
     static of<Read>(
         object: ObjectType,
-        options: Omit<ObjectQueryInput, "object" | "package">,
+        options: QueryOptions,
         connection: Observable<ObjectConnectionState>,
         follow: () => Subscription<Read>,
         once: () => Promise<Read> = async () => await Subscription.read(follow()),
@@ -98,7 +104,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         return (
             this.object === other.object &&
             this.connection === other.connection &&
-            canonicalize(this.options) === canonicalize(other.options)
+            keyOf(this.options) === keyOf(other.options)
         );
     }
 
@@ -938,3 +944,13 @@ export const Subscription = {
         };
     },
 };
+
+/** Write options as text, in which only an order depends on the order of its fields. */
+function keyOf(options: QueryOptions): string {
+    // write each order as a list of its fields
+    const text = JSON.stringify(options, (name, value: unknown) =>
+        name === "orderBy" && typeof value === "object" ? Object.entries({ ...value }) : value,
+    );
+
+    return canonicalize(JsonValue.parse(text));
+}
