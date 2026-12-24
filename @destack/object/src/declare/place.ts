@@ -92,15 +92,17 @@ export class Place {
         return [...nearest.values()].flatMap((value) => schema.array(ObjectReference).parse(value));
     }
 
-    /** Read the one object some places give: the one selected, else the nearest current one. */
+    /** Read the one object of the nearest place with any: its lone selected or current one. */
     static one(places: readonly Place[]): ObjectReference | undefined {
-        const selection = Place.selection(places);
+        const given = places
+            .map((place) => {
+                const selection = Place.selection([place]);
 
-        return selection.length === 0
-            ? Place.currents(places)[0]
-            : selection.length === 1
-              ? selection[0]
-              : undefined;
+                return selection.length > 0 ? selection : Place.currents([place]).slice(0, 1);
+            })
+            .find((objects) => objects.length > 0);
+
+        return given?.length === 1 ? given[0] : undefined;
     }
 
     /** Read the shared values of some places by key, each from the nearest place giving it. */

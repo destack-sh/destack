@@ -1062,6 +1062,24 @@ test("read selection and creation", () => {
     });
 });
 
+test("read the object of the nearest place with any", () => {
+    // give one issue at an inner place, another at an outer one, and both at a third
+    const [one, two] = ["issue-1", "issue-2"].map((id) => issue.reference("device-1", id));
+    const first = present(one, "an issue");
+    const second = present(two, "an issue");
+    const inner = Place.current(first);
+    const outer = Place.selected([second]);
+    const several = Place.selected([first, second]);
+
+    // read the nearest, and none among several
+    expect([
+        Place.one([inner, outer]),
+        Place.one([new Place(), outer, inner]),
+        Place.one([several, inner]),
+        Place.one([new Place()]),
+    ]).toEqual([first, second, undefined, undefined]);
+});
+
 /** Fill an action from places, reading what it still asks as each input's name and kind. */
 function filled(action: Action, places: readonly Place[], given: JsonObject = {}) {
     const { values, initial, asked } = present(action.call, "the action's call").resolve(
