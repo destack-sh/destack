@@ -9,7 +9,7 @@ import { type MutationContext, Submission } from "./submission.ts";
 import type { SearchOptions, SearchResult } from "./search.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
 import { ObjectReplica } from "./replica.ts";
-import type { Subscription } from "./query.ts";
+import { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
 import { QueryCache } from "./cache.ts";
 import type { Action } from "../declare/action.ts";
@@ -165,14 +165,24 @@ export class ChannelReplica<
             ObjectClient<Objects>;
     }
 
-    /** Search the objects of some types live at the device, adding the hits' types to the tab. */
+    /** Search the objects of some types live at the device, declaring the hits' types first. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        return this.#remote.hits(
-            this.$scope,
-            (described, references) => this.#add(described, references),
-            text,
-            options,
+        const searched = this.#remote.hits(this.$scope, text, options);
+
+        return Subscription.prepare(searched, ({ hits }) => {
+            const lacking = this.#lacking(hits.map(({ reference }) => reference));
+
+            return lacking.length === 0 ? undefined : this.$declare(lacking);
+        });
+    }
+
+    /** List the types of some references the tab lacks. */
+    #lacking(references: readonly ObjectTypeReference[]): readonly ObjectTypeReference[] {
+        const known = new Set(
+            this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
         );
+
+        return references.filter((reference) => !known.has(ObjectTypeReference.key(reference)));
     }
 
     /** Read and call one of the tab's object types, refusing one it does not hold. */
@@ -296,10 +306,7 @@ export class ChannelReplica<
     /** Hold the given types the tab lacks. */
     async #declare(types: readonly ObjectTypeReference[]): Promise<void> {
         // take the types the tab lacks
-        const held = new Set(
-            this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
-        );
-        const lacking = types.filter((reference) => !held.has(ObjectTypeReference.key(reference)));
+        const lacking = this.#lacking(types);
         if (lacking.length === 0) {
             return;
         }
@@ -314,16 +321,13 @@ export class ChannelReplica<
         references: readonly ObjectTypeReference[],
     ): void {
         // take the types the tab lacks
-        const held = new Set(
-            this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
-        );
-        const lacking = [
-            ...new Map(
-                [...references, ...described.map((each) => ObjectDescription.reference(each))].map(
-                    (each) => [ObjectTypeReference.key(each), each] as const,
-                ),
-            ).values(),
-        ].filter((each) => !held.has(ObjectTypeReference.key(each)));
+        const named = [
+            ...references,
+            ...described.map((each) => ObjectDescription.reference(each)),
+        ];
+        const lacking = this.#lacking([
+            ...new Map(named.map((each) => [ObjectTypeReference.key(each), each])).values(),
+        ]);
         if (lacking.length === 0) {
             return;
         }

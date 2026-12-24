@@ -2,11 +2,12 @@ import { principal, relation } from "@destack/access";
 import { Expression } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation } from "../test/index.ts";
 import { ObjectRemote, Subscription } from "./index.ts";
+import { QuerySubject } from "./query.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { defineObject, field, RICH_TEXT, searchable } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -487,3 +488,52 @@ test("order a search by the last edit", async () => {
         edited: ["Notes on the lemon harvest", "Lemon"],
     });
 });
+
+test("give a prepared value once, the latest alone", async () => {
+    // prepare each value as its own promise settles, zero at once
+    const subject = new QuerySubject<number>();
+    const preparing = [1, 2, 3].map(() => Promise.withResolvers<void>());
+    const prepared = Subscription.prepare(followSubject(subject), (value) =>
+        value === 0 ? undefined : nth(preparing, value - 1).promise,
+    );
+    const seen: unknown[] = [];
+    const stop = prepared.listen({
+        next: ({ value }) => void seen.push(value),
+        error: (error) => void seen.push(error),
+        complete: () => undefined,
+    });
+    const position = { log: "log", epoch: "epoch", sequence: 1 };
+    const give = (value: number) => subject.next({ value, position, isComplete: true });
+
+    // give zero, then one and two, of which two settles first
+    give(0);
+    give(1);
+    give(2);
+    nth(preparing, 1).resolve();
+    await Promise.resolve();
+    nth(preparing, 0).resolve();
+    await Promise.resolve();
+
+    // fail the third
+    const failure = new TypeError("its type is missing");
+    give(3);
+    nth(preparing, 2).reject(failure);
+    await Promise.resolve();
+    await Promise.resolve();
+    stop();
+
+    expect(seen).toEqual([0, 2, failure]);
+});
+
+/** Follow a subject as a subscription. */
+function followSubject<Value>(subject: QuerySubject<Value>): Subscription<Value> {
+    const latest = () => present(subject.latest, "the subject's value").value;
+
+    return {
+        ready: Promise.resolve(),
+        read: async () => latest(),
+        latest: () => subject.latest,
+        listen: (observer) => subject.listen(observer),
+        close: async () => undefined,
+    };
+}

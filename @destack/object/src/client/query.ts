@@ -735,6 +735,61 @@ export const Subscription = {
         };
     },
 
+    /** Give each value of a subscription once what it needs is prepared, the latest value alone. */
+    prepare<Value>(
+        live: Subscription<Value>,
+        prepare: (value: Value) => Promise<void> | undefined,
+    ): Subscription<Value> {
+        // read a value once prepared
+        let latest: QuerySnapshot<Value> | undefined;
+        const read = async () => {
+            const value = await live.read();
+            await prepare(value);
+
+            return value;
+        };
+
+        return {
+            get ready() {
+                return live.ready.then(async () => void (await read()));
+            },
+            read,
+            latest: () => latest,
+            listen: (observer) => {
+                // give a prepared value unless a later one came or the observer stopped
+                let last: QuerySnapshot<Value> | undefined;
+                const give = (snapshot: QuerySnapshot<Value>) => {
+                    if (snapshot === last) {
+                        latest = snapshot;
+                        observer.next(snapshot);
+                    }
+                };
+                const stop = live.listen({
+                    next: (snapshot) => {
+                        last = snapshot;
+                        const preparing = prepare(snapshot.value);
+                        if (preparing === undefined) {
+                            give(snapshot);
+                        } else {
+                            preparing.then(
+                                () => give(snapshot),
+                                (error: unknown) => observer.error(error),
+                            );
+                        }
+                    },
+                    error: observer.error,
+                    complete: observer.complete,
+                });
+
+                return () => {
+                    last = undefined;
+                    stop();
+                };
+            },
+            close: () => live.close(),
+        };
+    },
+
     /** Shape each read of a subscription into a value. */
     map<Read, Value>(live: Subscription<Read>, shape: (read: Read) => Value): Subscription<Value> {
         // shape each read once, as the latest value and the observers read the same reads

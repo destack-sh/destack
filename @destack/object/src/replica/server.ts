@@ -8,7 +8,6 @@ import type { ObjectReplica } from "../client/replica.ts";
 import type { MutationContext } from "../client/submission.ts";
 import { Subscription } from "../client/query.ts";
 import type { DeviceReplica } from "../device/replica.ts";
-import type { ObjectDescription } from "../object/description.ts";
 import type { ObjectType } from "../object/object.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import type { FindResult } from "../query/item.ts";
@@ -22,7 +21,6 @@ import {
     ObjectChannel,
     type ObjectSend,
     type RowChange,
-    SEARCH_RESULT,
     type Send,
     type SendOf,
 } from "./channel.ts";
@@ -572,10 +570,10 @@ export class ObjectChannelServer {
             return replica.$permits(send.check);
         }
 
-        // search the named types, sending each hit's type by reference
+        // search the named types
         if (send.verb === "hits") {
             const { scope: _scope, verb: _verb, text, types, ...options } = send;
-            const searched = replica.$search(text, {
+            return replica.$search(text, {
                 ...options,
                 ...(types === undefined
                     ? {}
@@ -584,33 +582,6 @@ export class ObjectChannelServer {
                               ObjectChannelServer.#object(replica, type.package, type.object),
                           ),
                       }),
-            });
-
-            // describe each hit type once per search, as each read of it shapes its value again
-            const described = new Map<string, readonly ObjectDescription[]>();
-            const describe = (type: sync.ObjectTypeReference) => {
-                // describe it at the store once
-                const key = sync.ObjectTypeReference.key(type);
-                const known = described.get(key) ?? replica.$store.types([type]);
-                described.set(key, known);
-
-                return known;
-            };
-
-            return Subscription.map(searched, (result) => {
-                // describe each type of the hits once
-                const referenced = new Map(
-                    result.hits.map(({ reference: { packageId, type } }) => [
-                        sync.ObjectTypeReference.key({ packageId, type }),
-                        { packageId, type },
-                    ]),
-                );
-                const descriptions = [...referenced.values()].flatMap(describe);
-
-                return SEARCH_RESULT.parse({
-                    ...result,
-                    types: descriptions,
-                });
             });
         }
 

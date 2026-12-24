@@ -732,10 +732,17 @@ export class DeviceReplica<
                 : await this.#remote.types(this.$scope, missing, this.#closing.signal);
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
-        // serve the asked and described types
+        // serve the asked and described types with the others of their packages, which a view reads next
+        const packages = new Set(lacking.map(({ packageId }) => packageId));
+        const exported = ObjectTypePool.of([]);
+        const siblings = [...pool.objects].filter(
+            ([key, { typeReference }]) =>
+                packages.has(typeReference.packageId) && !exported.objects.has(key),
+        );
         const keys = new Set([
             ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
             ...described.map((each) => ObjectDescription.key(each)),
+            ...siblings.map(([key]) => key),
         ]);
         const declared = [...keys]
             .filter((key) => !known.has(key))
@@ -809,13 +816,29 @@ export class DeviceReplica<
         // store them with the types they refer to, so the next client declares them before its follows
         const closure = DeviceReplica.#withReferences(declared, this.#pool);
         await this.$database.transaction(async (transaction) => {
-            for (const type of closure) {
+            // read the stored ones
+            const stored = await transaction
+                .select()
+                .from(typeDeclaration)
+                .where(eq(typeDeclaration.scope, this.$scope));
+            const byKey = new Map(stored.map(({ key, description }) => [key, description]));
+
+            // write the new and changed ones
+            const rows = closure.map((type) => {
                 const description = ObjectDescription.of(type);
-                const row = {
+
+                return {
                     scope: this.$scope,
                     key: ObjectDescription.key(description),
                     description,
                 };
+            });
+            const changed = rows.filter(({ key, description }) => {
+                const before = byKey.get(key);
+
+                return before === undefined || !JsonValue.equals(before, description);
+            });
+            for (const row of changed) {
                 await transaction
                     .insert(typeDeclaration)
                     .values(row)

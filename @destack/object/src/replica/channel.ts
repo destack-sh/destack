@@ -49,11 +49,6 @@ const READ = { scope: schema.string(), query: ObjectQueryInput };
 /** An object type as the channel refers to it. */
 const TYPE = schema.object({ package: schema.string(), object: schema.string() });
 
-/** A search's result as the channel sends it, beside the hits' types. */
-export const SEARCH_RESULT = SearchResult.extend({
-    types: schema.array(schema.lazy(() => ObjectDescription)),
-});
-
 /** A call of an object type's method as the channel sends it. */
 const CALL = {
     package: schema.string(),
@@ -1092,16 +1087,8 @@ export class ObjectChannel implements ObjectRemote {
         );
     }
 
-    /** Follow a search of one scope at the node, adding its hits' types here. */
-    hits(
-        scope: string,
-        add: (
-            described: readonly ObjectDescription[],
-            references: readonly sync.ObjectTypeReference[],
-        ) => void,
-        text: string,
-        options: SearchOptions,
-    ): Subscription<SearchResult> {
+    /** Follow a search of one scope at the node. */
+    hits(scope: string, text: string, options: SearchOptions): Subscription<SearchResult> {
         // refer to each type by package and name
         const { types, limit, where, typos, sort, includeArchived, includeDeleted, facets, boost } =
             options;
@@ -1124,17 +1111,7 @@ export class ObjectChannel implements ObjectRemote {
             ...(boost === undefined ? {} : { boost }),
         };
 
-        return this.#live(send, (value) => {
-            // add the hits' types as the node describes them
-            const { types: described, ...result } = SEARCH_RESULT.parse(value);
-            const references = result.hits.map(({ reference: { packageId, type } }) => ({
-                packageId,
-                type,
-            }));
-            add(described, references);
-
-            return result;
-        });
+        return this.#live(send, (value) => SearchResult.parse(value));
     }
 
     /** Describe a read of one object type at the node. */
