@@ -234,8 +234,8 @@ export class WorkerdRuntime implements Runtime {
         return BuildBundle.specifier(BuildManifest.package(root).name, subpath);
     }
 
-    /** Call an export of an image's root module once, in an isolate of its own beside the space. */
-    async call(
+    /** Run an export of an image's root module once, in an isolate of its own beside the space. */
+    async run(
         image: Digest,
         path: string,
         name: string,

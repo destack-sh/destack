@@ -19,7 +19,7 @@ import {
     EVERY_SCOPE,
     grant,
     type ObjectType,
-    type Isolate,
+    type HandlerClient,
     Provisioned,
     relationship,
     type RowShape,
@@ -87,8 +87,8 @@ export class SpaceStore {
         this.#start = start;
     }
 
-    /** Open the partition's store over its servers and isolates. */
-    open(servers: readonly PackageSource[], isolates: readonly Isolate[]): ObjectStore {
+    /** Open the partition's store over its servers and handler clients. */
+    open(servers: readonly PackageSource[], handlerClients: readonly HandlerClient[]): ObjectStore {
         // open the partition's object store over its servers, volume and machine config
         const space = this.#space;
         const start = this.#start;
@@ -199,7 +199,7 @@ export class SpaceStore {
                       publisher: (scope: string) => space.remoteOf(start, scope),
                   }),
             machine: space.machine.id,
-            isolates,
+            handlerClients,
         });
 
         return store;

@@ -1,5 +1,5 @@
 import { present } from "@destack/schema";
-import { SessionRequest } from "@destack/object";
+import { StoreRequest } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
 import { Subject } from "@destack/sync";
 import { InstallationError } from "@destack/installation/error";
@@ -8,8 +8,8 @@ import { InstallationError } from "@destack/installation/error";
 export const handlerMount: MountFetch = async (request, admitted, _context, store) => {
     // find the calling installation's isolate
     const caller = present(admitted, "the installation the handler mount admits");
-    const isolate = store.isolates.find((each) => Subject.same(each.subject, caller.subject));
-    if (isolate === undefined) {
+    const client = store.handlerClients.find((each) => Subject.same(each.subject, caller.subject));
+    if (client === undefined) {
         throw InstallationError.of(
             "HANDLERS_DENIED",
             "session is forbidden: only installations with handlers in this store can open sessions",
@@ -17,7 +17,7 @@ export const handlerMount: MountFetch = async (request, admitted, _context, stor
     }
 
     // answer the session's request
-    const asked = SessionRequest.parse(await request.json());
+    const asked = StoreRequest.parse(await request.json());
 
-    return Response.json(await isolate.answer(asked));
+    return Response.json(await client.answer(asked));
 };

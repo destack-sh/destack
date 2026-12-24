@@ -30,7 +30,7 @@ import {
     CallError,
     CallFrame,
     Egress,
-    HandlerAnswer,
+    Answer,
     type HandlerRequest,
     InstallationBindingSpec,
     InstallationKind,
@@ -932,7 +932,7 @@ export class Gateway {
     async handle(
         installationId: Identifier<"installation">,
         request: HandlerRequest,
-    ): Promise<HandlerAnswer> {
+    ): Promise<Answer> {
         // pick the newest running instance of the handler workload
         const newest = await this.#newest(
             installationId,
@@ -954,7 +954,7 @@ export class Gateway {
             throw Failure.error(await Failure.read(answered));
         }
 
-        return HandlerAnswer.parse(await answered.json());
+        return Answer.parse(await answered.json());
     }
 
     /** Render a static view's page in an installation's view workload. */

@@ -402,7 +402,7 @@ test("call an export in a sandbox", async () => {
     onTestFinished(() => runtime.close());
 
     // call the export in a sandbox
-    expect(await runtime.call(image, "bun/index.js", "describe", [])).toBe("kit");
+    expect(await runtime.run(image, "bun/index.js", "describe", [])).toBe("kit");
 });
 
 /** A workload runner answering each request with the status of a fetch of the URL it names. */
@@ -640,7 +640,7 @@ test("call a shared package's export", async () => {
     ];
 
     // call the shared one's export in the machine's instance too, which a sandbox could not load
-    const called = await runtime.call(shared, "bun/server.js", "describe", []);
+    const called = await runtime.run(shared, "bun/server.js", "describe", []);
     expect([
         imported[0] === own,
         schema.looseObject({ marker: schema.string() }).parse(imported[1]).marker,
@@ -713,7 +713,7 @@ test("load native addons on hosts only", async () => {
         output: () => {},
     });
     onTestFinished(() => runtime.close());
-    const sandboxed = await refusal(runtime.call(image, "bun/server.js", "describe", []));
+    const sandboxed = await refusal(runtime.run(image, "bun/server.js", "describe", []));
     const hosted = await runtime.import(image, "./server");
 
     // refuse the addon in the sandbox, and load it for the host installation

@@ -87,8 +87,8 @@ export interface Runtime {
         authentication: Authentication | undefined,
         partition?: string,
     ) => Promise<Response>;
-    /** Call an export of an image's root module once with JSON arguments, running package code. */
-    readonly call: (
+    /** Run an export of an image's root module once with JSON arguments, running package code. */
+    readonly run: (
         image: Digest,
         path: string,
         name: string,

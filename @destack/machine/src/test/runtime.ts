@@ -101,14 +101,14 @@ export class TestRuntime implements Runtime {
         throw new TypeError(`the test runtime delivers nothing to '${instanceId}'`);
     }
 
-    /** Call an export of an image's root module in this process, as the workspace installs it. */
-    async call(
+    /** Run an export of an image's root module in this process, as the workspace installs it. */
+    async run(
         image: Digest,
         path: string,
         name: string,
         input: readonly JsonValue[],
     ): Promise<JsonValue> {
-        return await callInProcess(
+        return await runInProcess(
             await this.#builds.root(image),
             path,
             name,
@@ -118,8 +118,8 @@ export class TestRuntime implements Runtime {
     }
 }
 
-/** Call an export of a build's module by importing its package's export in this process. */
-export async function callInProcess(
+/** Run an export of a build's module by importing its package's export in this process. */
+export async function runInProcess(
     build: BuildReader,
     path: string,
     name: string,

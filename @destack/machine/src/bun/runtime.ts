@@ -321,8 +321,8 @@ export class BunRuntime implements Runtime {
         return child.send(WorkloadRequest.forward(RUNNER_ORIGIN, path, request, child.secret));
     }
 
-    /** Call an export of an image's root module once, sandboxed to the root, else in process. */
-    async call(
+    /** Run an export of an image's root module once, sandboxed to the root, else in process. */
+    async run(
         image: Digest,
         path: string,
         name: string,
@@ -356,13 +356,13 @@ export class BunRuntime implements Runtime {
         }
 
         return this.#isolation === "sandbox"
-            ? await this.#callSandboxed(
+            ? await this.#runSandboxed(
                   { build: directory, roots: await tree.roots(this.#environment.files) },
                   module,
                   name,
                   input,
               )
-            : await this.#callHosted(module, name, input);
+            : await this.#runHosted(module, name, input);
     }
 
     /** Read the module specifier of a package's export, as the program shares it. */
@@ -371,7 +371,7 @@ export class BunRuntime implements Runtime {
     }
 
     /** Call an export in a sandboxed process confined to the build, its closure and no network. */
-    async #callSandboxed(
+    async #runSandboxed(
         layout: Pick<BunInstanceLayout, "build" | "roots">,
         module: string,
         name: string,
@@ -424,7 +424,7 @@ export class BunRuntime implements Runtime {
     }
 
     /** Call an export in this process, as hosted runners run. */
-    async #callHosted(
+    async #runHosted(
         module: string,
         name: string,
         input: readonly JsonValue[],

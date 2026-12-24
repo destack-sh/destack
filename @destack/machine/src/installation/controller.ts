@@ -2388,7 +2388,7 @@ export class InstallationController {
                 description: declaration.description,
                 symbol: { package: { ...owner, version } },
             });
-            const plan = await machine.call(opened, exported.path, reference.name, [
+            const plan = await machine.run(opened, exported.path, reference.name, [
                 entry(before, from),
                 entry(after, owner.version),
             ]);

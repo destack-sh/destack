@@ -45,7 +45,7 @@ import {
     CallKey,
     type CursorPage,
     Egress,
-    Isolate,
+    HandlerClient,
     InstallationBinding,
     InstallationMount,
     ObjectDescription,
@@ -222,7 +222,7 @@ interface InstallationRun {
     /** Its build's load: a trusted server or none, an isolate, or why it failed. */
     readonly load:
         | { readonly kind: "host"; readonly server: PackageServer | undefined }
-        | { readonly kind: "isolate" }
+        | { readonly kind: "client" }
         | { readonly kind: "failed"; readonly error: unknown };
     /** The server or isolate running it, or why it failed to load or start. */
     readonly outcome:
@@ -233,8 +233,8 @@ interface InstallationRun {
               readonly views: () => Promise<WorkloadImplementation["view"]>;
           }
         | {
-              readonly kind: "isolate";
-              readonly isolate: Isolate;
+              readonly kind: "client";
+              readonly client: HandlerClient;
               /** Starts what renders a trusted package's views in the store's process. */
               readonly views: (() => Promise<WorkloadImplementation["view"]>) | undefined;
           }
@@ -624,7 +624,7 @@ export class SpacePartition {
                 const start = await this.prepare(context);
                 try {
                     // start the installations whose builds the machine stores
-                    const { servers, isolates, serving } = await this.#servers(
+                    const { servers, handlerClients, serving } = await this.#servers(
                         start.installed,
                         start,
                     );
@@ -632,7 +632,7 @@ export class SpacePartition {
                     // open the store, expecting the rest
                     const store = new SpaceStore(this, start).open(
                         this.#storeServers(servers),
-                        isolates,
+                        handlerClients,
                     );
                     const started = SpacePartition.#started(serving);
                     store.setPending(SpacePartition.#pending(start.rows, started));
@@ -779,12 +779,12 @@ export class SpacePartition {
     }
 
     /** Run an installation's handlers in an isolate, their calls sent through the gateway. */
-    #isolate(
+    #handlerClient(
         row: Installation,
         server: ServerContext,
         declarations: readonly graph.Declaration[],
-    ): Isolate {
-        return new Isolate({
+    ): HandlerClient {
+        return new HandlerClient({
             server,
             declarations,
             send: async (request) =>
@@ -1555,12 +1555,12 @@ export class SpacePartition {
         start: SpacePartitionStart,
         serve?: (
             servers: readonly PackageSource[],
-            isolates: readonly Isolate[],
+            handlerClients: readonly HandlerClient[],
             started: ReadonlySet<Identifier<"installation">>,
         ) => void,
     ): Promise<{
         readonly servers: readonly PackageSource[];
-        readonly isolates: readonly Isolate[];
+        readonly handlerClients: readonly HandlerClient[];
         readonly serving: ReadonlyMap<Identifier<"installation">, Serving>;
     }> {
         // keep this start's runs from before, by installation, revision and image
@@ -1580,7 +1580,7 @@ export class SpacePartition {
                 if (earlierRun !== undefined) {
                     return earlierRun.load;
                 } else if (!isTrusted) {
-                    return { kind: "isolate" } as const;
+                    return { kind: "client" } as const;
                 }
                 try {
                     const server = await this.machine.scope.span(
@@ -1645,12 +1645,12 @@ export class SpacePartition {
             return { entry, key, connections, load, outcome };
         };
 
-        // start the rest before new isolates, as a new isolate pulls its build through them
-        const isNewIsolate = (index: number): boolean => {
+        // start the rest before new handler clients, as a new isolate pulls its build through them
+        const isNewClient = (index: number): boolean => {
             const outcome = earlier.get(present(keys[index], "the installation's key"))?.outcome;
 
             return (
-                loaded[index]?.kind === "isolate" &&
+                loaded[index]?.kind === "client" &&
                 (outcome === undefined || outcome.kind === "failed")
             );
         };
@@ -1659,13 +1659,13 @@ export class SpacePartition {
             run(present(installed[index], "the installation's build"), index).then(
                 (result) => [index, result] as const,
             );
-        const rest = await Promise.all(indexes.filter((index) => !isNewIsolate(index)).map(runAt));
+        const rest = await Promise.all(indexes.filter((index) => !isNewClient(index)).map(runAt));
 
-        // serve the rest with the new isolates' earlier runs, the new ones pending
-        const newIsolates = indexes.filter((index) => isNewIsolate(index));
-        if (newIsolates.length > 0) {
+        // serve the rest with the new handler clients' earlier runs, the new ones pending
+        const newClients = indexes.filter((index) => isNewClient(index));
+        if (newClients.length > 0) {
             const pending = new Set(
-                newIsolates.map(
+                newClients.map(
                     (index) =>
                         present(installed[index], "the installation's build").installation.id,
                 ),
@@ -1680,16 +1680,16 @@ export class SpacePartition {
             const ids = rest.flatMap(([, { entry, outcome }]) =>
                 outcome.kind === "failed" ? [] : [entry.installation.id],
             );
-            serve?.(current.servers, current.isolates, new Set(ids));
+            serve?.(current.servers, current.handlerClients, new Set(ids));
         }
 
-        // start the new isolates, then order every start as installed
-        const started = [...rest, ...(await Promise.all(newIsolates.map(runAt)))]
+        // start the new handler clients, then order every start as installed
+        const started = [...rest, ...(await Promise.all(newClients.map(runAt)))]
             .toSorted(([left], [right]) => left - right)
             .map(([, result]) => result);
 
-        // collect the started servers and isolates in installation order
-        const { servers, isolates } = SpacePartition.#collect(started);
+        // collect the started servers and handler clients in installation order
+        const { servers, handlerClients } = SpacePartition.#collect(started);
         const runs = new Map<string, InstallationRun>();
         const serving = new Map<Identifier<"installation">, Serving>();
         for (const { entry, key, connections, load, outcome } of started) {
@@ -1715,20 +1715,20 @@ export class SpacePartition {
         }
         this.#runs = { start, runs };
 
-        return { servers, isolates, serving };
+        return { servers, handlerClients, serving };
     }
 
-    /** Split started installations into the store's servers and the isolates, in order. */
+    /** Split started installations into the store's servers and the handler clients, in order. */
     static #collect(started: readonly { readonly outcome: InstallationRun["outcome"] }[]): {
         readonly servers: readonly PackageSource[];
-        readonly isolates: readonly Isolate[];
+        readonly handlerClients: readonly HandlerClient[];
     } {
         return {
             servers: started.flatMap(({ outcome }) =>
                 outcome.kind === "server" ? [outcome.server] : [],
             ),
-            isolates: started.flatMap(({ outcome }) =>
-                outcome.kind === "isolate" ? [outcome.isolate] : [],
+            handlerClients: started.flatMap(({ outcome }) =>
+                outcome.kind === "client" ? [outcome.client] : [],
             ),
         };
     }
@@ -1925,7 +1925,7 @@ export class SpacePartition {
         // wait for the store, as installations read settings along its chain
         await store.ready(signal);
         const { scope } = this.machine;
-        const { servers, isolates, serving } = await scope.span(
+        const { servers, handlerClients, serving } = await scope.span(
             "destack.space.serve.load",
             {},
             () =>
@@ -1938,7 +1938,7 @@ export class SpacePartition {
         const after = this.#serving();
         if (before === undefined || before.symmetricDifference(after).size > 0) {
             await scope.span("destack.space.serve.apply", {}, async () => {
-                start.context.serve(store.apply(this.#storeServers(servers), isolates));
+                start.context.serve(store.apply(this.#storeServers(servers), handlerClients));
             });
         }
 
@@ -2213,7 +2213,11 @@ export class SpacePartition {
             const views =
                 load.kind === "host" ? this.#startViews(image, context, run.context) : undefined;
 
-            return { kind: "isolate", isolate: this.#isolate(row, context, declarations), views };
+            return {
+                kind: "client",
+                client: this.#handlerClient(row, context, declarations),
+                views,
+            };
         }
     }
 

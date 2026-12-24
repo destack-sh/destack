@@ -14,7 +14,7 @@ import {
     type Runtime,
     WorkloadRequest,
 } from "../runtime/index.ts";
-import { callInProcess } from "./runtime.ts";
+import { runInProcess } from "./runtime.ts";
 
 /** The origin a runner in this process answers forwarded requests at (RFC 6761 6.2). */
 const RUNNER_ORIGIN = "http://runner.test";
@@ -107,14 +107,14 @@ export class LocalRuntime implements Runtime {
         return this.#registry.identify(secret);
     }
 
-    /** Call an export of an image's root module in this process, as the workspace installs it. */
-    async call(
+    /** Run an export of an image's root module in this process, as the workspace installs it. */
+    async run(
         image: Digest,
         path: string,
         name: string,
         input: readonly JsonValue[],
     ): Promise<JsonValue> {
-        return await callInProcess(await this.#root(image), path, name, input, this.#scheduler);
+        return await runInProcess(await this.#root(image), path, name, input, this.#scheduler);
     }
 
     /** Stop every instance. */
