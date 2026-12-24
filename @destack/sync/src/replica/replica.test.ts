@@ -1,6 +1,6 @@
 import { ReplicaSet } from "./set.ts";
 import { FOLLOWER_REVISION } from "../test/index.ts";
-import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { expect, refusal, test, onTestFinished, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import {
     asc,
@@ -18,7 +18,7 @@ import {
     DatabaseError,
     type LogPosition,
 } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import { Log, type DatabaseConnection, type Snapshot } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Feed } from "../feed/feed.ts";
 import { canonicalize, nth, schema } from "@destack/schema";
@@ -915,6 +915,18 @@ test("resnapshot on column changes", async () => {
         undefined,
         { origin },
     ]);
+});
+
+test("read a position after a failed layout digest", async () => {
+    // fail the first digest of the notes' layout
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    vi.spyOn(Log, "layout").mockRejectedValueOnce(new TypeError("digest failed"));
+    await expect(notes.position(local)).rejects.toThrow("digest failed");
+
+    // digest it again on the next read
+    expect(await notes.position(local)).toBeUndefined();
 });
 
 test("resnapshot rekeyed rows", async () => {

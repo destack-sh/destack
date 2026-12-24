@@ -144,8 +144,6 @@ export class Replica {
     readonly reads: readonly string[];
     /** The replicated tables, by SQL name. */
     readonly #replicated: ReadonlyMap<string, Table>;
-    /** The layout digest of each replicated table, by SQL name, absent before its first read. */
-    #layoutDigests: Promise<Layouts> | undefined;
 
     /** Define a replica of a scope's rows in some tables. */
     constructor(definition: {
@@ -490,16 +488,15 @@ export class Replica {
         }
     }
 
-    /** Digest each replicated table's layout on first read, with a database's WebCrypto. */
-    #layouts(database: DatabaseConnection): Promise<Layouts> {
-        const { log } = database;
-        this.#layoutDigests ??= Promise.all(
+    /** Read the layout digest of each replicated table, by SQL name. */
+    async #layouts({ log }: DatabaseConnection): Promise<Layouts> {
+        const digests = await Promise.all(
             this.tables.map(
                 async (table) => [table[TABLE].sqlName, await log.layout(table)] as const,
             ),
-        ).then((digests) => Object.fromEntries(digests));
+        );
 
-        return this.#layoutDigests;
+        return Object.fromEntries(digests);
     }
 
     /** Read the replica's record, absent before it registered. */
