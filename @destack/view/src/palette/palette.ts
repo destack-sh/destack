@@ -233,13 +233,13 @@ export class Palette {
         this.close();
 
         // run one the front frame lists in its own page
-        const framed = this.#actions.framed(focus);
+        const front = this.#actions.front(focus);
         const key = DeclarationReference.key(reference);
-        const isFramed = untrack(() => framed?.actions() ?? []).some(
+        const isFramed = untrack(() => front?.actions() ?? []).some(
             (entry) => DeclarationReference.key(entry) === key,
         );
-        if (framed !== null && isFramed) {
-            framed.run(reference, input).catch((error: unknown) => globalThis.reportError(error));
+        if (front !== null && isFramed) {
+            front.run(reference, input).catch((error: unknown) => globalThis.reportError(error));
         }
         // run the page's otherwise
         else {
@@ -251,9 +251,9 @@ export class Palette {
     /** Read the actions at a focus, the front frame's first, and the objects selected there. */
     async actions(focus: Element | null): Promise<FrameResult<"actions.read">> {
         // read what the front frame lists and shows
-        const framed = this.#actions.framed(focus);
-        const listed = untrack(() => framed?.actions() ?? []);
-        const object = untrack(() => framed?.document()?.object ?? null);
+        const front = this.#actions.front(focus);
+        const listed = untrack(() => front?.actions() ?? []);
+        const object = untrack(() => front?.document()?.object ?? null);
 
         // add the page's, each action once
         const keys = new Set(listed.map((entry) => DeclarationReference.key(entry)));

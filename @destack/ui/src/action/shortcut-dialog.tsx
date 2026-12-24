@@ -67,7 +67,7 @@ export function ShortcutDialog(): JSX.Element {
         // read the actions of the front frame, then the views' from the innermost
         const listed = isOpen()
             ? [
-                  ...(actions.framed(place())?.actions() ?? []),
+                  ...(actions.front(place())?.actions() ?? []),
                   ...actions
                       .around(place())
                       .flatMap((view) =>

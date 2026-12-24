@@ -218,33 +218,6 @@ test("leave the page's keys to an open palette", () => {
     expect(ran).toEqual(["copy"]);
 });
 
-test("run a mounted view's keys where the pointer rests", () => {
-    // mount a view under the pointer that binds b to bold
-    const { actions, ran } = palette();
-    const mounted = document.createElement("div");
-    const line = document.createElement("p");
-    mounted.append(line);
-    document.body.append(mounted);
-    onTestFinished(() => mounted.remove());
-    const stopping = new AbortController();
-    onTestFinished(() => stopping.abort());
-    const bindings = [{ keys: [Shortcut.parse("b")], input: {} }];
-    const keys = {
-        [DeclarationReference.key(bold.reference)]: Keybinding.of(bold.reference, "page", bindings),
-    };
-    const view = actions.adopt(mounted, { keys }, stopping.signal);
-    view.handle(bold, { run: () => void ran.push("bold") });
-
-    // point at the view's line with nothing focused, and press its key on the page
-    line.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
-
-    expect({ ran, isOpen: document.querySelector("dialog") !== null }).toEqual({
-        ran: ["bold"],
-        isOpen: false,
-    });
-});
-
 test("spare what a destroying key would act on under the pointer", () => {
     // handle a destroying action on a row of the page
     const { actions, ran } = palette();

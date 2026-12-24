@@ -2710,7 +2710,7 @@ export class ActionRegistry {
     }
 
     /** Read the front frame acting at a target from its own page, null for none. */
-    framed(target: EventTarget | null): ActionFront | null {
+    front(target: EventTarget | null): ActionFront | null {
         const front = this.#behind(target);
 
         return this.#mounted(front?.element ?? null) === undefined ? front : null;
