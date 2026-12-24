@@ -576,9 +576,14 @@ function share(previous: unknown, next: unknown): unknown {
     if (Object.is(previous, next)) {
         return previous;
     }
-    // share each item by position, reusing the previous array when every item is the same
+    // share rows by id and other items by position, reusing the array when all are the same
     else if (Array.isArray(previous) && Array.isArray(next)) {
-        const items = next.map((item: unknown, index) => share(previous[index], item));
+        const rows = new Map(previous.map((item: unknown) => [idOf(item), item]));
+        const items = next.map((item: unknown, index) => {
+            const id = idOf(item);
+
+            return share(id === undefined ? previous[index] : rows.get(id), item);
+        });
         const isSame =
             items.length === previous.length &&
             items.every((item, index) => item === previous[index]);
@@ -599,6 +604,11 @@ function share(previous: unknown, next: unknown): unknown {
     else {
         return next;
     }
+}
+
+/** Read the id of a row, none for any other value. */
+function idOf(value: unknown): unknown {
+    return isPlain(value) ? value["id"] : undefined;
 }
 
 /** Check whether a value is a plain object, which a value shares field by field. */

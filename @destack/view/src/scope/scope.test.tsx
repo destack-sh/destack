@@ -3,7 +3,8 @@ import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
 import { organization, space, user } from "@destack/account/object";
 import { testWorld } from "../test/browser.ts";
-import { IconLibrary, IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/library";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
@@ -680,6 +681,48 @@ test("hold an empty value until it is complete", async () => {
         whole: { value: [], status: "complete" },
         errors: [],
     });
+});
+
+test("reuse each row when another comes before it", async () => {
+    // follow two rows, then read them anew after a third
+    const values = [
+        [
+            { id: "1", title: "Apples" },
+            { id: "2", title: "Bread" },
+        ],
+        [
+            { id: "3", title: "Cheese" },
+            { id: "1", title: "Apples" },
+            { id: "2", title: "Bread" },
+        ],
+    ];
+    const live = Subscription.from<(typeof values)[number]>({
+        ready: Promise.resolve(),
+        read: async () => [],
+        latest: () => undefined,
+        async *watch(signal) {
+            for (const [sequence, value] of values.entries()) {
+                yield {
+                    value,
+                    position: { log: "cards", epoch: "0", sequence },
+                    isComplete: true,
+                };
+            }
+            await waitAborted(signal);
+        },
+        close: async () => {},
+    });
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const state = QueryState.of(live, new Promise<never>(() => {}), card, stopping.signal);
+    const shown: (typeof values)[number][] = [];
+    state.subscribe({ next: (value) => void shown.push(value), error: reportError });
+    await yieldToEventLoop();
+
+    // expect the first rows' objects after the new row
+    const [before = [], after = []] = shown;
+    expect(shown).toEqual(values);
+    expect(after.map((row) => before.indexOf(row))).toEqual([-1, 0, 1]);
 });
 
 test("end a query quietly once its scope stops opening", async () => {

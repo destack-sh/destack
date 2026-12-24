@@ -1,4 +1,4 @@
-import type { IconSpriteTarget } from "@destack/icon/sprite";
+import type { IconSpriteTarget } from "@destack/icon";
 
 /** A browser document's sprite: symbols appended to its sprite element. */
 export class IconSpriteDocument implements IconSpriteTarget {

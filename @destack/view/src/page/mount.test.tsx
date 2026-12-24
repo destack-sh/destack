@@ -1,7 +1,8 @@
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
-import { IconLibrary, IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/library";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import type { BrowserEnvironment } from "@destack/environment/browser";

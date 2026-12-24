@@ -1,7 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { createComponent } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { IconSprite } from "@destack/icon/sprite";
+import type { IconSprite } from "@destack/icon";
 import type { ActionRegistry } from "./action.ts";
 import { IconSpriteContext } from "../declare/icon.ts";
 import type { TelemetryScope } from "@destack/telemetry";

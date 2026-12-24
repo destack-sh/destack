@@ -31,7 +31,7 @@ body {
     text-align: center;
     font: 16px/1.5 system-ui, sans-serif;
     color: var(--ink);
-    background: radial-gradient(circle at 50% 38%, color-mix(in oklab, var(--planet) 9%, var(--ground)), var(--ground) 420px);
+    background: var(--ground);
 }
 main { display: grid; justify-items: center; }
 svg { width: 104px; height: 104px; margin-bottom: 20px; overflow: visible; }

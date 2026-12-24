@@ -141,8 +141,8 @@ const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice
 /** The elements that run actions where the person was before they reached them. */
 const RUNNERS = "[data-action], [role=menu], [role=dialog]";
 
-/** What the page reads of an app's frame: where it is, what it shows, and the actions it runs. */
-type ActionFrame = Pick<Frame, "element" | "document" | "actions" | "run">;
+/** What the page reads of an app's frame: its place, its state, what it shows and its actions. */
+type ActionFrame = Pick<Frame, "element" | "document" | "actions" | "run" | "isShown" | "failure">;
 
 /** What covers the page: the focused app takes no keys pressed in it. */
 const COVERS = "dialog, [role=menu], [role=dialog]";
@@ -467,6 +467,16 @@ export interface ActionDifference {
     readonly fields: readonly string[];
 }
 
+/** The creation of the first parent a new object can go in. */
+export interface ActionParent {
+    /** The input the parent answers. */
+    readonly input: ActionInput;
+    /** The action creating the parent. */
+    readonly creation: Action;
+    /** The values the parent starts with. */
+    readonly values: JsonObject;
+}
+
 /** What a person is asked before an action runs: the inputs left, and to confirm it. */
 export interface ActionQuestion {
     /** The action. */
@@ -607,7 +617,7 @@ export class ActionRegistry {
     /** The registries of the views the page mounts. */
     readonly #adopted = new Set<ActionRegistry>();
     /** Read the frame of the focused app, the one the person last used, null for none. */
-    #frame: Accessor<ActionFrame | null> = () => null;
+    #frame: Accessor<ActionFrame | null | undefined> = () => null;
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
     /** Count the hosts attached, which readers of the host follow. */
@@ -2650,11 +2660,24 @@ export class ActionRegistry {
         return this.#mounted(frame?.element ?? null) === undefined ? frame : null;
     }
 
+    /** Read the focused app's frame acting at a target, null for none, undefined until known. */
+    acting(target: EventTarget | null): ActionFrame | null | undefined {
+        const frame = this.#frame();
+        const isInside = target instanceof Node && frame?.element?.contains(target) === true;
+
+        return isInside || this.#isUncovered(target) ? frame : null;
+    }
+
     /** Read the focused app's frame for a target outside every view and cover, null for none. */
     #frameAt(target: EventTarget | null): ActionFrame | null {
+        return this.#isUncovered(target) ? (this.#frame() ?? null) : null;
+    }
+
+    /** Report whether a target is outside every view and every cover. */
+    #isUncovered(target: EventTarget | null): boolean {
         const isCovered = target instanceof Element && target.closest(COVERS) !== null;
 
-        return isCovered || this.#mounted(target) !== undefined ? null : this.#frame();
+        return !isCovered && this.#mounted(target) === undefined;
     }
 
     /** Find the registry of the view the page mounts around a target. */
@@ -2664,8 +2687,8 @@ export class ActionRegistry {
         );
     }
 
-    /** Follow the frame of the focused app, which acts for a focus outside every view. */
-    setFrame(frame: Accessor<ActionFrame | null>): void {
+    /** Follow the focused app's frame, undefined until known, acting outside every view. */
+    setFrame(frame: Accessor<ActionFrame | null | undefined>): void {
         this.#frame = frame;
     }
 
@@ -3122,6 +3145,61 @@ export class ActionRegistry {
         );
 
         return Object.fromEntries(picked.flat());
+    }
+
+    /** Find how to create the parent of a question's new object, once none is possible. */
+    async firstParent(
+        { action, asked, element, values }: ActionQuestion,
+        localization: Localization,
+    ): Promise<ActionParent | undefined> {
+        // read the one type of parent, where the question leaves it open
+        const input = asked.find((each) => ActionRegistry.#isParent(action, each));
+        const client = input === undefined ? undefined : this.clientOf(action, input, element);
+        if (input === undefined || client === undefined || values[input.name] !== undefined) {
+            return undefined;
+        }
+        const types = this.objectTypes(action, input, element, values);
+        const [reference, ...others] = types === "any" ? [] : types;
+        if (reference === undefined || others.length > 0) {
+            return undefined;
+        }
+
+        // title it by its type, in the person's time zone, leaving a creation that asks for more
+        await client.$declare([reference]);
+        const type = client.$type(reference);
+        const creation = type.creation();
+        const title = creation?.call?.title;
+        if (creation === undefined || title === undefined) {
+            return undefined;
+        }
+        const name = localization.capitalize(
+            localization.render(type.declared.title, { count: 1 }),
+        );
+        const required = creation.inputs.filter(({ presence }) => presence === "required");
+        const zones = required.filter((each) => each.type.kind === "zone");
+        const started: JsonObject = {
+            ...Object.fromEntries(zones.map((each) => [each.name, localization.timeZone])),
+            [title]: name,
+        };
+        if (required.some((each) => started[each.name] === undefined)) {
+            return undefined;
+        }
+
+        // follow the possible parents until the replica has the first of them, or is offline
+        const permission = input.objects?.permission;
+        const query = client
+            .$collection(type)
+            .findMany({ limit: 1, ...(permission === undefined ? {} : { permission }) });
+        const live = query.subscribe();
+        const found = await this.#read(live, client.$source.connection);
+
+        // read again before a no, as a query opened again starts at its earlier result
+        const isNone = found.length === 0 && live.latest()?.isComplete === true;
+        const isFirst = isNone && (await query).length === 0;
+
+        return isFirst && (await this.#isPermitted(this.checks(creation, element, started)))
+            ? { input, creation, values: started }
+            : undefined;
     }
 
     /** Keep the inputs a person may write on every object an action acts on. */
@@ -3629,12 +3707,17 @@ export class ActionRegistry {
         }
     }
 
-    /** Choose who handles an action: the innermost around the focus, else the page's latest. */
+    /** Choose who handles an action: around the focus, the focused app's frame, then the page. */
     #handling(key: string, focus: Element | null): Handling | undefined {
+        // look around the focused app's frame too for a focus outside every view
+        const frame = this.#frameAt(focus)?.element ?? null;
+        const around = frame === null ? [] : this.#path(frame);
+        const own = this.#path(focus).filter((given) => !around.includes(given));
+
         // take the first enabled handler of the innermost element that has one, the page's latest
         const [version] = this.#version(key);
         version();
-        for (const given of this.#path(focus)) {
+        for (const given of [...own, ...around]) {
             const enabled = (given.handlers.get(key) ?? []).filter(
                 ({ handler }) => handler.isEnabled?.(focus) ?? true,
             );

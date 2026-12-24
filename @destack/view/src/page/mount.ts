@@ -30,7 +30,7 @@ import { DisplayContext, ThemeContext } from "./theme.ts";
 import { useSettingPreview } from "../setting/preview.ts";
 import { usePageWindow } from "./window.ts";
 import { principal } from "@destack/access";
-import type { IconSprite } from "@destack/icon/sprite";
+import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
 import { ViewState } from "../declare/state.ts";

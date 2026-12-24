@@ -1,17 +1,18 @@
 import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { ObjectPath } from "../declare/address.ts";
+import { ObjectPath, ViewAddress } from "../declare/address.ts";
 import type { RouteParameters, View } from "../declare/view.ts";
 import type { FrameLocation } from "../frame/method.ts";
+import { FrameNavigation } from "../frame/navigation.ts";
 import { FramePlacement } from "../frame/placement.ts";
 import { useShell } from "../frame/shell.tsx";
-import { useMount } from "../page/context.ts";
+import { useEnvironment, useMount } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useLocation, type ViewDestination } from "./location.ts";
 
 /** The attributes that link an anchor to a location of a view. */
 export interface LinkAttributes {
-    /** The location's address, which the browser opens for a modified click. */
+    /** The location's address, at the shell where one frames the view. */
     readonly href: string;
     /** The path of the object the location shows, which the actions on the link read. */
     readonly [ObjectPath.attribute]: string | undefined;
@@ -39,17 +40,51 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     const [, navigate] = useLocation(view);
     const mount = useMount();
     const shell = useShell();
+    const environment = useEnvironment();
+
+    // read a location of the view as its shell takes it
+    const locationOf = <Declared extends RouteParameters>(
+        to: ViewDestination<State, Declared>,
+    ): FrameLocation => {
+        const { installation, root } = mount().context;
+        const address = new URL(navigate.href(to), environment.navigation.currentEntry.url);
+
+        return { installation: installation.name, path: FrameNavigation.path(address, root) };
+    };
+
+    // write a location's address, at the shell where one frames the view
+    const addressOf = <Declared extends RouteParameters>(
+        to: ViewDestination<State, Declared>,
+    ): string => {
+        const host = view.render.mode === "static" ? null : mount().host;
+
+        return host === null
+            ? navigate.href(to)
+            : new URL(ViewAddress.path(locationOf(to)), host.origin).href;
+    };
 
     // link a location of the view, moved within the page
     const routeLink = <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
     ): LinkAttributes => ({
-        href: navigate.href(to),
+        href: addressOf(to),
         [ObjectPath.attribute]: shownBy(to),
         onClick: (event: MouseEvent) => {
-            if (!event.defaultPrevented && isPlain(event)) {
+            // leave a handled click, and any other button to the browser
+            if (event.defaultPrevented || event.button !== 0) {
+                return;
+            }
+
+            // move the page
+            const placement = FramePlacement.of(event);
+            if (placement === "here") {
                 event.preventDefault();
                 navigate(to, { history: "push" });
+            }
+            // show it where the click asks through the shell
+            else if (shell !== null) {
+                event.preventDefault();
+                shell.show(locationOf(to), placement);
             }
         },
     });
@@ -140,11 +175,4 @@ function shownBy<State extends schema.Object, Declared extends RouteParameters>(
         .at(-1);
 
     return last === undefined ? undefined : ObjectPath.of(last);
-}
-
-/** Report whether a click is a plain primary click the page moves for. */
-function isPlain(event: MouseEvent): boolean {
-    return (
-        event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-    );
 }

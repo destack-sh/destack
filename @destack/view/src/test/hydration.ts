@@ -1,7 +1,8 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { ActionRegistry } from "../page/action.ts";
 import { IconSpriteMarkup } from "../page/sprite.ts";
-import { IconLibrary, IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/library";
 import { resolve } from "node:path";
 import { loadTransforms } from "@destack/build/local";
 import { BrowserEnvironment } from "@destack/environment/browser";

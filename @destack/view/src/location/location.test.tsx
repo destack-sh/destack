@@ -1,5 +1,6 @@
 import { destackTheme } from "@destack/theme/declare";
-import { IconLibrary, IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/library";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Digest, schema } from "@destack/schema";
@@ -8,14 +9,16 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
-import { ViewHost, ViewMount } from "../page/context.ts";
+import { ViewHost, ViewMount, ViewMountContext } from "../page/context.ts";
 import { SCENARIO_PARAMETERS, ViewContext } from "../declare/context.ts";
 import { ScenarioAddress, VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { TIME_PARAMETER } from "../scenario/page/page.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
+import { framedMount } from "../test/frame.ts";
 import { createEffect, flush, onCleanup, untrack } from "../solid/reactive.ts";
 import { LocationState, useLocation } from "./location.ts";
+import { useLink } from "./link.tsx";
 import { Outlet } from "./outlet.tsx";
 import { PanelOutlet } from "./panel.tsx";
 import type { JSX } from "@solidjs/web";
@@ -25,7 +28,8 @@ import { none } from "@destack/access";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { FrameChannel } from "../frame/channel.ts";
-import type { FrameDocument } from "../frame/method.ts";
+import type { FrameDocument, FrameLocation } from "../frame/method.ts";
+import type { FramePlacement } from "../frame/placement.ts";
 import { Shell, ShellContext } from "../frame/shell.tsx";
 import { PageWindow } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
@@ -114,7 +118,7 @@ function show(
     return element;
 }
 
-/** Frame a view's shell at a path, keeping each document the app describes to its host. */
+/** Frame a view's shell at a path, recording the documents and locations the app sends it. */
 async function frameShell(path: string) {
     // take the port the shell sends its parent, closing both ends after the test
     const closing = new AbortController();
@@ -144,6 +148,7 @@ async function frameShell(path: string) {
 
     // answer as the shell, keeping each document the app describes
     const documents: FrameDocument[] = [];
+    const locations: { location: FrameLocation; placement: FramePlacement }[] = [];
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
@@ -153,7 +158,7 @@ async function frameShell(path: string) {
             "navigation.leave": ignore,
             "document.set": (described) => void documents.push(described),
             "object.open": ignore,
-            "location.show": ignore,
+            "location.show": (asked) => void locations.push(asked),
             "actions.set": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
@@ -182,7 +187,7 @@ async function frameShell(path: string) {
         closing.signal,
     );
 
-    return { shell, channel, documents };
+    return { shell, channel, documents, locations };
 }
 
 /** Declare a board and a route for every other path, as one view's own. */
@@ -611,6 +616,71 @@ test("describe the shown route to the shell framing its view", async () => {
     // describe the board by its title, without an object
     await vi.waitFor(() => expect(documents).toHaveLength(1));
     expect(documents).toEqual([{ title: "Board", icon: null, object: null, creation: null }]);
+});
+
+test("show an own object through the shell on a modified click", async () => {
+    // link a note from the view that shows notes, inside a shell
+    const { shell, locations } = await frameShell("/");
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: none() } },
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [note],
+        routes: [
+            defineRoute("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p /> }),
+            }),
+            defineRoute("/notes/:note", {
+                parameters: { note },
+                component: async () => ({ default: () => <p /> }),
+            }),
+        ],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const id = "note-01996ab0-0000-7000-8000-000000000004";
+    const reference = note.reference("space-01996ab0-0000-7000-8000-000000000005", id);
+    const Link = () => <a {...useLink(main)(reference)}>Note</a>;
+    const mount = framedMount(null);
+    const element = show(main, "/", () => (
+        <ViewMountContext value={() => mount}>
+            <ShellContext value={shell}>
+                <Link />
+            </ShellContext>
+        </ViewMountContext>
+    ));
+
+    // click it with Command, in the page as clicks reach the document
+    document.body.append(element);
+    onTestFinished(() => element.remove());
+    const anchor = element.querySelector("a");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true });
+    anchor?.dispatchEvent(click);
+    await vi.waitFor(() => expect(locations).toHaveLength(1));
+
+    // expect the object's address at the shell, and a tab behind asked of the shell
+    expect({
+        href: anchor?.getAttribute("href"),
+        isPrevented: click.defaultPrevented,
+        locations,
+    }).toEqual({
+        href: `https://home.example.test/home/notes/${id}`,
+        isPrevented: true,
+        locations: [
+            {
+                location: { installation: "home", path: `/notes/${id}` },
+                placement: "backgroundTab",
+            },
+        ],
+    });
 });
 
 test("describe a view's start by its app once the shell tells it", async () => {

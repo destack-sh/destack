@@ -41,7 +41,8 @@ import { theme } from "../../setting/display.ts";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
-import { IconLibrary, IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/library";
 import { Reference } from "@destack/style";
 
 /** The paint of a scenario frame, the same as a page's root. */
@@ -301,6 +302,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         actions,
         declared: frame.declared.actions,
         localization,
+        navigation: environment.navigation,
     });
     const dispose = render(
         () =>

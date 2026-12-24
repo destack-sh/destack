@@ -1,4 +1,4 @@
-import type { IconSprite } from "@destack/icon/sprite";
+import type { IconSprite } from "@destack/icon";
 import { createContext } from "solid-js";
 
 /** The page's icons: their library and the symbols its document holds. */

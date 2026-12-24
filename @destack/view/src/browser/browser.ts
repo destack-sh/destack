@@ -1,4 +1,4 @@
-import { IconSprite } from "@destack/icon/sprite";
+import { IconSprite } from "@destack/icon";
 import { createComponent, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
@@ -610,6 +610,7 @@ export async function mount(
                 actions,
                 declared: declared.actions,
                 localization,
+                navigation,
             });
             const dispose = await instruments.span("destack.page.render", {}, () =>
                 renderRoot(

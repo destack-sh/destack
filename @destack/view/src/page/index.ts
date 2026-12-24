@@ -44,6 +44,7 @@ export {
     type ActionHostOptions,
     ActionAnswer,
     type ActionDifference,
+    type ActionParent,
     ActionQuestion,
     ActionRegistry,
     type ActionTarget,

@@ -27,10 +27,11 @@ import {
     timed,
     trashable,
     type ObjectType,
+    presentable,
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema, type JsonObject, JsonValue, present } from "@destack/schema";
+import { schema, type JsonObject, JsonValue, present, TimeZone } from "@destack/schema";
 import {
     type ActionHandler,
     ActionHost,
@@ -418,6 +419,8 @@ test("run the focused app's keys from outside it, except what destroys", () => {
     // press on the rail before the view is focused, then after, then in the dialog
     pressOn(rail, "p");
     page.setFrame(() => ({
+        isShown: () => true,
+        failure: () => null,
         element: mounted,
         document: () => null,
         actions: () => [],
@@ -463,6 +466,8 @@ test("run keys in the focused one of two open apps", () => {
     // focus the right app, press on the rail and in the left one, then focus the left one
     let focused: "left" | "right" = "right";
     page.setFrame(() => ({
+        isShown: () => true,
+        failure: () => null,
         element: present(apps[focused], "the focused app's element"),
         document: () => null,
         actions: () => [],
@@ -474,6 +479,41 @@ test("run keys in the focused one of two open apps", () => {
     pressOn(present(rail, "the rail"), "p");
 
     expect(ran).toEqual(["right", "left", "left"]);
+});
+
+test("run what is around the focused app from outside it", () => {
+    // mount a view in a pane, beside a rail of the page
+    const pane = document.createElement("div");
+    const mounted = document.createElement("div");
+    const rail = document.createElement("button");
+    pane.append(mounted);
+    document.body.append(pane, rail);
+    onTestFinished(() => void [pane.remove(), rail.remove()]);
+    const shut = defineAction({ name: "shut", title: t`Shut`, icon: "circle", keybinding: "s" });
+    const page = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    page.listen(closing.signal);
+    page.adopt(mounted, {}, closing.signal);
+
+    // handle the action at the pane, then at the rail too
+    const ran: string[] = [];
+    page.handle(shut, { run: () => void ran.push("pane") }, pane);
+    pressOn(rail, "s");
+    page.setFrame(() => ({
+        isShown: () => true,
+        failure: () => null,
+        element: mounted,
+        document: () => null,
+        actions: () => [],
+        run: async () => {},
+    }));
+    pressOn(rail, "s");
+    pressOn(document.body, "s");
+    page.handle(shut, { run: () => void ran.push("rail") }, rail);
+    pressOn(rail, "s");
+
+    expect(ran).toEqual(["pane", "pane", "rail"]);
 });
 
 test("run a mounted view's keys where the pointer rests, as nothing has the focus", () => {
@@ -3464,4 +3504,74 @@ test("search scopes live", async () => {
     await settle("Bokk choy");
     setText(undefined);
     await settle("");
+});
+
+test("find the first parent of a creation until there is one", async () => {
+    // declare entries in journals, each with a title and a time zone
+    const owner = field
+        .reference(principal.user)
+        .caller()
+        .labeled(t`Owner`);
+    const title = field.string(schema.string()).labeled(t`Title`);
+    const journal = defineObject(
+        {
+            name: "journal",
+            plural: "journals",
+            title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
+            scope: board,
+            fields: { owner, title, timeZone: field.string(TimeZone).labeled(t`Time zone`) },
+            traits: [presentable({ title: "title" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New journal` }) }),
+    );
+    const entry = defineObject(
+        {
+            name: "entry",
+            plural: "entries",
+            title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
+            scope: board,
+            traits: [nested({ in: journal, add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New entry` }) }),
+    );
+    const [client] = await openBoards({ journal, entry });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // ask for an entry without a journal, then with one
+    const localization = Localization.of("en", [], { timeZone: "Europe/Zurich" });
+    const parents: unknown[] = [];
+    actions.prompt(async (question: ActionQuestion) => {
+        const parent = await actions.firstParent(question, localization);
+        parents.push(parent && [parent.input.name, parent.creation.reference.name, parent.values]);
+
+        return undefined;
+    });
+    await actions.run(entry.action("create"), null);
+    await client.journal.create({ title: "Log", timeZone: "UTC" }).predicted;
+    await actions.run(entry.action("create"), null);
+
+    expect(parents).toEqual([
+        ["parent", "journal.create", { title: "Journal", timeZone: "Europe/Zurich" }],
+        undefined,
+    ]);
 });
