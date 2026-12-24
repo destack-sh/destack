@@ -419,6 +419,12 @@ export class Gateway {
             );
         }
 
+        // answer a preflight whether the installation serves or not, so a page reads why it does not
+        const preflight = Origin.preflight(request);
+        if (preflight !== undefined) {
+            return preflight;
+        }
+
         // address its packages below their paths, else serve the origin
         const url = new URL(request.url);
         if (PackageMount.parse(url.pathname) !== undefined) {

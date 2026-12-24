@@ -38,12 +38,30 @@ test("tell another origin why an installation does not serve", async () => {
         new Request(`${origin}/`, { headers: { origin: "http://home.example.test" } }),
     );
 
+    // ask first whether the page may send a header
+    const preflight = await opened.computer.computer.fetch(
+        new Request(`${origin}/`, {
+            method: "OPTIONS",
+            headers: {
+                origin: "http://home.example.test",
+                "access-control-request-method": "GET",
+                "access-control-request-headers": "authorization",
+            },
+        }),
+    );
+
     // expect a refusal the page can read
     expect({
+        preflight: preflight.status,
         status: refused.status,
         shared: refused.headers.get("access-control-allow-origin"),
         reason: schema.looseObject({ reason: schema.string() }).parse(await refused.json()).reason,
-    }).toEqual({ status: 404, shared: "*", reason: "INSTALLATION_NOT_FOUND" });
+    }).toEqual({
+        preflight: 204,
+        status: 404,
+        shared: "*",
+        reason: "INSTALLATION_NOT_FOUND",
+    });
 });
 
 test("serve another origin by bearer", async () => {
