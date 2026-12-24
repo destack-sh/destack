@@ -54,8 +54,8 @@ export type PublishOptions = Pick<
     "commit" | "visibility"
 >;
 
-/** The handles the platform publishes under: its organization's, then its publisher's. */
-export const PLATFORM_HANDLES: readonly string[] = ["destack", "platform"];
+/** The handles the platform publishes under: its organization's, then its publishers'. */
+export const PLATFORM_HANDLES: readonly string[] = ["destack", "platform", "bridge"];
 
 /** What a package manifest says of its release: private, or exporting nothing, keeps it out. */
 const ReleasedManifest = schema.looseObject({
