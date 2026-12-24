@@ -3,7 +3,7 @@ import {
     replicaKey,
     replicaScope,
     replicaSubscription,
-    type ReplicaRecord,
+    type ReplicaRegistration,
     ReplicaSet,
     Scope,
     type ScopeLink,
@@ -126,7 +126,7 @@ export class Authorizer {
         database: DatabaseConnection,
         chain: readonly string[],
         subject: Subject,
-    ): Promise<readonly ReplicaRecord[]> {
+    ): Promise<readonly ReplicaRegistration[]> {
         // pass the server at once, reading none
         if (this.#isServer(subject)) {
             return [];
@@ -173,7 +173,7 @@ export class Authorizer {
     async #replicas(
         database: DatabaseConnection,
         chain: readonly string[],
-    ): Promise<readonly ReplicaRecord[]> {
+    ): Promise<readonly ReplicaRegistration[]> {
         const including = await new ReplicaSet(database).including(chain);
 
         return including.filter((each) => each.subscription?.publication === CHAIN_PUBLICATION);
@@ -182,7 +182,7 @@ export class Authorizer {
     /** Refuse a stale replica of a chain to every subject except the server. */
     #requireLive(
         database: DatabaseConnection,
-        replicas: readonly ReplicaRecord[],
+        replicas: readonly ReplicaRegistration[],
         subject: Subject,
     ): void {
         // find the first stale replica
@@ -195,7 +195,7 @@ export class Authorizer {
     }
 
     /** Create the error for a stale replica, asking again at the next heartbeat page. */
-    static #stale(stale: ReplicaRecord, lag: number): Error {
+    static #stale(stale: ReplicaRegistration, lag: number): Error {
         return AccessError.of(
             "REPLICA_UNAVAILABLE",
             `access replica '${stale.name}' of '${stale.scope}' is unavailable: its last page is older than ${lag} ms`,

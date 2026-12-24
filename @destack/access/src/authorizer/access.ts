@@ -1,5 +1,11 @@
 import type { AccessSchema } from "./schema.ts";
-import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
+import {
+    type ReplicaRegistration,
+    type ScopeLink,
+    Scope,
+    ObjectReference,
+    Subject,
+} from "@destack/sync";
 import {
     type Condition,
     Predicate,
@@ -71,7 +77,7 @@ export class Access {
     /** The role bindings of the caller's authority, in any scope. */
     readonly bindings: readonly RoleBinding[];
     /** The replicas including its scopes that its live check read, none for a skipped check. */
-    readonly replicas: readonly ReplicaRecord[];
+    readonly replicas: readonly ReplicaRegistration[];
     /** The chain's and the caller's roles granting each permission, by permission key. */
     readonly #roles: ReadonlyMap<string, readonly string[]>;
     /** The chain's and the caller's roles granting every unreserved permission, as owners' do. */
@@ -104,7 +110,7 @@ export class Access {
             readonly confined: ReadonlyMap<string, ReadonlySet<string>>;
             readonly isApproved: boolean;
             readonly bindings: readonly RoleBinding[];
-            readonly replicas: readonly ReplicaRecord[];
+            readonly replicas: readonly ReplicaRegistration[];
             readonly until: number | undefined;
         },
     ) {
@@ -402,7 +408,7 @@ export class Access {
         scope: string,
         links: readonly ScopeLink[],
         defined: ReadonlySet<string>,
-        replicas: readonly ReplicaRecord[],
+        replicas: readonly ReplicaRegistration[],
     ): Promise<Access> {
         // expand the authority again when the chain's scopes take sets from enclosing scopes
         const chain = [...links, ...this.#links];
