@@ -180,7 +180,12 @@ test("stop instances at the fence", async () => {
 
     // fence the moving space on the machine running it
     const moving = { space: ids.space, scope: ids.account, machine: space.machine.id, epoch: 1 };
-    const transfer = await SpaceTransfer.of((await space.space).volume, moving, UNKNOWN_MACHINE);
+    const transfer = await SpaceTransfer.of(
+        (await space.space).volume,
+        moving,
+        UNKNOWN_MACHINE,
+        space.machine.storage,
+    );
     await transfer.fence(
         {
             providers: new ProviderIndex(space.machine.id, []),

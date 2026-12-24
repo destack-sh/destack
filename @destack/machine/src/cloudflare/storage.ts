@@ -237,6 +237,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
                     host,
                     database: this.database,
                     databases: this.databases,
+                    storage: this,
                     bucket: this.#bucket,
                     sockets,
                 });
@@ -285,6 +286,8 @@ export class DurableObjectSpaceVolume implements SpaceVolume {
         readonly host: DurableObjectDatabaseHost;
         readonly database: DatabaseConnection;
         readonly databases: DurableObjectSpaceDatabaseHost;
+        /** The storage of the spaces. */
+        readonly storage: SpaceStorage;
         readonly bucket: R2Bucket;
         readonly sockets: SocketRegistry;
     }) {
@@ -324,6 +327,7 @@ export class DurableObjectSpaceVolume implements SpaceVolume {
                     database,
                     DurableObjectDatabaseHost.reference(SPACE_NAMESPACE),
                     undefined,
+                    fields.storage,
                 ),
                 stackObject.database,
             ),

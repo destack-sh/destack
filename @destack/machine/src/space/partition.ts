@@ -22,7 +22,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
-import { and, DatabaseState, eq, isNotNull, TABLE } from "@destack/db";
+import { and, eq, isNotNull, TABLE, type TableState } from "@destack/db";
 import { Failure } from "@destack/error";
 import { SpaceStore } from "./store.ts";
 import { SpaceNetwork } from "./network.ts";
@@ -80,7 +80,6 @@ import {
     type Snapshot,
 } from "@destack/db/database";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
@@ -154,7 +153,7 @@ import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import { PartitionRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
 import { BuildStore } from "@destack/build/store";
-import type { SpaceVolume } from "./storage.ts";
+import { ReleaseTypes, SpaceStorage, type SpaceVolume } from "./storage.ts";
 import { PackageError } from "@destack/package/error";
 import { serveS3 } from "../resource/s3.ts";
 import { ProviderIndex } from "../resource/resource.ts";
@@ -541,13 +540,13 @@ export class SpacePartition {
         );
     }
 
-    /** Change the main database's tables to those of the machine's new releases. */
+    /** Set the main database up for this engine and the machine's new releases. */
     async #migrate(): Promise<void> {
         // read the main database, none before the space's instantiation
         const { database, volume } = this;
         const snapshot = database.snapshot();
         const main = await Database.mainMaybe(snapshot, this.id);
-        if (main === undefined) {
+        if (main === undefined || main.reference === null) {
             return;
         }
 
@@ -576,32 +575,41 @@ export class SpacePartition {
 
             return image === undefined || image === deployed ? [] : [{ revision, image }];
         });
-        if (changed.length === 0) {
-            return;
-        }
 
-        // take the new tables in place of the deployed releases' tables
-        const options = { space: this, blobs: volume.blobs, known: KNOWN_TYPES };
+        // take the new states in place of the deployed releases' states
+        const options = { space: this, blobs: volume.blobs };
         const described = await Promise.all(
             changed.map(({ image }) => InstallationTarget.describe(image, options)),
         );
         const added = described.flatMap(({ states }) => states[MAIN_DATABASE] ?? []);
-        const replaced = changed.flatMap(({ revision }) => revision.states[MAIN_DATABASE] ?? []);
+        const replaced = new Set(
+            changed.flatMap(({ revision }) => revision.states[MAIN_DATABASE] ?? []),
+        );
         const applied = ResourceState.applied(await Database.states(snapshot, main));
-        const active = [...applied.filter((each) => !replaced.includes(each)), ...added];
+        const active = new Set([...applied.filter((each) => !replaced.has(each)), ...added]);
+        const digests = [...active].toSorted();
 
-        // keep the columns and tables a new release leaves out, as its deploy does
-        const read = (digests: readonly Digest[]) =>
-            Promise.all(
-                [...new Set(digests)].map(async (digest) => {
-                    const { tables } = await volume.blobs.readJson(digest, DatabaseState);
+        // describe the tables of the new states once
+        const { environment, storage } = this.machine;
+        let declared: Promise<(readonly TableState[])[]> | undefined;
+        const declare = () =>
+            (declared ??= Promise.all(
+                digests.map(async (digest) =>
+                    SpaceStorage.describe(
+                        storage,
+                        await volume.blobs.readJson(digest, ReleaseTypes),
+                    ),
+                ),
+            ).then((states) => SpaceStorage.tables(storage, states, database)));
 
-                    return tables[database.dialect];
-                }),
-            );
-        const states = await read(active);
-        const retained = DatabaseHandle.retain(states, await read(replaced));
-        const plan = await DatabaseHandle.plan(database, [...states, retained], main.id);
+        // skip a database with the stamp of the new states
+        const stamp = await SpaceStorage.stamp(digests, declare, environment);
+        if (await database.isStamped(main.id, stamp)) {
+            return;
+        }
+
+        // plan the tables
+        const plan = await DatabaseHandle.plan(database, await declare(), main.id);
 
         // refuse to delete data, which a person approves at a deploy
         const lossy = plan.steps.find((step) => step.risk === "destructive");
@@ -611,7 +619,7 @@ export class SpacePartition {
                 `release is invalid: its change of '${lossy.target}' deletes data: ${lossy.detail}`,
             );
         }
-        await database.apply(plan, main.id, this.id);
+        await database.apply(plan, main.id, this.id, stamp);
     }
 
     /** Serve one start of the space's workload: its store, installations, gateway and meters. */

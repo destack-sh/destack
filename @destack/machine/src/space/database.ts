@@ -1,4 +1,4 @@
-import type { DatabaseKind, DatabaseState, TableState } from "@destack/db";
+import type { DatabaseKind, DatabaseState } from "@destack/db";
 import {
     type DatabaseConnection,
     DatabaseHandle,
@@ -7,6 +7,8 @@ import {
 } from "@destack/db/database";
 import type { ResourceRecord } from "@destack/resource";
 import { SPACE_PROVIDER } from "@destack/installation/object";
+import type { JsonObject } from "@destack/schema";
+import { ReleaseTypes, SpaceStorage } from "./storage.ts";
 
 /** Store a space's main database in the space's own storage, on its volume's one connection. */
 export class SpaceDatabaseHost implements DatabaseHost {
@@ -16,6 +18,8 @@ export class SpaceDatabaseHost implements DatabaseHost {
     readonly #database: DatabaseConnection;
     /** The reference of the space's own storage. */
     readonly #reference: string;
+    /** The storage of the spaces. */
+    readonly #storage: SpaceStorage;
     /** Resolve a reference as the host of the machine's databases does, for local files. */
     readonly resolve?: (reference: string) => string;
 
@@ -24,10 +28,12 @@ export class SpaceDatabaseHost implements DatabaseHost {
         database: DatabaseConnection,
         reference: string,
         resolve: ((reference: string) => string) | undefined,
+        storage: SpaceStorage,
     ) {
-        // set the volume's connection and the storage's reference
+        // set the connection, reference and storage
         this.#database = database;
         this.#reference = reference;
+        this.#storage = storage;
 
         // resolve as the machine's host does, when it stores local files
         if (resolve !== undefined) {
@@ -46,12 +52,21 @@ export class SpaceDatabaseHost implements DatabaseHost {
         await opened.migrate([]);
     }
 
+    /** Describe the tables a stored state requires. */
+    parse(stored: JsonObject): DatabaseState {
+        return SpaceStorage.describe(this.#storage, ReleaseTypes.parse(stored));
+    }
+
     /** Diff the storage's applied state against the desired states, on the volume's connection. */
     plan(
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<DatabasePlan> {
-        return DatabaseHandle.plan(this.#database, this.#states(desired), record.id);
+        return DatabaseHandle.plan(
+            this.#database,
+            SpaceStorage.tables(this.#storage, desired, this.#database),
+            record.id,
+        );
     }
 
     /** Apply a plan to the storage, refusing a stale plan. */
@@ -68,11 +83,11 @@ export class SpaceDatabaseHost implements DatabaseHost {
         record: ResourceRecord<typeof DatabaseKind>,
         desired: readonly DatabaseState[],
     ): Promise<DatabaseHandle> {
-        return DatabaseHandle.open(this.#database, this.#states(desired), record.id, record.scope);
-    }
-
-    /** Take the desired states' tables in the volume's dialect. */
-    #states(desired: readonly DatabaseState[]): (readonly TableState[])[] {
-        return desired.map((state) => state.tables[this.#database.dialect]);
+        return DatabaseHandle.open(
+            this.#database,
+            SpaceStorage.tables(this.#storage, desired, this.#database),
+            record.id,
+            record.scope,
+        );
     }
 }

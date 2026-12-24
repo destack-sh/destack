@@ -203,6 +203,7 @@ export class BunSpaceStorage implements SpaceStorage, AsyncDisposable {
                                     database,
                                     this.#databases.reference(space, space),
                                     this.#databases.resolve,
+                                    this,
                                 ),
                                 stackObject.database,
                             ),

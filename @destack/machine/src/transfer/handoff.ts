@@ -1,3 +1,4 @@
+import { ReleaseTypes, type SpaceStorage } from "../space/storage.ts";
 import {
     type Environment,
     Pipe,
@@ -5,7 +6,7 @@ import {
     NdjsonDecoderStream,
     NdjsonEncoderStream,
 } from "@destack/environment";
-import { type Row, type Table, DatabaseState, LogPosition } from "@destack/db";
+import { type Row, type Table, LogPosition } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { Page, Scope } from "@destack/sync";
@@ -70,7 +71,7 @@ export interface TransferHandoff {
     readonly main: (
         spaceId: Identifier<"space">,
         options?: HandoffCall,
-    ) => Promise<{ readonly id: ResourceId; readonly states: DatabaseState[] } | null>;
+    ) => Promise<{ readonly id: ResourceId; readonly states: ReleaseTypes[] } | null>;
     /** Fence the space for the transfer's target, answering its position and digest. */
     readonly fence: (transfer: Pick<Transfer, "scope" | "id">) => Promise<Fence>;
     /** Read the fenced space's rows whole, sealing machine-bound values to a recipient. */
@@ -129,7 +130,7 @@ export const TransferHandoff = {
                 const response = await send(new Request(path, { signal: options.signal ?? null }));
 
                 return schema
-                    .object({ id: ResourceId, states: schema.array(DatabaseState) })
+                    .object({ id: ResourceId, states: schema.array(ReleaseTypes) })
                     .nullable()
                     .parse(await response.json());
             },
@@ -234,6 +235,8 @@ export interface HandoffOptions {
     readonly remote: ObjectRemote;
     /** The providers that store the spaces' resources. */
     readonly providers: ProviderIndex;
+    /** The storage of the spaces. */
+    readonly storage: SpaceStorage;
     /** The keystore of the spaces, wrapping their keys under the machine's keyring. */
     readonly keystore: IdentityKeystore;
     /** The runtimes running the spaces' instances. */

@@ -14,8 +14,8 @@ import {
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { SpacePartition } from "../space/partition.ts";
+import type { ReleaseTypes } from "../space/storage.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
-import { TABLE, DatabaseState, replicatedState, Table, type TableState } from "@destack/db";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
 import {
     claimTable,
@@ -24,7 +24,8 @@ import {
     type InstallationBindingState,
     InstallationKind,
     InstallationSource,
-    ObjectType,
+    ObjectDescription,
+    type ObjectType,
     type Decision,
     type MethodCallOf,
     type Report,
@@ -77,8 +78,6 @@ export interface RevisionOptions {
     >;
     /** The space's blobs, storing the states its revisions require. */
     readonly blobs: BlobStore;
-    /** The types every space knows beside those it serves, which descriptions refer to. */
-    readonly known: readonly ObjectType[];
 }
 
 /** A build chosen for an installation, with what its revision records of it. */
@@ -414,7 +413,7 @@ export class InstallationTarget {
     async choose(
         reader: Pick<Snapshot, "read">,
         requested: Identifier<"build"> | SelectedBuild | undefined,
-        describing: Pick<RevisionOptions, "blobs" | "known">,
+        describing: Pick<RevisionOptions, "blobs">,
     ): Promise<ChosenBuild | undefined> {
         // read the build its targeted revision evaluates
         const revision =
@@ -538,7 +537,7 @@ export class InstallationTarget {
     /** Describe an image's revision: its dependencies and the states it requires. */
     static async describe(
         image: Digest,
-        options: Pick<RevisionOptions, "space" | "blobs" | "known">,
+        options: Pick<RevisionOptions, "space" | "blobs">,
     ): Promise<InstallationRevisionSpec> {
         // describe the immutable image once per machine, then store its blobs in this space
         const described = await options.space.machine.cache.image(image).revision(async () => {
@@ -571,22 +570,20 @@ export class InstallationTarget {
             );
             const declarations = await BlobUpload.json(read, crypto);
 
-            // collect the state blobs: main's tables, build-time resource states and installation bindings
+            // collect the state blobs of main, the resources and the installation bindings
             const states = new Map<string, BlobUpload>();
-            const tables = await scope.span("destack.installation.describe.tables", {}, () =>
-                mainState(reader, options),
+            const stored = await scope.span("destack.installation.describe.types", {}, () =>
+                releaseTypes(reader, image, options),
             );
-            if (tables !== undefined) {
-                states.set(MAIN_DATABASE, await BlobUpload.json(tables, crypto));
+            if (stored !== undefined) {
+                states.set(MAIN_DATABASE, await BlobUpload.json(stored, crypto));
             }
             for (const [name, file] of Object.entries(reader.manifest.lists.states)) {
-                if (name !== MAIN_DATABASE) {
-                    states.set(name, {
-                        digest: file.digest,
-                        size: file.size,
-                        open: () => reader.stream(file.path),
-                    });
-                }
+                states.set(name, {
+                    digest: file.digest,
+                    size: file.size,
+                    open: () => reader.stream(file.path),
+                });
             }
             const bindings = await scope.span("destack.installation.describe.states", {}, () =>
                 installationStates(read, BuildManifest.package(reader.manifest), requires, crypto),
@@ -824,62 +821,23 @@ async function selectedRelease(
     return { version, image };
 }
 
-/** Read the tables a build keeps in the space's main database, followed ones included. */
-async function mainState(
+/** Describe what a build with stored types requires of its space's main database. */
+async function releaseTypes(
     reader: BuildReader,
-    options: Pick<RevisionOptions, "space" | "known">,
-): Promise<DatabaseState | undefined> {
-    // read the digest-verified main state its build wrote of its own package
-    const released = BuildManifest.package(reader.manifest);
-    const protocols = reader.manifest.protocols ?? [];
-    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- BuildWriter writes digest-verified DatabaseState for main
-    const storedMain = (await reader.state(MAIN_DATABASE)) as DatabaseState | undefined;
-    if (storedMain === undefined && protocols.length === 0) {
+    image: Digest,
+    options: Pick<RevisionOptions, "space">,
+): Promise<ReleaseTypes | undefined> {
+    // read the package's own types
+    const { id } = BuildManifest.package(reader.manifest);
+    const own = await ObjectDescription.read(reader);
+    if (!own.some((each) => ObjectDescription.isStored(each))) {
         return undefined;
     }
-    const isOwn = (state: TableState) => state.package.id === released.id;
-    const own = {
-        sqlite: (storedMain?.tables.sqlite ?? []).filter(isOwn),
-        postgresql: (storedMain?.tables.postgresql ?? []).filter(isOwn),
-    };
 
-    // take the tables of the protocols it implements, for a package with tables of its own
-    const isOwning = own.sqlite.length > 0 || own.postgresql.length > 0;
-    const implemented = Table.affected(
-        options.known
-            .filter((type) => isOwning && protocols.includes(type.package.id))
-            .filter((type) => type.storage === "durable" || type.storage === "events")
-            .flatMap((type) => type.tables),
-    );
+    // add the types of other packages they refer to
+    const types = await options.space.machine.cache.referenced(image, own, options.space.builds);
 
-    // read the tables the space replicates already
-    const { storage } = options.space.machine;
-    const replicated = new Set([
-        ...storage.replicated.map((table) => table[TABLE].sqlName),
-        ...storage.main.replicated,
-    ]);
-    const isReplicated = (state: TableState) => replicated.has(state.table.name);
-
-    // own the protocols' replicated tables
-    const described = DatabaseState.of([...implemented], { packages: protocols }).tables;
-
-    // list them beside its own, those the space replicates as it stores them, none for a build without tables
-    const stored = (state: TableState, dialect: keyof typeof own) =>
-        isReplicated(state) ? replicatedState(state, dialect) : state;
-    const state = {
-        sqlite: [
-            ...own.sqlite.map((each) => stored(each, "sqlite")),
-            ...described.sqlite.filter(isReplicated),
-        ],
-        postgresql: [
-            ...own.postgresql.map((each) => stored(each, "postgresql")),
-            ...described.postgresql.filter(isReplicated),
-        ],
-    };
-
-    return state.sqlite.length === 0 && state.postgresql.length === 0
-        ? undefined
-        : { tables: state };
+    return { packageId: id, protocols: [...(reader.manifest.protocols ?? [])], types };
 }
 
 /** Describe the callee release blob each installation binding of a build requires, by name. */

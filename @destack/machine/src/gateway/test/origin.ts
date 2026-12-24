@@ -1,6 +1,5 @@
 import { Failure } from "@destack/error";
 import { describedBuild, testIdentity } from "@destack/object/test";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type Crypto, WebSocketUpgrade } from "@destack/environment";
 import accountPackage from "@destack/account/package";
 import { APPROVING, type TestPerson } from "@destack/account/test";
@@ -468,7 +467,7 @@ export function tasksBuild(
             [board.entrypoint, new TextEncoder().encode("export {};\n")],
             [board.render.module, new TextEncoder().encode('export const view = "board";\n')],
         ]),
-        ...describedBuild(declared, tasks.id, KNOWN_TYPES, outputs),
+        ...describedBuild(declared, outputs),
         outputs,
     });
 }
@@ -597,12 +596,7 @@ export function articlesBuild(crypto: Crypto): Promise<BuildReader> {
             [reader.entrypoint, new TextEncoder().encode("export {};\n")],
             [reader.render.module, new TextEncoder().encode("export {};\n")],
         ]),
-        ...describedBuild(
-            declared,
-            articles.id,
-            [...KNOWN_TYPES, ...article.attachments.map((attachment) => attachment.object)],
-            outputs,
-        ),
+        ...describedBuild(declared, outputs),
         outputs,
     });
 }

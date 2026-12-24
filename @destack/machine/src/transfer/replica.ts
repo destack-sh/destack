@@ -3,7 +3,16 @@ import { identityKey } from "@destack/account/identity";
 import { canonicalize, Digest, type Identifier } from "@destack/schema";
 import { decisionTables, accessInvitation } from "@destack/access";
 import { call, SYSTEM_TABLES } from "@destack/object";
-import { and, inArray, Order, type RecordImage, type Row, TABLE, type Table } from "@destack/db";
+import {
+    and,
+    Column,
+    inArray,
+    Order,
+    type RecordImage,
+    type Row,
+    TABLE,
+    type Table,
+} from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import { Recipient } from "@destack/identity";
 import { Scope, replica, replicaPosition } from "@destack/sync";
@@ -188,16 +197,37 @@ export class TransferReplica {
         return this.tables.filter((table) => !UNDIGESTED_TABLES.has(table));
     }
 
-    /** Digest every column of a subtree's rows in some tables page by page in key order. */
+    /** Digest the values of a subtree's rows that differ from their defaults. */
     static async digest(
         database: DatabaseConnection,
         tables: readonly Table[],
         scopes: readonly string[],
     ): Promise<Digest> {
-        // digest each table's rows of the subtree a page at a time and seek past the last key read
+        // order the tables by name
+        const { dialect } = database;
         const { crypto } = database.state.environment;
         const pages: string[] = [];
-        for (const table of tables) {
+        const ordered = tables.toSorted((left, right) =>
+            left[TABLE].sqlName < right[TABLE].sqlName ? -1 : 1,
+        );
+
+        // digest each table's rows of the subtree
+        for (const table of ordered) {
+            // write the default of each column that a row may leave out
+            const defaults = new Map(
+                table[TABLE].entries.flatMap(([property, { definition }]) =>
+                    definition.default === undefined && !definition.nullable
+                        ? []
+                        : [
+                              [
+                                  property,
+                                  Column.literal(definition, definition.default ?? null, dialect),
+                              ] as const,
+                          ],
+                ),
+            );
+
+            // read the rows by page in key order
             const order = Order.complete([], table);
             const inSpace = inArray(table[TABLE].column("scope"), scopes);
             let last: Row | undefined;
@@ -211,9 +241,22 @@ export class TransferReplica {
                     .limit(DIGEST_PAGE_ROWS);
                 last = rows.length === DIGEST_PAGE_ROWS ? rows.at(-1) : undefined;
 
-                // add the digest of every column of a page with rows
+                // add the digest of the page's values that differ from their defaults
                 if (rows.length > 0) {
-                    const values = rows.map((row) => table[TABLE].encode(row));
+                    const values = rows.map((row) => {
+                        const differing: Row = Object.fromEntries(
+                            table[TABLE].entries.flatMap(([property, { definition }]) => {
+                                const value = row[property] ?? null;
+                                const literal = Column.literal(definition, value, dialect);
+
+                                return literal === defaults.get(property)
+                                    ? []
+                                    : [[property, value] as const];
+                            }),
+                        );
+
+                        return table[TABLE].encode(differing);
+                    });
                     pages.push(
                         await Digest.of(canonicalize([table[TABLE].sqlName, values]), crypto),
                     );

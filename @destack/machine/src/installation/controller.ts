@@ -51,7 +51,8 @@ import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { Condition, DatabaseKind, DatabaseState, TABLE } from "@destack/db";
+import { Condition, DatabaseKind, TABLE } from "@destack/db";
+import { ReleaseTypes } from "../space/storage.ts";
 import type { Reconciliation, Snapshot, Watch } from "@destack/db/database";
 import { type ObjectStore } from "@destack/object/server";
 import { grantRequest, ResourceState } from "@destack/object";
@@ -530,24 +531,21 @@ export class InstallationController {
         }
     }
 
-    /** Report whether main's active or draining states still have a package's tables. */
+    /** Report whether main's states still have a package's tables. */
     static async #isNeeded(
         main: Database,
         target: Installation,
         snapshot: Pick<Snapshot, "read">,
         reconciliation: ObjectReconciliation,
     ): Promise<boolean> {
-        // read main's needed states
+        // find the package or an implementation of it in main's states
         const states = await Database.states(snapshot, main);
-        const needed = states.filter((state) => state.phase !== "retained");
-
-        // find the package's tables among them
         const read = await Promise.all(
-            needed.map((state) => reconciliation.store.blobs.readJson(state.state, DatabaseState)),
+            states.map((state) => reconciliation.store.blobs.readJson(state.state, ReleaseTypes)),
         );
 
-        return read.some((state) =>
-            state.tables.sqlite.some((table) => table.package.id === target.packageId),
+        return read.some(({ packageId, protocols }) =>
+            [packageId, ...protocols].includes(target.packageId),
         );
     }
 

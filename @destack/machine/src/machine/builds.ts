@@ -8,6 +8,7 @@ import { Account } from "@destack/account/object";
 import type { Directory, Session } from "@destack/account/client";
 import { InstallationError } from "@destack/installation/error";
 import { KNOWN_TYPES } from "@destack/installation/stack";
+import { ENGINE_TYPES } from "../space/storage.ts";
 import type { BuildKey } from "@destack/installation/object";
 import {
     type Fetch,
@@ -623,14 +624,17 @@ export class BuildCache {
         return this.#images.take(digest, () => new BuildImageEntry());
     }
 
-    /** Read an image's own object descriptions and root package once per digest. */
-    #readImageObjects(image: Digest): Promise<BuildImageObjects> {
+    /** Read an image's object descriptions and root package from a store once. */
+    #readImageObjects(
+        image: Digest,
+        store: Pick<BuildStore, "image" | "get" | "contents">,
+    ): Promise<BuildImageObjects> {
         return this.image(image).objects(async () => {
             // take the image's non-builtin Destack builds
-            const read = await this.store.image(image);
+            const read = await store.image(image);
             const builds = BuildImage.builds(read);
             const manifests = await Promise.all(
-                builds.map(async (build) => [build, await this.store.get(build)] as const),
+                builds.map(async (build) => [build, await store.get(build)] as const),
             );
             const own = manifests.flatMap(([build, manifest]) =>
                 BuildManifest.isPackage(manifest) &&
@@ -642,15 +646,60 @@ export class BuildCache {
             // read their descriptions and the root package identifier
             const descriptions = (
                 await Promise.all(
-                    own.map(async (build) =>
-                        ObjectDescription.read(await this.store.contents(build)),
-                    ),
+                    own.map(async (build) => ObjectDescription.read(await store.contents(build))),
                 )
             ).flat();
-            const root = BuildManifest.package(await this.store.get(read.root)).id;
+            const root = BuildManifest.package(await store.get(read.root)).id;
 
             return { root, descriptions };
         });
+    }
+
+    /** Add the described types of other packages that some types of an image refer to. */
+    async referenced(
+        image: Digest,
+        own: readonly ObjectDescription[],
+        store: Pick<BuildStore, "image" | "get" | "contents">,
+    ): Promise<ObjectDescription[]> {
+        // take the types of the image's builds
+        const { descriptions } = await this.#readImageObjects(image, store);
+        const described = new Map(
+            descriptions.map((each) => [ObjectDescription.key(each), each] as const),
+        );
+        const types = new Map(own.map((each) => [ObjectDescription.key(each), each] as const));
+
+        // add the referenced types until none is missing
+        const pool = ObjectTypePool.of(ENGINE_TYPES);
+        const read = new Set<PackageId>();
+        let found: readonly ObjectDescription[] = own;
+        while (found.length > 0) {
+            // read the shipped releases of the other packages
+            const missing = pool.missing([...types.values()]);
+            const packages = new Set(
+                missing
+                    .filter((each) => !described.has(ObjectTypeReference.key(each)))
+                    .map((each) => each.packageId),
+            );
+            for (const packageId of packages) {
+                const shipped = this.distribution.release(packageId);
+                if (shipped !== undefined && !read.has(packageId)) {
+                    const { root } = await this.store.image(shipped.image);
+                    const contents = await this.store.contents(root);
+                    for (const each of await ObjectDescription.read(contents)) {
+                        described.set(ObjectDescription.key(each), each);
+                    }
+                }
+                read.add(packageId);
+            }
+
+            // add the referenced types
+            found = missing.flatMap((each) => described.get(ObjectTypeReference.key(each)) ?? []);
+            for (const each of found) {
+                types.set(ObjectDescription.key(each), each);
+            }
+        }
+
+        return [...types.values()];
     }
 
     /** Declare an image's root types once per outside resolution, absent while any is unknown. */
@@ -659,7 +708,7 @@ export class BuildCache {
         resolve: (reference: ObjectTypeReference) => KnownDeclaration | undefined,
     ): Promise<readonly ObjectType[] | undefined> {
         // read the image's cached object descriptions
-        const { root, descriptions: described } = await this.#readImageObjects(image);
+        const { root, descriptions: described } = await this.#readImageObjects(image, this.store);
 
         // resolve outside references, waiting while any is unknown
         const missing = ObjectTypePool.of(KNOWN_TYPES).missing(described);

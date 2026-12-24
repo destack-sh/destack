@@ -216,8 +216,8 @@ test("follow redirects safely", async () => {
     ]);
 });
 
-/** The tables the notes installation asks main for. */
-const STATE = { tables: { sqlite: [], postgresql: [] } };
+/** What the notes installation requires of main. */
+const STATE = { packageId: ids.package, protocols: [], types: [] };
 
 test("meet requirements reading the required packages' installations alone", async () => {
     // install notes in a space whose machine is stopped, so nothing else writes

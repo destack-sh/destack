@@ -3,7 +3,7 @@ import { testIdentity } from "@destack/object/test";
 import { type ResourceDeclaration } from "@destack/resource";
 import { BunWorkload } from "@destack/object/bun";
 import { MemoryBuild } from "@destack/package/manifest";
-import { eq, defineTable, TABLE, text } from "@destack/db";
+import { eq, TABLE } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import { placement, Placement } from "@destack/account/object";
 import { type Crypto, type Environment, RetryPolicy } from "@destack/environment";
@@ -359,20 +359,6 @@ export const TARGET_ORIGIN = "http://target.test/";
 
 /** The longest a machine may take to destroy a cancelled move's copy, in milliseconds. */
 export const ABANDON_MILLISECONDS = 600_000;
-
-/** The pins an installed package stores in the space's main database, with the space's tables. */
-export const pin = defineTable(
-    "pin",
-    {
-        /** The space of the pin. */
-        scope: text("scope").primaryKey(),
-        /** The pin's identifier. */
-        id: text("id").primaryKey(),
-        /** The pin's label. */
-        label: text("label").notNull(),
-    },
-    { log: {} },
-);
 
 /** Open the space on its region's machine and an empty target machine its owner enrolls. */
 export async function openMove() {

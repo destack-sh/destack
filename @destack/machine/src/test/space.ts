@@ -1,5 +1,4 @@
 import { ObjectListing } from "./listing.ts";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import {
     Installation,
     installation,
@@ -2291,7 +2290,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     ): Promise<object.InstallationRevisionSpec> {
         // read the options a submission describes with
         const space = await this.space;
-        const options = { space, blobs: space.volume.blobs, known: KNOWN_TYPES };
+        const options = { space, blobs: space.volume.blobs };
 
         // make an image of the build alone in the space's store
         const { image } = await this.#image(reader, []);

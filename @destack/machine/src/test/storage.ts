@@ -121,6 +121,7 @@ export class TestSpaceStorage implements SpaceStorage {
                         database,
                         references.reference(space, space),
                         references.resolve,
+                        this,
                     ),
                     stackObject.database,
                 ),

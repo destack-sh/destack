@@ -25,7 +25,6 @@ import type { JsonObject } from "@destack/schema";
 import { SecretDeclaration } from "@destack/vault/declare";
 import { TestVault } from "@destack/vault/test";
 import { VIEW_KIND } from "@destack/view/declare";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import { describedBuild } from "@destack/object/test";
 
 /** The public origin a written static view declares for its pages. */
@@ -169,7 +168,7 @@ export const TestViewBuild = {
         return MemoryBuild.of(built, declared, crypto, {
             files,
             requires,
-            ...describedBuild(declared, built.id, KNOWN_TYPES, outputs),
+            ...describedBuild(declared, outputs),
             outputs,
         });
     },

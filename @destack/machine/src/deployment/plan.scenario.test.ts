@@ -327,7 +327,7 @@ test("keep a release serving past a failed migration", async () => {
         statuses: (await deployments(fixture)).map((entry) => entry.status),
     }).toEqual({
         refused: [["PRECONDITION_FAILED", "PLAN_BLOCKED"]],
-        main: ["Failed", ["applied", "applied", "failed"]],
+        main: ["Failed", ["applied", "failed"]],
         notes: "PLAN_BLOCKED",
         statuses: ["active"],
     });

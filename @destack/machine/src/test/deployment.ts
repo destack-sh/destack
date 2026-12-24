@@ -32,7 +32,6 @@ import { space, HOME_INSTALLATION } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { BuildReader, BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import type { InstanceExit, InstanceSpec } from "../runtime/index.ts";
 import {
     readInstalled,
@@ -190,7 +189,7 @@ export async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Pr
     });
 
     return await MemoryBuild.of(owner, declared, crypto, {
-        ...describedBuild(declared, owner.id, KNOWN_TYPES, outputs),
+        ...describedBuild(declared, outputs),
         outputs,
     });
 }
@@ -272,7 +271,7 @@ export async function notesBuild(
     const built = await MemoryBuild.of({ ...notesPackage, version }, listed, crypto, {
         outputs,
         requires,
-        ...describedBuild(listed, notesPackage.id, KNOWN_TYPES, outputs),
+        ...describedBuild(listed, outputs),
     });
 
     return built;

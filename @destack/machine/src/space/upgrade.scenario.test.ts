@@ -1,14 +1,23 @@
 import { space } from "@destack/account/object";
 import { sql, TABLE } from "@destack/db";
+import { DatabaseHandle } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, definePackage, field, type ObjectServer } from "@destack/object";
+import {
+    defineObject,
+    definePackage,
+    field,
+    type ObjectServer,
+    ResourceState,
+} from "@destack/object";
 import { defineServer } from "@destack/object/server";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { Database } from "@destack/installation/object";
 import { TestSpace } from "../test/index.ts";
+import { ADDED_COLUMN, stageEarlierEngine } from "../test/engine.ts";
 
 /** The release of the board a space starts with. */
 const BOARD = PackageVersion.parse({
@@ -154,5 +163,68 @@ test("keep the tables when a new release cannot change them", async () => {
         ],
         title: "Launch",
         note: "In May",
+    });
+});
+
+test("add an engine's column to the tables of an app deployed before it", async () => {
+    // set the space up as an earlier engine
+    const { fixture, build, server, id } = await openBoard();
+    await using _ = fixture;
+    await stageEarlierEngine(fixture, card.table[TABLE].sqlName);
+    const [before] = await readCards(fixture);
+
+    // add a card at each of three starts of this engine
+    const planned = vi.spyOn(DatabaseHandle, "plan");
+    const starts: unknown[] = [];
+    for (const title of ["Review", "Ship", "Rest"]) {
+        planned.mockClear();
+        await fixture.restart({ servers: [server], builtins: [build] });
+        await fixture
+            .person(fixture.owner)
+            .client(boardPackage)
+            .card.create({ spaceId: fixture.id, title, note: "In June" });
+        await fixture.simulation.idle();
+
+        // read the added column and the main database's states
+        const snapshot = fixture.database.snapshot();
+        const main = await Database.main(snapshot, fixture.id);
+        starts.push({
+            columns: (await readCards(fixture)).map((row) => row[ADDED_COLUMN]),
+            isPending: ResourceState.isPending(await Database.states(snapshot, main)),
+            isPlanned: planned.mock.calls.length > 0,
+        });
+    }
+    planned.mockRestore();
+
+    // expect the first card unchanged and one migration
+    const { title, note } = await fixture
+        .person(fixture.owner)
+        .client(boardPackage)
+        .card.get({ scope: fixture.id, id });
+    expect({ hadColumn: ADDED_COLUMN in (before ?? {}), title, note, starts }).toEqual({
+        hadColumn: false,
+        title: "Launch",
+        note: "In May",
+        starts: [
+            { columns: [null, null], isPending: false, isPlanned: true },
+            { columns: [null, null, null], isPending: false, isPlanned: false },
+            { columns: [null, null, null, null], isPending: false, isPlanned: false },
+        ],
+    });
+});
+
+test("add an engine's column without the app's files on the machine", async () => {
+    // start this engine without the board after an earlier one
+    const { fixture } = await openBoard();
+    await using _ = fixture;
+    await stageEarlierEngine(fixture, card.table[TABLE].sqlName);
+    const [before] = await readCards(fixture);
+    await fixture.restart({ servers: [], builtins: [] });
+
+    // expect the card with the added column
+    const [after] = await readCards(fixture);
+    expect({ hadColumn: ADDED_COLUMN in (before ?? {}), after }).toEqual({
+        hadColumn: false,
+        after: { ...before, [ADDED_COLUMN]: null },
     });
 });

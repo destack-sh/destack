@@ -1,7 +1,8 @@
 import { installation } from "@destack/installation/object";
 import { field, InstallationBindingSpec } from "@destack/object";
 import { BucketKind } from "@destack/bucket/declare";
-import { DatabaseKind, eq, isNotNull, DatabaseState, sql, Table } from "@destack/db";
+import { DatabaseKind, eq, isNotNull, sql, Table } from "@destack/db";
+import { ReleaseTypes } from "../space/storage.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
@@ -117,16 +118,16 @@ test("retain an uninstalled app's tables", async () => {
         .where(eq(object.installationRevision.table.id, deployed.installationRevision.id));
     const required = present(
         present(revision, "the deployed revision").states["main"],
-        "main's tables",
+        "main's state",
     );
-    const bound = await (await fixture.space).volume.blobs.readJson(required, DatabaseState);
+    const bound = await (await fixture.space).volume.blobs.readJson(required, ReleaseTypes);
     expect({
         main: [applied.name, applied.ownerId, causeOf(object.database, applied).reason],
-        tables: bound.tables.sqlite.map((state) => state.table.name),
+        types: bound.types.map((type) => type.name),
         instance: [running.deployment.id, running.status],
     }).toEqual({
         main: ["main", ids.space, null],
-        tables: ["example__notes__note"],
+        types: ["note"],
         instance: [deployed.id, "running"],
     });
 

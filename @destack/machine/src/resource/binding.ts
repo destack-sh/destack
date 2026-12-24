@@ -10,10 +10,10 @@ import {
     installationRevision,
     type InstallationRevision,
     type ResourceRequirement,
-    databaseState,
 } from "@destack/installation/object";
 import { Space, space } from "@destack/account/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
+import { ReleaseTypes, SpaceStorage } from "../space/storage.ts";
 import {
     type BindingKind,
     type BindingSelection,
@@ -96,10 +96,6 @@ export class Binder {
     readonly #resources: ReadonlyMap<string, ResourceBindingKind>;
     /** The kinds packages serve, by their declaration kind. */
     readonly #objects: ReadonlyMap<string, ObjectBindingKind>;
-    /** The state of the tables every space's main database replicates. */
-    readonly #replicated: DatabaseState | undefined;
-    /** The blob digest of the replicated state, written once per binder. */
-    #replicatedDigest: Promise<Digest> | undefined;
     /** The table cache versions of the last completed specify pass, by scope. */
     readonly #specifiedVersions = new Map<string, readonly number[]>();
     /** The cached managed-row index and retained/planned flags per scope and declarable table. */
@@ -113,24 +109,17 @@ export class Binder {
             readonly hasPlanned: boolean;
         }
     >();
-    /** The tables every space's main database replicates. */
-    readonly #replicatedTables: readonly Table[];
+    /** The storage of the spaces. */
+    readonly #storage: SpaceStorage;
 
-    /** Index the kinds a machine serves, and describe the tables every main database replicates. */
+    /** Index the kinds a machine serves over the storage of its spaces. */
     constructor(
         resources: readonly ResourceBindingKind[],
         objects: readonly ObjectBindingKind[],
-        replicated: readonly Table[],
+        storage: SpaceStorage,
     ) {
-        // describe the replicated tables as one state of the main database, none without any
-        const names = new Set(replicated.map((table) => table[TABLE].sqlName));
-        this.#replicatedTables = replicated;
-        this.#replicated =
-            replicated.length === 0
-                ? undefined
-                : DatabaseState.of(replicated, { replicated: names });
-
-        // index the kinds by resource kind and by declaration kind
+        // index the kinds by resource kind and declaration kind
+        this.#storage = storage;
         this.#kinds = [...resources, ...objects];
         this.#resources = new Map(
             resources.map((each) => [Kind.key(each.kind.packageId, each.kind.name), each]),
@@ -155,57 +144,21 @@ export class Binder {
         return {
             methods: {
                 purge: async (context) => {
-                    // read the database's states
+                    // read the states the database applied
                     const { target, input } = context;
-                    const { packageId } = input;
                     const { blobs } = context.execution.store;
-                    const desired = await ResourceState.read(context, database, target);
-                    const needed = desired.filter((state) => state.phase !== "retained");
-                    const retained = desired.filter((state) => state.phase === "retained");
-
-                    // retain the other packages' old tables
-                    const old = await Promise.all(
-                        retained.map((state) => blobs.readJson(state.state, DatabaseState)),
-                    );
-                    const other = (dialect: "sqlite" | "postgresql") =>
-                        old.flatMap((state) =>
-                            state.tables[dialect].filter((each) => each.package.id !== packageId),
-                        );
-                    const left = {
-                        tables: { sqlite: other("sqlite"), postgresql: other("postgresql") },
-                    };
-                    const isLeft =
-                        left.tables.sqlite.length > 0 || left.tables.postgresql.length > 0;
-                    const digest = isLeft ? await blobs.writeJson(left) : undefined;
-
-                    // replace the retained state
-                    const resource = database.reference(context.scope, target.id);
-                    await context.mutate(context.self, [
-                        ...retained
-                            .filter((state) => state.state !== digest)
-                            .map((state) =>
-                                databaseState.call("delete", databaseState.target(state)),
+                    const states = await ResourceState.read(context, database, target);
+                    const applied = await Promise.all(
+                        ResourceState.applied(states).map(async (digest) =>
+                            SpaceStorage.describe(
+                                this.#storage,
+                                await blobs.readJson(digest, ReleaseTypes),
                             ),
-                        ...(digest === undefined || retained.some((state) => state.state === digest)
-                            ? []
-                            : [
-                                  databaseState.call("create", {
-                                      ...databaseState.in(context.scope),
-                                      resource,
-                                      state: digest,
-                                      phase: "retained",
-                                  }),
-                              ]),
-                    ]);
-
-                    // drop the package's old data at commit
-                    const states = await Promise.all(
-                        [
-                            ...ResourceState.applied(needed),
-                            ...(digest === undefined ? [] : [digest]),
-                        ].map((each) => blobs.readJson(each, DatabaseState)),
+                        ),
                     );
-                    Binder.#migrateAtCommit(context, target.id, states, [packageId]);
+
+                    // drop the package's undeclared tables at commit
+                    this.#purgeAtCommit(context, target.id, applied, input.packageId);
 
                     return target;
                 },
@@ -1262,8 +1215,6 @@ export class Binder {
         // read the space's installations, live deployments and their revisions once for all resources
         const snapshot = connection.snapshot();
         const spaceConsumers = await readSpaceConsumers(snapshot, scope, known);
-        const replicated =
-            this.#replicated === undefined ? [] : [await this.#writeReplicated(store)];
 
         // specify every changed resource of each bindable kind in one mutation per kind
         for (const object of resources) {
@@ -1276,15 +1227,7 @@ export class Binder {
             const calls = [];
             for (const row of rows) {
                 const current = specified.filter((state) => state.resource.id === row.id);
-                const input = await Binder.#specification(
-                    spaceConsumers,
-                    replicated,
-                    object,
-                    row,
-                    current,
-                    approval,
-                    store,
-                );
+                const input = Binder.#specification(spaceConsumers, object, row, current, approval);
                 if (input !== undefined) {
                     calls.push(object.call("specify", input));
                 }
@@ -1303,17 +1246,6 @@ export class Binder {
         if (after !== undefined) {
             this.#specifiedVersions.set(scope, after);
         }
-    }
-
-    /** Write the binder's replicated database state once and reuse its blob digest. */
-    #writeReplicated(store: ObjectStore): Promise<Digest> {
-        const replicated = present(this.#replicated, "the binder's replicated state");
-        this.#replicatedDigest ??= store.blobs.writeJson(replicated).catch((error: unknown) => {
-            this.#replicatedDigest = undefined;
-            throw error;
-        });
-
-        return this.#replicatedDigest;
     }
 
     /** List the objects of the bindable resource kinds. */
@@ -1351,58 +1283,44 @@ export class Binder {
             return undefined;
         }
 
-        // declare them once main settled every desired state
-        const states = await ResourceState.read(store.database.snapshot(), database, main);
-        if (!ResourceState.isPending(states)) {
-            store.database.state.declare(this.#replicatedTables);
+        // declare them once main is synced
+        if (Provisioned.isSynced(main)) {
+            store.database.state.declare(this.#storage.replicated);
         }
 
         return main;
     }
 
-    /** Migrate the space's own database to its desired states at the call's commit. */
-    static #migrateAtCommit(
+    /** Drop a package's undeclared tables and columns at the commit. */
+    #purgeAtCommit(
         call: Pick<MethodCall, "execution" | "scope">,
         manager: string,
-        states: readonly unknown[],
-        purged: readonly string[],
+        states: readonly DatabaseState[],
+        packageId: PackageId,
     ): void {
         // plan and apply on the committing connection, so the tables commit with the rows
-        const desired = schema.array(DatabaseState).parse(states);
-        call.execution.transaction.record(
-            async (committing) => {
-                const declared = desired.map((state) => state.tables[committing.dialect]);
-                await committing.migrate([], {
-                    scope: call.scope,
-                    states: declared,
-                    manager,
-                    purged,
-                });
-            },
-            `migrate:${manager}:${purged.join(",")}`,
-        );
+        call.execution.transaction.record(async (committing) => {
+            const desired = SpaceStorage.tables(this.#storage, states, committing);
+            const plan = await DatabaseHandle.plan(committing, desired, manager, [packageId]);
+            await committing.apply(plan, manager, call.scope);
+        }, `purge:${manager}:${packageId}`);
     }
 
     /** Read a resource's specification once its consumers' states or its threshold moved. */
-    static async #specification(
+    static #specification(
         spaceConsumers: SpaceConsumers,
-        replicated: readonly Digest[],
         object: ResourceType<typeof space>,
         row: Resource,
         current: readonly ResourceState[],
         approval: NonNullable<Resource["approval"]>,
-        store: ObjectStore,
     ) {
-        // read the states its consumers require by digest, and main's replicated tables beside them
+        // read the states its consumers require by digest
         const isMain = object === database && row.name === MAIN_DATABASE;
         const consumed = consumedStates(spaceConsumers, object, row, isMain);
         const desired = desiredStates(consumed);
-        const active = [...(isMain ? replicated : []), ...desired.active];
-        const retained = await Binder.#retain(object, active, desired.draining, current, store);
         const states = [
-            ...active.map((state) => ({ state, phase: "active" as const })),
+            ...desired.active.map((state) => ({ state, phase: "active" as const })),
             ...desired.draining.map((state) => ({ state, phase: "draining" as const })),
-            ...retained.map((state) => ({ state, phase: "retained" as const })),
         ];
 
         // compare them with the current states and threshold
@@ -1413,49 +1331,6 @@ export class Binder {
             approval !== row.approval;
 
         return isChanged ? { id: row.id, states, approval } : undefined;
-    }
-
-    /** Fold the applied states no consumer needs into one retained state of a database. */
-    static async #retain(
-        object: ResourceType<typeof space>,
-        active: readonly Digest[],
-        draining: readonly Digest[],
-        current: readonly ResourceState[],
-        store: ObjectStore,
-    ): Promise<Digest[]> {
-        // take the left states and the retained one
-        const needed = new Set([...active, ...draining]);
-        const older = current.filter(
-            (state) =>
-                state.phase === "retained" ||
-                (state.status === "applied" && !needed.has(state.state)),
-        );
-        if (object !== database || older.length === 0) {
-            return [];
-        }
-
-        // retain their tables and columns the active states leave out
-        const read = (digest: Digest) => store.blobs.readJson(digest, DatabaseState);
-        const activeStates = await Promise.all(active.map((digest) => read(digest)));
-        const olderStates = await Promise.all(
-            older
-                .toSorted(
-                    (one, other) =>
-                        Number(one.phase === "retained") - Number(other.phase === "retained"),
-                )
-                .map((state) => read(state.state)),
-        );
-        const retain = (dialect: "sqlite" | "postgresql") =>
-            DatabaseHandle.retain(
-                activeStates.map((state) => state.tables[dialect]),
-                olderStates.map((state) => state.tables[dialect]),
-            );
-        const retained = { tables: { sqlite: retain("sqlite"), postgresql: retain("postgresql") } };
-
-        // write it unless empty
-        return retained.tables.sqlite.length === 0 && retained.tables.postgresql.length === 0
-            ? []
-            : [await store.blobs.writeJson(retained)];
     }
 
     /** Stop the draining deployments whose revision binds a resource. */

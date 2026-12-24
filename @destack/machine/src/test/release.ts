@@ -1,5 +1,4 @@
 import type { Crypto } from "@destack/environment";
-import { KNOWN_TYPES } from "@destack/installation/stack";
 import objectHandle from "@destack/object/package";
 import { describedBuild, testIdentity } from "@destack/object/test";
 import { InstallationKind } from "@destack/object";
@@ -90,7 +89,7 @@ export const TestRelease = {
         });
 
         return await MemoryBuild.of(owner, declared, crypto, {
-            ...describedBuild(declared, owner.id, KNOWN_TYPES, outputs),
+            ...describedBuild(declared, outputs),
             requires: Object.fromEntries(requires.map((each) => [each.name, each.version])),
             outputs,
         });

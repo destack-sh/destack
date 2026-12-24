@@ -221,7 +221,7 @@ export class SpaceStore {
         const binder = new Binder(
             providers.objects().map((type) => ResourceBindingKind.of(providers.kind(type), type)),
             bindingKinds,
-            space.machine.storage.replicated,
+            space.machine.storage,
         );
         const transfers = this.#transfers(providers);
 
@@ -328,6 +328,7 @@ export class SpaceStore {
                     keystore: space.keystore,
                     runtimes: space.machine.runtimes,
                     blobs: space.volume.blobs,
+                    storage: space.machine.storage,
                 }),
                 push: pushMount(space.builds),
                 handler: handlerMount,
@@ -453,6 +454,7 @@ export class SpaceStore {
             source: (source, spaceId) => space.machine.handoff.bind(space.machine)(source, spaceId),
             providers,
             blobs: space.volume.blobs,
+            storage: space.machine.storage,
             builds: space.builds,
             keystore: space.keystore,
             runtimes: space.machine.runtimes,

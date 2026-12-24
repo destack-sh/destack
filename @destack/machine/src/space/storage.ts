@@ -1,24 +1,47 @@
-import { type Package, tablesOf, call, type ObjectType } from "@destack/object";
+import { type Package, tablesOf, call, ObjectDescription, type ObjectType } from "@destack/object";
 import type { SpaceProvider, StoreProvider } from "@destack/installation/object";
 import type { SocketRegistry } from "./socket.ts";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { claim, organization } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import { identityKey } from "@destack/account/identity";
-import { spaceReplicated, spaceTables } from "@destack/installation/stack";
+import { KNOWN_TYPES, spaceReplicated, spaceTables } from "@destack/installation/stack";
 import { packageObject } from "@destack/registry/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import type { S3Credentials } from "@destack/bucket/s3";
-import { defineDatabase, type Table } from "@destack/db";
+import {
+    DatabaseState,
+    defineDatabase,
+    ENGINE,
+    replicatedState,
+    Table,
+    TABLE,
+    type TableState,
+} from "@destack/db";
+import type { Environment } from "@destack/environment";
+import installationPackage from "@destack/installation/package";
+import objectPackage from "@destack/object/package";
+import { PackageId } from "@destack/package";
+import settingPackage from "@destack/setting/package";
+import workflowPackage from "@destack/workflow/package";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { EventKind } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 import type { Connector } from "@destack/resource";
-import type { Identifier } from "@destack/schema";
+import { canonicalize, Digest, type Identifier, schema, Version } from "@destack/schema";
 import type { BuildStore } from "@destack/build/store";
 import type { ExternalStorage } from "@destack/object/server";
 import type { Traffic } from "../gateway/traffic.ts";
 import type { Measurement } from "../meter/index.ts";
+
+/** The object types of the engine's packages. */
+export const ENGINE_TYPES: readonly ObjectType[] = [
+    ...KNOWN_TYPES,
+    ...Object.values(installationPackage.objects),
+    ...Object.values(objectPackage.objects),
+    ...Object.values(settingPackage.objects),
+    ...Object.values(workflowPackage.objects),
+];
 
 /** The tables the kernel reads replicated in every space. */
 const KERNEL_REPLICATED: readonly Table[] = [
@@ -28,6 +51,18 @@ const KERNEL_REPLICATED: readonly Table[] = [
     packageObject.table,
     claim.table,
 ];
+
+/** The types a release stores in its space's main database. */
+export const ReleaseTypes = schema.object({
+    /** The package storing its types. */
+    packageId: PackageId,
+    /** The protocols the package implements. */
+    protocols: schema.array(PackageId),
+    /** The package's types and the types of other apps they refer to. */
+    types: schema.array(ObjectDescription),
+});
+/** The types a release stores in its space's main database. */
+export type ReleaseTypes = schema.Infer<typeof ReleaseTypes>;
 
 /** The storage of a machine's spaces, opened as one volume per space. */
 export interface SpaceStorage {
@@ -142,5 +177,58 @@ export const SpaceStorage = {
         const replicated = derived.replicated ?? [];
 
         return [...new Set(replicated)].filter((table) => !kernel.has(table));
+    },
+    /** Describe the tables a release requires. */
+    describe(
+        storage: Pick<SpaceStorage, "main" | "replicated">,
+        { packageId, protocols, types }: ReleaseTypes,
+    ): DatabaseState {
+        // describe the package's own tables
+        const { tables } = ObjectDescription.tables(types, [packageId], ENGINE_TYPES);
+
+        // describe the tables of the protocols it implements
+        const implemented = Table.affected(
+            ENGINE_TYPES.filter((type) => protocols.includes(type.package.id))
+                .filter((type) => type.storage === "durable" || type.storage === "events")
+                .flatMap((type) => type.tables),
+        );
+        const described = DatabaseState.of([...implemented], { packages: protocols }).tables;
+
+        // list both with the replicated ones as replicas
+        const replicated = new Set([
+            ...storage.replicated.map((table) => table[TABLE].sqlName),
+            ...storage.main.replicated,
+        ]);
+        const isReplicated = (each: TableState) => replicated.has(each.table.name);
+        const list = (dialect: "sqlite" | "postgresql") =>
+            [...tables[dialect], ...described[dialect].filter(isReplicated)].map((each) =>
+                isReplicated(each) ? replicatedState(each, dialect) : each,
+            );
+
+        return { tables: { sqlite: list("sqlite"), postgresql: list("postgresql") } };
+    },
+
+    /** List the replicas and the tables of a main database's states. */
+    tables(
+        { replicated }: Pick<SpaceStorage, "replicated">,
+        states: readonly DatabaseState[],
+        { dialect }: Pick<DatabaseConnection, "dialect">,
+    ): (readonly TableState[])[] {
+        const names = new Set(replicated.map((table) => table[TABLE].sqlName));
+        const replicas = DatabaseState.of(replicated, { replicated: names });
+
+        return [replicas, ...states].map((state) => state.tables[dialect]);
+    },
+
+    /** Digest a release's build and states, or the tables a checkout declares, as their stamp. */
+    async stamp(
+        states: readonly Digest[],
+        declare: () => Promise<readonly (readonly TableState[])[]>,
+        { build, crypto }: Pick<Environment, "build" | "crypto">,
+    ): Promise<Digest> {
+        const isBuilt = build !== null && Version.isRelease(ENGINE);
+        const stamped = isBuilt ? { build, states } : { declared: await declare() };
+
+        return Digest.of(canonicalize(stamped), crypto);
     },
 };
