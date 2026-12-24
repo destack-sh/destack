@@ -71,6 +71,7 @@ import {
     type ObjectReplica,
     type Submission,
     Subscription,
+    type UndoSelection,
 } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
 import { ViewError } from "../error/index.ts";
@@ -2046,6 +2047,11 @@ export class ActionRegistry {
     /** Read the undo across the attached clients' scopes, refusing it before they attach. */
     undo(): PageUndo {
         return present(this.#undo, "the page's undo before its clients attach");
+    }
+
+    /** Run an edit whose undo restores a selection, once the page's clients attach. */
+    select<Value>(selection: UndoSelection, edit: () => Value): Value {
+        return this.#undo === undefined ? edit() : this.#undo.select(selection, edit);
     }
 
     /** List the clients of the scopes the page opens. */

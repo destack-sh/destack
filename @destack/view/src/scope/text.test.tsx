@@ -192,15 +192,14 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
     const first = nth(buffers, 0);
     const followed = follow(first, stopping.signal);
 
-    // append through the buffer with a selection, then undo it
+    // append through the buffer under a selection, then undo it
     const restored: string[] = [];
     const selection: UndoSelection = {
         restore: () => void restored.push("before"),
         read: () => selection,
     };
-    await first.edit(
-        (transaction) => transaction.change({ from: 6, to: 6, insert: " and pears" }),
-        selection,
+    await actions.select(selection, () =>
+        first.edit((transaction) => transaction.change({ from: 6, to: 6, insert: " and pears" })),
     ).predicted;
     await expect.poll(() => actions.undo().canUndo()).toBe(true);
     await actions.undo().undo();

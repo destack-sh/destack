@@ -3,14 +3,12 @@ import {
     type ObjectType,
     type TextBlock,
     type TextBuffer,
-    TextChange,
     type TextRope,
     TextState,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import { TextDocument } from "@destack/object/client";
 import { present } from "@destack/schema";
-import { useActions } from "../page/action.ts";
 import {
     type Accessor,
     createEffect,
@@ -81,8 +79,7 @@ function followText(
     // open the field on the replica of the object's scope for the component's lifetime,
     //  in the browser alone, as a live document has no plain value to send from the server
     const replica = useReplica(object, options);
-    const actions = useActions();
-    const opened = createMemo(async () => {
+    return createMemo(async () => {
         // register the close while the memo owns its cleanup, before the replica opens
         const closing = new AbortController();
         onCleanup(() => closing.abort());
@@ -99,27 +96,6 @@ function followText(
         await followed.ready;
 
         return followed;
-    });
-
-    // build one buffer per opened document, its edits restoring the editor's selection on undo
-    const schema = present(object.field(field)?.textSchema, `text field '${field}'`);
-
-    return createMemo((): TextBuffer => {
-        const document = opened();
-
-        return {
-            schema,
-            read: () => document.rope,
-            watch: (signal) => document.watch(signal),
-            edit: (build, selection) =>
-                actions.undo().select(selection, () => document.edit(build)),
-            replace: (value) => {
-                // replace the document's text as one change
-                const change = TextChange.between(document.rope.read().text(), value);
-
-                return document.edit((transaction) => transaction.change(change));
-            },
-        };
     });
 }
 
@@ -150,6 +126,7 @@ function readTextAt(
             read: () => rope,
             watch: (signal) => watchOnce(rope, signal),
             edit: refuse,
+            send: refuse,
             replace: refuse,
         };
     });
