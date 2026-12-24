@@ -317,6 +317,10 @@ export const PermissionCheck = ObjectReference.extend({
     permission: schema.string().min(1),
     /** The type of the child it adds to the object. */
     child: ObjectTypeReference.exactOptional(),
+    /** The method it calls on the object, which what manages the object may decide in its place. */
+    method: schema.string().min(1).exactOptional(),
+    /** The one field it sets, absent for the method's own. */
+    field: schema.string().min(1).exactOptional(),
 });
 /** Whether a caller has a permission on an object, or on a new one in the scope without an id. */
 export type PermissionCheck = schema.Infer<typeof PermissionCheck>;

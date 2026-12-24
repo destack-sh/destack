@@ -445,6 +445,9 @@ const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
 /** The methods of objects a declaration manages, and whether it lets go of them first. */
 const MANAGED_METHODS: Readonly<Record<string, boolean>> = { attach: true, detach: false };
 
+/** The kinds of the methods that change a text field. */
+const TEXT_KINDS: ReadonlySet<string> = new Set(["edit", "replace", "splice"]);
+
 /** The input fields an action never asks for: the request, and the revision a change expects. */
 const FILLED_FIELDS: ReadonlySet<string> = new Set(["requestId", "revision"]);
 
@@ -2297,20 +2300,25 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.fromEntries([...fixed, ...grouped]);
     }
 
-    /** Read whether an object reaches some values by the moves its state machines allow. */
+    /** Read whether an object reaches values that nothing manages and its states allow. */
     allows(row: JsonObject, values: JsonObject): boolean {
-        // allow an unchanged state, else require a move the machine allows
+        // allow an unchanged value, else one nothing manages, by a move the machine allows
         return Object.entries(values).every(([name, value]) => {
             const machine = this.fields[name]?.machine;
             const from = row[name];
 
-            return (
-                machine === undefined ||
-                value === from ||
-                (typeof from === "string" &&
-                    typeof value === "string" &&
-                    StateMachine.allows(machine, from, value))
-            );
+            if (canonicalize(value ?? null) === canonicalize(from ?? null)) {
+                return true;
+            } else if (this.isManaged(row, name)) {
+                return false;
+            } else {
+                return (
+                    machine === undefined ||
+                    (typeof from === "string" &&
+                        typeof value === "string" &&
+                        StateMachine.allows(machine, from, value))
+                );
+            }
         });
     }
 
@@ -3436,6 +3444,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             const method = methods.get(input);
             const isOffered =
                 !named.has(action.name) &&
+                rows.every((row) => !this.isManaged(row, input)) &&
                 (method === undefined ||
                     rows.every((row) => this.#runsOn(method, row, context.moment.now)));
 
@@ -3831,9 +3840,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return action;
     }
 
-    /** Check whether people set an input one value at a time, through an update clients call. */
-    isSettable(this: ObjectType, input: string): boolean {
-        return this.derived.setters().has(input);
+    /** Report whether people set a field one at a time, on rows where nothing manages it. */
+    isSettable(
+        this: ObjectType,
+        input: string,
+        rows: readonly Readonly<Record<string, unknown>>[] = [],
+    ): boolean {
+        return (
+            this.derived.setters().has(input) && rows.every((row) => !this.isManaged(row, input))
+        );
     }
 
     /** List the action setting each input people set one value of. */
@@ -4098,15 +4113,61 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const matcher = this.derived.matchers().get(method);
         const isMet = matcher === undefined || matcher(row);
 
-        // let go of and take back only what a declaration manages
+        // detach and attach only what a declaration manages
         const isDetached = MANAGED_METHODS[name];
 
         return (
             isFit &&
             isMet &&
+            !this.isManagedChange(name, row) &&
             (isDetached === undefined ||
                 (isSet("managerInstallationId") && isDetached === isSet("detachedAt")))
         );
+    }
+
+    /** Report whether what manages a row decides a field of it, or the row itself without one. */
+    isManaged(row: Readonly<Record<string, unknown>>, field?: string): boolean {
+        // leave a row people made, and a detached one
+        const { managerInstallationId, detachedAt, detachedFields } = row;
+        const isManaged = (managerInstallationId ?? null) !== null && (detachedAt ?? null) === null;
+        if (!this.isDeclarable() || !isManaged) {
+            return false;
+        }
+
+        // leave the fields no declaration sets, and the detached ones
+        const isDetached =
+            field !== undefined && Array.isArray(detachedFields) && detachedFields.includes(field);
+
+        return field === undefined || (this.declaredFields().has(field) && !isDetached);
+    }
+
+    /** Report whether something manages all that a method changes on a row, or one field path. */
+    isManagedChange(name: string, row: Readonly<Record<string, unknown>>, path?: string): boolean {
+        const fields = path === undefined ? this.changes(name) : path.split(".", 1);
+
+        return (
+            fields !== undefined &&
+            this.isManaged(row) &&
+            fields.every((field) => this.isManaged(row, field))
+        );
+    }
+
+    /** List the fields a method changes on a row, none for a deletion. */
+    changes(name: string): readonly string[] | undefined {
+        const method = this.method(name);
+        if (method.kind === "delete") {
+            return [];
+        } else if (TEXT_KINDS.has(method.kind)) {
+            return this.text;
+        } else if (method.kind === "update") {
+            const input = InputSchema.fields(this.input(name)).shape;
+
+            return method.fields ?? Object.keys(input).filter((field) => field in this.fields);
+        } else if (method.kind === "move") {
+            return method.fields;
+        } else {
+            return undefined;
+        }
     }
 
     /** Report whether clients call a method on an object. */

@@ -342,7 +342,7 @@ export const DeclareAnswer = schema.object({
 export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 19, oldest: 19 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 20, oldest: 20 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({

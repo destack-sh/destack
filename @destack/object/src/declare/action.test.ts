@@ -1683,7 +1683,8 @@ test("offer by object state", () => {
         used: ["page.delete", "page.archive", "page.setTitle"],
         archived: ["page.delete", "page.unarchive"],
         deleted: ["page.restore", "page.purge"],
-        managed: ["page.delete", "page.archive", "page.detach", "page.setTitle"],
+        // leave out what its manager decides
+        managed: ["page.archive", "page.detach"],
         detached: ["page.delete", "page.archive", "page.attach", "page.setTitle"],
     });
 });

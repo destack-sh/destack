@@ -1764,6 +1764,26 @@ export class DeviceReplica<
         return this.$permits({ ...object.typeReference, scope: this.$scope, id, permission });
     }
 
+    /** Report whether an object's manager decides the change that a check asks about. */
+    async #isManaged(check: PermissionCheck, database: DatabaseConnection): Promise<boolean> {
+        // pass a check of a permission alone
+        const { packageId, type, id, method, field } = check;
+        const object = this.$type({ packageId, type });
+        if (method === undefined || id === null || !object.isDeclarable()) {
+            return false;
+        }
+
+        // ask the object's row
+        const row = await database
+            .snapshot()
+            .read(object.table)
+            .findFirst({
+                where: { id: object.identifier(id) },
+            });
+
+        return row !== undefined && object.isManagedChange(method, row, field);
+    }
+
     /** Follow whether the caller has a permission on the scope, an object in it or a new one. */
     $permits(check: PermissionCheck): Subscription<boolean> {
         // refuse an object another scope decides
@@ -1795,7 +1815,7 @@ export class DeviceReplica<
                     id,
                 });
 
-                return decision.isAllowed;
+                return decision.isAllowed && !(await this.#isManaged(check, database));
             }
 
             // else check it on the row of a new object, which no caller of another kind creates

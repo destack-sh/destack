@@ -60,9 +60,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/19",
-        oldest: 19,
-        digest: "6962ec65b591e5f0099670af9b0bfa2942bc02491ca5cc9c381c062644dc3aa8",
+        format: "destack.object.channel/20",
+        oldest: 20,
+        digest: "5c53fdeb5b4951074ddb1a9a946ee886c12631e4228748fb109bab4fd1ece168",
     });
 });
 
@@ -85,7 +85,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const described = refusal(party.describe("inbox"));
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
-    for (const format of ["destack.object.channel/18", "destack.object.channel/20"]) {
+    for (const format of ["destack.object.channel/19", "destack.object.channel/21"]) {
         other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
     }
 
@@ -93,7 +93,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const failure = [
         "CONFLICT",
         "BUILD_CONFLICT",
-        "cannot read the channel: a later page runs format 'destack.object.channel/20'",
+        "cannot read the channel: a later page runs format 'destack.object.channel/21'",
     ];
     expect({ described: await described, reported: reported.length }).toEqual({
         described: failure,

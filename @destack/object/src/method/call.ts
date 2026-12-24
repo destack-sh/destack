@@ -3093,12 +3093,8 @@ export class MethodCall<
     /** Refuse changing a managed object's declared fields from anyone but its manager. */
     requireUnmanagedFields(this: MethodCall, changed: readonly string[]): void {
         // leave the fields no declaration sets, and the detached ones, to their own permissions
-        if (!this.isDeclarable()) {
-            return;
-        }
-        const declared = this.object.declaredFields();
-        const detached = new Set(this.target?.detachedFields ?? []);
-        if (changed.some((name) => declared.has(name) && !detached.has(name))) {
+        const { object, target } = this;
+        if (target !== undefined && changed.some((name) => object.isManaged(target, name))) {
             this.requireUnmanaged();
         }
     }

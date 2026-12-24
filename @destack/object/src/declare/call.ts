@@ -382,9 +382,14 @@ export class ActionCall {
 
     /** Report whether the call applies to a row where it runs, by its target's condition. */
     applies(row: JsonObject, context: ActionContext): boolean {
+        // leave out a change of what something manages
+        const { object, method, field } = this;
+        if (object.isManagedChange(method, row, field)) {
+            return false;
+        }
         const where = this.#where(this.target);
 
-        return where === undefined || ActionContext.matches(where, this.object.table, row, context);
+        return where === undefined || ActionContext.matches(where, object.table, row, context);
     }
 
     /** Read an object's value for an input: null while empty, absent where it sets no field. */
