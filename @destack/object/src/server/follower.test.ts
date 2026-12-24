@@ -1493,7 +1493,7 @@ test("replicate each person once", async () => {
     expect(await replicated()).toEqual([bob, cy]);
 });
 
-test("report exact candidates for scope-wide access within the followed scope", async () => {
+test("report exact candidates within the followed scope alone", async () => {
     // open a notes space where alice is an owner and bob has no scope-wide access
     const alice = principal.user.reference(Scope.universe.id, users.alice);
     const bob = principal.user.reference(Scope.universe.id, users.bob);
@@ -1514,7 +1514,7 @@ test("report exact candidates for scope-wide access within the followed scope", 
         AccessContext.of(Caller.of(bob), served.environment.clock.now()),
     );
 
-    // report exact only when the caller holds the permission across the followed scope alone
+    // expect exact candidates for each caller in the followed scope alone
     expect({
         ownerInScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, [
             deviceFixture.spaceId,
@@ -1532,7 +1532,7 @@ test("report exact candidates for scope-wide access within the followed scope", 
         ownerWithoutScopes: false,
         ownerEveryScope: false,
         ownerOtherScope: false,
-        bobInScope: false,
+        bobInScope: true,
     });
 });
 

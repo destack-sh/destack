@@ -95,7 +95,6 @@ export const ObjectError = defineErrorFamily({
         PRESENCE_INVALID: {},
         PUBLICATION_INVALID: {},
         QUORUM_INVALID: {},
-        READABLE_INVALID: {},
         READ_INVALID: {},
         REFERENCE_INVALID: {},
         RELATION_ACROSS_ORIGIN_INVALID: {},

@@ -310,11 +310,10 @@ test("invoke as the space", async () => {
     // read the refusals the calls recorded
     const { spans } = (await Recording.read(simulation.telemetry)).since(before);
     const refused = spans
-        .filter((span) => span.attributes["destack.authorization.refused"] !== undefined)
+        .filter((span) => span.attributes["destack.authorization.permitted"] === false)
         .map((span) => [
             span.attributes["destack.authorization.permission"],
             span.attributes["destack.authorization.target"],
-            span.attributes["destack.authorization.refused"],
             span.attributes["destack.authorization.scopes"],
         ]);
 
@@ -341,8 +340,8 @@ test("invoke as the space", async () => {
         ],
     });
 
-    // record the hidden slip's refusal at its tree step
-    expect(refused).toEqual([["issue", `slip/${spaceId}`, "tree", [spaceId, Scope.universe.id]]]);
+    // record the hidden slip's refusal
+    expect(refused).toEqual([["issue", `slip/${spaceId}`, [spaceId, Scope.universe.id]]]);
 
     // hide the space's methods from the routes and from pushes, routing only the slips' reads
     expect([rows, forged, Object.keys(slip.procedures), (await pushed).outcomes]).toEqual([
