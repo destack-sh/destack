@@ -621,6 +621,8 @@ export class ObjectStore {
     #search: SearchIndex | undefined;
     /** Tables confirmed empty at their current commit version, avoiding repeated scans. */
     readonly #emptyTables = new Map<string, number>();
+    /** The exported declarations, which also keeps each type's description. */
+    readonly #exported = ObjectTypePool.of([]);
     /** Cached map of served and dependency builds by digest for the current catalog. */
     #buildsCache:
         | { readonly catalog: Catalog; readonly builds: Promise<Map<Digest, BuildReader>> }
@@ -1940,7 +1942,7 @@ export class ObjectStore {
                 type,
             ]),
         );
-        const loaded = ObjectTypePool.of([]);
+        const loaded = this.#exported;
 
         // add each asked type's package siblings
         const asked = types ?? this.#catalog.declared.map((type) => type.typeReference);
@@ -1967,7 +1969,7 @@ export class ObjectStore {
                     `object type ${reference.type} of '${reference.packageId}' not found`,
                 );
             } else if (!described.has(key) && !loaded.objects.has(key)) {
-                const description = ObjectDescription.of(type);
+                const description = loaded.describe(type);
                 described.set(key, description);
                 const attached = type.attachments.map(({ object }) => object.typeReference);
                 pending.push(...loaded.references(description), ...attached);

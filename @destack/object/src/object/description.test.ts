@@ -744,13 +744,13 @@ test("refuse a description this engine's types reject", async () => {
 
 test("recall a stored description of the same release alone", () => {
     // pool a type, and store its description as releases and source of its package wrote it
-    const described = ObjectDescription.of(note);
+    const described = ObjectDescription.of(notes(space));
     const stored = (version: string) => ({
         ...described,
         package: { ...described.package, version },
     });
     const isRecalled = (own: string, version: string) => {
-        const pool = ObjectTypePool.of([]);
+        const pool = ObjectTypePool.of([space]);
         const [type] = pool.declare([stored(own)]);
         const description = stored(version);
         pool.recall(description);

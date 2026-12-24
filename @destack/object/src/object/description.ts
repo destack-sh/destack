@@ -510,6 +510,7 @@ export class ObjectTypePool {
 
     /** Take the description an earlier process stored of a pooled type at the same release. */
     recall(description: ObjectDescription): void {
+        // leave source, whose types change within a version
         const type = this.objects.get(ObjectDescription.key(description));
         const { version } = description.package;
         const isSame = type?.package.version === version && Version.isRelease(version);

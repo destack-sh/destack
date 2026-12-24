@@ -1791,11 +1791,17 @@ export class ObjectChannel implements ObjectRemote {
                               ObjectChannel.#rows(send, replica),
                               ObjectChannel.#rowChanges(),
                           )
-                        : ObjectChannel.#follow(
-                              followed,
-                              ObjectChannel.#followed(send, replica),
-                              ObjectChannel.#wholeChanges(),
-                          );
+                        : send.verb === "hits"
+                          ? ObjectChannel.#follow(
+                                followed,
+                                ObjectChannel.#hits(send, replica),
+                                ObjectChannel.#hitChanges(replica),
+                            )
+                          : ObjectChannel.#follow(
+                                followed,
+                                ObjectChannel.#followed(send, replica),
+                                ObjectChannel.#wholeChanges(),
+                            );
                 await following.finally(() => {
                     // forget a party and its position once it follows nothing
                     if (party.size === 0) {
@@ -2274,6 +2280,32 @@ export class ObjectChannel implements ObjectRemote {
         });
     }
 
+    /** Reduce a search's result to a changed one, with each type of its hits the first time. */
+    static #hitChanges(replica: DeviceReplica): (result: SearchResult) => unknown {
+        const changes = ObjectChannel.#wholeChanges();
+        const sent = new Set<string>();
+
+        return (result) => {
+            // send nothing for the same result
+            if (changes(result) === undefined) {
+                return undefined;
+            }
+
+            // describe the types of the hits, and those they refer to, once each
+            const references = result.hits
+                .map(({ reference: { packageId, type } }) => ({ packageId, type }))
+                .filter((type) => !sent.has(sync.ObjectTypeReference.key(type)));
+            const types = (references.length === 0 ? [] : replica.$store.types(references)).filter(
+                (type) => !sent.has(ObjectDescription.key(type)),
+            );
+            for (const type of types) {
+                sent.add(ObjectDescription.key(type));
+            }
+
+            return { ...result, types };
+        };
+    }
+
     /** Reduce a query's rows to their keys and the new or changed rows, none when unchanged. */
     static #rowChanges(): (rows: readonly FindResult[]) => RowChange | undefined {
         let sent:
@@ -2473,7 +2505,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Follow a read on a node, its values as the channel sends them. */
     static #followed(
-        send: Extract<Send, { readonly verb: "results" | "hits" | "check" }>,
+        send: Extract<Send, { readonly verb: "results" | "check" }>,
         replica: DeviceReplica,
     ): Subscription<unknown> {
         // follow whether the caller has a permission on an object
@@ -2481,52 +2513,29 @@ export class ObjectChannel implements ObjectRemote {
             return replica.$permits(send.check);
         }
 
-        // search the named types, sending each hit's type by reference
-        if (send.verb === "hits") {
-            const { scope: _scope, verb: _verb, text, types, ...options } = send;
-            const searched = replica.$search(text, {
-                ...options,
-                ...(types === undefined
-                    ? {}
-                    : {
-                          types: types.map((type) =>
-                              ObjectChannel.#object(replica, type.package, type.object),
-                          ),
-                      }),
-            });
-
-            // describe each hit type once per search, as each read of it shapes its value again
-            const described = new Map<string, readonly ObjectDescription[]>();
-            const describe = (type: sync.ObjectTypeReference) => {
-                // describe it at the store once
-                const key = sync.ObjectTypeReference.key(type);
-                const known = described.get(key) ?? replica.$store.types([type]);
-                described.set(key, known);
-
-                return known;
-            };
-
-            return Subscription.map(searched, (result) => {
-                // describe each type of the hits once
-                const referenced = new Map(
-                    result.hits.map(({ reference: { packageId, type } }) => [
-                        sync.ObjectTypeReference.key({ packageId, type }),
-                        { packageId, type },
-                    ]),
-                );
-                const descriptions = [...referenced.values()].flatMap(describe);
-
-                return SEARCH_RESULT.parse({
-                    ...result,
-                    types: descriptions,
-                });
-            });
-        }
-
         // follow the groups of one object type
         const { object, query } = ObjectChannel.#target(send, replica);
 
         return replica.$source.results(object, query);
+    }
+
+    /** Follow a search of the named types on a node. */
+    static #hits(
+        send: Extract<Send, { readonly verb: "hits" }>,
+        replica: DeviceReplica,
+    ): Subscription<SearchResult> {
+        const { scope: _scope, verb: _verb, text, types, ...options } = send;
+
+        return replica.$search(text, {
+            ...options,
+            ...(types === undefined
+                ? {}
+                : {
+                      types: types.map((type) =>
+                          ObjectChannel.#object(replica, type.package, type.object),
+                      ),
+                  }),
+        });
     }
 
     /** Follow the rows of one object type on a node. */
