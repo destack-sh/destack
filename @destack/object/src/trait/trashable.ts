@@ -127,12 +127,23 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
             `the purge method of ${object.name}`,
         );
 
+        // leave a child deleted with its parent to the parent's purge, unless a purge does more than remove
+        const { parent } = object;
+        const isPurgedWithParent =
+            parent?.delete === "trash" &&
+            parent.object !== "any" &&
+            !parent.object.isRetained() &&
+            options.retain === undefined &&
+            options.prepared === undefined &&
+            object.method(purge).phases === undefined;
+
         return [
             {
                 name: "purge",
                 when: {
                     deletedAt: { lte: new Now().minus(options.within) },
                     ...(options.retain === "record" ? { purgedAt: { isNull: true } } : {}),
+                    ...(isPurgedWithParent ? { isTrashedWithParent: false } : {}),
                 },
                 by: ["scope"],
                 call: purge,

@@ -456,6 +456,37 @@ test("trash and restore with children", async () => {
     });
 });
 
+test("purge a folder with its pages once their time passed", async () => {
+    // trash a folder with a page, beside a page trashed on its own
+    const simulation = testSimulation();
+    await using objects = await TestObjectStore.open({
+        simulation,
+        packages: [pagesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000301"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(pagesPackage);
+    const input = { spaceId: objects.scope };
+    const [left, kept] = [
+        await client.folder.create({ ...input, name: "Left" }),
+        await client.folder.create({ ...input, name: "Kept" }),
+    ];
+    await client.page.create({ ...input, parent: { id: left.id }, title: "With its folder" });
+    const own = await client.page.create({ ...input, parent: { id: kept.id }, title: "Alone" });
+    await client.folder.delete({ ...input, id: left.id });
+    await client.page.delete({ ...input, id: own.id });
+
+    // purge them after the window, without a failure of a page that went with its folder
+    await simulation.jump(simulation.clock.now() + 31 * 86_400_000);
+    await settleControl(objects.store);
+    const folders = await objects.database.select().from(folder.table);
+    const pages = await objects.database.select().from(page.table);
+    expect({ folders: folders.map(({ name }) => name), pages }).toEqual({
+        folders: ["Kept"],
+        pages: [],
+    });
+});
+
 test("trash a folder from a device, its pages trashed with it", async () => {
     // serve alice's folder with a page, and follow her space on a device through the store
     await using objects = await TestObjectStore.open({
