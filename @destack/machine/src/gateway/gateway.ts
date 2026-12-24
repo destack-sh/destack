@@ -1130,17 +1130,16 @@ export class Gateway {
             );
         }
 
-        // describe the call by its method, address and upgrade, noting the status answered
+        // describe the call by its method and upgrade, noting the status answered
         const described = {
             "http.request.method": HttpMethod.of(request.method),
-            "destack.egress.address": routed.address,
             "destack.egress.upgrade": WebSocketUpgrade.of(request) !== undefined,
         };
         let status = {};
 
         return this.#space.machine.scope.span(
             "destack.egress.send",
-            described,
+            { ...described, "destack.egress.address": routed.address },
             async (span) => {
                 // send it, noting the status answered
                 const response = await this.#sendRouted(caller, routed);
