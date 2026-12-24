@@ -355,6 +355,11 @@
                     "description": "Sign people and machines in, and manage their accounts, organizations and spaces."
                 },
                 {
+                    "directory": "@destack/bridge",
+                    "name": "@destack/bridge",
+                    "description": "Follow calendars, contacts and other records of external providers."
+                },
+                {
                     "directory": "@destack/bucket",
                     "name": "@destack/bucket",
                     "description": "Store files in buckets on local disk, Cloudflare R2 or any S3 endpoint."
@@ -730,6 +735,7 @@
             "roles": {
                 "@destack/access": "builtin",
                 "@destack/account": "builtin",
+                "@destack/bridge": "builtin",
                 "@destack/bucket": "library",
                 "@destack/build": "library",
                 "@destack/check": "library",
