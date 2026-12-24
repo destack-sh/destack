@@ -8,6 +8,7 @@ export const toggleStart = defineAction({
     icon: "panel-left",
     category: t.context("title")`View`,
     keybinding: "mod+b",
+    focus: "any",
 });
 
 /** Fold the end region away, or unfold it. */
@@ -17,4 +18,5 @@ export const toggleEnd = defineAction({
     icon: "panel-right",
     category: t.context("title")`View`,
     keybinding: "mod+alt+b",
+    focus: "any",
 });

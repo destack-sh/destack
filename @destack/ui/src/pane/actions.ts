@@ -13,6 +13,7 @@ export const splitRight = defineAction({
     icon: "columns-2-plus-right",
     category: t.context("title")`Panes`,
     keybinding: "mod+\\",
+    focus: "any",
     input: { items: items.exactOptional() },
 });
 
@@ -23,6 +24,7 @@ export const splitDown = defineAction({
     icon: "rows-2-plus-bottom",
     category: t.context("title")`Panes`,
     keybinding: "mod+|",
+    focus: "any",
     input: { items: items.exactOptional() },
 });
 
@@ -69,6 +71,7 @@ export const focusPaneLeft = defineAction({
     icon: "arrow-left",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+left",
+    focus: "any",
 });
 
 /** Go to the pane on the right. */
@@ -78,6 +81,7 @@ export const focusPaneRight = defineAction({
     icon: "arrow-right",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+right",
+    focus: "any",
 });
 
 /** Go to the pane above. */
@@ -87,6 +91,7 @@ export const focusPaneUp = defineAction({
     icon: "arrow-up",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+up",
+    focus: "any",
 });
 
 /** Go to the pane below. */
@@ -96,6 +101,7 @@ export const focusPaneDown = defineAction({
     icon: "arrow-down",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+down",
+    focus: "any",
 });
 
 /** Cover the other panes with one, or uncover them. */
@@ -105,6 +111,7 @@ export const maximizePane = defineAction({
     icon: "maximize-2",
     category: t.context("title")`Panes`,
     keybinding: "mod+shift+enter",
+    focus: "any",
     input: { pane: currentPane.exactOptional() },
 });
 
