@@ -4,5 +4,6 @@ export * from "./traffic.ts";
 export * from "./origin.ts";
 export * from "./signer.ts";
 export * from "./view.ts";
+export * from "./file.ts";
 export * from "./export.ts";
 export * from "./peer.ts";
