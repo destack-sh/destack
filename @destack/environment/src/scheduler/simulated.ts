@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 import { present } from "@destack/schema";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { SpanStatusCode } from "@opentelemetry/api";

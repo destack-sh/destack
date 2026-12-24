@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 import { abortTrace } from "./trace.ts";
 import { Clock, LONGEST_DELAY } from "./clock.ts";
 
