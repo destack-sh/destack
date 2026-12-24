@@ -570,6 +570,7 @@ export function ObjectAccess(properties: {
                         isCreatable={isEmail}
                     >
                         <ComboboxInput
+                            autofocus
                             aria-label={locale().render(t.context("label")`Person`)}
                             placeholder={locale().render(
                                 t.context("label")`Add people, agents or an email`,

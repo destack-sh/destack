@@ -36,6 +36,7 @@ export const objectShareRoles = defineScenario({
         {
             click: { role: "button", name: "Share" },
             then: [
+                { focused: {}, is: "Person" },
                 { count: { role: "button", name: "Can edit" }, is: 1 },
                 { count: { role: "button", name: "Only people with access" }, is: 1 },
                 {
