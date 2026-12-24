@@ -33,6 +33,16 @@ export const objectLayoutTabsPick = defineScenario({
     ],
 });
 
+/** Open an address with a layout nobody saved, which shows the first one. */
+export const objectLayoutTabsUnlisted = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "unlisted",
+    parameters: {},
+    when: [{ set: { path: "/terms", query: { layout: "removed" } } }],
+    then: [{ name: { role: "tab", selected: true }, is: "All terms" }],
+});
+
 /** Save the layout shown as a new one, which shows as its own tab and is picked. */
 export const objectLayoutTabsSave = defineScenario({
     of: wiki,

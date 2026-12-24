@@ -95,10 +95,11 @@ export function ObjectLayoutTab(properties: { readonly layout: Layout }): JSX.El
 export function ObjectLayoutTabsSave(): JSX.Element {
     // save as the person sees it, then show the new layout
     const query = useObjectLayoutChoice();
-    const saving = handle(saveLayout, {
+    const attach = handle(saveLayout, {
         run: async ({ values }) => {
-            const saved = await query.catalog.saveAs(query.name(), values.title);
-            query.pick(saved);
+            const saving = query.catalog.saveAs(query.name(), values.title);
+            query.pick(await saving.predicted);
+            await saving;
         },
     });
 
@@ -110,7 +111,7 @@ export function ObjectLayoutTabsSave(): JSX.Element {
         <ActionButton
             ref={(created: HTMLElement) => {
                 element = created;
-                saving(created);
+                attach(created);
             }}
             action={saveLayout}
             icon="plus"
