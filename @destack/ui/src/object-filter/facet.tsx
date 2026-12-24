@@ -16,8 +16,12 @@ import { Button } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Item, ItemContent, ItemGroup, ItemMedia } from "../item/index.ts";
-import { ObjectFieldLabel } from "../object-properties/index.ts";
-import { Section, SectionHeader, SectionTitle } from "../section/index.ts";
+import {
+    ObjectFieldLabel,
+    ObjectProperties,
+    ObjectPropertiesHeader,
+    ObjectPropertiesTitle,
+} from "../object-properties/index.ts";
 import { useObjectFilter } from "./state.ts";
 
 /** The most values a facet shows at first, as few as a person compares at a glance. */
@@ -120,13 +124,13 @@ export function ObjectFilterFacet(properties: ObjectFilterFacetProperties): JSX.
         state.pick(name(), canonicalize(value) === picked() ? undefined : value);
 
     return (
-        <Section>
+        <ObjectProperties>
             {/* Heading */}
-            <SectionHeader>
-                <SectionTitle>
+            <ObjectPropertiesHeader>
+                <ObjectPropertiesTitle>
                     <ObjectFieldLabel object={properties.facet.object} name={name()} />
-                </SectionTitle>
-            </SectionHeader>
+                </ObjectPropertiesTitle>
+            </ObjectPropertiesHeader>
 
             {/* Each value, the first few until the person asks for all */}
             <ItemGroup xstyle={styles.values}>
@@ -159,7 +163,7 @@ export function ObjectFilterFacet(properties: ObjectFilterFacetProperties): JSX.
                         : locale().render(t.context("action")`Show more`)}
                 </Button>
             </Show>
-        </Section>
+        </ObjectProperties>
     );
 }
 

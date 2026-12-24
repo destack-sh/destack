@@ -5,7 +5,7 @@ import type { Layout, ObjectType, QueryPhase, QuickFilter } from "@destack/objec
 import { isSameList, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
-import { space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import {
     type Accessor,
@@ -77,7 +77,8 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space[1],
-        fontWeight: weight.semibold,
+        color: color.mutedForeground,
+        fontWeight: weight.medium,
     },
     options: {
         display: "flex",
