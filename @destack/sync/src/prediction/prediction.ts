@@ -1377,6 +1377,33 @@ export class Prediction {
         return options.limit === undefined ? rows : rows.slice(0, options.limit);
     }
 
+    /** Find the pending mutation that creates a row, absent for a row the home already has. */
+    async creating(
+        database: DatabaseConnection,
+        table: Table,
+        id: string,
+    ): Promise<string | undefined> {
+        // read the predicted changes of the pending mutations
+        await this.#evictLost(database);
+        const rows = await database
+            .select({ id: mutation.id, changes: mutation.changes })
+            .from(mutation)
+            .where(and(eq(mutation.state, "queued"), isNotNull(mutation.changes)))
+            .orderBy(asc(mutation.position));
+
+        // find the one that adds the row
+        const { sqlName } = table[TABLE];
+        const pending = rows.filter((row) => !this.#executed.has(row.id));
+        const creating = pending.find((row) =>
+            Prediction.#parseChanges(row.changes ?? "[]").some(
+                ({ table: name, before, after }) =>
+                    name === sqlName && before === null && after?.["id"] === id,
+            ),
+        );
+
+        return creating?.id;
+    }
+
     /** Read the queued mutations by status. */
     async #readPending(database: DatabaseConnection): Promise<{
         readonly queued: number;
