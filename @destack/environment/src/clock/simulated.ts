@@ -128,14 +128,17 @@ export class SimulatedClock implements Clock {
 
         // add the wait until its deadline
         const { promise, resolve, reject } = Promise.withResolvers<void>();
+        const close = abortTrace.open(site);
         const sleep: SimulatedSleep = {
             deadline: this.now() + Math.max(Math.ceil(milliseconds), 0),
             order: this.#order,
             release: () => {
+                close();
                 signal?.removeEventListener("abort", abort);
                 resolve();
             },
             fail: (error) => {
+                close();
                 signal?.removeEventListener("abort", abort);
                 reject(error);
             },
@@ -156,6 +159,7 @@ export class SimulatedClock implements Clock {
             }
             this.#referenced -= isReferenced ? 1 : 0;
             this.#follow();
+            close();
             abortTrace.end(signal?.reason, site);
             reject(signal?.reason);
         };

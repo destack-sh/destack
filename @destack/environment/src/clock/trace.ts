@@ -12,13 +12,30 @@ interface AbortStack {
     readonly sections: Map<string, Error[]>;
 }
 
-/** The sites of the waits each abort reason ended, recorded once enabled, as tests do. */
+/** A wait that has not settled. */
+interface OpenWait {
+    /** What it began in, such as a test. */
+    readonly owner: object | undefined;
+    /** Where it began. */
+    readonly site: Error;
+    /** When it began, in milliseconds of `performance.now`. */
+    readonly startedAt: number;
+}
+
+/** The sites of open waits and of those each abort reason ended, recorded once enabled. */
 export class AbortTrace {
+    /** The waits that have not settled, in the order they began. */
+    readonly #waits = new Set<OpenWait>();
+    /** Read what a wait begins in. */
+    #owner: () => object | undefined = () => undefined;
     /** The stacks of the reasons marked so far, absent until enabled. */
     #stacks: WeakMap<object, AbortStack> | undefined;
 
     /** Record the sites of the waits each abort ends, and of each abort, from now on. */
-    enable(): void {
+    enable(owner?: () => object | undefined): void {
+        // read the owner of each wait
+        this.#owner = owner ?? this.#owner;
+
         // record once
         if (this.#stacks !== undefined) {
             return;
@@ -49,6 +66,39 @@ export class AbortTrace {
     /** Capture where a wait begins, its stack formatted only once shown, absent while disabled. */
     begin(): Error | undefined {
         return this.#stacks === undefined ? undefined : new Error("wait");
+    }
+
+    /** Record a wait as open, returning what closes it once it settles. */
+    open(site: Error | undefined): () => void {
+        // skip while disabled
+        if (site === undefined) {
+            return () => {};
+        }
+        const wait = { owner: this.#owner(), site, startedAt: performance.now() };
+        this.#waits.add(wait);
+
+        return () => void this.#waits.delete(wait);
+    }
+
+    /** Describe the longest open waits of an owner, one per site. */
+    describe(owner: object, count: number): string {
+        // count the owner's waits of each site under its longest
+        const now = performance.now();
+        const sites = new Map<string, { readonly milliseconds: number; count: number }>();
+        for (const wait of this.#waits) {
+            if (wait.owner === owner) {
+                const text = AbortTrace.format(wait.site);
+                const milliseconds = Math.round(now - wait.startedAt);
+                const shown = sites.get(text) ?? { milliseconds, count: 0 };
+                shown.count += 1;
+                sites.set(text, shown);
+            }
+        }
+
+        return [...sites]
+            .slice(0, count)
+            .map(([text, wait]) => `${wait.count} open for ${wait.milliseconds} ms:\n${text}`)
+            .join("\n--\n");
     }
 
     /** Record a wait's site under the reason that ended it. */

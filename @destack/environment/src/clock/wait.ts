@@ -22,20 +22,25 @@ export function abortable<Value>(
     signal: AbortSignal,
     refuse: () => unknown = () => signal.reason,
 ): Promise<Value> {
+    // record the wait
     const site = abortTrace.begin();
+    const close = abortTrace.open(site);
 
     return new Promise((resolve, reject) => {
         // settle with whichever comes first, removing the abort listener once the promise settles
         const abort = () => {
+            close();
             abortTrace.end(signal.reason, site);
             reject(refuse());
         };
         promise.then(
             (value) => {
+                close();
                 signal.removeEventListener("abort", abort);
                 resolve(value);
             },
             (error: unknown) => {
+                close();
                 signal.removeEventListener("abort", abort);
                 reject(error);
             },

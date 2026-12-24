@@ -48,6 +48,27 @@ test("show where a timeout signal was created", () => {
     expect(reason.stack).toBe(`${stack}${sections.join("")}`);
 });
 
+test("describe the open waits of an owner, one per site", () => {
+    // open a wait of another owner, then two at one site and one that settles
+    const trace = new AbortTrace();
+    const [first, second] = [{}, {}];
+    let owner = first;
+    trace.enable(() => owner);
+    trace.open(new Error("other"));
+    owner = second;
+    const site = new Error("shared");
+    trace.open(site);
+    trace.open(site);
+    const close = trace.open(new Error("settled"));
+    close();
+
+    // expect the two left open, their time aside
+    expect(trace.describe(second, 5).replace(/\d+ ms/u, "0 ms")).toBe(
+        `2 open for 0 ms:\n${AbortTrace.format(site)}`,
+    );
+    expect(trace.describe({}, 5)).toBe("");
+});
+
 test("replace the whole stack on a write", () => {
     const trace = new AbortTrace();
     trace.enable();
