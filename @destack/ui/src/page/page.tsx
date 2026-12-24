@@ -1,8 +1,9 @@
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { TextEditorGroup } from "../text-editor/group.tsx";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { bar, margin } from "../shell/bands.stylex.ts";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -38,9 +39,6 @@ const PAGE_MAIN_PROPERTIES = {
         .default("page"),
 };
 
-/** The room of a phone or a narrow pane, below which a page keeps only a bar's inset. */
-const NARROW_QUERY = "@container (max-width: 40rem)";
-
 /** The styles of a page and its parts. */
 const styles = style.create({
     page: {
@@ -57,8 +55,8 @@ const styles = style.create({
         overflow: "auto",
         // stop short of a heading a person jumps to
         scrollPaddingBlockStart: space[5],
-        paddingBlock: { default: space[8], [NARROW_QUERY]: space[5] },
-        [bleed.margin]: { default: space[8], [NARROW_QUERY]: bar.inset },
+        paddingBlock: margin.block,
+        [bleed.margin]: { default: margin.touch, [media.hover]: margin.hover },
         paddingInline: bleed.margin,
         containerType: "inline-size",
     },
@@ -89,8 +87,8 @@ const styles = style.create({
         boxSizing: "border-box",
         width: width.inspector,
         overflow: "auto",
-        paddingBlock: space[8],
-        paddingInline: space[5],
+        paddingBlock: margin.block,
+        paddingInline: bar.inset,
         // draw the column's edge, as a sidebar draws its own
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",

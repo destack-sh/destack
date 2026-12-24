@@ -29,6 +29,7 @@ import { EntryScrollContext } from "../scroll-area/anchor.ts";
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { touch } from "../position/index.ts";
+import { margin } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Button } from "../button/index.ts";
 import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
@@ -108,13 +109,8 @@ const styles = style.create({
     preview: {
         overflowY: "auto",
         overscrollBehavior: "contain",
-        paddingBlock: space[8],
-        paddingInline: space[9],
-    },
-    // reduce the margins
-    narrow: {
-        paddingBlock: space[5],
-        paddingInline: space[5],
+        paddingBlock: margin.block,
+        paddingInline: margin.touch,
     },
     sidebar: {
         display: "flex",
@@ -407,7 +403,6 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
                 omit(properties, "children"),
                 () => [
                     styles.preview,
-                    history.isCompact() && styles.narrow,
                     history.isCompact() && !history.isPreviewing() && styles.hidden,
                 ],
                 {

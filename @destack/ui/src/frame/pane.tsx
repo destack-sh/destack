@@ -7,7 +7,7 @@ import { ViewError } from "@destack/view/error";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
 import { createBack } from "../layer/index.ts";
 import { Loader } from "../loader/index.ts";
-import { bands } from "../shell/bands.stylex.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 import { useShellMaybe } from "../shell/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { PageErrored, ViewErrored } from "../view-state/index.ts";
@@ -24,8 +24,10 @@ const styles = style.create({
     layer: {
         gridArea: "1 / 1",
     },
+    // start the lines where the app's bar starts
     skeleton: {
-        padding: space[4],
+        paddingBlock: space[4],
+        paddingInline: bar.inset,
     },
 });
 

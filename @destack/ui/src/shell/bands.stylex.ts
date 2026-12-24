@@ -11,6 +11,16 @@ export const bar = defineConsts({
     end: "calc(var(--destack-space-2) + var(--destack-space-row-inset) - (var(--destack-size-1) - var(--destack-icon-base)) / 2)",
 });
 
+/** The room around a document's column: 32px in a pane of 600px, 48px from 800px. */
+export const margin = defineConsts({
+    /** The room above and below the column. */
+    block: "clamp(var(--destack-space-5), 8cqw - 1rem, var(--destack-space-8))",
+    /** The least room beside the column, where a finger takes the lines themselves. */
+    touch: "clamp(var(--destack-space-2) + var(--destack-space-row-inset), 8cqw - 1rem, var(--destack-space-8))",
+    /** The least room beside the column where a pointer hovers, which fits a line's grip. */
+    hover: "clamp(var(--destack-space-6), 8cqw - 1rem, var(--destack-space-8))",
+});
+
 /**
  * The room a window's own buttons take from the page's top start corner, none in a browser.
  *
