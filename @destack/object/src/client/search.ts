@@ -26,6 +26,8 @@ export interface SearchOptions {
     readonly limit: number;
     /** The condition the objects meet, any by default. */
     readonly where?: JsonCondition;
+    /** The permission the caller also has on each object, beside reading it. */
+    readonly permission?: string;
     /** What becomes of a text that finds nothing, kept as it is by default. */
     readonly typos?: "correct" | "keep";
     /** Whether to include archived objects, false by default. */
@@ -122,6 +124,8 @@ const searchRequest = schema.object({
     typos: schema.enum(["correct", "keep"]).exactOptional(),
     /** The condition the objects meet, any by default. */
     where: Condition.schema.exactOptional(),
+    /** The permission the caller also has on each object, beside reading it. */
+    permission: schema.string().min(1).exactOptional(),
     /** Whether to include archived objects, false by default. */
     includeArchived: schema.boolean().exactOptional(),
     /** Whether to include trashed objects, false by default. */

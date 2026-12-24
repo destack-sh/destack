@@ -295,6 +295,7 @@ export class SearchIndex {
                 authorization,
                 scope,
                 candidates.map(({ document }) => document),
+                options.permission,
                 kept === undefined ? limit - hits.length : candidates.length,
             );
             for (const { document, score } of candidates) {
@@ -551,6 +552,7 @@ export class SearchIndex {
         authorization: Authorization,
         scope: string,
         candidates: readonly SearchDocument[],
+        named: string | undefined,
         neededRows: number,
     ): Promise<Map<string, PermittedCandidate>> {
         // group candidates by object type
@@ -574,7 +576,7 @@ export class SearchIndex {
                 if (permission === undefined) {
                     return;
                 }
-                if (authorization.access.hasEverywhere(permission)) {
+                if (named === undefined && authorization.access.hasEverywhere(permission)) {
                     // only load live rows for the documents needed to fill the page
                     const displayDocuments = neededRows > 0 ? documents.slice(0, neededRows) : [];
                     const loadedById = new Map<string, Row>();
@@ -613,7 +615,18 @@ export class SearchIndex {
                 if (rows.length === 0) {
                     return;
                 }
-                const allowed = await authorization.filterAt(rows, permission, snapshot, scope);
+                const read = await authorization.filterAt(rows, permission, snapshot, scope);
+
+                // take only those the caller has the named permission on
+                const allowed =
+                    named === undefined
+                        ? read
+                        : await authorization.filterAt(
+                              read,
+                              object.permission(named),
+                              snapshot,
+                              scope,
+                          );
                 const allowedById = new Map<string, Row>();
                 for (const row of allowed) {
                     const id = row["id"];
@@ -629,7 +642,7 @@ export class SearchIndex {
                 }
 
                 // conceal the guarded columns of the rows it may only present
-                const unread = rows.filter((row) => !allowed.includes(row));
+                const unread = named === undefined ? rows.filter((row) => !read.includes(row)) : [];
                 if (unread.length === 0 || !object.permissions.includes(PRESENT)) {
                     return;
                 }

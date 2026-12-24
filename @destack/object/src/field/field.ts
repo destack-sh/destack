@@ -1359,6 +1359,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       typesByChoice: undefined,
                       under: undefined,
                       initial: undefined,
+                      permission: undefined,
                   }
                 : valueType;
         const declared = this.isDefault ? "default" : this.required ? "required" : "optional";

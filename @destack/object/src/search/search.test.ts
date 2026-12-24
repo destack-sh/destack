@@ -583,6 +583,73 @@ test("search a type the store serves after it opened", async () => {
     }).toEqual({ before: [], after: [["task", "Order tomato seeds"]] });
 });
 
+test("find only the objects the caller has a named permission on", async () => {
+    // keep notes each read by their owner, and written by their editor
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: space,
+            fields: {
+                owner: field.reference(principal.user).caller().hidden(),
+                editor: field.reference(principal.user).labeled(t.context("label")`editor`),
+                title: field.string().labeled(t.context("label")`title`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("editor") } },
+            traits: [presentable({ title: "title" }), searchable({ text: [] })],
+        },
+        (method) => ({ create: method.create({ permission: "read" }), list: method.list() }),
+    );
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { note }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([note]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: note.package },
+    });
+
+    // create a note Alice edits, and one Bob does
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: Object.entries({ "Alice's plan": users.alice, "Bob's plan": users.bob }).map(
+            ([title, id]) =>
+                note.call("create", {
+                    spaceId,
+                    title,
+                    editor: principal.user.reference(Scope.universe.id, id),
+                }),
+        ),
+    });
+    const titles = async (options: Partial<SearchOptions>) => {
+        const { hits } = await store.search(alice, spaceId, "plan", { limit: 10, ...options });
+
+        return hits.map((hit) => schema.string().parse(hit.row["title"])).toSorted();
+    };
+
+    expect([await titles({}), await titles({ permission: "write" })]).toEqual([
+        ["Alice's plan", "Bob's plan"],
+        ["Alice's plan"],
+    ]);
+});
+
 test("search a page of more text objects than one condition's terms", async () => {
     // open a store serving pages
     const world = testSimulation().environment("test");

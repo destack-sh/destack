@@ -3282,7 +3282,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
 
             // give a field's initial value as the default of a creation, except a place input
-            const taken = field.actionInput(field.relationAt(name), presence);
+            const read = field.actionInput(field.relationAt(name), presence);
+
+            // take only parents the person may add to
+            const isPlaced = name === "parent" && (kind === "create" || kind === "move");
+            const add = isPlaced ? this.parent?.add : undefined;
+            const taken = add === undefined ? read : read.narrow({ permission: add });
 
             return kind === "create" && !isLeft ? taken : taken.withoutDefault();
         });
@@ -3519,6 +3524,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
+                permission: undefined,
             },
         });
     }
@@ -3543,17 +3549,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             // narrow any other input
             else {
-                const types = Object.fromEntries(
+                const byKind = Object.fromEntries(
                     (kinds ?? []).flatMap(({ value }) => {
                         const each = this.narrowed(attachment, input.name, String(value));
 
                         return each === undefined ? [] : [[String(value), each]];
                     }),
                 );
-                const isSame = Object.keys(types).length === 0;
-                const typesByChoice = isSame ? undefined : { input: KIND_FIELD, types };
+                const isSame = Object.keys(byKind).length === 0;
+                const typesByChoice = isSame ? undefined : { input: KIND_FIELD, types: byKind };
+                const types = this.narrowed(attachment, input.name);
 
-                return [input.narrow(this.narrowed(attachment, input.name), typesByChoice)];
+                return [input.narrow({ types, typesByChoice })];
             }
         });
         const template = Template.of(
@@ -3588,6 +3595,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 typesByChoice: undefined,
                 under: host,
                 initial: undefined,
+                permission: undefined,
             },
         });
 
@@ -5274,6 +5282,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
+                permission: undefined,
             },
         });
     }
@@ -5308,6 +5317,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             typesByChoice: undefined,
             under: undefined,
             initial: undefined,
+            permission: undefined,
         } as const;
 
         return new ActionInput({ name, label, presence, isNullable, type });

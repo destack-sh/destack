@@ -290,6 +290,7 @@ export class Merge {
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
+                permission: undefined,
             },
         });
     }

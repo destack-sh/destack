@@ -242,6 +242,7 @@ export class ActionCall {
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
+                permission: undefined,
             },
         });
 
@@ -288,6 +289,7 @@ export class ActionCall {
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
+                permission: undefined,
             },
         });
 
@@ -328,6 +330,7 @@ export class ActionCall {
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
+                permission: undefined,
             },
         });
 

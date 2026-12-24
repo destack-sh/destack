@@ -2546,7 +2546,7 @@ export class DeviceReplica<
             : options.types.filter((type) => type.isTextSearched);
 
         // match only types with the condition's fields
-        const { where: condition } = options;
+        const { where: condition, permission } = options;
         const types =
             condition === undefined
                 ? texted
@@ -2556,6 +2556,7 @@ export class DeviceReplica<
                 type.key,
                 this.$collection(type).findMany({
                     where: { AND: [condition ?? {}, where] },
+                    ...(permission === undefined ? {} : { permission }),
                     extras: { relevance: relevanceOf(type, search), changed: changedOf(type) },
                 }),
             ]),

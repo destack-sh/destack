@@ -138,6 +138,7 @@ const Send = schema.discriminatedUnion("verb", [
         types: schema.array(TYPE).exactOptional(),
         limit: schema.number(),
         where: Condition.schema.exactOptional(),
+        permission: schema.string().exactOptional(),
         typos: schema.enum(["correct", "keep"]).exactOptional(),
         sort: SearchSort.exactOptional(),
         includeArchived: schema.boolean().exactOptional(),
@@ -1513,8 +1514,7 @@ export class ObjectChannel implements ObjectRemote {
         options: SearchOptions,
     ): Subscription<SearchResult> {
         // refer to each type by package and name
-        const { types, limit, where, typos, sort, includeArchived, includeDeleted, facets, boost } =
-            options;
+        const { types, ...rest } = options;
         const send: Send = {
             verb: "hits",
             known: [...known],
@@ -1525,14 +1525,7 @@ export class ObjectChannel implements ObjectRemote {
                 : {
                       types: types.map((type) => ({ package: type.package.id, object: type.name })),
                   }),
-            limit,
-            ...(where === undefined ? {} : { where }),
-            ...(typos === undefined ? {} : { typos }),
-            ...(sort === undefined ? {} : { sort }),
-            ...(includeArchived === undefined ? {} : { includeArchived }),
-            ...(includeDeleted === undefined ? {} : { includeDeleted }),
-            ...(facets === undefined ? {} : { facets }),
-            ...(boost === undefined ? {} : { boost }),
+            ...rest,
         };
 
         return this.#live(send, (value) => {

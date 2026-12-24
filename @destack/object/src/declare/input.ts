@@ -171,6 +171,8 @@ export interface ActionObjects {
     readonly under: string | undefined;
     /** The condition of the object a form starts at, absent for none. */
     readonly initial: JsonCondition | undefined;
+    /** The permission the person also has on them, absent for reading them alone. */
+    readonly permission: string | undefined;
 }
 
 /** One input of an action, as people and programs give it: its name, its label, what it takes. */
@@ -237,15 +239,17 @@ export class ActionInput {
         return this.#with({ label, icon });
     }
 
-    /** Narrow an input of objects to some types, and to others by the choice of another input. */
+    /** Narrow the objects the input takes, such as to some types or by a permission. */
     narrow(
-        types: readonly ObjectTypeReference[] | undefined,
-        typesByChoice?: ActionTypes,
+        objects: Partial<Pick<ActionObjects, "typesByChoice" | "permission">> & {
+            /** The types they have, the input's own by default. */
+            readonly types?: readonly ObjectTypeReference[] | undefined;
+        },
     ): ActionInput {
         const { type } = this;
 
         return type.kind === "object"
-            ? this.#with({ type: { ...type, types: types ?? type.types, typesByChoice } })
+            ? this.#with({ type: { ...type, ...objects, types: objects.types ?? type.types } })
             : this;
     }
 
@@ -363,6 +367,7 @@ export class ActionInput {
                     typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
+                    permission: undefined,
                 },
             });
         } else if (definition instanceof CurrentObject) {
@@ -380,6 +385,7 @@ export class ActionInput {
                     typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
+                    permission: undefined,
                 },
             });
         } else if (definition instanceof PlaceKey) {
@@ -673,6 +679,7 @@ export class ActionInput {
                       }),
                 ...(type.under === undefined ? {} : { under: type.under }),
                 ...(type.initial === undefined ? {} : { initial: type.initial }),
+                ...(type.permission === undefined ? {} : { permission: type.permission }),
             };
         }
         // describe the marks and nodes of a text's spans
@@ -730,6 +737,7 @@ export class ActionInput {
                 typesByChoice: description.typesByChoice,
                 under: description.under,
                 initial: description.initial,
+                permission: description.permission,
             };
         } else if (kind === "number") {
             return { kind, ...description.numbers };
@@ -1015,6 +1023,8 @@ export const ActionInputDescription = schema.object({
     under: schema.string().exactOptional(),
     /** The condition of the object a form starts at. */
     initial: Condition.schema.exactOptional(),
+    /** The permission the person also has on the objects. */
+    permission: schema.string().exactOptional(),
     /** The icon beside its name. */
     icon: IconName.exactOptional(),
     /** One sentence on what it takes and when to change it. */
