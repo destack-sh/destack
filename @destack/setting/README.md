@@ -102,6 +102,7 @@ A setting has a `default`, or is `required` and needs a value placed in each sco
 | `convert`              | the conversions of earlier values, by the edition each leads to               |
 
 A `Setting` reads its value and its resolutions.
+It leaves out the keys of a value merged by `key` that its release no longer takes, and reads the others.
 
 ```ts excerpt src/setting/setting.ts
 /** A typed setting declaration, typed by whether it has a default. */

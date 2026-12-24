@@ -53,6 +53,24 @@ const entry = (description: unknown, version: string) => ({
     },
 });
 
+/** Declare the sources a person turns on or off, merged key by key. */
+const defineSources = (
+    names: readonly [string, ...string[]],
+    value: schema.Schema = schema.boolean(),
+) =>
+    defineSetting(
+        {
+            name: "sources",
+            group: editorGroup,
+            title: t`Sources`,
+            schema: schema.partialRecord(schema.enum(names), value),
+            default: {},
+            scope: "user",
+            merge: "key",
+        },
+        { package: notes },
+    );
+
 /** The resolution of the editor mode to its default for the fixture's selection. */
 const standard = {
     setting: editor.reference,
@@ -195,6 +213,49 @@ test("resolve merged keys", async () => {
         "VALUES_INVALID",
         "setting 'note.archive' is invalid: several values have the same precedence",
     ]);
+});
+
+test("remove a key of a merged setting", () => {
+    // turn sources on and off, and leave one out in the next release
+    const before = defineSources(["tasks", "notes", "recent"]);
+    const after = defineSources(["tasks", "notes"]);
+    const stored: SettingValue = {
+        ...personal,
+        ...named(after),
+        value: { tasks: false, recent: false },
+    };
+    const broken: SettingValue = { ...stored, value: { tasks: "off", recent: false } };
+
+    // name unknown keys inside the known ones too
+    const nested = defineSources(
+        ["tasks", "notes"],
+        schema.record(schema.string().regex(/^list$/u), schema.boolean()),
+    );
+    const strict = defineSources(["tasks", "notes"], schema.object({ list: schema.boolean() }));
+    const inside = { tasks: { list: true, notes: true }, notes: { list: true } };
+    const deep = [nested, strict].map((setting) =>
+        setting.resolve(selection, [{ ...stored, value: inside }], chain),
+    );
+
+    // read the person's other choice, and refuse a value of the wrong type
+    const known = after.resolve(selection, [stored], chain);
+    const refused = after.resolve(selection, [broken], chain);
+    const standing = { kind: "default", package: notes };
+    const invalid = [{}, [standing, source({ ...stored, value: inside }, "invalid")]];
+    expect({
+        known: [known.value, known.sources],
+        refused: [refused.value, refused.sources],
+        deep: deep.map(({ value, sources }) => [value, sources]),
+        steps: compareSetting(
+            entry(describeSetting(before), "2026.8.0"),
+            entry(describeSetting(after), "2026.9.0"),
+        ).steps,
+    }).toEqual({
+        known: [{ tasks: false }, [standing, source(stored)]],
+        refused: [{}, [standing, source(broken, "invalid")]],
+        deep: [invalid, invalid],
+        steps: [],
+    });
 });
 
 test("compare required values", async () => {

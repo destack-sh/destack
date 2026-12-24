@@ -1,4 +1,4 @@
-import { type JsonValue, Edition } from "@destack/schema";
+import { type JsonObject, type JsonValue, Edition, SchemaReference } from "@destack/schema";
 import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { SettingDescription } from "../setting/setting.ts";
@@ -23,13 +23,26 @@ export const compareSetting: Comparator = (before, after) => {
 
     return Plan.of({
         target,
-        before: earlier.schema,
-        after: later.schema,
+        before: valuesOf(earlier),
+        after: valuesOf(later),
         release,
         compatibility: "backward",
         isConverted: Edition.of(later.convert ?? {}) > Edition.of(earlier.convert ?? {}),
     });
 };
+
+/** Read the schema of the stored values a setting reads, a merged one's without its key names. */
+function valuesOf({ merge, schema: described }: SettingDescription): JsonObject {
+    // take a value resolved as a whole as its schema has it
+    if (merge !== "key") {
+        return described;
+    }
+
+    // leave out the names of the keys
+    const { propertyNames: _, ...record } = SchemaReference.resolve(described, {});
+
+    return { ...record, $defs: described["$defs"] ?? {} };
+}
 
 /** List a setting's term: its name, with its scope. */
 export function settingVocabulary(setting: Setting): Record<string, JsonValue> {

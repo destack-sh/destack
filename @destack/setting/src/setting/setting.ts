@@ -698,13 +698,35 @@ export class Setting<
         mode: SettingMode,
     ): Candidate {
         const converted = this.#convert(value.value, value.edition);
-        const parsed = converted.isConverted
-            ? this.definition.schema.safeParse(converted.value)
-            : undefined;
+        const parsed = converted.isConverted ? this.#parse(converted.value) : undefined;
 
-        return parsed?.success === true
-            ? { rank, source, value: parsed.data, mode }
-            : { rank, source: { kind: "invalid", source }, value: value.value, mode };
+        return parsed === undefined
+            ? { rank, source: { kind: "invalid", source }, value: value.value, mode }
+            : { rank, source, value: parsed, mode };
+    }
+
+    /** Parse a stored value without its unknown merged keys, undefined for an invalid one. */
+    #parse(value: unknown): schema.Infer<Value> | undefined {
+        // read the value, and the keys a merged one has
+        const parsed = this.definition.schema.safeParse(value);
+        const record = schema.record(schema.string(), schema.unknown()).safeParse(value);
+        if (parsed.success || this.definition.merge !== "key" || !record.success) {
+            return parsed.data;
+        }
+
+        // parse the value again without the top keys refused
+        const refused = new Set(
+            parsed.error.issues.flatMap((issue) =>
+                issue.code === "invalid_key" && issue.path.length === 1
+                    ? [String(issue.path[0])]
+                    : issue.code === "unrecognized_keys" && issue.path.length === 0
+                      ? issue.keys
+                      : [],
+            ),
+        );
+        const known = Object.entries(record.data).filter(([key]) => !refused.has(key));
+
+        return this.definition.schema.safeParse(Object.fromEntries(known)).data;
     }
 
     /** The setting's edition: the one its last conversion leads to. */
