@@ -120,3 +120,31 @@ test("load and fail in place, with what is around it as it was", async () => {
         marks: 1,
     });
 });
+
+test("draw the children again on a press of the failure's mark", () => {
+    // fail once
+    let failures = 0;
+    const Once = (): JSX.Element => {
+        const drawn = createMemo(() => {
+            failures += 1;
+            if (failures === 1) {
+                throw new TypeError("the rows are unavailable");
+            }
+
+            return "drawn";
+        });
+
+        return <p>{drawn()}</p>;
+    };
+    const { container } = render(() => (
+        <AsyncBoundary>
+            <Once />
+        </AsyncBoundary>
+    ));
+
+    // press the mark
+    container.querySelector<HTMLElement>("[data-slot=boundary-failure]")?.click();
+    flush();
+
+    expect({ failures, text: container.textContent }).toEqual({ failures: 2, text: "drawn" });
+});
