@@ -66,6 +66,7 @@ import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { edit, note, notebook } from "../test/note.ts";
+import { presence } from "../presence/presence.ts";
 import { EventTime } from "@destack/event";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { ChannelReplica } from "./browser.ts";
@@ -2082,6 +2083,114 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await tab.$close();
 });
 
+test("tell a predicted duplicate as the home does", async () => {
+    // keep one label of each name
+    const label = defineObject(
+        {
+            name: "label",
+            plural: "labels",
+            title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+            scope: space,
+            fields: { name: field.string(), owner: field.reference(principal.user).caller() },
+            constraints: { name: { kind: "unique", on: ["name"] } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const { connection } = await serveNotes();
+    const environment = testSimulation().environment("device");
+    const objects = { label };
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice).at(spaceId),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    // create the same one twice offline
+    await client.label.create({ name: "Garden" }).predicted;
+    const again = client.label.create({ name: "Garden" });
+    again.then(undefined, () => undefined);
+    await expect(again.predicted).rejects.toThrow(
+        ObjectError.of("OBJECT_EXISTS", "'label' with the same 'name' already exists"),
+    );
+});
+
+test("send a presence once its new object is at the home", async () => {
+    // open a device whose push of a creation waits for a release, recording each push
+    const { connection } = await serveNotes();
+    const environment = testSimulation().environment("device");
+    const objects = { notebook, note, presence };
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    const remote = connection(users.alice).at(spaceId);
+    const pushed: string[] = [];
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: {
+            ...holdRemote(remote, released, new Set()),
+            push: async (home, { mutations }) => {
+                // hold the creation, then answer every call as its home does
+                const calls = mutations.flatMap((each) => each.calls);
+                if (calls.some((call) => call.type.type === "notebook")) {
+                    await released;
+                }
+                pushed.push(...calls.map((call) => `${call.type.type}.${call.method}`));
+
+                return {
+                    outcomes: mutations.map(({ id }) => ({
+                        id,
+                        outcome: { value: [{ id: "presence-1" }] },
+                    })),
+                    queued: [],
+                    watermark: { scope: home, log: "log", epoch: "epoch", sequence: pushed.length },
+                };
+            },
+        },
+    });
+    const stopping = new AbortController();
+    const pushing = client.$push(stopping.signal).catch(() => undefined);
+    onTestFinished(async () => {
+        stopping.abort();
+        await pushing;
+        await client.$close();
+        await storage.close();
+    });
+
+    // be on a notebook the home has, then on one it does not have yet
+    const show = (id: string) =>
+        client.presence.set({
+            parent: { ...notebook.typeReference, id },
+            party: client.$party,
+            status: "viewing",
+        });
+    const travel = await client.notebook.create({ name: "Travel" }).predicted;
+    const shown = show(travel.id);
+    await show(notebook.generateId(environment));
+    expect(pushed).toEqual(["presence.set"]);
+
+    // send the second one after its creation
+    release();
+    await shown;
+    expect(pushed).toEqual(["presence.set", "notebook.create", "presence.set"]);
+});
+
 test("fail a tab's reads and writes once its device cannot open", async () => {
     const simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("browser");
@@ -2554,6 +2663,96 @@ test("decide checks from replicated access", async () => {
     // expect one live check to follow each decision
     expect([before, during, after]).toEqual([false, true, false]);
     expect(device.errors).toEqual([]);
+});
+
+test("list the rows a caller has a named permission on, live on the device", async () => {
+    // let bob read two notebooks of alice
+    const { access, connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const research = await alice.notebook.create({ spaceId, name: "Research" });
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const bob = principal.user.reference("universe", users.bob);
+    for (const { id } of [research, travel]) {
+        await access(users.alice).relationship.create({
+            object: notebook.reference(spaceId, id),
+            role: Role.VIEWER,
+            subject: bob,
+        });
+    }
+
+    // follow all he reads and those he writes, on his device
+    const device = await openDevice(users.bob);
+    device.online();
+    const orderBy = { name: "asc" } as const;
+    const read = device.client.notebook.findMany({ orderBy }).subscribe();
+    const written = device.client.notebook.findMany({ orderBy, permission: "write" }).subscribe();
+    const closing = new AbortController();
+    const values = Subscription.watch(written, closing.signal);
+    onTestFinished(async () => {
+        closing.abort();
+        await Promise.all([read.close(), written.close()]);
+    });
+    const listed: string[][] = [];
+    const follow = async (count: number) => {
+        // take the next complete list with that many rows
+        for (let next = await values.next(); next.done !== true; next = await values.next()) {
+            const names = next.value.value.map(({ name }) => name);
+            if (next.value.isComplete && names.length === count) {
+                listed.push(names);
+                break;
+            }
+        }
+    };
+    const readable = async () => (await read.read()).map(({ name }) => name);
+    await device.waitFor(readable, ["Research", "Travel"]);
+    await follow(0);
+
+    // let him write one, then take it back
+    const granted = await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, research.id),
+        role: Role.EDITOR,
+        subject: bob,
+    });
+    await follow(1);
+    await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
+    await follow(0);
+
+    // list one he creates offline at once
+    await device.offline();
+    await device.client.notebook.create({ spaceId, name: "Diary" }).predicted;
+    await follow(1);
+
+    // replicate a notebook of another space, whose home alone decides it
+    const { $database } = device.client;
+    const [stored] = await $database.select().from(notebook.table).limit(1);
+    const elsewhere = {
+        ...present(stored, "a notebook on the device"),
+        id: notebook.generateId(device.client.$environment),
+        scope: schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000ff"),
+        name: "Elsewhere",
+    };
+    await $database.transaction((transaction) =>
+        transaction.log.asReplica(() =>
+            transaction.insert(notebook.table).values([elsewhere]).execute(),
+        ),
+    );
+    const every = device.client.notebook
+        .findMany({ orderBy, scope: EVERY_SCOPE, permission: "write" })
+        .subscribe();
+    const everywhere = (await every.read()).map(({ name }) => name);
+    await every.close();
+
+    expect({
+        listed,
+        everywhere,
+        readable: await readable(),
+        errors: device.errors,
+    }).toEqual({
+        listed: [[], ["Research"], [], ["Diary"]],
+        everywhere: ["Diary", "Elsewhere"],
+        readable: ["Diary", "Research", "Travel"],
+        errors: [],
+    });
 });
 
 test("decide group checks on the device", async () => {

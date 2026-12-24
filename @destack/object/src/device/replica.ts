@@ -156,6 +156,9 @@ const DIGIT = /\p{Nd}/u;
 /** Milliseconds per second: the monotonic clock reads milliseconds, durations record seconds. */
 const MILLISECONDS = 1000;
 
+/** The parent an ephemeral call goes under, in the call's own scope. */
+const ParentReference = sync.ObjectTypeReference.extend({ id: schema.string().min(1) });
+
 /** The results of a pushed mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.unknown());
 
@@ -2188,7 +2191,9 @@ export class DeviceReplica<
         if (isFollowed) {
             await this.$store.acquire(shape, QUERY_TTL);
         }
-        const name = await this.#name(split, isFollowed, containment);
+        const isCreated = isFollowed && (await this.#isCreated(split));
+        const isMeasured = isFollowed && containment !== "contained" && !isCreated;
+        const name = await this.#name(split, isMeasured);
         if (split.lookups.length === 0) {
             return name;
         }
@@ -3296,18 +3301,14 @@ export class DeviceReplica<
         }
     }
 
-    /** Read a storage query's name: its source's for a query it follows, else its digest. */
-    async #name(
-        split: StorageQuery,
-        isFollowed: boolean,
-        containment: Containment,
-    ): Promise<string> {
-        // take the source's name of a query it follows under its own shape
-        if (isFollowed && containment !== "contained") {
+    /** Read a storage query's name: its source's for one the source measures, else its digest. */
+    async #name(split: StorageQuery, isMeasured: boolean): Promise<string> {
+        // take the source's name of a query it measures
+        if (isMeasured) {
             return Shape.named(split.query);
         }
 
-        // else take the digest of a local or contained query, which the device measures
+        // else take the digest of a query the device measures
         return await DeviceReplica.#queryName(split.query, this.$environment.crypto);
     }
 
@@ -3339,14 +3340,63 @@ export class DeviceReplica<
                   ? "contained"
                   : "relation";
 
-        // log the decision beside the query and the followed queries of its scope, without values
+        // log the decision, without values
         this.#instruments.log.debug("destack.query.containment", {
             "destack.query.containment": containment,
             "destack.query": maskQuery(split.query),
-            "destack.query.followed": followed.flatMap((shape) => shape.queries.map(maskQuery)),
         });
 
         return { shape: containment === "contained" ? (container ?? own) : own, containment };
+    }
+
+    /** Report whether a query reads only rows of objects created here, which the home lacks. */
+    async #isCreated(split: StorageQuery): Promise<boolean> {
+        // leave a query through relations to its source, which measures them
+        const { table, where } = this.#compile(split.query);
+        const scope = this.#readScope(split.object);
+        if (this.#relationNames({ scope, queries: [split.query] }).length > 0) {
+            return false;
+        }
+
+        // read the values each of its rows has one of
+        const stored = table[TABLE].condition(where ?? {});
+        const predicate = Condition.resolve(stored, Namespace.fields(table));
+        const required = DeviceReplica.#required(predicate).filter(
+            ({ values }) => values.length > 0,
+        );
+        if (required.length === 0) {
+            return false;
+        }
+
+        // look for them among the pending creations, except copies, whose rows the home adds
+        const creations = await this.$prediction.creations(this.$database);
+        const isNew = (value: unknown) =>
+            creations.get(String(value))?.calls.every(({ input }) => !("template" in input)) ===
+            true;
+
+        return required.some(({ values }) => values.every(isNew));
+    }
+
+    /** List the values a predicate requires one of, by field. */
+    static #required(
+        predicate: Predicate,
+    ): { readonly name: string; readonly values: readonly unknown[] }[] {
+        // require each of several predicates
+        if (predicate.kind === "all") {
+            return predicate.predicates.flatMap((each) => DeviceReplica.#required(each));
+        }
+        // require one of some values
+        else if (predicate.kind === "oneOf") {
+            return [predicate];
+        }
+        // require one value
+        else if (predicate.kind === "compare" && predicate.operator === "eq") {
+            return [{ name: predicate.name, values: [predicate.value] }];
+        }
+        // leave out anything else
+        else {
+            return [];
+        }
     }
 
     /** List the names of the relations a shape's query reads through, which its source measures. */
@@ -3372,11 +3422,16 @@ export class DeviceReplica<
         const { shape, containment } = this.#shapeOf(split);
         const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
         const followed = isFollowed ? this.$store.follow(follower, [shape]) : Promise.resolve();
-        const named = followed.then(() => this.#name(split, isFollowed, containment));
+        const created = followed.then(async () => isFollowed && (await this.#isCreated(split)));
+        const named = created.then(async (isCreated) => {
+            const isMeasured = isFollowed && containment !== "contained" && !isCreated;
 
-        // read a local query at once, or wait until the store's replica follows it
+            return await this.#name(split, isMeasured);
+        });
+
+        // read a query of the device's own rows at once, or wait until its replica follows it
         const replicated = named.then(async () => {
-            if (isFollowed) {
+            if (isFollowed && !(await created)) {
                 await this.$database.log.waitUntil(
                     () => Shape.isSynced(this.$database, shape, this.$objects.value),
                     signal,
@@ -3661,8 +3716,28 @@ export class DeviceReplica<
         return row;
     }
 
+    /** Wait until the home has the parent a call goes under, where this client just created it. */
+    async #awaitParent(call: sync.Call): Promise<void> {
+        // wait for nothing without a parent or a pending change
+        const { data: parent } = ParentReference.safeParse(call.input["parent"]);
+        const { waiting } = this.#outbox;
+        if (parent === undefined || waiting.value.length === 0) {
+            return;
+        }
+
+        // wait until the creation leaves the outbox
+        const creations = await this.$prediction.creations(this.$database);
+        const creating = creations.get(parent.id);
+        if (creating !== undefined) {
+            await waiting.until((ids) => !ids.includes(creating.id), this.#closing.signal);
+        }
+    }
+
     /** Send one ephemeral call as this client. */
     async #send(call: sync.Call, home: string): Promise<unknown> {
+        // follow the creation of its parent, which the home refuses the call without
+        await this.#awaitParent(call);
+
         // push only the call to its home, until the client closes
         const { outcomes } = await this.#remote.push(
             home,
