@@ -15,9 +15,6 @@ import {
 import { ActionButton } from "../action/index.ts";
 import { LinkListItemActions, ObjectLinkItem } from "./link-list.tsx";
 
-/** The kinds of link an object's text makes. */
-const TEXT_KINDS: ReadonlySet<string> = new Set(["mention", "embed"]);
-
 /** One link as an object shows it: its title from that side and the object at the other end. */
 export interface ObjectLink {
     /** The row's key. */
@@ -36,7 +33,7 @@ export interface ObjectLink {
         | undefined;
 }
 
-/** Follow an object's links both ways, the ones it holds first. */
+/** Follow an object's links both ways, the ones it holds first, each kind to an object once. */
 export function useObjectLinks(object: Accessor<ObjectReference>): Accessor<readonly ObjectLink[]> {
     // follow the links the object holds and the links leading to it
     const client = useClient({ link });
@@ -50,44 +47,50 @@ export function useObjectLinks(object: Accessor<ObjectReference>): Accessor<read
     ]);
     const types = useObjectTypes(holders, () => object().scope);
 
-    return () => [
-        ...outgoing().map((each) => {
-            const target = ObjectReference.parse(each.target);
-            const { title } = kindOf(nth(types(), 0), each.kind);
+    return () => {
+        const links = [
+            ...outgoing().map((each) => {
+                const target = ObjectReference.parse(each.target);
+                const { title } = kindOf(nth(types(), 0), each.kind);
 
-            return {
-                key: `out:${each.id}`,
-                title: title ?? each.kind,
-                reference: target,
-                direct: directOf(each.kind, object(), target),
-            };
-        }),
-        ...incoming().map((each, index) => {
-            const parent = ObjectReference.parse(each.parent);
-            const { title, inverse } = kindOf(nth(types(), index + 1), each.kind);
+                return {
+                    key: `out:${each.kind}:${ObjectReference.key(target)}`,
+                    title: title ?? each.kind,
+                    reference: target,
+                    direct:
+                        each.field === null
+                            ? { parent: object(), target, kind: each.kind }
+                            : undefined,
+                };
+            }),
+            ...incoming().map((each, index) => {
+                const parent = ObjectReference.parse(each.parent);
+                const { title, inverse } = kindOf(nth(types(), index + 1), each.kind);
 
-            return {
-                key: `in:${each.id}`,
-                title: inverse ?? title ?? each.kind,
-                reference: parent,
-                direct: directOf(each.kind, parent, object()),
-            };
-        }),
-    ];
+                return {
+                    key: `in:${each.kind}:${ObjectReference.key(parent)}`,
+                    title: inverse ?? title ?? each.kind,
+                    reference: parent,
+                    direct:
+                        each.field === null
+                            ? { parent, target: object(), kind: each.kind }
+                            : undefined,
+                };
+            }),
+        ];
+
+        // join the links several texts of an object make
+        const joined = Map.groupBy(links, ({ key }) => key);
+
+        return [...joined.values()].map(
+            (same) => same.find(({ direct }) => direct !== undefined) ?? nth(same, 0),
+        );
+    };
 }
 
 /** Find a kind of link on the type holding it, untitled where the type adds it no more. */
 function kindOf(type: ObjectType, kind: string): FieldChoice {
     return type.kinds(link).find(({ value }) => value === kind) ?? { value: kind };
-}
-
-/** Read what removes a link a person made, none for one from text. */
-function directOf(
-    kind: string,
-    parent: ObjectReference,
-    target: ObjectReference,
-): ObjectLink["direct"] {
-    return TEXT_KINDS.has(kind) ? undefined : { parent, target, kind };
 }
 
 /** The properties of an object's links as rows. */
