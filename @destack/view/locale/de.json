@@ -151,7 +151,8 @@
         "1wwwt8cj9gpa9": {
             "source": "Waiting for an update",
             "context": "title",
-            "locations": ["src/declare/state.ts"]
+            "locations": ["src/declare/state.ts"],
+            "translation": "Wartet auf ein Update"
         },
         "1x4bmhlbgvb41": {
             "source": "Enter a value",
@@ -399,12 +400,6 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Vollständig"
-        },
-        "3khfr4kivztck": {
-            "source": "Outdated app",
-            "context": "title",
-            "locations": [],
-            "translation": "Veraltete App"
         },
         "3lgugfp3h3t7y": {
             "source": "IBM Plex Mono",
