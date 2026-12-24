@@ -72,7 +72,7 @@ test("call cards from the command line", async () => {
         await terminal.run([...createFrom, `@${input}`]),
     ];
     const inputIds = fromInput.map(({ output }) => Run.parse(JSON.parse(output)).id);
-    const pluralNew = await line(terminal, ["cards", "new", "--title", "Plans", "--json"]);
+    const pluralNew = await line(terminal, ["cards", "new", "Plans", "--json"]);
 
     // refuse invalid words and an app without a grant
     const refused = async (words: string[]) => {
@@ -326,7 +326,7 @@ Usage: destack card <command>
 `,
         create: `New card
 
-Usage: destack card create
+Usage: destack card create [title]
 
   -h, --help               Show help
       --json               Print JSON

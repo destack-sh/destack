@@ -74,7 +74,7 @@ import {
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import {
     type Action,
-    type ActionCall,
+    ActionCall,
     type ActionContext,
     Address,
     Method,
@@ -1493,9 +1493,13 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
               ? fallback
               : TERMINAL_SOURCE.render(title);
 
+    // take a creation's title as a word
+    const { title: titled } = ActionCall.of(noun.type, method);
+
     return {
         description,
         isJson: true,
+        ...titleArgument(titled),
         get options() {
             return {
                 ...CommandFlagSet.options(FlagSet.method(noun.type, method)),
@@ -1510,7 +1514,8 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
         },
         async run(call, context) {
             // ask before a method that removes its target for good
-            const { isJson: json, options } = call;
+            const { isJson: json } = call;
+            const options = titledOptions(titled, call);
             if (noun.type.isDestructive(method)) {
                 await requireConfirmation(method, method, noun, id, options, context);
             }
@@ -1672,6 +1677,30 @@ async function requireConfirmation(
     }
 }
 
+/** Build the argument of a creation's title, none for a call without one. */
+function titleArgument(title: string | undefined): Pick<Command, "arguments"> {
+    return title === undefined ? {} : { arguments: [{ name: title, default: "" }] };
+}
+
+/** Read a creation's options with its title argument, refusing a title given twice. */
+function titledOptions(title: string | undefined, call: CommandCall): CommandCall["options"] {
+    // list only the options without a title argument
+    const word = title === undefined ? "" : (call.arguments[title] ?? "");
+    if (title === undefined || word === "") {
+        return call.options;
+    }
+
+    // refuse the option beside the argument
+    if (call.options[title] !== undefined) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `argument '${title}' is invalid: given as an option too`,
+        );
+    }
+
+    return { ...call.options, [title]: word };
+}
+
 /** Build the command running a declared action's call on a matching object, or on its scope. */
 function actionCommand(
     noun: DiscoveryType,
@@ -1692,10 +1721,14 @@ function actionCommand(
     const [lone, ...others] = asked().filter((input) => input.presence === "required");
     const positional = isHosted && others.length === 0 ? lone : undefined;
 
+    // take a title as the argument otherwise
+    const title = positional === undefined ? call.title : undefined;
+
     return {
         description: TERMINAL_SOURCE.render(action.title),
         isJson: true,
         ...(positional === undefined ? {} : { rest: { name: positional.name } }),
+        ...titleArgument(title),
         get options() {
             return {
                 ...CommandFlagSet.options(flags()),
@@ -1733,7 +1766,7 @@ function actionCommand(
             const words = positional === undefined ? [] : given.rest;
             const runs =
                 words.length === 0
-                    ? [given.options]
+                    ? [titledOptions(title, given)]
                     : words.map((each) => ({ ...given.options, [positional?.name ?? ""]: each }));
             for (const options of runs) {
                 // fill the inputs from the JSON option, the flags and the object, refusing a missing one
