@@ -101,6 +101,7 @@ test("refuse an installation by its cause", () => {
     expect({
         suspended: refuse("deployed", "true", "Synced", "suspended"),
         restarting: refuse("ready", "false", "ServerFailed"),
+        unsupported: refuse("ready", "false", "Unsupported"),
         failed: refuse("deployed", "false", "BuildFailed"),
         approval: refuse("deployed", "unknown", "AwaitingApproval"),
         channel: refuse("deployed", "unknown", "WaitingForChannel"),
@@ -112,6 +113,7 @@ test("refuse an installation by its cause", () => {
     }).toEqual({
         suspended: ["INSTALLATION_BLOCKED", null],
         restarting: ["SERVING_UNAVAILABLE", 1000],
+        unsupported: ["RELEASE_UNSUPPORTED", null],
         failed: ["INSTALLATION_BLOCKED", null],
         approval: ["PLAN_BLOCKED", null],
         channel: ["RELEASE_UNAVAILABLE", null],

@@ -635,6 +635,7 @@ export const ServingReason = schema.enum([
     "WaitingForTypes",
     "LoadFailed",
     "StartFailed",
+    "Unsupported",
 ]);
 /** Why a space does not serve an installation. */
 export type ServingReason = schema.Infer<typeof ServingReason>;
@@ -1171,6 +1172,16 @@ export const Installation = {
             return InstallationError.of(
                 "INSTALLATION_BLOCKED",
                 `cannot reach installation '${installed.name}': suspended`,
+            );
+        }
+        // refuse at once one whose release the platform does not run, until either updates
+        else if (
+            Installation.isRefused(installed) &&
+            installed.conditions[READY_CONDITION]?.reason === "Unsupported"
+        ) {
+            return InstallationError.of(
+                "RELEASE_UNSUPPORTED",
+                `installation '${installed.name}' is not supported: ${installed.conditions[READY_CONDITION].message}`,
             );
         }
         // retry an installation whose server restarts
