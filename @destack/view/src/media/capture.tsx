@@ -9,9 +9,13 @@ import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { debounce } from "../primitives/scheduled.ts";
 import { useClient, useQuery } from "../scope/query.ts";
+import { createContext } from "../solid/context.ts";
 import { Show } from "../solid/flow.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 import { Preview, type PreviewScheme } from "./preview.ts";
+
+/** Whether what renders is captured as a preview, which loads all of it at once. */
+export const PreviewCaptureContext = createContext(false);
 
 /** The parts of a picture that still load. */
 const BUSY = "[aria-busy=true]";
@@ -173,7 +177,7 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
     return (
         <Show when={isDue()}>
             <div ref={start} aria-hidden="true" inert {...style.attrs(styles.holder)}>
-                {properties.children}
+                <PreviewCaptureContext value={true}>{properties.children}</PreviewCaptureContext>
             </div>
         </Show>
     );
