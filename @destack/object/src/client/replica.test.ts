@@ -2219,11 +2219,12 @@ test("fail a tab's reads and writes once its device cannot open", async () => {
     await tab.$close();
 });
 
-test("end an aborted undo watch", async () => {
+/** Open a tab over a device in a worker, which follows the served notes as alice. */
+async function openTab() {
     const simulation = testSimulation();
     const { connection } = await serveNotes({ simulation, node: "browser" });
 
-    // open a tab over a device
+    // open the tab over the device
     const environment = new BrowserSimulation(simulation).environment("browser");
     const objects = { notebook, note };
     const caller = principal.user.reference("universe", users.alice);
@@ -2244,6 +2245,12 @@ test("end an aborted undo watch", async () => {
         election: openElection(worker, environment),
     });
     await tab.$ready;
+
+    return tab;
+}
+
+test("end an aborted undo watch", async () => {
+    const tab = await openTab();
 
     // watch its undo stack, aborting after the first state
     const stopping = new AbortController();
@@ -2258,31 +2265,35 @@ test("end an aborted undo watch", async () => {
     expect(states).toEqual([{ canUndo: false, canRedo: false, groups: [] }]);
 });
 
-test("give a tab's listeners a write before its prediction settles", async () => {
-    const simulation = testSimulation();
-    const { connection } = await serveNotes({ simulation, node: "browser" });
+test("answer a tab's latest change after the write it was just told of", async () => {
+    // ask for the latest change as the tab is told of a write
+    const tab = await openTab();
+    const asked: Promise<string | undefined>[] = [];
+    tab.$undoStack.listen(() => {
+        asked.push(tab.$undoStack.latest("done").then((entry) => entry?.mutationId));
+    });
+    const told: string[] = [];
+    tab.$undoStack.listen((mutation) => told.push(mutation));
+    for (const name of ["Travel", "Work"]) {
+        await tab.notebook.create({ name }).predicted;
+        await asked.at(-1);
+    }
+    const latest = await Promise.all(asked);
 
-    // open a tab over a device
-    const environment = new BrowserSimulation(simulation).environment("browser");
-    const objects = { notebook, note };
-    const caller = principal.user.reference("universe", users.alice);
-    const worker = deviceWorker({
-        database: await deviceDatabase(objects, environment),
-        objects,
-        caller,
-        device: principal.device.reference("universe", "device-browser"),
-        remote: (scope: string) => connection(users.alice).at(scope),
-        environment,
-    });
-    const tab = ChannelReplica.open({
-        environment,
-        name: "notes",
-        objects,
-        scope: spaceId,
-        caller,
-        election: openElection(worker, environment),
-    });
-    await tab.$ready;
+    // undo the write that a toggle follows at once
+    const written = tab.notebook.create({ name: "Home" });
+    const isUndone = await tab.$undoStack.undo().predicted;
+    await written.predicted;
+    const names = async () => (await tab.notebook.findMany()).map(({ name }) => name).toSorted();
+    await expect.poll(names).toEqual(["Travel", "Work"]);
+    await tab.$close();
+
+    // expect each answer to be the write told of
+    expect({ latest, isUndone }).toEqual({ latest: told.slice(0, 2), isUndone: true });
+});
+
+test("give a tab's listeners a write before its prediction settles", async () => {
+    const tab = await openTab();
 
     // listen to the tab's notebooks, and to its notes, which the write leaves alone
     const notes = tab.note.findMany().subscribe();
@@ -2316,30 +2327,7 @@ test("give a tab's listeners a write before its prediction settles", async () =>
 });
 
 test("give a tab's reopened query the rows written while it was closed", async () => {
-    const simulation = testSimulation();
-    const { connection } = await serveNotes({ simulation, node: "browser" });
-
-    // open a tab over a device
-    const environment = new BrowserSimulation(simulation).environment("browser");
-    const objects = { notebook, note };
-    const caller = principal.user.reference("universe", users.alice);
-    const worker = deviceWorker({
-        database: await deviceDatabase(objects, environment),
-        objects,
-        caller,
-        device: principal.device.reference("universe", "device-browser"),
-        remote: (scope: string) => connection(users.alice).at(scope),
-        environment,
-    });
-    const tab = ChannelReplica.open({
-        environment,
-        name: "notes",
-        objects,
-        scope: spaceId,
-        caller,
-        election: openElection(worker, environment),
-    });
-    await tab.$ready;
+    const tab = await openTab();
 
     // read the notebooks, close the query, write one, and read again through a new query
     const names = async () => {

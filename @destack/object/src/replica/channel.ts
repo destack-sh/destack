@@ -401,6 +401,8 @@ export class ObjectChannel implements ObjectRemote {
     readonly #open = new Map<number, OpenSend>();
     /** The undo listeners of each scope, told of each mutation as this side names it. */
     readonly #listeners = new Map<string, Set<(mutation: string) => void>>();
+    /** The predictions of each scope's mutations, which its undo stack waits for. */
+    readonly #queued = new Map<string, Promise<unknown>>();
     /** The node serving the channel, absent while none does, as the base keeps it. */
     #node: string | undefined;
     /** Settles once a node serves the channel, renewed each time it stops, as the base keeps it. */
@@ -740,12 +742,12 @@ export class ObjectChannel implements ObjectRemote {
         mutation = sync.RequestId.create(this.#environment),
     ): Submission<unknown> {
         // tell the scope's undo listeners of a mutation the node queues
+        const predicted = Promise.withResolvers<unknown>();
         if (object.storage !== "ephemeral" && object.storage !== "local") {
-            this.#queue(scope, mutation);
+            this.#queue(scope, mutation, predicted.promise);
         }
 
         // take the node's prediction, then the home's answer
-        const predicted = Promise.withResolvers<unknown>();
         const send = {
             verb: "mutate",
             scope,
@@ -799,9 +801,9 @@ export class ObjectChannel implements ObjectRemote {
         id = sync.RequestId.create(this.#environment),
     ): Submission<Value> {
         // tell the scope's undo listeners of the mutation at once
-        this.#queue(scope, id);
-        const calls: SendOf<"invoke">[] = [];
         const predictedThere = Promise.withResolvers<void>();
+        this.#queue(scope, id, predictedThere.promise);
+        const calls: SendOf<"invoke">[] = [];
         let opened = Promise.withResolvers<void>();
         let stage: MutationStage = "sent";
         let end: SendOf<"commit" | "cancel"> | undefined;
@@ -1013,12 +1015,17 @@ export class ObjectChannel implements ObjectRemote {
         const toggle = (verb: "undo" | "redo"): Submission<boolean> => {
             // take the prediction once the party's follows show it, the home's answer from its answer
             const predicted = Promise.withResolvers<boolean>();
-            const answered = this.#send(
-                { verb, scope },
-                {
-                    advance: (advance) => predicted.resolve(schema.boolean().parse(advance.value)),
-                },
-            ).then((value) => schema.boolean().parse(value));
+            const answered = this.#settled(scope)
+                .then(() =>
+                    this.#send(
+                        { verb, scope },
+                        {
+                            advance: (advance) =>
+                                predicted.resolve(schema.boolean().parse(advance.value)),
+                        },
+                    ),
+                )
+                .then((value) => schema.boolean().parse(value));
             answered.catch((error: unknown) => predicted.reject(error));
 
             return new Submission(predicted.promise, answered);
@@ -1037,6 +1044,7 @@ export class ObjectChannel implements ObjectRemote {
                 await this.#send({ verb: "close", scope });
             },
             latest: async (state) => {
+                await this.#settled(scope);
                 const entry = await this.#send({ verb: "latest", scope, state });
 
                 return entry === null ? undefined : UndoEntry.parse(entry);
@@ -1054,11 +1062,21 @@ export class ObjectChannel implements ObjectRemote {
         };
     }
 
-    /** Tell a scope's undo listeners of a mutation queued through the node. */
-    #queue(scope: string, mutation: string): void {
+    /** Order a scope's undo stack after a mutation the node queues, and tell its listeners. */
+    #queue(scope: string, mutation: string, predicted: Promise<unknown>): void {
+        // read and toggle the stack only once the prediction joined it, failed or not
+        const settled = predicted.catch(() => undefined);
+        this.#queued.set(scope, Promise.all([this.#settled(scope), settled]));
+
+        // tell the listeners
         for (const listener of this.#listeners.get(scope) ?? []) {
             listener(mutation);
         }
+    }
+
+    /** Settle once the scope's mutations queued so far are predicted. */
+    async #settled(scope: string): Promise<void> {
+        await this.#queued.get(scope);
     }
 
     /** Yield a send's pages or values in order until it ends or aborts, rethrowing its failure. */
