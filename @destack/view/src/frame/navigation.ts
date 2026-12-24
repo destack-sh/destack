@@ -1,8 +1,9 @@
-import type {
-    NavigateOptions,
-    Navigation,
-    NavigationChange,
-    NavigationEntry,
+import {
+    BackStack,
+    type NavigateOptions,
+    type Navigation,
+    type NavigationChange,
+    type NavigationEntry,
 } from "@destack/environment/browser";
 import { ViewPath } from "@destack/package/manifest";
 import { canonicalize } from "@destack/schema";
@@ -39,6 +40,8 @@ export class FrameNavigation implements Navigation {
     readonly #page: Navigation;
     /** The listeners of entry changes. */
     readonly #listeners = new Set<(change: NavigationChange) => void>();
+    /** What closes on the way back before the shell goes back. */
+    readonly #backs = new BackStack();
     /** The current entry, with the changes the shell has not answered. */
     #entry: NavigationEntry;
     /** The current entry as the shell last sent it, absent before its first. */
@@ -152,9 +155,14 @@ export class FrameNavigation implements Navigation {
         return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
     }
 
-    /** Take no way back here, as the shell takes it for a covered app. */
-    onBack(): Disposable {
-        return { [Symbol.dispose]: () => {} };
+    /** Take the person's way back in place of the shell's entries until disposed. */
+    onBack(handler: () => void): Disposable {
+        return this.#backs.add(handler);
+    }
+
+    /** Go back as the person does: by the latest handler, else one entry. */
+    goBack(): void {
+        this.#backs.run(() => this.back());
     }
 
     /** Show the entry the shell sent. */

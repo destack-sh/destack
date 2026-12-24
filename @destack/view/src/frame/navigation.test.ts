@@ -142,3 +142,22 @@ test("send changes made before the shell's first entry under its key, at the sam
         { ...early, updated: [], objects: {} },
     ]);
 });
+
+test("close what is open on the way back before the shell steps back", () => {
+    // go back with a dialog open, then with none
+    const log: (string | number)[] = [];
+    const shell = {
+        navigate: () => {},
+        update: async () => {},
+        traverse: (delta: number) => void log.push(delta),
+        leave: () => {},
+    };
+    const page = new MemoryNavigation("https://tasks.example.test/board");
+    const navigation = new FrameNavigation(page.currentEntry.url, { root: "/board" }, shell, page);
+    const dialog = navigation.onBack(() => log.push("dialog"));
+    navigation.goBack();
+    dialog[Symbol.dispose]();
+    navigation.goBack();
+
+    expect(log).toEqual(["dialog", -1]);
+});
