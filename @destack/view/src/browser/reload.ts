@@ -209,7 +209,7 @@ export class PageBuilds {
                 display.visibility() === "hidden" && !isTextField(document.activeElement);
 
             // reload it where nothing is lost
-            if (!isOffering && (isLeft || !isTouched) && !isBusy()) {
+            if (!isOffering && (isLeft || !isTouched) && !isBusy(isTouched)) {
                 navigation.reload();
 
                 return;
@@ -266,8 +266,8 @@ function isReloaded(): boolean {
 }
 
 /** Report whether a reload may lose unsaved work, an open layer, a frame's state or a sound. */
-function isBusy(): boolean {
-    // count each frame of another origin
+function isBusy(isTouched: boolean): boolean {
+    // count each frame of another origin, which nobody touched before the page around it
     const frames = [...document.querySelectorAll("iframe")];
     const isFraming = frames.some((frame) => frame.contentDocument === null);
 
@@ -275,5 +275,5 @@ function isBusy(): boolean {
     const media = [...document.querySelectorAll<HTMLMediaElement>("audio, video")];
     const isPlaying = media.some((each) => !each.paused);
 
-    return isPageLeaveBlocked() || isEscapeTaken() || isFraming || isPlaying;
+    return isPageLeaveBlocked() || isEscapeTaken() || (isTouched && isFraming) || isPlaying;
 }

@@ -227,10 +227,12 @@ test("reload an outdated page once nobody uses it", async () => {
     }).toEqual({ untouched: offered, hidden: offered });
 });
 
-test("leave an outdated page with a frame of another origin", async () => {
-    expect(await outdate({ isTouched: true, isHidden: true, place: appendFrame })).toEqual({
-        atOnce: 0,
-        isOffered: true,
-        afterHiding: 1,
+test("leave an outdated page with a touched frame of another origin", async () => {
+    expect({
+        touched: await outdate({ isTouched: true, isHidden: true, place: appendFrame }),
+        untouched: await outdate({ isTouched: false, place: appendFrame }),
+    }).toEqual({
+        touched: { atOnce: 0, isOffered: true, afterHiding: 1 },
+        untouched: { atOnce: 1, isOffered: false, afterHiding: 1 },
     });
 });
