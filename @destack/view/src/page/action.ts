@@ -107,6 +107,9 @@ const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combo
 /** The elements Enter and Space activate. */
 const PRESSED = "button, a[href], summary";
 
+/** The step new objects start on, half the length they take at first, in milliseconds. */
+const HALF_HOUR = 30 * 60 * 1000;
+
 /** The most objects an input's choices list. */
 const CHOICES = 200;
 
@@ -2774,7 +2777,11 @@ export class ActionRegistry {
             );
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const current = isAsked ? await this.#current(action, first.values, asked) : {};
-        const values = { ...current, ...initial, ...first.values };
+        const placed =
+            isCreating && isAsked && client !== undefined
+                ? ActionRegistry.#placed(call, asked, client.$context().moment)
+                : {};
+        const values = { ...placed, ...current, ...initial, ...first.values };
         const answer = isAsked
             ? await this.answer({
                   action,
@@ -2942,6 +2949,20 @@ export class ActionRegistry {
         });
 
         return Object.fromEntries(started);
+    }
+
+    /** Place a new object that needs a time over the next hour, from a half hour on. */
+    static #placed(call: ActionCall, asked: readonly ActionInput[], moment: Moment): JsonObject {
+        // start at the next half hour
+        const start = Math.ceil(moment.now / HALF_HOUR) * HALF_HOUR;
+        const placed =
+            call.object.timed?.place({ start, end: start + 2 * HALF_HOUR }, moment) ?? {};
+
+        // leave a time the person may leave out
+        const required = asked.filter(({ presence }) => presence === "required");
+        const names = new Set(required.map(({ name }) => name));
+
+        return Object.fromEntries(Object.entries(placed).filter(([name]) => names.has(name)));
     }
 
     /** Report whether an input takes the parent a creation needs. */

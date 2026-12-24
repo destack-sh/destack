@@ -22,6 +22,7 @@ import {
     picked,
     searchable,
     selected,
+    timed,
     trashable,
     type ObjectType,
 } from "@destack/object";
@@ -2536,6 +2537,82 @@ test("start a creation in the only parent it can have", async () => {
     await actions.run(note.action("create"), null);
 
     expect(questions).toEqual([{}, { parent: book.reference(client.$scope, id) }, {}]);
+});
+
+test("start a creation that needs a time at the next half hour", async () => {
+    // plan talks at a time, and errands with or without one
+    const owner = field.reference(principal.user).caller();
+    const startsAt = field.time().labeled(t`Start`);
+    const endsAt = field.time().labeled(t`End`);
+    const access = {
+        permissions: { read: relation("owner"), write: relation("owner") },
+        reserved: ["read", "write"],
+    } as const;
+    const talk = defineObject(
+        {
+            name: "talk",
+            plural: "talks",
+            title: t`${plural(argument("count"), { one: "talk", other: "talks" })}`,
+            scope: board,
+            traits: [timed({ start: "startsAt", end: "endsAt" })],
+            fields: { owner, startsAt, endsAt },
+            access,
+        },
+        (method) => ({ create: method.create({ title: t`New talk` }) }),
+    );
+    const errand = defineObject(
+        {
+            name: "errand",
+            plural: "errands",
+            title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
+            scope: board,
+            traits: [timed({ start: "startsAt", end: "endsAt" })],
+            fields: {
+                owner,
+                title: field.string(schema.string()).labeled(t`Title`),
+                startsAt: field
+                    .time()
+                    .optional()
+                    .labeled(t`Start`),
+                endsAt: field
+                    .time()
+                    .optional()
+                    .labeled(t`End`),
+            },
+            access,
+        },
+        (method) => ({ create: method.create({ title: t`New errand` }) }),
+    );
+    const [client] = await openBoards({ talk, errand });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // cancel the question of each
+    const questions: JsonObject[] = [];
+    actions.prompt(async ({ values }: ActionQuestion) => {
+        questions.push(values);
+
+        return undefined;
+    });
+    const { now } = client.$context().moment;
+    await actions.run(talk.action("create"), null);
+    await actions.run(errand.action("create"), null);
+
+    // take an hour from the first half hour after now
+    const halfHour = 30 * 60 * 1000;
+    const start = now + halfHour - (now % halfHour || halfHour);
+    expect(questions).toEqual([{ startsAt: start, endsAt: start + 2 * halfHour }, {}]);
 });
 
 test("ask again for a refused creation with what the person gave", async () => {
