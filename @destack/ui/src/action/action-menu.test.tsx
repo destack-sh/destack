@@ -259,6 +259,19 @@ test("show why the actions are missing, and read them again", async () => {
     });
 });
 
+test("close where no action loads", async () => {
+    // find no action on a note once they load
+    const { container, actions } = drawNotes();
+    actions.on = async () => await Promise.resolve([]);
+    const isTaken = await askAt(container.querySelector("[data-key=b]"));
+
+    expect({
+        isTaken,
+        titles: listed(),
+        marked: document.querySelector("[data-menu-open]"),
+    }).toEqual({ isTaken: true, titles: [], marked: null });
+});
+
 test("leave the browser menu in fields", async () => {
     const { container } = drawNotes();
 

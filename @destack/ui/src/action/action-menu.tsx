@@ -24,6 +24,7 @@ import {
     type MenuEntry,
     type MenuInput,
     type MenuSource,
+    NotReadyError,
     onCleanup,
     onSettled,
     PageMenu,
@@ -82,7 +83,15 @@ export function MenuActionList(): JSX.Element {
     >(undefined, { ownedWrite: true });
     const load = (element: Element | null): void => {
         actions.on(element).then(
-            (found) => setRead({ element, actions: () => found }),
+            (found) => {
+                // list those beside the one that opens this menu, or close it without any
+                const others = found.filter((action) => action !== openMenu);
+                if (others.length > 0) {
+                    setRead({ element, actions: () => others });
+                } else if (state.root().isOpen() && state.origin() === element) {
+                    state.root().close(true);
+                }
+            },
             (error: unknown) => {
                 const fail = () => {
                     throw error;
@@ -113,11 +122,11 @@ export function MenuActionList(): JSX.Element {
     });
     state.root().state.wait(() => listed() !== undefined);
 
-    // describe them where the menu opened, leaving out the one that opens this menu
+    // describe them where the menu opened
     const source = new PageMenu(
         actions,
         () => state.origin(),
-        () => (listed()?.() ?? []).filter((action) => action !== openMenu),
+        () => listed()?.() ?? [],
     );
 
     return (
@@ -245,11 +254,11 @@ function show(
     point: Point,
 ): void {
     createRoot((dispose) => {
-        // describe them at the element, leaving out the one that opens this menu
+        // describe them at the element
         const source = new PageMenu(
             actions,
             () => element,
-            () => listed.filter((action) => action !== openMenu),
+            () => listed,
         );
 
         // mark the target while the menu shows, then focus it again
@@ -454,17 +463,16 @@ export function ActionMenu(): JSX.Element {
     const [isPage, setPage] = createSignal(false, { ownedWrite: true });
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // offer the page's own actions where none acts on what is there, else leave the browser's menu
-        const around = actions.targetAt(target)?.element;
-        const isEmpty = around === undefined;
-        const running = isEmpty ? pageActions(actions, target) : actions.actionsOn(target);
-        if (isEmpty && running.length === 0) {
+        const found = actionsAround(actions, target);
+        const isEmpty = found !== undefined && found.around === undefined;
+        if (isEmpty && found.running.length === 0) {
             return false;
         }
 
         // open it for the part there that takes the focus, else for what the pointer is on
         const root = target.ownerDocument.documentElement;
         const focusable = focusableAround(target, root);
-        const isInside = isEmpty || around.contains(focusable);
+        const isInside = found?.around === undefined || found.around.contains(focusable);
         const element = isInside
             ? focusable
             : (target.closest<HTMLElement>("*:not(svg, svg *)") ?? root);
@@ -472,9 +480,13 @@ export function ActionMenu(): JSX.Element {
         // ask a framing shell to draw it over the window once its rows load, else draw it here
         if (shell !== null) {
             (isEmpty ? Promise.resolve(pageActions(actions, element)) : actions.on(element))
-                .then((listed) =>
-                    runWithOwner(owner, () => show(shell, actions, listed, element, point)),
-                )
+                .then((acting) => {
+                    // open none where nothing beside opening this menu acts
+                    const listed = acting.filter((action) => action !== openMenu);
+                    if (listed.length > 0) {
+                        runWithOwner(owner, () => show(shell, actions, listed, element, point));
+                    }
+                })
                 .catch(reportError);
         } else {
             const change = new OpenChange("trigger-press", undefined, {
@@ -482,7 +494,10 @@ export function ActionMenu(): JSX.Element {
                 payload: undefined,
             });
             setPage(isEmpty);
-            (running.length > SHORT_MENU ? state : short).open(focus, change, point);
+
+            // open the long menu for actions that load
+            const isShort = found !== undefined && found.running.length <= SHORT_MENU;
+            (isShort ? short : state).open(focus, change, point);
         }
 
         return true;
@@ -546,7 +561,7 @@ export function ActionMenu(): JSX.Element {
                 target instanceof Element &&
                 actions.isIn(target) &&
                 !isTextField(target) &&
-                actions.targetAt(target) !== undefined,
+                isActedOn(actions, target),
             onLongPress: ({ pressed }) => {
                 const { target } = pressed;
                 if (target instanceof Element) {
@@ -594,6 +609,33 @@ export function ActionMenu(): JSX.Element {
 
 /** The actions on the page itself, in the order a browser's menu has them. */
 const PAGE_ACTIONS: readonly Action[] = [back, forward, reload, copyLink, palette];
+
+/** Read what acts around an element, else the page's own actions, undefined while either loads. */
+function actionsAround(
+    actions: ActionRegistry,
+    element: Element,
+): { readonly around: Element | undefined; readonly running: readonly Action[] } | undefined {
+    try {
+        const around = actions.targetAt(element)?.element;
+        const running =
+            around === undefined ? pageActions(actions, element) : actions.actionsOn(element);
+
+        return { around, running };
+    } catch (error) {
+        // tell actions that load from a failure
+        if (error instanceof NotReadyError) {
+            return undefined;
+        }
+        throw error;
+    }
+}
+
+/** Report whether actions act around an element, or load. */
+function isActedOn(actions: ActionRegistry, element: Element): boolean {
+    const found = actionsAround(actions, element);
+
+    return found === undefined || found.around !== undefined;
+}
 
 /** List the page's own actions that run at an element, one on an object where the page shows it. */
 function pageActions(actions: ActionRegistry, element: Element | null): readonly Action[] {
