@@ -334,6 +334,32 @@ test("fail the readiness of a refused follow beside its value", async () => {
     });
 });
 
+test("end the undo history once a later build serves", async () => {
+    // follow the undo history of a scope to its first value
+    const { party, heard, notify, serve } = openParty();
+    serve("node-1");
+    const { signal } = new AbortController();
+    const histories = party.undoStack("inbox").watch(signal);
+    const first = histories.next();
+    await expect.poll(() => heard).toEqual(["history"]);
+    const history = { canUndo: true, canRedo: false, groups: ["group-1"] };
+    notify("tab", { kind: "value", to: "tab", id: 0, value: history });
+    await expect(first).resolves.toEqual({ done: false, value: history });
+
+    // refuse the party, then follow it again
+    const next = histories.next();
+    const refused = ObjectError.of(
+        "BUILD_CONFLICT",
+        "cannot lead device 'notes': a later page runs build 'build-2'",
+    );
+    party.refuse(refused);
+    const later = party.undoStack("inbox").watch(signal).next();
+
+    // expect the end of both without the refusal
+    const end = { done: true, value: undefined };
+    expect(await Promise.all([next, later])).toEqual([end, end]);
+});
+
 test("fail a send the node refuses", async () => {
     // serve a node to a tab's party, never reaching its replicas
     const environment = new BrowserSimulation(testSimulation()).environment("browser");

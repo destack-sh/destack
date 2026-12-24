@@ -1049,10 +1049,13 @@ export class ObjectChannel implements ObjectRemote {
 
                 return entry === null ? undefined : UndoEntry.parse(entry);
             },
+            // end with the channel too, whose follows stay at their last value
             watch: (signal) =>
-                iterate({ verb: "history", scope }, signal, (take) => ({
-                    value: (value) => take(history.parse(value)),
-                })),
+                iterate(
+                    { verb: "history", scope },
+                    AbortSignal.any([signal, this.end]),
+                    (take) => ({ value: (value) => take(history.parse(value)) }),
+                ),
             listen: (listener) => {
                 const listeners = this.#listeners.get(scope) ?? new Set();
                 this.#listeners.set(scope, listeners.add(listener));
