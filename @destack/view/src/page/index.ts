@@ -30,6 +30,7 @@ export { useNow } from "./now.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";
 export { useConnect, useOrigin, usePackage } from "./view.ts";
 export { LocaleContext, useLocale } from "./locale.ts";
+export { useDisplay, useTheme } from "./theme.ts";
 export { PageWindow, PageWindowContext, usePageWindow, WindowSize } from "./window.ts";
 export {
     type ActionPrompt,
