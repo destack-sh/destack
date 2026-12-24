@@ -105,6 +105,7 @@ export const PLATFORM_PACKAGES = [
     "@destack/vault",
     "@destack/message",
     "@destack/notification",
+    "@destack/bridge",
     "@destack/connection",
     "@destack/observability",
     "@destack/forge",

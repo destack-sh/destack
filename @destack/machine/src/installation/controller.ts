@@ -2352,7 +2352,6 @@ export class InstallationController {
             this.#options.space.builds.get(digest),
         );
         const owner = BuildManifest.package(next.manifest);
-        const [runtime] = this.#options.runtimes;
         const compared = new Map<string, Plan>();
         for (const after of nextDeclarations) {
             // compare a kept declaration whose description changed
@@ -2376,20 +2375,15 @@ export class InstallationController {
                 continue;
             }
 
-            // call it on the machine's preferred server runtime for the kind's package code
-            const machine = present(runtime, "a server runtime of the machine");
-            const exported = present(
-                (await kind.exports(machine.name))[reference.subpath],
-                `the ${machine.name} export ${reference.subpath} of ${kind.manifest.package.name}`,
-            );
+            // compare both on the machine, by the kind's package code
             const entry = (declaration: graph.Declaration, version: string) => ({
                 description: declaration.description,
                 symbol: { package: { ...owner, version } },
             });
-            const plan = await machine.run(
+            const plan = await this.#options.space.runImage(
                 opened,
-                exported.path,
-                reference.name,
+                kind,
+                reference,
                 [entry(before, from), entry(after, owner.version)],
                 {},
             );

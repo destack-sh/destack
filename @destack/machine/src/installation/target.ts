@@ -63,6 +63,7 @@ export interface RevisionOptions {
         | "database"
         | "machine"
         | "root"
+        | "runImage"
         | "pull"
         | "read"
         | "exchange"

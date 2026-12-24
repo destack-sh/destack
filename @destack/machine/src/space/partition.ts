@@ -91,6 +91,8 @@ import {
     type Hibernation,
     InstallationRoot,
     PackageContext,
+    type PackageExport,
+    type RunFunction,
     type ServerContext,
     type WorkloadImplementation,
     type WorkloadContext,
@@ -965,13 +967,13 @@ export class SpacePartition {
         );
     }
 
-    /** Read the build a package's installation runs, else its linked or selected release. */
-    async reader(
+    /** Read the image a package's installation runs, else its linked or selected release's. */
+    async image(
         snapshot: Pick<Snapshot, "read">,
         scope: Identifier<"space">,
         packageId: PackageId,
         installationId: Identifier<"installation"> | undefined,
-    ): Promise<BuildReader | undefined> {
+    ): Promise<Digest | undefined> {
         // read the package's installations in the scope, refusing several unless one is named
         const installed = await snapshot.read(installation.table).findMany({
             where: {
@@ -995,24 +997,25 @@ export class SpacePartition {
         }
         // read the release the machine carries for one following the distribution
         else if (target?.isDistribution === true) {
-            return this.root(packageId, this.machine.cache.require(packageId).image);
+            return this.machine.cache.require(packageId).image;
         }
-        // read the revision's build
+        // read the revision's image
         else if (found !== undefined && found.desired !== null) {
-            return InstallationRevision.reader(snapshot, found.desired.id, packageId, this);
+            return (await InstallationRevision.build(snapshot, found.desired.id)).image;
         }
         // read the release the machine links, which runs until a revision replaces it
         else if (linked !== undefined) {
-            return this.root(packageId, linked.image);
+            return linked.image;
         }
         // resolve a planned installation's release or channel, none while it is unpublished
         else if (
             target !== undefined &&
             (target.row.source.kind === "release" || target.row.source.kind === "channel")
         ) {
-            const selected = await (await target.resolve(snapshot))?.release(snapshot);
+            const resolved = await target.resolve(snapshot);
+            const release = await resolved?.release(snapshot);
 
-            return selected === undefined ? undefined : this.root(packageId, selected.image);
+            return release?.image;
         }
 
         // refuse an installation following nothing yet
@@ -1020,6 +1023,62 @@ export class SpacePartition {
             "INSTALLATION_NOT_FOUND",
             "installation in this space following a build of this package not found",
         );
+    }
+
+    /** Read the build a package's installation runs, else its linked or selected release. */
+    async reader(
+        snapshot: Pick<Snapshot, "read">,
+        scope: Identifier<"space">,
+        packageId: PackageId,
+        installationId: Identifier<"installation"> | undefined,
+    ): Promise<BuildReader | undefined> {
+        const image = await this.image(snapshot, scope, packageId, installationId);
+
+        return image === undefined ? undefined : this.root(packageId, image);
+    }
+
+    /** Run an export of a package the space runs once, on the machine's preferred runtime. */
+    async runExport(
+        packageId: PackageId,
+        { subpath, name }: PackageExport,
+        input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
+    ): Promise<JsonValue> {
+        // find the package's build, refusing one the space does not run
+        const image = await this.image(this.database.snapshot(), this.id, packageId, undefined);
+        if (image === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation of package '${packageId}' in this space not found`,
+            );
+        }
+
+        return await this.runImage(
+            image,
+            await this.root(packageId, image),
+            { subpath, name },
+            input,
+            functions,
+        );
+    }
+
+    /** Run an export of an image's build once, on the machine's preferred runtime. */
+    async runImage(
+        image: Digest,
+        reader: BuildReader,
+        { subpath, name }: PackageExport,
+        input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
+    ): Promise<JsonValue> {
+        // find the module of the export on the runtime
+        const [preferred] = this.machine.runtimes;
+        const runtime = present(preferred, "a server runtime of the machine");
+        const exported = present(
+            (await reader.exports(runtime.name))[subpath],
+            `the ${runtime.name} export ${subpath} of ${reader.manifest.package.name}`,
+        );
+
+        return await runtime.run(image, exported.path, name, input, functions);
     }
 
     /** Resolve an installation's value of each space setting its build declares, by setting key. */
@@ -2663,6 +2722,7 @@ export class SpacePartition {
             },
             dependencies: async () => await this.dependencies(row.packageId, image),
             distribution: this.machine.distribution,
+            run: async (...given) => await this.runExport(...given),
             layer: this.machine.builds.layer,
             settings: await machine.scope.span("destack.space.serve.context.settings", {}, () =>
                 this.settings(this.database, reader, id),
