@@ -1823,6 +1823,7 @@ function ActionChip(properties: {
                     />
                     <PopoverContent
                         align="start"
+                        width={STRUCTURED_KINDS.has(input.type.kind) ? "wide" : "fixed"}
                         aria-label={input.title(locale())}
                         xstyle={!STRUCTURED_KINDS.has(input.type.kind) && styles.beside}
                     >
