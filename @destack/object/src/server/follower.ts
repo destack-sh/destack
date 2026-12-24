@@ -10,6 +10,7 @@ import {
 import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
+    accessGrant,
     Caller,
     type Permission,
     throughRelations,
@@ -374,6 +375,7 @@ export class Follower implements Audience {
             context: { ...access.context, request: null, now: null },
             isContained: this.#isContained,
             via: this.#via.map((relay) => relay.scope),
+            permissions: access.permissions ?? null,
             roles: access.roleKey,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,
@@ -388,7 +390,7 @@ export class Follower implements Audience {
     async digest(crypto: DigestCrypto): Promise<Digest> {
         // canonicalize the caller's access as the rows are decided by it
         const access = this.#authorization.access;
-        const { actors, groups, grants, permissions, linkSecrets } = access.context;
+        const { actors, groups, grants, linkSecrets } = access.context;
         const decided = canonicalize({
             scope: this.#scope,
             caller: {
@@ -396,9 +398,9 @@ export class Follower implements Audience {
                 actors,
                 groups,
                 grants,
-                permissions,
                 linkSecrets,
             },
+            permissions: access.permissions ?? null,
             roles: access.roleKey,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,
@@ -560,6 +562,10 @@ export class Follower implements Audience {
         else if (!this.#isConcerned(change)) {
             return "none";
         }
+        // decide every row on a change of the grant bounding the caller's actors
+        else if (change.table === accessGrant) {
+            return "decision";
+        }
         // decide every row on an access change, for another storage
         else if (this.#storage !== "durable") {
             return decisionTables.includes(change.table) ? "storage" : "none";
@@ -656,6 +662,8 @@ export class Follower implements Audience {
             return this.#hasRole(change);
         } else if (change.table === accessRelationship) {
             return this.#isRelated(change);
+        } else if (change.table === accessGrant) {
+            return this.#isActing(change);
         } else {
             return true;
         }
@@ -899,6 +907,17 @@ export class Follower implements Audience {
         );
 
         return this.#authorization.access.bindings.some((binding) => roles.has(binding.roleId));
+    }
+
+    /** Decide whether a grant change bounds an actor the caller acts through. */
+    #isActing(change: Change): boolean {
+        const { actors } = this.#authorization.access.context;
+
+        return [Change.before(change), Change.after(change)].some(
+            (row) =>
+                row?.["delegation"] === "actors" &&
+                actors.some((actor) => actor.id === row["delegateId"]),
+        );
     }
 
     /** Decide whether a relationship change may change the caller's access. */

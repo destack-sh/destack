@@ -22,8 +22,10 @@ import {
     through,
     AccessContext,
     Caller,
+    type GrantPermission,
     relation,
     union,
+    WILDCARD,
 } from "@destack/access";
 import { asc, defineDatabase, TABLE, Table, eq } from "@destack/db";
 import { ControlLoop } from "@destack/db/database";
@@ -1618,8 +1620,11 @@ async function openRealms(world: Environment, remote?: ObjectRemote) {
 /** How long a short grant lasts, in milliseconds. */
 const GRANT_MILLISECONDS = 300;
 
-/** Serve two tasks of the first user and follow what the second user sees. */
-async function serveTasks(world: Environment) {
+/** A grant of every permission in the space. */
+const EVERYTHING: GrantPermission = { permission: WILDCARD, scope: spaceId };
+
+/** Serve two tasks of the first user and follow them as the second, or an app acting for them. */
+async function serveTasks(world: Environment, approved?: readonly GrantPermission[]) {
     const storage = await TestDatabase.create(objectDatabase, {
         environment: world,
         isMigrated: true,
@@ -1668,9 +1673,24 @@ async function serveTasks(world: Environment) {
     });
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
+
+    // let an app the space approves act for the second user, or follow as the user
+    const access = new TestAccess(database, world);
+    const app = principal.installation.reference(spaceId, "tasks");
+    const approve = async (permissions: readonly GrantPermission[]) =>
+        await access.approve(app, permissions);
+    const delegated = async () => {
+        const user = principal.user.reference(Scope.universe.id, users.grace);
+
+        return { actors: [app], grants: [await access.replicateGrant(user, app, [EVERYTHING])] };
+    };
+    if (approved !== undefined) {
+        await approve(approved);
+    }
     const context = userContext(users.grace, spaceId, {
         environment: world,
         signal: controller.signal,
+        ...(approved === undefined ? {} : await delegated()),
     });
     const execute = async <
         Object extends typeof task | typeof team | typeof relationship,
@@ -1725,7 +1745,7 @@ async function serveTasks(world: Environment) {
     }
     expect(snapshot.flatMap(taskChanges)).toEqual([]);
 
-    return { database, execute, next, first, second };
+    return { database, execute, next, approve, first, second };
 }
 
 test("follow visible tasks", async () => {
@@ -1873,6 +1893,55 @@ test("drop expired grants", async () => {
 
     // drop it once the grant expires
     expect(await simulation.wait(next())).toEqual([[false, "delete", undefined, undefined]]);
+});
+
+test("drop rows once a space narrows its grant", async () => {
+    // follow as an app the space lets do everything
+    const world = testSimulation().environment("test");
+    const { execute, next, approve, first } = await serveTasks(world, [EVERYTHING]);
+
+    // select a task shared with the user
+    await execute(users.frank, relationship, "create", {
+        object: task.reference(spaceId, first),
+        requestId: RequestId.create(world),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.grace),
+    });
+    expect(await next()).toEqual([[false, "insert", "First", undefined]]);
+
+    // drop it once the space lets the app read the space alone
+    await approve([{ permission: space.permission("read"), scope: spaceId }]);
+    expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
+
+    // select it again once the space lets the app do everything
+    await approve([EVERYTHING]);
+    expect(await next()).toEqual([[false, "insert", "First", undefined]]);
+});
+
+test("drop rows once a granted permission lapses", async () => {
+    // run in a world of its own, moving its time while the stream waits
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    // follow as an app the space lets do everything for a short time
+    const until = world.clock.now() + GRANT_MILLISECONDS;
+    const { execute, next, first } = await serveTasks(world, [
+        { permission: space.permission("read"), scope: spaceId },
+        { ...EVERYTHING, until },
+    ]);
+
+    // select a task shared with the user
+    await execute(users.frank, relationship, "create", {
+        object: task.reference(spaceId, first),
+        requestId: RequestId.create(world),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.grace),
+    });
+    expect(await simulation.wait(next())).toEqual([[false, "insert", "First", undefined]]);
+
+    // drop it once the permission lapses
+    expect(await simulation.wait(next())).toEqual([[false, "delete", undefined, undefined]]);
+    expect(world.clock.now()).toBe(until);
 });
 
 /** Read the next page of a sync stream, refusing an ended stream. */

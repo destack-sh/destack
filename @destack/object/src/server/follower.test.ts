@@ -6,6 +6,8 @@ import { expect, onTestFinished, test } from "@destack/test";
 import {
     AccessContext,
     Caller,
+    Grant,
+    type GrantPermission,
     none,
     principal,
     relation,
@@ -339,6 +341,48 @@ test("tell the access with a role from the access without", async () => {
         again: before.map((name, index) => name === again[index]),
         after: before.map((name, index) => name === after[index]),
     }).toEqual({ again: [true, true], after: [false, false] });
+});
+
+test("tell the access under a wide grant from the access under a narrow one", async () => {
+    // let an app act for ada in a space
+    const world = testSimulation().environment("test");
+    const { tables } = tablesOf({
+        packages: [objectPackage, { objects: { space, notebook, note }, tables: [] }],
+        follows: [],
+        tables: [],
+    });
+    const storage = await TestDatabase.create(tables, { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const access = new TestAccess(database, world);
+    await access.replicateScope(space.reference(Scope.universe.id, spaceId), space.policy);
+    const app = principal.installation.reference(spaceId, "notes");
+    const read = { permission: notebook.permission("read"), scope: spaceId };
+    const granted = await access.replicateGrant(ada, app, [read]);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: principal.space.reference(Scope.universe.id, spaceId),
+        servers: serversOf([space, notebook, note]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: notebook.package },
+    });
+
+    // name the app's access under what the space approves, which a replica resumes by
+    const now = world.clock.now();
+    const caller = Grant.caller({ subject: ada, actors: [app] }, [granted], now);
+    const named = async (approved: readonly GrantPermission[]) => {
+        await access.approve(app, approved);
+        const audience = await Follower.of(store, spaceId, AccessContext.of(caller, now));
+
+        return [audience.key, await audience.digest(world.crypto)];
+    };
+    const [wide, again, narrow] = [await named([read]), await named([read]), await named([])];
+    expect({
+        again: wide.map((name, index) => name === again[index]),
+        narrow: wide.map((name, index) => name === narrow[index]),
+    }).toEqual({ again: [true, true], narrow: [false, false] });
 });
 
 /** Shelves of a space, read by their viewers. */
