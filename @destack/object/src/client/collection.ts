@@ -433,62 +433,79 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const { layout } = options;
         const object: ObjectType = this.object;
         const rows = this.findMany<Computed, Options>(options);
-
-        // list each level's values: its choices, else its referenced objects read live, else none
+        const listed = this.#listings(layout, properties);
         const groupBy = layout.groupBy ?? [];
-        const levels = groupBy.map((by) => {
-            const listed = object.groupValues(layout, by, properties);
-            const target = object.grouping(layout, by, properties).field.target?.();
-
-            return listed === undefined && target !== undefined
-                ? Collection.of(this.#source, target, this.#context).findMany()
-                : listed;
-        });
-
-        // join the rows with each level's listing, its objects read live, then group them
-        const follow = () => {
-            const start = Subscription.map(rows.subscribe(), (items) => ({
-                items,
-                listings: new Array<ObjectGroupListing>(),
-            }));
-
-            return levels.reduce((read, level, index) => {
-                // take the listed choices as they are
-                if (!(level instanceof ObjectQuery)) {
-                    return Subscription.map(read, ({ items, listings }) => ({
-                        items,
-                        listings: listings.concat([level]),
-                    }));
-                }
-
-                // join the objects, and wait for the group of every row
-                const by = present(groupBy[index], "the field of the level");
-                const joined = Subscription.join(read, level.subscribe(), (earlier, found) => ({
-                    items: earlier.items,
-                    listings: earlier.listings.concat([found]),
-                    hasGroups: object.hasGroups(layout, by, earlier.items, found, properties),
-                }));
-
-                return Subscription.whole(joined, ({ hasGroups }) => hasGroups);
-            }, start);
-        };
 
         return ObjectQuery.of(
             this.object,
             { ...rows.options, groupBy },
             this.#source.connection,
-            follow,
+            () => listed(rows.subscribe(), (items) => items),
             undefined,
-            ({ items }) => items.length === 0,
-        ).map(({ items, listings }) =>
+            ({ value }) => value.length === 0,
+        ).map(({ value, listings }) =>
             // group them, all in one group for a layout grouping none
-            levels.length === 0
-                ? [ObjectGroup.all(items)]
-                : object.groups(layout, items, listings, properties),
+            groupBy.length === 0
+                ? [ObjectGroup.all(value)]
+                : object.groups(layout, value, listings, properties),
         );
     }
 
-    /** Measure a layout's totals for all its objects and each group, one grouped read per depth. */
+    /** Join a read with the values its layout groups by, once they have each row's. */
+    #listings(
+        layout: Layout,
+        properties: Readonly<Record<string, Field>>,
+    ): <Value>(
+        read: Subscription<Value>,
+        rowsOf: (value: Value) => readonly JsonObject[],
+    ) => Subscription<{
+        readonly value: Value;
+        readonly listings: readonly ObjectGroupListing[];
+    }> {
+        // list each level's values: its choices, else its referenced objects read live, else none
+        const object: ObjectType = this.object;
+        const levels = (layout.groupBy ?? []).map((by) => {
+            const listed = object.groupValues(layout, by, properties);
+            const target = object.grouping(layout, by, properties).field.target?.();
+
+            return listed === undefined && target !== undefined
+                ? { by, objects: Collection.of(this.#source, target, this.#context).findMany() }
+                : { by, listed };
+        });
+
+        return (read, rowsOf) => {
+            const start = Subscription.map(read, (value) => ({
+                value,
+                listings: new Array<ObjectGroupListing>(),
+            }));
+
+            return levels.reduce((joined, { by, objects, listed }) => {
+                // take the listed choices as they are
+                if (objects === undefined) {
+                    return Subscription.map(joined, ({ value, listings }) => ({
+                        value,
+                        listings: listings.concat([listed]),
+                    }));
+                }
+
+                // join the objects, and wait for the group of every row
+                const grouped = Subscription.join(joined, objects.subscribe(), (earlier, found) => {
+                    const { value, listings } = earlier;
+                    const rows = rowsOf(value);
+
+                    return {
+                        value,
+                        listings: listings.concat([found]),
+                        hasGroups: object.hasGroups(layout, by, rows, found, properties),
+                    };
+                });
+
+                return Subscription.whole(grouped, ({ hasGroups }) => hasGroups);
+            }, start);
+        };
+    }
+
+    /** Measure a layout's count and totals of all its objects and of each group. */
     totals(
         options: { readonly where?: ConditionOf<Object, Objects> } & ReadOptions & {
                 readonly layout: Layout;
@@ -496,7 +513,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     ): ObjectQuery<ObjectTotals> {
         // measure the layout's totals by no field, then by one more of its fields at each depth
         const { layout, where, scope, window, phase } = options;
-        const values = layout.totals ?? {};
+        const values = ObjectTotals.measures(layout);
         const groupBy = layout.groupBy ?? [];
         const depths = [0, ...groupBy.map((_by, index) => index + 1)];
         const levels = depths.map((depth) =>
@@ -513,6 +530,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
         // take the whole layout's measure first
         const object: ObjectType = this.object;
+        const listed = this.#listings(layout, {});
         const [first, ...rest] = levels;
         const whole = present(first, "the measure of the whole layout");
 
@@ -523,13 +541,15 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
             );
 
-            return rest.reduce(
+            const measured = rest.reduce(
                 (read, level) =>
                     Subscription.join(read, level.subscribe(), (earlier, groups) =>
                         earlier.concat([groups]),
                     ),
                 start,
             );
+
+            return listed(measured, (measures) => ObjectTotals.rows(measures));
         };
 
         return ObjectQuery.of(
@@ -538,8 +558,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.#source.connection,
             follow,
             undefined,
-            (read) => read.every((groups) => groups.length === 0),
-        ).map((read) => new ObjectTotals(object, layout, read));
+            ({ value }) => value.every((groups) => groups.length === 0),
+        ).map(({ value, listings }) => new ObjectTotals(object, layout, value, listings));
     }
 
     /** Count a layout's objects by each value of a field, as a facet beside them shows. */

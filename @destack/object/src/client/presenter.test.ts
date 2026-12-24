@@ -334,6 +334,106 @@ test("total groups live", async () => {
     });
 });
 
+test("count each group as its rows are grouped", async () => {
+    // place tasks on two lists and on none, then trash a list
+    const client = await openClient();
+    const inbox = await client.list.create({ name: "Inbox" }).predicted;
+    const later = await client.list.create({ name: "Later" }).predicted;
+    const onInbox = list.reference(inbox.scope, inbox.id);
+    const onLater = list.reference(later.scope, later.id);
+    await client.task.create({ title: "Ship", list: onInbox }).predicted;
+    await client.task.create({ title: "Émile", list: onLater }).predicted;
+    await client.task.create({ title: "Edit", status: "done", list: onLater }).predicted;
+    await client.task.create({ title: "2 plans" }).predicted;
+    await client.list.delete({ id: later.id }).predicted;
+
+    // count by list, by initial, by list and status, and without groups
+    const grouped = async (groupBy: readonly string[]) => {
+        const layout: Layout = {
+            name: "grouped",
+            title: t`Grouped`,
+            display: { kind: "list" },
+            groupBy,
+            hasEmptyGroups: true,
+        };
+        const groups = await client.task.groups({ layout });
+        const totals = await client.task.totals({ layout });
+        const walked = groups.flatMap((group) => group.walk());
+
+        return {
+            counts: walked.map((group) => [group.key, totals.groupCount(group)]),
+            rows: walked.map((group) => [group.key, group.rows.length]),
+            whole: totals.count(),
+        };
+    };
+    const inList = JSON.stringify(inbox.id);
+    const expected: [string[], [string, number][]][] = [
+        [
+            ["list"],
+            [
+                ["null", 3],
+                [inList, 1],
+            ],
+        ],
+        [
+            ["title"],
+            [
+                ['"E"', 2],
+                ['"S"', 1],
+                ['"#"', 1],
+            ],
+        ],
+        [
+            ["list", "status"],
+            [
+                ["null", 3],
+                ['null/"open"', 2],
+                ['null/"done"', 1],
+                [inList, 1],
+                [`${inList}/"open"`, 1],
+                [`${inList}/"done"`, 0],
+            ],
+        ],
+        [[], [["null", 4]]],
+    ];
+
+    for (const [groupBy, counts] of expected) {
+        expect(await grouped(groupBy)).toEqual({ counts, rows: counts, whole: 4 });
+    }
+});
+
+test("measure no group of another layout", async () => {
+    // total the open tasks by status, then ask for their groups by title
+    const client = await openClient();
+    await client.task.create({ title: "Ship", points: 2 }).predicted;
+    const byStatus = layoutOf(["status"], {});
+    const layout = {
+        ...byStatus,
+        totals: { points: { function: "sum", column: "points" } },
+    } as const;
+    const totals = await client.task.totals({ layout });
+    const read = async (groupBy: readonly string[]) => {
+        const groups = await client.task.groups({ layout: layoutOf(groupBy, {}) });
+
+        return groups
+            .flatMap((group) => group.walk())
+            .map((group) => [group.key, totals.groupCount(group), totals.value("points", group)]);
+    };
+
+    expect([
+        await read(["status"]),
+        await read(["title"]),
+        await read(["title", "status"]),
+    ]).toEqual([
+        [['"open"', 1, 2]],
+        [['"S"', undefined, undefined]],
+        [
+            ['"S"', undefined, undefined],
+            ['"S"/"open"', undefined, undefined],
+        ],
+    ]);
+});
+
 test("count a field's values for a facet", async () => {
     // put two open tasks and a done one on a list, and one done task on none
     const client = await openClient();
