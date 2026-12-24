@@ -2,7 +2,7 @@ import type { ActionInput } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import { type FormField, type JSX, useLocale } from "@destack/view";
 import type { FieldOrientation } from "../field/index.ts";
-import { type InputProperties, ValueField } from "../value-field/index.ts";
+import { type InputProperties, ValueField, type ValueLayout } from "../value-field/index.ts";
 
 /** The properties of an input's field. */
 export interface ActionInputFieldProperties {
@@ -10,6 +10,8 @@ export interface ActionInputFieldProperties {
     readonly input: ActionInput;
     /** Whether the label sits above the field or beside it, above by default. */
     readonly orientation?: FieldOrientation | undefined;
+    /** How the input lays out, one control by default. */
+    readonly layout?: ValueLayout | undefined;
     /** The value given, none to leave the default in force. */
     readonly value: JsonValue | undefined;
     /** Handle a person giving a value, undefined to give none. */
@@ -39,6 +41,7 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
             icon={input().icon}
             description={description()}
             orientation={input().type.kind === "boolean" ? "horizontal" : properties.orientation}
+            layout={properties.layout}
             value={properties.value}
             inherited={input().default}
             onValueChange={properties.onValueChange}

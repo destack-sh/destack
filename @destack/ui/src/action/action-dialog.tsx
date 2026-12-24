@@ -1846,6 +1846,7 @@ function ActionChip(properties: {
                                     <FieldSizeContext value="sm">
                                         <ActionInputField
                                             input={input}
+                                            layout="fieldset"
                                             value={properties.value}
                                             onValueChange={properties.onValueChange}
                                         >
