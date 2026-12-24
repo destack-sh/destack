@@ -2,7 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
-import { creating, ObjectType, Place, presence, TITLE_LINE } from "@destack/object";
+import { type Action, creating, ObjectType, Place, presence, TITLE_LINE } from "@destack/object";
 import { canonicalize, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -48,17 +48,27 @@ const styles = style.create({
     },
 });
 
-/** The location of the nearest outlet's route and its navigation, null outside one. */
-const OutletContext = createContext<
-    readonly [Accessor<ViewLocation<schema.Object>>, Navigate<schema.Object>] | null
->(null);
+/** What the views in an outlet read of it. */
+interface OutletState {
+    /** The location of its route. */
+    readonly location: Accessor<ViewLocation<schema.Object>>;
+    /** Its navigation. */
+    readonly navigate: Navigate<schema.Object>;
+    /** The action creating an object of the type its route lists, none where it creates none. */
+    readonly creation: Accessor<Action | undefined>;
+}
+
+/** The nearest outlet, null outside one. */
+const OutletContext = createContext<OutletState | null>(null);
 
 /** Read the location of the nearest outlet's route and its navigation, as useLocation does. */
 export function useOutlet(): readonly [
     Accessor<ViewLocation<schema.Object>>,
     Navigate<schema.Object>,
 ] {
-    return present(useContext(OutletContext), "an outlet around");
+    const { location, navigate } = present(useContext(OutletContext), "an outlet around");
+
+    return [location, navigate];
 }
 
 /** The properties of an outlet. */
@@ -76,6 +86,7 @@ export function Outlet<State extends schema.Object>(
     const route = createMemo(() => location().route);
     const parameters = useParameters(location);
     const objects = () => Object.values(route().objects(parameters()));
+    const creation = createMemo(() => route().creation(properties.view)?.creation());
     const actions = useActions();
     onCleanup(actions.place(() => Place.current(...objects())));
 
@@ -169,13 +180,13 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, location, { route, objects, absence }, shell);
+            followShell(properties.view, location, { route, objects, absence, creation }, shell);
         }
     });
 
     // show a route's failure and wait inside the outlet, so the frame around it stays
     return createComponent(OutletContext, {
-        value: [location, navigate] as const,
+        value: { location, navigate, creation },
         get children() {
             // show the route's component, anew for each route and each object it shows
             const shownKey = createMemo(
@@ -262,7 +273,14 @@ interface OutletKey {
 export function useRouteObjects(): Accessor<readonly ObjectReference[]> {
     const outlet = useContext(OutletContext);
 
-    return () => (outlet === null ? [] : Object.values(outlet[0]().objects));
+    return () => (outlet === null ? [] : Object.values(outlet.location().objects));
+}
+
+/** Read the action creating an object where the nearest outlet's route shows, none outside one. */
+export function useRouteCreation(): Accessor<Action | undefined> {
+    const outlet = useContext(OutletContext);
+
+    return () => outlet?.creation();
 }
 
 /** Fail the route as missing its object, by its identifier or the address's word for it. */
@@ -389,14 +407,15 @@ function followShell<State extends schema.Object>(
         readonly objects: Accessor<readonly ObjectReference[]>;
         /** Why the page lacks one. */
         readonly absence: Accessor<ViewState>;
+        /** The action creating an object there. */
+        readonly creation: Accessor<Action | undefined>;
     },
     shell: Shell,
 ): void {
     // read what the route creates, unless the person may not
     const actions = useActions();
-    const created = createMemo(() => shown.route().creation(view)?.creation());
     const creator = useAction(() => {
-        const action = created();
+        const action = shown.creation();
 
         return action === undefined ? undefined : { action, isFollowed: false };
     });
@@ -414,7 +433,7 @@ function followShell<State extends schema.Object>(
     const context = useActionContext();
     const localization = useLocale();
     const creation = () => {
-        const action = creator.isPermitted() === true ? created() : undefined;
+        const action = creator.isPermitted() === true ? shown.creation() : undefined;
 
         return action === undefined ? null : actions.paletteEntry(action, null, localization());
     };
