@@ -16,7 +16,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 47, oldest: 47 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 48, oldest: 48 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -61,6 +61,15 @@ export const FrameEntry = schema.object({
     index: schema.number().int().min(0),
     /** The objects the path addresses, null for an entry opened by its path alone. */
     state: LocationState.nullable(),
+    /** The entry behind it, null for the first. */
+    previous: schema
+        .object({
+            /** The path below the app's view. */
+            path: ViewPath,
+            /** The objects the path addresses, null for an entry opened by its path alone. */
+            state: LocationState.nullable(),
+        })
+        .nullable(),
     /** How the shell made it current: added, in place of the last, or stepped to. */
     type: schema.enum(["push", "replace", "traverse"]),
 });

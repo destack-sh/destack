@@ -344,6 +344,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
         path: "/task-1",
         index: 1,
         state: null,
+        previous: null,
         type: "traverse",
     });
     channel.notify("navigation.entry", {
@@ -351,6 +352,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
         path: "/task-1",
         index: 1,
         state: null,
+        previous: null,
         type: "traverse",
     });
     await vi.waitFor(() => expect(traversed).toHaveLength(1));
@@ -545,7 +547,14 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         close: ignore,
         type: ignore,
     });
-    frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
+    frame.show({
+        key: "entry-2",
+        path: "/task-1",
+        index: 1,
+        state: null,
+        previous: null,
+        type: "push",
+    });
     frame.connect(
         port1,
         element,
@@ -591,6 +600,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
             scroll: null,
             details: null,
         },
+        previous: null,
         type: "replace",
     });
     await vi.waitFor(() => expect(changes).toHaveLength(1));

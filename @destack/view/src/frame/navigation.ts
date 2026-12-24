@@ -4,6 +4,7 @@ import {
     type Navigation,
     type NavigationChange,
     type NavigationEntry,
+    type PreviousEntry,
 } from "@destack/environment/browser";
 import { ViewPath } from "@destack/package/manifest";
 import { canonicalize } from "@destack/schema";
@@ -66,7 +67,8 @@ export class FrameNavigation implements Navigation {
         this.#page = page;
 
         // start at the page's own entry until the shell sends the tab's
-        this.#entry = { url: first.href, key: page.currentEntry.key, index: 0, state: undefined };
+        const { key } = page.currentEntry;
+        this.#entry = { url: first.href, key, index: 0, state: undefined, previous: null };
     }
 
     /** The current entry. */
@@ -172,12 +174,13 @@ export class FrameNavigation implements Navigation {
 
     /** Show the entry the shell sent. */
     show(entry: FrameEntry): void {
-        // write the entry's address
+        // write the addresses of the entry and the one behind it
         const { path, key, index, state, type } = entry;
-        const url = new URL(ViewPath.join(this.#root, path), this.#entry.url);
-        for (const [name, value] of this.#parameters) {
-            url.searchParams.set(name, value);
-        }
+        const url = this.#url(path);
+        const previous =
+            entry.previous === null
+                ? null
+                : { url: this.#url(entry.previous.path), state: entry.previous.state };
 
         // follow the last entry, which an added one becomes
         this.#last = type === "push" ? index : Math.max(this.#last, index);
@@ -192,7 +195,7 @@ export class FrameNavigation implements Navigation {
             this.#changes.clear();
         }
         const waiting = isFirst ? [...this.#changes] : [];
-        this.#sent = { url: url.href, key, index, state };
+        this.#sent = { url, key, index, state, previous };
         this.#follow(type);
 
         // send those the first entry waited for
@@ -221,9 +224,31 @@ export class FrameNavigation implements Navigation {
         }
     }
 
+    /** Write the URL of a path below the view, with the host's parameters. */
+    #url(path: ViewPath): string {
+        const url = new URL(ViewPath.join(this.#root, path), this.#entry.url);
+        for (const [name, value] of this.#parameters) {
+            url.searchParams.set(name, value);
+        }
+
+        return url.href;
+    }
+
     /** Read the path below the view of a URL, without the host's parameters. */
     #path(url: string): ViewPath {
         return FrameNavigation.path(new URL(url, this.#entry.url), this.#root);
+    }
+
+    /** Write the entry a shell sends its frame of a change in a history of its own. */
+    static entry({ entry, type }: NavigationChange, root: string): FrameEntry {
+        // write an entry's path below the root and its state
+        const located = ({ url, state }: PreviousEntry) => ({
+            path: FrameNavigation.path(new URL(url), root),
+            state: LocationState.read({ state }),
+        });
+        const previous = entry.previous === null ? null : located(entry.previous);
+
+        return { ...located(entry), key: entry.key, index: entry.index, previous, type };
     }
 
     /** Read an address's path below a view's root. */

@@ -64,3 +64,64 @@ test("move the page on a plain click alone", async () => {
         plain: { isPrevented: true, path: "/archive" },
     });
 });
+
+test("step back to the entry behind through a link above the page", async () => {
+    // link from an archive up to the start of its view
+    const start = defineRoute("/", {
+        title: t`Start`,
+        component: async () => ({ default: () => <p>Start</p> }),
+    });
+    const notes = defineView({
+        name: "notes",
+        title: t`Notes`,
+        routes: [
+            start,
+            defineRoute("/archive", {
+                title: t`Archive`,
+                component: async () => ({ default: () => <p>Archive</p> }),
+            }),
+            defineRoute("/trash", {
+                title: t`Trash`,
+                component: async () => ({ default: () => <p>Trash</p> }),
+            }),
+        ],
+        component: async () => ({
+            default: () => {
+                const link = useLink(notes);
+
+                return (
+                    <>
+                        <a {...link.up({ route: start, parameters: {} })}>Start</a>
+                        <Outlet view={notes} />
+                    </>
+                );
+            },
+        }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/", "/archive", "/trash"] }),
+        },
+    });
+    await notes.preload();
+    const environment = testBrowser();
+    const { navigation } = environment;
+    const { container } = render(() => <ViewContent view={notes} />, { environment });
+    const click = () => {
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+        container.querySelector("a")?.dispatchEvent(event);
+        const { url, index } = navigation.currentEntry;
+
+        return `${new URL(url).pathname}${new URL(url).search} ${String(index)}`;
+    };
+
+    // go up with the start behind, as the person left it, then with the archive behind
+    navigation.navigate("/?layout=board", { history: "replace" });
+    navigation.navigate("/archive");
+    const behind = click();
+    navigation.navigate("/archive");
+    navigation.navigate("/trash");
+    const added = click();
+
+    expect({ behind, added }).toEqual({ behind: "/?layout=board 0", added: "/ 3" });
+});
