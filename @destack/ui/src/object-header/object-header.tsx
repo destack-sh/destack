@@ -342,21 +342,22 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 </Show>
             </FilesContext>
 
-            {/* Icon: the object's own in a picker, else the type's; a choice's shows with its field */}
-            {glyph !== undefined && !("choice" in glyph) && (
-                <Show when={"fixed" in glyph || !isIconAddable()}>
+            {/* Icon: the type's, else the object's own in a picker; a choice's shows with its field */}
+            {glyph !== undefined && "fixed" in glyph && (
+                <PageIcon>
+                    <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
+                </PageIcon>
+            )}
+            {iconField !== undefined && (
+                <Show when={!isIconAddable()}>
                     <PageIcon>
-                        {"fixed" in glyph ? (
-                            <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
-                        ) : (
-                            <ObjectIcon
-                                object={object}
-                                row={properties.row}
-                                field={glyph.field}
-                                isLocked={isLocked()}
-                                set={set}
-                            />
-                        )}
+                        <ObjectIcon
+                            object={object}
+                            row={properties.row}
+                            field={iconField}
+                            isLocked={isLocked()}
+                            set={set}
+                        />
                     </PageIcon>
                 </Show>
             )}
