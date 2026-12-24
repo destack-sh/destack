@@ -1377,6 +1377,32 @@ export class Prediction {
         return options.limit === undefined ? rows : rows.slice(0, options.limit);
     }
 
+    /** Read the pending mutation creating each row, by the row's identifier. */
+    async creations(
+        database: DatabaseConnection,
+    ): Promise<ReadonlyMap<string, { readonly id: string; readonly calls: readonly Call[] }>> {
+        // read the predicted changes of the pending mutations
+        await this.#evictLost(database);
+        const pending = await database
+            .select({ id: mutation.id, calls: mutation.calls, changes: mutation.changes })
+            .from(mutation)
+            .where(and(eq(mutation.state, "queued"), isNotNull(mutation.changes)))
+            .orderBy(asc(mutation.position));
+
+        // list the rows each one adds
+        const created = new Map<string, { readonly id: string; readonly calls: readonly Call[] }>();
+        for (const { id, calls, changes } of pending) {
+            for (const { before, after } of Prediction.#parseChanges(changes ?? "[]")) {
+                const row = after?.["id"];
+                if (before === null && typeof row === "string") {
+                    created.set(row, { id, calls });
+                }
+            }
+        }
+
+        return created;
+    }
+
     /** Read the queued mutations by status. */
     async #readPending(database: DatabaseConnection): Promise<{
         readonly queued: number;
