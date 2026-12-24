@@ -384,16 +384,20 @@ export class RelationGraph {
 
     /** List some types with those their rollups read, transitively. */
     withRollups(types: readonly ObjectType[]): ObjectType[] {
-        const found = new Set(types);
+        // add each type once, as the graph may list a copy of a given one
+        const found = [...types];
         for (const type of found) {
-            for (const { via } of Object.values(type.rollups).flatMap((each) =>
-                Expression.rollups(each),
-            )) {
-                found.add(this.related(type, via).object);
+            const read = Object.values(type.rollups)
+                .flatMap((each) => Expression.rollups(each))
+                .map(({ via }) => this.related(type, via).object);
+            for (const object of read) {
+                if (!found.some((each) => each.same(object))) {
+                    found.push(object);
+                }
             }
         }
 
-        return [...found];
+        return found;
     }
 
     /** List the declarations installed types resolve against: served types, scopes and policies. */
@@ -614,7 +618,7 @@ export class RelationGraph {
             : this.#byTable.get(RelationGraph.#table(type));
     }
 
-    /** Add each served type's extensions, then the text types beside text. */
+    /** Add each served type's extensions and the text types beside text, then attach them. */
     static withExtensions(served: readonly ObjectType[]): ObjectType[] {
         // add each type's extensions once, the added ones' in turn as the list grows
         const types = [...served];
@@ -631,7 +635,8 @@ export class RelationGraph {
             (type) => !types.some((each) => each.same(type)),
         );
 
-        return isText ? [...types, ...missing] : types;
+        // attach the types that go on a trait's objects
+        return ObjectType.compose(isText ? [...types, ...missing] : types);
     }
 
     /** Read a type's table name, which identifies it across copies. */
