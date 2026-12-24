@@ -482,7 +482,7 @@ export class SearchIndex {
 
         return (type, row) => {
             if (!matchers.has(type.key)) {
-                const isCovered = SearchOptions.covers(type, where);
+                const isCovered = SearchOptions.covers(type, { where });
                 matchers.set(
                     type.key,
                     isCovered ? Condition.matcher(where, type.table, refuseVariable) : null,
@@ -560,6 +560,10 @@ export class SearchIndex {
         for (const document of candidates) {
             const object = this.#byKey.get(`${document.packageId}/${document.type}`);
             if (object === undefined || object.reading === undefined) {
+                continue;
+            }
+            // leave out types without the named permission
+            else if (!SearchOptions.covers(object, { permission: named })) {
                 continue;
             }
             const list = byType.get(object) ?? [];

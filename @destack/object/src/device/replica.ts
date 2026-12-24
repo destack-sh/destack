@@ -2545,12 +2545,9 @@ export class DeviceReplica<
             ? options.types
             : options.types.filter((type) => type.isTextSearched);
 
-        // match only types with the condition's fields
+        // match only types with the condition's fields and the permission
         const { where: condition, permission } = options;
-        const types =
-            condition === undefined
-                ? texted
-                : texted.filter((type) => SearchOptions.covers(type, condition));
+        const types = texted.filter((type) => SearchOptions.covers(type, options));
         const members = Object.fromEntries(
             types.map((type) => [
                 type.key,

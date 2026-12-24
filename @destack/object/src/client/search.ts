@@ -92,11 +92,22 @@ export const SearchOptions = {
         return where === undefined ? { kept: undefined, compared: [] } : split(where);
     },
 
-    /** Report whether a type has every field of a condition. */
-    covers(type: ObjectType, condition: JsonCondition): boolean {
+    /** Report whether a type has every field of the condition, and the permission. */
+    covers(
+        type: ObjectType,
+        options: {
+            readonly where?: JsonCondition | undefined;
+            readonly permission?: string | undefined;
+        },
+    ): boolean {
+        // look for each field among the type's fields and columns
+        const { where = {}, permission } = options;
         const { columns } = type.table[TABLE];
+        const isComplete = [...fieldsOf(where)].every(
+            (name) => name in type.fields || name in columns,
+        );
 
-        return [...fieldsOf(condition)].every((name) => name in type.fields || name in columns);
+        return isComplete && (permission === undefined || type.permissions.includes(permission));
     },
 
     /** Report whether options filter beyond the presentation. */

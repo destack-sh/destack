@@ -1,7 +1,7 @@
 import { PackageId } from "@destack/package";
 import { nested } from "../trait/nested.ts";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
-import { principal, relation, PRESENT } from "@destack/access";
+import { principal, relation, through, PRESENT } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -601,12 +601,28 @@ test("find only the objects the caller has a named permission on", async () => {
         },
         (method) => ({ create: method.create({ permission: "read" }), list: method.list() }),
     );
+
+    // keep memos everyone reads, without a permission to write
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: space,
+            fields: {
+                title: field.string().labeled(t.context("label")`title`),
+            },
+            access: { permissions: { read: through("space", "read") } },
+            traits: [presentable({ title: "title" }), searchable({ text: [] })],
+        },
+        (method) => ({ create: method.create({ permission: "read" }), list: method.list() }),
+    );
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "search",
             ...tablesOf({
-                packages: [objectPackage, { objects: { note }, tables: [] }],
+                packages: [objectPackage, { objects: { note, memo }, tables: [] }],
                 follows: [],
                 tables: [],
             }),
@@ -619,24 +635,27 @@ test("find only the objects the caller has a named permission on", async () => {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([note]),
+        servers: serversOf([note, memo]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: note.package },
     });
 
-    // create a note Alice edits, and one Bob does
+    // create a note Alice edits, one Bob does, and a memo
     const alice = userContext(users.alice, spaceId, { environment: world }).access();
     await store.mutate(alice, {
         id: RequestId.create(world),
-        calls: Object.entries({ "Alice's plan": users.alice, "Bob's plan": users.bob }).map(
-            ([title, id]) =>
-                note.call("create", {
-                    spaceId,
-                    title,
-                    editor: principal.user.reference(Scope.universe.id, id),
-                }),
-        ),
+        calls: [
+            memo.call("create", { spaceId, title: "Memo of the plan" }),
+            ...Object.entries({ "Alice's plan": users.alice, "Bob's plan": users.bob }).map(
+                ([title, id]) =>
+                    note.call("create", {
+                        spaceId,
+                        title,
+                        editor: principal.user.reference(Scope.universe.id, id),
+                    }),
+            ),
+        ],
     });
     const titles = async (options: Partial<SearchOptions>) => {
         const { hits } = await store.search(alice, spaceId, "plan", { limit: 10, ...options });
@@ -645,7 +664,7 @@ test("find only the objects the caller has a named permission on", async () => {
     };
 
     expect([await titles({}), await titles({ permission: "write" })]).toEqual([
-        ["Alice's plan", "Bob's plan"],
+        ["Alice's plan", "Bob's plan", "Memo of the plan"],
         ["Alice's plan"],
     ]);
 });
