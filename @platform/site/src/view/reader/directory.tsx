@@ -153,7 +153,7 @@ export function DirectoryContent(properties: {
             {properties.children}
             <DirectoryList label={properties.title} entries={properties.directory.filtered()} />
             <Show when={properties.directory.filtered().length === 0}>
-                <Empty>
+                <Empty status="complete">
                     <EmptyHeader>
                         <EmptyTitle>no matching entries</EmptyTitle>
                     </EmptyHeader>

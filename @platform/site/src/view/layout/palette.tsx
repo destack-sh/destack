@@ -50,6 +50,7 @@ export function SitePalette() {
     const sections: PaletteGroup = {
         id: "sections",
         title: "on this page",
+        status: () => "complete",
         items: () =>
             readSections().map(({ id, heading, partOfSpeech }) =>
                 place(`#${id}`, heading, partOfSpeech, "hash", actions),
@@ -69,7 +70,7 @@ export function SitePalette() {
                 ),
                 keywords: [entry.text],
             })),
-        isPending,
+        status: () => (isPending() ? "pending" : "complete"),
     };
 
     return (

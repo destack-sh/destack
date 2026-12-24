@@ -333,6 +333,7 @@ export function Calendar() {
                 {(current) => (
                     <div data-xray="Jobs" {...style.attrs(styles.fill)}>
                         <EventCalendar
+                            status="complete"
                             events={current.events}
                             defaultView="week"
                             defaultDate={current.monday}
