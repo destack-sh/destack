@@ -20,7 +20,7 @@ import {
 import type * as style from "@destack/style";
 import { FOCUS_PARAMETER, ViewAddress } from "@destack/view/declare";
 import type { Address } from "@destack/object";
-import { Frame, useFrames } from "@destack/view/frame";
+import { Frame, FrameNavigation, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/pane.tsx";
 import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
 import { requestIdle } from "@destack/view/primitives/scheduled";
@@ -172,16 +172,7 @@ export function PaletteWindow(properties: {
 
     // keep the palette's own history in memory, showing each entry in its frame
     const history = new MemoryNavigation(new URL("/", document.baseURI).href);
-    const listening = history.on((change) => {
-        const url = new URL(change.entry.url);
-        frame.show({
-            path: `${url.pathname}${url.search}`,
-            key: change.entry.key,
-            index: change.entry.index,
-            state: LocationState.nullable().parse(change.entry.state ?? null),
-            type: change.type,
-        });
-    });
+    const listening = history.on((change) => frame.show(FrameNavigation.entry(change, "/")));
     onCleanup(() => listening[Symbol.dispose]());
 
     // answer the palette: run the page's actions and keys where it opened, open objects, and close

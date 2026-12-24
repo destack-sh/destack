@@ -40,7 +40,6 @@ import {
     useHost,
     type FrameEntry,
 } from "@destack/view/frame";
-import type { NavigationChange } from "@destack/environment/browser";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import { type PanelRegion, type ViewPanel, ViewPath } from "@destack/package/manifest";
@@ -390,22 +389,11 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const { navigation } = useEnvironment();
     const context = useView();
     const root = () => untrack(context).root;
-    const entryOf = (change: NavigationChange): FrameEntry => {
-        const url = new URL(change.entry.url);
-
-        return {
-            path: FrameNavigation.path(url, root()),
-            key: change.entry.key,
-            index: change.entry.index,
-            state: LocationState.read(change.entry),
-            type: change.type,
-        };
-    };
     const [entry, setEntry] = createSignal(
-        entryOf({ entry: navigation.currentEntry, type: "replace" }),
+        FrameNavigation.entry({ entry: navigation.currentEntry, type: "replace" }, root()),
         { ownedWrite: true },
     );
-    const listening = navigation.on((change) => setEntry(entryOf(change)));
+    const listening = navigation.on((change) => setEntry(FrameNavigation.entry(change, root())));
     onCleanup(() => listening[Symbol.dispose]());
 
     return (
