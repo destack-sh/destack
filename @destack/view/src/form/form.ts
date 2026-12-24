@@ -2,6 +2,7 @@ import { type Localization, t } from "@destack/locale";
 import { ObjectError } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
+import { makePageLeave } from "../location/leave.ts";
 import { useLocale } from "../page/locale.ts";
 import { type Accessor, createSignal, onSettled, type Setter } from "../solid/reactive.ts";
 
@@ -357,11 +358,15 @@ export class FormControl<Values extends object> {
         return !this.isWaiting() && this.#send();
     }
 
-    /** Hold submits until some work a value needs settles, such as a file on its way. */
+    /** Hold submits and the page until some work a value needs settles, such as a file's upload. */
     wait(work: Promise<unknown>): void {
         // count the work until it settles either way
         this.#setWaiting((count) => count + 1);
-        const settle = () => void this.#setWaiting((count) => count - 1);
+        const clear = makePageLeave();
+        const settle = () => {
+            this.#setWaiting((count) => count - 1);
+            clear();
+        };
         work.then(settle, settle);
     }
 
