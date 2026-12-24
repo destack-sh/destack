@@ -11,6 +11,7 @@ import {
     SchemaReference,
 } from "@destack/schema";
 import {
+    type FormField,
     createMemo,
     createSignal,
     Show,
@@ -31,6 +32,7 @@ import {
     Field,
     FieldAction,
     FieldDescription,
+    FieldError,
     FieldHeader,
     type FieldOrientation,
     useFieldSize,
@@ -186,6 +188,8 @@ export interface ValueFieldProperties<Value> {
     readonly required?: boolean | undefined;
     /** Whether it takes no input. */
     readonly disabled?: boolean | undefined;
+    /** The value of a form it edits, whose refusal shows below, none outside a form. */
+    readonly field?: FormField<unknown> | undefined;
     /** Render the input of the value. */
     readonly children: (input: Omit<InputProperties<Value>, "onHighlightChange">) => JSX.Element;
 }
@@ -271,6 +275,7 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                 {/* A control under its label, or beside it */}
                 <Field
                     data-state={state()}
+                    field={properties.field}
                     orientation={
                         properties.orientation ?? (fieldSize === "sm" ? "horizontal" : "vertical")
                     }
@@ -290,6 +295,9 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                     {input()}
                     <Show when={fieldSize === "default" && properties.description}>
                         {(said) => <FieldDescription>{said()}</FieldDescription>}
+                    </Show>
+                    <Show when={properties.field}>
+                        <FieldError />
                     </Show>
                 </Field>
             </Show>

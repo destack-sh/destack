@@ -135,12 +135,16 @@ test("choose the last remaining input", async () => {
 });
 
 test("ask several inputs by form", async () => {
-    // give the title, then the color, which shows as a select
+    // submit without values, then give the title and the color, which shows as a select
     const { container, ran } = drawNote();
     await pressButton(container, "Rename");
     const form = present(document.querySelector("form"), "the form");
     const submit = present(form.querySelector<HTMLButtonElement>("button[type=submit]"), "submit");
-    const before = submit.disabled;
+    const problems = () =>
+        [...form.querySelectorAll("[role=alert]")].map((alert) => alert.textContent);
+    submit.click();
+    flush();
+    const before = problems();
     const title = present(form.querySelector("input"), "the title");
     const color = present(form.querySelector("select"), "the color");
     const blue = present(
@@ -150,7 +154,9 @@ test("ask several inputs by form", async () => {
     title.value = "Lisbon";
     title.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
-    const between = submit.disabled;
+    submit.click();
+    flush();
+    const between = problems();
     color.value = blue.value;
     color.dispatchEvent(new Event("change", { bubbles: true }));
     flush();
@@ -158,8 +164,9 @@ test("ask several inputs by form", async () => {
     await wait(0);
 
     expect({ before, between, ran }).toEqual({
-        before: true,
-        between: true,
+        // show what the browser says of its own controls
+        before: ["Constraints not satisfied", "Constraints not satisfied"],
+        between: ["Constraints not satisfied"],
         ran: [{ title: "Lisbon", color: "blue", isShared: false }],
     });
 });
@@ -237,14 +244,18 @@ test("create from a title and chips", async () => {
     await wait(0);
     flush();
 
-    // read the form, type the title, and create
+    // read the form, create without a title, then type it and create
     const form = document.querySelector("form");
     const chips = [
         ...(form?.querySelectorAll<HTMLElement>("[data-slot=action-chips] button") ?? []),
     ];
     const heading = form?.querySelector<HTMLInputElement>("input[type=text]");
     const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
-    const before = submit?.disabled;
+    submit?.click();
+    flush();
+    const before = [...(form?.querySelectorAll("[role=alert]") ?? [])].map(
+        (alert) => alert.textContent,
+    );
     const switches = () =>
         [...(form?.querySelectorAll("[data-slot=field]:has([role=switch])") ?? [])].map(
             (each) => each.textContent,
@@ -284,7 +295,7 @@ test("create from a title and chips", async () => {
         items: ["Pinned", "Private"],
         hidden: [],
         shown: ["Pinned"],
-        before: true,
+        before: ["Enter a value"],
         ran: [{ title: "Plan" }],
     });
 });
@@ -395,7 +406,9 @@ test("create with a text field and the person's time zone", async () => {
 
     // type the title and the place, and create
     const form = present(document.querySelector("form"), "the form");
-    const fields = [...form.querySelectorAll("[data-slot=field]")].map((each) => each.textContent);
+    const fields = [...form.querySelectorAll("[data-slot=field]:has([data-slot=field-label])")].map(
+        (each) => each.textContent,
+    );
     const chips = [...form.querySelectorAll("[data-slot=action-chips] button")].map(
         (each) => each.textContent,
     );

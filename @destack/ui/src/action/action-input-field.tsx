@@ -1,6 +1,6 @@
 import type { ActionInput } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
-import { type JSX, useLocale } from "@destack/view";
+import { type FormField, type JSX, useLocale } from "@destack/view";
 import type { FieldOrientation } from "../field/index.ts";
 import { type InputProperties, ValueField } from "../value-field/index.ts";
 
@@ -14,6 +14,8 @@ export interface ActionInputFieldProperties {
     readonly value: JsonValue | undefined;
     /** Handle a person giving a value, undefined to give none. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
+    /** The value of a form it edits, none outside a form. */
+    readonly field?: FormField<unknown> | undefined;
     /** Render the input of the value, such as a value input of the input's type. */
     readonly children: (input: InputProperties<JsonValue | undefined>) => JSX.Element;
 }
@@ -46,6 +48,7 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
                     : () => properties.onValueChange(undefined)
             }
             required={input().presence === "required"}
+            field={properties.field}
         >
             {(field) => properties.children(field)}
         </ValueField>
