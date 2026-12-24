@@ -205,33 +205,57 @@ function wrapTestBody(
         await ACTIVE_TEST.run(state, async () => {
             // execute the test body, then run failure and cleanup hooks in order
             const context = toRunnerTestCase(state).context;
-            let caught: unknown;
-            let hasFailed = false;
+            const failures: unknown[] = [];
             try {
                 await body(context);
                 state.state = "pass";
             } catch (error) {
                 state.state = "fail";
-                hasFailed = true;
-                caught = error;
-                for (const hook of state.failed) {
-                    await hook(context);
-                }
-            } finally {
-                RUNNING.delete(state);
-                const finishContext = toRunnerTestCase(state).context;
-                for (let index = state.finished.length - 1; index >= 0; index--) {
-                    const hook = state.finished[index];
-                    if (hook !== undefined) {
-                        await hook(finishContext);
-                    }
-                }
+                failures.push(error);
             }
-            if (hasFailed) {
-                throw caught;
+
+            // run the failure hooks, then finish in reverse order
+            if (state.state === "fail") {
+                failures.push(...(await runHooks(state.failed, context)));
+            }
+            RUNNING.delete(state);
+            const finishContext = toRunnerTestCase(state).context;
+            failures.push(...(await runHooks(state.finished.toReversed(), finishContext)));
+
+            // throw the one failure, or each of them, which Bun prints in full
+            const causes = failures.flatMap((error) => failuresOf(error));
+            if (causes.length > 1) {
+                throw new AggregateError(causes, "the test and its disposal failed");
+            } else if (failures.length === 1) {
+                throw failures[0];
             }
         });
     };
+}
+
+/** Run each hook, also after another failed, and return the failures. */
+async function runHooks(
+    hooks: readonly OnTestFinishedHandler[],
+    context: TestContext,
+): Promise<unknown[]> {
+    const failures: unknown[] = [];
+    for (const hook of hooks) {
+        try {
+            await hook(context);
+        } catch (error) {
+            failures.push(error);
+        }
+    }
+
+    return failures;
+}
+
+/** List what an error suppressed while disposing, the first failure first. */
+function failuresOf(error: unknown): unknown[] {
+    // read it by its shape, as Bun's disposal throws a class of its own
+    return error instanceof Error && "suppressed" in error && "error" in error
+        ? [...failuresOf(error.suppressed), ...failuresOf(error.error)]
+        : [error];
 }
 
 /** Format a parameterized test name for `test.each` / `test.for`. */
