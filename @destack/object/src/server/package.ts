@@ -11,7 +11,6 @@ import { approval } from "../approval/approval.ts";
 import branchHandler from "../branch/object.handler.ts";
 import commentHandler from "../comment/comment.handler.ts";
 import favoriteHandler from "../favorite/favorite.handler.ts";
-import linkHandler from "../link/link.handler.ts";
 import type { ObjectServer } from "../object/object.ts";
 import objectPackage from "../package.ts";
 import availabilityHandler from "../presence/availability.handler.ts";
@@ -112,7 +111,6 @@ export function serveObject(
             branchHandler,
             commentHandler,
             favoriteHandler,
-            linkHandler,
             availabilityHandler,
             presenceHandler,
             layoutHandler,

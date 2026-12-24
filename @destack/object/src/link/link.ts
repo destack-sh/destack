@@ -1,7 +1,16 @@
-import { PRESENT, intersection, principal, through, union } from "@destack/access";
+import {
+    PRESENT,
+    intersection,
+    permission,
+    principal,
+    resource,
+    through,
+    union,
+} from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
+import { PRESENT_SOURCE, READ_SOURCE } from "../text/policy.ts";
 import { nested, presentable } from "../trait/index.ts";
 
 /** A link from an object of any type to another, authored or derived from text. */
@@ -33,27 +42,55 @@ export const link = defineObject(
                 .reference()
                 .inverse("backlinks")
                 .labeled(t.context("label")`target`),
+            /** The text field with the mention or embed, null for a link a person adds. */
+            field: field
+                .string()
+                .optional()
+                .readOnly()
+                .labeled(t.context("label")`text field`),
         },
         constraints: {
             once: {
-                kind: "unique",
+                kind: "index",
                 on: ["parent", "kind", "target"],
+                unique: true,
+                where: { field: { isNull: true } },
+            },
+            text: {
+                kind: "index",
+                on: ["parent", "field", "kind", "target"],
+                unique: true,
+                where: { field: { isNotNull: true } },
             },
         },
         access: {
+            attributes: { "parent-package-id": "string", "parent-type": "string", field: "string" },
             permissions: {
+                // follow the parent for a person's link, its text's readers for one from text
+                [READ_SOURCE]: intersection(
+                    resource({ field: { isNull: true } }),
+                    through("parent", "read"),
+                ),
+                [PRESENT_SOURCE]: intersection(
+                    resource({ field: { isNull: true } }),
+                    through("parent", PRESENT),
+                ),
                 read: union(
                     intersection(
-                        through("parent", "read"),
+                        permission(READ_SOURCE),
                         union(through("target", "read"), through("target", PRESENT)),
                     ),
-                    intersection(through("parent", PRESENT), through("target", "read")),
+                    intersection(permission(PRESENT_SOURCE), through("target", "read")),
                 ),
-                write: through("parent", "link"),
+                write: intersection(
+                    resource({ field: { isNull: true } }),
+                    through("parent", "link"),
+                ),
             },
+            reserved: ["read", "write", READ_SOURCE, PRESENT_SOURCE],
         },
         traits: [
-            nested({ in: "any", add: "link", cascade: ["text"] }),
+            nested({ in: "any", add: "link", from: ["text"] }),
             presentable({ title: "target" }),
         ],
     },

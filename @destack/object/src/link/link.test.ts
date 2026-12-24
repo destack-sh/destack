@@ -189,12 +189,13 @@ test("refuse unlinking a mention", async () => {
         run: "body-1",
     });
 
-    // refuse unlinking a mention, which its text owns
+    // find no link a person added, and leave the mention its text has
     await expect(
         client.link.unlink({ scope, parent, kind: "mention", target }),
-    ).rejects.toMatchObject({
-        code: "BAD_REQUEST",
-    });
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const kinds = (await client.link.findMany({ scope })).map((each) => [each.kind, each.field]);
+
+    expect(kinds).toEqual([["mention", "body"]]);
 });
 
 test("refuse links from tasks to notes", async () => {
@@ -532,7 +533,7 @@ test("derive mention and embed links from text across fields and views", async (
         total: (await client.link.findMany({ scope })).length,
     };
 
-    // remove the body mention and one embed view: both links remain while another reference exists
+    // remove the body mention and one embed view, and find the summary's mention and the other view
     await client.page.replace({
         scope,
         id: roadmap.id,
@@ -596,9 +597,9 @@ test("derive mention and embed links from text across fields and views", async (
         },
     }).toEqual({
         initial: {
-            issue: [`${roadmap.id}:mention`],
+            issue: [`${roadmap.id}:mention`, `${roadmap.id}:mention`],
             subpage: [`${roadmap.id}:embed`],
-            total: 2,
+            total: 3,
         },
         afterPartial: {
             issue: [`${roadmap.id}:mention`],

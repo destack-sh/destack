@@ -393,26 +393,122 @@ test("sync a device without the texts hidden from its person", async () => {
     });
 });
 
-test("point a guarded text's mention at the merged object, without a link", async () => {
+test("point a guarded text's mention at the merged object, linked for its readers alone", async () => {
     const { objects, scope, alice, bob } = await serveReports();
     await using _objects = objects;
 
-    // mention a duplicate in the secret of a third report
+    // mention a duplicate in the secret of a third report, and in the open outline of a fourth
     const target = await alice.report.create({ scope, title: "First" });
     const other = await alice.report.create({ scope, title: "Other" });
     const node = { type: "mention", value: report.reference(scope, other.id) } as const;
     const third = await alice.report.create({ scope, title: "Third", findings: [{ node }] });
+    const fourth = await alice.report.create({ scope, title: "Fourth", outline: [{ node }] });
 
-    // merge the duplicate, and read the mention and what links to it
+    // merge the duplicate, and read the mention
     const duplicate = report.reference(scope, other.id);
     await alice.report.merge({ scope, id: target.id, duplicate });
     const { findings } = await alice.report.get({ scope, id: third.id });
-    const links = await Promise.all(
-        [alice, bob].map(async (client) => (await client.link.findMany({ scope })).length),
+
+    // read what links to the merged report as the author and as an editor
+    const fields = { [third.id]: "third", [fourth.id]: "fourth" };
+    const readLinks = async (client: typeof alice) => {
+        const links = await client.link.findMany({ scope });
+        const { backlinks } = await client.report.get(
+            { scope, id: target.id },
+            { with: { backlinks: true } },
+        );
+
+        return {
+            links: links.map((each) => `${fields[each.parent.id]} ${each.field}`).toSorted(),
+            backlinks: backlinks.map((each) => String(fields[each.parent.id])).toSorted(),
+        };
+    };
+
+    expect({ findings, alice: await readLinks(alice), bob: await readLinks(bob) }).toEqual({
+        findings: [{ node: { type: "mention", value: report.reference(scope, target.id) } }],
+        alice: {
+            links: ["fourth outline", "third findings"],
+            backlinks: ["fourth", "third"],
+        },
+        bob: { links: ["fourth outline"], backlinks: ["fourth"] },
+    });
+});
+
+test("link the guarded texts of a type without an open one", () => {
+    // describe a memo whose one text only its author reads
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: [principal.space],
+            fields: {
+                author: field
+                    .reference(principal.user)
+                    .caller()
+                    .relate("author")
+                    .labeled(t.context("label")`author`),
+                secret: field
+                    .text(RICH_TEXT)
+                    .guard({ read: "audit" })
+                    .labeled(t.context("label")`secret`),
+            },
+            access: {
+                relations: { author: { subjects: [principal.user] } },
+                permissions: { audit: relation("author") },
+                reserved: ["audit"],
+            },
+            attachments: [link.attach({ by: "write" })],
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create({ permission: "write" }), list: method.list() }),
     );
 
-    expect({ findings, links }).toEqual({
-        findings: [{ node: { type: "mention", value: report.reference(scope, target.id) } }],
-        links: [0, 0],
+    // expect its links for the text's readers alone
+    const given = (memo.policy.definition.contributes ?? [])
+        .filter(({ type }) => type === link.name)
+        .map(({ permissions }) => Object.keys(permissions ?? {}));
+    expect(given).toEqual([["read-source"]]);
+});
+
+test("refuse an editor the link of a guarded text", async () => {
+    const { objects, scope, alice, bob } = await serveReports();
+    await using _objects = objects;
+
+    // mention a report in the secret of another
+    const target = await alice.report.create({ scope, title: "First" });
+    const value = report.reference(scope, target.id);
+    const secret = await alice.report.create({
+        scope,
+        title: "Second",
+        findings: [{ node: { type: "mention", value } }],
+    });
+    const { packageId, type, id } = report.reference(scope, secret.id);
+    const key = { scope, parent: { packageId, type, id }, kind: "mention", target: value };
+
+    // remove it by its key, then ask whether an absent link answers the same
+    const removed = await outcomeOf(bob.link.unlink(key));
+    const absent = await outcomeOf(bob.link.unlink({ ...key, kind: "embed" }));
+
+    // link the same objects by hand, which stays beside the one from the text
+    await bob.link.create({ ...key, kind: "direct" });
+    const kinds = await Promise.all(
+        [alice, bob].map(async (client) =>
+            (await client.link.findMany({ scope })).map((each) => each.kind).toSorted(),
+        ),
+    );
+
+    // follow the links on the editor's device
+    const caller = principal.user.reference(Scope.universe.id, users.bob);
+    const device = await objects.replicate({ report, link }, { scope, caller });
+    const followed = device.link.findMany({});
+    followed.subscribe();
+    await vi.waitFor(async () => expect((await followed).length).toBeGreaterThan(0));
+    const synced = (await followed).map((each) => each.kind);
+
+    expect({ isSame: removed.replace("mention", "embed") === absent, kinds, synced }).toEqual({
+        isSame: true,
+        kinds: [["direct", "mention"], ["direct"]],
+        synced: ["direct"],
     });
 });

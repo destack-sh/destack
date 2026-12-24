@@ -2117,6 +2117,12 @@
             "locations": ["src/declare/description.ts"],
             "translation": "Ontwerp"
         },
+        "mxd7ub8ptdn0": {
+            "source": "text field",
+            "context": "label",
+            "locations": ["src/link/link.ts"],
+            "translation": "tekstveld"
+        },
         "n4yigz6abnxu": {
             "source": "{$objects}: {$state}",
             "locations": ["src/method/message.ts"],

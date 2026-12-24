@@ -35,8 +35,8 @@ export type NestedDefinition<
     readonly move?: Permissions;
     /** The types a host takes with these objects, by the same permission. */
     readonly with?: readonly ObjectType[];
-    /** Trait tags whose deletion cascades to this attachment even without explicit attachment. */
-    readonly cascade?: readonly string[];
+    /** The traits whose values make these objects on any host, deleted with it. */
+    readonly from?: readonly "text"[];
     /** The capabilities a host's package needs to show and add these attachments. */
     readonly capabilities?: readonly TraitCapability[];
 };
@@ -167,14 +167,14 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
         // read the tags of the hosts it depends on
         const tags = [
             ...(options.on ?? []).map((on) => AttachmentOn.tag(on)),
-            ...(options.cascade ?? []),
+            ...(options.from ?? []),
         ];
 
         // index a tree in its own type
         if (options.in === "self") {
             return { tree: { id: "id", scope: "scope", parent: "parentId" } };
         }
-        // depend on every host with the trait or cascade tags
+        // depend on every host with a trait they attach to or come from
         else if (tags.length > 0) {
             if (options.delete === "trash") {
                 throw new TypeError(`attachments on '${tags[0]}' cannot move to the trash`);

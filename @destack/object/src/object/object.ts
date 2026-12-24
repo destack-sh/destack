@@ -838,6 +838,8 @@ type ObjectParent =
           readonly delete: "cascade" | "trash" | "restrict";
           /** The types a host takes with these objects, by the same permission. */
           readonly with: readonly ObjectType[];
+          /** The traits whose values make these objects on any host. */
+          readonly from: readonly "text"[];
       }
     | undefined;
 
@@ -4075,11 +4077,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return false;
         }
 
-        // require the parent of a nested type and every declared field in the key
+        // require the parent of a nested type and every field callers write at creation in the key
         const keyed = new Set<string>(key);
         const isParented = this.parent === undefined || keyed.has("parent");
+        const created = Object.entries(this.declared.fields).filter(
+            ([, field]) => field.written !== false,
+        );
 
-        return isParented && Object.keys(this.declared.fields).every((field) => keyed.has(field));
+        return isParented && created.every(([name]) => keyed.has(name));
     }
 
     /** Report whether a method runs on an object as it is at a time, by its phase. */
@@ -6829,6 +6834,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
                 with: definition.nested.with ?? [],
+                from: definition.nested.from ?? [],
             }
         );
     }
