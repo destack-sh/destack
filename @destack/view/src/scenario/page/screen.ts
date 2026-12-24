@@ -18,6 +18,9 @@ const CALL_DEPTH = 40;
 /** The global a page exposes the parts a browser's driver calls on. */
 export const TEST_GLOBAL = "destackTest";
 
+/** The stamp in a trace before and after an element comes. */
+export const RESTYLE_STAMP = "destack.restyle";
+
 /** An object of a page that a browser's driver calls through the test global. */
 export type TestTarget = "screen" | "synthetic" | "telemetry" | "page";
 
@@ -405,12 +408,29 @@ export class Screen {
         else if ("markup" in observation) {
             return this.container.ownerDocument.body.outerHTML;
         }
-        // refuse the served document and a screenshot
+        // refuse the served document, a screenshot and restyles
         else {
             throw new TypeError(
-                "a page's synthetic screen reads no served document or screenshot: a browser driver reads them",
+                "a page's synthetic screen reads no served document, screenshot or restyles: a browser driver reads them",
             );
         }
+    }
+
+    /** Put an empty element into the one a locator matches and take it out, stamping the trace. */
+    restyle(locator: Locator): void {
+        // style the page as it is
+        const parent = this.locate(locator);
+        const element = parent.ownerDocument.createElement("div");
+        parent.getBoundingClientRect();
+
+        // style it with the element, between two stamps
+        stampRestyle();
+        parent.append(element);
+        element.getBoundingClientRect();
+        stampRestyle();
+
+        // leave the page as it was
+        element.remove();
     }
 
     /** List the faults a person meets on the page. */
@@ -990,4 +1010,10 @@ function share(data: RateData): RateData {
     return typeof runs === "number" && typeof scopes === "number"
         ? { runs: Math.ceil(runs / scopes), windowMs: data?.["windowMs"] }
         : data;
+}
+
+/** Stamp the trace through the console, as a paused clock replaces `performance`. */
+function stampRestyle(): void {
+    // oxlint-disable-next-line no-console -- a stamp logs nothing
+    console.timeStamp(RESTYLE_STAMP);
 }

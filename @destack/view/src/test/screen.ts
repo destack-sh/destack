@@ -10,6 +10,7 @@ import type { Frame, Page, Response } from "playwright";
 import {
     FRAME_INTERVAL,
     PageTelemetry,
+    RESTYLE_STAMP,
     TEST_GLOBAL,
     type TestTarget,
 } from "../scenario/page/screen.ts";
@@ -20,6 +21,29 @@ import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
 /** The page's function receiving the causes of its uncaught errors. */
 const CAUSES_BINDING = "__destackCauses";
+
+/** The events of a Chromium trace, by the fields of the Trace Event Format read here. */
+const Trace = schema.looseObject({
+    traceEvents: schema.array(
+        schema.looseObject({
+            /** The event's name, such as `UpdateLayoutTree`. */
+            name: schema.string(),
+            /** The process it happened in. */
+            pid: schema.number(),
+            /** When it started, in microseconds. */
+            ts: schema.number(),
+            /** What it tells. */
+            args: schema.looseObject({
+                /** The elements a style pass styled. */
+                elementCount: schema.number().exactOptional(),
+                /** What a stamp or a script tells. */
+                data: schema
+                    .looseObject({ message: schema.string().exactOptional() })
+                    .exactOptional(),
+            }),
+        }),
+    ),
+});
 
 /** The start of a diagnostic Solid logs, its code in brackets, which Screen.faults reports. */
 const SOLID_DIAGNOSTIC = /^\[[A-Z_]+\] /u;
@@ -403,9 +427,49 @@ export class BrowserScreen {
             return schema.json().parse(await this.call("screen", "observe", observation));
         }
         const { frame, locator } = await this.#enter(Locator.parse(Reflect.get(observation, key)));
+
+        // trace the page restyling for one more element
+        if ("restyles" in observation) {
+            return await this.#restyles(frame, locator);
+        }
         const entered = Observation.parse({ ...observation, [key]: locator });
 
         return schema.json().parse(await this.#call(frame, "screen", "observe", [entered]));
+    }
+
+    /** Count the elements the browser restyles for one put into the element a locator matches. */
+    async #restyles(frame: Frame, locator: Locator): Promise<number> {
+        // trace the page as the element comes, which Chromium does for one page at a time
+        const browser = present(this.page.context().browser(), "the page's browser");
+        await browser.startTracing(this.page, { categories: ["devtools.timeline"] });
+        let trace: Uint8Array;
+        try {
+            await this.#call(frame, "screen", "restyle", [locator]);
+        } finally {
+            trace = await browser.stopTracing();
+        }
+
+        // find the two stamps of the page
+        const { traceEvents } = Trace.parse(JSON.parse(new TextDecoder().decode(trace)));
+        const stamps = traceEvents.filter(({ args }) => args.data?.message === RESTYLE_STAMP);
+        const [start, end] = [
+            present(stamps[0], "the first stamp"),
+            present(stamps[1], "the second stamp"),
+        ];
+
+        // find the style passes between them, at least the one of the element itself
+        const passes = traceEvents.filter(
+            ({ name, pid, ts }) =>
+                name === "UpdateLayoutTree" && pid === start.pid && ts >= start.ts && ts <= end.ts,
+        );
+        if (passes.length === 0) {
+            throw new TypeError("the trace has no style pass for the element");
+        }
+
+        // add up the elements they styled
+        const counts = passes.map(({ args }) => present(args.elementCount, "a pass's elements"));
+
+        return counts.reduce((sum, count) => sum + count, 0);
     }
 
     /** Settle a frame's screen, finishing finite animations in the same call when asked. */

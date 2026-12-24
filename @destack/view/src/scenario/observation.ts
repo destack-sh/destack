@@ -57,6 +57,10 @@ export const Observation = schema.union([
         count: Locator,
     }),
     schema.object({
+        /** How many elements Chromium restyles for one put into the element. */
+        restyles: Locator,
+    }),
+    schema.object({
         /** The markup of the whole screen, popovers included. */
         markup: schema.object({}),
     }),
@@ -82,6 +86,7 @@ export const LOCATED_OBSERVATIONS = [
     "of",
     "visible",
     "count",
+    "restyles",
 ] as const satisfies readonly ObservationKey[];
 
 /** A key of an observation. */
