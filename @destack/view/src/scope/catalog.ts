@@ -24,6 +24,7 @@ import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
     action,
+    createDeferred,
     createEffect,
     createMemo,
     createOptimistic,
@@ -390,13 +391,16 @@ export class LayoutQuery<Row extends ObjectRow> {
             },
         );
 
-        // place a saved layout as current, so the shell can star it
+        // place a saved layout as current once it loads, so the shell can star it
         const actions = useActions();
+        const saved = createDeferred(() => this.catalog.saved(this.name()), {
+            loadingValue: undefined,
+        });
         onCleanup(
             actions.place(() => {
-                const saved = this.catalog.saved(this.name());
+                const current = saved();
 
-                return saved === undefined ? new Place() : Place.current(saved);
+                return current === undefined ? new Place() : Place.current(current);
             }),
         );
 

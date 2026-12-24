@@ -446,7 +446,12 @@ export class ActionHost {
         const isHere = isOpen || governing === scope;
         const decider = isHere ? client : await this.client(governing, signal);
         await decider.$declare(types);
-        yield* Subscription.values(decider.$source.check(object, check), signal);
+        const live = decider.$source.check(object, check);
+        try {
+            yield* Subscription.values(live, signal);
+        } finally {
+            await live.close();
+        }
     }
 
     /** Take the client of the universe the page's people live in. */
@@ -838,8 +843,15 @@ export class ActionRegistry {
         return await this.#allowed(this.actions(element), element, this.places(element));
     }
 
-    /** Decide some checks once, none passing before the page has a host. */
-    async #isPermitted(checks: readonly PermissionCheck[] | undefined): Promise<boolean> {
+    /** Decide an action's checks once, none passing before the page has a host. */
+    async #isPermitted(
+        action: Action,
+        element: Element | null,
+        given: JsonObject = {},
+    ): Promise<boolean> {
+        // read the checks once the values around the action load
+        const { checks } = await until(() => ({ checks: this.checks(action, element, given) }));
+
         // take the first answer
         const deciding = new AbortController();
         try {
@@ -934,7 +946,7 @@ export class ActionRegistry {
             allowed.map(
                 async (action) =>
                     (action.call?.isCreation !== true && action.call?.parent === undefined) ||
-                    (await this.#isPermitted(this.checks(action, element))),
+                    (await this.#isPermitted(action, element)),
             ),
         );
 
@@ -2675,7 +2687,9 @@ export class ActionRegistry {
 
     /** Report whether a target is outside every view and every cover. */
     #isUncovered(target: EventTarget | null): boolean {
-        const isCovered = target instanceof Element && target.closest(COVERS) !== null;
+        // read no element on the server, which has none
+        const isCovered =
+            target !== null && target instanceof Element && target.closest(COVERS) !== null;
 
         return !isCovered && this.#mounted(target) === undefined;
     }
@@ -2857,14 +2871,9 @@ export class ActionRegistry {
             "destack.action.runner": handler === undefined ? "call" : "handler",
         });
 
-        // wait for the values around it, which a page still starting reads
-        const isCreating = handler === undefined && call?.isCreation === true;
-        if (isCreating) {
-            await until(() => this.#resolve(action, element, given));
-        }
-
         // tell a person who may not create there, before asking them for anything
-        if (isCreating && !(await this.#isPermitted(this.checks(action, element, given)))) {
+        const isCreating = handler === undefined && call?.isCreation === true;
+        if (isCreating && !(await this.#isPermitted(action, element, given))) {
             const objects: Message = { ...call.object.source.title, values: { count: 2 } };
             this.#reports.at(-1)?.({
                 ...ActionRegistry.change(action, given, null),
@@ -2878,7 +2887,8 @@ export class ActionRegistry {
 
         // resolve the inputs, and ask for those left, while creating more, or before a call
         //  removes for good
-        const first = this.#resolve(action, element, given);
+        const resolve = (values: JsonObject) => this.#resolve(action, element, values);
+        const first = handler === undefined ? await until(() => resolve(given)) : resolve(given);
         const asked =
             first.asked.length === 0
                 ? first.asked
@@ -2931,7 +2941,8 @@ export class ActionRegistry {
             return undefined;
         }
         const answered = { ...given, ...answer.values };
-        const resolved = this.#resolve(action, element, answered);
+        const resolved =
+            handler === undefined ? await until(() => resolve(answered)) : resolve(answered);
 
         // ask which fields to take once the answer picked the object
         const opened = resolved.asked.find(
@@ -3197,7 +3208,7 @@ export class ActionRegistry {
         const isNone = found.length === 0 && live.latest()?.isComplete === true;
         const isFirst = isNone && (await query).length === 0;
 
-        return isFirst && (await this.#isPermitted(this.checks(creation, element, started)))
+        return isFirst && (await this.#isPermitted(creation, element, started))
             ? { input, creation, values: started }
             : undefined;
     }

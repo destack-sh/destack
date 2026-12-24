@@ -245,9 +245,10 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         types.map((object) => [object, useReplica(object, options, sharing(object, types))]),
     );
 
-    // follow the opened replicas' connections until the mount ends, and tell of refused calls
+    // follow the opened replicas' connections until the component goes, and tell of refused calls
     const actions = useContext(ActionRegistryContext);
     const connections = new ObjectConnectionSet();
+    onCleanup(() => void connections.close().catch(reportError));
 
     // open each type's replica on first use
     const opened = async (object: ObjectType): Promise<ObjectReplica> => {
@@ -528,6 +529,13 @@ export class QueryState<Value> {
                 state.#observers.forEach((observer) => observer.error(error));
             }
         };
+
+        // fail a follow that never gets whole while it shows nothing
+        live.ready.catch((error: unknown) => {
+            if (state.#latest === undefined && state.#failure === undefined) {
+                fail(error);
+            }
+        });
 
         // take the latest value and each next one as the client takes it, failing a closed replica
         const stop = live.listen({

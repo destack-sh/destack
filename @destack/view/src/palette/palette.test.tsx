@@ -173,10 +173,13 @@ test("run keys and open actions", () => {
     const field = document.createElement("input");
     const editable = document.createElement("div");
     editable.contentEditable = "true";
-    document.body.append(field, editable);
+    const readonly = document.createElement("div");
+    readonly.role = "textbox";
+    document.body.append(field, editable, readonly);
     onTestFinished(() => {
         field.remove();
         editable.remove();
+        readonly.remove();
     });
 
     // press the page's keys, then the person's over a page where they rebound copy
@@ -184,6 +187,7 @@ test("run keys and open actions", () => {
     press("c");
     press("c", field);
     press("c", editable);
+    press("c", readonly);
     press("s", field);
     first.stop();
     const rebound = palette({ [DeclarationReference.key(copyLink.reference)]: "mod+shift+l" });

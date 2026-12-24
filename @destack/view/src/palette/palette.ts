@@ -7,7 +7,7 @@ import { type JsonObject, nth, present } from "@destack/schema";
 import { type Address, Keybinding } from "@destack/object";
 import type { ActionDeclaration } from "./declaration.ts";
 import type { ActionEntry } from "./entry.ts";
-import type { ActionRegistry } from "../page/action.ts";
+import { type ActionRegistry, isTextField } from "../page/action.ts";
 import { palette, redo, undo } from "../declare/action.ts";
 import type { FrameResult } from "../frame/method.ts";
 import type { Navigation } from "@destack/environment/browser";
@@ -84,7 +84,7 @@ export class Palette {
             // leave the keys to the open palette
             if (this.opening() !== null) {
                 // take the early keys
-                if (Keyboard.isPrintable(event) && !Palette.#isField(event.target)) {
+                if (Keyboard.isPrintable(event) && !isTextField(event.target)) {
                     event.preventDefault();
                     this.type(event.key);
                 }
@@ -113,7 +113,7 @@ export class Palette {
                 throw new TypeError("the desktop chose an action outside the Edit menu");
             }
             // run a field's own
-            else if (Palette.#isField(focus)) {
+            else if (isTextField(focus)) {
                 Palette.#edit(action.name);
             }
             // else run the view's or the page's, if it has one
@@ -133,7 +133,7 @@ export class Palette {
     #press(event: KeyboardEvent, when: "now" | "later"): boolean {
         // read the keys bound at the focus
         const focus = this.#actions.target(event);
-        const isField = Palette.#isField(event.target);
+        const isField = isTextField(event.target);
         const bindings = this.keybindings(focus).filter(({ action, focus: allowed }) => {
             // refuse what destroys for a late press, as the person saw nothing of it
             const actions = this.#at(action, focus);
@@ -182,7 +182,7 @@ export class Palette {
     /** Run a press again once it can, unless the person moves on before. */
     #wait(event: KeyboardEvent, signal: AbortSignal): void {
         // leave what something took, and a field's own
-        if (event.defaultPrevented || Palette.#isField(event.target)) {
+        if (event.defaultPrevented || isTextField(event.target)) {
             return;
         }
 
@@ -195,7 +195,7 @@ export class Palette {
         window.addEventListener(
             "focusin",
             ({ target }) => {
-                if (Palette.#isField(target)) {
+                if (isTextField(target)) {
                     waiting.abort();
                 }
             },
@@ -360,16 +360,6 @@ export class Palette {
             actions: [...listed, ...own],
             objects: object === null ? [...selected] : [object],
         };
-    }
-
-    /** Report whether a target is a field, which handles keys such as undo itself. */
-    static #isField(target: EventTarget | null): boolean {
-        return (
-            target instanceof HTMLInputElement ||
-            target instanceof HTMLTextAreaElement ||
-            target instanceof HTMLSelectElement ||
-            (target instanceof HTMLElement && target.isContentEditable)
-        );
     }
 
     /** Run an editing command, such as undo, in the focused field. */

@@ -16,6 +16,7 @@ import {
     field,
     layout,
     Layout,
+    Place,
     property,
 } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
@@ -26,11 +27,14 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
 import { arrangements } from "../setting/arrangement.ts";
 import { Scope } from "@destack/sync";
+import type { JSX } from "@solidjs/web";
 import { expect, onTestFinished, test } from "@destack/test";
+import { defineRoute, defineView } from "../declare/view.ts";
+import { Outlet } from "../location/index.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
-import { LayoutCatalog, useClient, useQuery } from "./index.ts";
+import { LayoutCatalog, LayoutQuery, useClient, useQuery } from "./index.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
@@ -147,48 +151,11 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
     );
 
     // show the declared and derived layouts
-    const element = document.createElement("main");
-    onTestFinished(
-        renderView(() => <Layouts />, element, {
-            package: import.meta.destack.package,
-            actions: new ActionRegistry(),
-            theme: destackTheme,
-            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.of({
-                context: ViewContext.parse({
-                    installation: {
-                        id: "installation-01996ab0-0000-7000-8000-000000000013",
-                        name: "home",
-                    },
-                    space: SPACE_ID,
-                    account: "account-01996ab0-0000-7000-8000-000000000014",
-                    address: "@example",
-                    view: "cards",
-                    build: Digest.parse(
-                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    ),
-                    base: "",
-                    root: "/cards",
-                    universe: "https://destack.app",
-                    catalogs: [],
-                    locale: "en",
-                    timeZone: "UTC",
-                    user: USER,
-                }),
-                clients: () =>
-                    new Map<string, ObjectReplica>([
-                        [SPACE_ID, space],
-                        [USER.id, person],
-                    ]),
-                signal: new AbortController().signal,
-                open: (scope) => {
-                    throw new TypeError(`a test page opens no '${scope}'`);
-                },
-            }),
-            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-            environment: tab,
-        }),
-    );
+    const clients = new Map<string, ObjectReplica>([
+        [SPACE_ID, space],
+        [USER.id, person],
+    ]);
+    const element = renderPage(() => <Layouts />, new ActionRegistry(), clients, tab);
     const output = () => element.querySelector("output")?.textContent;
     await changed(element, () => (output() ?? "") !== "", RENDER_MILLISECONDS);
     const declared = output();
@@ -264,6 +231,109 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
         "properties.priority:enum | ",
     ]);
 });
+
+/** Follow the cards of the space by their layout. */
+function Cards() {
+    const client = useClient({ card });
+    const query = new LayoutQuery(client.card, { catalog: new LayoutCatalog(card), within: {} });
+
+    return <output>{query.name()}</output>;
+}
+
+/** The view of the cards. */
+const cards = defineView({
+    name: "cards",
+    title: t`Cards`,
+    objects: [card, layout, property],
+    routes: [defineRoute("/", { title: t`Cards`, component: async () => ({ default: Cards }) })],
+    component: async () => ({ default: () => <Outlet view={cards} /> }),
+});
+
+test("place a saved layout as current once it loads", async () => {
+    // save the open layout of the space
+    const { simulation, tab } = testWorld();
+    const environment = simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    await using served = await openSettingStore({
+        settings: [arrangements],
+        scope: USER,
+        simulation,
+    });
+    const person = await served.replicate(
+        { setting, deviceSetting },
+        { scope: USER.id, caller: USER },
+    );
+    const { id } = await space.layout.create({
+        of: card.typeReference,
+        name: "open",
+        title: t`Open`,
+        layout: { display: { kind: "board" }, groupBy: ["state"] },
+    }).predicted;
+
+    // read the page's places as its cards mount, then once their layouts load
+    const actions = new ActionRegistry();
+    const clients = new Map<string, ObjectReplica>([
+        [SPACE_ID, space],
+        [USER.id, person],
+    ]);
+    const element = renderPage(() => <Outlet view={cards} />, actions, clients, tab);
+    const loading = Place.currents(actions.places(null));
+    await changed(element, () => element.textContent === "open", RENDER_MILLISECONDS);
+
+    expect({ loading, loaded: Place.currents(actions.places(null)) }).toEqual({
+        loading: [],
+        loaded: [layout.reference(SPACE_ID, id)],
+    });
+});
+
+/** Render a part of the cards' page over some open scopes. */
+function renderPage(
+    part: () => JSX.Element,
+    actions: ActionRegistry,
+    clients: ReadonlyMap<string, ObjectReplica>,
+    tab: ReturnType<typeof testWorld>["tab"],
+): HTMLElement {
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(part, element, {
+            package: import.meta.destack.package,
+            actions,
+            theme: destackTheme,
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            mount: ViewMount.of({
+                context: ViewContext.parse({
+                    installation: {
+                        id: "installation-01996ab0-0000-7000-8000-000000000013",
+                        name: "home",
+                    },
+                    space: SPACE_ID,
+                    account: "account-01996ab0-0000-7000-8000-000000000014",
+                    address: "@example",
+                    view: "cards",
+                    build: Digest.parse(
+                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    ),
+                    base: "",
+                    root: "",
+                    universe: "https://destack.app",
+                    catalogs: [],
+                    locale: "en",
+                    timeZone: "UTC",
+                    user: USER,
+                }),
+                clients: () => new Map(clients),
+                signal: new AbortController().signal,
+                open: (scope) => {
+                    throw new TypeError(`a test page opens no '${scope}'`);
+                },
+            }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            environment: tab,
+        }),
+    );
+
+    return element;
+}
 
 /** Open a space's objects offline, predicting every change locally. */
 async function openClient<

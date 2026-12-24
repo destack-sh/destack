@@ -110,8 +110,9 @@ function readTextAt(
     // read the field's chunks once for the component's lifetime
     const replica = useReplica(object, options);
     const schema = present(object.field(field)?.textSchema, `text field '${field}'`);
+    const refusal = new TypeError(`text field '${field}' at a log position refuses edits`);
     const refuse = (): never => {
-        throw new TypeError(`text field '${field}' at a log position refuses edits`);
+        throw refusal;
     };
     const read = createMemo(async () =>
         TextDocument.read(await replica().replica, object, id, field, { at }),
@@ -123,6 +124,7 @@ function readTextAt(
 
         return {
             schema,
+            end: AbortSignal.abort(refusal),
             read: () => rope,
             watch: (signal) => watchOnce(rope, signal),
             edit: refuse,

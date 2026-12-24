@@ -141,6 +141,14 @@ async function openClient(
     return client;
 }
 
+/** List the titles of the space's cards. */
+function CardTitles() {
+    const objects = useClient({ card });
+    const cards = useQuery(() => objects.card.findMany({}));
+
+    return <p>{cards().map((entry) => entry.title)}</p>;
+}
+
 /** List the space's cards by title, renaming one through the view's mutations. */
 function Cards() {
     const objects = useClient({ card });
@@ -611,6 +619,51 @@ test("follow a changing filter", async () => {
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
 });
 
+test("stop following a replica's connection once its component goes", async () => {
+    // count the follows of the connection
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    await client.card.create({ title: "Apples" }).predicted;
+    const { connection } = client.$source;
+    const watch = connection.watch.bind(connection);
+    let following = 0;
+    vi.spyOn(connection, "watch").mockImplementation(async function* (signal) {
+        following += 1;
+        try {
+            yield* watch(signal);
+        } finally {
+            following -= 1;
+        }
+    });
+
+    // show the cards of a component that goes later
+    const mount = ViewMount.of({
+        context: CONTEXT,
+        clients: () => new Map<string, ObjectReplica>([[SPACE_ID, client]]),
+        signal: new AbortController().signal,
+        open: noSpace,
+    });
+    const [isShown, setShown] = createSignal(true);
+    const { container } = render(
+        () => (
+            <MountRoot mount={mount}>
+                <Loading fallback={undefined}>
+                    <Show when={isShown()}>
+                        <CardTitles />
+                    </Show>
+                </Loading>
+            </MountRoot>
+        ),
+        { environment: tab },
+    );
+    await changed(container, () => container.textContent === "Apples", RENDER_MILLISECONDS);
+    expect(following).toBe(1);
+
+    // expect no follow without the component
+    setShown(false);
+    await expect.poll(() => following).toBe(0);
+});
+
 test("stop a follow between values", async () => {
     // follow the cards and take one value
     const { simulation } = testWorld();
@@ -723,6 +776,41 @@ test("reuse each row when another comes before it", async () => {
     const [before = [], after = []] = shown;
     expect(shown).toEqual(values);
     expect(after.map((row) => before.indexOf(row))).toEqual([-1, 0, 1]);
+});
+
+test("fail a follow that never gets whole only while it shows nothing", async () => {
+    // follow a query without rows and one with rows, neither whole
+    const refused = Promise.withResolvers<void>();
+    const failures: unknown[] = [];
+    const shown: (readonly string[])[] = [];
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    for (const value of [[], ["Apples"]]) {
+        const live = Subscription.from<readonly string[]>({
+            ready: refused.promise,
+            read: async () => value,
+            latest: () => undefined,
+            async *watch(signal) {
+                const position = { log: "cards", epoch: "0", sequence: 0 };
+                yield { value, position, isComplete: false };
+                await waitAborted(signal);
+            },
+            close: async () => {},
+        });
+        const state = QueryState.of(live, new Promise(() => {}), card, stopping.signal);
+        state.subscribe({
+            next: (rows) => void shown.push(rows),
+            error: (error) => void failures.push([value, error]),
+        });
+    }
+
+    // refuse both
+    await yieldToEventLoop();
+    const failure = new TypeError("the replica is gone");
+    refused.reject(failure);
+    await yieldToEventLoop();
+
+    expect({ shown, failures }).toEqual({ shown: [["Apples"]], failures: [[[], failure]] });
 });
 
 test("end a query quietly once its scope stops opening", async () => {

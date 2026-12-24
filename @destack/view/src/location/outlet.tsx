@@ -84,7 +84,7 @@ export function Outlet<State extends schema.Object>(
         actions.place(() => {
             const type = route().creation(properties.view);
 
-            return type === undefined ? new Place() : new Place().with(creating(type), {});
+            return type === undefined ? new Place() : new Place().with(creating(type), () => ({}));
         }),
     );
 

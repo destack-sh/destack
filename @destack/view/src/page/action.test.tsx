@@ -7,6 +7,7 @@ import { createEffect } from "../solid/effect.ts";
 import {
     archivable,
     type Action,
+    creating,
     Keybinding,
     defineAction,
     currentObject,
@@ -202,7 +203,7 @@ const plan = defineAction({
 
 /** Read a place showing a week. */
 function at(week: number): () => Place {
-    return () => new Place().with(visibleWeek, week);
+    return () => new Place().with(visibleWeek, () => week);
 }
 
 /** Press a key on an element, taken before when asked, reporting whether it is taken. */
@@ -911,8 +912,8 @@ test("list nearest actions", async () => {
     for (const each of [search, close, next, archive]) {
         actions.handle(each, { run: () => undefined });
     }
-    actions.place(() => new Place().with(notes, ["note"]), note);
-    actions.place((on) => (on === tab ? new Place().with(tabs, ["tab"]) : new Place()), tab);
+    actions.place(() => new Place().with(notes, () => ["note"]), note);
+    actions.place((on) => (on === tab ? new Place().with(tabs, () => ["tab"]) : new Place()), tab);
     const on = async (element: Element | null) =>
         (await actions.on(element)).map(({ name }) => name);
 
@@ -1576,6 +1577,54 @@ test("ask a board, which decides its own access, instead of the space with its r
     expect(answers).toEqual([false, false]);
 });
 
+test("close each check once its reader stops", async () => {
+    // count the checks open at the board
+    const [client, , , scope] = await openBoards({ card });
+    const { $source: source } = client;
+    const check = source.check.bind(source);
+    let open = 0;
+    vi.spyOn(source, "check").mockImplementation((...asked) => {
+        const live = check(...asked);
+        open += 1;
+
+        return {
+            ...live,
+            close: async () => {
+                open -= 1;
+                await live.close();
+            },
+        };
+    });
+    const registry = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    registry.attach(
+        {
+            open: async () => client,
+            clients: new Map([[client.$scope, client]]),
+            scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // follow two checks to their first answer, then stop
+    const reading = new AbortController();
+    const checks = ["read", "manage"].map((permission) => ({
+        ...board.reference(scope, client.$scope),
+        permission,
+    }));
+    const opened: number[] = [];
+    for await (const isPermitted of registry.permits(checks, reading.signal)) {
+        expect(isPermitted).toBe(false);
+        opened.push(open);
+        break;
+    }
+    reading.abort();
+    await expect.poll(() => [opened, open]).toEqual([[2], 0]);
+});
+
 test("offer to add what the home alone attaches to a memo", async () => {
     // let bulletins go on archivable objects, and leave them out of the page's types
     const memo = defineObject(
@@ -1798,8 +1847,8 @@ test("title a lone target and count several", async () => {
     const [both, one] = [document.createElement("section"), document.createElement("section")];
     document.body.append(both, one);
     onTestFinished(() => [both, one].forEach((each) => each.remove()));
-    actions.place(() => new Place().with(selected(card), [apples, bread]), both);
-    actions.place(() => new Place().with(selected(card), [apples]), one);
+    actions.place(() => new Place().with(selected(card), () => [apples, bread]), both);
+    actions.place(() => new Place().with(selected(card), () => [apples]), one);
     const localization = Localization.of("en", [], { timeZone: "UTC" });
 
     expect([
@@ -1850,7 +1899,7 @@ test("call across spaces", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     const several = [apples, cheese].filter((each) => each !== undefined);
-    const stop = actions.place(() => new Place().with(selected(card), several), part);
+    const stop = actions.place(() => new Place().with(selected(card), () => several), part);
 
     // finish them by the key, then once more, and nowhere
     const closing = new AbortController();
@@ -2024,7 +2073,7 @@ test("tell a deletion, then undo it", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     const selection = [note.policy.reference(client.$scope, id)];
-    const stop = actions.place(() => new Place().with(selected(note), selection), part);
+    const stop = actions.place(() => new Place().with(selected(note), () => selection), part);
     const told: Omit<ActionResult, "message">[] = [];
     const titles: string[] = [];
     const localization = Localization.of("en", [], { timeZone: "UTC" });
@@ -2110,7 +2159,7 @@ test("confirm a final delete by title", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     const stop = actions.place(
-        () => new Place().with(selected(note), [note.policy.reference(client.$scope, id)]),
+        () => new Place().with(selected(note), () => [note.policy.reference(client.$scope, id)]),
         part,
     );
     const localization = Localization.of("en", [], { timeZone: "UTC" });
@@ -2196,7 +2245,7 @@ test("offer the actions the caller may run", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     actions.place(
-        () => new Place().with(selected(memo), [memo.policy.reference(client.$scope, id)]),
+        () => new Place().with(selected(memo), () => [memo.policy.reference(client.$scope, id)]),
         part,
     );
 
@@ -2269,7 +2318,7 @@ test("ask for the fields the caller may write", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     actions.place(
-        () => new Place().with(selected(memo), [memo.policy.reference(client.$scope, id)]),
+        () => new Place().with(selected(memo), () => [memo.policy.reference(client.$scope, id)]),
         part,
     );
     const listed = await actions.at(part);
@@ -2358,7 +2407,7 @@ test("list an attached creation to those who may create it", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     const references = [first, second].map(({ id }) => memo.policy.reference(client.$scope, id));
-    actions.place(() => new Place().with(selected(memo), references), part);
+    actions.place(() => new Place().with(selected(memo), () => references), part);
 
     // refuse what the person asks for, after listing with their own access
     const creations = async () =>
@@ -2417,7 +2466,7 @@ test("check sharing an object by the permission its type shares by", async () =>
     const part = document.createElement("section");
     document.body.append(part);
     onTestFinished(() => part.remove());
-    actions.place(() => new Place().with(selected(memo), [groceries]), part);
+    actions.place(() => new Place().with(selected(memo), () => [groceries]), part);
     const share = relationship.action("create", client.$type(memo.typeReference));
 
     expect(actions.checks(share, part)).toEqual([{ ...groceries, permission: "share" }]);
@@ -2487,7 +2536,7 @@ test("write a command for each target or parent", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     const references = [first, second].map(({ id }) => memo.policy.reference(client.$scope, id));
-    actions.place(() => new Place().with(selected(memo), references), part);
+    actions.place(() => new Place().with(selected(memo), () => references), part);
 
     // write the commands of a stage and of a remark
     const offered = await actions.at(part);
@@ -2569,7 +2618,7 @@ test("offer the next states", async () => {
     document.body.append(part);
     onTestFinished(() => part.remove());
     actions.place(
-        () => new Place().with(selected(chore), [chore.policy.reference(client.$scope, id)]),
+        () => new Place().with(selected(chore), () => [chore.policy.reference(client.$scope, id)]),
         part,
     );
     const statesOf = async (action: Action) => {
@@ -2645,6 +2694,42 @@ test("ask a run with given values only for missing required ones", async () => {
             ["Apples open", "Bread open", "Dates open", "Dates done", "Eggs open"],
             ["Cheese open"],
         ],
+    });
+});
+
+test("press a creation's key while what it starts with loads", async () => {
+    // start cards in a list that loads their status
+    const { actions, state } = await openPage();
+    const list = Promise.withResolvers<"done">();
+    const load = (status: Promise<"done">) => {
+        const loaded = createRoot(() => createMemo(() => status));
+        onTestFinished(
+            actions.place(() => new Place().with(creating(card), () => ({ status: loaded() }))),
+        );
+    };
+    load(list.promise);
+
+    // answer the question with a title, while a nearer list loads
+    const told: string[] = [];
+    onTestFinished(actions.report(({ kind }) => void told.push(kind)));
+    actions.prompt(async () => {
+        load(frame().then(() => "done"));
+
+        return await Promise.resolve({ values: { title: "Dates" }, again: null });
+    });
+
+    // press the key before the first list loads
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    actions.listen(closing.signal);
+    const isTaken = pressOn(document.body, "c");
+    list.resolve("done");
+    await expect.poll(() => told.length).toBe(1);
+
+    expect({ isTaken, told, state: await state() }).toEqual({
+        isTaken: true,
+        told: ["succeeded"],
+        state: [["Apples open", "Bread open", "Dates done"], ["Cheese open"]],
     });
 });
 
