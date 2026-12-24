@@ -12,7 +12,7 @@ const WorkerMessage = schema.looseObject({
     method: schema.string().exactOptional(),
     params: schema.looseObject({ chunk: schema.string().exactOptional() }).exactOptional(),
     id: schema.number().exactOptional(),
-    result: schema.unknown(),
+    result: schema.unknown().exactOptional(),
     error: schema.looseObject({ message: schema.string() }).exactOptional(),
 });
 
