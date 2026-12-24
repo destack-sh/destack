@@ -1776,7 +1776,7 @@ function ActionChip(properties: {
                     <PopoverContent
                         align="start"
                         aria-label={input.title(locale())}
-                        xstyle={styles.beside}
+                        xstyle={!STRUCTURED_KINDS.has(input.type.kind) && styles.beside}
                     >
                         <Show
                             when={isCalendarType(input.type) ? input.type : undefined}
