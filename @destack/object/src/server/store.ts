@@ -1936,7 +1936,7 @@ export class ObjectStore {
         );
     }
 
-    /** Describe types, their packages' types and their references but known ones, else all served. */
+    /** Describe types with their packages' and referenced ones, except some, else all served. */
     types(
         types?: readonly ObjectTypeReference[],
         except?: ReadonlySet<string>,
