@@ -45,6 +45,9 @@ const SEARCH_PAUSE = 100;
 /** How long a search waits for a silent scope: 1 s, as a longer wait breaks a train of thought. */
 const SEARCH_TIMEOUT = 1000;
 
+/** How long changes rest before a search nobody sees reads again: 3 s, past a pause in typing. */
+const CHANGE_PAUSE = 3000;
+
 /** What a search finds now, which lists and palettes draw. */
 export interface SearchState {
     /** The text it found the choices by: the one typed, else what that most likely meant. */
@@ -86,6 +89,8 @@ export function useSearch(
         readonly where?: Accessor<JsonCondition> | undefined;
         /** The scope the scoped objects are in, any of the view when absent. */
         readonly scope?: Accessor<string> | undefined;
+        /** Whether a person sees it, which follows each change instead of reading after a pause. */
+        readonly isSeen?: Accessor<boolean> | undefined;
     },
 ): SearchState {
     // search the first text at once, and each later one once typing pauses
@@ -132,6 +137,38 @@ export function useSearch(
     // search again only on a new settled text
     const settled = createMemo(() => (text() === undefined ? undefined : active()));
 
+    // count the pauses after the device's changes while nobody sees the search
+    const isSeen = createMemo(() => options.isSeen?.() ?? true);
+    const [pauses, setPauses] = createSignal(0, { ownedWrite: true });
+    const pause = debounce(() => setPauses((count) => count + 1), CHANGE_PAUSE, clock);
+    createEffect(
+        () => (isSeen() ? [] : actions.clients().map((replica) => replica.$sync)),
+        (syncs) => {
+            // wait for a pause after each change
+            const stopping = new AbortController();
+            const wait = async (sync: ObjectReplica["$sync"]) => {
+                const first = sync.value;
+                for await (const next of sync.watch(stopping.signal)) {
+                    if (next !== first) {
+                        pause();
+                    }
+                }
+            };
+            for (const sync of syncs) {
+                wait(sync).catch((error: unknown) => {
+                    if (!stopping.signal.aborted) {
+                        reportError(error);
+                    }
+                });
+            }
+
+            return () => {
+                stopping.abort();
+                pause.clear();
+            };
+        },
+    );
+
     // the choices listed last, reused while they look the same
     let shown: readonly Choice[] = [];
 
@@ -139,7 +176,7 @@ export function useSearch(
     const searched = () => {
         // read the text and the options now, as a caller's getters may change them
         const current = settled();
-        const { scope, types, where, ...rest } = options;
+        const { scope, types, where, isSeen: _isSeen, ...rest } = options;
 
         // search the given scope, and the universe for universe objects
         const isGlobal = types?.some((type) => type.isGlobal) === true;
@@ -160,6 +197,8 @@ export function useSearch(
                   types,
                   rest,
                   where: where?.(),
+                  isFollowing: isSeen(),
+                  pauses: isSeen() ? 0 : pauses(),
               };
     };
     const find = () => {
@@ -170,7 +209,7 @@ export function useSearch(
         }
 
         // log each run
-        const { typed, replicas, types, rest, where: condition } = search;
+        const { typed, replicas, types, rest, where: condition, isFollowing } = search;
         telemetry.log.debug("destack.view.search.ran", {
             "destack.search.length": typed.length,
             "destack.search.scopes": replicas.map((replica) => replica.$scope),
@@ -200,7 +239,7 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, clock, stopping.signal, (results, isComplete) => {
+        return follow(searches, clock, isFollowing, stopping.signal, (results, isComplete) => {
             // keep each choice that looks the same, so its row stays mounted
             const found = merge(typed, results, options.limit, locale());
             shown = Choice.reuse(shown, found.choices);
@@ -338,10 +377,11 @@ interface ReplicaSearch {
     readonly live: Subscription<SearchResult>;
 }
 
-/** Follow searches together until the signal aborts, listing each change, then close them. */
+/** List what searches find together until the signal aborts, or once complete, then close them. */
 async function* follow(
     searches: readonly ReplicaSearch[],
     clock: Clock,
+    isFollowing: boolean,
     signal: AbortSignal,
     combine: (
         results: readonly (SearchResult & ReplicaSearch)[],
@@ -395,10 +435,13 @@ async function* follow(
             };
         });
 
-        // list what is found so far, or that nothing is once complete
+        // list what is found so far, or that nothing is once complete, where one read ends
         for await (const { results, isComplete } of watched) {
             if (isComplete || results.some(({ hits }) => hits.length > 0)) {
                 yield combine(results, isComplete);
+            }
+            if (isComplete && !isFollowing) {
+                return;
             }
         }
     } finally {

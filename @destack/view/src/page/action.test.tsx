@@ -2697,6 +2697,62 @@ test("pick from search results", async () => {
     expect(shown.filter((each) => each === "")).toEqual([]);
 });
 
+test("read a search nobody sees once after ten changes", async () => {
+    // search for the last cards, counting the reads of the space
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    const searched = vi.spyOn(first, "$search");
+    const [isSeen, setSeen] = createSignal(false);
+    const { container } = render(
+        () => {
+            const found = useSearch(() => "", {
+                types: [card],
+                limit: 2,
+                sort: "edited",
+                scope: () => first.$scope,
+                isSeen,
+            });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    const settle = async (expected: string) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(expected);
+
+        return searched.mock.calls.length;
+    };
+
+    // create ten cards, then rest
+    const { simulation } = testWorld();
+    const before = await settle("Bread,Apples");
+    for (let index = 0; index < 10; index += 1) {
+        await first.card.create({ title: `Card ${String(index)}` });
+        await simulation.sleep(500);
+    }
+    flush();
+    const during = { titles: container.textContent, reads: searched.mock.calls.length };
+    await simulation.sleep(3000);
+    const after = await settle("Card 9,Card 8");
+
+    // follow each change once a person sees it
+    setSeen(true);
+    flush();
+    await first.card.create({ title: "Card 10" });
+    const seen = await settle("Card 10,Card 9");
+
+    expect({ during, reads: { after: after - before, seen: seen - after } }).toEqual({
+        during: { titles: "Bread,Apples", reads: before },
+        reads: { after: 1, seen: 1 },
+    });
+});
+
 test("narrow search results at once as a person types", async () => {
     // add two cards a search finds by one word
     const { actions, clients } = await openPage();
