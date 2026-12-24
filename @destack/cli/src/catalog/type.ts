@@ -1474,7 +1474,7 @@ function plain(title: Message | string): string {
 
 /** Report whether a method writes the values of a type's properties. */
 function takesProperties(type: ObjectType, method: string): boolean {
-    return type.inputs(method).some(({ name }) => name === "properties");
+    return type.hasInput(method, "properties");
 }
 
 /** Build the command that calls one method, on an object or on the collection. */

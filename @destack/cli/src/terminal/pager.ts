@@ -703,9 +703,9 @@ function answerOf(question: Question, text: string): Typed {
         input.type.kind === "time" ||
         input.type.kind === "duration"
     ) {
-        return Number.isFinite(number) && input.takes(number) ? { value: number } : "invalid";
+        return Number.isFinite(number) && input.accepts(number) ? { value: number } : "invalid";
     } else if (input.type.kind === "date") {
-        return input.takes(text) ? { value: text } : "invalid";
+        return input.accepts(text) ? { value: text } : "invalid";
     } else if (input.type.kind === "boolean") {
         return text === "yes" ? { value: true } : text === "no" ? { value: false } : "invalid";
     } else if (input.type.kind === "choice" || input.type.kind === "variant") {
