@@ -83,6 +83,7 @@ import {
     mapValues,
     present,
     schema,
+    TimeZone,
 } from "@destack/schema";
 import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, unmounted } from "./context.ts";
@@ -2953,8 +2954,9 @@ export class ActionRegistry {
 
     /** Place a new object that needs a time over the next hour, from a half hour on. */
     static #placed(call: ActionCall, asked: readonly ActionInput[], moment: Moment): JsonObject {
-        // start at the next half hour
-        const start = Math.ceil(moment.now / HALF_HOUR) * HALF_HOUR;
+        // start at the next half hour of the person's clock
+        const offset = TimeZone.offset(moment.timeZone, moment.now);
+        const start = Math.ceil((moment.now + offset) / HALF_HOUR) * HALF_HOUR - offset;
         const placed =
             call.object.timed?.place({ start, end: start + 2 * HALF_HOUR }, moment) ?? {};
 

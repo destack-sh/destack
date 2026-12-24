@@ -2548,6 +2548,9 @@ test("start a creation in the only parent the person may add to", async () => {
 });
 
 test("start a creation that needs a time at the next half hour", async () => {
+    // live a quarter hour off UTC's half hours
+    testWorld({ timeZone: "Asia/Kathmandu" });
+
     // plan talks at a time, and errands with or without one
     const owner = field.reference(principal.user).caller();
     const startsAt = field.time().labeled(t`Start`);
@@ -2617,10 +2620,10 @@ test("start a creation that needs a time at the next half hour", async () => {
     await actions.run(talk.action("create"), null);
     await actions.run(errand.action("create"), null);
 
-    // take an hour from the first half hour after now
-    const halfHour = 30 * 60 * 1000;
-    const start = now + halfHour - (now % halfHour || halfHour);
-    expect(questions).toEqual([{ startsAt: start, endsAt: start + 2 * halfHour }, {}]);
+    // take an hour from the first quarter past or quarter to of UTC after now
+    const quarter = 15 * 60 * 1000;
+    const start = now + 2 * quarter - ((now + quarter) % (2 * quarter) || 2 * quarter);
+    expect(questions).toEqual([{ startsAt: start, endsAt: start + 4 * quarter }, {}]);
 });
 
 test("ask again for a refused creation with what the person gave", async () => {
