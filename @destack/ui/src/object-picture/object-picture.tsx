@@ -55,20 +55,15 @@ export function ObjectPicture(properties: ObjectPictureProperties): JSX.Element 
 
     return (
         <span data-slot="object-picture-holder" ref={setHolder} {...style.attrs(styles.holder)}>
-            <Show when={isNear()} fallback={<PictureLoading />}>
-                <PictureImage {...properties} holder={holder()} />
+            <Show when={isNear()}>
+                <ObjectPictureImage {...properties} holder={holder()} />
             </Show>
         </span>
     );
 }
 
-/** Render the room of a picture until it shows. */
-function PictureLoading(): JSX.Element {
-    return <span data-slot="loading" aria-busy="true" />;
-}
-
 /** Render an object's cover, else its app's preview, else the children. */
-function PictureImage(
+function ObjectPictureImage(
     properties: ObjectPictureProperties & {
         /** The element the picture is in, whose scheme it draws in. */
         readonly holder: HTMLElement | undefined;
@@ -98,7 +93,7 @@ function PictureImage(
     const stored = () => previews()[0];
 
     return (
-        <AsyncBoundary fallback={<PictureLoading />}>
+        <AsyncBoundary fallback={<span data-slot="loading" aria-busy="true" />}>
             <Show
                 when={cover()}
                 fallback={
