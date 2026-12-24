@@ -111,7 +111,9 @@ test("read the owner's home through the device", async () => {
     const stack = session.connection(installationPackage, world.owner.home, async () =>
         device.host({ space: world.owner.home }),
     );
-    const described = await stack.types(world.owner.home, [installation.typeReference]);
+    const described = await stack.types(world.owner.home, {
+        types: [installation.typeReference],
+    });
 
     // reach the same package through the machine as the owner's person, and through a target of no kind
     const people = `${PackageMount.path(machinePackage.id)}${PEOPLE_PATH}/${login}`;
@@ -119,7 +121,9 @@ test("read the owner's home through the device", async () => {
         `${people}/space/${world.owner.home}/${installationPackage.id}`,
         world.owner.home,
     );
-    const forwardedTypes = await forwarded.types(world.owner.home, [installation.typeReference]);
+    const forwardedTypes = await forwarded.types(world.owner.home, {
+        types: [installation.typeReference],
+    });
     const nowhere = device.loopback.connection(
         `${people}/elsewhere/${installationPackage.id}`,
         world.owner.home,
@@ -147,7 +151,11 @@ test("read the owner's home through the device", async () => {
     expect({
         described: described.map((type) => type.name),
         forwarded: forwardedTypes.map((type) => type.name).slice(0, 2),
-        nowhere: await refusal(nowhere.types(world.owner.home, [installation.typeReference])),
+        nowhere: await refusal(
+            nowhere.types(world.owner.home, {
+                types: [installation.typeReference],
+            }),
+        ),
         resolved,
         noSpace: await refusal(device.find(session, "nowhere", {})),
         types: [account.object.type, installed.object.type],

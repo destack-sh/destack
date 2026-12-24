@@ -11,6 +11,7 @@ import {
     type PushResult,
     type Signer,
     type StoreDescription,
+    type ObjectTypeRequest,
 } from "@destack/object";
 import type { SearchRequest, SearchResult } from "@destack/object/client";
 import { TaskGroup } from "@destack/environment";
@@ -128,10 +129,10 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     /** Describe object types the home serves as the space, every one when given none. */
     async types(
         scope: string,
-        types?: readonly sync.ObjectTypeReference[],
+        request?: ObjectTypeRequest,
         signal?: AbortSignal,
     ): Promise<ObjectDescription[]> {
-        return (await this.#signer([], undefined)).types(scope, types, signal);
+        return (await this.#signer([], undefined)).types(scope, request, signal);
     }
 
     /** Locate the scope: a space at itself, an account's scope at its account's home partition. */
