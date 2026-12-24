@@ -11,12 +11,16 @@ import {
     swatch,
     weight,
 } from "../token/tokens.stylex.ts";
+import { edge } from "./edge.stylex.ts";
 
 /** A button short of room, which shows its icon and clips its words. */
 const COMPACT = ":is([data-compact])";
 
-/** The last button of a row that ends at a panel's edge, where its icon or words end too. */
-const END = ":is([data-edge=end] > :nth-last-child(1 of :not([popover])))";
+/** Any button of a row that aligns its icons and words with both edges. */
+const START = ":is([data-edge=both] > *)";
+
+/** The last button of a row that aligns with its end, or any of one that aligns with both. */
+const END = ":is([data-edge=end] > :nth-last-child(1 of :not([popover])), [data-edge=both] > *)";
 
 /** The look every button shares, after shadcn/ui. */
 export const button = style.create({
@@ -39,6 +43,9 @@ export const button = style.create({
             "color, background-color, border-color, outline-color, opacity, transform",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
+        // move the padding past the row's edge
+        marginInlineStart: { default: null, [START]: edge.outset },
+        marginInlineEnd: { default: null, [END]: edge.outset },
     },
     /** A round button, such as a lone send icon. */
     round: {
@@ -48,6 +55,7 @@ export const button = style.create({
     flush: {
         height: "auto",
         paddingInline: 0,
+        [edge.outset]: "0px",
         verticalAlign: "baseline",
     },
 });
@@ -113,7 +121,7 @@ export const buttonColors = style.create({
     },
 });
 
-/** The height and padding of each size, the border counted inside the padding. */
+/** The height, padding and outset of each size, the border counted inside the padding. */
 export const buttonSizes = style.create({
     sm: {
         width: { default: null, [COMPACT]: size[1] },
@@ -122,7 +130,7 @@ export const buttonSizes = style.create({
             default: `calc(${space.controlSm} - ${stroke.border})`,
             [COMPACT]: `calc((${size[1]} - ${icon.base}) / 2 - ${stroke.border})`,
         },
-        marginInlineEnd: { default: null, [END]: `calc(-1 * ${space.controlSm})` },
+        [edge.outset]: `calc(-1 * ${space.controlSm})`,
     },
     default: {
         width: { default: null, [COMPACT]: size[2] },
@@ -131,7 +139,7 @@ export const buttonSizes = style.create({
             default: `calc(${space.controlBase} - ${stroke.border})`,
             [COMPACT]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
         },
-        marginInlineEnd: { default: null, [END]: `calc(-1 * ${space.controlBase})` },
+        [edge.outset]: `calc(-1 * ${space.controlBase})`,
     },
     lg: {
         width: { default: null, [COMPACT]: size[3] },
@@ -140,7 +148,7 @@ export const buttonSizes = style.create({
             default: `calc(${space.controlLg} - ${stroke.border})`,
             [COMPACT]: `calc((${size[3]} - ${icon.base}) / 2 - ${stroke.border})`,
         },
-        marginInlineEnd: { default: null, [END]: `calc(-1 * ${space.controlLg})` },
+        [edge.outset]: `calc(-1 * ${space.controlLg})`,
     },
 });
 
@@ -150,18 +158,18 @@ export const buttonSquares = style.create({
         width: size[1],
         height: size[1],
         paddingInline: 0,
-        marginInlineEnd: { default: null, [END]: `calc((${icon.base} - ${size[1]}) / 2)` },
+        [edge.outset]: `calc((${icon.base} - ${size[1]}) / 2)`,
     },
     default: {
         width: size[2],
         height: size[2],
         paddingInline: 0,
-        marginInlineEnd: { default: null, [END]: `calc((${icon.base} - ${size[2]}) / 2)` },
+        [edge.outset]: `calc((${icon.base} - ${size[2]}) / 2)`,
     },
     lg: {
         width: size[3],
         height: size[3],
         paddingInline: 0,
-        marginInlineEnd: { default: null, [END]: `calc((${icon.base} - ${size[3]}) / 2)` },
+        [edge.outset]: `calc((${icon.base} - ${size[3]}) / 2)`,
     },
 });
