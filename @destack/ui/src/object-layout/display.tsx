@@ -66,6 +66,7 @@ import {
     ActionBarMenu,
     removeItems,
 } from "../action/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import * as board from "../board/index.ts";
 import {
     CalendarEvent,
@@ -322,6 +323,7 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         object,
         layout: () => query.layout(),
         groups: () => query.groups(),
+        count: (group) => query.totals().groupCount(group),
         onLayoutChange: (layout) => void query.catalog.arrange(layout),
         ...(properties.onActiveChange === undefined
             ? {}
@@ -758,6 +760,16 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
     };
     const { rowOf, reference } = display;
 
+    // count the objects of a column, or of a lane across the columns
+    const count = (within: board.BoardTotal) => {
+        if ("column" in within) {
+            return query.totals().groupCount(groupOf(within.column, undefined));
+        }
+        const lane = lanes().find((each) => JSON.stringify(each.value) === within.lane);
+
+        return query.totals().laneCount(present(lane, `the lane '${within.lane}'`));
+    };
+
     // label a column by its group's value now, and read a card's text as typeahead reads it
     const label = (group: ObjectGroup<Row>) =>
         Choice.group(object, query.layout(), group, context(), locale()).title;
@@ -819,6 +831,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 label={locale().render(query.layout().title)}
                 scroll={display.scroll}
                 xstyle={styles.fill}
+                count={count}
                 order={Object.keys(query.layout().orderBy ?? {}).length === 0 ? "manual" : "sorted"}
                 selection={{
                     multiple: true,
@@ -847,7 +860,9 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                                         layout={query.layout()}
                                         group={group()}
                                     />
-                                    <board.BoardColumnCount />
+                                    <AsyncBoundary fallback={null}>
+                                        <board.BoardColumnCount />
+                                    </AsyncBoundary>
                                     <board.BoardColumnAdd />
                                 </board.BoardColumnHeader>
                                 <Show when={lanes().length === 0}>
@@ -880,7 +895,9 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                                     layout={query.layout()}
                                     group={lane()}
                                 />
-                                <board.BoardLaneCount />
+                                <AsyncBoundary fallback={null}>
+                                    <board.BoardLaneCount />
+                                </AsyncBoundary>
                             </board.BoardLaneHeader>
                             <board.BoardLaneRow>
                                 <For each={groups()} keyed={(group) => group.key}>

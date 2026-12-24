@@ -189,7 +189,6 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
     const phases = useContext(ObjectPhaseContext);
     phases?.add({ isEmpty: () => !isShown(), status: query.groups.status });
     const locale = useLocale();
-    const count = () => query.groups().reduce((total, group) => total + group.rows.length, 0);
 
     return (
         <Show when={isShown()}>
@@ -199,9 +198,9 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                     <SectionTitle>
                         {locale().capitalize(locale().render(object.declared.title, { count: 2 }))}
                     </SectionTitle>
-                    <Show when={query.groups.status() === "complete"}>
-                        <SectionCount>{count()}</SectionCount>
-                    </Show>
+                    <AsyncBoundary fallback={null}>
+                        <SectionCount>{locale().number(query.count())}</SectionCount>
+                    </AsyncBoundary>
                     <SectionActions>
                         <ObjectPhaseActions query={query} />
                     </SectionActions>

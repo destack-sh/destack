@@ -286,6 +286,8 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly layout: Accessor<Layout>;
     /** The objects in the layout's groups. */
     readonly groups: Accessor<readonly ObjectGroup<Row>[]>;
+    /** Count the objects of a group, absent for one not measured, those listed by default. */
+    readonly count?: (group: ObjectGroup<Row>) => number | undefined;
     /** Change the layout, such as folding a group. */
     readonly onLayoutChange: (layout: Layout) => void;
     /** Handle another object taking the focus. */
@@ -507,6 +509,13 @@ export class ObjectListState<Row extends ObjectRow> {
             this.#groups().find((group) => group.key === key),
             `the group '${key}'`,
         );
+    }
+
+    /** Count the objects of a group, absent for one not measured. */
+    count(group: ObjectGroup<Row>): number | undefined {
+        const { count } = this.#options;
+
+        return count === undefined ? group.rows.length : count(group);
     }
 
     /** List the groups by first letter. */
@@ -1000,7 +1009,14 @@ interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
     readonly state: Pick<
         ObjectListState<ObjectRow>,
-        "object" | "layout" | "isLetter" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
+        | "object"
+        | "layout"
+        | "count"
+        | "isLetter"
+        | "isCollapsed"
+        | "toggle"
+        | "picked"
+        | "pickGroup"
     >;
     /** The group. */
     readonly group: ObjectGroup;
@@ -1131,11 +1147,20 @@ export function ObjectListGroupTitle(): JSX.Element {
 
 /** Render how many objects a group has. */
 export function ObjectListGroupCount(): JSX.Element {
+    // write the count, nothing for a group not measured
     const heading = useHeading();
+    const locale = useLocale();
+    const count = () => {
+        const objects = heading.state.count(heading.group);
+
+        return objects === undefined ? undefined : locale().number(objects);
+    };
 
     return (
         <GroupDetail>
-            <span {...style.attrs(styles.count)}>{heading.group.rows.length}</span>
+            <AsyncBoundary fallback={null}>
+                <span {...style.attrs(styles.count)}>{count()}</span>
+            </AsyncBoundary>
         </GroupDetail>
     );
 }

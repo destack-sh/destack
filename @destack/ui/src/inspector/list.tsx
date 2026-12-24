@@ -10,6 +10,7 @@ import { bar } from "../shell/bands.stylex.ts";
 import {
     type Accessor,
     createContext,
+    createDeferred,
     createMemo,
     For,
     type JSX,
@@ -117,15 +118,17 @@ export class InspectorListState {
             return this.catalog.layout(name ?? present(first, `a layout of '${object.name}'`).name);
         });
 
-        // count the objects the filter leaves
+        // count the objects the filter leaves, without the layout's groups
         const client = useClient({ object });
-        const totals = useQuery(() =>
-            client.object.totals({
-                layout: { ...this.layout(), totals: { count: { function: "count" } } },
+        const totals = useQuery(() => {
+            const { groupBy: _groupBy, ...ungrouped } = this.layout();
+
+            return client.object.totals({
+                layout: { ...ungrouped, totals: {} },
                 ...this.where(list().filter),
-            }),
-        );
-        this.count = () => Number(totals().of()?.["count"] ?? 0);
+            });
+        });
+        this.count = createDeferred(() => totals().count());
     }
 
     /** Read the part of a query that finds the list's objects under some conditions. */

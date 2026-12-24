@@ -16,7 +16,7 @@ import { bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { type Direction, t } from "@destack/locale";
+import { type Direction, type Localization, t } from "@destack/locale";
 import {
     isTextField,
     handle,
@@ -487,6 +487,9 @@ export interface BoardComposition {
     readonly opener: BoardOpener;
 }
 
+/** What a board counts the cards of: a column across its lanes, or a lane across its columns. */
+export type BoardTotal = { readonly column: string } | { readonly lane: string };
+
 /** The properties of a board, the native element's attributes included. */
 export interface BoardProperties extends SortableElementProperties<
     JSX.HTMLAttributes<HTMLDivElement>
@@ -511,6 +514,8 @@ export interface BoardProperties extends SortableElementProperties<
     readonly dropTypes?: readonly string[];
     /** Handle an item of another view dropped into a cell. */
     readonly onReceive?: (drop: BoardDrop) => void;
+    /** Count the cards of a column or a lane, those drawn by default. */
+    readonly count?: (within: BoardTotal) => number | undefined;
     /** How the cells order their cards, by hand by default. */
     readonly order?: BoardOrder;
     /** The selected cards, controlled or the board's, replacing on a plain press by default. */
@@ -999,8 +1004,15 @@ export class BoardState {
             : this.#locale().render(t`${column} for ${this.laneOf(cell.lane).label()}`);
     }
 
-    /** Count the cards of a column across its lanes, or of a lane across its columns. */
-    count(within: { readonly column: string } | { readonly lane: string }): number {
+    /** Count the cards of a column or a lane, absent for one its owner has not counted. */
+    count(within: BoardTotal): number | undefined {
+        // ask the owner, whose cells may have more cards than they draw
+        const { count } = this.properties;
+        if (count !== undefined) {
+            return count(within);
+        }
+
+        // count the cards the cells draw
         return this.cells()
             .filter((cell) =>
                 "column" in within ? cell.column === within.column : cell.lane === within.lane,
@@ -1010,9 +1022,11 @@ export class BoardState {
 
     /** Report whether a column has more cards than its limit. */
     isOver(column: string): boolean {
+        // report none without a limit, nor before the count
         const limit = this.columnOf(column).limit();
+        const count = limit === undefined ? undefined : this.count({ column });
 
-        return limit !== undefined && this.count({ column }) > limit;
+        return limit !== undefined && count !== undefined && count > limit;
     }
 
     /** Report whether a column is hidden. */
@@ -1728,6 +1742,13 @@ export function BoardColumnList(
     );
 }
 
+/** Write how many cards a column or a lane has, nothing for one not counted. */
+function counted(board: BoardState, within: BoardTotal, locale: Localization): string | undefined {
+    const count = board.count(within);
+
+    return count === undefined ? undefined : locale.number(count);
+}
+
 /** Render the list of hidden columns, each a place cards drop. */
 export function BoardHiddenList(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
@@ -1787,9 +1808,7 @@ export function BoardHiddenList(
                                                 {column.label()}
                                             </span>
                                             <span {...style.attrs(styles.count)}>
-                                                {locale().number(
-                                                    board.count({ column: column.key }),
-                                                )}
+                                                {counted(board, { column: column.key }, locale())}
                                             </span>
                                             <button
                                                 type="button"
@@ -1893,10 +1912,10 @@ export function BoardColumnCount(
     const locale = useLocale();
     const rest = omit(properties, "children");
     const count = () => {
-        const cards = locale().number(board.count({ column: column.key }));
+        const cards = counted(board, { column: column.key }, locale());
         const limit = column.limit();
 
-        return limit === undefined
+        return cards === undefined || limit === undefined
             ? cards
             : locale().render(t`${cards} of ${locale().number(limit)}`);
     };
@@ -2076,7 +2095,7 @@ export function BoardLaneCount(
 
     return renderElement("span", "board-lane-count", rest, styles.count, {
         get children() {
-            return locale().number(board.count({ lane: lane.key }));
+            return counted(board, { lane: lane.key }, locale());
         },
     });
 }
