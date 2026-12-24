@@ -4,6 +4,9 @@ import type { BuildReader } from "@destack/package/manifest";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { type Digest, JsonValue, present } from "@destack/schema";
 import type { InstanceExit, InstanceSpec, Runtime } from "../runtime/index.ts";
+import { RuntimeRun } from "../runtime/run.ts";
+import { Answer } from "@destack/object";
+import type { RunFunction } from "@destack/object/workload";
 import type { BuildStore } from "@destack/build/store";
 
 /** Answer a call forwarded to an instance, in the partition it names. */
@@ -107,12 +110,14 @@ export class TestRuntime implements Runtime {
         path: string,
         name: string,
         input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
     ): Promise<JsonValue> {
         return await runInProcess(
             await this.#builds.root(image),
             path,
             name,
             input,
+            functions,
             this.#scheduler,
         );
     }
@@ -124,6 +129,7 @@ export async function runInProcess(
     path: string,
     name: string,
     input: readonly JsonValue[],
+    functions: Readonly<Record<string, RunFunction>>,
     scheduler: Scheduler,
 ): Promise<JsonValue> {
     // find the export the module path belongs to, and import it by the package's name
@@ -144,5 +150,13 @@ export async function runInProcess(
         throw new TypeError(`'${specifier}' must export a function '${name}'`);
     }
 
-    return JsonValue.of(await Reflect.apply(called, undefined, [...input]));
+    // run it with its functions
+    const run = new RuntimeRun(specifier, name, functions);
+    const call = async (given: string, value: unknown) =>
+        Answer.result(await run.call({ name: given, input: value }));
+    try {
+        return JsonValue.of(await Reflect.apply(called, undefined, [...input, call]));
+    } finally {
+        await run.close();
+    }
 }

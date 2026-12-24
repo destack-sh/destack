@@ -1,6 +1,11 @@
+import { Deadline, waitAborted } from "@destack/environment";
 import { WorkerdEnvironment } from "@destack/environment/workerd";
+import { Failure } from "@destack/error";
 import { WorkloadPath } from "@destack/package";
+import { schema } from "@destack/schema";
+import { CallError } from "@destack/object/error";
 import { Egress } from "@destack/object";
+import type { RunFunction } from "@destack/object/workload";
 import { AlarmClock } from "@destack/db/database";
 import {
     FacetHost,
@@ -9,6 +14,7 @@ import {
     PartitionName,
     type PartitionState,
 } from "../instance.ts";
+import { WorkerdRuntime } from "../runtime.ts";
 
 /** The scenario's bindings: the partitions, the loader, and the echo workload's module. */
 interface ScenarioBindings extends PartitionBindings {
@@ -24,6 +30,11 @@ interface ScenarioBindings extends PartitionBindings {
     readonly SERVED: string;
 }
 
+/** Refuse what only an installed package's run reads. */
+function absent(): never {
+    throw new TypeError("the scenario runs modules, which need no space");
+}
+
 /** A partition's object: the space's with its installations' facets, or a partition's. */
 export class Partition {
     /** The object's name. */
@@ -34,6 +45,8 @@ export class Partition {
     readonly #alarms: AlarmClock;
     /** The facets the object hosts. */
     readonly #facets: FacetHost;
+    /** The runtime that runs exports. */
+    readonly #runtime: WorkerdRuntime;
 
     /** Take the object's name, state and bindings. */
     constructor(
@@ -45,6 +58,21 @@ export class Partition {
         this.#bindings = bindings;
         this.#alarms = new AlarmClock(state.storage, state.storage);
         this.#facets = new FacetHost(state, bindings, WorkerdEnvironment.system, this.#alarms);
+        const { PARTITION, LOADER } = bindings;
+        this.#runtime = new WorkerdRuntime({
+            instances: PARTITION,
+            facet: (installation) => this.#facets.facet(installation),
+            loader: LOADER,
+            space: bindings.SPACE,
+            egress: Egress.path,
+            workloadTelemetry: { delay: 5000 },
+            url: absent,
+            universe: absent,
+            identity: absent,
+            random: WorkerdEnvironment.system.random,
+            telemetry: WorkerdEnvironment.system.telemetry,
+            host: absent,
+        });
     }
 
     /** Serve a facet, the space's build and its calls out. */
@@ -70,6 +98,18 @@ export class Partition {
                 ? Response.json({ [this.#bindings.MODULE_NAME]: this.#bindings.MODULE })
                 : Response.json({ message: "the instance secret is invalid" }, { status: 401 });
         }
+        // call a function for a run, and refuse a call of no such run
+        else if (url.pathname === WorkloadPath.run) {
+            return await this.#runtime
+                .call(request)
+                .catch((error: unknown) =>
+                    CallError.response(error, WorkerdEnvironment.system.telemetry),
+                );
+        }
+        // run an export of the module in the body
+        else if (url.pathname === "/run") {
+            return Response.json(await this.#run(url, await request.text()));
+        }
         // accept the space's calls out
         else if (url.pathname.startsWith(Egress.path)) {
             return Response.json({ calls: [] });
@@ -78,6 +118,45 @@ export class Partition {
         else {
             return new Response(null, { status: 404 });
         }
+    }
+
+    /** Run an export of a module, telling its outcome and what settled before it. */
+    async #run(url: URL, module: string): Promise<unknown> {
+        // greet by name, or write until the run ends and a little longer
+        const { clock, telemetry } = WorkerdEnvironment.system;
+        const settled: string[] = [];
+        const functions: Readonly<Record<string, RunFunction>> = {
+            greet: async ({ name }) => `Hello ${schema.string().parse(name)}`,
+            write: async (_input, signal) => {
+                // settle a little after the run ends
+                await waitAborted(signal);
+                await clock.sleep(10);
+                settled.push("write");
+
+                return null;
+            },
+        };
+
+        // run it within the deadline the scenario gives
+        const { context } = telemetry;
+        const deadline = Deadline.after(Number(url.searchParams.get("within")), clock);
+        const name = url.searchParams.get("name") ?? "";
+        const input = name === "converse" ? [["Ada", "Ben"]] : [];
+        const outcome = await context.with(Deadline.set(context.active(), deadline), () =>
+            this.#runtime
+                .runModule(
+                    { modules: new Map([["run.js", module]]), main: "run.js", path: "run.js" },
+                    name,
+                    input,
+                    functions,
+                )
+                .then(
+                    (result) => ({ result }),
+                    (error: unknown) => ({ failure: Failure.of(error).message }),
+                ),
+        );
+
+        return { ...outcome, settled };
     }
 
     /** Hand an accepted WebSocket's message to its installation's workload. */

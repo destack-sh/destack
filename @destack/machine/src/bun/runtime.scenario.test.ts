@@ -1,3 +1,4 @@
+import { Deadline, waitAborted } from "@destack/environment";
 import { BuildImage } from "@destack/package/manifest";
 import type { InstanceExit } from "../runtime/runtime.ts";
 import { Program } from "@destack/package/bun";
@@ -8,9 +9,9 @@ import { join } from "node:path";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Caller, CALLER_HEADER, principal } from "@destack/access";
 import { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { PackageMount } from "@destack/object";
-import { WORKLOAD_FORMAT } from "@destack/object/workload";
+import { type RunFunction, WORKLOAD_FORMAT } from "@destack/object/workload";
 import { Scope } from "@destack/sync";
 import { BunRuntime } from "./runtime.ts";
 import type { InstanceSpec } from "../runtime/runtime.ts";
@@ -317,8 +318,12 @@ test("run an instance as a process", async () => {
     });
 });
 
-test("call an export in a sandbox", async () => {
-    // run sandboxed calls beside a store
+/** The path of the exports the runs call. */
+const RUNS_PATH = "bun/index.js";
+
+/** Serve a build whose exports call functions, each run in a sandbox. */
+async function openRuns() {
+    // keep the builds in a store
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
     onTestFinished(() => world.files.remove(directory, { recursive: true }));
@@ -377,7 +382,35 @@ test("call an export in a sandbox", async () => {
         "@example/notes",
         "app",
         2,
-        'import { marker } from "@example/kit";\nexport function describe() { return marker; }\n',
+        `import { marker } from "@example/kit";
+        export function describe() { return marker; }
+        export async function converse(names, call) {
+            console.log("greeting");
+            const greeted = await Promise.all(names.map((name) => call("greet", { name })));
+            const refused = [];
+            for (const name of ["leave", "fail"]) {
+                refused.push(await call(name, {}).then(() => "called", ({ message }) => message));
+            }
+            return { greeted, refused };
+        }
+        export async function ramble(call) {
+            for (;;) { await call("greet", { name: "Ada" }).catch(() => {}); }
+        }
+        export async function leave(call) {
+            void call("write", {}).catch(() => {});
+            await call("greet", { name: "Ada" });
+            return "left";
+        }
+        export async function wait(call) { return await call("write", {}); }
+        export async function crowd(call) {
+            return await Promise.all(Array.from({ length: 40 }, () => call("count", {})));
+        }
+        export async function shout() { process.stdout.write("hello\\n"); return null; }
+        export async function flood() {
+            for (;;) { await new Promise((resolve) => process.stdout.write("x".repeat(1024 * 1024), resolve)); }
+        }
+        export async function outside() { return await fetch("http://127.0.0.1:7470").then(({ status }) => status, () => "refused"); }
+        `,
         ["@example/kit"],
         { "@example/kit": "2026.9.0" },
     );
@@ -401,8 +434,121 @@ test("call an export in a sandbox", async () => {
     });
     onTestFinished(() => runtime.close());
 
-    // call the export in a sandbox
-    expect(await runtime.run(image, "bun/index.js", "describe", [])).toBe("kit");
+    return {
+        world,
+        run: async (
+            name: string,
+            input: readonly JsonValue[] = [],
+            functions: Readonly<Record<string, RunFunction>> = {},
+        ) => await runtime.run(image, RUNS_PATH, name, input, functions),
+    };
+}
+
+/** Greet by name. */
+const greet = async ({ name }: JsonObject) => `Hello ${schema.string().parse(name)}`;
+
+/** Fail. */
+const fail = async () => await Promise.reject(new TypeError("the host is late"));
+
+/** Describe the refusal of a run that exceeds a limit. */
+const exhausted = (name: string, limit: string) => [
+    "TOO_MANY_REQUESTS",
+    "RUN_EXHAUSTED",
+    `run of '${name}' exceeds ${limit}`,
+];
+
+/** Make a function that writes until its run ends and a little longer, telling when it does. */
+function writer() {
+    const started = Promise.withResolvers<void>();
+    const settled: string[] = [];
+
+    return {
+        started: started.promise,
+        settled,
+        write: async (_input: JsonObject, signal: AbortSignal) => {
+            started.resolve();
+            await waitAborted(signal);
+            await testHost().clock.sleep(10);
+            settled.push("write");
+
+            return null;
+        },
+    };
+}
+
+test("run an export with the packages its image links, off the network", async () => {
+    const { run } = await openRuns();
+    expect([await run("describe"), await run("outside")]).toEqual(["kit", 403]);
+});
+
+test("call functions from a run, refusing one it does not have", async () => {
+    const { run } = await openRuns();
+    expect(await run("converse", [["Ada", "Ben"]], { greet, fail })).toEqual({
+        greeted: ["Hello Ada", "Hello Ben"],
+        refused: ["call is forbidden: the run has no function 'leave'", "the host is late"],
+    });
+});
+
+test("run six calls of a run at once", async () => {
+    // hold the calls until six run, and note how many run as each starts
+    const { run } = await openRuns();
+    const full = Promise.withResolvers<void>();
+    const counts: number[] = [];
+    let running = 0;
+    const count = async () => {
+        running += 1;
+        counts.push(running);
+        if (running === 6) {
+            full.resolve();
+        }
+        await full.promise;
+        running -= 1;
+
+        return null;
+    };
+    await run("crowd", [], { count });
+    expect([counts.length, Math.max(...counts)]).toEqual([40, 6]);
+});
+
+test("end a run that calls or writes without end, or writes over its calls", async () => {
+    const { run } = await openRuns();
+    expect([
+        await refusal(run("ramble", [], { greet })),
+        await refusal(run("flood")),
+        await refusal(run("shout")),
+    ]).toEqual([
+        exhausted("ramble", "1000 calls"),
+        exhausted("flood", "67108864 bytes"),
+        [
+            "BAD_REQUEST",
+            "MODULE_INVALID",
+            "module of 'shout' is invalid: must not write to its standard output",
+        ],
+    ]);
+});
+
+test("settle a call before its run ends", async () => {
+    // cancel a run at its deadline while it waits for a call
+    const { world, run } = await openRuns();
+    const { started, settled, write } = writer();
+    const { context } = world.telemetry;
+    const cancel = new AbortController();
+    const deadline = new Deadline(world.clock.now(), cancel.signal, world.clock);
+    const waited = context.with(Deadline.set(context.active(), deadline), () =>
+        run("wait", [], { write }).catch(String),
+    );
+    await started;
+    cancel.abort(new DOMException("passed", "TimeoutError"));
+    expect([await waited, [...settled]]).toEqual([
+        "TimeoutError: run of 'wait' exceeded its deadline",
+        ["write"],
+    ]);
+
+    // return from one that leaves a call
+    expect([await run("leave", [], { greet, write }), settled]).toEqual([
+        "left",
+        ["write", "write"],
+    ]);
 });
 
 /** A workload runner answering each request with the status of a fetch of the URL it names. */
@@ -640,7 +786,7 @@ test("call a shared package's export", async () => {
     ];
 
     // call the shared one's export in the machine's instance too, which a sandbox could not load
-    const called = await runtime.run(shared, "bun/server.js", "describe", []);
+    const called = await runtime.run(shared, "bun/server.js", "describe", [], {});
     expect([
         imported[0] === own,
         schema.looseObject({ marker: schema.string() }).parse(imported[1]).marker,
@@ -713,7 +859,7 @@ test("load native addons on hosts only", async () => {
         output: () => {},
     });
     onTestFinished(() => runtime.close());
-    const sandboxed = await refusal(runtime.run(image, "bun/server.js", "describe", []));
+    const sandboxed = await refusal(runtime.run(image, "bun/server.js", "describe", [], {}));
     const hosted = await runtime.import(image, "./server");
 
     // refuse the addon in the sandbox, and load it for the host installation

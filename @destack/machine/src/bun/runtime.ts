@@ -1,5 +1,5 @@
 import type { Program } from "@destack/package/bun";
-import { RequestBody } from "@destack/object";
+import { Answer, RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { join } from "node:path";
 import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
@@ -7,13 +7,14 @@ import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { Sandbox, type SandboxOptions } from "@destack/sandbox";
-import { type Digest, type Identifier, JsonValue, present } from "@destack/schema";
+import { type Digest, type Identifier, JsonValue, present, schema } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
 import {
     PARTITION_HEADER,
     WORKLOAD_EXPORT,
     type WorkloadStart,
     type WorkloadTelemetry,
+    type RunFunction,
 } from "@destack/object/workload";
 import type { BunWorkload } from "@destack/object/bun";
 import {
@@ -21,8 +22,10 @@ import {
     InstanceSpec,
     InstanceRegistry,
     type Runtime,
+    SECRET_BYTES,
     WorkloadRequest,
 } from "../runtime/runtime.ts";
+import { RuntimeRun } from "../runtime/run.ts";
 import { Failure } from "@destack/error";
 import { type BunInstanceLayout, BunWorkloadSandbox } from "./sandbox.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -40,15 +43,62 @@ const RUNNER_ORIGIN = "http://localhost";
 /** How long a stopping runner may drain before it is killed, in milliseconds. */
 const STOP_TIMEOUT_MILLISECONDS = 15_000;
 
-/** The program a sandboxed call runs: import the module, call the export, print its JSON. */
-const CALL_PROGRAM = `
-const { module, name, input } = JSON.parse(await Bun.stdin.text());
+/**
+ * The program of a sandboxed run, which calls the export and writes its result.
+ *
+ * Each side writes one JSON value a line.
+ * The export takes a function after its input that calls one of the run's functions by name.
+ * What the code logs goes to the errors.
+ */
+const RUN_PROGRAM = `
+for (const level of ["log", "info", "debug"]) {
+    console[level] = console.error;
+}
+const write = (value) =>
+    new Promise((resolve) => process.stdout.write(JSON.stringify(value) + "\\n", resolve));
+const waiting = new Map();
+const lines = (await import("node:readline")).createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+const { module, name, input } = JSON.parse((await lines.next()).value);
+let count = 0;
+const call = (name, input) =>
+    new Promise((resolve, reject) => {
+        const id = count++;
+        waiting.set(id, { resolve, reject });
+        void write({ id, call: { name, input } });
+    });
+void (async () => {
+    for await (const line of lines) {
+        const { id, outcome } = JSON.parse(line);
+        const { resolve, reject } = waiting.get(id);
+        waiting.delete(id);
+        if ("error" in outcome) {
+            reject(Object.assign(new Error(outcome.error.message), outcome.error));
+        } else {
+            resolve(outcome.result);
+        }
+    }
+})();
 const exported = (await import(module))[name];
 if (typeof exported !== "function") {
     throw new TypeError(\`\${module} must export a function \${name}\`);
 }
-process.stdout.write(JSON.stringify((await exported(...input)) ?? null));
+await write({ result: (await exported(...input, call)) ?? null });
+process.exit(0);
 `;
+
+/** A line of a sandboxed run: a call of a function, or its result. */
+const RunLine = schema.union([
+    schema.object({
+        /** The call's number, which its outcome has too. */
+        id: schema.number().int(),
+        /** The call. */
+        call: schema.json(),
+    }),
+    schema.object({
+        /** The result. */
+        result: schema.json(),
+    }),
+]);
 
 /** The workload a Bun build's entry exports, which a runtime starts in this process. */
 type HostedWorkload = Pick<BunWorkload, "start">;
@@ -327,8 +377,27 @@ export class BunRuntime implements Runtime {
         path: string,
         name: string,
         input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
+    ): Promise<JsonValue> {
+        // end the run with the export
+        const id = this.#environment.random.bytes(SECRET_BYTES).toHex();
+        const run = new RuntimeRun(id, name, functions);
+        try {
+            return await this.#runWithin(run, image, path, input);
+        } finally {
+            await run.close();
+        }
+    }
+
+    /** Run an export: a builtin's in this process, else as the machine isolates. */
+    async #runWithin(
+        run: RuntimeRun,
+        image: Digest,
+        path: string,
+        input: readonly JsonValue[],
     ): Promise<JsonValue> {
         // read the image's root build
+        const { name } = run;
         const build = await this.#packages.root(image);
 
         // call a builtin's export in this process's own instance, as importing it does
@@ -344,7 +413,7 @@ export class BunRuntime implements Runtime {
                 this.#program.module(shared),
             );
 
-            return await BunRuntime.#apply(module, shared, name, input);
+            return await BunRuntime.#apply(module, shared, name, input, run);
         }
 
         // find the module in the image's tree
@@ -361,8 +430,9 @@ export class BunRuntime implements Runtime {
                   module,
                   name,
                   input,
+                  run,
               )
-            : await this.#runHosted(module, name, input);
+            : await this.#runHosted(module, name, input, run);
     }
 
     /** Read the module specifier of a package's export, as the program shares it. */
@@ -376,13 +446,14 @@ export class BunRuntime implements Runtime {
         module: string,
         name: string,
         input: readonly JsonValue[],
+        run: RuntimeRun,
     ): Promise<JsonValue> {
-        // start the call's program reading the build and its closure alone
+        // start the run's program reading the build and its closure alone
         const { process, clock } = this.#environment;
         const sandbox = await Sandbox.start(
             {
                 executable: process.executable,
-                arguments: ["--no-env-file", "--eval", CALL_PROGRAM],
+                arguments: ["--no-env-file", "--eval", RUN_PROGRAM],
                 directory: layout.build,
                 environment: {},
                 read: [layout.build, ...layout.roots],
@@ -394,33 +465,92 @@ export class BunRuntime implements Runtime {
             this.#environment,
         );
 
-        // hand it the call
+        // hand it the run, keeping its input open for the outcomes of its calls
         const writer = sandbox.stdin.getWriter();
-        await writer.write(new TextEncoder().encode(JSON.stringify({ module, name, input })));
-        await writer.close();
+        const write = async (value: unknown) => await writer.write(run.encode(value));
+        await write({ module, name, input });
 
-        // read its result once it exits, killing it at the deadline
+        // run its calls until it writes its result, killing it at the deadline or a limit
         const deadline = Deadline.request(this.#environment.telemetry.context.active(), clock);
-        const kill = () =>
-            void sandbox
+        const kill = async () => {
+            await sandbox
                 .stop(0)
                 .catch((error: unknown) =>
                     this.#scope.captureException(error, { isEscaped: true }),
                 );
-        deadline.signal.addEventListener("abort", kill, { once: true });
-        const [output, errors, exit] = await Promise.all([
-            RequestBody.text(new Response(sandbox.stdout), "a sandboxed call's output"),
-            RequestBody.text(new Response(sandbox.stderr), "a sandboxed call's errors"),
-            sandbox.exited,
-        ]).finally(() => deadline.signal.removeEventListener("abort", kill));
-        if (exit.code !== 0) {
-            throw MachineError.of(
-                "RUNTIME_UNREACHABLE",
-                `could not call '${name}' of '${module}': exit ${exit.signal ?? exit.code} '${errors.trim()}'`,
+        };
+        const end = () => void kill();
+        run.signal.addEventListener("abort", end, { once: true });
+        try {
+            const [{ result, failures }, errors, exit] = await deadline.race(
+                Promise.all([
+                    BunRuntime.#converse(sandbox.stdout, run, write),
+                    RequestBody.text(new Response(sandbox.stderr), "a sandboxed run's errors"),
+                    sandbox.exited,
+                ]),
+                `run of '${name}' exceeded its deadline`,
             );
+
+            // refuse one that ended early, by the limit it exceeds or by its exit
+            run.signal.throwIfAborted();
+            if (exit.code !== 0 || result === undefined) {
+                throw MachineError.of(
+                    "RUNTIME_UNREACHABLE",
+                    `could not run '${name}' of '${module}': exit ${exit.signal ?? exit.code} '${errors.trim()}'`,
+                    failures.length === 0 ? {} : { cause: failures[0] },
+                );
+            }
+
+            return result;
+        } finally {
+            run.signal.removeEventListener("abort", end);
+            await kill();
+        }
+    }
+
+    /** Run a sandboxed run's calls until its end, with its result and lost outcomes. */
+    static async #converse(
+        output: ReadableStream<Uint8Array>,
+        run: RuntimeRun,
+        write: (value: unknown) => Promise<void>,
+    ): Promise<{ readonly result: JsonValue | undefined; readonly failures: unknown[] }> {
+        // collect each line until it completes
+        let line: string[] = [];
+        let result: JsonValue | undefined;
+        const failures: unknown[] = [];
+        for await (const text of run.read(output)) {
+            const [first = "", ...lines] = text.split("\n");
+            line.push(first);
+            for (const next of lines) {
+                // take the result, else run the call beside those still open
+                const said = BunRuntime.#lineOf(line.join(""), run);
+                line = [next];
+                if ("result" in said) {
+                    ({ result } = said);
+                } else {
+                    void run
+                        .call(said.call)
+                        .then((outcome) => write({ id: said.id, outcome }))
+                        // note an outcome it did not get, the cause of a run without a result
+                        .catch((error: unknown) => failures.push(error));
+                }
+            }
         }
 
-        return JsonValue.of(JSON.parse(output));
+        return { result, failures };
+    }
+
+    /** Read a line of a sandboxed run, refusing what its code writes there itself. */
+    static #lineOf(line: string, run: RuntimeRun): schema.Infer<typeof RunLine> {
+        try {
+            return RunLine.parse(JSON.parse(line));
+        } catch (error) {
+            throw MachineError.of(
+                "MODULE_INVALID",
+                `module of '${run.name}' is invalid: must not write to its standard output`,
+                { cause: error },
+            );
+        }
     }
 
     /** Call an export in this process, as hosted runners run. */
@@ -428,11 +558,12 @@ export class BunRuntime implements Runtime {
         module: string,
         name: string,
         input: readonly JsonValue[],
+        run: RuntimeRun,
     ): Promise<JsonValue> {
         // import the module as an operation, then call the export
         const imported: unknown = await this.#environment.scheduler.run(() => import(module));
 
-        return await BunRuntime.#apply(imported, module, name, input);
+        return await BunRuntime.#apply(imported, module, name, input, run);
     }
 
     /** Call an imported module's export, refusing a module without the function. */
@@ -441,7 +572,9 @@ export class BunRuntime implements Runtime {
         module: string,
         name: string,
         input: readonly JsonValue[],
+        run: RuntimeRun,
     ): Promise<JsonValue> {
+        // find the export
         const exported: unknown =
             typeof imported === "object" && imported !== null
                 ? Reflect.get(imported, name)
@@ -453,7 +586,11 @@ export class BunRuntime implements Runtime {
             );
         }
 
-        return JsonValue.of((await Reflect.apply(exported, undefined, [...input])) ?? null);
+        // let it call the functions of its run
+        const call = async (called: string, given: unknown) =>
+            Answer.result(await run.call({ name: called, input: given }));
+
+        return JsonValue.of((await Reflect.apply(exported, undefined, [...input, call])) ?? null);
     }
 
     /** Extract an instance's build, start its runner, and wait until it serves. */

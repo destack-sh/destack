@@ -164,6 +164,72 @@ async function converse(
     return { protocol: socket.protocol, answers };
 }
 
+/** A module that calls its host in each way a run may end. */
+const CALLING = `
+export async function converse(names, call) {
+    const greeted = await Promise.all(names.map((name) => call("greet", { name })));
+    const refused = await call("leave", {}).then(() => "called", ({ message }) => message);
+    const forged = await fetch("https://host${WorkloadPath.run}", {
+        method: "POST",
+        headers: { authorization: "Bearer another" },
+        body: JSON.stringify({ name: "greet", input: { name: "Eve" } }),
+    });
+    const { message } = await forged.json();
+    const build = await fetch("https://host/anything");
+    return { greeted, refused, forged: [forged.status, message], build: build.status };
+}
+export async function leave(call) {
+    void call("write", {}).catch(() => {});
+    await call("greet", { name: "Ada" });
+    return "left";
+}
+export async function wait(call) { return await call("write", {}); }
+`;
+
+/** A module that replaces how its result is written as it loads, to write without end. */
+const FLOODING = `
+const { Response } = globalThis;
+const chunk = new Uint8Array(1024 * 1024).fill(120);
+const body = () => new ReadableStream({ pull: (stream) => stream.enqueue(chunk) });
+globalThis.Response = { json: () => new Response(body()) };
+export function flood() { return null; }
+`;
+
+test("call functions from a run", async () => {
+    // run an export in the space's object within a time
+    const worker = await start();
+    const run = async (name: string, within: number, body = CALLING) => {
+        const url = `https://partition/${SPACE}/run?name=${name}&within=${within}`;
+        const answered = await worker.dispatchFetch(url, { method: "POST", body });
+
+        return await answered.json();
+    };
+
+    // call the functions it has, and nothing else
+    expect(await run("converse", 10_000)).toEqual({
+        result: {
+            greeted: ["Hello Ada", "Hello Ben"],
+            refused: "call is forbidden: the run has no function 'leave'",
+            forged: [403, "call is forbidden: no such run"],
+            build: 404,
+        },
+        settled: [],
+    });
+
+    // settle a running call before its run ends
+    expect(await run("leave", 10_000)).toEqual({ result: "left", settled: ["write"] });
+    expect(await run("wait", 200)).toEqual({
+        failure: "run of 'wait' exceeded its deadline",
+        settled: ["write"],
+    });
+
+    // end one that writes without end
+    expect(await run("flood", 10_000, FLOODING)).toEqual({
+        failure: "run of 'flood' exceeds 67108864 bytes",
+        settled: [],
+    });
+});
+
 test("keep sockets open across pings", async () => {
     // start the echo workload in the installation's partition, and converse on a WebSocket
     const worker = await start();

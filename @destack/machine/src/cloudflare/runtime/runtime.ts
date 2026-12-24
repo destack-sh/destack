@@ -1,7 +1,8 @@
 import { TelemetryScope } from "@destack/telemetry";
-import type { WorkloadTelemetry } from "@destack/object/workload";
-import type { Random, Telemetry } from "@destack/environment";
+import type { RunFunction, WorkloadTelemetry } from "@destack/object/workload";
+import { abortable, Deadline, type Random, type Telemetry } from "@destack/environment";
 import { Authentication } from "@destack/access";
+import { Bearer } from "@destack/access/token";
 import { Digest, type Identifier, JsonValue, present } from "@destack/schema";
 import { BuildBundle } from "@destack/build/bundle";
 import { WorkloadPath } from "@destack/package";
@@ -24,6 +25,7 @@ import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destac
 import { BuildManifest } from "@destack/package/manifest";
 import type { SpacePartition } from "../../space/partition.ts";
 import { MachineError } from "../../error/index.ts";
+import { RuntimeRun } from "../../runtime/run.ts";
 
 /** The origin of the requests an instance's object serves, which its stub alone routes. */
 const INSTANCE_ORIGIN = "https://instance";
@@ -31,8 +33,11 @@ const INSTANCE_ORIGIN = "https://instance";
 /** The runtime the Cloudflare machine's instances run on. */
 const WORKERD_RUNTIME = "workerd";
 
-/** The module a call's isolate starts from, which calls the export a request names. */
-const CALL_MODULE = "destack-call.js";
+/** The name of the module that a run's isolate starts from. */
+const RUN_MODULE = "destack-run.js";
+
+/** The origin that an isolate calls its host at. */
+const HOST_ORIGIN = "https://host";
 
 /** An instance this runtime started, with its facet and secret. */
 interface Runner {
@@ -61,8 +66,12 @@ export class WorkerdRuntime implements Runtime {
     readonly #facet: (installation: string) => {
         readonly fetch: (request: Request) => Promise<Response>;
     };
-    /** The loader of the calls' isolates. */
+    /** The loader of the runs' isolates. */
     readonly #loader: WorkerLoader;
+    /** The telemetry whose context has the caller's deadline. */
+    readonly #telemetry: Telemetry;
+    /** The runs of exports now, by identifier. */
+    readonly #runs = new Map<string, RuntimeRun>();
     /** The space whose object serves the instances' egress and build files. */
     readonly #space: string;
     /** The space's egress, below which the instances call addresses. */
@@ -95,7 +104,7 @@ export class WorkerdRuntime implements Runtime {
         readonly facet: (installation: string) => {
             readonly fetch: (request: Request) => Promise<Response>;
         };
-        /** The loader of the calls' isolates. */
+        /** The loader of the runs' isolates. */
         readonly loader: WorkerLoader;
         /** The space whose object serves the instances' egress and build files. */
         readonly space: string;
@@ -130,6 +139,7 @@ export class WorkerdRuntime implements Runtime {
         this.#universe = options.universe;
         this.#identity = options.identity;
         this.#random = options.random;
+        this.#telemetry = options.telemetry;
         this.#host = options.host;
         this.#registry = new InstanceRegistry(WORKERD_RUNTIME, options.telemetry);
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.telemetry);
@@ -240,6 +250,7 @@ export class WorkerdRuntime implements Runtime {
         path: string,
         name: string,
         input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
     ): Promise<JsonValue> {
         // find the module's export
         const root = await this.#host().builds.root(image);
@@ -249,19 +260,38 @@ export class WorkerdRuntime implements Runtime {
             `the export of '${path}'`,
         );
 
-        // load its chunks with a calling module
+        // call it with its chunks
         const bundle = await this.#bundle(image);
         const modules = await bundle.modules(WorkerdRuntime.#key(root.manifest, subpath));
-        const main = JSON.stringify(`./${present([...modules.keys()][0], `module '${path}'`)}`);
-        const isolate = this.#loader.get(this.#random.bytes(SECRET_BYTES).toHex(), async () => ({
+        const main = present([...modules.keys()][0], `module '${path}'`);
+
+        return await this.runModule({ modules, main, path }, name, input, functions);
+    }
+
+    /** Run an export of a module once in an isolate of its own, with the functions it may call. */
+    async runModule(
+        program: {
+            /** The JavaScript of each module, by name. */
+            readonly modules: ReadonlyMap<string, string>;
+            /** The name of the module that exports it. */
+            readonly main: string;
+            /** The path of the export, for its failures. */
+            readonly path: string;
+        },
+        name: string,
+        input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
+    ): Promise<JsonValue> {
+        // load the module with one that runs its export, whose calls come to the space's object
+        const { modules, main, path } = program;
+        const run = new RuntimeRun(this.#random.bytes(SECRET_BYTES).toHex(), name, functions);
+        const isolate = this.#loader.get(run.id, async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
             compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
-            mainModule: CALL_MODULE,
+            mainModule: RUN_MODULE,
             modules: {
                 ...Object.fromEntries([...modules].map(([module, js]) => [module, { js }])),
-                [CALL_MODULE]: {
-                    js: `import * as module from ${main};\nexport default {\n    async fetch(request) {\n        const { name, input } = await request.json();\n        return Response.json((await module[name](...input)) ?? null);\n    },\n};\n`,
-                },
+                [RUN_MODULE]: { js: WorkerdRuntime.#program(main) },
             },
             env: {},
             globalOutbound: this.#instances.get(
@@ -269,23 +299,56 @@ export class WorkerdRuntime implements Runtime {
             ),
         }));
 
-        // call the export with the call's input, refusing a failed call
-        const response = await isolate.getEntrypoint().fetch(
-            new Request("https://call", {
+        // run the export, ending it at the deadline or a limit
+        this.#runs.set(run.id, run);
+        const { context, clock } = this.#telemetry;
+        const deadline = Deadline.request(context.active(), clock);
+        const ending = AbortSignal.any([deadline.signal, run.signal]);
+        try {
+            const request = new Request("https://run", {
                 method: "POST",
-                body: JSON.stringify({ name, input }),
-            }),
-        );
-        const text = await response.text();
-        if (!response.ok) {
-            throw MachineError.peer(
-                "RUNTIME",
-                response.status,
-                `could not call '${name}' of '${path}': ${response.status} '${text}'`,
+                body: run.encode({ name, input, run: run.id }),
+                signal: ending,
+            });
+            const called = isolate.getEntrypoint().fetch(request);
+            const answering = called.then(
+                async (answered) =>
+                    [answered.status, await WorkerdRuntime.#text(run, answered)] as const,
             );
+            const [status, text] = await deadline.race(
+                abortable(answering, run.signal),
+                `run of '${name}' exceeded its deadline`,
+            );
+            if (status !== 200) {
+                throw MachineError.peer(
+                    "RUNTIME",
+                    status,
+                    `could not run '${name}' of '${path}': ${status} '${text}'`,
+                );
+            }
+
+            return JsonValue.of(JSON.parse(text));
+        } finally {
+            await run.close();
+            this.#runs.delete(run.id);
+        }
+    }
+
+    /** Call a function for a run, refusing a call of no run here. */
+    async call(request: Request): Promise<Response> {
+        // find the run by its identifier before reading the call
+        const run = this.#runs.get(Bearer.require(request.headers));
+        if (run === undefined) {
+            throw MachineError.of("CALL_DENIED", "call is forbidden: no such run");
         }
 
-        return JsonValue.of(JSON.parse(text));
+        // call it within the size of the exchange
+        const call: unknown = JSON.parse(await WorkerdRuntime.#text(run, request));
+        const outcome = await run.call(call);
+
+        return new Response(run.encode(outcome), {
+            headers: { "content-type": "application/json" },
+        });
     }
 
     /** Forward a request at its path below an instance's installation to its facet or partition. */
@@ -429,5 +492,35 @@ export class WorkerdRuntime implements Runtime {
     static async #requireReady(response: Response, action: string): Promise<void> {
         const text = await WorkerdRuntime.#requireAnswer(response, action);
         WorkloadRequest.requireReady(JSON.parse(text));
+    }
+
+    /** Read the whole body a run sends, within the size of its exchange. */
+    static async #text(run: RuntimeRun, { body }: Pick<Response, "body">): Promise<string> {
+        return body === null ? "" : (await Array.fromAsync(run.read(body))).join("");
+    }
+
+    /** Write the module that runs an export, whose calls go to the space's object. */
+    static #program(main: string): string {
+        const address = JSON.stringify(`${HOST_ORIGIN}${WorkloadPath.run}`);
+
+        return `import * as module from ${JSON.stringify(`./${main}`)};
+export default {
+    async fetch(request) {
+        const { name, input, run } = await request.json();
+        const call = async (called, given) => {
+            const body = JSON.stringify({ name: called, input: given });
+            const headers = { authorization: \`Bearer \${run}\` };
+            const response = await fetch(${address}, { method: "POST", headers, body });
+            const outcome = await response.json();
+            if (!response.ok || "error" in outcome) {
+                const { message, ...failure } = outcome.error ?? outcome;
+                throw Object.assign(new Error(message), failure);
+            }
+            return outcome.result;
+        };
+        return Response.json((await module[name](...input, call)) ?? null);
+    },
+};
+`;
     }
 }
