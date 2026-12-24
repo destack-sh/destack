@@ -19,6 +19,7 @@ import {
     runWithOwner,
     type Setter,
     type Signal,
+    until,
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope, Subject, SyncError } from "@destack/sync";
@@ -2881,8 +2882,13 @@ export class ActionRegistry {
             "destack.action.runner": handler === undefined ? "call" : "handler",
         });
 
-        // tell a person who may not create there, before asking them for anything
+        // wait for the values around it, which a page still starting reads
         const isCreating = handler === undefined && call?.isCreation === true;
+        if (isCreating) {
+            await until(() => this.#resolve(action, element, given));
+        }
+
+        // tell a person who may not create there, before asking them for anything
         if (isCreating && !(await this.#isPermitted(this.checks(action, element, given)))) {
             const objects: Message = { ...call.object.source.title, values: { count: 2 } };
             this.#reports.at(-1)?.({
