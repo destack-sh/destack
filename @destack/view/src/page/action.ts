@@ -897,17 +897,7 @@ export class ActionRegistry {
 
     /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]> {
-        // leave out the creations the person may not run, as the rows leave out the calls on them
-        const listed = await this.#allowed(this.actions(element), this.places(element));
-        const isPermitted = await Promise.all(
-            listed.map(
-                async (action) =>
-                    action.call?.isCreation !== true ||
-                    (await this.#isPermitted(this.checks(action, element))),
-            ),
-        );
-
-        return listed.filter((_action, index) => isPermitted[index] === true);
+        return await this.#allowed(this.actions(element), element, this.places(element));
     }
 
     /** Decide some checks once, none passing before the page has a host. */
@@ -937,7 +927,7 @@ export class ActionRegistry {
         // list those the rows allow, reading at once what the running ones have to pick
         const running = this.actionsOn(element);
         const [listed, ...pickable] = await Promise.all([
-            this.#allowed(running, this.targetAt(element)?.places ?? []),
+            this.#allowed(running, element, this.targetAt(element)?.places ?? []),
             ...running.map(async (action) => await this.#isPickable(action, element)),
         ]);
         const known = new Map(running.map((action, index) => [action, pickable[index] === true]));
@@ -973,8 +963,12 @@ export class ActionRegistry {
         );
     }
 
-    /** List running actions as the rows of some places allow, and those rows' methods. */
-    async #allowed(running: readonly Action[], places: readonly Place[]): Promise<Action[]> {
+    /** List running actions as an element's rows and access allow, and those rows' methods. */
+    async #allowed(
+        running: readonly Action[],
+        element: Element | null,
+        places: readonly Place[],
+    ): Promise<Action[]> {
         // read the rows of the nearest objects of each type the page opens, all types at once
         const types = new Set(
             [...(this.#host?.clients.values() ?? [])].flatMap(
@@ -995,7 +989,17 @@ export class ActionRegistry {
                     !listed.some(({ type }) => type.same(action.call?.object))),
         );
 
-        return [...others, ...listed.flatMap((each) => each.allowed)];
+        // leave out the creations the person may not run, as the rows leave out the calls on them
+        const allowed = [...others, ...listed.flatMap((each) => each.allowed)];
+        const isPermitted = await Promise.all(
+            allowed.map(
+                async (action) =>
+                    action.call?.isCreation !== true ||
+                    (await this.#isPermitted(this.checks(action, element))),
+            ),
+        );
+
+        return allowed.filter((_action, index) => isPermitted[index] === true);
     }
 
     /** List the actions that one type's rows at some places allow, and those they refuse. */

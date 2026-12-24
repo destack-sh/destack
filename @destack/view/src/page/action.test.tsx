@@ -2229,6 +2229,97 @@ test("ask for the fields the caller may write", async () => {
     });
 });
 
+test("list an attached creation to those who may create it", async () => {
+    // keep memos people remark on
+    const remark = defineObject(
+        {
+            name: "remark",
+            plural: "remarks",
+            title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+            scope: board,
+            fields: { tone: field.enum(["calm", "urgent"]).labeled(t`tone`) },
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: "any", add: "write" })],
+        },
+        (method) => ({
+            create: method.create({ permission: "read", fields: ["tone"], title: t`Remark` }),
+            list: method.list(),
+        }),
+    );
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                stage: field
+                    .enum(["idea", "draft"])
+                    .default("idea")
+                    .labeled(t`stage`),
+            },
+            attachments: [remark.attach({ by: "write" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            list: method.list(),
+            create: method.create({ permission: "read" }),
+            update: method.update({ fields: ["stage"] }),
+        }),
+    );
+    const [client] = await openBoards({ memo, remark });
+    const first = await client.memo.create({}).predicted;
+    const second = await client.memo.create({}).predicted;
+
+    // select both memos in a part of the page
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    const references = [first, second].map(({ id }) => memo.policy.reference(client.$scope, id));
+    actions.place(() => new Place().with(selected(memo), references), part);
+
+    // refuse what the person asks for, after listing with their own access
+    const creations = async () =>
+        [await actions.on(part), await actions.at(part)].map((listed) =>
+            listed.filter(({ call }) => call?.isCreation === true).map(({ name }) => name),
+        );
+    const allowed = await creations();
+    vi.spyOn(client.$source, "check").mockImplementation(() =>
+        Subscription.from({
+            ready: Promise.resolve(),
+            read: async () => false,
+            latest: () => undefined,
+            watch: async function* () {
+                const position = { log: "board", epoch: "first", sequence: 0 };
+                yield { value: false, position, isComplete: true };
+            },
+            close: async () => {},
+        }),
+    );
+
+    expect({ allowed, refused: await creations() }).toEqual({
+        allowed: [["memo.remark.create"], ["memo.remark.create"]],
+        refused: [[], []],
+    });
+});
+
 test("write a command for each target or parent", async () => {
     // keep memos people remark on
     const remark = defineObject(
