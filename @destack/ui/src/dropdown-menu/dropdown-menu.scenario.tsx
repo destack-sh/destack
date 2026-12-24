@@ -423,11 +423,7 @@ export const dropdownMenuEnterAndLeaveSubmenu = defineScenario({
             press: " ",
             then: [
                 { focused: {}, is: "Note" },
-                {
-                    state: "expanded",
-                    of: { css: "[data-slot=dropdown-menu-sub-trigger]" },
-                    is: false,
-                },
+                { count: { css: "[data-slot=dropdown-menu-sub-trigger]" }, is: 0 },
                 { text: { role: "status" }, is: "trips" },
             ],
         },
