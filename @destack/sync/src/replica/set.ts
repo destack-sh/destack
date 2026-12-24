@@ -70,16 +70,19 @@ type ReplicaMark = schema.Infer<typeof ReplicaMark>;
 /** The layout digest of each replicated table, by SQL name. */
 export type Layouts = Readonly<Record<string, string>>;
 
-/** A replica's registration with its position and subscription. */
-export type ReplicaRecord = Select<typeof replica> & {
+/** A replica's registration, which its pages leave as it is: its row, scopes and subscription. */
+export type ReplicaRegistration = Select<typeof replica> & {
     /** The scopes each replicated table's rows live in, by SQL name. */
     readonly living: ReplicaLiving;
-} & Omit<Select<typeof replicaPosition>, "name" | "scope"> & {
-        /** The subscription it follows, absent for a replica without one. */
-        readonly subscription: SubscriptionRecord | undefined;
-        /** The audience its subscription is decided for, absent without a subscription. */
-        readonly audience: PublicationAudience | undefined;
-    };
+    /** The subscription it follows, absent for a replica without one. */
+    readonly subscription: SubscriptionRecord | undefined;
+    /** The audience its subscription is decided for, absent without a subscription. */
+    readonly audience: PublicationAudience | undefined;
+};
+
+/** A replica's registration with its position. */
+export type ReplicaRecord = ReplicaRegistration &
+    Omit<Select<typeof replicaPosition>, "name" | "scope">;
 
 /** Join a replica's registration to its subscription, by the replica's name and scope. */
 const SUBSCRIBED = and(
@@ -222,16 +225,18 @@ export const ReplicaRecord = {
     },
 };
 
-/** The SQL names of the replica metadata tables read by find. */
-const FIND_TABLES = [
+/** The SQL names of the tables with a replica's registration. */
+const REGISTRATION_TABLES = [
     replica[TABLE].sqlName,
-    replicaPosition[TABLE].sqlName,
     replicaSubscription[TABLE].sqlName,
     replicaScope[TABLE].sqlName,
 ];
 
+/** The SQL names of the replica metadata tables read by find. */
+const FIND_TABLES = [...REGISTRATION_TABLES, replicaPosition[TABLE].sqlName];
+
 /** The SQL names of the replica metadata tables read by including. */
-const INCLUDING_TABLES = [...FIND_TABLES, replicaKey[TABLE].sqlName];
+const INCLUDING_TABLES = [...REGISTRATION_TABLES, replicaKey[TABLE].sqlName];
 
 /** The SQL name of the replica scope table read by isReplicated. */
 const SCOPE_TABLES = [replicaScope[TABLE].sqlName];
@@ -282,16 +287,18 @@ export interface RecordedReplica {
 interface VersionedMap<Value> {
     /** The commit versions of the tables when the map was populated. */
     readonly versions: readonly number[];
-    /** The cached values by key. */
-    readonly entries: Map<string, { readonly value: Value }>;
+    /** The cached values and running reads by key. */
+    readonly entries: Map<string, Promise<Value>>;
 }
 
 /** A database's cached replica metadata, valid at unchanged table commit versions. */
 class ReplicaCache {
     /** Cached `find` records by `name\0scope`. */
     #found: VersionedMap<ReplicaRecord | undefined> | undefined;
+    /** Cached `registration` records by `name\0scope`. */
+    #registered: VersionedMap<ReplicaRegistration | undefined> | undefined;
     /** Cached `including` results by joined scopes. */
-    #included: VersionedMap<readonly ReplicaRecord[]> | undefined;
+    #included: VersionedMap<readonly ReplicaRegistration[]> | undefined;
     /** Cached `tables` listings by reader key. */
     #tables: VersionedMap<readonly ReplicaTables[]> | undefined;
     /** Cached `reflections` listings. */
@@ -328,12 +335,31 @@ class ReplicaCache {
         );
     }
 
+    /** Read or populate a `registration` entry when the watch versions its tables. */
+    registration(
+        database: DatabaseConnection,
+        name: string,
+        scope: string,
+        read: () => Promise<ReplicaRegistration | undefined>,
+    ): Promise<ReplicaRegistration | undefined> {
+        return this.#read(
+            database,
+            REGISTRATION_TABLES,
+            () => this.#registered,
+            (next) => {
+                this.#registered = next;
+            },
+            `${name}\0${scope}`,
+            read,
+        );
+    }
+
     /** Read or populate an `including` entry when the watch versions all metadata tables. */
     async including(
         database: DatabaseConnection,
         scopes: readonly string[],
-        read: () => Promise<ReplicaRecord[]>,
-    ): Promise<ReplicaRecord[]> {
+        read: () => Promise<ReplicaRegistration[]>,
+    ): Promise<ReplicaRegistration[]> {
         return [
             ...(await this.#read(
                 database,
@@ -436,30 +462,26 @@ class ReplicaCache {
             return read();
         }
 
-        // reuse a cached value at the same versions
-        const current = get();
-        if (current !== undefined && ReplicaCache.#same(current.versions, versions)) {
-            const cached = current.entries.get(key);
-            if (cached !== undefined) {
-                return cached.value;
-            }
-        } else {
-            set({ versions, entries: new Map() });
+        // start again at other versions
+        const known = get();
+        const isCurrent = known !== undefined && ReplicaCache.#same(known.versions, versions);
+        const { entries } = isCurrent ? known : { entries: new Map<string, Promise<Value>>() };
+        if (!isCurrent) {
+            set({ versions, entries });
         }
 
-        // read and cache only when no commit advanced the tables during the read
-        const value = await read();
-        const after = ReplicaCache.#versions(database, tables);
-        if (after !== undefined && ReplicaCache.#same(versions, after)) {
-            const latest = get();
-            if (latest === undefined || !ReplicaCache.#same(latest.versions, versions)) {
-                set({ versions, entries: new Map([[key, { value }]]) });
-            } else {
-                latest.entries.set(key, { value });
-            }
+        // take a value cached or being read at the same versions
+        const cached = entries.get(key);
+        if (cached !== undefined) {
+            return await cached;
         }
 
-        return value;
+        // read it for every reader until then, forgetting a failed read
+        const reading = read();
+        entries.set(key, reading);
+        reading.catch(() => entries.delete(key));
+
+        return await reading;
     }
 
     /** Report whether a scope or `(scope, table)` is replicated, absent when uncacheable. */
@@ -956,8 +978,8 @@ export class ReplicaSet {
     }
 
     /** List the pulled replicas including some scopes' rows, in the scopes' order, each once. */
-    async including(scopes: readonly string[]): Promise<ReplicaRecord[]> {
-        // reuse cached records at unchanged replica metadata commit versions
+    async including(scopes: readonly string[]): Promise<ReplicaRegistration[]> {
+        // reuse cached registrations at unchanged replica metadata commit versions
         const { database } = this;
 
         return ReplicaSet.#cache(database).including(database, scopes, async () => {
@@ -970,17 +992,15 @@ export class ReplicaSet {
             // pair each pulled replica with the scopes it replicates and the scopes whose rows it includes,
             //  as a pushed one moves only once its publisher pushes
             const pulled = rows.filter((row) => row.replica_subscription?.direction !== "push");
-            const pairs: { readonly scope: string; readonly record: ReplicaRecord }[] = [];
+            const pairs: { readonly scope: string; readonly record: ReplicaRegistration }[] = [];
             for (const {
                 replica: registration,
-                replica_position: position,
                 replica_subscription: subscription,
                 replica_key: included,
                 living,
             } of pulled) {
                 const record = ReplicaSet.#merge(
                     registration,
-                    position,
                     subscription,
                     ReplicaSet.#readLiving(living),
                 );
@@ -1127,9 +1147,38 @@ export class ReplicaSet {
 
             return record === undefined
                 ? undefined
+                : {
+                      ...record.position,
+                      ...ReplicaSet.#merge(
+                          record.registration,
+                          record.subscription,
+                          ReplicaSet.#readLiving(record.living),
+                      ),
+                  };
+        });
+    }
+
+    /** Read a replica's registration, absent before it follows. */
+    async registration(name: string, scope: string): Promise<ReplicaRegistration | undefined> {
+        // reuse it until a commit registers a replica again
+        const { database } = this;
+
+        return ReplicaSet.#cache(database).registration(database, name, scope, async () => {
+            // read its row with its subscription and its living scopes
+            const [record] = await database
+                .select({
+                    registration: replica,
+                    subscription: replicaSubscription,
+                    living: ReplicaSet.#livingText(database.dialect),
+                })
+                .from(replica)
+                .leftJoin(replicaSubscription, SUBSCRIBED)
+                .where(and(eq(replica.name, name), eq(replica.scope, scope)));
+
+            return record === undefined
+                ? undefined
                 : ReplicaSet.#merge(
                       record.registration,
-                      record.position,
                       record.subscription,
                       ReplicaSet.#readLiving(record.living),
                   );
@@ -1153,9 +1202,9 @@ export class ReplicaSet {
         scopes: readonly string[],
         lag: number,
         signal: AbortSignal,
-    ): Promise<ReplicaRecord | undefined> {
+    ): Promise<ReplicaRegistration | undefined> {
         // check the scopes
-        let stale: ReplicaRecord | undefined;
+        let stale: ReplicaRegistration | undefined;
         const waiting = this.waitMarked(async () => {
             const replicas = await this.including(scopes);
             stale = replicas.find(
@@ -1268,13 +1317,11 @@ export class ReplicaSet {
         database
             .select({
                 replica,
-                replica_position: replicaPosition,
                 replica_subscription: replicaSubscription,
                 replica_key: replicaKey,
                 living: ReplicaSet.#livingText(database.dialect),
             })
             .from(replica)
-            .innerJoin(replicaPosition, POSITIONED)
             .leftJoin(replicaSubscription, SUBSCRIBED)
             .leftJoin(
                 replicaKey,
@@ -1330,7 +1377,7 @@ export class ReplicaSet {
     }
 
     /** List the scopes a replica's rows live in: its own and those its tables' rows live in. */
-    static #livingScopes(record: Pick<ReplicaRecord, "scope" | "living">): string[] {
+    static #livingScopes(record: Pick<ReplicaRegistration, "scope" | "living">): string[] {
         return [...new Set([record.scope, ...Object.values(record.living).flat()])];
     }
 
@@ -1403,15 +1450,13 @@ export class ReplicaSet {
         };
     }
 
-    /** Merge a replica's registration with its position and subscription. */
+    /** Merge a replica's row with its subscription and living scopes. */
     static #merge(
         registration: Select<typeof replica>,
-        position: Select<typeof replicaPosition>,
         subscription: Select<typeof replicaSubscription> | null,
         living: ReplicaLiving,
-    ): ReplicaRecord {
+    ): ReplicaRegistration {
         return {
-            ...position,
             ...registration,
             living,
             subscription:
