@@ -102,7 +102,7 @@ import { ObjectStore, defineServer } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import { draft, memo, memosPackage, panel, sticky, user } from "../../tests/fixture/local.ts";
-import { note, notebook, notesPackage } from "../test/note.ts";
+import { edit, note, notebook, notesPackage } from "../test/note.ts";
 import { cycle, issue, milestone, team, trackerPackage } from "../test/tracker.ts";
 import objectPackage from "../package.ts";
 import { worldTelemetry } from "../test/world.ts";
@@ -1954,6 +1954,75 @@ test("declare the types a rollup reads", async () => {
     ]);
 });
 
+test("declare one type in two clients at once", async () => {
+    // open two clients of the notes' space over one store
+    const { client } = await openAlice();
+    const notes = await client.$at(spaceId);
+    const other = await client.$at(spaceId);
+
+    // declare notebooks in both, reading their table as soon as each has them
+    const read = await Promise.all(
+        [notes, other].map(async (each) => {
+            await each.$declare([notebook.typeReference]);
+
+            return await each.$database.snapshot().read(notebook.table).findMany({});
+        }),
+    );
+    expect(read).toEqual([[], []]);
+
+    // create a notebook in the first
+    await notes.$call(notebook, "create", { name: "Travel" }).predicted;
+    const notebooks = await notes.$collection(notebook).findMany({});
+    expect(notebooks.map(({ name }) => name)).toEqual(["Travel"]);
+});
+
+test("ask once for types declared together", async () => {
+    // open the notes' space, recording the types it asks its home for
+    const asked: string[][] = [];
+    const { client } = await openAlice((remote) => ({
+        ...remote,
+        types: (scope, query, signal) => {
+            asked.push((query?.types ?? []).map(({ type }) => type));
+
+            return remote.types(scope, query, signal);
+        },
+    }));
+    const notes = await client.$at(spaceId);
+
+    // declare the notes package's types one by one at once
+    await Promise.all([notebook, note, edit].map((type) => notes.$declare([type.typeReference])));
+    expect(asked).toEqual([["notebook"]]);
+});
+
+test("declare a type after a declaration that failed", async () => {
+    // open two spaces, the first at a home that describes nothing
+    const { client, world } = await openAlice((remote, scope) =>
+        scope === spaceId ? remote : { ...remote, types: () => Promise.resolve([]) },
+    );
+    const broken = await client.$at(Identifier.create("space", world));
+    const working = await client.$at(spaceId);
+
+    // declare notebooks in both, the failing one first
+    const missing = `the type ${ObjectTypeReference.key(notebook.typeReference)}`;
+    const [failed, declared] = await Promise.allSettled([
+        broken.$declare([notebook.typeReference]),
+        working.$declare([notebook.typeReference]),
+    ]);
+
+    // expect the second to have them
+    expect({ failed, declared }).toEqual({
+        failed: { status: "rejected", reason: new TypeError(`'${missing}' is missing`) },
+        declared: { status: "fulfilled", value: undefined },
+    });
+    expect(working.$objects.value.map((each) => each.name).toSorted()).toEqual([
+        "draft",
+        "edit",
+        "note",
+        "notebook",
+        "space",
+    ]);
+});
+
 test("leave a lent connection open", async () => {
     // replicate notebooks over a connection of alice
     const { connection, connect, simulation } = await serveNotes();
@@ -2448,6 +2517,34 @@ test("report why a database failed", async () => {
 /** Read the space's chain as a database holds its scope rows, nearest first. */
 async function readChain(database: DatabaseConnection): Promise<string[]> {
     return (await Scope.chain(database.snapshot(), spaceId)).map((link) => link.object.id);
+}
+
+/** Open alice's device of drafts in her own scope, reaching each scope as given. */
+async function openAlice(
+    reach: (remote: ObjectRemote, scope: string) => ObjectRemote = (remote) => remote,
+) {
+    // serve notes, and a device beside them
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const served: BrowserDevice[] = [];
+    const reached = connection(alice);
+    const open = (scope: string) => holdRemote(reached.at(scope), Promise.resolve(), new Set());
+    const stop = await deviceWorker({
+        database: await deviceDatabase({ draft }, environment),
+        objects: { draft },
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        scope: alice,
+        remote: (scope: string) => reach(open(scope), scope),
+        served: (opened) => served.push(opened),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    onTestFinished(stop);
+
+    return { client: nth(served, 0).client, world };
 }
 
 /** Serve a person's own scope with memos, opening tabs over a device answered once told. */

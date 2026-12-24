@@ -246,8 +246,10 @@ export class DeviceReplica<
     #external: dataflow.Replica | undefined;
     /** Where each table's rows come from, and the replica of each publication. */
     #routes: Routes;
-    /** Settles once the declarations so far are done. */
-    #declaring: Promise<void> = Promise.resolve();
+    /** The client's last declaration. */
+    #declaration: Promise<void> = Promise.resolve();
+    /** The last migration of a base client's store. */
+    #migration: Promise<void> = Promise.resolve();
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
     /** The node's queued mutations, predicted here and pushed to the remote. */
@@ -663,7 +665,7 @@ export class DeviceReplica<
         await client.#serveStored(stored);
 
         // declare the scope's own among them
-        await client.#apply(await client.#resolve(stored));
+        await client.#apply(client.#declare(stored, []));
 
         // follow what a closed client left for a time, and its scope's access rows when it replicates any
         await client.#followLeft();
@@ -680,7 +682,9 @@ export class DeviceReplica<
         const client = new DeviceReplica({ ...options, scope, remote }, this.#base ?? this);
 
         // declare the types an earlier client declared in it
-        await client.#apply(await client.#resolve(await client.#pruneDeclarations()));
+        await client.#migrateNext(async () => {
+            await client.#apply(client.#declare(await client.#pruneDeclarations(), []));
+        });
 
         // follow the scope's access rows when it replicates any
         await client.#followAccess();
@@ -709,24 +713,65 @@ export class DeviceReplica<
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // declare the bare types after the declarations before, so each type is added once
+        // describe the bare types after the last declaration
         const bare = types.map((type) => sync.ObjectTypeReference.of(type));
-        const declaring = this.#declaring.then(async () => {
-            const declared = await this.#resolve(bare);
-            await this.#store(declared);
-            await this.#apply(declared);
+        const declaration = this.#declaration.then(async () => {
+            const described = await this.#describe(bare);
+            await this.#migrateNext(async () => {
+                const declared = this.#declare(bare, described);
+                await this.#store(declared);
+                await this.#apply(declared);
+            });
         });
-        this.#declaring = declaring.catch(() => undefined);
+        this.#declaration = declaration.catch(() => undefined);
 
-        return declaring;
+        return declaration;
     }
 
-    /** Read the given types the client lacks with their packages' types and those they roll up. */
-    async #resolve(types: readonly sync.ObjectTypeReference[]): Promise<ObjectType[]> {
-        // take the types the client lacks
-        const known = new Set(
+    /** Migrate the store after its last migration. */
+    #migrateNext(migrate: () => Promise<void>): Promise<void> {
+        // queue the migration on the store's client
+        const base = this.#base ?? this;
+        const migration = base.#migration.then(migrate);
+        base.#migration = migration.catch(() => undefined);
+
+        return migration;
+    }
+
+    /** Key the types the client knows. */
+    #known(): ReadonlySet<string> {
+        return new Set(
             this.$objects.value.map((object) => sync.ObjectTypeReference.key(object.typeReference)),
         );
+    }
+
+    /** Describe the given types the client and its pool lack at the scope's home. */
+    async #describe(types: readonly sync.ObjectTypeReference[]): Promise<ObjectDescription[]> {
+        // take the types neither has
+        const known = this.#known();
+        const { objects } = this.#pool;
+        const missing = types.filter((reference) => {
+            const key = sync.ObjectTypeReference.key(reference);
+
+            return !known.has(key) && !objects.has(key);
+        });
+        if (missing.length === 0) {
+            return [];
+        }
+
+        // ask for them without the known ones
+        const request = { types: missing, known: [...known].filter((key) => objects.has(key)) };
+
+        return await this.#remote.types(this.$scope, request, this.#closing.signal);
+    }
+
+    /** Declare the types the client lacks with their packages' types and those they roll up. */
+    #declare(
+        types: readonly sync.ObjectTypeReference[],
+        described: readonly ObjectDescription[],
+    ): ObjectType[] {
+        // take the types the client lacks
+        const known = this.#known();
         const lacking = types.filter(
             (reference) => !known.has(sync.ObjectTypeReference.key(reference)),
         );
@@ -734,20 +779,8 @@ export class DeviceReplica<
             return [];
         }
 
-        // describe the types the pool lacks at the scope's home
-        const base = this.#base ?? this;
-        const pool = base.#pool;
-        const missing = lacking.filter(
-            (reference) => !pool.objects.has(sync.ObjectTypeReference.key(reference)),
-        );
-        const request = {
-            types: missing,
-            known: [...known].filter((key) => pool.objects.has(key)),
-        };
-        const described =
-            missing.length === 0
-                ? []
-                : await this.#remote.types(this.$scope, request, this.#closing.signal);
+        // declare the described types the pool lacks
+        const pool = this.#pool;
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
         // take the asked and described types with the others of their packages, which a view reads next
@@ -920,20 +953,24 @@ export class DeviceReplica<
         }
 
         // declare the home's descriptions of later releases
-        const base = this.#base ?? this;
         const described = await this.#remote.types(
             this.$scope,
             { types: [...later.values()] },
             this.#closing.signal,
         );
-        const upgraded = base.#pool
-            .declare(described)
-            .filter((type) =>
-                this.#isLater({ type: type.typeReference, release: type.package.version }),
-            );
-        const declared = this.#withRollups(upgraded);
-        await this.#store(declared);
-        await this.#apply(declared);
+        await this.#migrateNext(async () => {
+            // take the ones later than the client's
+            const upgraded = this.#pool
+                .declare(described)
+                .filter((type) =>
+                    this.#isLater({ type: type.typeReference, release: type.package.version }),
+                );
+
+            // store and serve them with the types their rollups read
+            const declared = this.#withRollups(upgraded);
+            await this.#store(declared);
+            await this.#apply(declared);
+        });
     }
 
     /** Decide whether a call's type release is later than the client's. */
@@ -954,8 +991,8 @@ export class DeviceReplica<
         }
 
         // submit after the upgrade, queued behind earlier declarations
-        const upgrading = this.#declaring.then(async () => await this.#upgrade(calls));
-        this.#declaring = upgrading.catch(() => undefined);
+        const upgrading = this.#declaration.then(async () => await this.#upgrade(calls));
+        this.#declaration = upgrading.catch(() => undefined);
         const submitted = upgrading.then(() => ({ submission: submit() }));
 
         return new Submission(

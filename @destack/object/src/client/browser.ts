@@ -63,8 +63,8 @@ export class ChannelReplica<
     readonly #closing = new AbortController();
     /** Settles once the page has its lock, which tells the device the page is there. */
     readonly #locked: Promise<void>;
-    /** Settles once the declarations so far are done. */
-    #declaring: Promise<void> = Promise.resolve();
+    /** The tab's last declaration. */
+    #declaration: Promise<void> = Promise.resolve();
 
     /** The device's sync: its connection and the changes it pushes. */
     get $sync(): Observable<ObjectSync> {
@@ -337,10 +337,10 @@ export class ChannelReplica<
     $declare(types: readonly ObjectTypeReference[]): Promise<void> {
         // declare the bare types after the declarations before, so each type is added once
         const bare = types.map((type) => ObjectTypeReference.of(type));
-        const declaring = this.#declaring.then(async () => await this.#declare(bare));
-        this.#declaring = declaring.catch(() => undefined);
+        const declaration = this.#declaration.then(async () => await this.#declare(bare));
+        this.#declaration = declaration.catch(() => undefined);
 
-        return declaring;
+        return declaration;
     }
 
     /** Hold the given types the tab lacks. */

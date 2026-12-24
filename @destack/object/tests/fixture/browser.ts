@@ -103,6 +103,6 @@ export function holdRemote(
         describe: (signal) => remote.describe(signal),
         caller: (scope, signal) => remote.caller(scope, signal),
         declarations: (build, kind, signal) => remote.declarations(build, kind, signal),
-        types: (types, signal) => remote.types(types, signal),
+        types: (scope, request, signal) => remote.types(scope, request, signal),
     };
 }
