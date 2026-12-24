@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
 import { For, type JSX, omit, Show, untrack } from "@destack/view";
+import { ObjectPath } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
 import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { SortableContainer, SortableItem } from "../sortable/index.ts";
@@ -147,6 +148,11 @@ export function PaneTabLink(properties: {
             {...mergeProperties(part, {
                 get href() {
                     return group.options.href?.(properties.item);
+                },
+                get [ObjectPath.attribute]() {
+                    const object = group.options.reference?.(properties.item.id);
+
+                    return object === undefined ? undefined : ObjectPath.of(object);
                 },
                 type: undefined,
                 onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {

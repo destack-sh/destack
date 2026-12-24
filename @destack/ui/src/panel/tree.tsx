@@ -27,6 +27,7 @@ import {
     useQuery,
     useSelection,
 } from "@destack/view";
+import { ObjectPath } from "@destack/view/declare";
 import { FrameBadge, useShell } from "@destack/view/frame";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
@@ -461,6 +462,11 @@ export function ObjectTree(properties: {
                               })}
                     >
                         <TreeItemRow
+                            {...{
+                                [ObjectPath.attribute]: ObjectPath.of(
+                                    type.reference(row().scope, row().id),
+                                ),
+                            }}
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
                             xstyle={[state.hoverText, shown() === row().id && styles.shown]}
                         >

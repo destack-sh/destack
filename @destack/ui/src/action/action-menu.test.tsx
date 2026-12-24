@@ -358,6 +358,21 @@ test("open under the current item", async () => {
     });
 });
 
+test("open under a focused link in the current item", async () => {
+    // focus a link in the first note, then run the action at the note
+    const { container, actions } = drawNotes();
+    const first = present(container.querySelector("[data-key=a]"), "the first note");
+    const link = document.createElement("a");
+    link.href = "#note";
+    first.append(link);
+    link.focus();
+    await actions.run(openMenu, first);
+    await wait(0);
+    flush();
+
+    expect(link.hasAttribute("data-menu-open")).toBe(true);
+});
+
 test("run an item action with the day picked in its submenu", async () => {
     // open the due submenu at the first note, on the day the note has
     const { container, ran } = drawNotes();

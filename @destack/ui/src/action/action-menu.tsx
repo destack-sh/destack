@@ -492,9 +492,12 @@ export function ActionMenu(): JSX.Element {
     onCleanup(
         actions.handle(openMenu, {
             run: ({ element }) => {
-                const bounds = element?.getBoundingClientRect();
-                if (element !== null && bounds !== undefined) {
-                    open(element, { x: bounds.left, y: bounds.bottom }, "first");
+                // take the focused element in it, such as a link
+                const focused = document.activeElement;
+                const target = element?.contains(focused) === true ? focused : element;
+                const bounds = target?.getBoundingClientRect();
+                if (target !== null && bounds !== undefined) {
+                    open(target, { x: bounds.left, y: bounds.bottom }, "first");
                 }
             },
         }),
