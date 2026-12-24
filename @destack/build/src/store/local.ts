@@ -802,11 +802,13 @@ export class LocalBuildStore
         }
 
         // keep the files of the bundles open pages still load, at the sizes the last layer records
+        const replaced = new Set<Digest>();
         for (const { digest } of history) {
             const bundle = await BuildBundle.layered(digest, last, this.environment.crypto);
             for (const file of bundle.files()) {
                 const size = present(last.size(file.digest), `the size of '${file.path}'`);
                 needed.set(file.digest, size);
+                replaced.add(file.digest);
             }
         }
 
@@ -841,14 +843,26 @@ export class LocalBuildStore
             );
         }
 
-        // clone each missing file from the store under a partial name, then move it into place in batches
+        // clone each missing file under a partial name, a replaced one from the last layer
         const missing = [...needed.keys()].filter((digest) => !written.has(digest));
+        const kept = missing.filter((digest) => replaced.has(digest));
+        const stored = missing.filter((digest) => !replaced.has(digest));
+        for (let start = 0; start < kept.length; start += PLACE_BATCH) {
+            await Promise.all(
+                kept.slice(start, start + PLACE_BATCH).map(async (digest) => {
+                    const path = present(last.file(digest), `the replaced file '${digest}'`);
+                    await files.copyFile(path, partial(digest));
+                }),
+            );
+        }
         await this.place(
-            missing.map((digest) => ({
+            stored.map((digest) => ({
                 file: { path: `${LAYER_BLOBS}/${digest}`, digest },
                 destination: partial(digest),
             })),
         );
+
+        // move them into place in batches
         for (let start = 0; start < missing.length; start += PLACE_BATCH) {
             await Promise.all(
                 missing

@@ -853,6 +853,37 @@ test("serve the files of a replaced layer for three days", async () => {
     }).toEqual({ replaced: expected, history: [[], [digest], []], isRemoved: true });
 });
 
+test("serve the files of a replaced layer from another store", async () => {
+    // link a path to a layer of one platform
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const path = join(await files.makeTemporaryDirectory("test-bundle-stores-"), "layer");
+    const link = async (store: LocalBuildStore, added: number) => {
+        const index = `${VIEW["browser/index.js"]}export const added = ${String(added)};\n`;
+        const image = await platform(store, { ...VIEW, "browser/index.js": index }, crypto);
+        const bundle = await new BuildLinker(store, "release").link("browser", [image], "static");
+        await store.linkLayer([image], [bundle.digest], path);
+
+        return bundle;
+    };
+    await using older = await LocalBuildStore.temporary(environment);
+    const first = await link(older, 1);
+
+    // link it to a changed platform's layer from an empty store, as a new compiler key opens
+    await using newer = await LocalBuildStore.temporary(environment);
+    await link(newer, 2);
+
+    // expect every file of the first bundle in the second layer
+    const layer = await BuildLayer.open(path, environment);
+    const replaced = await BuildBundle.layered(first.digest, layer, crypto);
+    const read = async (bundle: BuildBundle) =>
+        await Promise.all(
+            first.files().map(async (file) => [file.path, await text(bundle.file(file.path))]),
+        );
+    expect(await read(replaced)).toEqual(await read(first));
+});
+
 test("refuse an app its layer's platform does not host", async () => {
     // link an app over a changed platform, then ship the unchanged one in a layer
     await using simulation = testSimulation();
