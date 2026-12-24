@@ -14,8 +14,12 @@ import {
     type RecordImage,
     type SelectRecord,
     TABLE,
+    alias,
+    sql,
+    type SQLWrapper,
 } from "@destack/db";
 import { ReadSet, type Snapshot } from "@destack/db/database";
+import { schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { PRESENT, PermissionReference } from "../declare/permission.ts";
 import type { SubjectType } from "../declare/subject.ts";
@@ -28,7 +32,7 @@ import { Elevation } from "../context/elevation.ts";
 import { type GrantObject, GrantPermission } from "../grant/permission.ts";
 import { Grant } from "../grant/grant.ts";
 import { Relationship } from "../relationship/relationship.ts";
-import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
+import { accessRelationship, type RoleBinding } from "../relationship/table.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
 import { Role, RolePermission } from "../role/role.ts";
 import { RoleGrant } from "../role/grant.ts";
@@ -222,7 +226,7 @@ export class Access {
         Caller.requireChain(context);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
-        const [replicas, represented, chained] = await Promise.all([
+        const [replicas, represented, chained, open] = await Promise.all([
             snapshot.position === undefined
                 ? authorizer.requireLive(snapshot.database, chain, context.subject)
                 : [],
@@ -230,6 +234,7 @@ export class Access {
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
             Access.#readRoleRows(snapshot, chain, "scope", authorizer.cache(snapshot.database)),
+            Access.#untilOpen(snapshot, context),
         ]);
 
         // read the chain's grants, each within its space
@@ -245,6 +250,7 @@ export class Access {
         const until = earliest([
             roles.until,
             represented.until,
+            open,
             ...(permissions ?? []).map((permission) => permission.until),
             ...[...authorizer.schema.elevated.values()].map((elevation) =>
                 Elevation.until(elevation, context.credential?.assurance, context.now),
@@ -463,6 +469,37 @@ export class Access {
             replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
         });
+    }
+
+    /** Read the next time a relationship to anyone starts or stops applying, absent if never. */
+    static async #untilOpen(
+        snapshot: Snapshot,
+        { now }: Pick<ConditionContext, "now">,
+    ): Promise<number | undefined> {
+        // read the earliest start and end after now
+        const { definition } = anyone;
+        const given = alias(accessRelationship, "access_open");
+        const at = sql`CAST(${now} AS BIGINT)`;
+        const later = (column: SQLWrapper) =>
+            sql`CAST(MIN(CASE WHEN ${column} > ${at} THEN ${column} END) AS DOUBLE PRECISION)`;
+        snapshot.reads?.images(accessRelationship, {
+            subjectPackageId: definition.packageId,
+            subjectType: definition.name,
+        });
+        const [read] = await snapshot.query(
+            async (
+                source,
+            ) => sql`SELECT ${later(given.createdAt)} AS "start", ${later(given.expiresAt)} AS "end"
+                FROM ${source(accessRelationship)} AS ${given}
+                WHERE ${given.subjectPackageId} = ${definition.packageId}
+                    AND ${given.subjectType} = ${definition.name}`,
+            schema.object({
+                start: schema.number().nullable(),
+                end: schema.number().nullable(),
+            }),
+        );
+
+        return earliest([read?.start ?? undefined, read?.end ?? undefined]);
     }
 
     /** Add the subject sets of some subjects breadth first. */
@@ -908,15 +945,35 @@ export class Access {
         return this.owns(permission) || this.#chained(permission);
     }
 
-    /** Report whether the caller owns the chain for a permission, by an owner role or relation. */
-    owns(permission: PermissionReference): boolean {
+    /** List the scopes of the chain whose rows a role permits, and those the caller owns. */
+    covered(permission: PermissionReference): {
+        readonly permitted: readonly string[];
+        readonly owned: readonly string[];
+    } {
+        // count a role for the rows of its scope and of the scopes inside it
+        const above = this.scopes.map((_, depth) => this.scopes.slice(depth));
+        const owned = above.filter((scopes) => this.owns(permission, scopes));
+        const permitted = above.filter(
+            (scopes) => this.owns(permission, scopes) || this.#chained(permission, scopes),
+        );
+
+        return { permitted: Access.#nearest(permitted), owned: Access.#nearest(owned) };
+    }
+
+    /** List the nearest scope of each chain. */
+    static #nearest(chains: readonly (readonly ObjectReference[])[]): readonly string[] {
+        return chains.flatMap(([scope]) => (scope === undefined ? [] : [scope.id]));
+    }
+
+    /** Report whether the caller owns some scopes, by an owner role or relation. */
+    owns(permission: PermissionReference, scopes = this.scopes): boolean {
         // check owner role bindings, which give every unreserved permission
-        const isOwning = !this.isReserved(permission) && this.#chained(null);
+        const isOwning = !this.isReserved(permission) && this.#chained(null, scopes);
 
         // else check the scopes' owners
         return (
             isOwning ||
-            this.scopes.some((scope) => {
+            scopes.some((scope) => {
                 const owner = this.#authorizer.schema.owner(scope, permission);
 
                 return owner !== undefined && this.authority.matches(owner);
@@ -924,11 +981,11 @@ export class Access {
         );
     }
 
-    /** Report whether a binding on a scope of the chain gives a permission, or owns it for null. */
-    #chained(permission: PermissionReference | null): boolean {
+    /** Report whether a binding on one of some scopes gives a permission, or owns it for null. */
+    #chained(permission: PermissionReference | null, scopes = this.scopes): boolean {
         return this.bindings.some(
             (binding) =>
-                Access.#isOn(binding, this.scopes) &&
+                Access.#isOn(binding, scopes) &&
                 this.binds({ id: binding.roleId, binding: binding.id, permission }),
         );
     }

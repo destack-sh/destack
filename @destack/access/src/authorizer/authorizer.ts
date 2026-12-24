@@ -27,7 +27,7 @@ import {
     present,
     type UuidEnvironment,
     schema,
-    zip,
+    nth,
 } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { Manager } from "../manager/manager.ts";
@@ -46,7 +46,7 @@ import { accessRole, OWNER_ROLE, SHARE_ROLES } from "../role/table.ts";
 import { earliest, Access, type Related } from "./access.ts";
 import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
-import { Reader, Tree, type Tuple } from "./tuple.ts";
+import { Reader, Tree } from "./tuple.ts";
 import { Lookup } from "./lookup.ts";
 import { AuthorizerCache, type CacheMiss, type CacheSkip } from "./cache.ts";
 import { TableMapping } from "./mapping.ts";
@@ -85,7 +85,15 @@ export interface ResolveOptions {
     readonly within?: (snapshot: Snapshot) => Promise<readonly Subject[]>;
 }
 
-/** Decide policies over their objects' tables, in SQL or in memory from grants. */
+/** An object that a call creates, as the access rules read it before it is stored. */
+export interface NewObject {
+    /** The object's row. */
+    readonly row: Row;
+    /** The relationships it starts with. */
+    readonly relationships: readonly RecordImage<typeof accessRelationship>[];
+}
+
+/** Decide policies over their objects' tables. */
 export class Authorizer {
     /** The policies, their mappings and the state compiled from them, read-only once built. */
     readonly schema: AccessSchema;
@@ -747,6 +755,11 @@ export class Authorizer {
         return scope;
     }
 
+    /** Report whether `candidates` matches exactly the rows a caller has a permission on. */
+    isExact(snapshot: Snapshot, permission: PermissionReference, access: Access): boolean {
+        return new Lookup(this, snapshot, access).isExact(permission);
+    }
+
     /** Match a table's rows a caller may have a permission on: a superset `checkRows` decides. */
     candidates(
         snapshot: Snapshot,
@@ -755,16 +768,6 @@ export class Authorizer {
         source?: Table,
     ): Promise<SQL> {
         return new Lookup(this, snapshot, access).where(permission, source);
-    }
-
-    /** Match exactly the rows a caller has a permission on, when SQL alone decides it. */
-    exact(
-        snapshot: Snapshot,
-        permission: PermissionReference,
-        access: Access,
-        table: Table,
-    ): SQL | undefined {
-        return new Lookup(this, snapshot, access).exact(permission, table);
     }
 
     /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */
@@ -781,7 +784,26 @@ export class Authorizer {
         };
     }
 
-    /** Start reading the grants of rows in a scope chain from a snapshot, shared by all callers. */
+    /** Show a snapshot with objects that a call creates, and their first relationships. */
+    withObjects(
+        snapshot: Snapshot,
+        type: ObjectTypeReference,
+        objects: readonly NewObject[],
+    ): Snapshot {
+        const relationships = objects.flatMap((each) => each.relationships);
+
+        return snapshot.with(
+            new Map<Table, readonly Row[]>([
+                [this.schema.requireMapping(type).table, objects.map(({ row }) => row)],
+                [
+                    accessRelationship,
+                    relationships.map((each) => Table.values(accessRelationship, each)),
+                ],
+            ]),
+        );
+    }
+
+    /** Start reading the grants of rows in a scope chain from a snapshot. */
     reader(snapshot: Snapshot, scopes: readonly ObjectReference[]): Reader {
         return new Reader(this, snapshot, scopes);
     }
@@ -792,7 +814,6 @@ export class Authorizer {
         permission: PermissionReference,
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<Decision> {
         // allow a permission the caller's stated sets decide on the object without its row
         if (this.#isStated(permission, target, access)) {
@@ -802,11 +823,11 @@ export class Authorizer {
             };
         }
 
-        // check directly when sharing a caller's reader or while the commit watch is incomplete
+        // check directly while the commit watch is incomplete
         const { database } = snapshot;
         const { commits } = database.state;
-        if (reader !== undefined || !commits.isComplete) {
-            return this.#check(snapshot, permission, target, access, reader);
+        if (!commits.isComplete) {
+            return this.#check(snapshot, permission, target, access);
         }
 
         // reuse a cached decision when current, else check recording its tables and reads
@@ -839,46 +860,33 @@ export class Authorizer {
         return decision;
     }
 
-    /** Decide a permission on one object from its row and tuple tree. */
+    /** Decide a permission on one object from its row. */
     async #check(
         snapshot: Snapshot,
         permission: PermissionReference,
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<Decision> {
         // read the object, a scope whose object row lives elsewhere by its ancestry row
         const declared = this.schema.requireMapping(target);
-        const reading = reader ?? this.reader(snapshot, access.scopes);
-        const found = await reading.row(declared, target);
+        const read = async (mapping: TableMapping) =>
+            await TableMapping.read(snapshot, mapping, target.scope, [target.id]);
+        const [found] = await read(declared);
         const isStanding =
             found === undefined &&
             declared.policy.definition.scope === true &&
             declared.table !== Scope.table;
         const mapping = isStanding ? TableMapping.ancestry(declared.policy) : declared;
-        const row = isStanding ? await reading.row(mapping, target) : found;
+        const [row] = isStanding ? await read(mapping) : [found];
         if (row === undefined) {
             return { isAllowed: false };
         }
 
-        // allow a caller whose scope chain or row fields already grant the permission
-        if (this.#permitsRow(permission, mapping, row, access)) {
-            return {
-                isAllowed: true,
-                ...(access.until === undefined ? {} : { until: access.until }),
-            };
-        }
+        // decide it by the permission's query
+        const { until } = access;
+        const matched = await new Lookup(this, snapshot, access).decide(permission, [row], mapping);
 
-        // read the permission's tuple tree on the object
-        const tree = await reading.tree(permission, row, mapping);
-        const until = earliest([access.until, Authorizer.#grantsUntil(Tree.flatten(tree), access)]);
-
-        // allow the caller when it passes the gate and its authority has the permission
-        const isAllowed =
-            (await this.#gate(snapshot, permission, mapping, row, access)) === undefined &&
-            Tree.permits(tree, access);
-
-        return { isAllowed, ...(until === undefined ? {} : { until }) };
+        return { isAllowed: matched.has(0), ...(until === undefined ? {} : { until }) };
     }
 
     /** Require the caller to have every permission on one object, reporting the first it lacks. */
@@ -887,162 +895,12 @@ export class Authorizer {
         permissions: readonly PermissionReference[],
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<void> {
-        // leave the permissions the caller's stated sets decide on the object without its row
-        const undecided = permissions.filter(
-            (permission) => !this.#isStated(permission, target, access),
-        );
-        if (undecided.length === 0) {
-            return;
-        }
-
-        // decide each permission, sharing one reader only when checking several permissions at once
-        const read =
-            reader ?? (undecided.length > 1 ? this.reader(snapshot, access.scopes) : undefined);
-        for (const permission of undecided) {
-            const decision = await this.check(snapshot, permission, target, access, read);
-            if (!decision.isAllowed) {
+        for (const permission of permissions) {
+            const { isAllowed } = await this.check(snapshot, permission, target, access);
+            if (!isAllowed) {
                 await this.#refuse(snapshot, permission, target, access);
             }
-        }
-    }
-
-    /** Decide which rows a role on the scope chain covers, reading only what the rows are in. */
-    async #covers(
-        permission: PermissionReference,
-        mapping: TableMapping,
-        rows: readonly { readonly row: Row; readonly evaluated: Access }[],
-        reader: Reader,
-    ): Promise<ReadonlySet<Row>> {
-        // take the rows whose scope's roles give the permission, leaving out grants and gates
-        const chained = rows.flatMap(({ row, evaluated }) =>
-            evaluated.permissions === undefined &&
-            evaluated.blocked(permission) === undefined &&
-            evaluated.has(permission) &&
-            TableMapping.scope(mapping, row) === evaluated.scope &&
-            !this.schema.isLimited(mapping, row)
-                ? [row]
-                : [],
-        );
-
-        return new Set(await reader.open(mapping, chained));
-    }
-
-    /** Decide whether an ungated permission holds on a row without reading relationships. */
-    #permitsRow(
-        permission: PermissionReference,
-        mapping: TableMapping,
-        row: Row,
-        access: Access,
-        seen: ReadonlySet<string> = new Set(),
-    ): boolean {
-        // refuse delegated grants and blocked gates
-        if (access.permissions !== undefined || access.blocked(permission) !== undefined) {
-            return false;
-        }
-
-        // allow a caller whose scope chain grants the permission on the row's scope, unless the row
-        //  is limited or in something that may be
-        if (
-            access.has(permission) &&
-            TableMapping.scope(mapping, row) === access.scope &&
-            (access.owns(permission) ||
-                (!this.schema.isLimited(mapping, row) &&
-                    this.schema
-                        .containerRelations(mapping)
-                        .every((relation) => !TableMapping.isRelated(mapping, relation, row))))
-        ) {
-            return true;
-        }
-
-        // check the permission's own expression on same-type rows without reading relationships
-        if (!mapping.policy.same(this.schema.policy(permission))) {
-            return false;
-        }
-        const key = PermissionReference.key(permission);
-        if (seen.has(key)) {
-            return false;
-        }
-        const within = new Set([...seen, key]);
-
-        return this.#permitsExpression(
-            this.schema.expression(permission),
-            mapping,
-            row,
-            access,
-            within,
-        );
-    }
-
-    /** Decide whether an expression holds on a row from its fields and the caller's authority. */
-    #permitsExpression(
-        expression: AccessExpression,
-        mapping: TableMapping,
-        row: Row,
-        access: Access,
-        seen: ReadonlySet<string>,
-    ): boolean {
-        switch (expression.kind) {
-            case "relation": {
-                // allow a field relation or a stated relation set matching the caller's authority
-                const field = mapping.relations[expression.name];
-                if (field !== undefined) {
-                    const value = row[field.column];
-
-                    return (
-                        value !== null &&
-                        value !== undefined &&
-                        access.authority.matches(
-                            Reader.fieldSubject(this.schema, expression.name, mapping, field, row),
-                        )
-                    );
-                }
-
-                return access.authority.matches({
-                    ...Reader.object(mapping, row),
-                    relation: expression.name,
-                });
-            }
-            case "self": {
-                // allow the principal the row represents
-                const object = Reader.object(mapping, row);
-                const subject =
-                    mapping.policy.definition.isGlobal === true
-                        ? { ...object, scope: Scope.universe.id }
-                        : object;
-
-                return access.authority.matches(subject);
-            }
-            case "permission":
-                return this.#permitsRow(
-                    mapping.policy.permission(expression.name),
-                    mapping,
-                    row,
-                    access,
-                    seen,
-                );
-            case "union":
-                return expression.expressions.some((each) =>
-                    this.#permitsExpression(each, mapping, row, access, seen),
-                );
-            case "intersection":
-                return expression.expressions.every((each) =>
-                    this.#permitsExpression(each, mapping, row, access, seen),
-                );
-            case "member":
-                // allow the members of the scope, decided once for its rows
-                return TableMapping.scope(mapping, row) === access.scope && access.isMember();
-            case "contained":
-            case "context":
-            case "exclusion":
-            case "granters":
-            case "none":
-            case "readers":
-            case "resource":
-            case "subjectSet":
-            case "through":
-                return false;
         }
     }
 
@@ -1232,7 +1090,7 @@ export class Authorizer {
             const decisions = await Promise.all(
                 batch.map(async ([, subject]) => {
                     const access = await this.resolveAssured(snapshot, scope, subject, now, links);
-                    const decision = await this.check(snapshot, permission, target, access, reader);
+                    const decision = await this.check(snapshot, permission, target, access);
 
                     return decision.isAllowed ? subject : undefined;
                 }),
@@ -1381,109 +1239,36 @@ export class Authorizer {
         return Tree.permits(tree, access);
     }
 
-    /** Check a permission on each row, returning the caller's permitted positions and expiry. */
-    checkRows(
+    /** Check a permission on each row by the caller's access in its scope, and until when. */
+    async checkRows(
         snapshot: Snapshot,
         permission: PermissionReference,
         access: Access,
         rows: readonly Row[],
-        reader = this.reader(snapshot, access.scopes),
         below: ReadonlyMap<string, Access> = new Map(),
     ): Promise<RowAccess> {
-        return this.#checkRows(snapshot, permission, access, rows, reader, below);
-    }
-
-    /** Decide each row's permission by the caller's access in its scope and its grant tree. */
-    async #checkRows(
-        snapshot: Snapshot,
-        permission: PermissionReference,
-        access: Access,
-        rows: readonly Row[],
-        reader: Reader,
-        below: ReadonlyMap<string, Access>,
-    ): Promise<RowAccess> {
-        // decide each row by the caller's access in the row's scope
+        // group the rows by the caller's access in their scope
         const mapping = this.schema.requireMapping(permission);
-        const accesses = rows.map((row) => below.get(TableMapping.scope(mapping, row)) ?? access);
-        for (const enclosed of below.values()) {
-            reader.record(enclosed.scopes);
-        }
-
-        // allow rows the caller's scope chain or row fields already grant, reading grant trees only for the rest
-        const evaluatedRows = zip(rows, accesses);
-        const unpermitted = evaluatedRows.flatMap(([row, evaluated], position) =>
-            Authorizer.#isListed(mapping, row, evaluated) &&
-            this.#permitsRow(permission, mapping, row, evaluated)
-                ? []
-                : [{ position, row, evaluated }],
+        const groups = Map.groupBy(
+            rows.keys(),
+            (position) => below.get(TableMapping.scope(mapping, nth(rows, position))) ?? access,
         );
 
-        // allow the rows the chain's roles cover, as nothing they are in is limited
-        const listed = unpermitted.filter(({ row, evaluated }) =>
-            Authorizer.#isListed(mapping, row, evaluated),
+        // decide each group by the permission's query
+        const decided = await Promise.all(
+            [...groups].map(async ([evaluated, positions]) => {
+                // match the group's rows
+                const lookup = new Lookup(this, snapshot, evaluated);
+                const own = positions.map((position) => nth(rows, position));
+                const matched = await lookup.decide(permission, own);
+
+                return positions.filter((_position, index) => matched.has(index));
+            }),
         );
-        const covered = await this.#covers(permission, mapping, listed, reader);
-        const unchecked = unpermitted.filter(({ row }) => !covered.has(row));
-        if (unchecked.length === 0) {
-            const until = earliest([access.until, ...accesses.map((evaluated) => evaluated.until)]);
+        const permitted = new Set(decided.flat());
+        const until = earliest([access.until, ...[...groups.keys()].map((each) => each.until)]);
 
-            return {
-                permitted: new Set(rows.map((_, position) => position)),
-                ...(until === undefined ? {} : { until }),
-                refused: { gate: 0, chain: 0, tree: 0 },
-            };
-        }
-
-        // read the unchecked rows' grant trees and gates
-        const trees = await reader.trees(
-            permission,
-            unchecked.map(({ row }) => row),
-        );
-        const gates = await Promise.all(
-            unchecked.map(({ row, evaluated }) =>
-                this.#gate(snapshot, permission, mapping, row, evaluated),
-            ),
-        );
-        const until = earliest([
-            access.until,
-            ...accesses.map((evaluated) => evaluated.until),
-            ...zip(unchecked, trees).map(([{ evaluated }, tree]) =>
-                Authorizer.#grantsUntil(Tree.flatten(tree), evaluated),
-            ),
-        ]);
-
-        // decide each unchecked row at its first refusing step: the gate, the caller's chain, then the grant tree
-        const steps: ("permitted" | "gate" | "chain" | "tree")[] = rows.map(() => "permitted");
-        for (const [index, [{ position, row, evaluated }, tree]] of zip(
-            unchecked,
-            trees,
-        ).entries()) {
-            // refused at the gate
-            if (gates[index] !== undefined) {
-                steps[position] = "gate";
-            }
-            // outside the caller's chain
-            else if (!Authorizer.#isListed(mapping, row, evaluated)) {
-                steps[position] = "chain";
-            }
-            // without a tree allowing the caller
-            else if (!Tree.permits(tree, evaluated)) {
-                steps[position] = "tree";
-            }
-        }
-
-        // allow the permitted rows, counting the refused ones by step
-        const permitted = steps.flatMap((step, position) =>
-            step === "permitted" ? [position] : [],
-        );
-        const count = (refusing: string) => steps.filter((step) => step === refusing).length;
-        const refused = { gate: count("gate"), chain: count("chain"), tree: count("tree") };
-
-        return {
-            permitted: new Set(permitted),
-            ...(until === undefined ? {} : { until }),
-            refused,
-        };
+        return { permitted, ...(until === undefined ? {} : { until }) };
     }
 
     /** Explain a caller's permission on one object: the gate and each tuple's failure. */
@@ -1596,22 +1381,6 @@ export class Authorizer {
         return access.gate(permission, mapping, row, related);
     }
 
-    /** Report whether a listed row is the mapped type's, in or published to the caller's chain. */
-    static #isListed(mapping: TableMapping, row: Row, access: Access): boolean {
-        // require the row's scope on the chain or the type publishing to it, and the mapped type in a shared table
-        const definition = mapping.policy.definition;
-        const scope = TableMapping.scope(mapping, row);
-        const isChained =
-            scope === access.scope ||
-            access.scopes.some((object) => object.scope === scope) ||
-            mapping.policy.publishesTo(access);
-        const isTyped =
-            mapping.isShared !== true ||
-            (row["packageId"] === definition.packageId && row["type"] === definition.name);
-
-        return isChained && isTyped;
-    }
-
     /** Read the objects a permission derives from through field relations. */
     async #derived(
         snapshot: Snapshot,
@@ -1678,18 +1447,6 @@ export class Authorizer {
         const [found] = await TableMapping.read(snapshot, mapping, target.scope, [target.id]);
 
         return found === undefined ? [] : [{ permission: derived, mapping, row: found }];
-    }
-
-    /** Take the next time any grant may start or stop passing, absent if never. */
-    static #grantsUntil(grants: readonly Tuple[], access: Access): number | undefined {
-        const context = access.context;
-
-        return earliest(
-            grants.flatMap((grant) => [
-                grant.condition?.until(context),
-                ...grant.arrows.map((arrow) => arrow.until(context)),
-            ]),
-        );
     }
 
     /** Read the members of subject sets: the subjects of their objects' set relation. */

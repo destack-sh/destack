@@ -72,8 +72,6 @@ export interface RowAccess {
     readonly permitted: ReadonlySet<number>;
     /** The next time the permitted rows may change. */
     readonly until?: number;
-    /** The rows refused, by the first step refusing each: the gate, the chain or the grant tree. */
-    readonly refused: { readonly gate: number; readonly chain: number; readonly tree: number };
 }
 
 /** One scope type on a permission's scope chain and the relations granting the permission there. */
@@ -85,6 +83,38 @@ export interface ChainStep {
     /** The containment set the permission allows, limited to some principal types when given. */
     readonly contained?: { readonly principals?: readonly ObjectTypeReference[] };
 }
+
+/** An arrow from a row, along its columns, to a permission on an object of one type. */
+export interface Arrow {
+    /** The mapping of the object's type. */
+    readonly target: TableMapping;
+    /** The permission on the object. */
+    readonly permission: string;
+    /** The row's column with the object's identifier or key. */
+    readonly id: string;
+    /** The object's column the row's column matches. */
+    readonly key: string;
+    /** The scope of every such object, absent for the row's own or the one in its columns. */
+    readonly scope?: string;
+    /** The row's columns with the object's type and scope, absent for a relation to one type. */
+    readonly type?: {
+        readonly packageId: string;
+        readonly type: string;
+        readonly scope: string;
+    };
+    /** The relations in a column of the row that the arrow holds for, or does not. */
+    readonly relation?: {
+        readonly column: string;
+        readonly names: readonly string[];
+        readonly isListed: boolean;
+    };
+}
+
+/** The permissions that lead to each other, by key. */
+export type PermissionCycle = ReadonlyMap<
+    string,
+    { readonly permission: PermissionReference; readonly mapping: TableMapping }
+>;
 
 /** The parameters of a chain replica: the target's chain, its types, and the outside scopes. */
 export const ChainParameters = schema.object({
@@ -165,6 +195,10 @@ export class AccessSchema {
 
     /** The role limit checks built so far, by type. */
     readonly #limits = new Map<string, (row: Row) => boolean>();
+    /** Whether each permission is decided step by step, by key. */
+    readonly #stepped = new Map<string, boolean>();
+    /** The cycles found so far, by permission. */
+    readonly #cycles = new Map<string, PermissionCycle>();
     /** The relations to what each type's objects are in, where that can be limited. */
     readonly #containerRelations = new Map<string, readonly string[]>();
 
@@ -1337,7 +1371,7 @@ export class AccessSchema {
     /** Read the permissions another derives from, only those that apply to an object when given. */
     sources(permission: PermissionReference, object?: GrantObject): readonly Source[] {
         // take each branch of the nested unions deriving from a permission
-        const branches = AccessSchema.#branches(this.expression(permission));
+        const branches = AccessSchema.branches(this.expression(permission));
         const relations = this.mapping(permission)?.relations ?? {};
 
         return branches
@@ -1394,10 +1428,307 @@ export class AccessSchema {
         }
     }
 
+    /** List the arrows of a branch along a row's columns, one per type and permission. */
+    arrows(mapping: TableMapping, branch: AccessExpression): readonly Arrow[] {
+        // follow a field to each type its relation leads to
+        if (branch.kind === "through" && !branch.transitive) {
+            const isDeclared = Object.hasOwn(mapping.policy.definition.relations, branch.relation);
+            const field = isDeclared ? mapping.relations[branch.relation] : undefined;
+            const types =
+                field === undefined
+                    ? []
+                    : this.targets(mapping.policy, branch.relation, branch.permission);
+
+            return types.flatMap((type): Arrow[] => {
+                const target = this.mapping(type);
+                if (target === undefined || field === undefined) {
+                    return [];
+                }
+
+                return [
+                    {
+                        target,
+                        permission: branch.permission,
+                        id: field.column,
+                        key: field.key ?? target.id,
+                        ...(field.scope === undefined ? {} : { scope: field.scope }),
+                        ...(field.subject === undefined ? {} : { type: field.subject }),
+                    },
+                ];
+            });
+        }
+        // follow a reference to every type, by its permission to grant
+        else if (branch.kind === "granters") {
+            return this.#referenced(mapping, branch.reference, ({ definition }) => [
+                { name: definition.grantedBy },
+            ]);
+        }
+        // follow a reference to every other type, by its permission to see the row's relation
+        else if (branch.kind === "readers") {
+            const { relation: column } = branch;
+
+            return this.#referenced(mapping, branch.reference, (policy) => {
+                if (mapping.policy.same(policy)) {
+                    return [];
+                }
+                const { definition, visibility } = policy;
+                const concealed = Object.entries(definition.relations).filter(
+                    ([, declared]) => declared.concealed === true,
+                );
+                const names = concealed.map(([name]) => name);
+                const open = { column, names, isListed: false };
+
+                return [
+                    ...[...new Set([visibility, definition.grantedBy])].map((name) => ({
+                        name,
+                        relation: open,
+                    })),
+                    ...concealed.map(([name, declared]) => ({
+                        name: declared.grantedBy ?? undefined,
+                        relation: { column, names: [name], isListed: true },
+                    })),
+                ];
+            });
+        }
+
+        return [];
+    }
+
+    /** List the arrows from a type to what its objects are in, where that can be limited. */
+    containers(mapping: TableMapping): readonly Arrow[] {
+        return this.containerRelations(mapping).flatMap((name) => {
+            // take each type of the relation stored here but the scopes, any type of an open one
+            const field = TableMapping.field(mapping, name);
+            const relation = this.relation(mapping.policy, name);
+            const targets =
+                relation.open === true
+                    ? [...this.tableMappings.values()]
+                    : relation.subjects.flatMap((subject) => this.mapping(subject) ?? []);
+
+            return targets
+                .filter((target) => target.policy.definition.scope !== true)
+                .map((target) => ({
+                    target,
+                    permission: name,
+                    id: field.column,
+                    key: target.id,
+                    ...(field.scope === undefined ? {} : { scope: field.scope }),
+                    ...(field.subject === undefined ? {} : { type: field.subject }),
+                }));
+        });
+    }
+
+    /** List the arrows along each column of a type's rows that leads to objects of one type. */
+    references(mapping: TableMapping): readonly Arrow[] {
+        return Object.entries(mapping.relations).flatMap(([name, field]) => {
+            // leave out a column with objects of any type
+            const { subjects } = this.relation(mapping.policy, name);
+            const targets =
+                field.subject === undefined
+                    ? subjects.flatMap((subject) => this.mapping(subject) ?? [])
+                    : [];
+
+            return targets.map((target) => ({
+                target,
+                permission: name,
+                id: field.column,
+                key: field.key ?? target.id,
+                ...(field.scope === undefined ? {} : { scope: field.scope }),
+            }));
+        });
+    }
+
+    /** List the types that a type's permissions reach through relationships. */
+    linked(mapping: TableMapping): readonly TableMapping[] {
+        // take each relation without a column that a permission goes through
+        const { permissions, relations } = mapping.policy.definition;
+        const names = Object.values(permissions)
+            .flatMap((expression) => AccessSchema.leaves(expression))
+            .flatMap((leaf) =>
+                leaf.kind === "through" &&
+                Object.hasOwn(relations, leaf.relation) &&
+                relations[leaf.relation]?.isScope !== true &&
+                mapping.relations[leaf.relation] === undefined
+                    ? [leaf.relation]
+                    : [],
+            );
+
+        // take the types of their objects
+        const targets = names.flatMap((name) =>
+            this.relation(mapping.policy, name).subjects.flatMap((subject) =>
+                subject.relation === undefined ? (this.mapping(subject) ?? []) : [],
+            ),
+        );
+
+        return [...new Set(targets)];
+    }
+
+    /** List a type and every type its objects may be in, at any depth. */
+    enclosing(mapping: TableMapping): readonly TableMapping[] {
+        const found = new Set([mapping]);
+        for (const each of found) {
+            for (const { target, type } of this.containers(each)) {
+                if (type === undefined) {
+                    found.add(target);
+                }
+            }
+        }
+
+        return [...found];
+    }
+
+    /**
+     * Report whether a permission is decided step by step, on rows in hand alone.
+     *
+     * It is where it leads to an object of any type, whose type only a row says.
+     */
+    isStepped(permission: PermissionReference): boolean {
+        // reuse the answer found before
+        const start = PermissionReference.key(permission);
+        const known = this.#stepped.get(start);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // walk every permission it leads to, and what their objects are in
+        const seen = new Set<string>();
+        const pending = [permission];
+        let isStepped = false;
+        for (let next = pending.pop(); next !== undefined && !isStepped; next = pending.pop()) {
+            const key = PermissionReference.key(next);
+            const mapping = this.mapping(next);
+            if (seen.has(key) || mapping === undefined) {
+                continue;
+            }
+            seen.add(key);
+            const leaves = AccessSchema.leaves(this.expression(next));
+            const arrows = leaves.flatMap((leaf) => this.arrows(mapping, leaf));
+            isStepped =
+                arrows.some(({ type }) => type !== undefined) || this.isSteppedOpen(mapping);
+            pending.push(
+                ...arrows.map(({ target, permission: name }) => target.policy.permission(name)),
+                ...leaves.flatMap((leaf) =>
+                    leaf.kind === "permission" ? [mapping.policy.permission(leaf.name)] : [],
+                ),
+            );
+        }
+        this.#stepped.set(start, isStepped);
+
+        return isStepped;
+    }
+
+    /** Report whether an object of any type decides if a type's objects are in a limited one. */
+    isSteppedOpen(mapping: TableMapping): boolean {
+        return this.enclosing(mapping).some((each) =>
+            this.containers(each).some(({ type }) => type !== undefined),
+        );
+    }
+
+    /** List the operands of an expression at any depth. */
+    static leaves(expression: AccessExpression): readonly AccessExpression[] {
+        // take the operands of a set
+        if (expression.kind === "union" || expression.kind === "intersection") {
+            return expression.expressions.flatMap((each) => AccessSchema.leaves(each));
+        }
+        // take both sides of an exclusion
+        else if (expression.kind === "exclusion") {
+            const { include, exclude } = expression;
+
+            return [include, exclude].flatMap((each) => AccessSchema.leaves(each));
+        } else {
+            return [expression];
+        }
+    }
+
+    /** Report whether a type is another, or its objects may be in that type's at any depth. */
+    isInside(mapping: TableMapping, other: TableMapping): boolean {
+        return this.enclosing(mapping).includes(other);
+    }
+
+    /** List the arrows of a reference to each type stored here by some of its permissions. */
+    #referenced(
+        mapping: TableMapping,
+        reference: string,
+        permitted: (policy: Policy) => readonly {
+            readonly name: string | undefined;
+            readonly relation?: Arrow["relation"];
+        }[],
+    ): Arrow[] {
+        const { id, ...type } = TableMapping.reference(mapping, reference);
+
+        return [...this.tableMappings.values()].flatMap((target) =>
+            permitted(target.policy).flatMap(({ name, relation }) =>
+                name === undefined
+                    ? []
+                    : [
+                          {
+                              target,
+                              permission: name,
+                              id,
+                              key: target.id,
+                              type,
+                              ...(relation === undefined ? {} : { relation }),
+                          },
+                      ],
+            ),
+        );
+    }
+
+    /** List the permissions that lead to a permission and back, none when it is on no cycle. */
+    cycle(permission: PermissionReference): PermissionCycle {
+        // reuse the cycle found before
+        const start = PermissionReference.key(permission);
+        const known = this.#cycles.get(start);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // walk every permission this one leads to, noting what leads to each
+        const nodes = new Map<string, { permission: PermissionReference; mapping: TableMapping }>();
+        const origins = new Map<string, Set<string>>();
+        const pending = [permission];
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+            const key = PermissionReference.key(next);
+            const mapping = this.mapping(next);
+            if (nodes.has(key) || mapping === undefined) {
+                continue;
+            }
+            nodes.set(key, { permission: next, mapping });
+            for (const target of this.#leads(next, mapping)) {
+                const to = PermissionReference.key(target);
+                origins.set(to, (origins.get(to) ?? new Set()).add(key));
+                pending.push(target);
+            }
+        }
+
+        // keep those that lead back
+        const back = new Set<string>(origins.get(start));
+        for (const key of back) {
+            for (const origin of origins.get(key) ?? []) {
+                back.add(origin);
+            }
+        }
+        const cycle = new Map([...nodes].filter(([key]) => back.has(key)));
+        this.#cycles.set(start, cycle);
+
+        return cycle;
+    }
+
+    /** List the permissions that a permission's union branches lead to. */
+    #leads(permission: PermissionReference, mapping: TableMapping): PermissionReference[] {
+        return AccessSchema.branches(this.expression(permission)).flatMap((branch) =>
+            branch.kind === "permission"
+                ? [{ ...permission, name: branch.name }]
+                : this.arrows(mapping, branch)
+                      .filter(({ type }) => type === undefined)
+                      .map((arrow) => arrow.target.policy.permission(arrow.permission)),
+        );
+    }
+
     /** Flatten an expression's nested unions into their branches. */
-    static #branches(expression: AccessExpression): readonly AccessExpression[] {
+    static branches(expression: AccessExpression): readonly AccessExpression[] {
         return expression.kind === "union"
-            ? expression.expressions.flatMap((branch) => AccessSchema.#branches(branch))
+            ? expression.expressions.flatMap((branch) => AccessSchema.branches(branch))
             : [expression];
     }
 

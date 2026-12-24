@@ -211,7 +211,6 @@ export class Authorizer {
         permission: PermissionReference,
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<Decision>;
     /** Require the caller to have every permission on one object, reporting the first it lacks. */
     async require(
@@ -219,7 +218,6 @@ export class Authorizer {
         permissions: readonly PermissionReference[],
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<void>;
     /** Explain a caller's permission on one object: the gate and each tuple's failure. */
     async explain(

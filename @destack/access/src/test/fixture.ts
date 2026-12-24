@@ -97,10 +97,9 @@ export const group = new Policy(module4.package, {
     grantedBy: "manage",
 });
 
-/** Notes and nested nodes with direct and inherited sharing. */
-export const node = new Policy(module1.package, {
+/** The rules of notes and nested nodes with direct and inherited sharing. */
+const NODE = {
     name: "node",
-    attributes: {},
     relations: {
         owner: { subjects: [principal.user], grantedBy: null },
         parent: { subjects: ["node"], grantedBy: null },
@@ -138,6 +137,16 @@ export const node = new Policy(module1.package, {
     },
     reserved: ["manage"],
     grantedBy: "manage",
+} as const;
+
+/** Notes and nested nodes with direct and inherited sharing. */
+export const node = new Policy(module1.package, { ...NODE, attributes: {} });
+
+/** Nodes of which the protected ones take only the roles on themselves. */
+export const limitedNode = new Policy(module1.package, {
+    ...NODE,
+    attributes: { protected: "number" },
+    limit: { protected: 1 },
 });
 
 /** Teams whose single member is in a field. */

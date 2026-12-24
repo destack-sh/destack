@@ -69,6 +69,6 @@ test("resolve across enclosed scopes", async () => {
     // decide the spaces' nodes in one read, each by its space's roles and suspension
     const read = node.permission("read");
     const alone = await authorizer.checkRows(snapshot, read, above, nodes);
-    const together = await authorizer.checkRows(snapshot, read, above, nodes, undefined, below);
+    const together = await authorizer.checkRows(snapshot, read, above, nodes, below);
     expect([[...alone.permitted], [...together.permitted]]).toEqual([[], [1]]);
 });

@@ -143,22 +143,6 @@ export class Reader {
         }
     }
 
-    /** Note an object a call creates, its row and the relationships its creation writes. */
-    creating(
-        object: ObjectReference,
-        row: Row,
-        relationships: readonly RecordImage<typeof accessRelationship>[],
-    ): void {
-        // know the new row and its first relationships, reading neither
-        const mapping = this.#authorizer.schema.requireMapping(object);
-        this.#loaded.set(
-            Reader.#rowKey(mapping, object.scope, mapping.id, object.id),
-            Promise.resolve(row),
-        );
-        const key = Reader.#objectKey(object);
-        this.#read.set(key, Promise.resolve(new Map([[key, [...relationships]]])));
-    }
-
     /** Read one object as a row of its type, absent where none exists. */
     async row(mapping: TableMapping, target: ObjectReference): Promise<Row | undefined> {
         const [row] = await this.#rows(mapping, target.scope, [target.id]);

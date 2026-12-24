@@ -1971,11 +1971,23 @@ databaseTest("list the rows a role gives a permission on", async ({ fixture }) =
         return candidates.map((each) => each.id);
     };
 
-    // reach the root and its descendants for reading, and nothing for writing
-    expect({ read: await reached("read"), write: await reached("write") }).toEqual({
-        read: ["a", "b", "c"],
-        write: [],
-    });
+    // decide each row of the space apart
+    const items = await database.select().from(item).orderBy(asc(item.id));
+    const local = items.filter((each) => each.scope === "personal");
+    const { permitted } = await authorizer.checkRows(
+        snapshot,
+        node.permission("read"),
+        access,
+        local,
+    );
+    const decided = local.filter((_row, position) => permitted.has(position)).map(({ id }) => id);
+
+    // reach the root alone for reading, as its descendants take no roles from it here
+    expect({
+        read: await reached("read"),
+        decided,
+        write: await reached("write"),
+    }).toEqual({ read: ["a"], decided: ["a"], write: [] });
 });
 
 databaseTest(
@@ -3688,7 +3700,6 @@ test("share with enclosing readers", async () => {
             shared.permission("read"),
             above,
             [{ id: "a", scope: "plans" }],
-            undefined,
             below,
         );
 
@@ -4847,7 +4858,7 @@ test("decide batches alike", async () => {
     const beside = await authorizer.resolve(snapshot, far.id, context);
     const tickets: Row[] = await database.select().from(ticketTable);
     const check = (below: ReadonlyMap<string, Access>) =>
-        authorizer.checkRows(snapshot, ticket.permission("use"), above, tickets, undefined, below);
+        authorizer.checkRows(snapshot, ticket.permission("use"), above, tickets, below);
     const nearOnly = await check(new Map([["near", inside]]));
     const both = await check(
         new Map([
