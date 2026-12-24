@@ -151,7 +151,7 @@ export class ScenarioOrigin implements AsyncDisposable {
             host,
         );
 
-        // start fixture apps once the package builds, lazily on first request unless open interactively
+        // start fixture apps once the package builds
         const apps = new Map<string, ScenarioServer>();
         const appServers: ScenarioServer[] = [];
         let prepared: Promise<void> | undefined;
@@ -196,11 +196,6 @@ export class ScenarioOrigin implements AsyncDisposable {
                 app !== undefined || label === ScenarioServer.label(server.installation);
             if (!isBuilt && ViewState.navigation(request) === "frame") {
                 return refuse(request, label, host.telemetry);
-            }
-
-            // build a fixture app lazily on its first request
-            if (app !== undefined) {
-                await app.ensure();
             }
 
             // send a frame of a view to its scenario, the package's own and a fixture app's alike
@@ -264,7 +259,7 @@ export class ScenarioOrigin implements AsyncDisposable {
         this.#workspaces.reset();
         await Promise.all([
             this.#server.rebuild(),
-            ...this.#appServers.filter((app) => app.isBuilt).map((app) => app.rebuild()),
+            ...this.#appServers.map((app) => app.rebuild()),
         ]);
     }
 
@@ -918,7 +913,7 @@ export class ScenarioServer {
     }
 }
 
-/** Build the package when lazy and register a scenario server for each fixture app it declares. */
+/** Build the package when lazy, then each fixture app it declares, ahead of the timed steps. */
 async function openFixtures(
     server: ScenarioServer,
     apps: Map<string, ScenarioServer>,
@@ -934,7 +929,7 @@ async function openFixtures(
         await server.rebuild();
     }
 
-    // register each fixture app lazily so filtered runs never build unused fixtures
+    // register each fixture app
     const directories = await server.fixtures();
     const opened = await Promise.all(
         directories.map((directory) =>
@@ -955,10 +950,8 @@ async function openFixtures(
         apps.set(ScenarioServer.label(app.installation), app);
     }
 
-    // build fixture apps in parallel only when open interactively
-    if (isOpen && opened.length > 0) {
-        await Promise.all(opened.map((app) => app.ensure()));
-    }
+    // build them side by side
+    await Promise.all(opened.map((app) => app.rebuild()));
 }
 
 /** Refuse a frame of an installation the scenario has no build for, posting why to its host. */
