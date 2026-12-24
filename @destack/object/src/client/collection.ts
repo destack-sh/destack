@@ -446,7 +446,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         });
 
         // join the rows with each level's listing, its objects read live, then group them
-        return ObjectQuery.of(this.object, rows.options, this.#source.connection, () => {
+        const follow = () => {
             const start = Subscription.map(rows.subscribe(), (items) => ({
                 items,
                 listings: new Array<ObjectGroupListing>(),
@@ -471,7 +471,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
                 return Subscription.whole(joined, ({ hasGroups }) => hasGroups);
             }, start);
-        }).map(({ items, listings }) =>
+        };
+
+        return ObjectQuery.of(
+            this.object,
+            rows.options,
+            this.#source.connection,
+            follow,
+            undefined,
+            ({ items }) => items.length === 0,
+        ).map(({ items, listings }) =>
             // group them, all in one group for a layout grouping none
             levels.length === 0
                 ? [ObjectGroup.all(items)]
@@ -502,12 +511,13 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             }),
         );
 
-        // join each depth's groups live into the totals
+        // take the whole layout's measure first
         const object: ObjectType = this.object;
         const [first, ...rest] = levels;
         const whole = present(first, "the measure of the whole layout");
 
-        return ObjectQuery.of(this.object, whole.options, this.#source.connection, () => {
+        // join each depth's groups live into the totals
+        const follow = () => {
             const start = Subscription.map(
                 whole.subscribe(),
                 (groups): readonly (readonly ObjectAggregateGroup[])[] => [groups],
@@ -520,7 +530,16 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                     ),
                 start,
             );
-        }).map((read) => new ObjectTotals(object, layout, read));
+        };
+
+        return ObjectQuery.of(
+            this.object,
+            whole.options,
+            this.#source.connection,
+            follow,
+            undefined,
+            (read) => read.every((groups) => groups.length === 0),
+        ).map((read) => new ObjectTotals(object, layout, read));
     }
 
     /** Count a layout's objects by each value of a field, as a facet beside them shows. */

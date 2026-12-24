@@ -85,6 +85,33 @@ test("group by enum", async () => {
     ]);
 });
 
+test("tell whether a read holds nothing", async () => {
+    // read the tasks by status with every group shown, before the first task and after it
+    const client = await openClient();
+    const layout: Layout = {
+        name: "status",
+        title: t`By status`,
+        display: { kind: "board" },
+        groupBy: ["status"],
+        hasEmptyGroups: true,
+        totals: { count: { function: "count" } },
+    };
+    const queries = [
+        client.task.findMany({}).plain,
+        client.task.groups({ layout }).plain,
+        client.task.totals({ layout }).plain,
+    ];
+    const read = async () =>
+        await Promise.all(queries.map(async (query) => query.isEmpty(await query)));
+    const before = await read();
+    await client.task.create({ title: "Ship" }).predicted;
+
+    expect({ before, after: await read() }).toEqual({
+        before: [true, true, true],
+        after: [false, false, false],
+    });
+});
+
 test("group by reference", async () => {
     // place two lists, a task on the second and one on none
     const client = await openClient();

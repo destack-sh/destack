@@ -42,14 +42,14 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         options: Omit<ObjectQueryInput, "object" | "package">,
         connection: Observable<ObjectConnectionState>,
         follow: () => Subscription<Read>,
-        shape: (read: Read) => Value,
+        shape: ObjectQueryShape<Value, Read>,
         once: () => Promise<Read>,
     ) {
         // keep what the query reads, through which remote, and how it reads and shapes
         this.object = object;
         this.options = options;
         this.connection = connection;
-        this.#shape = { of: shape };
+        this.#shape = shape;
         this.#follow = follow;
         this.#once = once;
     }
@@ -61,8 +61,11 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         connection: Observable<ObjectConnectionState>,
         follow: () => Subscription<Read>,
         once: () => Promise<Read> = async () => await Subscription.read(follow()),
+        isEmpty: (read: Read) => boolean = isAbsent,
     ): ObjectQuery<Read, Read> {
-        return new ObjectQuery(object, options, connection, follow, (read) => read, once);
+        const shape = { of: (read: Read) => read, isEmpty };
+
+        return new ObjectQuery(object, options, connection, follow, shape, once);
     }
 
     /** The query of the plain reads alone, which cross from a server render to its page. */
@@ -74,7 +77,7 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
             options,
             connection,
             this.#follow,
-            (read) => read,
+            { of: (read) => read, isEmpty: (read) => this.isEmpty(read) },
             this.#once,
         );
     }
@@ -82,7 +85,10 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** Shape the query's value further, over the same plain reads. */
     map<Shaped>(shape: (value: Value) => Shaped): ObjectQuery<Shaped, Read> {
         const { object, options, connection } = this;
-        const shaped = (read: Read) => shape(this.shape(read));
+        const shaped = {
+            of: (read: Read) => shape(this.shape(read)),
+            isEmpty: (read: Read) => this.isEmpty(read),
+        };
 
         return new ObjectQuery(object, options, connection, this.#follow, shaped, this.#once);
     }
@@ -99,6 +105,11 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
     /** Shape a plain read of the query into its value. */
     shape(read: Read): Value {
         return this.#shape.of(read);
+    }
+
+    /** Report whether a plain read of the query holds nothing, such as no rows. */
+    isEmpty(read: Read): boolean {
+        return this.#shape.isEmpty(read);
     }
 
     /** Follow the query live until closed. */
@@ -214,6 +225,13 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
 interface ObjectQueryShape<Value, Read> {
     /** Shape a plain read into the value. */
     of(read: Read): Value;
+    /** Report whether a plain read holds nothing. */
+    isEmpty(read: Read): boolean;
+}
+
+/** Report whether a read has no items, or no object. */
+function isAbsent(read: unknown): boolean {
+    return Array.isArray(read) ? read.length === 0 : read === undefined || read === null;
 }
 
 /** A query's value at a position of the replica, complete once the replica has the query. */
