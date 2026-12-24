@@ -310,14 +310,16 @@ test("take structs and variants as inputs of their members", () => {
     // take members of their kinds, the kind's own members, and the required ones
     expect({
         described: back.map((input) => input.describe()),
-        position: [{ x: 1, y: 2 }, { x: 1 }, { x: "1", y: 2 }].map((each) => position.takes(each)),
+        position: [{ x: 1, y: 2 }, { x: 1 }, { x: "1", y: 2 }].map((each) =>
+            position.accepts(each),
+        ),
         form: [
             { kind: "box", geo: "ellipse" },
             { kind: "box" },
             { kind: "group" },
             { kind: "line" },
             { kind: "embed", object: note.policy.reference("space-1", "note-1") },
-        ].map((each) => form.takes(each)),
+        ].map((each) => form.accepts(each)),
     }).toEqual({
         described: [position.describe(), form.describe()],
         position: [true, false, false],

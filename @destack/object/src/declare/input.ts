@@ -499,8 +499,8 @@ export class ActionInput {
         );
     }
 
-    /** Report whether the input takes a value: objects of its type, a choice, or its kind. */
-    takes(value: JsonValue): boolean {
+    /** Report whether the input accepts a value: objects of its type, a choice, or its kind. */
+    accepts(value: JsonValue): boolean {
         // take null where the input clears a value
         const taken = this.type;
         if (value === null) {
@@ -540,7 +540,7 @@ export class ActionInput {
         }
         // take a number within its limits
         else if (taken.kind === "number") {
-            return typeof value === "number" && NumberInput.takes(taken, value);
+            return typeof value === "number" && NumberInput.accepts(taken, value);
         }
         // take a rich text's spans
         else if (taken.kind === "text" && taken.form === "spans") {
@@ -813,7 +813,7 @@ export class ActionInput {
 
             return given === undefined || given === null
                 ? member.presence !== "required"
-                : member.takes(given);
+                : member.accepts(given);
         });
     }
 
@@ -884,7 +884,7 @@ export class ActionInput {
             ActionInput.ofSchema("branch", withDefinitions(branch, type.schema), "required"),
         );
 
-        return inputs.find((input) => input.takes(value))?.type;
+        return inputs.find((input) => input.accepts(value))?.type;
     }
 
     /** Read a schema's property as an input, with that schema's definitions. */

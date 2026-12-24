@@ -260,7 +260,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     ): Choice {
         // write a complete period as its time
         const choice = input.choice(value, localization);
-        const timed = input.takes(value) ? this.call?.object.timed : undefined;
+        const timed = input.accepts(value) ? this.call?.object.timed : undefined;
         const period = timed?.title(input.name, value, localization, moment);
 
         return { ...choice, title: period ?? choice.title };

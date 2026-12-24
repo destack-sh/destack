@@ -51,8 +51,8 @@ export const NumberInput = Object.assign(numberInput, {
         };
     },
 
-    /** Report whether an input takes a number. */
-    takes({ minimum, maximum, step }: NumberInput, value: number): boolean {
+    /** Report whether an input accepts a number. */
+    accepts({ minimum, maximum, step }: NumberInput, value: number): boolean {
         // count the steps from zero, as a schema's multiples do
         const steps = step === undefined ? 0 : value / step;
 

@@ -70,7 +70,7 @@ test("take an integer field's choices, and tell what it takes otherwise", () => 
 
     // take its numbers, and refuse others and their text
     expect({
-        takes: [1, 2, 4, "2"].map((value) => estimate.takes(value)),
+        takes: [1, 2, 4, "2"].map((value) => estimate.accepts(value)),
         expected: estimate.expected(),
     }).toEqual({ takes: [true, true, false, false], expected: "one of 1, 2" });
 });
@@ -212,9 +212,9 @@ test("validate JSON input", () => {
     const back = ActionInput.from(ramp);
 
     expect({
-        accent: ["#f76b15", "orange", 3].map((value) => accent.takes(value)),
-        pair: [["#fff", "#000"], ["#fff"]].map((value) => pair.takes(value)),
-        ramp: [BLUE_TO_GOLD, { ...BLUE_TO_GOLD, stops: [] }].map((value) => back.takes(value)),
+        accent: ["#f76b15", "orange", 3].map((value) => accent.accepts(value)),
+        pair: [["#fff", "#000"], ["#fff"]].map((value) => pair.accepts(value)),
+        ramp: [BLUE_TO_GOLD, { ...BLUE_TO_GOLD, stops: [] }].map((value) => back.accepts(value)),
     }).toEqual({
         accent: [true, false, false],
         pair: [true, false],
@@ -251,7 +251,7 @@ function member(input: ActionInput) {
 test("take rich text as spans", () => {
     const body = field.text(RICH_TEXT).actionInput("body");
 
-    expect([[{ text: "Late" }], [], "Late", 3].map((value) => body.takes(value))).toEqual([
+    expect([[{ text: "Late" }], [], "Late", 3].map((value) => body.accepts(value))).toEqual([
         true,
         true,
         false,
@@ -309,7 +309,7 @@ test("take null where an input clears a value", () => {
     // take null only where nullable, also after a description
     expect(
         [inputs, back].map((each) =>
-            each.map((input) => [input?.type.kind, input?.isNullable, input?.takes(null)]),
+            each.map((input) => [input?.type.kind, input?.isNullable, input?.accepts(null)]),
         ),
     ).toEqual(
         Array.from({ length: 2 }, () => [

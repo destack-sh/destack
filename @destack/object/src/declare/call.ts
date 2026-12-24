@@ -537,7 +537,7 @@ export class ActionCall {
             const patch = field?.required === true ? field.patch : field?.patch?.nullable();
             const isTaken =
                 value === undefined ||
-                (patch === undefined ? input.takes(value) : patch.safeParse(value).success);
+                (patch === undefined ? input.accepts(value) : patch.safeParse(value).success);
             if (value === undefined && input.presence === "required") {
                 throw ObjectError.of(
                     "CALL_BLOCKED",

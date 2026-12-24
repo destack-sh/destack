@@ -2028,13 +2028,13 @@ test("take a group's members as who to share with", () => {
     );
     const group = principal.group.reference("account-1", "group-1");
     const taken = [principal.user.reference(Scope.universe.id, "user-1"), group].flatMap((each) => [
-        subject?.takes({ ...each }),
-        subject?.takes({ ...each, relation: "member" }),
+        subject?.accepts({ ...each }),
+        subject?.accepts({ ...each, relation: "member" }),
     ]);
     expect(taken).toEqual([true, true, true, true]);
 
     // refuse anything else
-    expect(subject?.takes("ada@example.test")).toBe(false);
+    expect(subject?.accepts("ada@example.test")).toBe(false);
 });
 
 test("pick the values a move takes from those its place gives", () => {

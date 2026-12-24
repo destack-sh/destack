@@ -38,7 +38,7 @@ test("read limits and formats", () => {
 test("take numbers within the limits", () => {
     const stars = ActionInput.of("stars", field.integer(schema.number().int().min(0).max(5)));
 
-    expect([-1, 0, 2.5, 5, 6, "3", Number.NaN].map((value) => stars.takes(value))).toEqual([
+    expect([-1, 0, 2.5, 5, 6, "3", Number.NaN].map((value) => stars.accepts(value))).toEqual([
         false,
         true,
         false,
