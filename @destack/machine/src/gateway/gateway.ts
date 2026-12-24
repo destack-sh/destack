@@ -1,5 +1,5 @@
 import { AccessContext } from "@destack/access";
-import { MCP_PACKAGE_ID, McpServer, ObjectStoreBackend } from "@destack/mcp";
+import { MCP_PACKAGE_ID, McpServer, SpaceMcpBackend } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { installation, type Endpoint, Instance, Installation } from "@destack/installation/object";
@@ -332,7 +332,7 @@ export class Gateway {
                     authentication,
                     this.#space.machine.clock.now(),
                 );
-                const backend = new ObjectStoreBackend({
+                const backend = new SpaceMcpBackend({
                     store,
                     spaceId: this.#space.id,
                     spaceAddress,
