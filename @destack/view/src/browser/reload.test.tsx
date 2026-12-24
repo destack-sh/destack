@@ -259,6 +259,28 @@ test("offer the reload while another page of the origin is open", async () => {
     }).toEqual({ untouched: offered, hidden: offered });
 });
 
+test("leave a page that stops while it looks for other pages", async () => {
+    // stop an untouched page as it reads the locks
+    await using simulation = testSimulation();
+    const browser = new BrowserSimulation(simulation).environment("page");
+    const stopping = new AbortController();
+    const query = async () => {
+        stopping.abort();
+
+        return await browser.locks.query();
+    };
+    const network = { ...browser.network, fetch: async () => new Response(CHANGE) };
+    const builds = new PageBuilds({ ...browser, network, locks: { ...browser.locks, query } });
+    builds.follow("https://app.test/reload", "build-1", "2026.12.1", stopping.signal);
+    await simulation.wait(simulation.clock.sleep(1));
+
+    expect({
+        isStopped: stopping.signal.aborted,
+        loads: browser.navigation.loads,
+        isOffered: builds.isOutdated(),
+    }).toEqual({ isStopped: true, loads: [], isOffered: false });
+});
+
 test("leave an outdated page with a touched frame of another origin", async () => {
     expect({
         touched: await outdate({ isTouched: true, isHidden: true, place: appendFrame }),

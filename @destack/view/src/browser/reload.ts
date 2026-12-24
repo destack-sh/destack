@@ -232,6 +232,9 @@ export class PageBuilds {
         while (!signal.aborted) {
             // look for other pages, whose device a new build would take
             const isAlone = await this.#isAlone();
+            if (signal.aborted) {
+                return;
+            }
 
             // read whether the person left it or never touched it
             const isTouched = navigator.userActivation.hasBeenActive;
