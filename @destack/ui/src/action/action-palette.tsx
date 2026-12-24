@@ -9,7 +9,6 @@ import {
     type JSX,
     onCleanup,
     palette,
-    untrack,
     useActions,
     useLocale,
     useSearch,
@@ -74,39 +73,47 @@ interface Listed {
     readonly target: string | undefined;
 }
 
+/** Where a person opened the palette, and what runs there. */
+interface PaletteOrigin {
+    /** The element with the focus, null for the page. */
+    readonly element: Element | null;
+    /** The actions that run there, before the palette covers the page. */
+    readonly actions: Promise<readonly Action[]>;
+}
+
 /** Render the palette of what a person can do where they are, which its action opens. */
 export function ActionPalette(properties: ActionPaletteProperties): JSX.Element {
     // open over where the person is
     const actions = useActions();
     const locale = useLocale();
     const navigation = useContext(ObjectNavigationContext);
-    const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
+    const [origin, setOrigin] = createSignal<PaletteOrigin | null>(null, { ownedWrite: true });
+    const place = () => origin()?.element ?? null;
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [listed, setListed] = createSignal<readonly Listed[]>([], { ownedWrite: true });
     onCleanup(
         actions.handle(palette, {
             run: ({ element }) => {
-                setPlace(element);
+                // read what runs there before the palette covers it
+                setOrigin({ element, actions: actions.at(element) });
                 setOpen(true);
             },
         }),
     );
     createEffect(
-        () => ({ isShown: isOpen(), element: place(), localization: locale() }),
-        ({ isShown, element, localization }) => {
-            // read the rows of the objects there, whose methods it lists too, and what each runs on
-            if (isShown) {
-                void untrack(() => actions.at(element))
-                    .then((found) =>
-                        Promise.all(
-                            found.map(async (action) => ({
-                                action,
-                                target: await actions.targetTitle(action, element, localization),
-                            })),
-                        ),
-                    )
-                    .then(setListed, reportError);
-            }
+        () => ({ opened: origin(), localization: locale() }),
+        ({ opened, localization }) => {
+            // title what each runs on
+            opened?.actions
+                .then((running) =>
+                    Promise.all(
+                        running.map(async (action) => ({
+                            action,
+                            target: await actions.targetTitle(action, opened.element, localization),
+                        })),
+                    ),
+                )
+                .then(setListed, reportError);
         },
     );
 
