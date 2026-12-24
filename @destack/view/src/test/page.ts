@@ -11,6 +11,7 @@ import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { Failure } from "@destack/error";
 import { PageDebugger } from "./debugger.ts";
+import { Heap } from "./heap.ts";
 import type { JSX } from "@solidjs/web";
 import {
     type Browser,
@@ -186,6 +187,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     readonly #scenario: Scenario;
     /** The page's profiler, profiling each step when the run profiles. */
     readonly #profiler: CDPSession | undefined;
+    /** The heaps of the page and its workers, opened by the first profiled step. */
+    #heaps: readonly Heap[] | undefined;
     /** Whether a step other than a call or a set was taken, after which calls are refused. */
     #hasActed = false;
     /** The steps taken so far. */
@@ -299,8 +302,18 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return driver;
     }
 
-    /** Give the tab back for the next scenario. */
+    /** Give the tab back for the next scenario, saving its heaps when the run profiles. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // save the heap of the page and of each worker
+        if (this.#profiler !== undefined) {
+            this.#heaps ??= await Heap.open(this.#tab.page, this.#profiler);
+            for (const heap of this.#heaps) {
+                const text = await heap.snapshot();
+                await Driver.save(this.#scenario, `${heap.name}.heapsnapshot`, text);
+            }
+        }
+
+        // give the tab back
         this.#tab.page.off("load", this.#reloaded);
         await this.#tab.release(this.#scenario, this.#frames);
     }
@@ -322,7 +335,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return `the page ran:\n${stacks}\nthe page waited on tasks started at:\n${JSON.stringify(pending, null, 1)}`;
     }
 
-    /** Take one step with real input, saving its trace when the run profiles. */
+    /** Take one step with real input, saving its trace and allocations when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take the step without a trace outside a profiling run
         const startedAt = testHost().clock.now();
@@ -333,9 +346,18 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // else trace the step, then save its trace by its place among the steps
         else {
             this.#steps += 1;
+            this.#heaps ??= await Heap.open(this.#tab.page, this.#profiler);
+            const heaps = this.#heaps;
+            await Promise.all(heaps.map((heap) => heap.start()));
             await this.#tab.browser.startTracing(this.#tab.page, { categories: STEP_TRACING });
             await this.#act(step);
             await this.#trace();
+
+            // save what each heap allocated in the step
+            for (const heap of heaps) {
+                const name = `step-${String(this.#steps)}.${heap.name}.heapprofile`;
+                await Driver.save(this.#scenario, name, await heap.stop());
+            }
         }
 
         // capture the settled frame when building a strip or HTML report
