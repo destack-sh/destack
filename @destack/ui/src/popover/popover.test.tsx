@@ -13,7 +13,7 @@ import {
     PopoverTrigger,
 } from "./index.ts";
 import { present } from "@destack/schema";
-import { createSignal, flush, Show } from "@destack/view";
+import { createSignal, flush, type JSX, Show, usePageWindow } from "@destack/view";
 import { markup, render, stubPopovers } from "@destack/view/test";
 
 test("toggle via popover target", () => {
@@ -478,4 +478,26 @@ test("label by trigger id", () => {
     );
 
     expect(content.getAttribute("aria-labelledby")).toBe("paint-field");
+});
+
+/** Render an open popover in a phone's window whose shell tells its home indicator's room. */
+function PhonePopover(): JSX.Element {
+    usePageWindow().follow("compact", 34, false);
+
+    return (
+        <Popover defaultOpen>
+            <PopoverContent>Links</PopoverContent>
+        </Popover>
+    );
+}
+
+test("leave the shell's room under a sheet", () => {
+    stubPopovers();
+    const { container } = render(() => <PhonePopover />);
+    flush();
+    const content = container.querySelector<HTMLElement>("[data-slot=popover-content]");
+
+    expect(content?.getAttribute("style")).toBe(
+        "--x-paddingBlockEnd: max(var(--destack-space-surface-inset), 34px);",
+    );
 });

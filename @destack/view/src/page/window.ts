@@ -1,7 +1,9 @@
 import { present, schema } from "@destack/schema";
 import { createMediaQuery } from "../primitives/media.ts";
 import { createContext, useContext } from "../solid/context.ts";
-import { type Accessor, createSignal, onCleanup, onSettled } from "../solid/reactive.ts";
+import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
+import { isServer } from "@solidjs/web";
+import { makeEventListener } from "../primitives/event-listener.ts";
 
 /** The widths of a compact window: below the theme's medium breakpoint. */
 const COMPACT_QUERY = "(width < 48rem)";
@@ -99,28 +101,32 @@ export function createPageSize(): Accessor<WindowSize> {
 
 /** Follow the room a home indicator takes at the bottom of the page's own screen, in CSS pixels. */
 export function createPageBottom(): Accessor<number> {
-    const [bottom, setBottom] = createSignal(0, { ownedWrite: true, name: "own bottom" });
-    onSettled(() => {
-        // resolve the platform's value through a property, as scripts cannot read it
-        const root = document.documentElement;
-        const measure = () => {
-            // read it once resolved
-            root.style.setProperty(SCREEN_BOTTOM, "env(safe-area-inset-bottom, 0px)");
+    // measure again as the person turns the device
+    const [turns, setTurns] = createSignal(0, { ownedWrite: true, name: "page turns" });
+    if (!isServer) {
+        makeEventListener(window, "resize", () => setTurns((count) => count + 1));
+    }
+
+    // measure once it is read, as a page in a shell takes the shell's
+    return createMemo(
+        () => {
+            // take no room on the server
+            turns();
+            if (isServer) {
+                return 0;
+            }
+
+            // resolve the platform's value on the head, whose styles no element on screen inherits
+            const { head } = document;
+            head.style.setProperty(SCREEN_BOTTOM, "env(safe-area-inset-bottom, 0px)");
             const resolved = Number.parseFloat(
-                getComputedStyle(root).getPropertyValue(SCREEN_BOTTOM),
+                getComputedStyle(head).getPropertyValue(SCREEN_BOTTOM),
             );
-            root.style.removeProperty(SCREEN_BOTTOM);
+            head.style.removeProperty(SCREEN_BOTTOM);
 
             // take no room where the platform tells none
-            setBottom(Number.isNaN(resolved) ? 0 : resolved);
-        };
-
-        // measure it now, and again as the person turns the device
-        measure();
-        window.addEventListener("resize", measure);
-
-        return () => window.removeEventListener("resize", measure);
-    });
-
-    return bottom;
+            return Number.isNaN(resolved) ? 0 : resolved;
+        },
+        { lazy: true, name: "own bottom" },
+    );
 }
