@@ -2105,6 +2105,50 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await tab.$close();
 });
 
+test("tell a predicted duplicate as the home does", async () => {
+    // keep one label of each name
+    const label = defineObject(
+        {
+            name: "label",
+            plural: "labels",
+            title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+            scope: space,
+            fields: { name: field.string(), owner: field.reference(principal.user).caller() },
+            constraints: { name: { kind: "unique", on: ["name"] } },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const { connection } = await serveNotes();
+    const environment = testSimulation().environment("device");
+    const objects = { label };
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice).at(spaceId),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    // create the same one twice offline
+    await client.label.create({ name: "Garden" }).predicted;
+    const again = client.label.create({ name: "Garden" });
+    again.then(undefined, () => undefined);
+    await expect(again.predicted).rejects.toThrow(
+        ObjectError.of("OBJECT_EXISTS", "'label' with the same 'name' already exists"),
+    );
+});
+
 test("send a presence once its new object is at the home", async () => {
     // open a device whose push of a creation waits for a release, recording each push
     const { connection } = await serveNotes();
