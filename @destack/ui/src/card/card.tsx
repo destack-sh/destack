@@ -19,7 +19,7 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         gap: space[5],
-        paddingBlock: space.sheetInset,
+        paddingBlock: space[5],
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[4],
@@ -32,7 +32,7 @@ const styles = style.create({
     },
     small: {
         gap: space[3],
-        paddingBlock: space.surfaceInset,
+        paddingBlock: space[4],
     },
     header: {
         display: "grid",
@@ -64,8 +64,8 @@ const styles = style.create({
 
 /** The inline padding of a card's header, content and footer at each size. */
 const insets = style.create({
-    default: { paddingInline: space.sheetInset },
-    sm: { paddingInline: space.surfaceInset },
+    default: { paddingInline: space[5] },
+    sm: { paddingInline: space[4] },
 });
 
 /** The nearest card, null outside one. */

@@ -85,7 +85,7 @@ const styles = style.create({
         maxHeight: `calc(100dvh - ${keyboard.height} - ${dialogs.top} - ${space[4]})`,
         marginInline: "auto",
         marginBlock: `${dialogs.top} auto`,
-        [inset.size]: space.sheetInset,
+        [inset.size]: space.surfaceInset,
         padding: inset.size,
         borderRadius: radius[5],
         // take the focus without a ring where nothing inside takes it
@@ -107,15 +107,13 @@ const styles = style.create({
     },
     // end above the keyboard
     raised: (height: string) => ({ [keyboard.height]: height }),
-    // start on the edge every sheet starts on
     sheet: {
-        [inset.size]: space.surfaceInset,
         gap: space[3],
     },
     // center the close button on the title's line
     close: {
         position: "absolute",
-        top: `calc(${space.sheetInset} + ${text.lgFontSize} * ${text.lgLineHeight} / 2 - ${size[2]} / 2)`,
+        top: `calc(${space.surfaceInset} + ${text.lgFontSize} * ${text.lgLineHeight} / 2 - ${size[2]} / 2)`,
         // end the cross, half as wide as its icon, on the edge the content ends on
         insetInlineEnd: `calc(${inset.size} - (${size[2]} - ${icon.base}) / 2 - ${icon.base} / 4)`,
     },
