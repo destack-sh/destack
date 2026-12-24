@@ -184,29 +184,35 @@ export class Origin {
         this.#views = new OriginView(space);
     }
 
+    /** Answer another origin's preflight with the method and headers it asks, served or not. */
+    static preflight(request: Request): Response | undefined {
+        const method = request.headers.get("access-control-request-method");
+
+        return request.method !== "OPTIONS" || method === null
+            ? undefined
+            : new Response(null, {
+                  status: 204,
+                  headers: {
+                      "access-control-allow-origin": "*",
+                      "access-control-allow-methods": method,
+                      "access-control-allow-headers":
+                          request.headers.get("access-control-request-headers") ?? "",
+                      "access-control-max-age": String(PREFLIGHT_SECONDS),
+                  },
+              });
+    }
+
     /** Serve an installation's origin to any other origin with bearer sessions. */
     async serve(given: Request, found: Installation, mount: ViewMount): Promise<Response> {
-        // answer a preflight with the method and headers it asks
-        const method = given.headers.get("access-control-request-method");
-        if (given.method === "OPTIONS" && method !== null) {
-            return new Response(null, {
-                status: 204,
-                headers: {
-                    "access-control-allow-origin": "*",
-                    "access-control-allow-methods": method,
-                    "access-control-allow-headers":
-                        given.headers.get("access-control-request-headers") ?? "",
-                    "access-control-max-age": String(PREFLIGHT_SECONDS),
-                },
-            });
-        }
+        return Origin.share(await this.#serve(given, found, mount));
+    }
 
-        // share any other answer, except a socket's
-        const served = await this.#serve(given, found, mount);
-        if (served.status === 101) {
-            return served;
+    /** Share an answer of an installation's origin with every other origin, except a socket's. */
+    static share(answered: Response): Response {
+        if (answered.status === 101) {
+            return answered;
         }
-        const shared = new Response(served.body, served);
+        const shared = new Response(answered.body, answered);
         shared.headers.set("access-control-allow-origin", "*");
 
         return shared;
