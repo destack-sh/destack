@@ -84,6 +84,16 @@ packages:
         fi
     done
 
+# check the launch apps' checkouts against this platform, whose exports they import
+check-apps directory=(home_directory() / "Destack/destack.app/@destack"):
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}/@destack/cli"
+    for app in home tasks pages canvas calendar contacts; do
+        echo "$app"
+        bun run --silent dev check "{{directory}}/$app"
+    done
+
 # check a package's formatting, types and lints
 check-package directory *arguments:
     #!/usr/bin/env bash
