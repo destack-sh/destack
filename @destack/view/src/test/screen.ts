@@ -479,7 +479,7 @@ export class BrowserScreen {
                                 await this.#untilError(BrowserScreen.ready(frame));
                                 this.#readyFrames.add(frame);
                             }
-                            await this.#call(frame, "screen", "settle", []);
+                            await this.#settle(frame, isPaused ? "finish" : undefined);
                         },
                     );
                 }),
