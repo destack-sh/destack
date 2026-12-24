@@ -4,7 +4,16 @@ import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
 import type { PackageId } from "@destack/package";
-import { type JsonValue, nth, PlainDate, present, TimeZone, type Week } from "@destack/schema";
+import {
+    type JsonValue,
+    nth,
+    type PartialDate,
+    PlainDate,
+    PlainMonthDay,
+    present,
+    TimeZone,
+    type Week,
+} from "@destack/schema";
 
 /**
  * An instant under today's time zone rules, 2026-01-01.
@@ -13,6 +22,15 @@ import { type JsonValue, nth, PlainDate, present, TimeZone, type Week } from "@d
  * At 1970, Europe/Zurich reads as Central European Standard Time, since Switzerland began in 1981.
  */
 const ZONE_RULES = Date.UTC(2026, 0, 1);
+
+/** A year with a leap day, in which every day of the year is written. */
+const LEAP_YEAR = 2000;
+
+/** The format of a date with its year. */
+const DATED = { dateStyle: "medium", timeZone: "UTC" } as const;
+
+/** The format of a date without its year. */
+const YEARLESS = { month: "short", day: "numeric", timeZone: "UTC" } as const;
 
 /** The smallest relative time unit, with its length in milliseconds. */
 const SECOND: readonly [Intl.RelativeTimeFormatUnit, number] = ["second", 1000];
@@ -104,6 +122,8 @@ export interface Localization {
     ) => string;
     /** Write a calendar date in the locale. */
     readonly plainDate: (date: PlainDate, options?: Intl.DateTimeFormatOptions) => string;
+    /** Write a calendar date, without its year where it has none. */
+    readonly partialDate: (date: PartialDate) => string;
     /** Write the span between two calendar dates. */
     readonly plainDateRange: (
         start: PlainDate,
@@ -319,6 +339,15 @@ export const Localization = {
                 dates({ ...options, timeZone: "UTC" }).format(
                     TimeZone.instant("UTC", date, "00:00"),
                 ),
+            partialDate: (date) => {
+                // write a day without a year in a year that has every day
+                const day = PlainMonthDay.safeParse(date);
+                const [written, options] = day.success
+                    ? [PlainMonthDay.in(day.data, LEAP_YEAR), YEARLESS]
+                    : [PlainDate.parse(date), DATED];
+
+                return dates(options).format(TimeZone.instant("UTC", written, "00:00"));
+            },
             plainDateRange: (start, end, options) =>
                 dates({ ...options, timeZone: "UTC" }).formatRange(
                     TimeZone.instant("UTC", start, "00:00"),

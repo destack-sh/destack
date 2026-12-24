@@ -243,6 +243,9 @@ test("format numbers and dates", () => {
         german.date(NOW, { dateStyle: "long", timeZone: "UTC" }),
         english.dateRange(NOW, NOW + 3 * 24 * HOUR, { dateStyle: "medium", timeZone: "UTC" }),
         german.dateRange(NOW, NOW + 3 * 24 * HOUR, { dateStyle: "medium", timeZone: "UTC" }),
+        english.partialDate("02-29"),
+        german.partialDate("03-14"),
+        german.partialDate("1988-03-14"),
         english.list(["notes", "tasks", "pages"]),
         german.list(["Notizen", "Aufgaben"]),
     ]).toEqual([
@@ -252,6 +255,9 @@ test("format numbers and dates", () => {
         "4. Oktober 2026",
         "Oct 4 – 7, 2026",
         "04.–07.10.2026",
+        "Feb 29",
+        "14. März",
+        "14.03.1988",
         "notes, tasks, and pages",
         "Notizen und Aufgaben",
     ]);
