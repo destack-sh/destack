@@ -193,12 +193,12 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     );
     useFavoriteToggle(untrack(() => properties.view));
 
-    // move through the app's history, which its shell keeps in a frame
+    // close what is open, then move through the app's history, which its shell keeps in a frame
     const { navigation: entries } = useEnvironment();
     onCleanup(
         actions.handle(back, {
-            isEnabled: () => entries.canGoBack,
-            run: async () => entries.back(),
+            isEnabled: () => entries.hasBackHandler || entries.canGoBack,
+            run: async () => entries.goBack(),
         }),
     );
     onCleanup(

@@ -131,8 +131,8 @@ test("offer what runs to the palette", () => {
     flush();
 
     expect([middle, end, actions.actions(null).map(({ name }) => name)]).toEqual([
-        ["back", "item.download", "item.next", "item.previous"],
-        ["back", "item.download", "item.previous"],
+        ["item.download", "item.next", "item.previous"],
+        ["item.download", "item.previous"],
         [],
     ]);
 });

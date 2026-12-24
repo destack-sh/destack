@@ -1,23 +1,9 @@
-import {
-    type Accessor,
-    back,
-    createEffect,
-    onCleanup,
-    useActions,
-    useEnvironment,
-} from "@destack/view";
+import { type Accessor, createEffect, useEnvironment } from "@destack/view";
 import { useShell } from "@destack/view/frame";
 
-/** Close what is open on the way back, by the action or the browser, the latest first. */
+/** Close what is open on the person's way back, the latest first. */
 export function createBack(isOpen: Accessor<boolean>, close: () => void): void {
-    // read the page's actions and history
-    const actions = useActions();
     const { navigation } = useEnvironment();
-
-    // go back by the action while it is open
-    onCleanup(actions.handle(back, { isEnabled: isOpen, run: async () => navigation.goBack() }));
-
-    // take the way back while it is open, after what opened before it
     createEffect(isOpen, (isTaken) => {
         const taking = isTaken ? navigation.onBack(close) : undefined;
 

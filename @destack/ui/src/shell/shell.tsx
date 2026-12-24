@@ -7,6 +7,7 @@ import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    back,
     createContext,
     createEffect,
     createSignal,
@@ -519,6 +520,15 @@ export function Shell(properties: ShellProperties): JSX.Element {
     createBack(
         () => shell.isModal(),
         () => shell.close(),
+    );
+
+    // go back by the action while a sheet, a framed app or an overlay takes the way back
+    const { navigation } = useEnvironment();
+    onCleanup(
+        actions.handle(back, {
+            isEnabled: () => shell.isModal() || shell.isCovered() || navigation.hasBackHandler,
+            run: async () => navigation.goBack(),
+        }),
     );
 
     // close an open sheet on an escape nothing in it handled, wherever the focus is

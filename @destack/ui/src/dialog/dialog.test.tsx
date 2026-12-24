@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, back, createSignal, flush, For } from "@destack/view";
+import { createSignal, flush, For } from "@destack/view";
 import { OpenChange } from "../layer/index.ts";
 import {
     Dialog,
@@ -10,7 +10,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "./index.ts";
-import { markup, render } from "@destack/view/test";
+import { markup, render, testBrowser } from "@destack/view/test";
 
 /** Find the element of a container's first match, refusing none. */
 function find(container: Element, selector: string): HTMLElement {
@@ -147,9 +147,9 @@ test("control a dialog's open state", () => {
     expect(states).toEqual([false, true, false]);
 });
 
-test("close the latest dialog on the way back", async () => {
+test("close the latest dialog on the way back", () => {
     // open a dialog over one made after it
-    const actions = new ActionRegistry();
+    const environment = testBrowser();
     const { container } = render(
         () => (
             <For each={["first", "second"]}>
@@ -163,7 +163,7 @@ test("close the latest dialog on the way back", async () => {
                 )}
             </For>
         ),
-        { actions },
+        { environment },
     );
     const triggers = container.querySelectorAll<HTMLElement>("[data-slot=dialog-trigger]");
     for (const trigger of [...triggers].toReversed()) {
@@ -173,12 +173,12 @@ test("close the latest dialog on the way back", async () => {
 
     // go back until nothing is left to close
     const read = () => [
-        actions.has(back, null),
+        environment.navigation.hasBackHandler,
         ...[...container.querySelectorAll("dialog")].map((dialog) => dialog.open),
     ];
     const steps = [read()];
-    while (actions.has(back, null)) {
-        await actions.run(back, null);
+    while (environment.navigation.hasBackHandler) {
+        environment.navigation.goBack();
         flush();
         steps.push(read());
     }
