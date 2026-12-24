@@ -1096,6 +1096,82 @@ databaseTest("keep a cached access past commits that miss its reads", async ({ f
     ]);
 });
 
+databaseTest("read the log once for every cached access after a commit", async ({ fixture }) => {
+    // let a stranger join three times, and resolve 20 other callers after each
+    const { database, authorizer, bob, simulation } = fixture;
+    const callers = Array.from({ length: 20 }, (_, index) => ({
+        ...bob,
+        subject: userSubject(`caller-${String(index)}`),
+    }));
+    const reads: number[] = [];
+    for (const name of ["one", "two", "three"]) {
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({
+                    table: accessRelationship,
+                    before: null,
+                    after: Table.complete(accessRelationship, {
+                        ...Relationship.encode({
+                            id: Identifier.create("relationship", fixture.environment),
+                            object: node.reference("personal", name),
+                            relation: "editor",
+                            subject: userSubject(name),
+                            createdAt: bob.now,
+                            expiresAt: null,
+                        }),
+                        ...Manager.values(null),
+                    }),
+                }),
+        );
+        const before = simulation.telemetry.spans.length;
+        for (const caller of callers) {
+            await authorizer.resolve(database.snapshot(), "personal", caller);
+        }
+        const spans = simulation.telemetry.spans.slice(before);
+        reads.push(spans.filter((span) => span.name === "destack.log.read").length);
+    }
+
+    // read nothing to cache them, then once after each commit
+    expect(reads).toEqual([0, 1, 1]);
+});
+
+databaseTest("decide again once the log dropped the changes since", async ({ fixture }) => {
+    // let strangers join
+    const { database, authorizer, bob } = fixture;
+    const { clock } = fixture.environment;
+    const join = async (name: string) =>
+        await database.commit(
+            async (transaction) =>
+                await transaction.write({
+                    table: accessRelationship,
+                    before: null,
+                    after: Table.complete(accessRelationship, {
+                        ...Relationship.encode({
+                            id: Identifier.create("relationship", fixture.environment),
+                            object: node.reference("personal", name),
+                            relation: "editor",
+                            subject: userSubject(name),
+                            createdAt: bob.now,
+                            expiresAt: null,
+                        }),
+                        ...Manager.values(null),
+                    }),
+                }),
+        );
+    await join("one");
+
+    // cache bob's access before another joins
+    const before = await authorizer.resolve(database.snapshot(), "personal", bob);
+    await join("two");
+
+    // drop the log's changes, then resolve him again
+    const now = clock.now();
+    await database.log.compact(now + 1, now);
+    await join("three");
+    const after = await authorizer.resolve(database.snapshot(), "personal", bob);
+    expect(after).toEqual(before);
+});
+
 databaseTest("reuse a cached access as a replica advances", async ({ fixture }) => {
     const { database, authorizer, bob, simulation } = fixture;
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
@@ -1118,12 +1194,11 @@ databaseTest("reuse a cached access as a replica advances", async ({ fixture }) 
             await authorizer.resolve(database.snapshot(), "personal", bob);
         });
 
-    // resolve once, then after each of two pages of a replica
-    await resolve();
-    await advance(1);
-    await resolve();
-    await advance(2);
-    await resolve();
+    // resolve after each of three pages of a replica
+    for (const sequence of [1, 2, 3]) {
+        await advance(sequence);
+        await resolve();
+    }
 
     // miss the first alone
     const counted = simulation.telemetry.spans
