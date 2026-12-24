@@ -212,17 +212,11 @@ class BrowserMount {
         const firstOpened = device.open(first, firstObjects, subject, environment);
         const base = firstOpened.replica;
         const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
-        const declarations: Promise<void>[] = firstOpened.isBase
-            ? []
-            : [device.declare(base, firstObjects)];
         const openScope = (scope: string, plays: readonly DeviceRole[]) => {
-            // open the scope's tab and declare any types the shared worker lacks
+            // open the scope's tab
             const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
             const replica = base.$at(scope, objects);
             owned.push(replica);
-            if (!firstOpened.isBase) {
-                declarations.push(device.declare(replica, objects));
-            }
 
             return traced(replica);
         };
@@ -249,7 +243,6 @@ class BrowserMount {
                 const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
                 const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
                 const replica = base.$at(scope, objects);
-                void device.declare(replica, objects).catch(() => undefined);
                 void traced(replica).ready.catch(() => undefined);
                 entry = { replica, count: 0 };
                 dynamic.set(scope, entry);
@@ -278,11 +271,7 @@ class BrowserMount {
         const userReplica = opened.find(({ scope }) => scope === context.user.id)?.replica;
         const person =
             userReplica === undefined ? [] : [new ViewPerson(context.user.id).follow(userReplica)];
-        const ready = Promise.all([
-            ...declarations,
-            ...opened.map((each) => each.ready),
-            ...person,
-        ]).then(() => {});
+        const ready = Promise.all([...opened.map((each) => each.ready), ...person]).then(() => {});
         ready.catch(() => undefined);
 
         return {

@@ -1,4 +1,4 @@
-import { ObjectType, relationship } from "@destack/object";
+import { layout, ObjectType, property, relationship } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
@@ -38,12 +38,14 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
             // the types living in an account, with its relationships
             case "account":
                 return [...objects.filter((object) => object.livesInType(account)), relationship];
-            // the types living in a space, with its relationships and settings
+            // the types living in a space, with its relationships, settings, layouts and properties
             case "space":
                 return [
                     ...objects.filter((object) => object.livesInType(space)),
                     relationship,
                     setting,
+                    layout,
+                    property,
                 ];
             // every shared type, with relationships and settings
             case "universe":

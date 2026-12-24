@@ -21,7 +21,7 @@ const view = defineView(
     { package: notes },
 );
 
-test("store the person's profile, and every scope's settings and relationships", () => {
+test("store the person's profile and the types every scope opens", () => {
     // list the stored types without a device, then on the person's device
     const device = principal.device.reference(
         "universe",
@@ -33,8 +33,8 @@ test("store the person's profile, and every scope's settings and relationships",
         visitor: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(undefined))),
         person: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(device))),
     }).toEqual({
-        visitor: ["relationship", "setting"],
-        person: ["setting", "user", "device-setting", "relationship"],
+        visitor: ["relationship", "setting", "layout", "property"],
+        person: ["setting", "user", "device-setting", "relationship", "layout", "property"],
     });
 });
 
@@ -56,7 +56,7 @@ test("open every shared type a view reads in the universe", () => {
         space: typeNames(DeviceRole.objects(owners.objects, ["space"])),
     }).toEqual({
         universe: ["account", "relationship", "setting"],
-        space: ["relationship", "setting"],
+        space: ["relationship", "setting", "layout", "property"],
     });
 });
 

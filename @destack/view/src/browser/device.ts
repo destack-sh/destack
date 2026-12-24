@@ -8,7 +8,7 @@ import { ChannelReplica } from "@destack/object/client/browser";
 import { DeviceElection } from "@destack/object/client/election";
 import { OriginPath } from "@destack/package";
 import { type JsonObject, schema } from "@destack/schema";
-import { ObjectTypeReference, type Subject } from "@destack/sync";
+import type { Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { DeviceRequest } from "./request.ts";
@@ -30,8 +30,6 @@ export class PageDevice {
 
     /** The window's one channel to the device, joined on first use and shared by attached views. */
     #base: ChannelReplica | undefined;
-    /** The object type keys already known to the device's worker. */
-    readonly #declared = new Set<string>();
     /** The store descriptions cached for the window, by scope. */
     readonly #descriptions = new Map<string, Promise<ObjectStoreDescription>>();
     /** Terminate a pre-started worker if another tab already led the device election. */
@@ -72,11 +70,6 @@ export class PageDevice {
             return { replica: this.#base.$at(scope, objects), isBase: false };
         }
 
-        // record the initial types served by this device's worker
-        for (const object of Object.values(objects)) {
-            this.#declared.add(ObjectTypeReference.key(object.typeReference));
-        }
-
         // join the device's channel once for this window
         const base = ChannelReplica.open({
             name: this.name,
@@ -94,26 +87,6 @@ export class PageDevice {
         );
 
         return { replica: base, isBase: true };
-    }
-
-    /** Declare any object types this device's worker lacks yet through the given replica. */
-    async declare(
-        replica: ChannelReplica,
-        objects: Readonly<Record<string, ObjectType>>,
-    ): Promise<void> {
-        // skip types already declared on this device's worker
-        const lacking = Object.values(objects)
-            .map((object) => object.typeReference)
-            .filter((reference) => !this.#declared.has(ObjectTypeReference.key(reference)));
-        if (lacking.length === 0) {
-            return;
-        }
-
-        // ask the worker to declare the lacking types through the already-open scope replica
-        await replica.$declare(lacking);
-        for (const reference of lacking) {
-            this.#declared.add(ObjectTypeReference.key(reference));
-        }
     }
 
     /** Describe a scope's store once for every view in this window. */
