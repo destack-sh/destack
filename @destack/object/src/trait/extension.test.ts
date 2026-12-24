@@ -217,7 +217,9 @@ test("describe a page with its term as an extension from a store's descriptions"
     });
 
     // declare the page as a tab does, from the store's descriptions of it
-    const types = ObjectTypePool.of([]).declare(objects.store.types([page.typeReference]));
+    const types = ObjectTypePool.of([]).declare(
+        objects.store.types({ types: [page.typeReference] }),
+    );
     const described = types.find((type) => type.name === "page");
 
     expect(described?.extensions.map((extension) => extension.name)).toEqual(["term"]);

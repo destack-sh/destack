@@ -10,6 +10,7 @@ export {
     ApplyResult,
     PackageImplementationDescription,
     StoreDescription,
+    type ObjectTypeRequest,
     ObjectTypeEntry,
     PermissionCheck,
     type ObjectStoreProcedures,

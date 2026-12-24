@@ -65,13 +65,14 @@ import {
     type StoreDescription,
     type ObjectStoreProcedures,
     type CheckRequest,
+    type ObjectTypeRequest,
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 22, oldest: 22 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 23, oldest: 23 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -449,25 +450,22 @@ export class ObjectConnection implements ObjectRemote {
     /** Describe object types the store knows, every served one when given none. */
     async types(
         scope: string,
-        types?: readonly sync.ObjectTypeReference[],
+        request: ObjectTypeRequest = {},
         signal?: AbortSignal,
     ): Promise<ObjectDescription[]> {
         // ask nothing for an empty list
-        if (types?.length === 0) {
+        if (request.types?.length === 0) {
             return [];
         }
 
         // describe another scope's types at its home
         if (this.scope !== undefined && scope !== this.scope) {
-            return await this.home(scope).types(scope, types, signal);
+            return await this.home(scope).types(scope, request, signal);
         }
 
         // describe them at the store serving the scope
         const { objects } = await this.#call((store) =>
-            store.types(
-                types === undefined ? {} : { types: [...types] },
-                signal === undefined ? {} : { signal },
-            ),
+            store.types(request, signal === undefined ? {} : { signal }),
         );
 
         return objects.map((object) => ObjectDescription.parse(object));

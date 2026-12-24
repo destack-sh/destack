@@ -106,6 +106,17 @@ export const PUSH_MUTATIONS = 100;
 /** The most object types one description request lists: every type of a large platform. */
 export const DESCRIBED_TYPES = 1000;
 
+/** The object types to describe, without those the asker knows. */
+export const ObjectTypeRequest = schema.object({
+    /** The object types to describe, every served one when absent. */
+    types: schema.array(ObjectTypeReference).max(DESCRIBED_TYPES).exactOptional(),
+    /** The keys of the types the asker knows, which the answer leaves out. */
+    known: schema.array(schema.string()).max(DESCRIBED_TYPES).exactOptional(),
+});
+
+/** The object types to describe, without those the asker knows. */
+export type ObjectTypeRequest = schema.Infer<typeof ObjectTypeRequest>;
+
 /** A type's entry in a store's catalog: how a client routes to it, without its definition. */
 export const ObjectTypeEntry = Object.assign(
     schema.object({
@@ -500,12 +511,7 @@ export const objectStoreProcedures = {
         permission: "rows",
         audit: false,
     })
-        .input(
-            schema.object({
-                /** The object types to describe, every served one when absent. */
-                types: schema.array(ObjectTypeReference).max(DESCRIBED_TYPES).exactOptional(),
-            }),
-        )
+        .input(ObjectTypeRequest)
         .output(
             schema.object({
                 /** The descriptions, each type once, as `ObjectDescription` reads them. */

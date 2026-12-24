@@ -41,6 +41,7 @@ import {
     ObjectQueryInput,
     PushResult,
     StoreDescription,
+    ObjectTypeRequest,
 } from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
@@ -108,7 +109,7 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("types"),
         scope: schema.string(),
-        types: schema.array(sync.ObjectTypeReference).exactOptional(),
+        request: ObjectTypeRequest,
     }),
     schema.object({ verb: schema.literal("search"), request: SearchRequest }),
 
@@ -344,7 +345,7 @@ export const DeclareAnswer = schema.object({
 export type DeclareAnswer = schema.Infer<typeof DeclareAnswer>;
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 20, oldest: 20 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 21, oldest: 21 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -652,11 +653,11 @@ export class ObjectChannel implements ObjectRemote {
     /** Describe object types the store the node reaches serves, every one when given none. */
     async types(
         scope: string,
-        types?: readonly sync.ObjectTypeReference[],
+        request: ObjectTypeRequest = {},
         signal?: AbortSignal,
     ): Promise<ObjectDescription[]> {
         const answer = await this.#send(
-            { verb: "types", scope, ...(types === undefined ? {} : { types: [...types] }) },
+            { verb: "types", scope, request },
             signal === undefined ? {} : { signal },
         );
 

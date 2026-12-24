@@ -199,7 +199,7 @@ test("describe and declare remotely", async () => {
         ["notebook", notebook.table[TABLE].sqlName],
         ["space", space.table[TABLE].sqlName],
     ]);
-    expect(await refusal(client.types(spaceId, [unknown]))).toEqual([
+    expect(await refusal(client.types(spaceId, { types: [unknown] }))).toEqual([
         "NOT_FOUND",
         "TYPE_NOT_FOUND",
         `object type page of '${note.package.id}' not found`,
@@ -324,13 +324,27 @@ test("read within the bound space", async () => {
     );
 
     // describe the bookmark with every type it refers to, the label the store serves none of among them
-    const described = await client.types(spaceId, [bookmark.typeReference]);
+    const described = await client.types(spaceId, { types: [bookmark.typeReference] });
+
+    // leave out those the asker knows, though the bookmark refers to them
+    const lacking = await client.types(spaceId, {
+        types: [bookmark.typeReference],
+        known: described
+            .filter((each) => each.name === "label" || each.name === "space")
+            .map((each) => ObjectDescription.key(each)),
+    });
 
     expect([
         schema.looseObject({ url: schema.string() }).parse(read).url,
         refused,
         described.map((each) => each.name).toSorted(),
-    ]).toEqual(["https://destack.com", "NOT_FOUND", ["bookmark", "label", "shelf", "space"]]);
+        lacking.map((each) => each.name).toSorted(),
+    ]).toEqual([
+        "https://destack.com",
+        "NOT_FOUND",
+        ["bookmark", "label", "shelf", "space"],
+        ["bookmark", "shelf"],
+    ]);
 });
 
 /** Read a revoked session's refusal. */

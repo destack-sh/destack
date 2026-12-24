@@ -3470,7 +3470,7 @@ test("fail the live queries of a refused follow", async () => {
         caller: (scope, signal) => alice.caller(scope, signal),
         declarations: (scope, build, kind, signal) =>
             alice.declarations(scope, build, kind, signal),
-        types: (scope, types, signal) => alice.types(scope, types, signal),
+        types: (scope, request, signal) => alice.types(scope, request, signal),
     };
 
     // open a client following notebooks and notes
@@ -3895,7 +3895,7 @@ test("back off after dropped connections", async () => {
         caller: (scope, signal) => alice.caller(scope, signal),
         declarations: (scope, build, kind, signal) =>
             alice.declarations(scope, build, kind, signal),
-        types: (scope, types, signal) => alice.types(scope, types, signal),
+        types: (scope, request, signal) => alice.types(scope, request, signal),
     };
 
     // push with retries after 20 ms and 40 ms
@@ -3998,7 +3998,7 @@ test.for([
         caller: (scope, signal) => alice.caller(scope, signal),
         declarations: (scope, build, kind, signal) =>
             alice.declarations(scope, build, kind, signal),
-        types: (scope, types, signal) => alice.types(scope, types, signal),
+        types: (scope, request, signal) => alice.types(scope, request, signal),
     };
 
     // open a client pushing through it

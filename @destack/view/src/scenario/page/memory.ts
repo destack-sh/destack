@@ -591,7 +591,7 @@ export class MemorySpace {
                             describe: (scope, signal) => remote.describe(scope, signal),
                             declarations: (scope, build, kind, signal) =>
                                 remote.declarations(scope, build, kind, signal),
-                            types: (scope, types, signal) => remote.types(scope, types, signal),
+                            types: (scope, request, signal) => remote.types(scope, request, signal),
                         },
                         replicas: async (scope) => await this.#served(scope),
                         ended: DeviceElection.ended(this.#environment),

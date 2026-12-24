@@ -13,7 +13,7 @@ import { Failure } from "@destack/error";
 import { Message } from "@destack/locale";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
-import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
+import type { ApplyResult, PushResult, StoreDescription, ObjectTypeRequest } from "./replica.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
 import type { Digest } from "@destack/schema";
@@ -264,7 +264,7 @@ export interface ObjectRemote extends sync.Publisher {
     /** Describe some object types the store serving a scope serves, every one when given none. */
     readonly types: (
         scope: string,
-        types?: readonly sync.ObjectTypeReference[],
+        request?: ObjectTypeRequest,
         signal?: AbortSignal,
     ) => Promise<ObjectDescription[]>;
 }

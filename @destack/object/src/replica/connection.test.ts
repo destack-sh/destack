@@ -474,9 +474,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/22",
-        oldest: 22,
-        digest: "5e5b36c83e39eac0a27de593c184beaf7d4d1beed8307ab3ba71b9ebdf08fa9d",
+        format: "destack.object.store/23",
+        oldest: 23,
+        digest: "5d1e8f85e8e79064aaaa63a28c420da9f3443dc5e3f72a879bae67b60efea44a",
     });
 });
 
@@ -658,10 +658,10 @@ test("list and describe types lazily", async () => {
     const listed = await ObjectStoreDescription.read(
         {
             describe: (scope, signal) => connection.describe(scope, signal),
-            types: (scope, types, signal) => {
-                asked.push(types?.length ?? -1);
+            types: (scope, request, signal) => {
+                asked.push(request?.types?.length ?? -1);
 
-                return connection.types(scope, types, signal);
+                return connection.types(scope, request, signal);
             },
             declarations: async (scope, build, kind, signal) => {
                 const declarations = await connection.declarations(scope, build, kind, signal);

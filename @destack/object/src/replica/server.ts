@@ -711,7 +711,7 @@ export class ObjectChannelServer {
         }
         // describe object types
         else if (send.verb === "types") {
-            return schema.json().parse(await remote.types(send.scope, send.types));
+            return schema.json().parse(await remote.types(send.scope, send.request));
         }
         // send an event
         else {

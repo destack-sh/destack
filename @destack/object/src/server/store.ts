@@ -143,6 +143,7 @@ import {
     ObjectTypeEntry,
     ObjectQueryInput,
     type CheckRequest,
+    type ObjectTypeRequest,
 } from "../replica/replica.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/call.ts";
@@ -1928,9 +1929,13 @@ export class ObjectStore {
         );
     }
 
-    /** Describe types, their packages' types and their references, else all served. */
-    types(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
-        return this.related(types).map((type) => ObjectDescription.of(type));
+    /** Describe types with their packages' types and references, else all served, but the known. */
+    types({ types, known = [] }: ObjectTypeRequest = {}): ObjectDescription[] {
+        const keys = new Set(known);
+
+        return this.related(types)
+            .filter((type) => !keys.has(ObjectTypeReference.key(type.typeReference)))
+            .map((type) => ObjectDescription.of(type));
     }
 
     /** List types, their packages' types and their references, else all served. */
@@ -2153,7 +2158,7 @@ export class ObjectStore {
                 }),
             declarations: (_scope, build, kind) =>
                 trace(["declarations"], () => this.declarations(build, kind)),
-            types: (_scope, types) => trace(["types"], async () => this.types(types)),
+            types: (_scope, request) => trace(["types"], async () => this.types(request)),
         };
     }
 
@@ -2894,13 +2899,13 @@ export class ObjectStore {
                 // describe every type, or a protocol's alone to a caller connected through it
                 const protocol = this.#protocol(context);
                 if (protocol === undefined) {
-                    return { objects: this.types(input.types) };
+                    return { objects: this.types(input) };
                 }
                 const reached = (
                     input.types ?? this.#catalog.declared.map((type) => type.typeReference)
                 ).filter((type) => type.packageId === protocol);
 
-                return { objects: this.types(reached) };
+                return { objects: this.types({ ...input, types: reached }) };
             }),
             resolve: store.resolve.handler(async ({ input, context }) => {
                 const [first, ...rest] = input.path;

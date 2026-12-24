@@ -137,7 +137,7 @@ export class BrowserDevice<
                     describe,
                     declarations: (scope, build, kind, signal) =>
                         remote.declarations(scope, build, kind, signal),
-                    types: (scope, types, signal) => remote.types(scope, types, signal),
+                    types: (scope, request, signal) => remote.types(scope, request, signal),
                 },
                 replicas: scoped,
                 ended: DeviceElection.ended(options.environment),

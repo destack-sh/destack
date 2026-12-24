@@ -740,10 +740,14 @@ export class DeviceReplica<
         const missing = lacking.filter(
             (reference) => !pool.objects.has(sync.ObjectTypeReference.key(reference)),
         );
+        const request = {
+            types: missing,
+            known: [...known].filter((key) => pool.objects.has(key)),
+        };
         const described =
             missing.length === 0
                 ? []
-                : await this.#remote.types(this.$scope, missing, this.#closing.signal);
+                : await this.#remote.types(this.$scope, request, this.#closing.signal);
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
         // take the asked and described types with the others of their packages, which a view reads next
@@ -919,7 +923,7 @@ export class DeviceReplica<
         const base = this.#base ?? this;
         const described = await this.#remote.types(
             this.$scope,
-            [...later.values()],
+            { types: [...later.values()] },
             this.#closing.signal,
         );
         const upgraded = base.#pool

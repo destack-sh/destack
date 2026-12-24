@@ -71,7 +71,8 @@ export class ObjectStoreDescription {
         const described = await remote.describe(scope);
         const reader: ObjectStoreReader = {
             declarations: (build, kind, signal) => remote.declarations(scope, build, kind, signal),
-            types: (types, signal) => remote.types(scope, types, signal),
+            types: (types, signal) =>
+                remote.types(scope, types === undefined ? {} : { types: [...types] }, signal),
         };
 
         return new ObjectStoreDescription(described, ObjectTypePool.of(known), reader);
