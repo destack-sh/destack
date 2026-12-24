@@ -26,6 +26,8 @@ export interface SearchOptions {
     readonly limit: number;
     /** The condition the objects meet, any by default. */
     readonly where?: JsonCondition;
+    /** The permission the caller also has on each object, beside reading it. */
+    readonly permission?: string;
     /** What becomes of a text that finds nothing, kept as it is by default. */
     readonly typos?: "correct" | "keep";
     /** Whether to include archived objects, false by default. */
@@ -90,11 +92,22 @@ export const SearchOptions = {
         return where === undefined ? { kept: undefined, compared: [] } : split(where);
     },
 
-    /** Report whether a type has every field of a condition. */
-    covers(type: ObjectType, condition: JsonCondition): boolean {
+    /** Report whether a type has every field of the condition, and the permission. */
+    covers(
+        type: ObjectType,
+        options: {
+            readonly where?: JsonCondition | undefined;
+            readonly permission?: string | undefined;
+        },
+    ): boolean {
+        // look for each field among the type's fields and columns
+        const { where = {}, permission } = options;
         const { columns } = type.table[TABLE];
+        const isComplete = [...fieldsOf(where)].every(
+            (name) => name in type.fields || name in columns,
+        );
 
-        return [...fieldsOf(condition)].every((name) => name in type.fields || name in columns);
+        return isComplete && (permission === undefined || type.permissions.includes(permission));
     },
 
     /** Report whether options filter beyond the presentation. */
@@ -122,6 +135,8 @@ const searchRequest = schema.object({
     typos: schema.enum(["correct", "keep"]).exactOptional(),
     /** The condition the objects meet, any by default. */
     where: Condition.schema.exactOptional(),
+    /** The permission the caller also has on each object, beside reading it. */
+    permission: schema.string().min(1).exactOptional(),
     /** Whether to include archived objects, false by default. */
     includeArchived: schema.boolean().exactOptional(),
     /** Whether to include trashed objects, false by default. */

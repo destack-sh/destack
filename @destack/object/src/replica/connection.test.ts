@@ -476,7 +476,7 @@ test("digest the store's connection beside its format", async () => {
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.object.store/22",
         oldest: 22,
-        digest: "d0d4ad2af873e0b136a66513c628b7da125e637389d1009f3b8ffcecc8f2c3b2",
+        digest: "5e5b36c83e39eac0a27de593c184beaf7d4d1beed8307ab3ba71b9ebdf08fa9d",
     });
 });
 

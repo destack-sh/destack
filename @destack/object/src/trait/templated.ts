@@ -110,6 +110,7 @@ export const Templated = {
                 typesByChoice: undefined,
                 under: undefined,
                 initial: { of: object.typeReference, isDefault: true },
+                permission: undefined,
             },
         });
     },
