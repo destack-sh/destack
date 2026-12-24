@@ -9,7 +9,7 @@ import {
     type RevisionLine,
     ValueType,
 } from "@destack/object";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import { Subject } from "@destack/sync";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";

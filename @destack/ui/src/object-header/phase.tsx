@@ -1,6 +1,6 @@
 import { argument, type Message, t } from "@destack/locale";
 import type { ObjectPhase, ObjectRow, ObjectType } from "@destack/object";
-import { type IconName } from "@destack/icon/name";
+import { type IconName } from "@destack/icon";
 import { For, type JSX, Show, untrack, useEnvironment, useLocale } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
 import { Banner, BannerAction, BannerTitle } from "../banner/index.ts";

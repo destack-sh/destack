@@ -26,7 +26,7 @@ import {
 } from "../object-chip/index.ts";
 import { TextContext, type TextNodeProperties } from "./context.ts";
 import { textStyles } from "./flow.tsx";
-import { CatalogIconName } from "@destack/icon/name";
+import { CatalogIconName } from "@destack/icon";
 import { Icon } from "../icon/index.ts";
 import { TextMathNode } from "./math.tsx";
 

@@ -1,4 +1,4 @@
-import { CatalogIconName } from "@destack/icon/name";
+import { CatalogIconName } from "@destack/icon";
 import { InlineIcon } from "@destack/object/markdown";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";

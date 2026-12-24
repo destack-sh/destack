@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { defineObject, field, nested, orderable } from "@destack/object";
 import { ViewDescription } from "@destack/package/manifest";

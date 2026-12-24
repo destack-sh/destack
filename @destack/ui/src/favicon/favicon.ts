@@ -1,4 +1,5 @@
-import type { IconLibrary, IconName } from "@destack/icon";
+import type { IconName } from "@destack/icon";
+import type { IconLibrary } from "@destack/icon/sprite";
 import type { SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { radius, size, swatch } from "@destack/theme/tokens.stylex";
