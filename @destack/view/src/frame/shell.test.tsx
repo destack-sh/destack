@@ -681,6 +681,25 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         logged: ["destack.frame.opened", { "destack.frame.kind": "mount" }],
     });
 
+    // focus an element that shows after the frame asked, unless focus moved meanwhile
+    const show = async (isMoved: boolean) => {
+        inside.remove();
+        frame.focus("first");
+        await vi.waitFor(() => expect(entered).toHaveBeenCalled());
+        entered.mockClear();
+        if (isMoved) {
+            outside.focus();
+        }
+        element.append(inside);
+        await testHost().clock.sleep(0);
+
+        return document.activeElement === inside;
+    };
+    const entered = vi.spyOn(window, "focus").mockImplementation(ignore);
+    onTestFinished(() => entered.mockRestore());
+    expect([await show(false), await show(true)]).toEqual([true, false]);
+    inside.focus();
+
     // forward the keys typed after opening the palette until focus leaves the element
     await actions.run(palette, null);
     const taken = [type("o")];

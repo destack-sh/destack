@@ -131,6 +131,8 @@ export class Shell {
     #covers = 0;
     /** The early keys waiting for a field. */
     #typed = "";
+    /** Stop waiting for an element to focus. */
+    #entering = new AbortController();
 
     /** Open the channel to the shell until the signal aborts, the shell keeping the entries. */
     constructor(
@@ -295,6 +297,7 @@ export class Shell {
         // open the shell's palette over the app
         const unhandle = actions.handle(palette, { run: () => this.#open() });
         signal.addEventListener("abort", unhandle, { once: true });
+        signal.addEventListener("abort", () => this.#entering.abort(), { once: true });
 
         // run the shell's keybindings after the app's own
         actions.forward(keybindings, (keybinding) => this.#press(keybinding, actions), signal);
@@ -561,27 +564,48 @@ export class Shell {
         );
     }
 
-    /** Focus the app's page or its first or last element, its autofocus element first. */
+    /** Focus the app's page or its first or last element, once one shows. */
     #enter(edge: FrameEdge): void {
+        // focus the element at the edge
+        this.#entering.abort();
+        const element = this.#edge(edge);
+        if (element !== undefined) {
+            element.focus();
+
+            return;
+        }
+
+        // focus the page, then the first element that shows, unless the person moves on
+        window.focus();
+        const waiting = new AbortController();
+        const { signal } = waiting;
+        const observer = new MutationObserver(() => {
+            if (this.#edge(edge) !== undefined) {
+                this.#enter(edge);
+            }
+        });
+        observer.observe(this.root, { childList: true, subtree: true });
+        signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+        for (const type of ["focusin", "blur", "pointerdown"] as const) {
+            window.addEventListener(type, () => waiting.abort(), { signal });
+        }
+        this.#entering = waiting;
+    }
+
+    /** Find the element the focus enters the app at, none before one shows. */
+    #edge(edge: FrameEdge): HTMLElement | undefined {
         // take the page's autofocus element going forward, and the route that shows
         const tabbable = this.tabbable();
         const main = tabbable.find((element) => element.hasAttribute("autofocus"));
         const route = this.root.querySelector<HTMLElement>("[data-slot=outlet]") ?? undefined;
 
-        // focus the element at the edge, else the page
-        const element =
-            edge === "page"
-                ? (main ?? route)
-                : edge === "first"
-                  ? (main ?? tabbable.at(0))
-                  : tabbable.at(-1);
-        // focus the page without an element
-        if (element === undefined) {
-            window.focus();
-        }
-        // focus the element
-        else {
-            element.focus();
+        // take the route, the first element or the last
+        if (edge === "page") {
+            return main ?? route;
+        } else if (edge === "first") {
+            return main ?? tabbable.at(0);
+        } else {
+            return tabbable.at(-1);
         }
     }
 
