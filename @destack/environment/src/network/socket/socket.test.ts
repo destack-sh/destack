@@ -39,6 +39,26 @@ test("classify public addresses", () => {
         "[fe80::1]",
         "[ff02::1]",
         "[1::2::3]",
+
+        // private IPv4 in a 6to4, Teredo, local NAT64 or translated address
+        "2002:7f00:1::1",
+        "2002:a9fe:a9fe::1",
+        "2001:0:4136:e378:8000:63bf:f5ff:fffe",
+        "64:ff9b:1:a00:1::808:808",
+        "::ffff:0:7f00:1",
+
+        // site-local, discard, segment routing and documentation IPv6
+        "[fec0::1]",
+        "[100::1]",
+        "[5f00::1]",
+        "[2001:db8::1]",
+        "[3fff::1]",
+
+        // the first and last global unicast networks
+        "[2003::1]",
+        "[2a00:1450:400a:80a::200e]",
+        "[3ffe::1]",
+        "[4000::1]",
     ];
 
     expect(hosts.map((host) => [host, HostAddress.isPublic(host)])).toEqual([
@@ -69,5 +89,19 @@ test("classify public addresses", () => {
         ["[fe80::1]", false],
         ["[ff02::1]", false],
         ["[1::2::3]", false],
+        ["2002:7f00:1::1", false],
+        ["2002:a9fe:a9fe::1", false],
+        ["2001:0:4136:e378:8000:63bf:f5ff:fffe", false],
+        ["64:ff9b:1:a00:1::808:808", false],
+        ["::ffff:0:7f00:1", false],
+        ["[fec0::1]", false],
+        ["[100::1]", false],
+        ["[5f00::1]", false],
+        ["[2001:db8::1]", false],
+        ["[3fff::1]", false],
+        ["[2003::1]", true],
+        ["[2a00:1450:400a:80a::200e]", true],
+        ["[3ffe::1]", true],
+        ["[4000::1]", false],
     ]);
 });

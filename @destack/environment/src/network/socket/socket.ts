@@ -27,6 +27,15 @@ const PRIVATE_IPV4: readonly (readonly [number, number])[] = [
     [0xe0_00_00_00, 3],
 ];
 
+/** The special networks in global unicast IPv6, by first 32 bits and prefix (RFC 6890). */
+const SPECIAL_IPV6: readonly (readonly [number, number])[] = [
+    // protocol assignments with Teredo, documentation, 6to4 and documentation
+    [0x20_01_00_00, 23],
+    [0x20_01_0d_b8, 32],
+    [0x20_02_00_00, 16],
+    [0x3f_ff_00_00, 20],
+];
+
 /** The 16-bit groups of an IPv6 address. */
 const IPV6_GROUPS = 8;
 
@@ -186,26 +195,29 @@ function ipv6Groups(text: string): number[] | undefined {
           ];
 }
 
-/** Report whether IPv6 groups lie outside loopback, private, link-local and multicast networks. */
+/** Report whether IPv6 groups lie in global unicast, outside its networks for special uses. */
 function isPublicIpv6(groups: readonly number[]): boolean {
     // check an IPv4 address mapped or translated into IPv6 as itself
     const [first = 0, second = 0, , , , sixth = 0, seventh = 0, eighth = 0] = groups;
-    const embedded = seventh * 65_536 + eighth;
-    const isLeadingZero = groups.slice(0, 5).every((group) => group === 0);
-    if ((isLeadingZero && sixth === IPV4_MAPPED) || (first === NAT64 && second === 0xff_9b)) {
+    const isMapped = groups.slice(0, 5).every((group) => group === 0) && sixth === IPV4_MAPPED;
+    const isTranslated =
+        first === NAT64 && second === 0xff_9b && groups.slice(2, 6).every((group) => group === 0);
+    if (isMapped || isTranslated) {
+        const embedded = seventh * 65_536 + eighth;
+
         return !PRIVATE_IPV4.some(([network, length]) => sameNetwork(embedded, network, length));
     }
 
-    // refuse unspecified, loopback and compatible addresses, unique local, link local and multicast
-    const isCompatible = isLeadingZero && sixth === 0;
-    const isUniqueLocal = (first & 0xfe_00) === 0xfc_00;
-    const isLinkLocal = (first & 0xff_c0) === 0xfe_80;
-    const isMulticast = (first & 0xff_00) === 0xff_00;
+    // refuse everything but global unicast, and the special networks in it
+    const isGlobal = (first & 0xe0_00) === 0x20_00;
+    const prefix = first * 65_536 + second;
 
-    return !isCompatible && !isUniqueLocal && !isLinkLocal && !isMulticast;
+    return (
+        isGlobal && !SPECIAL_IPV6.some(([network, length]) => sameNetwork(prefix, network, length))
+    );
 }
 
-/** Report whether an IPv4 address lies in a network of a prefix length. */
+/** Report whether an address's first 32 bits lie in a network of a prefix length. */
 function sameNetwork(address: number, network: number, length: number): boolean {
     const size = 2 ** (32 - length);
 
