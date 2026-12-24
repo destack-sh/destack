@@ -24,7 +24,14 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
         id: "people",
         title: "People",
         icon: "users",
-        groups: [{ id: "people", title: "People", items: () => [entryOf("ada", "Ada", ran)] }],
+        groups: [
+            {
+                id: "people",
+                title: "People",
+                status: () => "complete",
+                items: () => [entryOf("ada", "Ada", ran)],
+            },
+        ],
     };
     const assign: PaletteItem = {
         id: "assign",
@@ -40,13 +47,14 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
             {
                 id: "tasks",
                 title: "Tasks",
+                status: () => "complete",
                 items: () => [
                     entryOf("demo", "Record the demo", ran),
                     entryOf("archive", "Archive launch", ran),
                     entryOf("pricing", "Pricing page", ran, ["archived plans"]),
                 ],
             },
-            { id: "commands", title: "Commands", items: () => [assign] },
+            { id: "commands", title: "Commands", status: () => "complete", items: () => [assign] },
         ],
     };
     const { result } = renderHook(() => {
@@ -95,10 +103,21 @@ test("list the group with the typed title first", () => {
                 id: "notes",
                 title: "Notes",
                 ranking: "owner",
+                status: () => "complete",
                 items: () => [entryOf("canvas", "New canvas", [])],
             },
-            { id: "people", title: "People", items: () => [entryOf("person", "A new page", [])] },
-            { id: "commands", title: "Commands", items: () => [entryOf("create", "New page", [])] },
+            {
+                id: "people",
+                title: "People",
+                status: () => "complete",
+                items: () => [entryOf("person", "A new page", [])],
+            },
+            {
+                id: "commands",
+                title: "Commands",
+                status: () => "complete",
+                items: () => [entryOf("create", "New page", [])],
+            },
         ],
     };
     const { result: palette } = renderHook(
@@ -183,7 +202,7 @@ test("limit long groups", () => {
         id: "root",
         title: "Tasks",
         icon: "command",
-        groups: [{ id: "tasks", title: "Tasks", items: () => tasks }],
+        groups: [{ id: "tasks", title: "Tasks", status: () => "complete", items: () => tasks }],
     };
     const { result } = renderHook(() => {
         const command = new CommandState(new AutocompleteState({}));
@@ -230,6 +249,7 @@ test("wait for a pending group on an empty search", () => {
                 {
                     id: "actions",
                     title: "Actions",
+                    status: () => "complete",
                     items: () => [entryOf("new", "New note", [])],
                 },
             ],
@@ -281,6 +301,7 @@ test("list once per change", () => {
             {
                 id: "notes",
                 title: "Notes",
+                status: () => "complete",
                 items: () => {
                     listings += 1;
 

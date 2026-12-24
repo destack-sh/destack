@@ -156,8 +156,8 @@ export type EventCalendarView = (typeof EVENT_CALENDAR_VIEWS)[number];
 export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     /** The events. */
     readonly events: readonly CalendarEvent[];
-    /** Whether the events are whole, which a day without any waits for, complete by default. */
-    readonly status?: QueryStatus;
+    /** Whether the events are whole, which a day without any waits for. */
+    readonly status: QueryStatus;
     /** Read the object an event stands for, which actions on its type take, absent for none. */
     readonly reference?: (key: string) => ObjectReference | undefined;
     /** The view shown, which makes the view controlled. */
@@ -402,7 +402,7 @@ export class EventCalendarState {
         this.options = options;
         this.#locale = locale;
         this.timeZone = () => options.timeZone ?? locale().timeZone;
-        this.status = () => options.status ?? "complete";
+        this.status = () => options.status;
         this.now = () => options.now ?? ticking();
         this.today = createMemo(() => {
             const at = this.now();

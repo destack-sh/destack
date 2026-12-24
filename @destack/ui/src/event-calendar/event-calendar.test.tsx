@@ -91,6 +91,7 @@ function drawCalendar(
     const { container } = render(() => (
         <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <EventCalendar
+                status="complete"
                 timeZone={ZONE}
                 onSeriesSplit={(series, moved) => {
                     changes.push(series);
@@ -590,6 +591,7 @@ test("list the days after the date below a phone's month", () => {
 
         return (
             <EventCalendar
+                status="complete"
                 timeZone={ZONE}
                 events={events}
                 defaultDate="2026-11-18"
@@ -696,6 +698,7 @@ test("compose the header", () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={[
                     {
                         key: "planning",
@@ -781,6 +784,7 @@ test("compose week and month", () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={events}
                 defaultDate="2026-11-18"
                 defaultView="day"
@@ -807,6 +811,7 @@ test("compose week and month", () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={events}
                 defaultDate="2026-11-18"
                 defaultView="month"
@@ -1192,6 +1197,7 @@ function daysIn(view: EventCalendarView, room: number, resources: readonly strin
     };
     render(() => (
         <EventCalendar
+            status="complete"
             events={[]}
             timeZone={ZONE}
             defaultDate="2026-11-18"
@@ -1368,6 +1374,7 @@ test("color and hide calendars", () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={events}
                 sources={[
                     { key: "work", label: "Work", color: "green" },
@@ -1592,6 +1599,7 @@ test("preview an event on focus", async () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={[
                     {
                         key: "meeting",
@@ -1669,6 +1677,7 @@ test("take items from other views", () => {
             <DragProvider>
                 <Card />
                 <EventCalendar
+                    status="complete"
                     events={[]}
                     defaultDate="2026-11-18"
                     defaultView="month"
@@ -2090,7 +2099,13 @@ test("refuse an unoffered view", () => {
     // a calendar opening in the year view with a month part alone
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>
-            <EventCalendar events={[]} defaultView="year" defaultDate="2026-11-18" timeZone={ZONE}>
+            <EventCalendar
+                status="complete"
+                events={[]}
+                defaultView="year"
+                defaultDate="2026-11-18"
+                timeZone={ZONE}
+            >
                 <EventCalendarBody>
                     <EventCalendarMonth />
                 </EventCalendarBody>
@@ -2370,6 +2385,7 @@ test("land drops in their calendar", () => {
                 <For each={["first", "second"]}>
                     {(key) => (
                         <EventCalendar
+                            status="complete"
                             events={[meetingOf(key)]}
                             defaultDate="2026-11-18"
                             defaultView="week"
@@ -2507,6 +2523,7 @@ test("remove repeats by handler", () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={[
                     {
                         key: "standup",
@@ -2559,6 +2576,7 @@ test("leave events in place that the person may not move or remove", () => {
             value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
         >
             <EventCalendar
+                status="complete"
                 events={[
                     {
                         key: "holiday",

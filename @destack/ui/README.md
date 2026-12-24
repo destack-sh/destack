@@ -585,6 +585,7 @@ export function TeamCalendar(properties: { readonly events: readonly CalendarEve
 
     return (
         <EventCalendar
+            status="complete"
             events={properties.events}
             defaultView="week"
             dayCount={4}
@@ -625,6 +626,7 @@ export function Schedule(properties: {
 }) {
     return (
         <EventCalendar
+            status="complete"
             events={properties.events}
             defaultView="week"
             onEventChange={properties.onEventChange}

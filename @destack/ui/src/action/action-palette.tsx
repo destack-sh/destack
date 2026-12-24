@@ -206,6 +206,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
                 return locale().render(t.context("title")`Actions`);
             },
             items,
+            status: () => "complete",
         },
         {
             id: "objects",

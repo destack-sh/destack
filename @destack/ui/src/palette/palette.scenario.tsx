@@ -148,6 +148,7 @@ function rootOf(report: (summary: string) => void): PalettePage {
                 {
                     id: "people",
                     title: "People",
+                    status: () => "complete",
                     items: () =>
                         PEOPLE.map((person) => ({
                             id: `assign-${person}`,
@@ -170,11 +171,12 @@ function rootOf(report: (summary: string) => void): PalettePage {
         title: "Launch",
         icon: "command",
         groups: [
-            { id: "tasks", title: "Tasks", items: () => tasks },
-            { id: "commands", title: "Commands", items: () => [assign] },
+            { id: "tasks", title: "Tasks", status: () => "complete", items: () => tasks },
+            { id: "commands", title: "Commands", status: () => "complete", items: () => [assign] },
             {
                 id: "views",
                 title: "Views",
+                status: () => "complete",
                 items: () =>
                     VIEWS.map((view) => ({
                         id: view.id,
@@ -384,6 +386,7 @@ export const commandPaletteSearch = defineScenario({
                     title: "Results",
                     ranking: "owner",
                     text: typed,
+                    status: () => "complete",
                     items: () =>
                         FOUND.map((found): PaletteItem => ({
                             id: found.id,
@@ -409,6 +412,7 @@ export const commandPaletteSearch = defineScenario({
                 {
                     id: "search",
                     title: "Commands",
+                    status: () => "complete",
                     items: () => [
                         {
                             id: "all",
@@ -481,6 +485,7 @@ export const commandPaletteTabs = defineScenario({
                     },
                     ranking: "owner" as const,
                     text: typed,
+                    status: () => "complete" as const,
                     items: () => found.map(itemOf),
                 },
             ],
@@ -600,6 +605,7 @@ export const commandPaletteFiltered = defineScenario({
                     title: "Results",
                     ranking: "owner",
                     text: typed,
+                    status: () => "complete",
                     items: () =>
                         FOUND.filter(
                             (found) => where()["type"] !== "page" || found.type === "Page",

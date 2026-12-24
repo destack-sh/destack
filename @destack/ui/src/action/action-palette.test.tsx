@@ -87,6 +87,7 @@ test("list actions in place first", async () => {
                             {
                                 id: "notes",
                                 title: "Notes",
+                                status: () => "complete",
                                 items: () => [{ id: "lisbon", title: "Lisbon", actions: [open] }],
                             },
                         ]}

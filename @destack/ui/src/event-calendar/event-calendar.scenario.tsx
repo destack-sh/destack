@@ -117,6 +117,7 @@ function LaunchCalendar(
     return (
         <>
             <EventCalendar
+                status="complete"
                 {...omit(properties, "view")}
                 events={events()}
                 defaultDate={"2026-11-18"}
@@ -178,6 +179,7 @@ export const eventCalendarOverlapping = defineScenario({
     layout: "padded",
     render: (properties) => (
         <EventCalendar
+            status="complete"
             {...properties}
             events={OVERLAPPING}
             defaultDate={"2026-11-18"}
@@ -242,6 +244,7 @@ export const eventCalendarWorkWeek = defineScenario({
     layout: "padded",
     render: (properties) => (
         <EventCalendar
+            status="complete"
             {...properties}
             events={SLOTS}
             defaultDate={"2026-11-18"}
@@ -349,6 +352,7 @@ function TeamCalendar(properties: Partial<EventCalendarProperties>) {
 
     return (
         <EventCalendar
+            status="complete"
             {...properties}
             events={events()}
             defaultDate={"2026-11-16"}

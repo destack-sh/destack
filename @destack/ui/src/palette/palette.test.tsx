@@ -14,6 +14,7 @@ test("open many entries with a few runs of each scope", () => {
         groups: Array.from({ length: 9 }, (_, group) => ({
             id: `group-${String(group)}`,
             title: `Group ${String(group)}`,
+            status: () => "complete",
             items: () =>
                 Array.from({ length: 50 }, (_entry, index) => ({
                     id: `entry-${String(group)}-${String(index)}`,
@@ -50,6 +51,7 @@ test("show an excerpt with its inline nodes", async () => {
             {
                 id: "objects",
                 title: "Objects",
+                status: () => "complete",
                 items: () => [
                     {
                         id: "page-1",
@@ -105,6 +107,7 @@ test("move the highlight while a detail loads", () => {
             {
                 id: "found",
                 title: "Found",
+                status: () => "complete",
                 items: () => [
                     { id: "command", title: "Reload", actions: [] },
                     { id: "object", title: "Launch", actions: [], detail: () => <PendingDetail /> },

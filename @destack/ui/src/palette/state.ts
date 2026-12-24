@@ -97,8 +97,8 @@ export interface PaletteGroup {
     readonly ranking?: "palette" | "owner";
     /** The text the entries match, which they mark, the typed one when absent. */
     readonly text?: Accessor<string | undefined>;
-    /** Whether the entries are whole, those of an owner that waits for no answer when absent. */
-    readonly status?: Accessor<QueryStatus>;
+    /** Whether the entries are whole, "complete" for those that wait for no answer. */
+    readonly status: Accessor<QueryStatus>;
 }
 
 /** A page of a palette: its groups of entries and its search's placeholder. */
@@ -316,7 +316,7 @@ export class PaletteState {
 
     /** Read whether the entries of the shown groups are whole. */
     status(): QueryStatus {
-        return QueryStatus.join(this.page().groups.map((group) => group.status?.() ?? "complete"));
+        return QueryStatus.join(this.page().groups.map((group) => group.status()));
     }
 
     /** Report whether the empty search waits for a group's entries. */
