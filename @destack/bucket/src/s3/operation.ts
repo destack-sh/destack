@@ -1,4 +1,4 @@
-import type { Attributes } from "@destack/telemetry";
+import type { MetricAttributes } from "@destack/telemetry";
 import type { BucketCondition } from "../bucket/index.ts";
 import type { S3Bucket } from "./bucket.ts";
 import { BucketError } from "../error/index.ts";
@@ -109,7 +109,7 @@ export const S3Action = {
     },
 
     /** Read the RPC attributes of an action, as OpenTelemetry's AWS conventions report them. */
-    attributes(action: S3Action | typeof OTHER_ACTION): Attributes {
+    attributes(action: S3Action | typeof OTHER_ACTION): MetricAttributes {
         return { "rpc.system.name": RPC_SYSTEM, "rpc.service": RPC_SERVICE, "rpc.method": action };
     },
 };
