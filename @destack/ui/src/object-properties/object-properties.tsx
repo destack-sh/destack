@@ -34,6 +34,8 @@ import {
     LayoutCatalog,
     createSignal,
     place,
+    onCleanup,
+    until,
     untrack,
     Show,
     useActionContext,
@@ -897,7 +899,9 @@ function ObjectCustomProperty(properties: {
         });
     };
 
-    // add an option by its title, answering its key
+    // add an option by its title, answering its key once the field has it
+    const closing = new AbortController();
+    onCleanup(() => closing.abort());
     const addOption = async (title: string): Promise<JsonValue | undefined> => {
         // run it on the property's row
         const { scope, id } = properties.catalog.property(properties.key);
@@ -909,8 +913,16 @@ function ObjectCustomProperty(properties: {
                 title,
             });
             const [added] = results ?? [];
+            if (added === undefined) {
+                return undefined;
+            }
 
-            return added === undefined ? undefined : ADDED.parse(added).key;
+            // wait for the option in the field, which the setter checks its value against
+            const { key } = ADDED.parse(added);
+            const isAdded = () => options().some((option) => option.key === key);
+            await until(isAdded, { signal: closing.signal });
+
+            return key;
         } catch (error) {
             actions.fail(ActionRegistry.change(action, { title }, null), error);
 
