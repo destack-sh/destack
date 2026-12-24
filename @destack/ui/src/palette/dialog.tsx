@@ -23,6 +23,7 @@ import type { Address } from "@destack/object";
 import { Frame, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/pane.tsx";
 import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
+import { requestIdle } from "@destack/view/primitives/scheduled";
 import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog, useDialog } from "../dialog/index.ts";
@@ -30,13 +31,16 @@ import { LOADING_DELAY } from "../loader/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { useToast } from "../toast/index.ts";
 
+/** How long the page rests before the closed palette loads: 1 s, past its last reads. */
+const EARLY_PAUSE = 1000;
+
 /** Show the space's command palette over the page in a command dialog, opened by its action. */
 export function PaletteDialog(): JSX.Element {
     // open the palette on its action until the dialog goes
     const palette = usePalette();
     onCleanup(palette.handle());
 
-    // mount the palette in Home once an app shows, elsewhere at its first opening
+    // mount the palette in Home once its apps show, elsewhere at its first opening
     const frames = useFrames();
     const view = useView();
     const isHome = () => {
@@ -47,14 +51,34 @@ export function PaletteDialog(): JSX.Element {
 
         return view().installation.name === installation;
     };
+    const isSettled = () => {
+        const all = frames().frames();
+
+        return all.length > 0 && all.every((frame) => frame.isShown());
+    };
+    const [isEarly, setEarly] = createSignal(false, { ownedWrite: true });
+    const { clock, display } = useEnvironment();
+    createEffect(
+        () => isHome() && isSettled() && !isEarly(),
+        (isWaiting) => {
+            // load it after a pause, in idle time
+            if (!isWaiting) {
+                return undefined;
+            }
+            let cancel: (() => void) | undefined;
+            const load = () => {
+                cancel = requestIdle(() => setEarly(true), undefined, display);
+            };
+            const pause = clock.setTimeout(load, EARLY_PAUSE);
+
+            return () => {
+                clock.clearTimeout(pause);
+                cancel?.();
+            };
+        },
+    );
     const isReady = createMemo<boolean>(
-        (wasReady) =>
-            wasReady === true ||
-            palette.opening() !== null ||
-            (isHome() &&
-                frames()
-                    .frames()
-                    .some((frame) => frame.isShown())),
+        (wasReady) => wasReady === true || palette.opening() !== null || isEarly(),
     );
 
     // show the palette in a command dialog while open, closing it with the dialog
