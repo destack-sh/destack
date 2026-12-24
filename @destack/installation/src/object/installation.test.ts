@@ -113,7 +113,7 @@ test("refuse an installation by its cause", () => {
     }).toEqual({
         suspended: ["INSTALLATION_BLOCKED", null],
         restarting: ["SERVING_UNAVAILABLE", 1000],
-        unsupported: ["RELEASE_UNSUPPORTED", null],
+        unsupported: ["UPDATE_UNAVAILABLE", 5000],
         failed: ["INSTALLATION_BLOCKED", null],
         approval: ["PLAN_BLOCKED", null],
         channel: ["RELEASE_UNAVAILABLE", null],

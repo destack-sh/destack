@@ -238,6 +238,11 @@
             "locations": ["src/object/transfer.ts"],
             "translation": ".input {$count :number} .match $count one {{trasferimento}} * {{trasferimenti}}"
         },
+        "2i7524zgiau6r": {
+            "source": "A new version opens here once it arrives.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Una nuova versione si apre qui appena arriva."
+        },
         "2j3y9pe2kkwh7": {
             "source": "trust",
             "context": "label",

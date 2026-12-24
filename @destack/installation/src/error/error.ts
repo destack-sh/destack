@@ -112,6 +112,7 @@ export const InstallationError = defineErrorFamily({
         SERVING_UNAVAILABLE: {
             description: t`Its last start failed. It tries again in a moment.`,
         },
+        UPDATE_UNAVAILABLE: { description: t`A new version opens here once it arrives.` },
     },
 });
 

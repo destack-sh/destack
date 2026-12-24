@@ -84,6 +84,9 @@ import { Hue } from "@destack/style";
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
 
+/** The milliseconds a caller waits for an app's update: a publish reaches a space in seconds. */
+const UPDATE_RETRY_MILLISECONDS = 5000;
+
 /** Whether a space serves an installation at its revision. */
 export const READY_CONDITION = "ready";
 
@@ -1174,14 +1177,15 @@ export const Installation = {
                 `cannot reach installation '${installed.name}': suspended`,
             );
         }
-        // refuse at once one whose release the platform does not run, until either updates
+        // retry one whose release the platform does not run, until its update arrives
         else if (
             Installation.isRefused(installed) &&
             installed.conditions[READY_CONDITION]?.reason === "Unsupported"
         ) {
             return InstallationError.of(
-                "RELEASE_UNSUPPORTED",
-                `installation '${installed.name}' is not supported: ${installed.conditions[READY_CONDITION].message}`,
+                "UPDATE_UNAVAILABLE",
+                `update of installation '${installed.name}' is unavailable: ${installed.conditions[READY_CONDITION].message}`,
+                { retryAfter: UPDATE_RETRY_MILLISECONDS },
             );
         }
         // retry an installation whose server restarts
