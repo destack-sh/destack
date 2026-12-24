@@ -232,6 +232,33 @@ test("run a grouped item action", async () => {
     });
 });
 
+test("show why the actions are missing, and read them again", async () => {
+    // refuse the first read of the actions
+    const { container, actions } = drawNotes();
+    const on = actions.on.bind(actions);
+    actions.on = async () => await Promise.reject(new TypeError("the rows are unavailable"));
+    await askAt(container.querySelector("[data-key=b]"));
+    const failure = "[data-slot=boundary-failure]";
+    const mark = document.querySelector<HTMLElement>(failure);
+
+    // retry once the rows are there
+    actions.on = on;
+    mark?.click();
+    flush();
+    await wait(0);
+    flush();
+
+    expect({
+        isShown: mark !== null,
+        isStillShown: document.querySelector(failure) !== null,
+        titles: listed(),
+    }).toEqual({
+        isShown: true,
+        isStillShown: false,
+        titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
+    });
+});
+
 test("leave the browser menu in fields", async () => {
     const { container } = drawNotes();
 

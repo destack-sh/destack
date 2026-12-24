@@ -43,6 +43,7 @@ import { openItem, openMenu, openTab } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
+import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -71,26 +72,32 @@ import {
 import type { JsonValue } from "@destack/schema";
 import { isCalendarType, ValueCalendar, ValueField, ValueInput } from "../value-field/index.ts";
 
-/** Render a search and the actions on what the menu opened on, by group. */
+/** Render a search and the actions on what the menu opened on, by group, or why there are none. */
 export function MenuActionList(): JSX.Element {
-    // read those the rows of the objects allow, each time the menu opens
+    // read those the rows of the objects allow, a failure where the list renders
     const actions = useActions();
     const state = useMenu();
     const [read, setRead] = createSignal<
-        { readonly element: Element | null; readonly actions: readonly Action[] } | undefined
+        { readonly element: Element | null; readonly actions: () => readonly Action[] } | undefined
     >(undefined, { ownedWrite: true });
+    const load = (element: Element | null): void => {
+        actions.on(element).then(
+            (found) => setRead({ element, actions: () => found }),
+            (error: unknown) => {
+                const fail = () => {
+                    throw error;
+                };
+                setRead({ element, actions: fail });
+            },
+        );
+    };
+
+    // read them each time the menu opens
     createEffect(
         () => ({ isOpen: state.root().isOpen(), element: state.origin() }),
         ({ isOpen, element }) => {
             if (isOpen) {
-                void untrack(() => actions.on(element)).then(
-                    (found) => setRead({ element, actions: found }),
-                    (error: unknown) => {
-                        // close the menu, which has nothing to list
-                        reportError(error);
-                        state.root().close(true);
-                    },
-                );
+                untrack(() => load(element));
             } else {
                 setRead(undefined);
             }
@@ -98,7 +105,7 @@ export function MenuActionList(): JSX.Element {
     );
 
     // show the menu once it has them, and the last ones while it leaves
-    const listed = createMemo<readonly Action[] | undefined>((last) => {
+    const listed = createMemo<(() => readonly Action[]) | undefined>((last) => {
         const found = read();
         const isOpen = state.root().isOpen();
 
@@ -110,12 +117,22 @@ export function MenuActionList(): JSX.Element {
     const source = new PageMenu(
         actions,
         () => state.origin(),
-        () => (listed() ?? []).filter((action) => action !== openMenu),
+        () => (listed()?.() ?? []).filter((action) => action !== openMenu),
     );
 
     return (
-        <Show when={listed() !== undefined} fallback={<Loader />}>
-            <MenuEntryList source={source} />
+        <Show when={listed()} keyed fallback={<Loader />}>
+            {/* Mount the list anew for each read, so a retry shows what it finds */}
+            <AsyncBoundary
+                failure={(properties) => (
+                    <BoundaryFailure
+                        failure={properties.failure}
+                        retry={() => load(untrack(() => state.origin()))}
+                    />
+                )}
+            >
+                <MenuEntryList source={source} />
+            </AsyncBoundary>
         </Show>
     );
 }
