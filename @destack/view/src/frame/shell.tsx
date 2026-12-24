@@ -347,8 +347,16 @@ export class Shell {
         };
         window.addEventListener("keydown", forward, { capture: true, signal: stop.signal });
 
-        // stop on blur or pointer down
+        // stop as focus leaves the app: its window, or its element in a shared one
+        const leave = ({ target }: FocusEvent) => {
+            if (target instanceof Node && !this.root.contains(target)) {
+                stop.abort();
+            }
+        };
+        window.addEventListener("focusin", leave, { signal: stop.signal });
         window.addEventListener("blur", () => stop.abort(), { once: true, signal: stop.signal });
+
+        // stop on a press
         window.addEventListener("pointerdown", () => stop.abort(), {
             once: true,
             signal: stop.signal,

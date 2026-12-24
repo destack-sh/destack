@@ -623,6 +623,8 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const { port1, port2 } = new MessageChannel();
     const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
     const isOpened = Promise.withResolvers<void>();
+    const forwarded: string[] = [];
+    const actions = new ActionRegistry();
     const frame = new Frame({
         navigate: ignore,
         update: ignore,
@@ -639,7 +641,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         toast: ignore,
         dismiss: ignore,
         close: ignore,
-        type: ignore,
+        type: (text) => void forwarded.push(text),
     });
     const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
     const logged = vi.spyOn(log, "info");
@@ -655,7 +657,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
             panel: null,
         },
         { root: "/main" },
-        new ActionRegistry(),
+        actions,
         new SettingPreview(),
         new PageWindow(
             () => "expanded",
@@ -678,6 +680,14 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         opened: [{ object: NOTE, placement: BESIDE }],
         logged: ["destack.frame.opened", { "destack.frame.kind": "mount" }],
     });
+
+    // forward the keys typed after opening the palette until focus leaves the element
+    await actions.run(palette, null);
+    const taken = [type("o")];
+    outside.focus();
+    taken.push(type("x"));
+    await expect.poll(() => forwarded).toEqual(["o"]);
+    expect(taken).toEqual([false, true]);
 
     // type into the next focused field
     const field = document.createElement("input");
