@@ -1,3 +1,4 @@
+import { ObjectPath } from "../declare/address.ts";
 import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { Failure } from "@destack/error";
@@ -888,6 +889,72 @@ test("run an action on any object", async () => {
         listed: [["copy"], ["copy"], [], []],
         ran: [shown.id, one.id],
     });
+});
+
+test("act on the object of a link, unless selected around it", () => {
+    // link a note from a row that selects it, and another from the same row
+    const note = {
+        packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+        type: "note",
+        scope: "space-019f7480-0000-7000-8000-000000000002",
+    };
+    const one = { ...note, id: "note-019f7480-0000-7000-8000-000000000003" };
+    const two = { ...note, id: "note-019f7480-0000-7000-8000-000000000004" };
+    const other = { ...note, id: "note-019f7480-0000-7000-8000-000000000005" };
+    const row = document.createElement("div");
+    document.body.append(row);
+    onTestFinished(() => row.remove());
+    const actions = new ActionRegistry();
+    actions.place(() => Place.selected([one, two]), row);
+    const read = (linked: ObjectReference) => {
+        const link = document.createElement("a");
+        link.setAttribute(ObjectPath.attribute, ObjectPath.of(linked));
+        row.append(link);
+        const places = actions.places(link);
+
+        return { places: places.map((each) => each.toJSON()), one: Place.one(places) };
+    };
+
+    // expect the selection for its own note, and the other note before it
+    const both = Place.selected([one, two]).toJSON();
+    expect([read(one), read(other)]).toEqual([
+        { places: [both], one: undefined },
+        { places: [Place.current(other).toJSON(), both], one: other },
+    ]);
+});
+
+test("press a key on a link for the object around it", () => {
+    // link a note in the row of another, and handle a key on the row's
+    const note = {
+        packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+        type: "note",
+        scope: "space-019f7480-0000-7000-8000-000000000002",
+    };
+    const own = { ...note, id: "note-019f7480-0000-7000-8000-000000000003" };
+    const linked = { ...note, id: "note-019f7480-0000-7000-8000-000000000004" };
+    const row = document.createElement("div");
+    const link = document.createElement("a");
+    link.href = "#note";
+    link.setAttribute(ObjectPath.attribute, ObjectPath.of(linked));
+    row.append(link);
+    document.body.append(row);
+    onTestFinished(() => row.remove());
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
+    const actions = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    actions.listen(closing.signal);
+    actions.place(() => Place.current(own), row);
+    const ran: unknown[] = [];
+    actions.handle(pick, { run: ({ element }) => void ran.push(actions.object(element)) });
+
+    // press with the focus on the link, then with the pointer on it, and run it from a menu
+    pressOn(link, "p");
+    link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    pressOn(document.body, "p");
+    actions.start(pick, link);
+
+    expect(ran).toEqual([own, own, linked]);
 });
 
 test("list selected objects", () => {

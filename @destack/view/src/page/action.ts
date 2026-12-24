@@ -74,6 +74,7 @@ import {
 } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
 import { ViewError } from "../error/index.ts";
+import { ObjectPath } from "../declare/address.ts";
 import { ViewState } from "../declare/state.ts";
 import {
     canonicalize,
@@ -209,6 +210,18 @@ class ActionElement {
         const [revision, setRevision] = createSignal(0, { ownedWrite: true });
         this.#revision = revision;
         this.#setRevision = setRevision;
+    }
+
+    /** Read the object the element links, undefined for any other element. */
+    linked(): ObjectReference | undefined {
+        const path = this.element?.getAttribute(ObjectPath.attribute) ?? null;
+
+        return path === null ? undefined : ObjectPath.from(path);
+    }
+
+    /** Whether the element has no places and no handlers. */
+    get isEmpty(): boolean {
+        return this.places.length === 0 && this.handlers.size === 0;
     }
 
     /** Follow the changes to the element's places. */
@@ -874,16 +887,11 @@ export class ActionRegistry {
         // look from the innermost element around, the page last
         const running = this.actions(element);
 
-        return this.#path(element)
-            .map((given) => ({
-                element: given.element,
-                places: given.places.toReversed().map((at) => at(element)),
-            }))
-            .find(
-                ({ places }) =>
-                    Place.selection(places).length > 0 ||
-                    running.some(({ target }) => target?.shown(places) !== undefined),
-            );
+        return this.#targets(element).find(
+            ({ places }) =>
+                Place.selection(places).length > 0 ||
+                running.some(({ target }) => target?.shown(places) !== undefined),
+        );
     }
 
     /** List running actions as the rows of some places allow, and those rows' methods. */
@@ -2179,10 +2187,30 @@ export class ActionRegistry {
 
     /** List the places around an element, the nearest first, the page's own last. */
     places(element: Element | null): Place[] {
+        return this.#targets(element).flatMap(({ places }) => places);
+    }
+
+    /** List what the elements around an element give, the innermost first, the page last. */
+    #targets(element: Element | null): ActionTarget[] {
         // take a later place of an element before an earlier one
-        return this.#path(element).flatMap((given) =>
-            given.places.toReversed().map((at) => at(element)),
-        );
+        const path = this.#path(element).map((given) => ({
+            element: given.element,
+            places: given.places.toReversed().map((at) => at(element)),
+            linked: given.linked(),
+        }));
+
+        // add the object of each link, unless a selection around the link has it
+        return path.map(({ element: around, places, linked }, index) => {
+            const isSelected = path
+                .slice(index + 1)
+                .some((outer) => Place.selection(outer.places).some(({ id }) => id === linked?.id));
+            const isAdded = linked !== undefined && !isSelected;
+
+            return {
+                element: around,
+                places: isAdded ? [...places, Place.current(linked)] : places,
+            };
+        });
     }
 
     /** List what the element and those around it give the actions, innermost first, page last. */
@@ -2193,7 +2221,7 @@ export class ActionRegistry {
         for (let each = element; each !== null; each = each.parentElement) {
             root = this.#upsert(each);
             root.follow();
-            if (root.places.length > 0 || root.handlers.size > 0) {
+            if (!root.isEmpty || root.linked() !== undefined) {
                 path.push(root);
             }
         }
@@ -2349,9 +2377,19 @@ export class ActionRegistry {
 
     /** Read the element a key press acts on: its target, else what the pointer rests on. */
     target(event: KeyboardEvent): Element | null {
+        // take the target or the element under the pointer
         const { target } = event;
+        const pressed = isLooseTarget(target)
+            ? this.#pointer
+            : target instanceof Element
+              ? target
+              : null;
 
-        return isLooseTarget(target) ? this.#pointer : target instanceof Element ? target : null;
+        // take what is around a plain link, whose object only a menu acts on
+        const link = pressed?.closest(`[${ObjectPath.attribute}]`) ?? null;
+        const isPlain = link !== null && this.#upsert(link).isEmpty;
+
+        return isPlain ? link.parentElement : pressed;
     }
 
     /** Report whether a press spares a destroying action, at the pointer or outside the view. */
