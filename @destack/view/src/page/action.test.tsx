@@ -2475,6 +2475,69 @@ test("create more from the first question inside an object of the same type", as
     expect(questions).toEqual([false, true]);
 });
 
+test("start a creation in the only parent it can have", async () => {
+    // keep notes in books
+    const owned = { owner: field.reference(principal.user).caller() };
+    const title = field.string(schema.string()).labeled(t`Title`);
+    const book = defineObject(
+        {
+            name: "book",
+            plural: "books",
+            title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+            scope: board,
+            fields: { ...owned, title },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New book` }) }),
+    );
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            traits: [nested({ in: book, add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
+    );
+    const [client] = await openBoards({ book, note });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // cancel the question of a note without a book, with one and with two
+    const questions: JsonObject[] = [];
+    actions.prompt(async ({ values }: ActionQuestion) => {
+        questions.push(values);
+
+        return undefined;
+    });
+    await actions.run(note.action("create"), null);
+    const { id } = await client.book.create({ title: "Log" }).predicted;
+    await actions.run(note.action("create"), null);
+    await client.book.create({ title: "Plans" }).predicted;
+    await actions.run(note.action("create"), null);
+
+    expect(questions).toEqual([{}, { parent: book.reference(client.$scope, id) }, {}]);
+});
+
 test("ask again for a refused creation with what the person gave", async () => {
     // refuse a card, then cancel the second question
     const { actions, clients, state } = await openPage();

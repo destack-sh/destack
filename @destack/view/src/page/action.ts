@@ -2767,7 +2767,11 @@ export class ActionRegistry {
 
         // start an asked run or a creation at the picked objects, then at the one target's values
         const isStarting =
-            (isAsked || isCreating) && asked.some((input) => input.objects?.initial !== undefined);
+            (isAsked || isCreating) &&
+            asked.some(
+                (input) =>
+                    input.objects?.initial !== undefined || ActionRegistry.#isParent(action, input),
+            );
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const current = isAsked ? await this.#current(action, first.values, asked) : {};
         const values = { ...current, ...initial, ...first.values };
@@ -2940,7 +2944,12 @@ export class ActionRegistry {
         return Object.fromEntries(started);
     }
 
-    /** Pick the object each asked input starts at, such as the default template of a creation. */
+    /** Report whether an input takes the parent a creation needs. */
+    static #isParent({ call }: Action, { name, presence }: ActionInput): boolean {
+        return call?.isCreation === true && name === "parent" && presence === "required";
+    }
+
+    /** Pick the object each asked input starts at: a declared one, or the only possible parent. */
     async #initial(
         action: Action,
         element: Element | null,
@@ -2953,7 +2962,9 @@ export class ActionRegistry {
                 const client = this.clientOf(action, input, element);
                 const [reference, ...others] =
                     objects?.types === "any" ? [] : (objects?.types ?? []);
-                if (objects?.initial === undefined || client === undefined) {
+                const isDeclared = objects?.initial !== undefined;
+                const isParent = others.length === 0 && ActionRegistry.#isParent(action, input);
+                if (objects === undefined || client === undefined || !(isDeclared || isParent)) {
                     return [];
                 }
                 if (reference === undefined || others.length > 0) {
@@ -2964,13 +2975,19 @@ export class ActionRegistry {
                 await client.$declare([reference]);
                 const type = client.$type(reference);
 
-                // take the one object meeting the initial condition
+                // take the object meeting the initial condition, or a parent without another one
                 const live = client
                     .$collection(type)
-                    .findMany({ where: { ...objects.where, ...objects.initial }, limit: 1 })
+                    .findMany({
+                        where: { ...objects.where, ...objects.initial },
+                        limit: isDeclared ? 1 : 2,
+                    })
                     .subscribe();
-                const [row] = await this.#read(live, client.$source.connection);
-                const id = row === undefined ? undefined : schema.string().parse(row["id"]);
+                const [row, second] = await this.#read(live, client.$source.connection);
+                const id =
+                    row === undefined || second !== undefined
+                        ? undefined
+                        : schema.string().parse(row["id"]);
 
                 return id === undefined ? [] : [[input.name, type.reference(client.$scope, id)]];
             }),
