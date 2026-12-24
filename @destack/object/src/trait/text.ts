@@ -232,6 +232,14 @@ export const text: TraitBehavior<TextDefinition> = {
             );
         }
 
+        // refuse a sensitive text, whose chunks nothing encrypts
+        const sensitive = options.fields.find((name) => object.fields[name]?.isSensitive === true);
+        if (sensitive !== undefined) {
+            throw new TypeError(
+                `object ${object.name} is invalid: text '${sensitive}' cannot be sensitive`,
+            );
+        }
+
         // refuse methods writing text fields, other than creations
         for (const [name, declared] of Object.entries(object.methods)) {
             const written = declared.fields?.find((field) => options.fields.includes(field));
