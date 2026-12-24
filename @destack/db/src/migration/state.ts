@@ -28,6 +28,9 @@ import { logTriggerKey } from "../log/trigger.ts";
 import { MultikeyIndexDescription } from "../multikey/description.ts";
 import { expandMultikeyIndexes } from "../multikey/multikey.ts";
 
+/** The most declarations one manager stamps, as a device opens with a few sets of types. */
+const MAX_STAMPS = 8;
+
 /** The applied time column, a big integer PostgreSQL reads as text. */
 const appliedTime = schema.unknown().transform((value) => LogColumn.integer(value));
 
@@ -586,11 +589,11 @@ export interface AppliedState {
 
 /** The stamp of a database's last declaration: its digest, none before stamps, or none yet. */
 export type Stamp =
-    | { readonly kind: "stamped"; readonly digest: string; readonly scope: string }
+    | { readonly kind: "stamped"; readonly digests: readonly string[]; readonly scope: string }
     | { readonly kind: "unstamped" }
     | { readonly kind: "new" };
 
-/** Read the stamp of the declaration a manager applied last, given the database's tables. */
+/** Read the stamps of the declarations a manager's tables meet, given the database's tables. */
 export async function readStamp(
     database: DatabaseConnection,
     manager: string,
@@ -623,22 +626,26 @@ export async function readStamp(
 
     return epoch.stamp === null
         ? { kind: "new" }
-        : { kind: "stamped", digest: epoch.stamp, scope: present(epoch.scope, "the log's scope") };
+        : {
+              kind: "stamped",
+              digests: epoch.stamp.split(" "),
+              scope: present(epoch.scope, "the log's scope"),
+          };
 }
 
-/** Record the stamp of a manager's applied declaration, creating a missing stamp table first. */
+/** Record the stamps of the declarations a manager's tables meet, the latest last. */
 export async function writeStamp(
     database: DatabaseConnection,
     manager: string,
-    digest: string,
+    digests: readonly string[],
     isUnstamped: boolean,
 ): Promise<void> {
-    // create the table a database migrated before stamps lacks, then record the digest
+    // create the table a database migrated before stamps lacks, then record the latest digests
     if (isUnstamped) {
         await database.executeScript(createStamp(database.state.namespace), new Set());
     }
     await database.run(
-        sql`INSERT INTO ${sql.relation(STAMP)} (manager, digest) VALUES (${manager}, ${digest})
+        sql`INSERT INTO ${sql.relation(STAMP)} (manager, digest) VALUES (${manager}, ${digests.slice(-MAX_STAMPS).join(" ")})
             ON CONFLICT (manager) DO UPDATE SET digest = excluded.digest`,
     );
 }

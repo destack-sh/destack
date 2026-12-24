@@ -1,3 +1,4 @@
+import { Address } from "@destack/resource";
 import { Cache } from "../cache/cache.ts";
 import {
     type StatementTemplate,
@@ -618,7 +619,7 @@ export class DatabaseConnection<
             const merged = mergeStates(await describe());
             const plan = await template.plan({ ...merged, purged }, manager);
             await template.apply(plan, manager, owner);
-            await writeStamp(template, manager, await templateStamp(), false);
+            await writeStamp(template, manager, [await templateStamp()], false);
             template.state.declare(tables);
         };
         const isCopied = await scope.span("destack.database.copy", {}, () =>
@@ -647,8 +648,8 @@ export class DatabaseConnection<
             .toSorted();
         const stamp = await stampOf(left);
 
-        // skip a declaration the manager applied last with the same tables left to others
-        if (stamped.kind === "stamped" && stamped.digest === stamp) {
+        // skip a declaration the manager's tables meet with the same tables left to others
+        if (stamped.kind === "stamped" && stamped.digests.includes(stamp)) {
             // refuse another owner's log, then declare the tables and their replicas
             requireScope(owner, stamped.scope);
             this.state.declare(tables);
@@ -665,10 +666,17 @@ export class DatabaseConnection<
             this.plan({ ...merged, purged }, manager),
         );
         await scope.span("destack.database.apply", {}, () => this.apply(plan, manager, owner));
+
+        // keep the earlier stamps while the plan leaves every table they describe as it was
+        const tableNames = plan.steps.map((step) => Address.split(step.target)[1]);
+        const isAdding =
+            plan.dropped.length === 0 &&
+            tableNames.every((name) => name !== undefined && !existing.includes(name));
+        const earlier = isAdding && stamped.kind === "stamped" ? stamped.digests : [];
         await writeStamp(
             this,
             manager,
-            stamp,
+            [...earlier, stamp],
             stamped.kind === "unstamped" && plan.steps.length === 0,
         );
         this.state.declare(tables);
