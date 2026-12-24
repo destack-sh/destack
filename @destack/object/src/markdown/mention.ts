@@ -4,6 +4,12 @@ import type { TextNode } from "../sequence/index.ts";
 /** The scheme of a mention's address, which a Markdown link to a subject carries. */
 const MENTION_SCHEME = "destack:";
 
+/** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
+export const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
+
+/** Find the subject a typed word such as @TASK-1 mentions, none to leave it as text. */
+export type MentionFinder = (word: string) => Subject | undefined;
+
 /** How Markdown writes a mention: as a link, as the word people type, or as text with embeds. */
 export type MentionForm = "link" | "word" | "text";
 

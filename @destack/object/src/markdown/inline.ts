@@ -3,7 +3,7 @@ import { JsonValue, nth } from "@destack/schema";
 import type { TextSpan } from "../sequence/index.ts";
 import { TextValue } from "../sequence/rich.ts";
 import { InlineIcon } from "./icon.ts";
-import { Mention } from "./mention.ts";
+import { Mention, MENTION_WORD, type MentionFinder } from "./mention.ts";
 
 /** The characters Markdown names by entities, as writers use them. */
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -58,12 +58,21 @@ export class Inline {
     readonly #references: ReadonlyMap<string, string>;
     /** Whether a line end in a paragraph is a break, else a space. */
     readonly #isBreaking: boolean;
+    /** Find the subject of a typed word, absent to read each as text. */
+    readonly #mention: MentionFinder | undefined;
 
     /** Read the text of some Markdown. */
-    constructor(text: string, references: ReadonlyMap<string, string>, isBreaking: boolean) {
+    constructor(
+        text: string,
+        references: ReadonlyMap<string, string>,
+        isBreaking: boolean,
+        mention: MentionFinder | undefined,
+    ) {
+        // keep the text and how to read it
         this.#text = text;
         this.#references = references;
         this.#isBreaking = isBreaking;
+        this.#mention = mention;
     }
 
     /** Read a label as links compare it, without its brackets. */
@@ -212,11 +221,11 @@ export class Inline {
             if (child.to <= start) {
                 continue;
             }
-            this.#add(this.#plain(from, child.from), marks, spans);
+            this.#typed(from, child.from, marks, spans);
             this.#child(child, marks, spans);
             from = child.to;
         }
-        this.#add(this.#plain(from, node.to), marks, spans);
+        this.#typed(from, node.to, marks, spans);
     }
 
     /** Add a child's text to spans. */
@@ -305,6 +314,27 @@ export class Inline {
         if (href === undefined && close !== undefined) {
             this.#add(this.#plain(close.from, link.to), marks, spans);
         }
+    }
+
+    /** Add typed text to spans, each word that mentions a subject as its node outside a link. */
+    #typed(from: number, to: number, marks: Marks, spans: Piece[]): void {
+        // find the words, with the character before the text, which may join an at sign
+        const mention = marks["link"] === undefined ? this.#mention : undefined;
+        const before = Math.max(from - 1, 0);
+        const written = mention === undefined ? "" : this.#text.slice(before, to);
+
+        // add each that mentions a subject after the text before it
+        let start = from;
+        for (const { 0: typed, 1: word = "", index } of written.matchAll(MENTION_WORD)) {
+            const at = before + index;
+            const subject = at < from ? undefined : mention?.(word);
+            if (subject !== undefined) {
+                this.#add(this.#plain(start, at), marks, spans);
+                spans.push({ node: Mention.node(subject) });
+                start = at + typed.length;
+            }
+        }
+        this.#add(this.#plain(start, to), marks, spans);
     }
 
     /** Add text to the last span with the same marks, else to a new one. */

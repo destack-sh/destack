@@ -2,7 +2,7 @@ import type { TextBlock } from "../sequence/block.ts";
 import { type TextBlockNode, type TextSpan, TextValue } from "../sequence/index.ts";
 import { DETAILS_CLOSE, kindOfColor } from "./dialect.ts";
 import { Embed } from "./embed.ts";
-import type { MentionForm } from "./mention.ts";
+import type { MentionFinder, MentionForm } from "./mention.ts";
 import { MarkdownParser } from "./parser.ts";
 import { addressOf, Writer } from "./writer.ts";
 import type { Subject } from "@destack/sync";
@@ -18,8 +18,11 @@ const PROBE = "x";
 
 /** Text as Markdown writes it, with GitHub's tables, task lists and strikethrough. */
 export const Markdown = {
-    /** Read the blocks of Markdown, with optional line breaks in paragraphs. */
-    parse(text: string, options: { readonly breaks?: boolean } = {}): readonly TextBlock[] {
+    /** Read the blocks of Markdown, with optional line breaks in paragraphs, and typed mentions. */
+    parse(
+        text: string,
+        options: { readonly breaks?: boolean; readonly mention?: MentionFinder } = {},
+    ): readonly TextBlock[] {
         const parser = new MarkdownParser(options);
         parser.append(text);
 

@@ -1015,12 +1015,13 @@ test("take text as Markdown with linked and typed mentions", async () => {
 });
 
 test("write a mention and an embed as Markdown that reads back", async () => {
-    // embed an object, which no typed word can
+    // embed an object, which no typed word can, beside text that looks like a mention
     const flags = FlagSet.method(note, "create");
     const body = [
         { node: { type: "paragraph", value: null, depth: 0 } },
         { text: "Ask " },
         { node: { type: "mention", value: BEN } },
+        { text: ", not @nobody" },
         {
             node: {
                 type: "embed",
