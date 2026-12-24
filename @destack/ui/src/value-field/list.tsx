@@ -10,11 +10,12 @@ import { Icon } from "../icon/index.ts";
 import { Item, ItemActions, ItemContent } from "../item/index.ts";
 import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
 import { ChoicesInput } from "./input.tsx";
+import { useSchemaInputs } from "./inputs.tsx";
 import { ValueInput, type ValueInputProperties } from "./value-field.tsx";
 
 /** The styles of a list's input. */
 const styles = style.create({
-    // size each input to its content
+    // size an inline input to its content
     input: {
         alignItems: "flex-start",
     },
@@ -103,6 +104,10 @@ function RowsInput(
         />
     );
 
+    // fill the row with the members of an object
+    const inputs = useSchemaInputs();
+    const isInline = () => inputs.placement(properties.item) === "inline";
+
     // set the button alone in a dense panel, and in a card's row elsewhere
     const isDense = useFieldSize() === "sm";
     const addButton = (): JSX.Element => (
@@ -124,7 +129,7 @@ function RowsInput(
             <For each={properties.items.map((value, index) => ({ value, index }))}>
                 {(entry) => (
                     <Item size="sm">
-                        <ItemContent xstyle={styles.input}>
+                        <ItemContent xstyle={isInline() && styles.input}>
                             {item(entry.value, (value) => replace(entry.index, value))}
                         </ItemContent>
                         <ItemActions>
@@ -160,7 +165,9 @@ function RowsInput(
                 }
             >
                 <Item size="sm">
-                    <ItemContent xstyle={styles.input}>{item(undefined, add)}</ItemContent>
+                    <ItemContent xstyle={isInline() && styles.input}>
+                        {item(undefined, add)}
+                    </ItemContent>
                 </Item>
             </Show>
         </>
