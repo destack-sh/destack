@@ -4,7 +4,7 @@ import type {} from "@destack/environment/browser";
 import { broadcastChannel } from "@destack/db/channel";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/index.ts";
-import { ObjectChannel, type PartyEnd } from "../replica/channel.ts";
+import { ObjectChannel } from "../replica/channel.ts";
 
 /** The wait for a worker's answer, which leaves a train of thought whole (Nielsen, 1993). */
 const ANSWER_MILLISECONDS = 1000;
@@ -52,7 +52,9 @@ export class DeviceElection {
     }
 
     /** Tell when a tab ends by its lock, which the browser releases then. */
-    static ended({ locks }: Environment<"locks">): PartyEnd {
+    static ended({
+        locks,
+    }: Environment<"locks">): (party: string, signal: AbortSignal) => Promise<void> {
         return async (party, signal) => {
             await locks.request(ObjectChannel.lock(party), { signal }, async () => undefined);
         };

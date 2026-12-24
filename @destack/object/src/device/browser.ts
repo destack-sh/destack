@@ -9,9 +9,11 @@ import { Caller } from "@destack/access";
 import { DeviceReplica, type DeviceClient } from "./replica.ts";
 import { DeviceElection } from "../client/election.ts";
 import type { ObjectType } from "../object/object.ts";
-import { ObjectChannel } from "../replica/channel.ts";
+import { ObjectChannelServer } from "../replica/server.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { ObjectRemote } from "../replica/remote.ts";
+
+export { ObjectChannelServer };
 
 /** A person's objects of one app in one browser, serving the tabs of every scope. */
 export class BrowserDevice<
@@ -121,27 +123,29 @@ export class BrowserDevice<
 
             return pending;
         };
-        const stop = ObjectChannel.serve(
+        const server = new ObjectChannelServer(
             options.channel,
-            client,
             {
-                ...client.$store.asRemote(Caller.of(options.caller)),
-                reconnect: () => {
-                    descriptions.clear();
+                node: client,
+                remote: {
+                    ...client.$store.asRemote(Caller.of(options.caller)),
+                    reconnect: () => {
+                        descriptions.clear();
 
-                    return remote.reconnect();
+                        return remote.reconnect();
+                    },
+                    describe,
+                    declarations: (scope, build, kind, signal) =>
+                        remote.declarations(scope, build, kind, signal),
+                    types: (scope, types, signal) => remote.types(scope, types, signal),
                 },
-                describe,
-                declarations: (scope, build, kind, signal) =>
-                    remote.declarations(scope, build, kind, signal),
-                types: (scope, types, signal) => remote.types(scope, types, signal),
+                replicas: scoped,
+                ended: DeviceElection.ended(options.environment),
             },
             options.environment,
-            scoped,
-            DeviceElection.ended(options.environment),
         );
 
-        return new BrowserDevice(client, scopes, stop, options.deliver);
+        return new BrowserDevice(client, scopes, () => server.close(), options.deliver);
     }
 
     /** Open the device a starting tab asks for, tell the tab it serves or why not, and run it. */

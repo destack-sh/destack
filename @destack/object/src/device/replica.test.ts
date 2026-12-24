@@ -97,7 +97,7 @@ import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/index.ts";
-import { ObjectChannel } from "../replica/channel.ts";
+import { ChannelEnvelope, ChannelFrame, ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, defineServer } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
@@ -360,14 +360,15 @@ test("trace a create as one tree", async () => {
         })
         .toSorted();
 
-    // expect the tab's call, the device's answer below it, the prediction and the answer
+    // expect the tab's call, the device's answer below it, the prediction's frame and the answer
     expect(tree).toEqual([
         " > mutate",
         "destack.channel.receive > mutate",
+        "destack.channel.value > destack.channel.receive advance",
         "mutate > destack.channel.predict",
-        "mutate > destack.channel.receive advance",
         "mutate > destack.channel.receive answer",
         "mutate > destack.channel.receive send",
+        "mutate > destack.channel.value",
     ]);
 
     // label the device's answer with its type and method
@@ -396,6 +397,37 @@ test("confirm a hundred creates under a live read", async () => {
         .poll(async () => (await notebooks.read()).map((row) => row.name).toSorted())
         .toEqual(names);
     await notebooks.close();
+});
+
+test("send what a commit changed in one frame", async () => {
+    // read the notebooks through two queries, listening to the device's frames
+    const { environment, party, query } = await openParty();
+    const listed = query.notebook.findMany().subscribe();
+    const travel = query.notebook.findMany({ where: { name: "Travel" } }).subscribe();
+    await Promise.all([listed.ready, travel.ready]);
+    const sent: number[] = [];
+    const listening = broadcastChannel("destack:notes", environment);
+    listening.listen({
+        receive: (message) => {
+            const { frame } = ChannelEnvelope.parse(message);
+            const advance = ChannelFrame.safeParse(frame).data;
+            if (advance?.kind === "advance") {
+                sent.push(advance.changes.length);
+            }
+        },
+    });
+    onTestFinished(async () => {
+        await Promise.all([listed.close(), travel.close(), listening.close()]);
+    });
+
+    // create a notebook both queries read
+    const written = party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await written.predicted;
+    const shown = [listed, travel].map((live) => live.latest()?.value.map(({ name }) => name));
+    await written;
+
+    // show it in both with the prediction, in one frame of the two changes and the prediction
+    expect({ shown, sent }).toEqual({ shown: [["Travel"], ["Travel"]], sent: [3] });
 });
 
 test("send only changed rows", async () => {
@@ -1172,6 +1204,62 @@ test("keep a follow whole through a device restart", async () => {
         silent: [["Travel"]],
         last: ["Travel", "Work"],
     });
+});
+
+test("send a tab a count once it is complete", async () => {
+    // serve a device whose home answers once told, with one notebook in the space
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const answering = Promise.withResolvers<void>();
+    const stop = await deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: (scope: string) =>
+            holdRemote(connection(alice).at(scope), answering.promise, new Set(["stream"])),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(async () => {
+        await party.close();
+        await stop();
+    });
+
+    // count the notebooks from a tab while the home is silent, then answering
+    const source = { ...party.reads(spaceId), ...ObjectSource.readOnly("a party's query") };
+    const query = ObjectCollection.each(source, objects, () => ({
+        subject: undefined,
+        scope: "space-1",
+        installation: undefined,
+        moment: { now: environment.clock.now(), timeZone: "UTC" },
+    }));
+    const counted = query.notebook
+        .aggregate({ values: { notebooks: { function: "count" } } })
+        .subscribe();
+    onTestFinished(() => counted.close());
+    const seen: boolean[] = [];
+    counted.listen({
+        next: ({ isComplete }) => void seen.push(isComplete),
+        error: () => undefined,
+        complete: () => undefined,
+    });
+    for (let turn = 0; turn < 50; turn += 1) {
+        await environment.clock.sleep(0);
+    }
+    const silent = [...seen];
+    answering.resolve();
+    await counted.ready;
+
+    expect({ silent, seen }).toEqual({ silent: [], seen: [true] });
 });
 
 test("keep the follows of another scope's types through a device restart", async () => {

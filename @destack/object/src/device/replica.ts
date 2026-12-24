@@ -2667,11 +2667,14 @@ export class DeviceReplica<
         return isReplicating ? this.#access() : Promise.resolve();
     }
 
-    /** Make every watch of the replica decide again once its feed passes a position. */
-    async $beat(position: LogPosition, signal: AbortSignal): Promise<void> {
-        // wait until the feed has the position's commit, then beat
-        await this.#local.next(position.sequence - 1, signal);
-        this.#local.beat();
+    /** Report whether every watch of the replica decided a commit. */
+    $isSettled(sequence: number): boolean {
+        return this.#local.isSettled(sequence);
+    }
+
+    /** Listen to the replica's watches deciding each commit, until stopped. */
+    $listen(listener: () => void): () => void {
+        return this.#local.listen(listener);
     }
 
     /** Describe the client for inspection. */

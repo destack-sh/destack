@@ -3,7 +3,9 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { testSimulation } from "../test/index.ts";
 import { ObjectError } from "../error/index.ts";
+import type { SimulatedBrowserEnvironment } from "@destack/environment/browser/simulation";
 import { ObjectChannel } from "../replica/channel.ts";
+import { ObjectChannelServer } from "../replica/server.ts";
 import { ObjectSync } from "../replica/remote.ts";
 import { broadcastChannel } from "@destack/db/channel";
 import { Observable } from "./observable.ts";
@@ -237,6 +239,26 @@ test("leave a device for the greater build of pages that start at once", async (
     expect(isGreaterFailed).toBe(false);
 });
 
+/** Serve a tab's node without replicas to the parties of the device's channel. */
+function serveChannel(tab: string, environment: SimulatedBrowserEnvironment): ObjectChannelServer {
+    const remote = new ObjectChannel(
+        broadcastChannel("destack:remote", environment),
+        tab,
+        environment,
+    );
+
+    return new ObjectChannelServer(
+        broadcastChannel("destack:notes", environment),
+        {
+            node: { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
+            remote,
+            replicas: async () => await Promise.reject(new Error("the node reads no replica")),
+            ended: async () => await Promise.withResolvers<void>().promise,
+        },
+        environment,
+    );
+}
+
 /** Open a browser whose tabs lead a device with noted workers, which answer only when quick. */
 function openTabs() {
     const simulation = testSimulation();
@@ -247,23 +269,10 @@ function openTabs() {
         const environment = browsers.environment(tab);
         const worker: BrowserTabWorker = async () => {
             served.push(`${tab} started`);
-            const stop = isQuick
-                ? ObjectChannel.serve(
-                      broadcastChannel("destack:notes", environment),
-                      { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
-                      new ObjectChannel(
-                          broadcastChannel("destack:remote", environment),
-                          tab,
-                          environment,
-                      ),
-                      environment,
-                      async () => await Promise.reject(new Error("the node reads no replica")),
-                      async () => await Promise.withResolvers<void>().promise,
-                  )
-                : async () => {};
+            const server = isQuick ? serveChannel(tab, environment) : undefined;
 
             return async () => {
-                await stop();
+                await server?.close();
                 served.push(`${tab} stopped`);
             };
         };

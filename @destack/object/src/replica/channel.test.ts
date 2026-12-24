@@ -5,6 +5,7 @@ import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { broadcastChannel } from "@destack/db/channel";
 import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
+import { ObjectChannelServer } from "./server.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";
 import { defineObject, field } from "../index.ts";
@@ -58,9 +59,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/14",
-        oldest: 14,
-        digest: "124fff068a36afd414c6834edea6228942578a969e65697348e0de42ef739b7f",
+        format: "destack.object.channel/19",
+        oldest: 19,
+        digest: "db45cac8f062db790619b4fdbdb3f7db6f202c721f9f50f0f0e40d0c29a6e255",
     });
 });
 
@@ -83,7 +84,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const described = refusal(party.describe("inbox"));
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
-    for (const format of ["destack.object.channel/13", "destack.object.channel/15"]) {
+    for (const format of ["destack.object.channel/18", "destack.object.channel/20"]) {
         other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
     }
 
@@ -91,7 +92,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const failure = [
         "CONFLICT",
         "BUILD_CONFLICT",
-        "cannot read the channel: a later page runs format 'destack.object.channel/15'",
+        "cannot read the channel: a later page runs format 'destack.object.channel/20'",
     ];
     expect({ described: await described, reported: reported.length }).toEqual({
         described: failure,
@@ -219,13 +220,19 @@ test("send a later party's mutation to a serving node once", async () => {
 test("fail a send the node refuses", async () => {
     // serve a node to a tab's party, never reaching its replicas
     const environment = new BrowserSimulation(testSimulation()).environment("browser");
-    const stop = ObjectChannel.serve(
+    const server = new ObjectChannelServer(
         broadcastChannel("destack:notes", environment),
-        { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
-        new ObjectChannel(broadcastChannel("destack:remote", environment), "node", environment),
+        {
+            node: { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
+            remote: new ObjectChannel(
+                broadcastChannel("destack:remote", environment),
+                "node",
+                environment,
+            ),
+            replicas: async () => await Promise.reject(new Error("the node reads no replica")),
+            ended: async () => await Promise.withResolvers<void>().promise,
+        },
         environment,
-        async () => await Promise.reject(new Error("the node reads no replica")),
-        async () => await Promise.withResolvers<void>().promise,
     );
     const party = new ObjectChannel(
         broadcastChannel("destack:notes", environment),
@@ -234,7 +241,7 @@ test("fail a send the node refuses", async () => {
     );
     onTestFinished(async () => {
         await party.close();
-        await stop();
+        await server.close();
     });
 
     // declare an object's reference as its type, which the node's schema refuses
