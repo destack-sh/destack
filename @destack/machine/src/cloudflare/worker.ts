@@ -52,7 +52,7 @@ import {
     SpaceRequest,
 } from "../space/index.ts";
 import { Attribution } from "./attribution.ts";
-import { TraceCount } from "../gateway/index.ts";
+import { BundleFiles, TraceCount } from "../gateway/index.ts";
 import { DurableObjectSpaceStorage } from "./storage.ts";
 import { MachineError } from "../error/index.ts";
 
@@ -663,6 +663,13 @@ export class MachineWorker {
             const state = await machine.health(machine.replica.snapshot());
 
             return present(Health.probe(request, state), "the probe's answer");
+        }
+
+        // answer a chunk of the platform here, leaving the space's one object to its data
+        const isChunk = BundleFiles.path(request) !== undefined;
+        const chunk = isChunk ? await (await this.#machine(bindings)).chunk(request) : undefined;
+        if (chunk !== undefined) {
+            return chunk;
         }
 
         // look up the machine's own spaces, by a request to its own host or a name

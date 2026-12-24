@@ -89,9 +89,6 @@ const KEEPALIVE_FRAME = ":\n\n";
 /** How often a reload stream sends its comment: half the machine's idle timeout of 31 s. */
 const KEEPALIVE_MILLISECONDS = 15_000;
 
-/** The cache policy of a file named by its content: a year, never revalidated (RFC 8246). */
-const IMMUTABLE = "public, max-age=31536000, immutable";
-
 /** The cache policy of a file whose content follows the machine's platform, checked by its ETag. */
 const REVALIDATE = "no-cache";
 
@@ -108,6 +105,7 @@ const SIGN_IN_SECONDS = 10 * 60;
 const ORIGIN_SCOPES = ["openid", "profile"];
 
 import { LINK_COOKIE, OriginSigner } from "./signer.ts";
+import { BundleFiles, IMMUTABLE } from "./file.ts";
 import { OriginView } from "./view.ts";
 export { LINK_COOKIE };
 
@@ -1737,7 +1735,13 @@ export class Origin {
                 ? { rewrite: (code: string) => resolution.rewrite(code, url) }
                 : undefined;
 
-        return this.#views.file(request, file, () => build.load(file.path), headers, rewritten);
+        return this.#views.files.answer(
+            request,
+            file,
+            () => build.load(file.path),
+            headers,
+            rewritten,
+        );
     }
 
     /** Serve a page's development path from its checkout's development server, uncached. */
@@ -1827,31 +1831,28 @@ export class Origin {
         }
 
         // serve the release's package module, else a mounted one's
+        const chunk = BundleFiles.path(request);
         const moduleReader = await this.#package(page, pathname);
         if (moduleReader !== undefined) {
             const file = await moduleReader.file(PackageModule.path);
 
-            return this.#views.file(request, file, () => moduleReader.load(file.path), {
+            return this.#views.files.answer(request, file, () => moduleReader.load(file.path), {
                 "cache-control": "no-cache",
                 "permissions-policy": policy,
             });
         }
         // serve a bundle's file, a published asset at the asset path alone
-        else if (
-            pathname.startsWith(`${OriginPath.chunk}/`) &&
-            !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
-        ) {
-            const path = pathname.slice(`${OriginPath.chunk}/`.length);
+        else if (chunk !== undefined) {
             const { file, load } = await this.#views.describe(
                 page.image,
-                path,
+                chunk,
                 () => this.#mounts(page),
                 () => this.#revisions(page),
             );
 
             // revalidate a host module, which follows the machine's platform
-            return this.#views.file(request, file, load, {
-                "cache-control": BuildBundle.isHostModule(path) ? REVALIDATE : IMMUTABLE,
+            return this.#views.files.answer(request, file, load, {
+                "cache-control": BuildBundle.isHostModule(chunk) ? REVALIDATE : IMMUTABLE,
                 "permissions-policy": policy,
             });
         }
@@ -1895,7 +1896,7 @@ export class Origin {
         if (published !== undefined) {
             const { reader: emitter, file: emitted } = published;
 
-            return this.#views.file(request, emitted, () => emitter.load(emitted.path), {
+            return this.#views.files.answer(request, emitted, () => emitter.load(emitted.path), {
                 "cache-control": IMMUTABLE,
                 "permissions-policy": policy,
             });
@@ -1932,7 +1933,7 @@ export class Origin {
                 ? files.get(pathname.slice(1))
                 : undefined;
         if (file !== undefined) {
-            return this.#views.file(request, file, () => reader.load(file.path), headers);
+            return this.#views.files.answer(request, file, () => reader.load(file.path), headers);
         }
 
         // read the static site's headers for the path
@@ -1954,9 +1955,14 @@ export class Origin {
             );
             const served = (await dependency?.files())?.find((each) => each.path === path);
             if (dependency !== undefined && served !== undefined) {
-                return this.#views.file(request, served, () => dependency.load(served.path), {
-                    "cache-control": "no-cache",
-                });
+                return this.#views.files.answer(
+                    request,
+                    served,
+                    () => dependency.load(served.path),
+                    {
+                        "cache-control": "no-cache",
+                    },
+                );
             }
         }
 
@@ -2035,11 +2041,11 @@ export class Origin {
             const load = () => reader.load(asset.path);
 
             return asset.path.endsWith(".html")
-                ? this.#views.file(request, asset, load, siteHeaders, {
+                ? this.#views.files.answer(request, asset, load, siteHeaders, {
                       rewrite: linked,
                       version: page.image,
                   })
-                : this.#views.file(request, asset, load, siteHeaders);
+                : this.#views.files.answer(request, asset, load, siteHeaders);
         } else if (resolved?.kind === "redirect") {
             const location = OriginView.location(`${base}${resolved.path}${url.search}`);
 
@@ -2055,7 +2061,7 @@ export class Origin {
                       .find((each) => each !== undefined)
                 : undefined;
         if (publicFile !== undefined) {
-            return this.#views.file(
+            return this.#views.files.answer(
                 request,
                 publicFile,
                 () => reader.load(publicFile.path),
@@ -2067,7 +2073,7 @@ export class Origin {
         if (!isMounted && missing !== undefined) {
             const load = () => reader.load(missing.path);
 
-            return this.#views.file(request, missing, load, siteHeaders, {
+            return this.#views.files.answer(request, missing, load, siteHeaders, {
                 rewrite: linked,
                 version: page.image,
                 status: 404,
@@ -2364,7 +2370,7 @@ export class Origin {
         );
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 
-        return this.#views.file(request, file, load, headers);
+        return this.#views.files.answer(request, file, load, headers);
     }
 
     /** List the catalogs a page loads: its build's, and each reached build's own. */

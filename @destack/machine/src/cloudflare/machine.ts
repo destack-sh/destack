@@ -36,6 +36,7 @@ import { defineDatabase } from "@destack/db";
 import { DIRECTORY_PREFIX, directoryConfiguration, directoryWorkload } from "./directory.ts";
 import { R2Bucket } from "@destack/bucket/cloudflare";
 import { BucketBlobStorage } from "@destack/bucket/blob";
+import { BuildBundle } from "@destack/build/bundle";
 import { BuildLayer, type AssetBinding } from "@destack/package/manifest";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import type { DurableObjectWorkloadInstance } from "@destack/object/cloudflare";
@@ -43,6 +44,7 @@ import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
 import { MachineError } from "../error/index.ts";
+import { BundleFiles } from "../gateway/file.ts";
 import { OriginView } from "../gateway/view.ts";
 import type { MachineEnrollment } from "../machine/enrollment.ts";
 import { BuildCache, DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
@@ -178,6 +180,8 @@ export class CloudflareMachine {
     readonly verifier: TokenVerifier;
     /** The universe's OAuth issuer. */
     readonly issuer: string;
+    /** The files of the platform's bundle the isolate answers. */
+    readonly #files: BundleFiles;
 
     /** Create a managed machine from its parts. */
     constructor(
@@ -194,6 +198,7 @@ export class CloudflareMachine {
         this.environment = fields.environment;
         this.replica = fields.replica;
         this.issuer = fields.issuer;
+        this.#files = new BundleFiles(fields.environment);
         this.directory = new Directory(fields.replica.snapshot());
         this.verifier = accountObject.Identity.verifier(
             fields.replica.snapshot(),
@@ -280,6 +285,13 @@ export class CloudflareMachine {
         });
 
         return opening;
+    }
+
+    /** Answer a chunk of the platform's bundle in the isolate, absent for any other request. */
+    chunk(request: Request): Promise<Response | undefined> {
+        return this.#files.chunk(request, async () =>
+            BuildBundle.platform("browser", await this.releases(), this.environment.crypto),
+        );
     }
 
     /** Read the bundled workerd distribution once per isolate. */
