@@ -49,5 +49,6 @@ export const toggleFavorite = defineAction({
     icon: "star",
     category: t.context("title")`Favorites`,
     keybinding: "mod+shift+s",
+    focus: "any",
     input: { object: currentObject },
 });
