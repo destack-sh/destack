@@ -425,14 +425,10 @@ function worldReporter(environment: Environment<"process">): Reporter {
                 const duration = world.duration.toFixed(0);
                 const busy = world.busy.toFixed(0);
                 const statementTime = world.statementTime.toFixed(0);
-                const shapes = world.shapes.map((shape) => {
-                    const [turns, execution, preparation] = [
-                        shape.seconds,
-                        shape.execution,
-                        shape.preparation,
-                    ].map((seconds) => (seconds * MILLISECONDS_PER_SECOND).toFixed(0));
+                const shapes = world.shapes.map(({ name, count, seconds }) => {
+                    const milliseconds = (seconds * MILLISECONDS_PER_SECOND).toFixed(0);
 
-                    return `${shape.count} ${shape.name} ${turns} ms (executing ${execution} ms, ${shape.prepares} prepares ${preparation} ms)`;
+                    return `${count} ${name} ${milliseconds} ms`;
                 });
                 const spans = world.spans.map(({ name, count }) => `${count} ${name}`);
                 lines.push(
