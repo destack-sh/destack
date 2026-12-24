@@ -201,12 +201,15 @@ export class Origin {
             });
         }
 
-        // share any other answer, except a socket's
-        const served = await this.#serve(given, found, mount);
-        if (served.status === 101) {
-            return served;
+        return Origin.share(await this.#serve(given, found, mount));
+    }
+
+    /** Share an answer of an installation's origin with every other origin, except a socket's. */
+    static share(answered: Response): Response {
+        if (answered.status === 101) {
+            return answered;
         }
-        const shared = new Response(served.body, served);
+        const shared = new Response(answered.body, answered);
         shared.headers.set("access-control-allow-origin", "*");
 
         return shared;

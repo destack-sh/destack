@@ -240,7 +240,7 @@ interface InstallationRun {
           }
         | {
               readonly kind: "failed";
-              readonly reason: Extract<ServingReason, "LoadFailed" | "StartFailed">;
+              readonly reason: Extract<ServingReason, "LoadFailed" | "StartFailed" | "Unsupported">;
               readonly error: unknown;
           };
 }
@@ -1639,7 +1639,11 @@ export class SpacePartition {
                                   error,
                               );
 
-                              return { kind: "failed", reason: "StartFailed", error } as const;
+                              const reason = SpacePartition.#isUnsupported(error)
+                                  ? "Unsupported"
+                                  : "StartFailed";
+
+                              return { kind: "failed", reason, error } as const;
                           });
 
             return { entry, key, connections, load, outcome };
@@ -1974,7 +1978,8 @@ export class SpacePartition {
                     `the installation ${id}`,
                 );
                 this.#reportFailed(row, "its build did not open", error);
-                outcomes.set(id, { reason: "LoadFailed", message: Failure.of(error).message });
+                const reason = SpacePartition.#isUnsupported(error) ? "Unsupported" : "LoadFailed";
+                outcomes.set(id, { reason, message: Failure.of(error).message });
             }
         }
         const refusals = Installation.refusals(followed, outcomes);
@@ -2153,7 +2158,9 @@ export class SpacePartition {
         const { signal, trusted, connections } = run;
         const stored = load.kind === "host" ? load.server : undefined;
         if (load.kind === "failed") {
-            return { kind: "failed", reason: "LoadFailed", error: load.error };
+            const reason = SpacePartition.#isUnsupported(load.error) ? "Unsupported" : "LoadFailed";
+
+            return { kind: "failed", reason, error: load.error };
         }
         const revision = await this.database
             .snapshot()
@@ -3100,6 +3107,11 @@ export class SpacePartition {
         });
 
         return present(served, "a served installation");
+    }
+
+    /** Report whether an installation failed as the platform no longer exports what it imports. */
+    static #isUnsupported(error: unknown): boolean {
+        return Failure.of(error).reason === "BUNDLE_UNSUPPORTED";
     }
 
     /** Read an installation once, taking a refusal as not served yet apart from other failures. */
