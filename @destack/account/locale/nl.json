@@ -282,6 +282,12 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Typ work in plaats van work--example."
         },
+        "28iugx81psat9": {
+            "source": "Check space",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Ruimte controleren"
+        },
         "2acnya6lfrlbk": {
             "source": "Breaking changes",
             "context": "option",

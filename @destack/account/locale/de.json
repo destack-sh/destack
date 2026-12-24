@@ -282,6 +282,12 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Gib work statt work--example ein."
         },
+        "28iugx81psat9": {
+            "source": "Check space",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Space prüfen"
+        },
         "2acnya6lfrlbk": {
             "source": "Breaking changes",
             "context": "option",

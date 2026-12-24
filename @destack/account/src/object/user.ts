@@ -142,6 +142,19 @@ export const user = defineObject(
             permission: "contact",
             output: Recipient,
         }),
+        /** Report whether the person is in a space, by a role on it or a share in it. */
+        checkSpace: method.query({
+            title: t.context("action")`Check space`,
+            permission: "contact",
+            input: schema.object({
+                /** The space. */
+                space: schema.identifier("space"),
+            }),
+            output: schema.object({
+                /** Whether the person is in it, other than as anyone may be. */
+                isInside: schema.boolean(),
+            }),
+        }),
         checkHandle: method.query({
             title: t.context("action")`Check handle`,
             permission: "read",

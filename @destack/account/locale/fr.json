@@ -282,6 +282,12 @@
             "locations": ["src/setting/space.ts"],
             "translation": "Tape work au lieu de work--example."
         },
+        "28iugx81psat9": {
+            "source": "Check space",
+            "context": "action",
+            "locations": ["src/object/user.ts"],
+            "translation": "Vérifier l’espace"
+        },
         "2acnya6lfrlbk": {
             "source": "Breaking changes",
             "context": "option",
