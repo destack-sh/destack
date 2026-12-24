@@ -8,13 +8,13 @@ import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
 import { type Digest, present } from "@destack/schema";
 import {
-    FailurePage,
     FrameFailure,
     HOST_PARAMETER,
     type PageHead,
     ViewEntry,
     ViewState,
 } from "@destack/view/declare";
+import { FailurePage } from "@destack/view/static/failure";
 import { MachineError } from "../error/index.ts";
 import type { SpacePartition } from "../space/partition.ts";
 import { Memo } from "./memo.ts";
@@ -230,7 +230,7 @@ export class OriginView {
         // answer a document with the failure's page
         headers.set("content-type", "text/html; charset=utf-8");
         if (navigation === "document") {
-            return new Response(FailurePage.document(failure, url), {
+            return new Response(FailurePage.document(failure, request), {
                 status: refusal.status,
                 headers,
             });
