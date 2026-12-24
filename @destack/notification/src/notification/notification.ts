@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { type Localization, Message } from "@destack/locale";
 import { Condition, type JsonCondition, Now, type TableCondition } from "@destack/db";
 import {

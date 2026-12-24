@@ -1,5 +1,5 @@
 import { type Message, t } from "@destack/locale";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import type { FieldChoice } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";

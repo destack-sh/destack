@@ -1,6 +1,6 @@
 import { principal, through } from "@destack/access";
 import { Random } from "@destack/environment";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Hue, SwatchName } from "@destack/style";
 import type { ObjectTypeReference } from "@destack/sync";
 import { argument, type Localization, NumberFormat, plural, t } from "@destack/locale";

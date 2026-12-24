@@ -78,7 +78,7 @@ import { InstallationRevision, installationRevision, Resolution } from "./revisi
 import { Database } from "./database.ts";
 import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, Message, plural, t } from "@destack/locale";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Hue } from "@destack/style";
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */

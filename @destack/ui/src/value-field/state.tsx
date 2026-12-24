@@ -1,5 +1,5 @@
 import { Icon } from "../icon/index.ts";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";

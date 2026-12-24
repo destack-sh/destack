@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";

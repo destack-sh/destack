@@ -2,7 +2,7 @@ import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 
 /** The identity of an entry's space. */
 const SpaceId = schema.identifier("space");

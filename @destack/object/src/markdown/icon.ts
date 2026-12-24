@@ -1,4 +1,4 @@
-import { CatalogIconName } from "@destack/icon/name";
+import { CatalogIconName } from "@destack/icon";
 import type { TextNode } from "../sequence/index.ts";
 
 /** The scheme of an icon's address, which a Markdown image of an icon carries. */

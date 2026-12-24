@@ -1,6 +1,6 @@
 import type { Search } from "@destack/db";
 import { type NumberFormat } from "@destack/locale";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import { ActionInput, type ActionType, Choice, TimeUnit, ValueType } from "@destack/object";
 import {
     canonicalize,

@@ -1,4 +1,4 @@
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 
 /** The scope wildcard of a list of every scope, as in AIP-159. */
 export const EVERY_SCOPE = "-";

@@ -1,6 +1,6 @@
 import { type Message, t } from "@destack/locale";
 import type { ObjectRow, QueryPhase } from "@destack/object";
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import { type JSX, type LayoutQuery, useLocale } from "@destack/view";
 
 /** The title, icon and empty title of each lifecycle phase a layout shows. */

@@ -1,4 +1,4 @@
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";

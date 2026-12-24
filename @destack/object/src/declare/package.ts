@@ -10,7 +10,7 @@ import {
 import type { Declaration, ResourceRequirement } from "@destack/package/declare";
 import { mapValues, Version } from "@destack/schema";
 import type { Message } from "@destack/locale";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Hue } from "@destack/style";
 import { Capability, MAIN_CAPABILITY, MountPath, type PackageCategory } from "./description.ts";
 import type { Action } from "./action.ts";

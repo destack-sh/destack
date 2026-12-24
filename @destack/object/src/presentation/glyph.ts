@@ -1,4 +1,4 @@
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { schema } from "@destack/schema";
 
 /** The longest emoji in UTF-16 code units: 15, the longest RGI sequence. */

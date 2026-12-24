@@ -1,5 +1,5 @@
 import { SwatchName } from "@destack/style";
-import { IconName } from "@destack/icon/name";
+import { IconName } from "@destack/icon";
 import { Message } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 

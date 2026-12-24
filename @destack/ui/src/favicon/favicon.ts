@@ -1,4 +1,5 @@
-import type { IconLibrary, IconName } from "@destack/icon";
+import type { IconName } from "@destack/icon";
+import type { IconLibrary } from "@destack/icon/library";
 import { present } from "@destack/schema";
 import type { SwatchName } from "@destack/style";
 import { type Display, type Theme, TOKENS } from "@destack/theme";

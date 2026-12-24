@@ -1,4 +1,4 @@
-import type { IconName } from "@destack/icon/name";
+import type { IconName } from "@destack/icon";
 import type { ObjectRow, ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
