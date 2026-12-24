@@ -328,13 +328,15 @@ test("list forty reports in the statements of one", async () => {
         return { length, statements };
     };
 
-    // list one report, then forty, each once the log settled
+    // list one report, then forty, each once the idle store listed them before
     await alice.report.create({ scope, title: "Report" });
+    await objects.store.idle();
     await count();
     const one = await count();
     for (let index = 1; index < 40; index += 1) {
         await alice.report.create({ scope, title: "Report" });
     }
+    await objects.store.idle();
     await count();
 
     // expect the same statements for both
