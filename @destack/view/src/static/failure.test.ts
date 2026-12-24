@@ -1,0 +1,79 @@
+import { Failure } from "@destack/error";
+import { expect, test } from "@destack/test";
+import { FailurePage } from "./failure.ts";
+
+test("show a failure's state, loading the page again while it passes", () => {
+    // write the page of a starting space, of one that says no time, and of a missing one
+    const starting = Failure.http("SERVICE_UNAVAILABLE", "space '<b>' is unavailable: starting");
+    const missing = Failure.http("NOT_FOUND", "space '<b>' not found");
+    const page = {
+        language: "en",
+        role: "status",
+        title: ["Starting", "Starting"],
+        description: "The app opens in a moment.",
+        link: [undefined, undefined],
+    };
+    expect([pageOf({ ...starting, retryAfter: 2500 }), pageOf(starting), pageOf(missing)]).toEqual([
+        { refresh: "3", ...page },
+        { refresh: "2", ...page },
+        {
+            language: "en",
+            refresh: undefined,
+            role: "alert",
+            title: ["Not found", "Not found"],
+            description: "No page has this address.",
+            link: [undefined, undefined],
+        },
+    ]);
+});
+
+test("link a signed-out person to sign in", () => {
+    // refuse a page, and the callback of a sign-in, which starts again from the start
+    const refused = Failure.http("UNAUTHORIZED", "authentication required: missing session");
+    const pages = ["/notes?tag=a&sort=b", "/.destack/callback?state=1"];
+    expect(pages.map((path) => pageOf(refused, path).link)).toEqual([
+        ["/.destack/request?return=%2Fnotes%3Ftag%3Da%26sort%3Db&amp;assurance=1", "Sign in"],
+        ["/.destack/request?return=%2F&amp;assurance=1", "Sign in"],
+    ]);
+
+    // tell a person without a session from one whose session ended
+    const ended = { ...refused, reason: "SESSION_UNAUTHENTICATED" };
+    expect([refused, ended].map((each) => pageOf(each).title[1])).toEqual([
+        "Sign in",
+        "Session ended",
+    ]);
+});
+
+test("write the page in the browser's language", () => {
+    // ask in a regional language, in one the package lacks first, and in none it has
+    const missing = Failure.http("NOT_FOUND", "space 'a' not found");
+    const read = (header: string) => {
+        const { language, title } = pageOf(missing, "/", header);
+
+        return [language, title[1]];
+    };
+    expect(["de-CH,de;q=0.9,en;q=0.8", "ja,fr;q=0.5", "ja", ""].map(read)).toEqual([
+        ["de", "Nicht gefunden"],
+        ["fr", "Introuvable"],
+        ["en", "Not found"],
+        ["en", "Not found"],
+    ]);
+});
+
+/** Read the refresh, role and words of a failure's page. */
+function pageOf(failure: Failure, path = "/", language = "en") {
+    const request = new Request(new URL(path, "http://notes.localhost"), {
+        headers: { "accept-language": language },
+    });
+    const html = FailurePage.document(failure, request);
+    const first = (pattern: RegExp) => pattern.exec(html)?.[1];
+
+    return {
+        language: first(/<html lang="(.*?)">/u),
+        refresh: first(/<meta http-equiv="refresh" content="(.*?)">/u),
+        role: first(/<main role="(.*?)">/u),
+        title: [first(/<title>(.*?)<\/title>/u), first(/<h1>(.*?)<\/h1>/u)],
+        description: first(/<p>(.*?)<\/p>/u),
+        link: [first(/<a href="(.*?)">/u), first(/<a .*?>(.*?)<\/a>/u)],
+    };
+}

@@ -185,7 +185,7 @@
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/declare/render.ts"],
+            "locations": ["src/static/failure.ts"],
             "translation": "Inloggen"
         },
         "266kj3u9leus6": {
@@ -271,7 +271,7 @@
         "2sdzxj6bdfz0t": {
             "source": "Sign in",
             "context": "title",
-            "locations": ["src/declare/render.ts"],
+            "locations": ["src/static/failure.ts"],
             "translation": "Inloggen"
         },
         "2t59yxdldtkaq": {
@@ -436,7 +436,7 @@
         },
         "3t2s5ge5inogz": {
             "source": "This page opens once you sign in.",
-            "locations": ["src/declare/render.ts"],
+            "locations": ["src/static/failure.ts"],
             "translation": "Deze pagina opent zodra je inlogt."
         },
         "3t3cw7iypayf7": {
@@ -649,7 +649,7 @@
         "wc1mo64e2gp8": {
             "source": "Continue",
             "context": "action",
-            "locations": ["src/declare/render.ts"],
+            "locations": ["src/static/failure.ts"],
             "translation": "Doorgaan"
         },
         "wza72oypo2ml": {

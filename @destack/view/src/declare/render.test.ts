@@ -6,7 +6,7 @@ import { Failure } from "@destack/error";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { ViewContext } from "./context.ts";
-import { FailurePage, FrameFailure, PageHead, RenderRequest, THEME_KEY } from "./render.ts";
+import { FrameFailure, PageHead, RenderRequest, THEME_KEY } from "./render.ts";
 
 test("digest the render request beside the sandbox format", async () => {
     // compare the digest beside the tag: a changed request takes a raised sandbox number and a new digest
@@ -58,46 +58,6 @@ test("post a frame's failure to its host's origin alone", () => {
     });
 });
 
-test("show a failure's state, loading the page again while it passes", () => {
-    // write the page of a starting space, of one that says no time, and of a missing one
-    const starting = Failure.http("SERVICE_UNAVAILABLE", "space '<b>' is unavailable: starting");
-    const missing = Failure.http("NOT_FOUND", "space '<b>' not found");
-    const page = {
-        role: "status",
-        title: ["Starting", "Starting"],
-        description: "The app opens in a moment.",
-        link: [undefined, undefined],
-    };
-    expect([pageOf({ ...starting, retryAfter: 2500 }), pageOf(starting), pageOf(missing)]).toEqual([
-        { refresh: "3", ...page },
-        { refresh: "2", ...page },
-        {
-            refresh: undefined,
-            role: "alert",
-            title: ["Not found", "Not found"],
-            description: "No page has this address.",
-            link: [undefined, undefined],
-        },
-    ]);
-});
-
-test("link a signed-out person to sign in", () => {
-    // refuse a page, and the callback of a sign-in, which starts again from the start
-    const refused = Failure.http("UNAUTHORIZED", "authentication required: missing session");
-    const pages = ["/notes?tag=a&sort=b", "/.destack/callback?state=1"];
-    expect(pages.map((path) => pageOf(refused, path).link)).toEqual([
-        ["/.destack/request?return=%2Fnotes%3Ftag%3Da%26sort%3Db&amp;assurance=1", "Sign in"],
-        ["/.destack/request?return=%2F&amp;assurance=1", "Sign in"],
-    ]);
-
-    // tell a person without a session from one whose session ended
-    const ended = { ...refused, reason: "SESSION_UNAUTHENTICATED" };
-    expect([refused, ended].map((each) => pageOf(each).title[1])).toEqual([
-        "Sign in",
-        "Session ended",
-    ]);
-});
-
 test("style a page in the theme last seen, before its stylesheets and modules", async () => {
     // write a page, and find its first script
     const context = ViewContext.parse({
@@ -142,17 +102,3 @@ test("style a page in the theme last seen, before its stylesheets and modules", 
         isFirst: html.indexOf(code) < html.indexOf("/theme.css"),
     }).toEqual({ kept: Object.entries(variables), first: [], refused: [], isFirst: true });
 });
-
-/** Read the refresh, role and words of a failure's page. */
-function pageOf(failure: Failure, path = "/") {
-    const html = FailurePage.document(failure, new URL(path, "http://notes.localhost"));
-    const first = (pattern: RegExp) => pattern.exec(html)?.[1];
-
-    return {
-        refresh: first(/<meta http-equiv="refresh" content="(.*?)">/u),
-        role: first(/<main role="(.*?)">/u),
-        title: [first(/<title>(.*?)<\/title>/u), first(/<h1>(.*?)<\/h1>/u)],
-        description: first(/<p>(.*?)<\/p>/u),
-        link: [first(/<a href="(.*?)">/u), first(/<a .*?>(.*?)<\/a>/u)],
-    };
-}

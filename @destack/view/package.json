@@ -23,6 +23,7 @@
         "./static": "./src/static/index.ts",
         "./static/browser": "./src/static/browser.ts",
         "./static/bun": "./src/static/bun.ts",
+        "./static/failure": "./src/static/failure.ts",
         "./static/host": "./src/static/host.ts",
         "./runtime": "./src/runtime/runtime.ts",
         "./jsx-runtime": "./src/jsx-runtime/index.ts",
