@@ -374,7 +374,7 @@ export class Follower implements Audience {
             context: { ...access.context, request: null, now: null },
             isContained: this.#isContained,
             via: this.#via.map((relay) => relay.scope),
-            roles: access.grantedRoles,
+            roles: access.roleKey,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,
             decided: this.#decided?.sequence ?? null,
@@ -399,7 +399,7 @@ export class Follower implements Audience {
                 permissions,
                 linkSecrets,
             },
-            roles: access.grantedRoles,
+            roles: access.roleKey,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,
         });

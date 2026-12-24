@@ -73,7 +73,7 @@ export class Access {
     /** The next moment time changes the caller's relationships, sets, roles or elevation. */
     readonly until: number | undefined;
     /** The chain's and the caller's roles as one JSON list of `[permission, role, binding?]`. */
-    readonly grantedRoles: string;
+    readonly roleKey: string;
     /** The role bindings of the caller's authority, in any scope. */
     readonly bindings: readonly RoleBinding[];
     /** The replicas including its scopes that its live check read, none for a skipped check. */
@@ -174,7 +174,7 @@ export class Access {
                 ? [[key, role]]
                 : [...confined].map((binding) => [key, role, binding]);
         };
-        this.grantedRoles = JSON.stringify([
+        this.roleKey = JSON.stringify([
             ...[...roles].flatMap(([key, granted]) =>
                 granted.flatMap((role) => entries(key, role)),
             ),

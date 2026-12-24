@@ -13,7 +13,7 @@ function describe(access: Access | undefined) {
             scopes: access.scopes,
             authority: access.authority,
             grants: [...access.grants],
-            grantedRoles: access.grantedRoles,
+            roleKey: access.roleKey,
             isSuspended: access.isSuspended,
             moved: access.moved,
             until: access.until,
