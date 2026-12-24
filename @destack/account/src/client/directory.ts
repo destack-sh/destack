@@ -365,7 +365,8 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             caller: async (target, signal) => (await ensure()).caller(target, signal),
             declarations: async (target, build, kind, signal) =>
                 (await ensure()).declarations(target, build, kind, signal),
-            types: async (target, types, signal) => (await ensure()).types(target, types, signal),
+            types: async (target, request, signal) =>
+                (await ensure()).types(target, request, signal),
             // close the publisher and its connection
             [Symbol.dispose]: () => {
                 disposal.abort(new Error("the publisher closed"));
