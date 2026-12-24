@@ -66,6 +66,7 @@ import { argument, plural, t } from "@destack/locale";
 import { TestRemote } from "../test/publisher.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { edit, note, notebook } from "../test/note.ts";
+import { presence } from "../presence/presence.ts";
 import { EventTime } from "@destack/event";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { ChannelReplica } from "./browser.ts";
@@ -2102,6 +2103,70 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await travel;
     await seen(["online", 0]);
     await tab.$close();
+});
+
+test("send a presence once its new object is at the home", async () => {
+    // open a device whose push of a creation waits for a release, recording each push
+    const { connection } = await serveNotes();
+    const environment = testSimulation().environment("device");
+    const objects = { notebook, note, presence };
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    const remote = connection(users.alice).at(spaceId);
+    const pushed: string[] = [];
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: {
+            ...holdRemote(remote, released, new Set()),
+            push: async (home, { mutations }) => {
+                // hold the creation, then answer every call as its home does
+                const calls = mutations.flatMap((each) => each.calls);
+                if (calls.some((call) => call.type.type === "notebook")) {
+                    await released;
+                }
+                pushed.push(...calls.map((call) => `${call.type.type}.${call.method}`));
+
+                return {
+                    outcomes: mutations.map(({ id }) => ({
+                        id,
+                        outcome: { value: [{ id: "presence-1" }] },
+                    })),
+                    queued: [],
+                    watermark: { scope: home, log: "log", epoch: "epoch", sequence: pushed.length },
+                };
+            },
+        },
+    });
+    const stopping = new AbortController();
+    const pushing = client.$push(stopping.signal).catch(() => undefined);
+    onTestFinished(async () => {
+        stopping.abort();
+        await pushing;
+        await client.$close();
+        await storage.close();
+    });
+
+    // be on a notebook the home has, then on one it does not have yet
+    const show = (id: string) =>
+        client.presence.set({
+            parent: { ...notebook.typeReference, id },
+            party: client.$party,
+            status: "viewing",
+        });
+    const travel = await client.notebook.create({ name: "Travel" }).predicted;
+    const shown = show(travel.id);
+    await show(notebook.generateId(environment));
+    expect(pushed).toEqual(["presence.set"]);
+
+    // send the second one after its creation
+    release();
+    await shown;
+    expect(pushed).toEqual(["presence.set", "notebook.create", "presence.set"]);
 });
 
 test("fail a tab's reads and writes once its device cannot open", async () => {

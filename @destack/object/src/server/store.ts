@@ -4129,6 +4129,7 @@ export class ObjectStore {
                 // log the refusal
                 this.instruments.log.warn("destack.object.mutation.refused", {
                     "destack.object.mutation.id": mutation.id,
+                    "destack.object.mutation.type": nth(mutation.calls, 0).type.type,
                     "destack.object.mutation.method": nth(mutation.calls, 0).method,
                     "destack.caller.subject": Subject.key(caller.subject),
                     "destack.caller.actors": caller.actors

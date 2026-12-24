@@ -158,6 +158,9 @@ const DIGIT = /\p{Nd}/u;
 /** Milliseconds per second: the monotonic clock reads milliseconds, durations record seconds. */
 const MILLISECONDS = 1000;
 
+/** The parent an ephemeral call goes under, in the call's own scope. */
+const ParentReference = sync.ObjectTypeReference.extend({ id: schema.string().min(1) });
+
 /** The results of a pushed mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.unknown());
 
@@ -3766,8 +3769,28 @@ export class DeviceReplica<
         return row;
     }
 
+    /** Wait until the home has the parent a call goes under, where this client just created it. */
+    async #awaitParent(call: sync.Call): Promise<void> {
+        // wait for nothing without a parent or a pending change
+        const { data: parent } = ParentReference.safeParse(call.input["parent"]);
+        const { waiting } = this.#outbox;
+        if (parent === undefined || waiting.value.length === 0) {
+            return;
+        }
+
+        // wait until the creation leaves the outbox
+        const { table } = this.$type(parent);
+        const creating = await this.$prediction.creating(this.$database, table, parent.id);
+        if (creating !== undefined) {
+            await waiting.until((ids) => !ids.includes(creating), this.#closing.signal);
+        }
+    }
+
     /** Send one ephemeral call as this client. */
     async #send(call: sync.Call, home: string): Promise<unknown> {
+        // follow the creation of its parent, which the home refuses the call without
+        await this.#awaitParent(call);
+
         // push only the call to its home, until the client closes
         const { outcomes } = await this.#remote.push(
             home,
