@@ -875,13 +875,24 @@ function readProcedures(type: ObjectType) {
     });
 }
 
+test("report the inputs a method has", () => {
+    // ask an update for a field, for what its calls fill, and for a name it lacks
+    const names = ["title", "id", "spaceId", "requestId", "revision", "absent"];
+    const found = names.filter((name) => note.hasInput("update", name));
+
+    expect([found, note.inputs("update").some(({ name }) => name === "title")]).toEqual([
+        ["title"],
+        true,
+    ]);
+});
+
 test("take a named schema's input with its definitions", () => {
     // read the subject a relationship takes, which is a named schema
     const subject = relationship.inputs("create").find((each) => each.name === "subject");
 
     // take every person as the subject, so a share action runs
     const everyone = { ...principal.user.typeReference, scope: "*", id: "*" };
-    expect(subject?.takes(everyone)).toBe(true);
+    expect(subject?.accepts(everyone)).toBe(true);
 });
 
 /** Read whether a type's title and rank fields are hidden and shown. */

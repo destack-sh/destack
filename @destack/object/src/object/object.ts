@@ -897,6 +897,8 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly addressSchema: () => schema.Schema<string>;
     /** The tables of the objects' rows: their own and their text's, or the event log's. */
     readonly tables: () => readonly Table[];
+    /** The update setting each input people set one value of, by input. */
+    readonly setterMethods: () => ReadonlyMap<string, string>;
     /** The action setting each input people set one value of, by the input. */
     readonly setters: () => ReadonlyMap<string, Action>;
     /** The update clients call to set the properties people define, absent without one. */
@@ -3219,6 +3221,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.policy.permission(name);
     }
 
+    /** Report whether a method has an input a person fills. */
+    hasInput(this: ObjectType, method: string, input: string): boolean {
+        return this.#inputNames(method).includes(input);
+    }
+
+    /** List the names of the inputs a method takes from a person. */
+    #inputNames(this: ObjectType, method: string): string[] {
+        // leave out the target, the scope, what calls fill, and a reference's further columns
+        const route = this.route.field;
+        const left = new Set([
+            ...FILLED_FIELDS,
+            TARGET_FIELD,
+            ...(route === undefined ? [] : [route]),
+        ]);
+
+        // read them from the method's input shape, each variant's fields for a union
+        const { shape } = InputSchema.fields(this.input(method));
+
+        return Object.keys(shape).filter((name) => !left.has(name));
+    }
+
     /** List the inputs a method takes from a person, a reference's columns as one. */
     inputs(this: ObjectType, method: string): ActionInput[] {
         // reuse inputs once derived for this method
@@ -3229,18 +3252,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // read the method's input shape, each variant's fields for a union
         const { shape } = InputSchema.fields(this.input(method));
-
-        // leave out the target, the scope, what calls fill, and a reference's further columns
-        const route = this.route.field;
-        const left = new Set([
-            ...FILLED_FIELDS,
-            TARGET_FIELD,
-            ...(route === undefined ? [] : [route]),
-        ]);
         const { kind, key, inputFields = {} } = this.method(method);
         const written = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
         const fields = { ...written, ...inputFields };
-        const names = Object.keys(shape).filter((name) => !left.has(name));
 
         // read an input for the objects each labeled attachment points to
         const attached = new Map(
@@ -3251,7 +3265,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
 
         // map each remaining property to its action input and store the result
-        const inputs = names.map((name) => {
+        const inputs = this.#inputNames(method).map((name) => {
             // take the input of the field it writes, a creation's template, else its schema
             const field = fields[name];
             // leave copied values, places and moved fields to the method
@@ -3421,7 +3435,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ({ call }) =>
                     call?.isWhole === true && this.same(call.object) && call.method === method,
             );
-        const updates = this.#setters();
+        const updates = this.derived.setterMethods();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
             const title = this.actionTitle(name, rows);
@@ -3437,10 +3451,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // derive an action setting each input people set, left out by the declared ones
         const setters = this.derived.setters();
-        const methods = this.#setters();
         const set = [...setters].flatMap(([input, action]) => {
             // take each setter no declared action replaces
-            const method = methods.get(input);
+            const method = updates.get(input);
             const isOffered =
                 !named.has(action.name) &&
                 rows.every((row) => this.isChangeable(row, { field: input })) &&
@@ -3494,7 +3507,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): Action | undefined {
         // take a titled method clients call on a host: a change taking it, or one its host finds
         const method = attachment.method(name);
-        const isTaking = attachment.inputs(name).some((each) => each.name === input);
+        const isTaking = attachment.hasInput(name, input);
         const isUnder = (method.mutates && isTaking) || method.key?.includes(input) === true;
         const isClient = (method.visibility ?? "client") === "client";
         if (method.title === undefined || !isClient || !isUnder) {
@@ -3777,15 +3790,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // find the update taking every input
-        const method = Object.keys(this.methods).find((name) => {
-            const taken = new Set(this.inputs(name).map((input) => input.name));
-
-            return (
+        const method = Object.keys(this.methods).find(
+            (name) =>
                 this.method(name).kind === "update" &&
                 this.#isClientMethod(name) &&
-                inputs.every((input) => taken.has(input))
-            );
-        });
+                inputs.every((input) => this.hasInput(name, input)),
+        );
 
         return method === undefined ? undefined : this.action(method);
     }
@@ -3940,7 +3950,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // keep each labeled field input at the first update taking it
         const setters = new Map<string, string>();
         for (const method of updates) {
-            for (const { name } of this.inputs(method)) {
+            for (const name of this.#inputNames(method)) {
                 const field = this.#fieldOf(name);
                 const isSet =
                     field?.label !== undefined &&
@@ -4008,7 +4018,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const create = Object.keys(attachment.methods).find((method) => {
             const isCreate = attachment.method(method).kind === "create";
 
-            return isCreate && attachment.inputs(method).some((input) => input.name === column);
+            return isCreate && attachment.hasInput(method, column);
         });
         if (create === undefined) {
             throw new TypeError(
@@ -6068,10 +6078,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             access: once(() => ObjectPolicy.policy(type, withMethods(), type.package)),
             declaration: given.declaration ?? once(() => ObjectType.#declarationOf(withMethods())),
             scopes: once(() => ObjectType.#scopeTypes(type.declared.scope)),
+            setterMethods: once(() => type.#setters()),
             setters: once(
                 () =>
                     new Map([
-                        ...[...type.#setters()].map(
+                        ...[...type.derived.setterMethods()].map(
                             ([input, method]) => [input, type.#setter(input, method)] as const,
                         ),
                         ...type.#rollupSetters(),
@@ -6082,7 +6093,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     (name) =>
                         type.method(name).kind === "update" &&
                         type.#isClientMethod(name) &&
-                        type.inputs(name).some((input) => input.name === PROPERTIES_FIELD),
+                        type.hasInput(name, PROPERTIES_FIELD),
                 ),
             ),
             matchers: once(() => type.#matchers()),
