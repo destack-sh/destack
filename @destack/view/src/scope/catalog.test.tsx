@@ -17,12 +17,14 @@ import {
     layout,
     Layout,
     ObjectConnectionState,
+    type ObjectTotals,
     Place,
     property,
 } from "@destack/object";
-import { ObjectRemote, Observable } from "@destack/object/client";
+import { ObjectQuery, ObjectRemote, Observable, Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
+import { worldTelemetry } from "@destack/object/test";
 import { Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
@@ -33,6 +35,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { defineRoute, defineView } from "../declare/view.ts";
 import { Outlet, useLocation } from "../location/index.ts";
 import { ActionRegistry } from "../page/action.ts";
+import { Boundary } from "../page/boundary.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
 import { Loading } from "../solid/loading.ts";
@@ -403,6 +406,79 @@ test("drop the rows of the last layout before its answer", async () => {
     element.querySelector("button")?.click();
 
     await expect.poll(() => element.textContent).toBe("pending");
+});
+
+/** Show the address's layout beside its count, the done cards' as the given read answers it. */
+function countView(done: Promise<never>) {
+    // count the open cards from the device, and the done ones by the read
+    const Counted = (): JSX.Element => {
+        const client = useClient({ card });
+        const query = new LayoutQuery(
+            {
+                groups: (options) => client.card.groups(options),
+                facet: (options) => client.card.facet(options),
+                totals: (options) => {
+                    const { object, options: asked, connection } = client.card.totals(options);
+                    const never = Subscription.from<ObjectTotals>({
+                        ready: done,
+                        read: () => done,
+                        latest: () => undefined,
+                        watch: async function* () {
+                            yield await done;
+                        },
+                        close: async () => {},
+                    });
+
+                    return options.layout.name === "done"
+                        ? ObjectQuery.of(object, asked, connection, () => never)
+                        : client.card.totals(options);
+                },
+            },
+            { catalog: new LayoutCatalog(card), within: {} },
+        );
+        const [, navigate] = useLocation(view);
+
+        return (
+            <>
+                <output>{query.name()}</output>
+                <Boundary ungranted="show" fallback={() => <var>failed</var>}>
+                    <Loading fallback="counting">
+                        <var>{query.count()}</var>
+                    </Loading>
+                </Boundary>
+                <button type="button" onClick={() => navigate({ query: { layout: "done" } })} />
+            </>
+        );
+    };
+
+    // show it at the view's one route
+    const view = defineView({
+        name: "counted",
+        title: t`Cards`,
+        objects: [card, layout, property],
+        routes: [
+            defineRoute("/", { title: t`Cards`, component: async () => ({ default: Counted }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+
+    return view;
+}
+
+test("show the next layout before its count, and the failure of the count", async () => {
+    // show the open card and its count
+    const { promise: done, reject } = Promise.withResolvers<never>();
+    const view = countView(done);
+    const element = await renderPending(() => <Outlet view={view} />);
+    await expect.poll(() => element.textContent).toBe("open1");
+
+    // show the next layout beside the last count until its own fails
+    element.querySelector("button")?.click();
+    await expect.poll(() => element.textContent).toBe("done1");
+    reject(new TypeError("the count is gone"));
+    await expect.poll(() => element.textContent).toBe("donefailed");
+    const captured = worldTelemetry(testWorld().tab).take();
+    expect(captured.map(({ message }) => message)).toEqual(["the count is gone"]);
 });
 
 /** Render a part of the cards' page over some open scopes. */

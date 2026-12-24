@@ -413,30 +413,34 @@ export class LayoutQuery<Row extends ObjectRow> {
                 ...this.#windowed(),
             }),
         );
-        this.totals = useQuery(() =>
-            source.totals({
-                layout: this.#placed(),
-                where: this.filtered(),
-                ...this.#phased(),
-                ...this.#windowed(),
-            }),
+        this.totals = deferred(
+            useQuery(() =>
+                source.totals({
+                    layout: this.#placed(),
+                    where: this.filtered(),
+                    ...this.#phased(),
+                    ...this.#windowed(),
+                }),
+            ),
         );
 
         // count all objects within: the layout without its condition, groups or hidden objects
-        this.all = useQuery(() => {
-            const {
-                where: _where,
-                groupBy: _groupBy,
-                completed: _completed,
-                ...shown
-            } = this.layout();
+        this.all = deferred(
+            useQuery(() => {
+                const {
+                    where: _where,
+                    groupBy: _groupBy,
+                    completed: _completed,
+                    ...shown
+                } = this.layout();
 
-            return source.totals({
-                layout: { ...shown, children: "flat", totals: { count: { function: "count" } } },
-                where: properties.within,
-                ...this.#phased(),
-            });
-        });
+                return source.totals({
+                    layout: { ...shown, children: "flat", totals: {} },
+                    where: properties.within,
+                    ...this.#phased(),
+                });
+            }),
+        );
     }
 
     /** Read the name of the layout shown: the address's, else the catalog's first. */
@@ -526,15 +530,12 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Count the objects shown. */
     count(): number {
-        return this.groups().reduce((count, group) => count + group.rows.length, 0);
+        return this.totals().count();
     }
 
     /** Report whether no object exists within, whatever the layout and the person's filter. */
     isNone(): boolean {
-        // read the whole layout's count, absent when no object was measured
-        const totals = this.all().of();
-
-        return totals === undefined || Number(totals["count"]) === 0;
+        return this.all().count() === 0;
     }
 
     /** Report whether it shows nothing: no objects, days or empty groups the layout keeps. */
@@ -551,7 +552,10 @@ export class LayoutQuery<Row extends ObjectRow> {
             Layout.showsEmptyGroups(shown) &&
             this.groups.status() === "complete";
 
-        return this.count() === 0 && !(isKept && this.groups().length > 0);
+        return (
+            this.groups().every((group) => group.rows.length === 0) &&
+            !(isKept && this.groups().length > 0)
+        );
     }
 
     /** List the fields of a row, without those all rows share. */
@@ -574,4 +578,12 @@ export class LayoutQuery<Row extends ObjectRow> {
     setFilter(condition: JsonCondition): void {
         this.#setFilter(condition);
     }
+}
+
+/** Read a query by its last value until its next, while the rest of the page moves on. */
+function deferred<Value>(query: QueryAccessor<Value>): QueryAccessor<Value> {
+    return Object.assign(
+        createDeferred(() => query()),
+        { status: query.status, ready: query.ready },
+    );
 }
