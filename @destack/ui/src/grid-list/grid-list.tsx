@@ -702,7 +702,9 @@ export class GridListState<Item> {
         const value = this.keyAt(element);
         const around = this.#elementOf(value);
         const item =
-            value === undefined || around === undefined ? undefined : { value, element: around };
+            value === undefined || around === undefined || !this.collection.has(value)
+                ? undefined
+                : { value, element: around };
 
         return (
             this.selection?.targetsAt(element, item, this.collection) ??

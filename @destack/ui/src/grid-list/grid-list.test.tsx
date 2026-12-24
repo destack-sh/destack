@@ -543,6 +543,33 @@ test("move sorted rows between sections alone", () => {
     ]);
 });
 
+test("give no item to an action once the list drops it", () => {
+    // read what an action takes at a digit, again as the digits change under its cell
+    const [digits, setDigits] = createSignal<readonly string[]>(["1", "2"]);
+    const taken: (readonly string[])[] = [];
+    let cell: Element | null = null;
+    const { container } = render(() => {
+        const grid = new GridListState<string>({
+            sections: () => [{ key: "digits", label: "Digits", items: digits() }],
+            key: (digit) => digit,
+            text: (digit) => digit,
+        });
+        createMemo(() => {
+            if (digits().length === 1) {
+                taken.push(grid.targets(cell));
+            }
+        });
+
+        return <GridList state={grid} label={(digit) => `digit ${digit}`} />;
+    });
+    flush();
+    cell = container.querySelector("[data-item='2']");
+    setDigits(["1"]);
+    flush();
+
+    expect(taken).toEqual([[]]);
+});
+
 test("yield Space to actions", () => {
     const { container, peeked, focus } = drawLetters();
     focus("b");
