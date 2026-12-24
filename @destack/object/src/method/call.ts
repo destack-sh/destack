@@ -3131,7 +3131,7 @@ export class MethodCall<
     async createdId(this: MethodCall): Promise<string> {
         // take the chosen identifier, else one from the call's request
         const { object, id: chosen } = this;
-        const { identify } = object.definition;
+        const { identify } = object.declared;
         if (identify === undefined) {
             return chosen === undefined
                 ? this.deriveId(object.identity)

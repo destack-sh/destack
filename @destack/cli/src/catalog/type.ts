@@ -408,7 +408,7 @@ export class DiscoveryType {
         const list = listCommand(this);
         const { target } = object;
         const searchableTarget =
-            target === undefined || this.type.definition.searchable === undefined
+            target === undefined || this.type.declared.searchable === undefined
                 ? target
                 : {
                       ...target,
@@ -634,7 +634,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
         rest: { name: "filter", usage: "field:value" },
         get options() {
             // offer a search where the type is searchable
-            const searched = noun.type.definition.searchable === undefined ? {} : SEARCH_OPTION;
+            const searched = noun.type.declared.searchable === undefined ? {} : SEARCH_OPTION;
 
             return {
                 ...CommandFlagSet.options(FlagSet.filter(noun.type, noun.relations)),

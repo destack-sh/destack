@@ -63,7 +63,7 @@ export interface PreviewCaptureProperties {
 /** Capture an object's picture as its preview once edits pause, when it changed since the last. */
 export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Element {
     // refuse an object without a history, which dates its changes
-    if (properties.object.definition.tracked === undefined) {
+    if (properties.object.declared.tracked === undefined) {
         throw new TypeError(
             `cannot capture a preview of '${properties.object.name}': it keeps no history`,
         );

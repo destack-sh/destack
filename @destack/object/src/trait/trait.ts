@@ -131,7 +131,7 @@ export interface TraitBehavior<Options> {
         declared: Readonly<Record<string, Method | false>>,
     ): Record<string, Method>;
     /** Refuse an assembled object type the trait cannot serve. */
-    validate?(options: Options, object: ObjectType, definition: ObjectDefinition): void;
+    validate?(options: Options, object: ObjectType): void;
     /** Declare the controllers the trait gives the object beside its own. */
     controllers?(options: Options, object: ObjectType): readonly ObjectController[];
     /** Declare the capabilities the trait's kit parts need of the package showing the object. */

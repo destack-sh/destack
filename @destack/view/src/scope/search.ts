@@ -278,9 +278,7 @@ export function useSearch(
                     choices: searchable().map((each) => ({
                         value: each.name,
                         title: locale().capitalize(locale().render(each.title, { count: 1 })),
-                        ...(each.definition.icon === undefined
-                            ? {}
-                            : { icon: each.definition.icon }),
+                        ...(each.declared.icon === undefined ? {} : { icon: each.declared.icon }),
                     })),
                     machine: undefined,
                 },

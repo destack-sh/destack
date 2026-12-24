@@ -989,7 +989,7 @@ export class FlagSet {
             maps: new Set(
                 Object.keys(type.fields).filter((name) => type.fields[name]?.type === "json"),
             ),
-            isSearched: type.definition.searchable !== undefined,
+            isSearched: type.declared.searchable !== undefined,
         };
     }
 

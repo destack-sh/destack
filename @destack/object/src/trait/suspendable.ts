@@ -103,7 +103,7 @@ export const Suspendable = {
                 // record it on a scope whose home is here
                 const store = call.execution;
                 const isHome =
-                    call.object.definition.isScope === true &&
+                    call.object.declared.isScope === true &&
                     (await store.store.authorizer.chain.isHome(
                         store.transaction.view(),
                         reference.id,

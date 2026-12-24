@@ -615,7 +615,7 @@ export class Merge {
     async #raised(target: Row, duplicate: Row): Promise<Row> {
         // look for the duplicate among the target's ancestors
         const { object } = this.#call;
-        let above = object.definition.nested?.in === "self" ? target["parent"] : null;
+        let above = object.declared.nested?.in === "self" ? target["parent"] : null;
         while (above !== null && above !== undefined) {
             const { id } = REFERENCE.parse(above);
             if (id === this.#duplicateId) {
@@ -790,7 +790,7 @@ export class Merge {
     /** Decide whether people attach a type, unlike a revision or a preview. */
     #isAttached(type: ObjectType): boolean {
         // take those a trait's readers add, and those the object declares
-        const { attachments } = this.#call.object.definition;
+        const { attachments } = this.#call.object;
 
         return type.on === undefined
             ? attachments.some(({ object }) => object.same(type))
@@ -801,7 +801,7 @@ export class Merge {
     async #isTaken(type: ObjectType, record: Row): Promise<boolean> {
         // compare each unique key of the type
         const row = type.table[TABLE].row(record);
-        for (const [name, constraint] of Object.entries(type.definition.constraints ?? {})) {
+        for (const [name, constraint] of Object.entries(type.declared.constraints ?? {})) {
             if (constraint.kind !== "unique") {
                 continue;
             }

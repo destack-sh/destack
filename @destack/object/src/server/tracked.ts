@@ -18,7 +18,7 @@ export const TrackedHistory = {
     ): { readonly object: ObjectType; readonly error: TypeError }[] {
         return objects.flatMap((recorder) => {
             // skip an object recording no history
-            const { tracked } = recorder.definition;
+            const { tracked } = recorder.declared;
             if (tracked === undefined) {
                 return [];
             }

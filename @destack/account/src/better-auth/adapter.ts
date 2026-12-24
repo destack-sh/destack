@@ -73,7 +73,7 @@ const BETTER_AUTH_TYPES: Partial<Record<string, "string" | "number" | "boolean" 
 /** Describe an account object as the Better Auth plugin model its adapter writes. */
 export function betterAuthModel(type: ObjectType): BetterAuthModel {
     // describe each column
-    const fields = Object.entries(type.definition.fields).map(([name, field]) => {
+    const fields = Object.entries(type.declared.fields).map(([name, field]) => {
         // describe a reference by its identifier column, referring to its target's identifier
         const target = field.target?.();
         if (target !== undefined) {

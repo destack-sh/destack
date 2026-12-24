@@ -14,14 +14,14 @@ import { notice } from "./notice.ts";
 const EARLIER = PackageVersion.parse({ ...notice.package, version: "2026.11.0" });
 
 /** The fields both releases have. */
-const { host: _host, ...FIELDS } = notice.definition.fields;
+const { host: _host, ...FIELDS } = notice.declared.fields;
 
 /** A notice of the earlier release, which stored the app alone. */
 const earlierNotice = defineObject(
     {
         name: "notice",
         plural: "notices",
-        title: notice.definition.title,
+        title: notice.declared.title,
         scope: space,
         fields: { ...FIELDS, appId: field.string(PackageId) },
         convert: {

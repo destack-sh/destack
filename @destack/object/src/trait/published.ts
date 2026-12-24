@@ -45,12 +45,12 @@ export const published = callableTrait("published", publishedTrait);
 export const Published = {
     /** Report whether a type publishes its objects. */
     is(object: ObjectType): boolean {
-        return object.definition.published !== undefined;
+        return object.declared.published !== undefined;
     },
 
     /** Read a type's publishing. */
     of(object: ObjectType): PublishedDefinition {
-        return present(object.definition.published, `the publishing of '${object.name}'`);
+        return present(object.declared.published, `the publishing of '${object.name}'`);
     },
 
     /** Refuse objects guarding fields past their read, or reading other rows. */

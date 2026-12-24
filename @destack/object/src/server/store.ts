@@ -1761,8 +1761,7 @@ export class ObjectStore {
         const found = await Promise.all(
             candidates.map(async (type) => {
                 // follow a merged duplicate to the object it went into
-                const isMerged =
-                    type.definition.mergeable !== undefined && type.identifies(segment);
+                const isMerged = type.declared.mergeable !== undefined && type.identifies(segment);
                 const id = isMerged
                     ? await Merge.into(this.database.snapshot(), scope, segment)
                     : segment;
@@ -3885,7 +3884,7 @@ export class ObjectStore {
         if (this.objects.some((type) => FormerKey.isKept(type))) {
             FormerKey.enlist(transaction, this);
         }
-        if (this.objects.some((type) => type.definition.mergeable !== undefined)) {
+        if (this.objects.some((type) => type.declared.mergeable !== undefined)) {
             Merge.enlist(transaction, this);
         }
         if (this.directory !== undefined) {
@@ -6629,7 +6628,7 @@ export class ObjectStore {
         texts: readonly RowChange[],
     ): Promise<void> {
         // skip objects without history or texts
-        const history = object.definition.tracked;
+        const history = object.declared.tracked;
         if (history === undefined && object.text.length === 0) {
             return;
         }
@@ -6717,7 +6716,7 @@ export class ObjectStore {
             );
 
             // record its role change
-            if (type?.definition.tracked !== undefined) {
+            if (type?.declared.tracked !== undefined) {
                 for (const share of ObjectStore.#share(object, change)) {
                     await TrackedHistory.share(context, object, type, share, from);
                 }
@@ -6785,7 +6784,7 @@ export class ObjectStore {
         const row = present(written.after ?? written.before, "a content's row");
         for (const { owner, relation, column } of owners) {
             const ownerId = row[column];
-            const options = present(owner.definition.tracked, `the history of ${owner.name}`);
+            const options = present(owner.declared.tracked, `the history of ${owner.name}`);
             const found =
                 typeof ownerId === "string"
                     ? await context.transaction
@@ -6932,7 +6931,7 @@ export class ObjectStore {
     ): JsonObject {
         const isUnnamed =
             object.method(name).kind === "create" &&
-            object.definition.identify === undefined &&
+            object.declared.identify === undefined &&
             input["id"] === undefined &&
             requestId !== undefined &&
             !transaction.isReading;

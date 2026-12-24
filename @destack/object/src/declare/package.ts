@@ -247,13 +247,13 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
 
     // refuse history contents naming no inverse of a single reference among the package's objects
     const hasTrackedContents = extended.some(
-        (object) => object.has(tracked) && (object.definition.tracked?.contents?.length ?? 0) > 0,
+        (object) => object.has(tracked) && (object.declared.tracked?.contents?.length ?? 0) > 0,
     );
     if (hasTrackedContents) {
         const graph = new RelationGraph(extended);
         for (const object of graph.objects) {
             const related = new Set(graph.contents(object).map((content) => content.relation));
-            const missing = object.definition.tracked?.contents?.find((name) => !related.has(name));
+            const missing = object.declared.tracked?.contents?.find((name) => !related.has(name));
             if (missing !== undefined) {
                 throw PackageError.of(
                     "DEFINITION_INVALID",

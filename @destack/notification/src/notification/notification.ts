@@ -271,7 +271,7 @@ export const NotificationState = Object.assign(
             // refuse a parent for the notices of an object that is no scope
             else if (
                 parent !== undefined &&
-                (object === "any" || object.definition.isScope !== true)
+                (object === "any" || object.declared.isScope !== true)
             ) {
                 throw new TypeError(
                     `state of '${name}' has a parent for objects that are no scope`,
@@ -413,7 +413,7 @@ export const NotificationRule = Object.assign(
                 );
             }
             // refuse an untracked type
-            else if (object !== "any" && object.definition.tracked === undefined) {
+            else if (object !== "any" && object.declared.tracked === undefined) {
                 throw new TypeError(
                     `rule of '${name}' follows '${object.name}', which is not tracked`,
                 );

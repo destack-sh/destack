@@ -554,7 +554,7 @@ export class Authorization extends access.Authorization {
         return (
             scope !== undefined &&
             accessRequest.livesIn(scope) &&
-            object.definition.provisioned === undefined &&
+            object.declared.provisioned === undefined &&
             Shareable.of(object.declared) !== undefined
         );
     }

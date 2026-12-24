@@ -805,26 +805,29 @@ export interface EventStorage {
 /** The storage kind of a written storage: its name, or the kind of the settings it gives. */
 export type StorageKind<Written> = Written extends { readonly kind: infer Kind } ? Kind : Written;
 
-/** A definition as an object type retains it, with identity, storage and field lists resolved. */
-type ObjectTypeDefinition<Configuration extends ObjectConfiguration> = ObjectDefinition<
-    Configuration["permissions"],
-    Configuration["methods"]
-> & {
-    readonly name: Configuration["name"];
-    readonly identity: Configuration["identity"];
-    readonly plural: Configuration["plural"];
+/** What a type derives from its declaration: its table, methods, field lists and event kind. */
+export interface ObjectAssembly<Configuration extends ObjectConfiguration = ObjectConfiguration> {
+    /** The table with one record per object. */
     readonly table: Configuration["table"];
+    /** The methods, with those its traits derive. */
     readonly methods: Configuration["methods"];
+    /** The fields callers write at creation. */
     readonly created: readonly string[];
+    /** The fields callers write, at creation, after it, or both. */
     readonly written: readonly string[];
+    /** The fields callers write after creation. */
     readonly updated: readonly string[];
+    /** The state fields an update moves through their transitions. */
     readonly states: readonly string[];
+    /** The columns with sensitive values. */
     readonly sensitive: readonly string[];
+    /** The text fields, stored in chunks. */
     readonly text: readonly string[];
+    /** The expressions of the rollup fields, by field name. */
     readonly rollups: Readonly<Record<string, Expression>>;
-    readonly source: ObjectDefinition;
+    /** The event log's kind of an events type. */
     readonly events: Configuration["events"];
-};
+}
 
 /** The parent of nested objects, absent for objects that nest under none. */
 type ObjectParent =
@@ -853,12 +856,12 @@ interface ObjectAssembler<Configuration extends ObjectConfiguration> {
     /** Derive the table, field lists and event kind over the methods. */
     readonly definition: (
         methods: Readonly<Record<string, Method>>,
-    ) => ObjectTypeDefinition<Configuration>;
+    ) => ObjectAssembly<Configuration>;
 }
 
 /** The members a type derives from its definition, each on first use. */
 type ObjectDerived<Configuration extends ObjectConfiguration> = {
-    /** The assembled definition. */
+    /** The table, methods, field lists and event kind. */
     readonly definition: () => ObjectAssembly<Configuration>;
     /** The methods with their handlers. */
     readonly methods: () => Configuration["methods"];
@@ -894,27 +897,20 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly matchers: () => ReadonlyMap<Method, (record: JsonObject) => boolean>;
 };
 
-/** A definition as declared: expanded by traits and lists present, before its derived members. */
-type ObjectDeclared<Configuration extends ObjectConfiguration = ObjectConfiguration> =
-    ObjectDefinition<Configuration["permissions"], Configuration["methods"]> & {
-        readonly name: Configuration["name"];
-        readonly identity: Configuration["identity"];
-        readonly plural: Configuration["plural"];
-        readonly source: ObjectDefinition;
-        readonly scope: ObjectScope | readonly ObjectScope[];
-        readonly fields: Configuration["fields"];
-        readonly attachments: readonly Attachment[];
-        readonly indexes: Readonly<Record<string, ObjectIndex>>;
-    };
-
-/** A definition as a type stores it: expanded by traits, lists present, built members apart. */
-export type ObjectAssembly<Configuration extends ObjectConfiguration = ObjectConfiguration> =
-    ObjectTypeDefinition<Configuration> & {
-        readonly scope: ObjectScope | readonly ObjectScope[];
-        readonly fields: Configuration["fields"];
-        readonly attachments: readonly Attachment[];
-        readonly indexes: Readonly<Record<string, ObjectIndex>>;
-    };
+/** A definition as declared: expanded by traits and lists present, without its derived methods. */
+type ObjectDeclared<Configuration extends ObjectConfiguration = ObjectConfiguration> = Omit<
+    ObjectDefinition<Configuration["permissions"], Configuration["methods"]>,
+    "methods"
+> & {
+    readonly name: Configuration["name"];
+    readonly identity: Configuration["identity"];
+    readonly plural: Configuration["plural"];
+    readonly source: ObjectDefinition;
+    readonly scope: ObjectScope | readonly ObjectScope[];
+    readonly fields: Configuration["fields"];
+    readonly attachments: readonly Attachment[];
+    readonly indexes: Readonly<Record<string, ObjectIndex>>;
+};
 
 /** The code of an object type only its server runs: methods, controllers and its declaration. */
 export interface ObjectServer<Self extends ObjectType = ObjectType> {
@@ -1122,7 +1118,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this.derived = ObjectType.#derive(this, {});
     }
 
-    /** The assembled definition: expanded by traits, table and methods built, lists present. */
+    /** What the type derives from its declaration: its table, methods and field lists. */
     get definition(): ObjectAssembly<Configuration> {
         return this.derived.definition();
     }
@@ -1412,11 +1408,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The read permission each guarded column needs, in column order, then each guarded text. */
     get guards(): Readonly<Record<string, string>> {
-        this.cache.guards ??= ObjectType.#guards(
-            this.definition,
-            this.guard,
-            Object.entries(this.fields),
-        );
+        this.cache.guards ??= ObjectType.#guards(this, this.guard, Object.entries(this.fields));
 
         return this.cache.guards;
     }
@@ -1424,7 +1416,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The type's guard: declared, else a presentable type's showing its presentation and place. */
     get guard(): ObjectGuard | undefined {
         // take the declared guard, else none for a type without one
-        const guard = ObjectGuard.of(this.definition);
+        const guard = ObjectGuard.of(this.declared, this.methods);
         if (guard === undefined || this.declared.guard !== undefined) {
             return guard;
         }
@@ -1543,7 +1535,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // take a unique constraint or index, refusing another key
-        const declared = this.definition.constraints?.[key];
+        const declared = this.declared.constraints?.[key];
         const isUnique =
             declared?.kind === "unique" || (declared?.kind === "index" && declared.unique === true);
         if (declared === undefined || !isUnique || !("on" in declared)) {
@@ -1570,7 +1562,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // take the unique constraint on exactly those columns
-        const constraints = Object.keys(this.definition.constraints ?? {}).map((name) =>
+        const constraints = Object.keys(this.declared.constraints ?? {}).map((name) =>
             this.#uniqueKeyMaybe(name),
         );
         const found = constraints.find((key) => {
@@ -1589,7 +1581,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read a constraint as a unique key, none for a constraint that is no unique one. */
     #uniqueKeyMaybe(this: ObjectType, name: string): UniqueKey | undefined {
-        const declared = this.definition.constraints?.[name];
+        const declared = this.declared.constraints?.[name];
         const isUnique =
             declared?.kind === "unique" || (declared?.kind === "index" && declared.unique === true);
 
@@ -1883,8 +1875,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** How the objects are deleted, archived, expired, suspended and templated. */
     get lifecycle(): ObjectLifecycle<Configuration["permissions"]> {
-        const { definition } = this;
-        this.#lifecycle ??= new ObjectLifecycle(definition, this.finalizers);
+        this.#lifecycle ??= new ObjectLifecycle(this.declared, this.finalizers);
 
         return this.#lifecycle;
     }
@@ -1918,7 +1909,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The times of the objects, absent for a type that is not timed. */
     get timed(): Timed | undefined {
-        const declared = this.definition.timed;
+        const declared = this.declared.timed;
 
         return declared === undefined ? undefined : Timed.of(this, declared);
     }
@@ -1999,7 +1990,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // pick the most telling derived kind: a timeline when timed, a feed of events, else a table
         const kind =
-            this.definition.timed !== undefined
+            this.declared.timed !== undefined
                 ? "timeline"
                 : this.storage === "events"
                   ? "feed"
@@ -2461,7 +2452,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The edition of the type's fields: one more with each conversion its author adds. */
     get edition(): number {
-        return Edition.of(this.definition.convert ?? {});
+        return Edition.of(this.declared.convert ?? {});
     }
 
     /** Convert a revision's fields to the type's edition, dropping those it no longer declares. */
@@ -2469,7 +2460,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         session: Pick<Revision, "edition" | "fields" | "texts">,
     ): Pick<Revision, "fields" | "texts"> {
         // refuse a revision of a later edition
-        const convert = this.definition.convert ?? {};
+        const convert = this.declared.convert ?? {};
         const served = this.edition;
         if (session.edition > served) {
             throw ObjectError.of(
@@ -2970,7 +2961,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Whether the objects can be saved as templates. */
     get isTemplated(): boolean {
-        return this.definition.templated !== undefined;
+        return this.declared.templated !== undefined;
     }
 
     /** Whether the objects take a copy method, which also copies them with their parent. */
@@ -3112,7 +3103,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // leave a type that derives them from the input
         const { kind } = this.method(method);
         const identify = (item: JsonObject) => ({ id: this.generateId(environment), ...item });
-        if (this.definition.identify !== undefined) {
+        if (this.declared.identify !== undefined) {
             return input;
         }
         // identify the object of a creation
@@ -3137,7 +3128,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         scope: string,
         environment: UuidEnvironment & { readonly crypto: DigestCrypto },
     ): Promise<Identifier<Configuration["identity"]>> {
-        const { identify } = this.definition;
+        const { identify } = this.declared;
 
         return identify === undefined
             ? this.generateId(environment)
@@ -3190,7 +3181,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // merge the object's and the method's assignments by edition
         const editions: Record<number, Record<string, Expression>> = {};
         const declared = ObjectType.#methodsOf(this)[name];
-        for (const conversions of [this.definition.convert ?? {}, declared?.convert ?? {}]) {
+        for (const conversions of [this.declared.convert ?? {}, declared?.convert ?? {}]) {
             for (const [edition, assignments] of Object.entries(conversions)) {
                 editions[Number(edition)] = { ...editions[Number(edition)], ...assignments };
             }
@@ -3276,7 +3267,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return present(attached.get(name), `the attachments of '${name}'`);
             }
             // take a merge's duplicate and its fields as the trait does
-            else if (method === "merge" && this.definition.mergeable !== undefined) {
+            else if (method === "merge" && this.declared.mergeable !== undefined) {
                 return name === "take" ? Merge.fields() : Merge.input(this);
             }
             // take another input by its schema, a place input labeled as the trait does
@@ -4202,7 +4193,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // leave separating a duplicate to undo and its restoration
-        if (name === "unmerge" && this.definition.mergeable !== undefined) {
+        if (name === "unmerge" && this.declared.mergeable !== undefined) {
             return undefined;
         }
 
@@ -4655,7 +4646,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The hosts the objects attach to, absent where hosts declare them. */
     get on(): readonly AttachmentOn[] | undefined {
-        return this.definition.on;
+        return this.declared.on;
     }
 
     /** Read the input taking an attachment's host: its parent, else its one input on any object. */
@@ -5500,7 +5491,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The permission that lists the objects: PRESENT for a presentable type, else `list`'s. */
     get listing(): Permission | undefined {
-        const name = ObjectGuard.listing(this.definition);
+        const name = ObjectGuard.listing(this.declared, this.methods);
 
         return name === undefined ? undefined : ObjectType.#permission(this, name);
     }
@@ -5519,7 +5510,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The permission reading one object needs, the list method's without a get method, or none. */
     get reading(): Permission | undefined {
-        const name = ObjectGuard.reading(this.definition);
+        const name = ObjectGuard.reading(this.methods);
 
         return name === undefined ? undefined : ObjectType.#permission(this, name);
     }
@@ -5796,8 +5787,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Require valid members and traits once, as describing or serving the type does. */
     requireValid(): void {
         if (!this.isValid) {
-            ObjectType.#validate(this, this.definition);
-            ObjectType.#guards(this.definition, this.guard, Object.entries(this.fields));
+            ObjectType.#validate(this);
+            ObjectType.#guards(this, this.guard, Object.entries(this.fields));
             this.isValid = true;
         }
     }
@@ -5806,10 +5797,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     with<Self extends ObjectType>(
         this: Self,
         changes: Partial<
-            Pick<
-                Self,
-                "methods" | "controllers" | "cursors" | "declaration" | "definition" | "attachments"
-            >
+            Pick<Self, "methods" | "controllers" | "cursors" | "declaration" | "attachments">
         >,
     ): Self {
         // keep the table on new attachments
@@ -5820,10 +5808,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : {
                       methods: this.methods,
                       declaration: this.declaration,
-                      definition: {
-                          ...this.definition,
-                          attachments: ObjectType.#attachments(hosted),
-                      },
+                      definition: this.definition,
+                      attachments: ObjectType.#attachments(hosted),
                   };
 
         return ObjectType.#copy(this, { ...kept, ...rest }, "derive");
@@ -5833,16 +5819,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     static #copy<Type extends ObjectType>(
         type: Type,
         changes: Partial<
-            Pick<Type, "methods" | "controllers" | "cursors" | "declaration" | "definition">
+            Pick<
+                Type,
+                "methods" | "controllers" | "cursors" | "declaration" | "definition" | "attachments"
+            >
         >,
         members: "share" | "derive",
     ): Type {
         // construct the copy with its attachments
-        const { methods, definition, controllers, cursors } = changes;
+        const { methods, definition, attachments: hosted, controllers, cursors } = changes;
         const declared =
-            definition === undefined
-                ? type.declared
-                : { ...type.declared, attachments: definition.attachments };
+            hosted === undefined ? type.declared : { ...type.declared, attachments: hosted };
         const constructed = new ObjectType(type.package, declared, type.assembler);
         const copy: Type = Object.assign(constructed, type, {
             declared,
@@ -5888,7 +5875,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             readonly methods: Readonly<Record<string, Method>>;
             readonly source: ObjectDefinition;
         },
-    ): ObjectTypeDefinition<ObjectConfiguration> {
+    ): ObjectAssembly {
         // list the fields by what callers may do with them
         const fields = Object.entries(definition.fields ?? {});
         const created = fields
@@ -5935,8 +5922,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             .map(([name]) => name);
 
         return {
-            ...definition,
-            identity: definition.identity ?? definition.name,
+            table: definition.table,
+            methods: definition.methods,
             created,
             written,
             updated,
@@ -6062,21 +6049,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 // derive the table and field lists over the methods, then require them sound
                 const assembled = type.assembler.definition(declaredMethods());
                 ObjectType.#requireLogged(assembled.table);
-                ObjectType.#requireConversions(assembled);
+                ObjectType.#requireConversions(withMethods());
 
-                return {
-                    ...assembled,
-                    ...type.declared,
-                    table: assembled.table,
-                    methods: assembled.methods,
-                    created: assembled.created,
-                    written: assembled.written,
-                    updated: assembled.updated,
-                    states: assembled.states,
-                    sensitive: assembled.sensitive,
-                    text: assembled.text,
-                    events: assembled.events,
-                };
+                return assembled;
             });
 
         return {
@@ -6129,10 +6104,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Require valid methods, fields, scopes, indexes and traits. */
-    static #validate(
-        type: ObjectType,
-        definition: ObjectTypeDefinition<ObjectConfiguration>,
-    ): void {
+    static #validate(type: ObjectType): void {
         // derive every member, refusing what a derivation refuses, then require the policy and members
         for (const derive of Object.values<() => unknown>(type.derived)) {
             derive();
@@ -6144,13 +6116,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ObjectType.#requireScopes(type);
         ObjectType.#requireIndexes(type);
         ObjectType.#requireOwner(type);
-        ObjectType.#requireStorage(type, definition, type.traits);
+        ObjectType.#requireStorage(type, type.traits);
         ObjectType.#requireRoutes(type);
         ObjectType.#requireLabels(type);
 
         // let each trait validate its options
         for (const { trait, options } of type.traits) {
-            trait.validate?.(options, type, definition);
+            trait.validate?.(options, type);
         }
     }
 
@@ -6486,13 +6458,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Refuse durable-only declarations, writes and work on ephemeral, external, local objects. */
-    static #requireStorage(
-        type: ObjectType,
-        definition: ObjectDefinition,
-        traits: readonly TraitInstance[],
-    ): void {
+    static #requireStorage(type: ObjectType, traits: readonly TraitInstance[]): void {
         // read the declarations the storage refuses
-        const refused = ObjectType.#refusedDeclarations(definition, traits, type.storage);
+        const refused = ObjectType.#refusedDeclarations(type.declared, traits, type.storage);
 
         // refuse relationships on objects outside the durable database, which deletes them with their object
         const relating = Object.entries(ObjectType.#methodsOf(type)).find(

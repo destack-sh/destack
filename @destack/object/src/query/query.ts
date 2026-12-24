@@ -182,7 +182,7 @@ export class RelationGraph {
 
         // index each tracked type's contents served here by their type, as its package refuses others
         for (const owner of this.#listable) {
-            for (const content of owner.definition.tracked?.contents ?? []) {
+            for (const content of owner.declared.tracked?.contents ?? []) {
                 const inverse = this.#inverses
                     .get(RelationGraph.#table(owner))
                     ?.find((each) => each.name === content && each.property === undefined);

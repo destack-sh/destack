@@ -162,7 +162,7 @@ export const ObjectPolicy = {
         }
 
         // map the self relation to the principal each object stands for under its identifier, in the universe for a global principal
-        const self = type.definition.relations?.["self"];
+        const self = type.declared.relations?.["self"];
         if (Object.hasOwn(type.policy.definition.relations, "self")) {
             const isGlobal =
                 type.represents?.definition.isGlobal === true ||
@@ -605,10 +605,7 @@ export const ObjectPolicy = {
             // map a plain reference by identifier, in the universe, the row's scope or across scopes
             else if (isRelation && field.type === "reference" && field.target) {
                 const target = field.target();
-                const isBeside = ObjectScope.isBeside(
-                    type.definition.scope,
-                    target.definition.scope,
-                );
+                const isBeside = ObjectScope.isBeside(type.declared.scope, target.declared.scope);
                 relations[name] =
                     target.scope === Scope.universe.id
                         ? { column, scope: Scope.universe.id }

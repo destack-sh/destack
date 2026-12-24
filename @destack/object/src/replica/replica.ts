@@ -138,7 +138,7 @@ export const ObjectTypeEntry = Object.assign(
                 identity: type.identity,
                 levels: scopes.map((scope) => (typeof scope === "string" ? scope : scope.name)),
                 isKeyed: type.keyed !== undefined,
-                isPresentable: type.definition.presentable !== undefined,
+                isPresentable: type.declared.presentable !== undefined,
             };
         },
     },

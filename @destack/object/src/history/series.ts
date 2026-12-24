@@ -100,7 +100,7 @@ export const RecordSeries = {
         const { relations } = context.execution.store;
         const { object: related, relation } = relations.related(context.object, expression.via);
         const on = relation.on;
-        if (on.kind !== "key" || related.definition.tracked === undefined) {
+        if (on.kind !== "key" || related.declared.tracked === undefined) {
             throw new TypeError(
                 `rollup '${measure}' of '${context.object.name}' needs tracked objects related by a key`,
             );

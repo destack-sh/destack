@@ -130,14 +130,14 @@ export const text: TraitBehavior<TextDefinition> = {
             ([, declared]) => declared.type === "text",
         );
         const [first, ...others] = texts.map(([name]) => name);
-        const methods = Object.values(definition.methods ?? {});
-        const update = methods.find((declared) => declared.kind === "update")?.permission;
+        const { methods = {} } = definition;
+        const update = Object.values(methods).find(({ kind }) => kind === "update")?.permission;
 
         // read each field at its own permission, as its type's guard decides
         const fields = first === undefined ? [] : [first, ...others];
         const reads = Object.fromEntries(
             fields.flatMap((name) => {
-                const read = ObjectGuard.field(definition, name);
+                const read = ObjectGuard.field(definition, methods, name);
 
                 return read === undefined ? [] : [[name, read]];
             }),
@@ -148,7 +148,7 @@ export const text: TraitBehavior<TextDefinition> = {
             : {
                   fields: [first, ...others],
                   permission: update,
-                  reading: ObjectGuard.reading(definition),
+                  reading: ObjectGuard.reading(methods),
                   reads,
                   isMentioning: texts.some(
                       ([, declared]) =>

@@ -151,9 +151,9 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
             },
         ];
     },
-    validate: (options, object, definition) => {
+    validate: (options, object) => {
         // refuse controlled objects
-        if (definition.controlled !== undefined) {
+        if (object.declared.controlled !== undefined) {
             throw new TypeError(
                 `object ${object.name} cannot be trashable: its controller finishes its deletion`,
             );

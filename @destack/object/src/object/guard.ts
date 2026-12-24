@@ -11,17 +11,17 @@ export interface ObjectGuard<Granted extends string = string> {
     readonly except: readonly string[];
 }
 
-/** The definition a guard reads: its fields, presentation, methods and declared guard. */
-type GuardedDefinition = Pick<
-    ObjectDefinition,
-    "name" | "fields" | "presentable" | "methods" | "guard"
->;
+/** The definition a guard reads: its fields, presentation and declared guard. */
+type GuardedDefinition = Pick<ObjectDefinition, "name" | "fields" | "presentable" | "guard">;
+
+/** The methods a guard reads, those a type's traits derive included. */
+type GuardedMethods = Required<ObjectDefinition>["methods"];
 
 /** How a type's guard and listing decide who reads each field. */
 export const ObjectGuard = {
     /** Read a type's guard: declared, else a presentable type's over all but its presentation. */
-    of(definition: GuardedDefinition): ObjectGuard | undefined {
-        const reading = ObjectGuard.reading(definition);
+    of(definition: GuardedDefinition, methods: GuardedMethods): ObjectGuard | undefined {
+        const reading = ObjectGuard.reading(methods);
 
         // take the declared guard
         if (definition.guard !== undefined) {
@@ -38,37 +38,41 @@ export const ObjectGuard = {
     },
 
     /** Read the permission reading a field: its own, its guard's unless shown, else listing's. */
-    field(definition: GuardedDefinition, name: string): string | undefined {
+    field(
+        definition: GuardedDefinition,
+        methods: GuardedMethods,
+        name: string,
+    ): string | undefined {
         // read the field's own read permission, then its type's guard
         const own = definition.fields?.[name]?.access?.read;
-        const guard = ObjectGuard.of(definition);
+        const guard = ObjectGuard.of(definition, methods);
 
         return (
             own ??
             (guard !== undefined && !guard.except.includes(name)
                 ? guard.read
-                : ObjectGuard.listing(definition))
+                : ObjectGuard.listing(definition, methods))
         );
     },
 
     /** Read the permission listing the objects: PRESENT for a presentable type, else `list`'s. */
-    listing(definition: GuardedDefinition): string | undefined {
-        const list = permissionOf(definition, "list");
+    listing(definition: GuardedDefinition, methods: GuardedMethods): string | undefined {
+        const list = permissionOf(methods, "list");
         const isPresentable = list !== undefined && Presentable.options(definition) !== undefined;
 
         return isPresentable ? PRESENT : list;
     },
 
     /** Read the permission reading one object: `get`'s, else `list`'s. */
-    reading(definition: GuardedDefinition): string | undefined {
-        return permissionOf(definition, "get") ?? permissionOf(definition, "list");
+    reading(methods: GuardedMethods): string | undefined {
+        return permissionOf(methods, "get") ?? permissionOf(methods, "list");
     },
 };
 
 /** Read the permission of a type's method of a kind, none without one. */
-function permissionOf(definition: GuardedDefinition, kind: string): string | undefined {
-    const methods: readonly (Method | false)[] = Object.values(definition.methods ?? {});
-    const found = methods.find((declared) => declared !== false && declared.kind === kind);
+function permissionOf(methods: GuardedMethods, kind: string): string | undefined {
+    const listed: readonly (Method | false)[] = Object.values(methods);
+    const found = listed.find((declared) => declared !== false && declared.kind === kind);
 
     return found === undefined || found === false ? undefined : found.permission;
 }
