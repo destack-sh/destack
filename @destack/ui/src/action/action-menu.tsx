@@ -492,7 +492,7 @@ export function ActionMenu(): JSX.Element {
             event.defaultPrevented ||
             event.shiftKey ||
             !(target instanceof Element) ||
-            (content !== undefined && actions.nearest(target) !== actions.nearest(content)) ||
+            !actions.contains(target) ||
             isTextField(target) ||
             isInSelection(target);
         // leave the keyboard down after a long press, as focusing the search raises it
@@ -515,6 +515,7 @@ export function ActionMenu(): JSX.Element {
             pointerType: "touch",
             canStart: ({ target }) =>
                 target instanceof Element &&
+                actions.contains(target) &&
                 !isTextField(target) &&
                 actions.targetAt(target) !== undefined,
             onLongPress: ({ pressed }) => {

@@ -277,6 +277,25 @@ test("leave a click in a mounted view to that view", () => {
     expect({ isTaken: askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
 });
 
+test("leave a click outside a mounted view to the page", () => {
+    // render the menu of a view beside an element of its page
+    stubPopovers();
+    const page = new ActionRegistry();
+    const view = document.createElement("div");
+    const beside = document.createElement("div");
+    document.body.append(view, beside);
+    onTestFinished(() => void [view.remove(), beside.remove()]);
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const actions = page.adopt(view, {}, closing.signal);
+    actions.offer(reload);
+    actions.handle(reload, { run: () => undefined });
+    render(() => <ActionMenu />, { actions });
+    flush();
+
+    expect([askAt(view), askAt(beside)]).toEqual([true, false]);
+});
+
 test("list the actions of a part that takes no focus", async () => {
     // press the second note's text, once neither it nor the note takes the focus
     const { container } = drawNotes();
