@@ -1,13 +1,59 @@
 import { principal } from "@destack/access";
 import { user } from "@destack/account/object";
+import type { Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
 import type { ObjectReplica } from "@destack/object/client";
 import type { PackageId } from "@destack/package";
 import { type Accessor, createSignal } from "solid-js";
 import type { ViewContext } from "../declare/context.ts";
+import { ViewError } from "../error/error.ts";
 import { Language } from "../page/locale.ts";
-import type { PageBuilds } from "./reload.ts";
+
+/** The catalogs a page fetches, each once. */
+export class CatalogCache {
+    /** The JSON bodies fetched, by URL. */
+    readonly #catalogs = new Map<string, Promise<unknown>>();
+    /** The network the page fetches over. */
+    readonly #network: Pick<Environment["network"], "fetch">;
+
+    /** Start without catalogs. */
+    constructor(network: Pick<Environment["network"], "fetch">) {
+        this.#network = network;
+    }
+
+    /** Fetch the JSON body of a catalog once, forgetting a failure. */
+    fetch(url: string, path: string): Promise<unknown> {
+        // reuse an in-flight or resolved catalog body, evicting on failure
+        let pending = this.#catalogs.get(url);
+        if (pending === undefined) {
+            pending = this.#network
+                .fetch(new Request(url))
+                .then(async (response) => {
+                    if (!response.ok) {
+                        throw ViewError.peer(
+                            "CATALOG",
+                            response.status,
+                            `could not read the catalog at '${path}': status ${response.status}`,
+                        );
+                    }
+
+                    const parsed: unknown = await response.json();
+
+                    return parsed;
+                })
+                .catch((error: unknown) => {
+                    if (this.#catalogs.get(url) === pending) {
+                        this.#catalogs.delete(url);
+                    }
+                    throw error;
+                });
+            this.#catalogs.set(url, pending);
+        }
+
+        return pending;
+    }
+}
 
 /** The localization of a page: its own catalogs, and those of each app it shows. */
 export class PageLocalization {
@@ -19,10 +65,12 @@ export class PageLocalization {
     readonly #root: string;
     /** The package whose view the page shows. */
     readonly #owner: PackageId;
-    /** The page's builds, which read each catalog once. */
-    readonly #builds: Pick<PageBuilds, "catalog">;
-    /** The packages of the page's builds, whose catalogs its context lists. */
+    /** The page's cache, which read each catalog once. */
+    readonly #cache: Pick<CatalogCache, "fetch">;
+    /** The packages of the page's cache, whose catalogs its context lists. */
     readonly #packages: ReadonlySet<PackageId>;
+    /** The page's context, which lists its own catalogs. */
+    readonly #context: ViewContext;
     /** The person's language. */
     #language: Language;
     /** The catalogs read in the person's language. */
@@ -36,10 +84,11 @@ export class PageLocalization {
         catalogs: readonly Catalog[],
         root: string,
         owner: PackageId,
-        builds: Pick<PageBuilds, "catalog">,
+        cache: Pick<CatalogCache, "fetch">,
     ) {
         // keep the language and where catalogs come from, rendering in it at once
         const { locale, timeZone } = context;
+        this.#context = context;
         this.#language = { locale, timeZone };
         this.#packages = new Set([
             owner,
@@ -48,7 +97,7 @@ export class PageLocalization {
         this.#catalogs = catalogs;
         this.#root = root;
         this.#owner = owner;
-        this.#builds = builds;
+        this.#cache = cache;
         const [localization, setLocalization] = createSignal(this.#localized());
         this.localization = localization;
         this.#set = (next) => void setLocalization(next);
@@ -59,40 +108,57 @@ export class PageLocalization {
         context: ViewContext,
         root: string,
         owner: PackageId,
-        builds: Pick<PageBuilds, "catalog">,
+        cache: Pick<CatalogCache, "fetch">,
     ): Promise<PageLocalization> {
-        const catalogs = await PageLocalization.#own(context, context.locale, root, owner, builds);
+        const catalogs = await PageLocalization.#own(context, context.locale, root, owner, cache);
 
-        return new PageLocalization(context, catalogs, root, owner, builds);
+        return new PageLocalization(context, catalogs, root, owner, cache);
     }
 
     /** Follow the language of the page's person until aborted, none for a visitor. */
     async follow(
-        context: ViewContext,
         open: (scope: string) => Promise<ObjectReplica>,
         signal: AbortSignal,
     ): Promise<void> {
         // leave a visitor's page in the language it rendered in
-        if (!principal.user.is(context.user)) {
+        const { user: person } = this.#context;
+        if (!principal.user.is(person)) {
             return;
         }
 
-        // load the page's own catalogs in each new language, the apps' again as they show
-        const person = user.identifier(context.user.id);
-        const own = await open(person);
-        for await (const language of Language.follow(own, person, context, signal)) {
-            const { locale } = language;
-            this.#catalogs = await PageLocalization.#own(
-                context,
-                locale,
-                this.#root,
-                this.#owner,
-                this.#builds,
-            );
-            this.#language = language;
-            this.#loaded = new Set();
-            this.#set(this.#localized());
+        // localize the page in each language they change to
+        const id = user.identifier(person.id);
+        const replica = await open(id);
+        for await (const language of Language.follow(replica, id, this.#context, signal)) {
+            await this.change(language);
         }
+    }
+
+    /** Localize the page and the apps shown so far in another language, all at once. */
+    async change(language: Language): Promise<void> {
+        // read their catalogs in it
+        const { locale } = language;
+        const loaded = new Set(this.#loaded);
+        const [own, ...apps] = await Promise.all([
+            PageLocalization.#own(this.#context, locale, this.#root, this.#owner, this.#cache),
+            ...[...loaded].map(async (app) => {
+                try {
+                    return await this.#read(app, locale);
+                } catch (error) {
+                    // report a failed app, which its next message loads again
+                    loaded.delete(app);
+                    globalThis.reportError(error);
+
+                    return [];
+                }
+            }),
+        ]);
+
+        // render in it once
+        this.#catalogs = [...own, ...apps.flat()];
+        this.#language = language;
+        this.#loaded = loaded;
+        this.#set(this.#localized());
     }
 
     /** Localize in the person's language with the catalogs read so far. */
@@ -107,7 +173,7 @@ export class PageLocalization {
 
     /** Load the catalogs of an app at its first message on the page. */
     #load(packageId: PackageId): void {
-        // load it once per language, and none of the page's builds, read as it opened
+        // load it once per language, and none of the page's cache, read as it opened
         if (this.#packages.has(packageId) || this.#loaded.has(packageId)) {
             return;
         }
@@ -133,7 +199,7 @@ export class PageLocalization {
                 .map(async (each) => {
                     const path = Catalog.path({ package: packageId, locale: each }, this.#owner);
                     try {
-                        const body = await this.#builds.catalog(`${this.#root}/${path}`, path);
+                        const body = await this.#cache.fetch(`${this.#root}/${path}`, path);
 
                         return [Catalog.of(path, body, this.#owner)];
                     } catch (error) {
@@ -150,9 +216,9 @@ export class PageLocalization {
     }
 
     /** Fetch a page's own catalogs early, while its code loads. */
-    static preload(context: ViewContext, root: string, builds: Pick<PageBuilds, "catalog">): void {
+    static preload(context: ViewContext, root: string, cache: Pick<CatalogCache, "fetch">): void {
         for (const path of PageLocalization.#paths(context, context.locale)) {
-            builds.catalog(`${root}/${path}`, path).catch(() => undefined);
+            cache.fetch(`${root}/${path}`, path).catch(() => undefined);
         }
     }
 
@@ -176,13 +242,13 @@ export class PageLocalization {
         locale: LocaleTag,
         root: string,
         owner: PackageId,
-        builds: Pick<PageBuilds, "catalog">,
+        cache: Pick<CatalogCache, "fetch">,
     ): Promise<Catalog[]> {
         const paths = PageLocalization.#paths(context, locale);
 
         return await Promise.all(
             paths.map(async (path) =>
-                Catalog.of(path, await builds.catalog(`${root}/${path}`, path), owner),
+                Catalog.of(path, await cache.fetch(`${root}/${path}`, path), owner),
             ),
         );
     }

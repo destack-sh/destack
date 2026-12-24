@@ -1,10 +1,13 @@
-import type { Environment } from "@destack/environment";
+import { type Environment, waitAborted } from "@destack/environment";
 import { Version } from "@destack/schema";
 import { type Accessor, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { BUILD_PARAMETER, RELOAD_EVENT } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
+import { isPageLeaveBlocked } from "../location/leave.ts";
+import { isTextField } from "../page/action.ts";
+import { isEscapeTaken } from "../primitives/escape.ts";
 
 /**
  * The wait before reopening a lost reload stream.
@@ -15,6 +18,9 @@ const RECONNECT_MILLISECONDS = 3_000;
 
 /** The status of a briefly unavailable origin (RFC 9110). */
 const UNAVAILABLE_STATUS = 503;
+
+/** The lock each open page of an origin shares while it lives. */
+const PAGE_LOCK = "destack:page";
 
 /** How a reload stream ends: a change of build, or the page's stop. */
 export type ReloadEnd = "change" | "stop";
@@ -124,27 +130,25 @@ export class ReloadStream {
     }
 }
 
-/** The builds on a page: its own and its attached views'. */
-export class PageBuilds {
+/** A page's update: whether its origin serves a later build, and the reload to it. */
+export class PageUpdate {
     /** Whether the origin serves another build than one on the page. */
     readonly isOutdated: Accessor<boolean>;
     /** Mark the page outdated. */
     readonly #outdate: () => void;
     /** The builds the page follows, by their reload path and build. */
     readonly #builds = new Set<string>();
-    /** The catalog JSON bodies fetched on this page, by URL. */
-    readonly #catalogs = new Map<string, Promise<unknown>>();
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
-        "network" | "navigation" | "clock" | "telemetry" | "locks"
+        "network" | "navigation" | "clock" | "telemetry" | "locks" | "display"
     >;
 
     /** Start with every build on the page current. */
     constructor(
         environment: Pick<
             Environment<BrowserCapability>,
-            "network" | "navigation" | "clock" | "telemetry" | "locks"
+            "network" | "navigation" | "clock" | "telemetry" | "locks" | "display"
         >,
     ) {
         // start every build current
@@ -163,10 +167,15 @@ export class PageBuilds {
         }
         this.#builds.add(key);
 
+        // count the page among its origin's open pages with its first build
+        if (this.#builds.size === 1) {
+            this.#stand(signal).catch(reportError);
+        }
+
         // mark or reload the page once its build changes
         new ReloadStream(path, build, this.#environment)
             .follow(signal)
-            .then((ending) => {
+            .then(async (ending) => {
                 // leave a stopped page
                 if (ending === "stop") {
                     return;
@@ -175,43 +184,92 @@ export class PageBuilds {
                 else if (!Version.isRelease(release)) {
                     this.#environment.navigation.reload();
                 }
-                // mark a release page outdated
+                // renew a release page
                 else {
-                    this.#outdate();
+                    await this.#renew(signal);
                 }
             })
-            .catch(reportError);
+            .catch((error: unknown) => {
+                if (!signal.aborted) {
+                    reportError(error);
+                }
+            });
     }
 
-    /** Fetch and cache one catalog JSON body by URL on this page, evicting on failure. */
-    catalog(url: string, path: string): Promise<unknown> {
-        // reuse an in-flight or resolved catalog body, evicting on failure
-        let pending = this.#catalogs.get(url);
-        if (pending === undefined) {
-            pending = this.#environment.network
-                .fetch(new Request(url))
-                .then(async (response) => {
-                    if (!response.ok) {
-                        throw ViewError.peer(
-                            "CATALOG",
-                            response.status,
-                            `could not read the catalog at '${path}': status ${response.status}`,
-                        );
-                    }
-
-                    const parsed: unknown = await response.json();
-
-                    return parsed;
-                })
-                .catch((error: unknown) => {
-                    if (this.#catalogs.get(url) === pending) {
-                        this.#catalogs.delete(url);
-                    }
+    /** Share the lock of the origin's open pages until the signal aborts. */
+    async #stand(signal: AbortSignal): Promise<void> {
+        const { locks } = this.#environment;
+        await locks
+            .request(PAGE_LOCK, { mode: "shared", signal }, async () => await waitAborted(signal))
+            .catch((error: unknown) => {
+                if (!signal.aborted) {
                     throw error;
-                });
-            this.#catalogs.set(url, pending);
+                }
+            });
+    }
+
+    /** Report whether a reload loses nothing, here or on another page of the origin. */
+    async #isUnused(signal: AbortSignal): Promise<boolean> {
+        // look for other pages, whose device a new build would take
+        const { held } = await this.#environment.locks.query();
+        const isAlone = held.filter(({ name }) => name === PAGE_LOCK).length <= 1;
+
+        return isAlone && !isBusy() && !signal.aborted;
+    }
+
+    /** Offer the reload, and reload the page itself once it is hidden with nothing to lose. */
+    async #renew(signal: AbortSignal): Promise<void> {
+        // leave a page in a frame to the shell around it
+        const { display, navigation } = this.#environment;
+        if (window.parent !== window) {
+            this.#outdate();
+
+            return;
         }
 
-        return pending;
+        // reload a hidden page at once, unless a reload just brought it here
+        if (display.visibility() === "hidden" && !isReloaded() && (await this.#isUnused(signal))) {
+            navigation.reload();
+
+            return;
+        }
+
+        // offer the reload unless the page stopped, and look again each time the person leaves it
+        if (signal.aborted) {
+            return;
+        }
+        this.#outdate();
+        while (!signal.aborted) {
+            await display.until("visible", signal);
+            await display.until("hidden", signal);
+            if (await this.#isUnused(signal)) {
+                navigation.reload();
+
+                return;
+            }
+        }
     }
+}
+
+/** Report whether a reload brought the page here, which another would repeat without end. */
+function isReloaded(): boolean {
+    return performance
+        .getEntriesByType("navigation")
+        .some((entry) => "type" in entry && entry.type === "reload");
+}
+
+/** Report whether a reload may lose typing, unsaved work, an open layer, a frame or a sound. */
+function isBusy(): boolean {
+    // count each frame of another origin, whose drafts the page cannot read
+    const frames = [...document.querySelectorAll("iframe")];
+    const isFraming = frames.some((frame) => frame.contentDocument === null);
+
+    // count what plays
+    const media = [...document.querySelectorAll<HTMLMediaElement>("audio, video")];
+    const isPlaying = media.some((each) => !each.paused);
+
+    // count a field the person typed in as they left
+    const isTyping = isTextField(document.activeElement);
+
+    return isTyping || isPageLeaveBlocked() || isEscapeTaken() || isFraming || isPlaying;
 }

@@ -33,6 +33,15 @@ export function createPageLeaveBlocker(enabled: MaybeAccessor<boolean> = true): 
     }
 }
 
+/** Report whether a part of the page asks the person to confirm leaving it. */
+export function isPageLeaveBlocked(): boolean {
+    // ask the listeners as the browser does before a page leaves
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+
+    return event.defaultPrevented;
+}
+
 /** Ask the person to confirm leaving. */
 function block(event: BeforeUnloadEvent): void {
     event.preventDefault();

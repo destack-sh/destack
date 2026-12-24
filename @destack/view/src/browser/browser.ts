@@ -28,9 +28,9 @@ import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
-import { PageBuilds } from "./reload.ts";
+import { PageUpdate } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
-import { PageLocalization } from "./localization.ts";
+import { CatalogCache, PageLocalization } from "./localization.ts";
 import { ViewPerson } from "../scope/person.ts";
 
 /** The scopes opened for a mounted view over its page device. */
@@ -87,7 +87,8 @@ class BrowserMount {
         host: ViewHost | null,
         isOwner: boolean,
         signal: AbortSignal,
-        builds: PageBuilds,
+        update: PageUpdate,
+        catalogs: CatalogCache,
         environment: Environment<"workers" | BrowserCapability>,
         personStyle?: () => PersonStyle | undefined,
     ): BrowserMount {
@@ -150,7 +151,7 @@ class BrowserMount {
             signal,
             host,
             attach: (url, page, attaching) =>
-                attach(url, page, device, attaching, builds, environment, personStyle),
+                attach(url, page, device, attaching, update, catalogs, environment, personStyle),
         };
 
         return new BrowserMount(mounted, scopes, connections, device, isOwner);
@@ -341,13 +342,14 @@ async function attach(
     page: Parameters<ViewAttach>[1],
     parentDevice: PageDevice,
     signal: AbortSignal,
-    builds: PageBuilds,
+    update: PageUpdate,
+    catalogs: CatalogCache,
     environment: Environment<"workers" | BrowserCapability>,
     personStyle?: () => PersonStyle | undefined,
 ): Promise<void> {
     // load the view's module beside its catalogs
     const { context, root, host } = page;
-    PageLocalization.preload(context, root, builds);
+    PageLocalization.preload(context, root, catalogs);
     const imported: unknown = await import(/* @vite-ignore */ url);
     const module =
         typeof imported === "object" && imported !== null && "view" in imported
@@ -356,6 +358,9 @@ async function attach(
     if (!(module instanceof ViewModule)) {
         throw new TypeError(`page module '${url}' is invalid: must export a view of this runtime`);
     }
+
+    // open nothing for an element that left meanwhile
+    signal.throwIfAborted();
 
     // share the window's single user device across all mounted trusted apps
     const { view, declared } = module;
@@ -381,13 +386,14 @@ async function attach(
         host,
         false,
         signal,
-        builds,
+        update,
+        catalogs,
         environment,
         personStyle,
     );
 
     // follow the attached view's own build
-    builds.follow(`${root}${OriginPath.reload}`, context.build, view.package.version, signal);
+    update.follow(`${root}${OriginPath.reload}`, context.build, view.package.version, signal);
     signal.addEventListener(
         "abort",
         () => {
@@ -408,18 +414,34 @@ async function attach(
     );
     const attaching = opened.follow(actions, signal);
 
+    // load the view's other pages once its objects are ready, so each opens at once
+    attaching
+        .then(async ({ ready }) => {
+            await ready;
+            signal.throwIfAborted();
+            await view.preload();
+        })
+        .catch((error: unknown) => {
+            if (!signal.aborted) {
+                reportError(error);
+            }
+        });
+
     // render the view in the context's language, loading only its root component before rendering
     const loaded = new ViewPage(view, declared);
     const [language] = await Promise.all([
-        PageLocalization.open(context, root, view.package.id, builds),
+        PageLocalization.open(context, root, view.package.id, catalogs),
         view.component.preload(),
     ]);
     const { localization } = language;
+
+    // render nothing once the element left, as nothing would take it down
+    signal.throwIfAborted();
     attaching
         .then(async ({ scopes, open }) => {
             const replica = async (scope: string) =>
                 scopes.get(scope) ?? (await open(scope, signal));
-            await language.follow(context, replica, signal);
+            await language.follow(replica, signal);
         })
         .catch(reportError);
     const inheritedStyle =
@@ -432,24 +454,19 @@ async function attach(
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
-                isOutdated: builds.isOutdated,
+                isOutdated: update.isOutdated,
                 ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
-        { package: view.package, environment, isOutdated: builds.isOutdated },
+        { package: view.package, environment, isOutdated: update.isOutdated },
     );
     signal.addEventListener("abort", dispose, { once: true });
     for (const action of module.actions()) {
         actions.offer(action);
     }
 
-    // let the view render and stream queries without blocking on access readiness
-    const { ready } = await attaching;
-    ready.catch((error: unknown) => {
-        if (!signal.aborted) {
-            reportError(error);
-        }
-    });
+    // fail with the scopes
+    await attaching;
 }
 
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
@@ -508,7 +525,8 @@ export async function mount(
             const origin = new URL(navigation.currentEntry.url).origin;
             const root = `${origin}${context.base}`;
             const stopping = new AbortController();
-            const builds = new PageBuilds(environment);
+            const update = new PageUpdate(environment);
+            const catalogs = new CatalogCache(environment.network);
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,
@@ -518,7 +536,8 @@ export async function mount(
                 ViewHost.read(new URL(navigation.currentEntry.url)),
                 true,
                 stopping.signal,
-                builds,
+                update,
+                catalogs,
                 environment,
                 () => windowStyle,
             );
@@ -547,12 +566,12 @@ export async function mount(
             appendFaces(document, destackFonts);
 
             // follow the build the origin serves
-            builds.follow(`${root}${OriginPath.reload}`, context.build, release, stopping.signal);
+            update.follow(`${root}${OriginPath.reload}`, context.build, release, stopping.signal);
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary
             const [language] = await Promise.all([
-                PageLocalization.open(context, root, view.package.id, builds),
+                PageLocalization.open(context, root, view.package.id, catalogs),
                 view.component.preload().catch(reportError),
             ]);
             const { localization } = language;
@@ -576,7 +595,7 @@ export async function mount(
                     const { signal } = stopping;
                     const replica = async (scope: string) =>
                         scopes.get(scope) ?? (await open(scope, signal));
-                    await language.follow(context, replica, signal);
+                    await language.follow(replica, signal);
                 })
                 .catch(reportError);
 
@@ -599,7 +618,7 @@ export async function mount(
                             value: palette,
                             get children() {
                                 return page.content(opened.mount, {
-                                    isOutdated: builds.isOutdated,
+                                    isOutdated: update.isOutdated,
                                     actions,
                                     localization,
                                     environment,
@@ -612,7 +631,7 @@ export async function mount(
                             },
                         }),
                     document.body,
-                    { package: view.package, environment, isOutdated: builds.isOutdated },
+                    { package: view.package, environment, isOutdated: update.isOutdated },
                 ),
             );
             performance.mark(INTERACTIVE_MARK);
@@ -644,6 +663,9 @@ export async function mount(
             // fail with a device that cannot open
             const { ready } = await attaching;
             await instruments.span("destack.page.ready", {}, () => ready);
+
+            // load the view's other pages, so each opens at once
+            view.preload().catch(reportError);
 
             return unmount;
         },
