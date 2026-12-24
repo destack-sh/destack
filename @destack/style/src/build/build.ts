@@ -94,7 +94,7 @@ const CONSTANTS = new Map<string, Promise<schema.Infer<typeof ConstantFile>>>();
 /** The directory a dependency's modules lie below in its build's tree. */
 const NODE_MODULES = "/node_modules/";
 
-/** The code of StyleX's compiler and of Lightning CSS, read once for the sheet's cache key. */
+/** The code that writes a sheet, read once for the sheet's cache key. */
 let SHEET_IDENTITY: Promise<readonly string[]> | undefined;
 
 /** Compile StyleX styles in builds of packages that depend on `@destack/style`. */
@@ -314,11 +314,13 @@ async function cachedSheet(
     cache: TransformCache | undefined,
     environment: Pick<Environment<"files">, "files" | "crypto">,
 ): Promise<string> {
-    // key the sheet by StyleX's and Lightning CSS's code and the rules, in module order
+    // key the sheet by the code that writes it and the rules, in module order
     SHEET_IDENTITY ??= Promise.all(
-        [import.meta.resolve("@stylexswc/rs-compiler"), import.meta.resolve("lightningcss")].map(
-            (url) => environment.files.readTextFile(new URL(url).pathname),
-        ),
+        [
+            import.meta.url,
+            import.meta.resolve("@stylexswc/rs-compiler"),
+            import.meta.resolve("lightningcss"),
+        ].map((url) => environment.files.readTextFile(new URL(url).pathname)),
     );
     const ordered = modules
         .map(([id, rules]) => [packagePath(id), rules] as const)
@@ -360,7 +362,14 @@ function sheetOf(rules: readonly Rule[]): string {
         { ltr: ".layer{}" },
         index * 1000 + LAYER_PRIORITY,
     ]);
-    const collected = stylex.processStylexRules([...levels, ...rules], { useLayers: LAYERS });
+
+    // write the types of variables into the first layer, as StyleX leaves their level out of the layers
+    const layered = rules.map(([key, rule, priority]): Rule => [
+        key,
+        rule,
+        Math.max(priority, LAYER_PRIORITY),
+    ]);
+    const collected = stylex.processStylexRules([...levels, ...layered], { useLayers: LAYERS });
     const { lightningcss } = runtimeCss("browser");
     try {
         const { code } = transform({

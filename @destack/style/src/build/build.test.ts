@@ -45,6 +45,8 @@ function fixtures(): Plugin {
                 return `import "/fixture/teal";\nimport "/fixture/plum";\n`;
             } else if (id.endsWith("/fixture/frame-solo.ts")) {
                 return `import "virtual:stylex.css";\nimport "/fixture/frame";\n`;
+            } else if (id.endsWith("/fixture/room-solo.ts")) {
+                return `import "virtual:stylex.css";\nimport { room } from "/fixture/room.stylex";\nexport { room };\n`;
             } else if (id.endsWith("/fixture/solo.ts")) {
                 return `import "virtual:stylex.css";\nimport "/fixture/teal";\n`;
             }
@@ -69,6 +71,11 @@ function fixtures(): Plugin {
             // write a module whose style reads a variable a package's source declares
             else if (id.endsWith("/fixture/frame.ts")) {
                 return `import * as style from "@destack/style";\nimport { frame } from "@destack/style/frame.stylex";\nexport const styles = style.create({ text: { maxWidth: frame.max } });\n`;
+            }
+
+            // write a module that defines a variable with a type
+            else if (id.endsWith("/fixture/room.stylex.ts")) {
+                return `import { defineVars, types } from "@destack/style";\nexport const room = defineVars({ margin: types.length("0px") });\n`;
             }
 
             // write a module whose one style sets the color its name gives
@@ -225,6 +232,18 @@ test("add the variables of a source dependency", async () => {
     expect(sheets).toEqual({
         "stylex.css":
             "@layer base, components;\n\n@layer priority1 {\n  :root, .xbr9v0v {\n    --x1ahd47n: 4;\n    --xz4nddh: 16px;\n    --xjh51rp: 16px;\n    --xsz97al: 80rem;\n  }\n\n  @media (width >= 64rem) {\n    :root, .xbr9v0v {\n      --x1ahd47n: 12;\n    }\n  }\n\n  @media (width >= 40rem) {\n    :root, .xbr9v0v {\n      --x1ahd47n: 8;\n      --xz4nddh: 24px;\n      --xjh51rp: 24px;\n    }\n  }\n}\n\n@layer priority2, priority3, priority4;\n\n@layer priority5 {\n  .x18cpx1y {\n    max-width: var(--xsz97al);\n  }\n}\n\n@layer priority6, priority7, priority8, priority9, priority10, priority11, priority12, priority13, priority14, priority15, priority16;\n",
+    });
+});
+
+test("layer a variable with a type like any other", async () => {
+    // build the variable, whose type StyleX leaves out of the layers
+    await using simulation = testSimulation();
+    const sheets = await stylesheets(simulation.environment("test"), "/fixture/room-solo");
+
+    // expect its type and its default in the first layer
+    expect(sheets).toEqual({
+        "stylex.css":
+            '@layer base, components;\n\n@layer priority1 {\n  @property --xyc52t6 {\n    syntax: "<length>";\n    inherits: true;\n    initial-value: 0;\n  }\n\n  :root, .xj4qhx9 {\n    --xyc52t6: 0px;\n  }\n}\n\n@layer priority2, priority3, priority4, priority5, priority6, priority7, priority8, priority9, priority10, priority11, priority12, priority13, priority14, priority15, priority16;\n',
     });
 });
 
