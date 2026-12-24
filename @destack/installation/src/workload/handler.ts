@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { HandlerAnswer, HandlerServer } from "@destack/object";
+import { Answer, HandlerServer } from "@destack/object";
 import { present } from "@destack/schema";
 import type { ObjectHandler, Package } from "@destack/object";
 
@@ -39,7 +39,7 @@ export function serveHandlers(
                     throw Failure.error(await Failure.read(answer));
                 }
 
-                return HandlerAnswer.parse(await answer.json());
+                return Answer.parse(await answer.json());
             },
         });
 
