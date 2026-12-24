@@ -318,11 +318,10 @@ export class Log {
         run: () => Promise<Page>,
         found: (page: Page) => number,
     ): Promise<Page> {
-        // name the reader and where it reads from
+        // name the reader
         const attributes = {
             "db.namespace": this.database.state.name,
             "destack.log.reader": reader,
-            "destack.log.read.after": after,
         };
 
         // read in the span, noting whether the read found changes and where it ended
@@ -331,7 +330,7 @@ export class Log {
 
         return scope.span(
             "destack.log.read",
-            attributes,
+            { ...attributes, "destack.log.read.after": after },
             async (span) => {
                 // read the page, then record its outcome and end
                 const page = await run();
