@@ -3,6 +3,7 @@ import { type Channel, Condition, LogPosition } from "@destack/db";
 import { type Environment, Telemetry, abortable } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
+    canonicalize,
     Digest,
     Format,
     type JsonObject,
@@ -27,6 +28,7 @@ import {
 import { UndoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
+import { QueryCache } from "../client/cache.ts";
 import { QuerySubject, Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
@@ -399,27 +401,25 @@ export class ObjectChannel implements ObjectRemote {
     #next = 0;
     /** The open sends, by number. */
     readonly #open = new Map<number, OpenSend>();
-    /** The undo listeners of each scope, told of each mutation as this side names it. */
-    readonly #listeners = new Map<string, Set<(mutation: string) => void>>();
     /** The predictions of each scope's mutations, which its undo stack waits for. */
     readonly #queued = new Map<string, Promise<unknown>>();
-    /** The node serving the channel, absent while none does, as the base keeps it. */
+    /** The live queries of every scope, shared by the replicas that read them. */
+    readonly #queries: QueryCache;
+    /** The node serving the channel, absent while none does. */
     #node: string | undefined;
-    /** Settles once a node serves the channel, renewed each time it stops, as the base keeps it. */
+    /** Settles once a node serves the channel, renewed each time it stops. */
     #serving = Promise.withResolvers<void>();
-    /** Ends the channel once a later build serves it, shared by the parties. */
-    readonly #refusal: AbortController;
-    /** Aborts with the error once a later build serves the channel, shared by the parties. */
-    readonly end: AbortSignal;
-    /** The party whose channel this one shares, absent for the party that joined the channel. */
-    readonly #base: ObjectChannel | undefined;
-    /** The parties sharing this one's channel, by party, which its listener hands their frames. */
-    readonly #parties = new Map<string, ObjectChannel>();
-    /** The scope parent chains cached across shared parties, by scope and target. */
+    /** Ends the channel once a later build serves it. */
+    readonly #refusal = new AbortController();
+    /** Aborts with the error once a later build serves the channel. */
+    readonly end = this.#refusal.signal;
+    /** What each scope's node answered about the types it declared, by scope and type. */
+    readonly #declared = new Map<string, Promise<DeclareAnswer>>();
+    /** The scopes' parent chains, by scope and target. */
     readonly #chains = new Map<string, Promise<readonly string[]>>();
-    /** The scopes whose replica is ready across shared parties, cleared when the node stops. */
+    /** The scopes whose replica is ready, cleared when the node stops. */
     readonly #ready = new Map<string, Promise<void>>();
-    /** The content-addressed build declarations cached across shared parties, by build and kind. */
+    /** The content-addressed build declarations, by build and kind. */
     readonly #declarations = new Map<string, Promise<graph.Declaration[]>>();
     /** The origin's declaration cache handle, opened once per channel when available. */
     #declarationCache: Promise<DeclarationCache | undefined> | undefined;
@@ -429,78 +429,44 @@ export class ObjectChannel implements ObjectRemote {
     readonly #environment: Environment;
     /** Never aborts: a channel's node does not move. */
     readonly moves = new AbortController().signal;
-    /** The serving node's connection, connecting until a node serves, shared by the parties. */
-    readonly connection: Observable<ObjectConnectionState>;
-    /** The serving node's sync, connecting until a node serves, shared by the parties. */
-    readonly sync: Observable<ObjectSync>;
+    /** The serving node's connection, connecting until a node serves. */
+    readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
+    /** The serving node's sync, connecting until a node serves. */
+    readonly sync = new Observable<ObjectSync>(ObjectSync.connecting);
 
-    /** Join a channel as one party, or share another party's, in an environment. */
-    constructor(
-        channel: Channel<unknown> | { readonly base: ObjectChannel },
-        party: string,
-        environment: Environment,
-    ) {
+    /** Join a channel as one party in an environment. */
+    constructor(channel: Channel<unknown>, party: string, environment: Environment) {
         // take the party and its calls' spans
         this.party = party;
         this.#trace = traceCalls("client", CHANNEL_SYSTEM, environment);
         this.#environment = environment;
+        this.#queries = new QueryCache(environment.clock, {});
 
-        // share another party's channel, whose listener hands this one its frames
-        if ("base" in channel) {
-            this.#base = channel.base;
-            this.#channel = channel.base.#channel;
-            this.connection = channel.base.connection;
-            this.sync = channel.base.sync;
-            this.#refusal = channel.base.#refusal;
-        }
-        // else listen for every party sharing the channel, then ask whether a node serves
-        else {
-            this.#base = undefined;
-            this.connection = new Observable<ObjectConnectionState>(
-                ObjectConnectionState.connecting,
-            );
-            this.sync = new Observable<ObjectSync>(ObjectSync.connecting);
-            this.#refusal = new AbortController();
-            this.#channel = ObjectChannel.propagate(
-                channel,
-                (to) => to === party || to === PARTIES || this.#parties.has(to),
-                (error) => {
-                    // refuse a later build's node, and report it
-                    if (ObjectError.is(error, "BUILD_CONFLICT")) {
-                        this.refuse(error);
-                    }
-                    // fail at a node of no channel format, and report it
-                    else {
-                        this.fail(error);
-                    }
-                    globalThis.reportError(error);
-                },
-                TelemetryScope.of(import.meta.destack.package, environment.telemetry),
-                environment.telemetry,
-            );
-            this.#channel.listen({ receive: (frame) => this.#route(frame) });
-            this.#channel.notify({ kind: "probe" });
-        }
-        this.end = this.#refusal.signal;
+        // listen for the party's frames, then ask whether a node serves
+        this.#channel = ObjectChannel.propagate(
+            channel,
+            (to) => to === party || to === PARTIES,
+            (error) => {
+                // refuse a later build's node, and report it
+                if (ObjectError.is(error, "BUILD_CONFLICT")) {
+                    this.refuse(error);
+                }
+                // fail at a node of no channel format, and report it
+                else {
+                    this.fail(error);
+                }
+                globalThis.reportError(error);
+            },
+            TelemetryScope.of(import.meta.destack.package, environment.telemetry),
+            environment.telemetry,
+        );
+        this.#channel.listen({ receive: (frame) => this.#route(frame) });
+        this.#channel.notify({ kind: "probe" });
     }
 
     /** Read the lock a party has on its origin until it ends. */
     static lock(party: string): string {
         return `destack:party:${party}`;
-    }
-
-    /** Open another party over this one's channel, with sends of its own. */
-    at(): ObjectChannel {
-        // open it over the channel's joining party, which lists it
-        const base = this.#base ?? this;
-        const party = new ObjectChannel(
-            { base },
-            sync.RequestId.create(this.#environment),
-            this.#environment,
-        );
-        base.#parties.set(party.party, party);
-
-        return party;
     }
 
     /** Wait until a node answers on a channel. */
@@ -556,20 +522,44 @@ export class ObjectChannel implements ObjectRemote {
         return PushResult.parse(answer);
     }
 
-    /** Declare more object types at the node, which describes those the party does not know. */
+    /** Declare object types at a scope's node once, which describes those the party lacks. */
     async declare(
         scope: string,
         types: readonly sync.ObjectTypeReference[],
         known: readonly string[],
     ): Promise<DeclareAnswer> {
-        const answer = await this.#send({
-            verb: "declare",
-            scope,
-            types: [...types],
-            known: [...known],
-        });
+        // ask for the types not asked for yet, and again after a failure
+        const keyed = new Map(
+            types.map((type) => [`${scope}\0${sync.ObjectTypeReference.key(type)}`, type]),
+        );
+        const lacking = [...keyed].filter(([key]) => !this.#declared.has(key));
+        if (lacking.length > 0) {
+            const asked = this.#send({
+                verb: "declare",
+                scope,
+                types: lacking.map(([, type]) => type),
+                known: [...known],
+            })
+                .then((answer) => DeclareAnswer.parse(answer))
+                .catch((error: unknown) => {
+                    for (const [key] of lacking) {
+                        this.#declared.delete(key);
+                    }
+                    throw error;
+                });
+            for (const [key] of lacking) {
+                this.#declared.set(key, asked);
+            }
+        }
 
-        return DeclareAnswer.parse(answer);
+        // join the answers about the types
+        const pending = new Set([...keyed.keys()].flatMap((key) => this.#declared.get(key) ?? []));
+        const answers = await Promise.all(pending);
+
+        return {
+            types: answers.flatMap((answer) => answer.types),
+            descriptions: answers.flatMap((answer) => answer.descriptions),
+        };
     }
 
     /** Search a scope on the node's server. */
@@ -620,16 +610,15 @@ export class ObjectChannel implements ObjectRemote {
         signal?: AbortSignal,
     ): Promise<graph.Declaration[]> {
         // reuse content-addressed declarations from memory, then the Cache API, then the node
-        const base = this.#base ?? this;
         const key = `${build}\0${kind.kindPackageId}\0${kind.kind}`;
-        const cached = base.#declarations.get(key);
+        const cached = this.#declarations.get(key);
         if (cached !== undefined) {
             return cached;
         }
         const pending = (async () => {
             // check the origin's Cache API directly to avoid a worker round-trip on warm loads
             const cacheKey = `https://destack.internal/declarations/${build}/${kind.kindPackageId}/${kind.kind}`;
-            const cache = await (base.#declarationCache ??= openDeclarationCache());
+            const cache = await (this.#declarationCache ??= openDeclarationCache());
             const hit = cache === undefined ? undefined : await cache.match(cacheKey);
             if (hit !== undefined) {
                 return schema.array(graph.Declaration).parse(await hit.json());
@@ -650,12 +639,12 @@ export class ObjectChannel implements ObjectRemote {
 
             return loaded;
         })().catch((error: unknown) => {
-            if (base.#declarations.get(key) === pending) {
-                base.#declarations.delete(key);
+            if (this.#declarations.get(key) === pending) {
+                this.#declarations.delete(key);
             }
             throw error;
         });
-        base.#declarations.set(key, pending);
+        this.#declarations.set(key, pending);
 
         return pending;
     }
@@ -675,7 +664,7 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Read queries of one scope once or live at the node, which selects and nests the objects. */
-    reads(scope: string): Omit<ObjectSource, "call" | "ask" | "upload"> {
+    reads(scope: string, signal: AbortSignal): Omit<ObjectSource, "call" | "ask" | "upload"> {
         const groups = schema.array(sync.AggregateGroup);
 
         return {
@@ -701,17 +690,22 @@ export class ObjectChannel implements ObjectRemote {
                     }),
                 ),
             rows: (object, query) =>
-                this.#live(
+                this.#shared(
                     ObjectChannel.#read("rows", scope, object, query),
-                    ObjectChannel.#applied(),
+                    () => ObjectChannel.#applied(),
+                    signal,
                 ),
             results: (object, query) =>
-                this.#live(ObjectChannel.#read("results", scope, object, query), (value) =>
-                    groups.parse(value),
+                this.#shared(
+                    ObjectChannel.#read("results", scope, object, query),
+                    () => (value) => groups.parse(value),
+                    signal,
                 ),
             check: (_object, check) =>
-                this.#live({ verb: "check", scope, check }, (value) =>
-                    schema.boolean().parse(value),
+                this.#shared(
+                    { verb: "check", scope, check },
+                    () => (value) => schema.boolean().parse(value),
+                    signal,
                 ),
         };
     }
@@ -741,10 +735,10 @@ export class ObjectChannel implements ObjectRemote {
         input: JsonObject,
         mutation = sync.RequestId.create(this.#environment),
     ): Submission<unknown> {
-        // tell the scope's undo listeners of a mutation the node queues
+        // order the scope's undo stack after a mutation the node queues
         const predicted = Promise.withResolvers<unknown>();
         if (object.storage !== "ephemeral" && object.storage !== "local") {
-            this.#queue(scope, mutation, predicted.promise);
+            this.#queue(scope, predicted.promise);
         }
 
         // take the node's prediction, then the home's answer
@@ -800,9 +794,9 @@ export class ObjectChannel implements ObjectRemote {
         run: (mutation: MutationContext) => Promise<Value>,
         id = sync.RequestId.create(this.#environment),
     ): Submission<Value> {
-        // tell the scope's undo listeners of the mutation at once
+        // order the scope's undo stack after the mutation
         const predictedThere = Promise.withResolvers<void>();
-        this.#queue(scope, id, predictedThere.promise);
+        this.#queue(scope, predictedThere.promise);
         const calls: SendOf<"invoke">[] = [];
         let opened = Promise.withResolvers<void>();
         let stage: MutationStage = "sent";
@@ -946,29 +940,28 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Read a scope's chain at a scope's node. */
     chain(scope: string, of: string): Promise<readonly string[]> {
-        // reuse a scope's complete parent chain across every party sharing this channel
-        const base = this.#base ?? this;
+        // reuse a scope's complete parent chain
         const key = `${scope}\0${of}`;
-        const cached = base.#chains.get(key);
+        const cached = this.#chains.get(key);
         if (cached !== undefined) {
             return cached;
         }
         const pending = this.#send({ verb: "chain", scope, of })
             .then((answer) => {
                 const chain = schema.array(schema.string()).parse(answer);
-                if (chain.at(-1) !== sync.Scope.universe.id && base.#chains.get(key) === pending) {
-                    base.#chains.delete(key);
+                if (chain.at(-1) !== sync.Scope.universe.id && this.#chains.get(key) === pending) {
+                    this.#chains.delete(key);
                 }
 
                 return chain;
             })
             .catch((error: unknown) => {
-                if (base.#chains.get(key) === pending) {
-                    base.#chains.delete(key);
+                if (this.#chains.get(key) === pending) {
+                    this.#chains.delete(key);
                 }
                 throw error;
             });
-        base.#chains.set(key, pending);
+        this.#chains.set(key, pending);
 
         return pending;
     }
@@ -990,27 +983,26 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Settle once the scope's node has the caller's access rows. */
     ready(scope: string): Promise<void> {
-        // reuse a scope's readiness across every party sharing this channel until the node stops
-        const base = this.#base ?? this;
-        const cached = base.#ready.get(scope);
+        // reuse a scope's readiness until the node stops
+        const cached = this.#ready.get(scope);
         if (cached !== undefined) {
             return cached;
         }
         const pending = this.#send({ verb: "ready", scope })
             .then(() => undefined)
             .catch((error: unknown) => {
-                if (base.#ready.get(scope) === pending) {
-                    base.#ready.delete(scope);
+                if (this.#ready.get(scope) === pending) {
+                    this.#ready.delete(scope);
                 }
                 throw error;
             });
-        base.#ready.set(scope, pending);
+        this.#ready.set(scope, pending);
 
         return pending;
     }
 
     /** The person's undo and redo at the node, for one scope. */
-    undoStack(scope: string): ObjectReplica["$undoStack"] {
+    undoStack(scope: string): Omit<ObjectReplica["$undoStack"], "listen"> {
         // undo or redo, taking the prediction first
         const toggle = (verb: "undo" | "redo"): Submission<boolean> => {
             // take the prediction once the party's follows show it, the home's answer from its answer
@@ -1056,25 +1048,13 @@ export class ObjectChannel implements ObjectRemote {
                     AbortSignal.any([signal, this.end]),
                     (take) => ({ value: (value) => take(history.parse(value)) }),
                 ),
-            listen: (listener) => {
-                const listeners = this.#listeners.get(scope) ?? new Set();
-                this.#listeners.set(scope, listeners.add(listener));
-
-                return () => void listeners.delete(listener);
-            },
         };
     }
 
-    /** Order a scope's undo stack after a mutation the node queues, and tell its listeners. */
-    #queue(scope: string, mutation: string, predicted: Promise<unknown>): void {
-        // read and toggle the stack only once the prediction joined it, failed or not
+    /** Read and toggle a scope's undo stack only once a prediction joined it, failed or not. */
+    #queue(scope: string, predicted: Promise<unknown>): void {
         const settled = predicted.catch(() => undefined);
         this.#queued.set(scope, Promise.all([this.#settled(scope), settled]));
-
-        // tell the listeners
-        for (const listener of this.#listeners.get(scope) ?? []) {
-            listener(mutation);
-        }
     }
 
     /** Settle once the scope's mutations queued so far are predicted. */
@@ -1187,6 +1167,29 @@ export class ObjectChannel implements ObjectRemote {
         });
     }
 
+    /** Follow a send for one reader until its signal aborts, sharing the same send's follow. */
+    #shared<Value>(
+        send: Send,
+        parser: () => (value: unknown) => Value,
+        signal: AbortSignal,
+    ): Subscription<Value> {
+        // share the follow, and let go once
+        const live = this.#queries.subscribe(canonicalize(send), () => this.#live(send, parser()));
+        const close = async () => {
+            signal.removeEventListener("abort", abort);
+            await live.close();
+        };
+        const abort = () => void close().catch(reportError);
+        signal.addEventListener("abort", abort, { once: true });
+
+        // end a read of a closed tab at once
+        if (signal.aborted) {
+            abort();
+        }
+
+        return { ...live, close };
+    }
+
     /** Follow a send at the node, giving each value to its observers before its position. */
     #live<Value>(send: Send, parse: (value: unknown) => Value): Subscription<Value> {
         // take each position the node sends with its changed value, a complete one making the query ready
@@ -1265,22 +1268,13 @@ export class ObjectChannel implements ObjectRemote {
     async close(): Promise<void> {
         // cancel the party's sends, as their owner leaving
         const left = new DOMException("the party left the channel", "AbortError");
-        const parties = this.#base === undefined ? [this, ...this.#parties.values()] : [this];
-        for (const party of parties) {
-            for (const id of party.#open.keys()) {
-                party.#abandon(id, left);
-            }
+        for (const id of this.#open.keys()) {
+            this.#abandon(id, left);
         }
 
-        // leave a shared channel to the party that joined it
-        if (this.#base !== undefined) {
-            this.#base.#parties.delete(this.party);
-        }
-        // else close it with every party sharing it
-        else {
-            this.#parties.clear();
-            await this.#channel.close();
-        }
+        // end its queries, then leave
+        await this.#queries.close();
+        await this.#channel.close();
     }
 
     /** Abandon an open send at the node and fail it here, once. */
@@ -1329,10 +1323,9 @@ export class ObjectChannel implements ObjectRemote {
     ): Promise<JsonValue> {
         // wait for the node unless abandoned first, then number the send
         const { signal, page = () => {}, value = () => {}, advance = () => {} } = options;
-        const base = this.#base ?? this;
         await (signal === undefined
-            ? base.#serving.promise
-            : abortable(base.#serving.promise, signal));
+            ? this.#serving.promise
+            : abortable(this.#serving.promise, signal));
         const id = this.#next;
         this.#next += 1;
         const answered = Promise.withResolvers<JsonValue>();
@@ -1368,7 +1361,7 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Take the node's presence for every party, or hand an answer to the party it answers. */
+    /** Take the node's presence, or an answer to one of the party's sends. */
     #route(frame: ChannelFrame): void {
         // skip every frame once a later build serves
         if (this.end.aborted) {
@@ -1387,44 +1380,40 @@ export class ObjectChannel implements ObjectRemote {
         else if (frame.kind === "stopped") {
             this.#stop("stopped");
         }
-        // hand an answer to the party it answers
-        else if ("to" in frame) {
-            const party = this.#parties.get(frame.to) ?? this;
-            party.#receive(frame);
+        // take an answer
+        else {
+            this.#receive(frame);
         }
     }
 
-    /** Fail every party's open sends, and the later ones until a node serves. */
+    /** Fail the open sends, and the later ones until a node serves. */
     fail(error: unknown): void {
         this.#leave(error, (open) => open.fail(error));
     }
 
-    /** Fail every party's sends at a later build's node for good, except the values of follows. */
+    /** Fail the sends at a later build's node for good, except the values of follows. */
     refuse(error: unknown): void {
         this.#refusal.abort(error);
         this.#leave(error, (open) => open.refuse(error));
     }
 
-    /** End every party's open sends, and fail the later ones until a node serves. */
+    /** End the open sends, and fail the later ones until a node serves. */
     #leave(error: unknown, end: (open: OpenSend) => void): void {
-        // leave the node, and fail the waiting and later sends at the joining party
-        const base = this.#base ?? this;
-        base.#node = undefined;
-        base.#ready.clear();
-        base.#serving.reject(error);
-        base.#serving = Promise.withResolvers<void>();
-        base.#serving.reject(error);
-        base.#serving.promise.catch(() => {});
+        // leave the node, and fail the waiting and later sends
+        this.#node = undefined;
+        this.#ready.clear();
+        this.#serving.reject(error);
+        this.#serving = Promise.withResolvers<void>();
+        this.#serving.reject(error);
+        this.#serving.promise.catch(() => {});
 
-        // end the open sends of every party
-        for (const party of [base, ...base.#parties.values()]) {
-            for (const open of party.#open.values()) {
-                end(open);
-            }
+        // end the open sends
+        for (const open of this.#open.values()) {
+            end(open);
         }
     }
 
-    /** Send once a node serves, sending every party's open reads and mutations to a new one. */
+    /** Send once a node serves, sending the open reads and mutations to a new one. */
     #serve(frame: Extract<ChannelFrame, { readonly kind: "serving" }>, isNew: boolean): void {
         // let the waiting sends go, and the later ones after a failure
         const serving = Promise.withResolvers<void>();
@@ -1435,10 +1424,8 @@ export class ObjectChannel implements ObjectRemote {
 
         // send the open ones again
         if (isNew) {
-            for (const party of [this, ...this.#parties.values()]) {
-                for (const [id, open] of party.#open) {
-                    this.#channel.notify({ kind: "send", from: party.party, id, send: open.send });
-                }
+            for (const [id, open] of this.#open) {
+                this.#channel.notify({ kind: "send", from: this.party, id, send: open.send });
             }
         }
 
@@ -1480,7 +1467,7 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Leave an ended node, keeping every party's reads and mutations for the next one. */
+    /** Leave an ended node, keeping the open reads and mutations for the next one. */
     #stop(reason: "stopped" | "replaced"): void {
         // wait for the next node
         this.#node = undefined;
@@ -1490,18 +1477,14 @@ export class ObjectChannel implements ObjectRemote {
         this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
 
         // keep what the next node takes again, and fail the rest
-        for (const party of [this, ...this.#parties.values()]) {
-            for (const [id, open] of party.#open) {
-                if (REPEATED.has(open.send.verb)) {
-                    party.#open.set(id, { ...open, send: open.repeat() });
-                } else {
-                    party.#open.delete(id);
-                    open.fail(
-                        ObjectChannel.#unavailable(
-                            `the channel's replica is unavailable: ${reason}`,
-                        ),
-                    );
-                }
+        for (const [id, open] of this.#open) {
+            if (REPEATED.has(open.send.verb)) {
+                this.#open.set(id, { ...open, send: open.repeat() });
+            } else {
+                this.#open.delete(id);
+                open.fail(
+                    ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
+                );
             }
         }
     }

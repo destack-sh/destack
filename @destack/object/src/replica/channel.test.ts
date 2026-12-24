@@ -26,20 +26,6 @@ const note = defineObject(
     (method) => ({ update: method.update() }),
 );
 
-/** A person's cursor in an inbox. */
-const cursor = defineObject(
-    {
-        name: "cursor",
-        plural: "cursors",
-        title: t`${plural(argument("count"), { one: "cursor", other: "cursors" })}`,
-        scope: space,
-        storage: "ephemeral",
-        fields: { position: field.number() },
-        access: { permissions: ["write"] },
-    },
-    (method) => ({ update: method.update() }),
-);
-
 /** A send a node hears from a party. */
 const SentFrame = schema
     .object({
@@ -165,10 +151,10 @@ test("resend reads and fail writes after a node change", async () => {
     await described;
 });
 
-test("send a later party's mutation to a serving node once", async () => {
+test("send a mutation to a serving node once", async () => {
     // join a tab's party to the device channel
     const environment = new BrowserSimulation(testSimulation()).environment("browser");
-    const base = new ObjectChannel(
+    const party = new ObjectChannel(
         broadcastChannel("destack:notes", environment),
         "tab",
         environment,
@@ -195,26 +181,24 @@ test("send a later party's mutation to a serving node once", async () => {
         },
     });
 
-    // read once the node serves, then change a note as a later party
+    // read once the node serves, then change a note
     const hear = async (count: number) => {
         for (let tick = 0; tick < 20 && heard.length < count; tick += 1) {
             await environment.clock.sleep(0);
         }
     };
     serve();
-    const described = base.describe("inbox").catch(() => undefined);
+    const described = party.describe("inbox").catch(() => undefined);
     await hear(1);
-    const party = base.at();
     party.mutate("inbox", note, "update", {}, "request-note");
     await hear(2);
 
-    // tell the node's sync again, then read as the later party
+    // tell the node's sync again, then read
     serve();
     const read = party.describe("inbox").catch(() => undefined);
     await hear(3);
     expect(heard).toEqual(["describe", "mutate", "describe"]);
     await party.close();
-    await base.close();
     await Promise.all([described, read]);
 });
 
@@ -289,7 +273,7 @@ test("fail the readiness of a refused follow beside its value", async () => {
     // follow two checks, giving one a value before every home answered
     const { party, heard, notify, serve } = openParty();
     serve("node-1");
-    const reads = party.reads("inbox");
+    const reads = party.reads("inbox", new AbortController().signal);
     const follows = ["note-1", "note-2"].map((id) =>
         reads.check(note, { ...note.policy.reference("inbox", id), permission: "write" }),
     );
@@ -398,22 +382,4 @@ test("fail a send the node refuses", async () => {
         "FRAME_INVALID",
         'frame is invalid: ✖ Unrecognized keys: "scope", "id"\n  → at send.types[0]',
     ]);
-});
-
-test("tell undo listeners of stored changes only", async () => {
-    // open a party whose node never serves
-    const environment = new BrowserSimulation(testSimulation()).environment("browser");
-    const party = new ObjectChannel(
-        broadcastChannel("destack:notes", environment),
-        "tab",
-        environment,
-    );
-    onTestFinished(() => party.close());
-    const told: string[] = [];
-    party.undoStack("inbox").listen((mutation) => told.push(mutation));
-
-    // change a note and a cursor
-    party.mutate("inbox", note, "update", {}, "request-note");
-    party.mutate("inbox", cursor, "update", {}, "request-cursor");
-    expect(told).toEqual(["request-note"]);
 });

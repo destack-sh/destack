@@ -123,6 +123,9 @@ import {
 /** The status code of a span that did not fail, as OpenTelemetry's `SpanStatusCode.UNSET`. */
 const UNSET_STATUS = 0;
 
+/** The kind of a caller's span, as OpenTelemetry's `SpanKind.CLIENT` numbers it. */
+const CLIENT_KIND = 2;
+
 /** The encoder of the stored exports' bodies. */
 const ENCODER = new TextEncoder();
 
@@ -590,7 +593,10 @@ test("cancel a closed follow's call", async () => {
 
     // read the party's rows call, ended by the close
     const calls = simulation.telemetry.spans.filter(
-        (span) => span.name === "rows" && span.attributes["rpc.system.name"] === "destack.channel",
+        (span) =>
+            span.name === "rows" &&
+            isCaller(span.kind) &&
+            span.attributes["rpc.system.name"] === "destack.channel",
     );
 
     // expect the close to cancel the call, which is not a fault of it
@@ -609,7 +615,10 @@ test("close a party before its follow", async () => {
 
     // read the party's rows call, ended by the party leaving
     const calls = simulation.telemetry.spans.filter(
-        (span) => span.name === "rows" && span.attributes["rpc.system.name"] === "destack.channel",
+        (span) =>
+            span.name === "rows" &&
+            isCaller(span.kind) &&
+            span.attributes["rpc.system.name"] === "destack.channel",
     );
 
     // expect the leave to cancel the call, which is not a fault of it, and the follow's close to add nothing
@@ -952,6 +961,156 @@ test("open another scope over a party", async () => {
     expect(names).toEqual(["Travel", "Work"]);
 });
 
+test("share a page's reads among its panels until the last closes", async () => {
+    // open a page's tab over its device, and two panels of the space over it, one with drafts
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note, draft };
+    const caller = principal.user.reference("universe", alice);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const election = openElection(
+        deviceWorker({
+            database: await deviceDatabase(objects, environment),
+            objects,
+            caller,
+            device: browser,
+            remote: (scope: string) => connection(alice).at(scope),
+            environment,
+        }),
+        environment,
+    );
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election,
+    });
+    onTestFinished(() => tab.$close());
+    const list = tab.$at(spaceId, { notebook, note, draft });
+    const inspector = tab.$at(spaceId, { notebook, note });
+    await tab.$ready;
+
+    // record what the page asks its device
+    const asked: string[] = [];
+    const channel = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => channel.close());
+    channel.listen({
+        receive: (message) => {
+            const { frame } = ChannelEnvelope.parse(message);
+            const sent = ChannelFrame.parse(frame);
+            if (sent.kind === "send") {
+                asked.push(sent.send.verb);
+            }
+        },
+    });
+
+    // declare one more type and follow the same notebooks in both panels
+    await Promise.all(
+        [list, inspector].map(async (each) => await each.$declare([relationship.typeReference])),
+    );
+    const [listed, inspected] = [list, inspector].map((each) =>
+        each.notebook.findMany().subscribe(),
+    );
+    const followed = present(inspected, "the inspector's notebooks");
+    await Promise.all([present(listed, "the list's notebooks").ready, followed.ready]);
+    const shared = asked.slice();
+
+    // write in the list, telling its undo listeners alone, and only of what is undone, then close it
+    const told: string[] = [];
+    list.$undoStack.listen(() => told.push("list"));
+    inspector.$undoStack.listen(() => told.push("inspector"));
+    await list.draft.create({ text: "Packing list" });
+    await list.notebook.create({ name: "Travel" });
+    await list.$close();
+
+    // write as the page, and read in the panel left
+    await tab.notebook.create({ name: "Work" });
+    const names = (await followed.read()).map((row) => row.name).toSorted();
+
+    // expect one question per type and query, and the panel left reading on
+    expect({ shared, told, names, isOneParty: list.$party === inspector.$party }).toEqual({
+        shared: ["declare", "rows"],
+        told: ["list"],
+        names: ["Travel", "Work"],
+        isOneParty: false,
+    });
+});
+
+test("show a person in the panels left on a board", async () => {
+    // serve who is on a board: one row for each party of a person
+    const viewer = defineObject(
+        {
+            name: "viewer",
+            plural: "viewers",
+            title: t`${plural(argument("count"), { one: "viewer", other: "viewers" })}`,
+            scope: space,
+            storage: "ephemeral",
+            fields: { owner: field.subject().caller(), party: field.string() },
+            constraints: { owner: { kind: "unique", on: ["scope", "owner", "party"] } },
+            access: { permissions: ["write"] },
+        },
+        (method) => ({ create: method.create(), delete: method.delete() }),
+    );
+    const viewers = definePackage({ ...testIdentity, objects: [viewer] });
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const home = await TestObjectStore.open({
+        packages: [viewers],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+        simulation,
+        node: "browser",
+    });
+    onTestFinished(() => home[Symbol.asyncDispose]());
+
+    // open a page's tab over her device, and two panels showing her
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { space, viewer };
+    const connection = home.as(alice).connect(viewers);
+    const election = openElection(
+        deviceWorker({
+            database: await deviceDatabase(objects, environment),
+            objects,
+            caller,
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) => connection.at(scope),
+            environment,
+        }),
+        environment,
+    );
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election,
+    });
+    onTestFinished(() => tab.$close());
+    const panels = [tab.$at(spaceId, objects), tab.$at(spaceId, objects)] as const;
+    const [list, page] = panels;
+    const shown = await Promise.all(
+        panels.map(async (each) => await each.viewer.create({ party: each.$party })),
+    );
+    const parties = async () => (await tab.viewer.findMany()).map(({ party }) => party).toSorted();
+    const both = [list.$party, page.$party].toSorted();
+    await vi.waitFor(async () => expect(await parties()).toEqual(both));
+
+    // leave the board in one panel, as its view does, and close it
+    await list.viewer.delete({ id: present(shown[0], "the list's viewer").id });
+    await list.$close();
+
+    // expect the other panel's alone
+    await vi.waitFor(async () => expect(await parties()).toEqual([page.$party]));
+});
+
 test("declare described types through the device", async () => {
     // open a device and a tab of local drafts
     const simulation = testSimulation();
@@ -1044,7 +1203,7 @@ test("read through a device restart", async () => {
     );
     onTestFinished(() => party.close());
     await party.declare(spaceId, [notebook.typeReference], []);
-    const followed = party.reads(spaceId).rows(notebook, {});
+    const followed = party.reads(spaceId, new AbortController().signal).rows(notebook, {});
     onTestFinished(() => followed.close());
     const names = async () => (await followed.read()).map((row) => row["name"]);
     const before = await names();
@@ -1080,13 +1239,14 @@ test("describe the declared types a party lacks", async () => {
         environment,
     })(() => undefined, new AbortController().signal);
     onTestFinished(() => stop());
-    const party = new ObjectChannel(
-        broadcastChannel("destack:notes", environment),
-        RequestId.create(environment),
-        environment,
-    );
-    onTestFinished(() => party.close());
     const declare = async (known: readonly string[]) => {
+        // ask as a party of its own
+        const party = new ObjectChannel(
+            broadcastChannel("destack:notes", environment),
+            RequestId.create(environment),
+            environment,
+        );
+        onTestFinished(() => party.close());
         const answer = await party.declare(spaceId, [notebook.typeReference], known);
 
         return {
@@ -1209,7 +1369,7 @@ test("keep a follow whole through a device restart", async () => {
 
     // follow a notebook whole, recording each value
     await party.mutate(spaceId, notebook, "create", { name: "Travel" });
-    const followed = party.reads(spaceId).rows(notebook, {});
+    const followed = party.reads(spaceId, new AbortController().signal).rows(notebook, {});
     onTestFinished(() => followed.close());
     await followed.ready;
     const seen: (readonly unknown[])[] = [];
@@ -1267,7 +1427,10 @@ test("send a tab a count once it is complete", async () => {
     });
 
     // count the notebooks from a tab while the home is silent, then answering
-    const source = { ...party.reads(spaceId), ...ObjectSource.readOnly("a party's query") };
+    const source = {
+        ...party.reads(spaceId, new AbortController().signal),
+        ...ObjectSource.readOnly("a party's query"),
+    };
     const query = ObjectCollection.each(source, objects, () => ({
         subject: undefined,
         scope: "space-1",
@@ -1585,7 +1748,7 @@ test("read a principal's type through the device", async () => {
         access: { represents: principal.agent, permissions: ["read", "write"] },
     });
     const { party } = await openParty({ agent });
-    const followed = party.reads(spaceId).rows(agent, {});
+    const followed = party.reads(spaceId, new AbortController().signal).rows(agent, {});
     onTestFinished(() => followed.close());
 
     expect({ package: agent.typeReference.packageId, rows: await followed.read() }).toEqual({
@@ -3145,7 +3308,7 @@ async function openParty(extra: Readonly<Record<string, ObjectType>> = {}) {
     );
     onTestFinished(() => party.close());
     const source = {
-        ...party.reads(spaceId),
+        ...party.reads(spaceId, new AbortController().signal),
         ...ObjectSource.readOnly("a party's query"),
     };
     const query = ObjectCollection.each(source, objects, () => ({
@@ -3156,6 +3319,11 @@ async function openParty(extra: Readonly<Record<string, ObjectType>> = {}) {
     }));
 
     return { simulation, environment, party, query };
+}
+
+/** Check whether a span's kind is its caller's. */
+function isCaller(kind: number): boolean {
+    return kind === CLIENT_KIND;
 }
 
 /** Stand for the notes device's election with a worker for the rest of the test. */

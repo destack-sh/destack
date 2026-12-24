@@ -781,7 +781,11 @@ export interface ObjectDefinition<
     readonly predefined?: readonly Row[];
 }
 
-/** Where objects live: durable, ephemeral, external, local, or the event log. */
+/**
+ * Where objects live: durable, ephemeral, external, local, or the event log.
+ *
+ * An ephemeral object ends with its writer: the connection or, in a browser, the whole page.
+ */
 export type ObjectStorage = "durable" | "ephemeral" | "external" | "local" | "events";
 
 /** The event log with a type's objects, with when its events flush and how long they stay. */

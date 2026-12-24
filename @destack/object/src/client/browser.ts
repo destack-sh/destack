@@ -1,7 +1,7 @@
 import { ObjectStoreDescription } from "./description.ts";
 import { type JsonObject, present } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
-import type { Environment } from "@destack/environment";
+import { type Environment, waitAborted } from "@destack/environment";
 import type { BrowserTabEnvironment, DeviceElection } from "./election.ts";
 import type {} from "@destack/environment/browser";
 import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
@@ -11,7 +11,6 @@ import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.
 import { ObjectReplica } from "./replica.ts";
 import { Subscription } from "./query.ts";
 import { TextDocument } from "./text.ts";
-import { QueryCache } from "./cache.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -35,6 +34,8 @@ export class ChannelReplica<
     readonly $scope: string;
     /** The calling principal. */
     readonly $caller: Subject;
+    /** The party the tab shows its person as, such as one panel of a page. */
+    readonly $party: string;
     /** The object types the tab reads and writes, followed as declarations add more. */
     readonly $objects: Observable<readonly ObjectType[]>;
     /** The environment the tab runs in. */
@@ -48,27 +49,22 @@ export class ChannelReplica<
     readonly $undoStack: ObjectReplica["$undoStack"];
     /** Settles once the device has the caller's access rows, or refuses with why not. */
     readonly $ready: Promise<void>;
-    /** The device the tab reads and writes through, as a party sharing the page's one channel. */
+    /** The device the page's tabs read and write through, as one party of its channel. */
     readonly #remote: ObjectChannel;
-    /** The tab's live queries, shared by their readers and kept live a while after the last. */
-    readonly #queries: QueryCache;
+    /** What the tab tells of each mutation it writes. */
+    readonly #listeners = new Set<(mutation: string) => void>();
     /** The page's election of the device. */
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
     readonly #base: ChannelReplica | undefined;
     /** The types the page's tabs declared, shared with the base tab. */
     readonly #pool: ObjectTypePool;
-    /** Resolves as the tab closes, which releases its lock. */
-    readonly #closed = Promise.withResolvers<void>();
-    /** Settles once the tab has its lock, which tells the device the tab is there. */
+    /** Aborts as the tab closes, which ends its reads. */
+    readonly #closing = new AbortController();
+    /** Settles once the page has its lock, which tells the device the page is there. */
     readonly #locked: Promise<void>;
     /** Settles once the declarations so far are done. */
     #declaring: Promise<void> = Promise.resolve();
-
-    /** The party the tab writes as on the device's channel. */
-    get $party(): string {
-        return this.#remote.party;
-    }
 
     /** The device's sync: its connection and the changes it pushes. */
     get $sync(): Observable<ObjectSync> {
@@ -93,6 +89,7 @@ export class ChannelReplica<
         this.#base = base;
         this.$scope = options.scope;
         this.$caller = options.caller;
+        this.$party = RequestId.create(options.environment);
         this.$objects = new Observable<readonly ObjectType[]>(
             RelationGraph.withExtensions(Object.values(options.objects)),
         );
@@ -106,49 +103,26 @@ export class ChannelReplica<
             }
         }
 
-        // share each query among the tab's readers
+        // read with the page's other tabs until the tab closes
         this.$environment = options.environment;
-        this.#queries = new QueryCache(options.environment.clock, {});
-        const reads = remote.reads(options.scope);
         this.$source = {
-            ...reads,
-            rows: (object, query) =>
-                this.#queries.subscribe(QueryCache.key("rows", object, query), () =>
-                    reads.rows(object, query),
-                ),
-            results: (object, query) =>
-                this.#queries.subscribe(QueryCache.key("results", object, query), () =>
-                    reads.results(object, query),
-                ),
+            ...remote.reads(options.scope, this.#closing.signal),
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a tab's replica"),
         };
         this.$end = remote.end;
-        this.$undoStack = remote.undoStack(options.scope);
+        this.$undoStack = {
+            ...remote.undoStack(options.scope),
+            listen: (listener) => {
+                this.#listeners.add(listener);
 
-        // have the party's lock until the tab closes, or the browser releases it after a crash
-        const locked = Promise.withResolvers<void>();
-        this.#locked = locked.promise;
-        this.#locked.catch(() => {});
-        options.environment.locks
-            .request(ObjectChannel.lock(remote.party), {}, async () => {
-                locked.resolve();
-                await this.#closed.promise;
-            })
-            .catch(locked.reject);
+                return () => void this.#listeners.delete(listener);
+            },
+        };
 
-        // end the tab's sends once the election fails
-        options.election.failed.catch((error: unknown) => {
-            // leave the followed values to a page of an earlier build
-            if (ObjectError.is(error, "BUILD_CONFLICT")) {
-                remote.refuse(error);
-            }
-            // fail them all without a device
-            else {
-                remote.fail(error);
-            }
-        });
+        // join the page's lock and its device
+        this.#locked = base === undefined ? this.#join(options.election) : base.#locked;
 
         // be ready once the device has the scope's access rows
         this.$ready = remote.ready(options.scope);
@@ -159,6 +133,33 @@ export class ChannelReplica<
             this.$context(),
         );
         ObjectCollection.define(this, collections);
+    }
+
+    /** Take the page's lock on the device's channel, and end its sends once the election fails. */
+    #join(election: DeviceElection): Promise<void> {
+        // have the party's lock until the page leaves, or the browser releases it after a crash
+        const locked = Promise.withResolvers<void>();
+        locked.promise.catch(() => {});
+        this.$environment.locks
+            .request(ObjectChannel.lock(this.#remote.party), {}, async () => {
+                locked.resolve();
+                await waitAborted(this.#closing.signal);
+            })
+            .catch(locked.reject);
+
+        // end the page's sends once the election fails
+        election.failed.catch((error: unknown) => {
+            // leave the followed values to a page of an earlier build
+            if (ObjectError.is(error, "BUILD_CONFLICT")) {
+                this.#remote.refuse(error);
+            }
+            // fail them all without a device
+            else {
+                this.#remote.fail(error);
+            }
+        });
+
+        return locked.promise;
     }
 
     /** Open a tab's replica of one scope over the person's device on the origin's channel. */
@@ -224,14 +225,20 @@ export class ChannelReplica<
         const mutation = RequestId.create(this.$environment);
         const call = () => this.#remote.mutate(this.$scope, object, name, input, mutation);
 
-        // show an ephemeral row once the device can tell the tab ends
+        // show an ephemeral row once the device can tell the page ends
         if (object.storage === "ephemeral") {
             const done = this.#locked.then(async () => await call());
 
             return new Submission(done, done);
         }
 
-        return call();
+        // tell of a mutation the undo stack takes
+        const submission = call();
+        if (object.storage !== "local") {
+            this.#tell(mutation);
+        }
+
+        return submission;
     }
 
     /** Call an object type's method that reads by name at its home, through the device. */
@@ -241,7 +248,19 @@ export class ChannelReplica<
 
     /** Predict several calls together at the device and queue them as one mutation. */
     $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
-        return this.#remote.mutation(this.$scope, run, RequestId.create(this.$environment));
+        // queue it, then tell of it
+        const id = RequestId.create(this.$environment);
+        const submission = this.#remote.mutation(this.$scope, run, id);
+        this.#tell(id);
+
+        return submission;
+    }
+
+    /** Tell the tab's listeners of a mutation it queued. */
+    #tell(mutation: string): void {
+        for (const listener of this.#listeners) {
+            listener(mutation);
+        }
     }
 
     /** Remove a refused or a failing change at the device once its person dismisses it. */
@@ -374,7 +393,7 @@ export class ChannelReplica<
         const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
         const tab = new ChannelReplica(
-            this.#remote.at(),
+            this.#remote,
             { objects, scope, caller, election, environment },
             this.#base ?? this,
         );
@@ -383,10 +402,12 @@ export class ChannelReplica<
         return tab as ChannelReplica<Selected> & ObjectClient<Selected>;
     }
 
-    /** Abandon the tab's sends, and leave the device's channel as the tab that joined it. */
+    /** End the tab's reads, and leave the device's channel as the tab that joined it. */
     async $close(): Promise<void> {
-        await this.#queries.close();
-        await this.#remote.close();
-        this.#closed.resolve();
+        // leave the channel before the page's lock, which tells the device the page ended
+        if (this.#base === undefined) {
+            await this.#remote.close();
+        }
+        this.#closing.abort();
     }
 }
