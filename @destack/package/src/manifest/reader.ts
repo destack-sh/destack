@@ -392,6 +392,17 @@ export class BuildReader {
         return [...new Map(files.map((file) => [file.path, file])).values()];
     }
 
+    /** List what runtimes read of a build beside the bundle linking it: its lists and catalogs. */
+    async linkedFiles(runtimes: readonly Runtime[]): Promise<PackageFile[]> {
+        // leave out the files below each output's directory
+        const files = await this.runFiles(runtimes);
+        const directories = Object.values(this.manifest.outputs).map(
+            (output) => `${output.directory}/`,
+        );
+
+        return files.filter((file) => !directories.some((each) => file.path.startsWith(each)));
+    }
+
     /** List the manifest's own list files: its lists, states and each output's. */
     lists(): PackageFile[] {
         const { files, declarations, relationships, states, outputs, exports } =
