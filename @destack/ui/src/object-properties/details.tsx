@@ -20,6 +20,10 @@ import {
 
 /** The styles of the details. */
 const styles = style.create({
+    // set the details apart from the text below
+    details: {
+        paddingBlockEnd: space[4],
+    },
     // align the icon with the labels
     whole: {
         alignSelf: "flex-start",
@@ -36,7 +40,7 @@ export function ObjectDetails(properties: {
 
     return (
         <FieldSizeContext value="sm">
-            <ObjectProperties data-slot="object-details" xstyle={touch}>
+            <ObjectProperties data-slot="object-details" xstyle={[touch, styles.details]}>
                 <VisuallyHidden>
                     <ObjectPropertiesTitle>
                         {locale().render(t.context("title")`Details`)}
