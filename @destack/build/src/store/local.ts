@@ -1451,7 +1451,7 @@ export class LocalBuildStore
         }
     }
 
-    /** Remove a store's directory and its lock unless open or linked by a live layer symlink. */
+    /** Remove a store's directory and its lock unless open or rooted by a directory in use. */
     static async #removeIdle(
         directory: string,
         environment: Environment<"files" | "process" | "host">,
@@ -1466,14 +1466,14 @@ export class LocalBuildStore
                 : await files.tryLock(join(directory, STORE_LOCK), "exclusive");
         let staged: string | undefined;
         try {
-            // keep a store whose cached layers still have live symlinks on disk
+            // keep a store a directory still roots builds in
             if (idle !== undefined) {
                 const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-                const linked = await LocalBuildStore.#liveLink(directory, environment);
-                if (linked !== undefined) {
+                const rooted = await LocalBuildStore.#liveRoot(directory, environment);
+                if (rooted !== undefined) {
                     scope.log.info("destack.build.store.kept", {
                         "destack.build.path": directory,
-                        "destack.build.root": linked,
+                        "destack.build.root": rooted,
                     });
                 }
                 // rename the store aside atomically while locked, then remove its lock
@@ -1500,8 +1500,8 @@ export class LocalBuildStore
         }
     }
 
-    /** Find a live symlink rooted in a store that still points inside it. */
-    static async #liveLink(
+    /** Find a directory that still roots builds in a store, or a symlink pointing inside it. */
+    static async #liveRoot(
         directory: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<string | undefined> {
@@ -1535,12 +1535,17 @@ export class LocalBuildStore
             await database.close();
         }
 
-        // check whether any rooted path is still a symlink targeting inside this store
+        // find the first rooted path in use
         const real = await files.realPath(directory);
         for (const row of rows) {
             const path = row.name.slice(DIRECTORY_ROOT_PREFIX.length);
             const status = await files.lstat(path).catch(FileSystemError.absent);
-            if (status?.kind === "symlink") {
+            // take a directory as it is
+            if (status?.kind === "directory") {
+                return path;
+            }
+            // take a symlink that targets inside this store
+            else if (status?.kind === "symlink") {
                 const target = await files.realPath(path).catch(FileSystemError.absent);
                 if (target !== undefined) {
                     const inside = relative(real, target);

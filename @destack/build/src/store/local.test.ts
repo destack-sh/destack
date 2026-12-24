@@ -1566,6 +1566,34 @@ test("keep another version's store while a linked layer points into it", async (
     });
 });
 
+test("keep another version's store while a directory roots its builds", async () => {
+    // root a build for a directory, then move the store to another toolchain version
+    const environment = testSimulation().environment("test");
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("test-stores-");
+    const directory = await files.makeTemporaryDirectory("test-world-");
+    {
+        await using store = await LocalBuildStore.open(root, environment);
+        const build = await store.put(
+            await written("export const answer = 47;\n", environment.crypto),
+        );
+        await store.rootDirectory(directory, new Set([await imageAlone(store, build)]));
+    }
+    const other = join(root, "v1.1");
+    await files.rename(join(root, LocalBuildStore.version), other);
+
+    // keep the store while the directory exists, and remove it after
+    await LocalBuildStore.collect(root, environment);
+    const isKept = await files.exists(other);
+    await files.remove(directory, { recursive: true });
+    await LocalBuildStore.collect(root, environment);
+
+    expect({ isKept, isRemoved: !(await files.exists(other)) }).toEqual({
+        isKept: true,
+        isRemoved: true,
+    });
+});
+
 test("log layer and blob deletions with path and reason", async () => {
     // write an unlisted blob into a standalone layer and prune it
     const simulation = testSimulation();
