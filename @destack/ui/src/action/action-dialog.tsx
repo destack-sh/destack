@@ -4,6 +4,7 @@ import { color, icon, size, space, text, weight } from "@destack/theme/tokens.st
 import * as typography from "@destack/theme/text";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import {
+    type Action,
     type ActionContext,
     type ActionInput,
     type ActionType,
@@ -645,11 +646,10 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     const context = useActionContext();
     const creating = () => creationType(picker.types);
     const create = async (type: ObjectType, title: string) => {
-        // run the creation with the text as its title, and leave it once canceled
+        // run the creation with any text as its title, and leave it once canceled
         const { element } = properties.prompt.question;
         const creation = present(type.creation(), "the type's creation");
-        const field = present(creation.call?.title, "the creation's title input");
-        const results = await actions.run(creation, element, { [field]: title });
+        const results = await actions.run(creation, element, titled(creation, title));
         const [created] = results ?? [];
         if (created === undefined) {
             return;
@@ -1890,11 +1890,10 @@ function ActionMenuPick(properties: {
             : creationType(types.map((each) => client.$type(each)));
     });
     const create = async (type: ObjectType, title: string): Promise<JsonValue | undefined> => {
-        // create it with the text as its title
+        // create it with any text as its title
         const creation = present(type.creation(), "the type's creation");
-        const field = present(creation.call?.title, "the creation's title input");
         try {
-            const results = await actions.run(creation, element, { [field]: title });
+            const results = await actions.run(creation, element, titled(creation, title));
             setCreated((count) => count + 1);
             const [made] = creation.call?.created(results ?? []) ?? [];
 
@@ -1918,7 +1917,10 @@ function ActionMenuPick(properties: {
     return (
         <Show when={creating()} fallback={pick()}>
             {(type) => (
-                <MenuChoiceCreate onCreate={(title) => create(type(), title)}>
+                <MenuChoiceCreate
+                    title={locale().render(present(type().creation(), "the creation").title)}
+                    onCreate={(title) => create(type(), title)}
+                >
                     {pick()}
                 </MenuChoiceCreate>
             )}
@@ -2053,4 +2055,11 @@ function creationType(types: readonly ObjectType[]): ObjectType | undefined {
     const [only] = types.length === 1 ? types : [];
 
     return only?.creation()?.call?.title === undefined ? undefined : only;
+}
+
+/** Give a creation a text as its title, nothing without text. */
+function titled(creation: Action, title: string): JsonObject {
+    const field = present(creation.call?.title, "the creation's title input");
+
+    return title === "" ? {} : { [field]: title };
 }
