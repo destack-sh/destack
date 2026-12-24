@@ -24,7 +24,9 @@ import {
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { OriginCookie } from "./cookie.ts";
 import { SESSION_COOKIE } from "./origin.ts";
+import { TestViewBuild } from "./test/view.ts";
 import {
+    BOARD,
     SPACE_INSTALLATIONS,
     notes,
     DOCUMENT,
@@ -244,8 +246,18 @@ test("load a revoked session's page as a visitor", async () => {
     ]);
 });
 test("open a second space's shell at its origin", async () => {
-    // resolve Home's start in a second space, signed in from the device's login
+    // install a board with a German catalog in a second space
     const opened = await openSecond(await openHome());
+    const text = `{"package":"${BOARD.id}","locale":"de","messages":{}}\n`;
+    const board = await TestViewBuild.of(
+        BOARD,
+        {},
+        { files: new Map([["locale/de.json", new TextEncoder().encode(text)]]) },
+        opened.computer.environment.crypto,
+    );
+    await install(opened, board, "board");
+
+    // resolve Home's start in it, signed in from the device's login
     const { device } = opened.computer;
     const listener = opened.computer.computer;
     const session = await device.session(opened.login);
@@ -288,11 +300,13 @@ test("open a second space's shell at its origin", async () => {
         origin: page.origin,
         statuses: [exchanged.status, document.status],
         page: [context.address, context.view],
+        catalogs: context.catalogs.filter((path) => path.includes(BOARD.id)),
         failed,
     }).toEqual({
         origin: await spaceOriginOf(opened),
         statuses: [303, 200],
         page: [opened.address, "start"],
+        catalogs: [`locale/${BOARD.id}/de.json`],
         failed: [],
     });
 });

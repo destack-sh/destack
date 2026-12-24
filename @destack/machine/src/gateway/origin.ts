@@ -2197,7 +2197,9 @@ export class Origin {
             base,
             root: isShell ? base : `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
-            catalogs,
+            catalogs: isShell
+                ? [...new Set([...catalogs, ...(await this.#appCatalogs(found))])]
+                : catalogs,
             locale: language.locale,
             timeZone: language.timeZone,
             ...(visitor.kind === "person"
@@ -2393,6 +2395,38 @@ export class Origin {
         );
 
         return [...new Set(listed.flat())].toSorted();
+    }
+
+    /** List the catalogs of the space's apps, whose messages its shell shows. */
+    async #appCatalogs(shell: Pick<Installation, "packageId">): Promise<string[]> {
+        // take each app the space serves
+        const { database, id } = this.#space;
+        const installations = await Installation.read(database.snapshot(), id);
+        const served = installations.filter((each) => each.current !== null);
+
+        // list the catalogs of each build once
+        const listed = await Promise.all(
+            served.map(async (each) => {
+                const { image, reader } = await this.#image(each);
+
+                return await this.#catalogs.read(`${image} ${shell.packageId}`, async () =>
+                    (await reader.files()).flatMap((file) => {
+                        // leave out other files, and the catalogs of its dependencies
+                        const at = Catalog.at(file.path);
+                        if (at === undefined || at.dependency !== undefined) {
+                            return [];
+                        }
+
+                        // write its path below the app's package
+                        const catalog = { package: each.packageId, locale: at.locale };
+
+                        return [Catalog.path(catalog, shell.packageId)];
+                    }),
+                );
+            }),
+        );
+
+        return listed.flat();
     }
 
     /** Find a package's build among those a page's views import, undefined without one. */
