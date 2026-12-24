@@ -67,6 +67,7 @@ const AUDIT = {
     managerInstallationId: null,
     managerPackageId: null,
     managerName: null,
+    managerObject: null,
     detachedAt: null,
     detachedFields: [],
 };
