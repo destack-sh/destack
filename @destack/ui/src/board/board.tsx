@@ -120,10 +120,13 @@ const styles = style.create({
     // stand as wide as the columns, so the board's inset follows the last one
     columns: {
         display: "flex",
-        flexGrow: 1,
         alignItems: "stretch",
         gap: space[3],
         minWidth: "max-content",
+    },
+    // fill the height of a board without lanes
+    fill: {
+        flexGrow: 1,
     },
     column: {
         display: "flex",
@@ -279,7 +282,7 @@ const styles = style.create({
         insetInlineStart: 0,
         display: "flex",
         alignItems: "center",
-        gap: space[1],
+        gap: space[2],
         width: "max-content",
         minHeight: size[3],
         fontWeight: weight.medium,
@@ -1711,7 +1714,7 @@ export function BoardColumnList(
             accepts={[board.columnType]}
             {...(board.properties.label === undefined ? {} : { label: board.properties.label })}
             {...rest}
-            xstyle={[styles.columns, properties.xstyle]}
+            xstyle={[styles.columns, board.lanes.size() === 0 && styles.fill, properties.xstyle]}
         />
     );
 }
