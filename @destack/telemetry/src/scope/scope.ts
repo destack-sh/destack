@@ -323,6 +323,7 @@ function options(definition: MetricDefinition<AttributeDomain>) {
 
 export {
     exceptionAttributes,
+    type MetricAttributes,
     recordSpanException,
     type SpanDuration,
     type SpanOptions,
