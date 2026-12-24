@@ -289,9 +289,14 @@ test("send the changes of a commit together, and those of a follow in order", as
     };
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const party = new PartyFollows(channel, "tab", environment, scope);
-    const replica = { $beat: async () => {} };
-    party.add(1, { replica, isAwaited: true });
-    party.add(2, { replica, isAwaited: true });
+    const beats: number[] = [];
+    const replica = {
+        $beat: async ({ sequence }: { readonly sequence: number }) => {
+            beats.push(sequence);
+        },
+    };
+    party.add(1, { replica, isAwaited: true, attributes: {} });
+    party.add(2, { replica, isAwaited: true, attributes: {} });
     const send = (id: number, sequence: number, value: string, isComplete = true) =>
         party.send({ id, position: { log: "log", epoch: "epoch", sequence }, value, isComplete });
 
@@ -304,6 +309,11 @@ test("send the changes of a commit together, and those of a follow in order", as
     // send an incomplete value and a whole one while the other follow stays behind
     send(1, 3, "third", false);
     send(1, 4, "fourth");
+
+    // send a change at once while a follow of another replica stays behind
+    party.add(3, { replica: { $beat: async () => {} }, isAwaited: true, attributes: {} });
+    send(3, 4, "elsewhere");
+    send(3, 5, "elsewhere again");
 
     // send a change alone once the other follow took too long
     send(1, 5, "fifth");
@@ -319,6 +329,11 @@ test("send the changes of a commit together, and those of a follow in order", as
             [1, "third"],
             [1, "fourth"],
         ],
+        [[3, "elsewhere"]],
+        [[3, "elsewhere again"]],
         [[1, "fifth"]],
     ]);
+
+    // expect a beat for each change that waits for the other follow
+    expect(beats).toEqual([2, 3, 5]);
 });

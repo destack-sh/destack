@@ -414,6 +414,8 @@ interface PartyFollow {
     readonly replica: Pick<DeviceReplica, "$beat">;
     /** Whether the party's other follows wait for it, as for all but a search. */
     readonly isAwaited: boolean;
+    /** What it reads, to log it by. */
+    readonly attributes: Attributes;
 }
 
 /** The node a channel's parties reach, with what it has open for them. */
@@ -443,6 +445,14 @@ interface ChannelHost {
 /** What records the follows of a party until it ends. */
 type PartyHost = Pick<ChannelHost, "parties" | "ended" | "tasks" | "scope">;
 
+/** A party's follow with what it last sent. */
+interface FollowState extends PartyFollow {
+    /** The position it reached, none before its first value. */
+    position: LogPosition | undefined;
+    /** Whether the others wait for it, as they do after its first whole value. */
+    isWhole: boolean;
+}
+
 /** The follows of one party at the serving node, which send what a commit changed together. */
 export class PartyFollows {
     /** The channel to the party. */
@@ -453,14 +463,14 @@ export class PartyFollows {
     readonly #environment: Environment;
     /** The spans of the node's answers. */
     readonly #scope: TelemetryScope;
-    /** Each follow by its send, with the position it reached, none until it has a whole value. */
-    readonly #follows = new Map<number, PartyFollow & { position: LogPosition | undefined }>();
+    /** Each follow by its send, with the position it reached and whether its value is whole. */
+    readonly #follows = new Map<number, FollowState>();
     /** The latest position a follow of the party reached or was asked for. */
     #position: LogPosition | undefined;
-    /** The changes to send once the other follows reach the latest position. */
+    /** The changes to send once the other follows of their replicas reach their positions. */
     #changes: Advance[] = [];
     /** Stops the wait for the other follows, none while no change waits. */
-    #waiting: Disposable | undefined;
+    #waiting: AbortController | undefined;
 
     /** Start without follows. */
     constructor(
@@ -483,7 +493,7 @@ export class PartyFollows {
 
     /** Add a follow by its send. */
     add(id: number, follow: PartyFollow): void {
-        this.#follows.set(id, { ...follow, position: undefined });
+        this.#follows.set(id, { ...follow, position: undefined, isWhole: false });
     }
 
     /** Make every follow decide again at a position, those of one replica together. */
@@ -493,12 +503,13 @@ export class PartyFollows {
         await Promise.all([...replicas].map((replica) => replica.$beat(position, signal)));
     }
 
-    /** Send a follow's change with those of the party's other follows at its position. */
+    /** Send a follow's change with those of its replica's other follows at its position. */
     send(change: Advance): void {
         // read whether the others wait for the follow, as they do after its first whole value
         const follow = present(this.#follows.get(change.id), `the follow '${change.id}'`);
-        const isAwaited = follow.position !== undefined;
-        follow.position = follow.isAwaited && change.isComplete ? change.position : undefined;
+        const isAwaited = follow.isWhole;
+        follow.position = change.position;
+        follow.isWhole = follow.isAwaited && change.isComplete;
         this.#advance(change.position);
 
         // let a change the others wait for wait for them too
@@ -512,12 +523,22 @@ export class PartyFollows {
             this.#notify([...earlier, change]);
         }
         this.#settle();
+
+        // beat the follows the commit left as they were, which publish no position by themselves
+        const { signal } = this.#waiting ?? {};
+        if (signal !== undefined && !this.#isReached(follow)) {
+            follow.replica.$beat(change.position, signal).catch((error: unknown) => {
+                if (!signal.aborted) {
+                    globalThis.reportError(error);
+                }
+            });
+        }
     }
 
     /** Let the others go on without a follow until its next whole value. */
     skip(id: number): void {
         const follow = present(this.#follows.get(id), `the follow '${id}'`);
-        follow.position = undefined;
+        follow.isWhole = false;
         this.#settle();
     }
 
@@ -535,35 +556,74 @@ export class PartyFollows {
         }
     }
 
-    /** Send the changes once every follow reached the latest position, or after a wait. */
+    /** Send the changes of each replica whose follows are at one position, others after a wait. */
     #settle(): void {
-        const latest = this.#position;
-        const isReached = [...this.#follows.values()].every(
-            ({ position }) =>
-                position === undefined ||
-                latest === undefined ||
-                !LogPosition.isAfter(latest, position),
+        // send the changes nothing waits for
+        this.#flush(({ id }) =>
+            this.#isReached(present(this.#follows.get(id), `the follow '${id}'`)),
         );
-        if (isReached || this.#changes.length === 0) {
-            this.#flush();
-        } else if (this.#waiting === undefined) {
+
+        // stop waiting without a change
+        if (this.#changes.length === 0) {
+            this.#waiting?.abort();
+            this.#waiting = undefined;
+        }
+        // send the others after a wait
+        else if (this.#waiting === undefined) {
             const { clock } = this.#environment;
-            const timer = clock.setTimeout(() => this.#flush(), COMMIT_WAIT);
-            this.#waiting = { [Symbol.dispose]: () => clock.clearTimeout(timer) };
+            const waiting = new AbortController();
+            const timer = clock.setTimeout(() => {
+                this.#waiting = undefined;
+                this.#logLate();
+                this.#flush(() => true);
+            }, COMMIT_WAIT);
+            waiting.signal.addEventListener("abort", () => clock.clearTimeout(timer));
+            this.#waiting = waiting;
         }
     }
 
-    /** Send the changes there are. */
-    #flush(): void {
-        // stop waiting
-        this.#waiting?.[Symbol.dispose]();
-        this.#waiting = undefined;
+    /** Report whether no follow of a replica waits for another, as a commit writes to one. */
+    #isReached({ replica }: PartyFollow): boolean {
+        return [...this.#follows.values()].every(
+            (follow) => follow.replica !== replica || this.#isCurrent(follow),
+        );
+    }
 
-        // send them
-        const changes = this.#changes;
-        this.#changes = [];
-        if (changes.length > 0) {
-            this.#notify(changes);
+    /** Report whether a follow is at its replica's latest position, unless its value is partial. */
+    #isCurrent({ replica, position, isWhole }: FollowState): boolean {
+        return (
+            !isWhole ||
+            position === undefined ||
+            ![...this.#follows.values()].some(
+                (other) =>
+                    other.replica === replica &&
+                    other.position !== undefined &&
+                    LogPosition.isAfter(other.position, position),
+            )
+        );
+    }
+
+    /** Log each follow the waiting changes go on without. */
+    #logLate(): void {
+        const waiting = new Set(this.#changes.map(({ id }) => this.#follows.get(id)?.replica));
+        for (const follow of this.#follows.values()) {
+            if (waiting.has(follow.replica) && !this.#isCurrent(follow)) {
+                this.#scope.log.debug("destack.channel.commit.late", {
+                    ...follow.attributes,
+                    "destack.position.sequence": present(follow.position, "its position").sequence,
+                });
+            }
+        }
+    }
+
+    /** Send the waiting changes that match, together. */
+    #flush(isSent: (change: Advance) => boolean): void {
+        const { sent = [], waiting = [] } = Object.groupBy(this.#changes, (change) =>
+            isSent(change) ? "sent" : "waiting",
+        );
+        this.#changes = waiting;
+        if (sent.length > 0) {
+            this.#notify(sent);
         }
     }
 
@@ -2332,7 +2392,11 @@ export class ObjectChannel implements ObjectRemote {
         const { id } = frame;
         const { verb } = frame.send;
         const isEarly = verb === "rows" || verb === "hits";
-        party.add(id, { replica, isAwaited: verb !== "hits" });
+        party.add(id, {
+            replica,
+            isAwaited: verb !== "hits",
+            attributes: ObjectChannel.#labels(frame.send),
+        });
         try {
             // wait until a measure or a check is whole, as a part of one misleads
             if (!isEarly) {
