@@ -134,7 +134,7 @@ test("derive and describe routes", () => {
 test("refuse scoped methods reading past their scope", () => {
     // declare a type whose scoped methods read their scope, their written field, or the stored row
     type Permission = "read" | "bump" | "reset";
-    const tally = (query: Permission, mutation: Permission) =>
+    const tally = (query: Permission, mutation: Permission, selected?: readonly string[]) =>
         defineObject(
             {
                 name: "tally",
@@ -155,6 +155,8 @@ test("refuse scoped methods reading past their scope", () => {
                     title: t.context("action")`Count`,
                     permission: query,
                     target: "scope",
+                    ...(selected === undefined ? {} : { selected }),
+                    input: schema.object({ owner: schema.string() }),
                     output: schema.object({ count: schema.number() }),
                 }),
                 bump: declared.mutation({
@@ -165,9 +167,9 @@ test("refuse scoped methods reading past their scope", () => {
                 }),
             }),
         );
-    const decide = (query: Permission, mutation: Permission) => {
+    const decide = (...declared: Parameters<typeof tally>) => {
         try {
-            tally(query, mutation).requireValid();
+            tally(...declared).requireValid();
 
             return "valid";
         } catch (error) {
@@ -175,9 +177,17 @@ test("refuse scoped methods reading past their scope", () => {
         }
     };
 
-    // allow a query on its scope and a mutation on its written owner, refusing the rest
-    expect([decide("read", "bump"), decide("bump", "bump"), decide("read", "reset")]).toEqual([
+    // allow what reads the scope, or an owner that the input gives
+    expect([
+        decide("read", "bump"),
+        decide("bump", "bump", ["owner"]),
+        decide("bump", "bump", ["holder"]),
+        decide("bump", "bump"),
+        decide("read", "reset"),
+    ]).toEqual([
         "valid",
+        "valid",
+        "TypeError: object 'tally' scoped method is invalid: selects the unknown field 'holder'",
         "TypeError: object 'tally' scoped method permission 'bump' is invalid: reads 'relation owner', not only its 'scope'",
         "TypeError: object 'tally' scoped method permission 'reset' is invalid: reads 'self', not only its 'columns'",
     ]);
