@@ -118,6 +118,14 @@ export const PackageContext = {
     },
 };
 
+/** A function a package exports. */
+export interface PackageExport {
+    /** The export's path in its package, such as `./collection/event.handler`. */
+    readonly subpath: string;
+    /** The function's name there. */
+    readonly name: string;
+}
+
 /**
  * A function that a run of an export may call by its name.
  *
@@ -165,6 +173,13 @@ export interface ServerContext {
     readonly url: string;
     /** The origin of the universe the installation lives in. */
     readonly universe: string;
+    /** Run an export of a package the space runs once, absent outside the space's store. */
+    readonly run?: (
+        packageId: PackageId,
+        exported: PackageExport,
+        input: readonly JsonValue[],
+        functions: Readonly<Record<string, RunFunction>>,
+    ) => Promise<JsonValue>;
     /** The clock, network and randomness the installation runs in. */
     readonly environment: Environment;
     /** Activate the installation before its controllers run, stopping once the signal aborts. */
