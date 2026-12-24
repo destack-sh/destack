@@ -397,12 +397,8 @@ async function refresh(
 ): Promise<number | null> {
     try {
         const { token } = await tokens.refresh(runner, row, time);
-        const expiresAt = token?.expiresAt;
 
-        // renew a margin before expiry, and halfway through a token living shorter than the margin
-        return expiresAt === undefined
-            ? null
-            : expiresAt - Math.min(REFRESH_MARGIN, (expiresAt - time) / 2);
+        return ConnectionCredential.renewal(token?.expiresAt, time);
     } catch (error) {
         // pass on a failure that is no connection refusal
         if (!ConnectionError.is(error)) {

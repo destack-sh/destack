@@ -162,14 +162,18 @@ export class ConnectionAuthorization {
             authorizationRequest.call("delete", { id: grant.request }),
         ]);
 
-        // record the grant, and when the credential was granted
+        // record the grant and when its token is renewed, an installation's first token being due now
+        const { subject, expiresAt } = grant;
         const fields = {
-            ...(grant.subject === undefined
-                ? { storedAt: context.now }
-                : { subject: grant.subject }),
+            ...(subject === undefined
+                ? {
+                      storedAt: context.now,
+                      renewAt: ConnectionCredential.renewal(expiresAt, context.now),
+                  }
+                : { subject, renewAt: context.now }),
             failures: 0,
             granted: grant.scopes,
-            expiresAt: grant.expiresAt ?? null,
+            expiresAt: expiresAt ?? null,
         };
 
         // decide it authorized under the refresh condition
@@ -219,10 +223,12 @@ export class ConnectionAuthorization {
             answer = error;
         }
 
-        // settle the authorization with the answer
+        // settle the authorization with the answer, and renew the token before it expires
         await this.#settle(reconciliation, row, request, answer);
 
-        return null;
+        return ConnectionError.is(answer, "AUTHORIZATION_DENIED")
+            ? null
+            : ConnectionCredential.renewal(answer.expiresAt, reconciliation.now);
     }
 
     /** Send a person to an installation or authorization page in a browser. */

@@ -143,6 +143,14 @@ export class ConnectionCredential {
         this.options = options;
     }
 
+    /** Read when a token is next renewed, a margin before it expires. */
+    static renewal(expiresAt: number | undefined, now: number): number | null {
+        // renew halfway through a token living shorter than the margin
+        return expiresAt === undefined
+            ? null
+            : expiresAt - Math.min(REFRESH_MARGIN, (expiresAt - now) / 2);
+    }
+
     /** Derive the vault secret of a connection or integration from its identifier. */
     static secret(id: string): Identifier<"secret"> {
         const owner = SecretOwner.parse(id);

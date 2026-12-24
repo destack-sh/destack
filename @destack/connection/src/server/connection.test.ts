@@ -260,6 +260,13 @@ async function jumpToExpiry(fixture: TestConnection, offset: number): Promise<vo
     await fixture.simulation.jump(present(row.expiresAt, "the token's expiry") + offset);
 }
 
+/** Reach a connection's next renewal, answering the Authorization header it lends then. */
+async function renewed(fixture: TestConnection, reference: ObjectReference) {
+    await fixture.control();
+
+    return await lease(fixture, reference);
+}
+
 test("back off failing refreshes", async () => {
     // fail the first two token requests of a client credentials connection
     const fixture = await open();
@@ -414,12 +421,14 @@ test("poll device authorization", async () => {
         waiting,
         authorized: await authorized(fixture, reference),
         leased: await lease(fixture, reference),
+        renewed: await renewed(fixture, reference),
     }).toEqual({
         url: "https://auth.test/activate",
         userCode: "USER-1",
         waiting: [now + 1000],
         authorized: [true, "Synced", true],
         leased: "Bearer access-1",
+        renewed: "Bearer access-2",
     });
 });
 
@@ -780,6 +789,9 @@ async function authorizeCode(
         protocol: { kind: "authorization-code" },
         integration: registered,
     });
+
+    // let the controller find it pending first, as a running host does
+    await fixture.control();
     const { url } = await fixture.objects
         .mutate(fixture.context().access(), {
             id: RequestId.create(fixture.environment),
