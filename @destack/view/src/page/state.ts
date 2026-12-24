@@ -230,8 +230,8 @@ export function useAction<Inputs extends ActionInputs>(
         { equals: (one, other) => Choice.reuse(one, other) === one },
     );
 
-    // title each current value
-    const current = createMemo(
+    // title each current value, the last titles while the next ones load
+    const current = createDeferred(
         (): readonly Choice[] | Promise<readonly Choice[]> => {
             // drop an unset value unless the input lists one, such as no priority
             const asked = input();
@@ -257,7 +257,7 @@ export function useAction<Inputs extends ActionInputs>(
                 ),
             );
         },
-        { equals: (one, other) => Choice.reuse(one, other) === one },
+        { loadingValue: [], equals: (one, other) => Choice.reuse(one, other) === one },
     );
 
     return {

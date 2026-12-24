@@ -6,7 +6,7 @@ import type { Simulation } from "@destack/environment/simulation";
 import { join } from "node:path";
 import { onTestFinished } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { testSimulation } from "@destack/test/world";
+import { testSimulation, type TestSimulationOptions } from "@destack/test/world";
 
 /** The node the test's tab runs as. */
 const TAB_NODE = "tab";
@@ -27,14 +27,14 @@ export function testBrowser(): SimulatedBrowserEnvironment {
     return testWorld().tab;
 }
 
-/** Read the running test's world and tab, made fresh for each test. */
-export function testWorld(): {
+/** Read the running test's world and tab, made with the options of the test's first call. */
+export function testWorld(options: TestSimulationOptions = {}): {
     readonly simulation: Simulation;
     readonly tab: SimulatedBrowserEnvironment;
 } {
     // make the world and its tab once per test, dropping both once the test finishes
     if (current === undefined) {
-        const simulation = testSimulation();
+        const simulation = testSimulation(options);
         onTestFinished(async () => {
             current = undefined;
             await simulation[Symbol.asyncDispose]();

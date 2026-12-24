@@ -17,6 +17,7 @@ import {
     runWithOwner,
     type Setter,
     type Signal,
+    until,
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope, Subject, SyncError } from "@destack/sync";
@@ -409,28 +410,22 @@ export class ActionHost {
         return this.clients.get(scope) ?? (await this.open(scope, signal));
     }
 
-    /** Follow whether the person passes a check, one the home alone knows passing here. */
+    /** Follow whether the person passes a check. */
     async *permits(check: PermissionCheck, signal: AbortSignal): AsyncGenerator<boolean> {
         // ask an open scope for its own access, else the scope the object is in
-        const { packageId, type: name, scope, id, permission } = check;
+        const { packageId, type: name, scope, id, child } = check;
         const type = { packageId, type: name };
+        const types = child === undefined ? [type] : [type, child];
         const isOpen = id !== null && this.clients.has(id);
         const client = await this.client(isOpen ? id : scope, signal);
-        await client.$declare([type]);
+        await client.$declare(types);
         const object = client.$type(type);
-
-        // pass a permission that an attachment adds to the type at the home, such as reminding
-        if (!object.isPermission(permission)) {
-            yield true;
-
-            return;
-        }
 
         // ask the scope that decides it, opening one the page has not
         const governing = id === null ? scope : object.governingScope({ ...type, scope, id });
         const isHere = isOpen || governing === scope;
         const decider = isHere ? client : await this.client(governing, signal);
-        await decider.$declare([type]);
+        await decider.$declare(types);
         yield* Subscription.values(decider.$source.check(object, check), signal);
     }
 
@@ -808,17 +803,7 @@ export class ActionRegistry {
 
     /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]> {
-        // leave out the creations the person may not run, as the rows leave out the calls on them
-        const listed = await this.#allowed(this.actions(element), this.places(element));
-        const isPermitted = await Promise.all(
-            listed.map(
-                async (action) =>
-                    action.call?.isCreation !== true ||
-                    (await this.#isPermitted(this.checks(action, element))),
-            ),
-        );
-
-        return listed.filter((_action, index) => isPermitted[index] === true);
+        return await this.#allowed(this.actions(element), element, this.places(element));
     }
 
     /** Decide some checks once, none passing before the page has a host. */
@@ -845,25 +830,31 @@ export class ActionRegistry {
 
     /** List the actions on the nearest target around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
-        // list those the rows allow, leaving out those with nothing under the objects to pick
-        const listed = await this.#allowed(
-            this.actionsOn(element),
-            this.targetAt(element)?.places ?? [],
-        );
-        const isOffered = await Promise.all(
-            listed.map(async (action) => {
-                const under = action.inputs.find(
-                    ({ type }) => type.kind === "object" && type.under !== undefined,
-                );
+        // list those the rows allow, reading at once what the running ones have to pick
+        const running = this.actionsOn(element);
+        const [listed, ...pickable] = await Promise.all([
+            this.#allowed(running, element, this.targetAt(element)?.places ?? []),
+            ...running.map(async (action) => await this.#isPickable(action, element)),
+        ]);
+        const known = new Map(running.map((action, index) => [action, pickable[index] === true]));
 
-                return (
-                    under === undefined ||
-                    (await this.#children(action, under, element)).rows.length > 0
-                );
-            }),
+        // leave out those with nothing to pick, reading it for the ones the rows added
+        const isPickable = await Promise.all(
+            listed.map(async (action) => known.get(action) ?? this.#isPickable(action, element)),
         );
 
-        return listed.filter((_action, index) => isOffered[index] === true);
+        return listed.filter((_action, index) => isPickable[index] === true);
+    }
+
+    /** Report whether an action picking an object under those at an element has one to pick. */
+    async #isPickable(action: Action, element: Element | null): Promise<boolean> {
+        const under = action.inputs.find(
+            ({ type }) => type.kind === "object" && type.under !== undefined,
+        );
+
+        return (
+            under === undefined || (await this.#children(action, under, element)).rows.length > 0
+        );
     }
 
     /** Find the nearest target of actions around an element, undefined for none. */
@@ -883,56 +874,93 @@ export class ActionRegistry {
             );
     }
 
-    /** List running actions as the rows of some places allow, and those rows' methods. */
-    async #allowed(running: readonly Action[], places: readonly Place[]): Promise<Action[]> {
-        // read the rows of the nearest objects of each type the page opens
+    /** List running actions as an element's rows and access allow, and those rows' methods. */
+    async #allowed(
+        running: readonly Action[],
+        element: Element | null,
+        places: readonly Place[],
+    ): Promise<Action[]> {
+        // read the rows of the nearest objects of each type the page opens, all types at once
         const types = new Set(
             [...(this.#host?.clients.values() ?? [])].flatMap(
                 ({ $objects: objects }) => objects.value,
             ),
         );
-        const lists: Action[] = [];
-        const listed: ObjectType[] = [];
-        const refused = new Set<Action>();
-        for (const type of types) {
-            // read each scope's referenced rows at once on its client, the page's clients sharing one moment
-            const references = selected(type).read(places);
-            const known: JsonObject[] = [];
-            const held: { readonly client: ObjectReplica; readonly id: string }[] = [];
-            let context: ActionContext | undefined;
-            for (const scope of new Set(references.map((each) => each.scope))) {
-                const client = this.#host?.clients.get(scope);
-                if (client !== undefined) {
-                    const inScope = references.filter((each) => each.scope === scope);
-                    const rows = await client.$collection(type).getMany(inScope);
-                    known.push(...rows.map((row) => JsonValue.object(row)));
-                    held.push(...inScope.map(({ id }) => ({ client, id })));
-                    context ??= client.$context();
-                }
-            }
-
-            // list the actions the rows allow and the caller may run on every one of them
-            if (context !== undefined && known.length > 0) {
-                listed.push(type);
-                const actions = type.actions(known, running, context);
-                const named = running.filter(
-                    (action) => action.call === undefined && type.methodOf(action) !== undefined,
-                );
-                const allowed = await permitted(type, [...actions, ...named], held);
-                lists.push(...actions.filter((action) => allowed(action)));
-                named.filter((action) => !allowed(action)).forEach((action) => refused.add(action));
-            }
-        }
+        const read = await Promise.all(
+            [...types].map(async (type) => await this.#allowedOn(type, running, places)),
+        );
+        const listed = read.flatMap((each) => each ?? []);
+        const refused = new Set(listed.flatMap((each) => each.refused));
 
         // put the rest of the running actions first, without those named for a refused method
         const others = running.filter(
             (action) =>
                 !refused.has(action) &&
                 (action.call?.target === undefined ||
-                    !listed.some((type) => type.same(action.call?.object))),
+                    !listed.some(({ type }) => type.same(action.call?.object))),
         );
 
-        return [...others, ...lists];
+        // leave out the creations and attachments' methods the person may not run,
+        //  as the rows leave out the calls on them
+        const allowed = [...others, ...listed.flatMap((each) => each.allowed)];
+        const isPermitted = await Promise.all(
+            allowed.map(
+                async (action) =>
+                    (action.call?.isCreation !== true && action.call?.parent === undefined) ||
+                    (await this.#isPermitted(this.checks(action, element))),
+            ),
+        );
+
+        return allowed.filter((_action, index) => isPermitted[index] === true);
+    }
+
+    /** List the actions that one type's rows at some places allow, and those they refuse. */
+    async #allowedOn(
+        type: ObjectType,
+        running: readonly Action[],
+        places: readonly Place[],
+    ): Promise<
+        | {
+              readonly type: ObjectType;
+              readonly allowed: readonly Action[];
+              readonly refused: readonly Action[];
+          }
+        | undefined
+    > {
+        // read each scope's referenced rows at once on its client, the page's clients sharing one moment
+        const references = selected(type).read(places);
+        const held = [...Map.groupBy(references, ({ scope }) => scope)].flatMap(
+            ([scope, inScope]) => {
+                const client = this.#host?.clients.get(scope);
+
+                return client === undefined ? [] : inScope.map(({ id }) => ({ client, scope, id }));
+            },
+        );
+        const rows = await Promise.all(
+            [...Map.groupBy(held, ({ client }) => client)].map(async ([client, inScope]) =>
+                client.$collection(type).getMany(inScope),
+            ),
+        );
+
+        // read nothing where no row is known
+        const known = rows.flat().map((row) => JsonValue.object(row));
+        const [first] = held;
+        if (first === undefined || known.length === 0) {
+            return undefined;
+        }
+
+        // list the actions the rows allow and the caller may run on every one of them
+        const actions = type.actions(known, running, first.client.$context());
+        const named = running.filter(
+            (action) => action.call === undefined && type.methodOf(action) !== undefined,
+        );
+        const isAllowed = await permitted(type, [...actions, ...named], held);
+
+        return {
+            type,
+            allowed: actions.filter((action) => isAllowed(action)),
+            refused: named.filter((action) => !isAllowed(action)),
+        };
     }
 
     /** Report whether what an action turns on is on at an element, absent for nothing. */
@@ -1011,12 +1039,8 @@ export class ActionRegistry {
     ): string {
         // title a creation under an object of its own type as adding one inside
         const { call } = action;
-        const isInside =
-            call?.isCreation === true &&
-            call.object.parent?.object === call.object &&
-            "parent" in given;
 
-        return isInside
+        return call !== undefined && ActionRegistry.#isInside(call, given)
             ? localization.render(t.context("action")`Add ${argument("type")} inside`, {
                   type: localization.render(call.object.declared.title, { count: 1 }),
               })
@@ -1114,6 +1138,25 @@ export class ActionRegistry {
         return handler?.accepts?.(given, element) ?? true;
     }
 
+    /** Read the types of the objects an input takes, for a parent of any type the hosts. */
+    objectTypes(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        given: JsonObject,
+    ): readonly ObjectTypeReference[] | "any" {
+        // take the types the input lists
+        const types = input.objectTypes(given);
+        const client = this.clientOf(action, input, element);
+        const object = action.call?.object;
+        const isParent = ActionRegistry.#isParent(action, input);
+        if (types !== "any" || !isParent || client === undefined || object === undefined) {
+            return types;
+        }
+
+        return object.parents(client.$objects.value).map((each) => each.typeReference);
+    }
+
     /** Report whether a person picks an input from a list at an element. */
     isListed(action: Action, input: ActionInput, element: Element | null): boolean {
         const key = DeclarationReference.key(action.reference);
@@ -1164,7 +1207,7 @@ export class ActionRegistry {
             const where = await this.where(action, input, element, given);
 
             return this.search(
-                { ...taken, types: input.objectTypes(given), where },
+                { ...taken, types: this.objectTypes(action, input, element, given), where },
                 text,
                 scope,
                 localization,
@@ -1559,7 +1602,7 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<Choice[]> {
         // search the types' objects in the scope, else in the page's space, any type it has for any
-        const { types, where } = objects;
+        const { types, where, permission } = objects;
         const client = this.#clientOf(types === "any" ? undefined : types[0], scope);
         if (client === undefined) {
             return [];
@@ -1571,6 +1614,7 @@ export class ActionRegistry {
         const live = client.$search(text, {
             ...(types === "any" ? {} : { types: types.map((type) => client.$type(type)) }),
             ...(where === undefined ? {} : { where }),
+            ...(permission === undefined ? {} : { permission }),
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$source.connection);
@@ -1805,19 +1849,46 @@ export class ActionRegistry {
         const parents = parent === undefined ? [] : this.#opened(values[parent]);
         const isAdding = call.parent !== undefined || call.isCreation;
         if (isAdding && parents.length > 0) {
-            return parents.map((each) => object.creationCheck(each.scope, each));
+            return parents.map((each) =>
+                object.parent === undefined
+                    ? this.#hostCheck(object, each)
+                    : object.creationCheck(each.scope, each),
+            );
         }
-        // check nothing for another method on the scope, or while the person has not chosen a parent
-        else if (!call.isCreation || (object.parent !== undefined && !object.parent.optional)) {
+        // check nothing for another method on the scope
+        const client = this.#clientOf(object.typeReference, this.#host?.scope);
+        if (!call.isCreation || client === undefined) {
             return [];
         }
-
         // check creating it in the space
-        const client = this.#clientOf(object.typeReference, this.#host?.scope);
+        else if (object.parent === undefined || object.parent.optional) {
+            return [object.creationCheck(client.$scope, undefined, call.method)];
+        }
 
-        return client === undefined
+        // check having a parent of its one type, while the person has not chosen one
+        const [possible, ...others] = object.parents(client.$objects.value);
+
+        return possible === undefined || others.length > 0
             ? []
-            : [object.creationCheck(client.$scope, undefined, call.method)];
+            : [
+                  {
+                      ...possible.typeReference,
+                      scope: client.$scope,
+                      id: null,
+                      permission: object.parent.add,
+                      child: object.typeReference,
+                  },
+              ];
+    }
+
+    /** Read what a method of an attachment without a parent takes: the host's permission for it. */
+    #hostCheck(attachment: ObjectType, host: ObjectReference): PermissionCheck {
+        // find how the host takes the attachment
+        const client = present(this.#host?.clients.get(host.scope), "the host's client");
+        const { attachments } = client.$type(host);
+        const hosted = attachments.find(({ object }) => object.same(attachment));
+
+        return { ...host, permission: present(hosted, "the host's attachment").by };
     }
 
     /** Read the references in an input's value whose scope the page opens. */
@@ -2648,8 +2719,13 @@ export class ActionRegistry {
             "destack.action.runner": handler === undefined ? "call" : "handler",
         });
 
-        // tell a person who may not create there, before asking them for anything
+        // wait for the values around it, which a page still starting reads
         const isCreating = handler === undefined && call?.isCreation === true;
+        if (isCreating) {
+            await until(() => this.#resolve(action, element, given));
+        }
+
+        // tell a person who may not create there, before asking them for anything
         if (isCreating && !(await this.#isPermitted(this.checks(action, element, given)))) {
             const objects: Message = { ...call.object.source.title, values: { count: 2 } };
             this.#reports.at(-1)?.({
@@ -2684,11 +2760,20 @@ export class ActionRegistry {
             (handler === undefined && call?.isDestructive === true);
         const isNested = this.#questions > 0;
 
-        // start an asked run at the picked objects, then at the one target's values
-        const isStarting = isAsked && asked.some((input) => input.objects?.initial !== undefined);
+        // start an asked run or a creation at the picked objects, then at the one target's values
+        const isStarting =
+            (isAsked || isCreating) &&
+            asked.some(
+                (input) =>
+                    input.objects?.initial !== undefined || ActionRegistry.#isParent(action, input),
+            );
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const current = isAsked ? await this.#current(action, first.values, asked) : {};
-        const values = { ...current, ...initial, ...first.values };
+        const timed =
+            isCreating && isAsked && client !== undefined
+                ? ActionRegistry.#timed(call, asked, client.$context().moment)
+                : {};
+        const values = { ...timed, ...current, ...initial, ...first.values };
         const answer = isAsked
             ? await this.answer({
                   action,
@@ -2697,9 +2782,13 @@ export class ActionRegistry {
                   asked,
                   element,
                   anchor: trigger === null ? null : ActionRegistry.#box(trigger),
-                  isAgain: asking === "again",
+                  isAgain:
+                      asking === "again" ||
+                      (asking === "missing" &&
+                          call !== undefined &&
+                          ActionRegistry.#isInside(call, given)),
               })
-            : { values: {}, again: null };
+            : { values: initial, again: null };
         if (answer === undefined) {
             return undefined;
         }
@@ -2740,20 +2829,29 @@ export class ActionRegistry {
             const run: ActionRun = { action, place: element };
             this.#undo?.act(run);
 
-            // call its method in the space of each target, named by its one target's title read before
+            // call its method in the space of each target, telling the change by its one target's title
             let results: readonly unknown[];
             if (handler === undefined) {
                 const called = present(call, "the call of an action without a handler");
-                const title = await this.#title(called, resolved.values);
-                const titled = ActionRegistry.change(action, resolved.values, title);
+                const read = async () => {
+                    const title = await this.#title(called, resolved.values);
+
+                    return ActionRegistry.change(action, resolved.values, title);
+                };
+                let told = called.isDestructive ? await read() : change;
                 results = await this.#perform(
                     action,
                     called,
                     present(client, "the client of an action without a handler"),
                     resolved,
-                    titled,
+                    () => told,
                     () => void reopen?.().catch((error: unknown) => this.fail(change, error)),
                 );
+
+                // read the title of what is still there, telling a refusal without it before then
+                const titling = called.isDestructive
+                    ? Promise.resolve(told)
+                    : read().then((titled) => (told = titled));
 
                 // enter a plain object, never a link or an attachment
                 const isEntered =
@@ -2768,7 +2866,7 @@ export class ActionRegistry {
                 const [made, ...others] = called.created(results);
                 const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
                 const next = isOne ? (made ?? null) : null;
-                void this.#succeed(titled, run, next).catch((error: unknown) =>
+                void this.#succeed(titling, run, next).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
             }
@@ -2800,6 +2898,11 @@ export class ActionRegistry {
         } finally {
             ran?.resolve();
         }
+    }
+
+    /** Report whether a call creates an object under one of its own type, such as a sub-task. */
+    static #isInside(call: ActionCall, given: Readonly<Record<string, unknown>>): boolean {
+        return call.isCreation && call.object.parent?.object === call.object && "parent" in given;
     }
 
     /** Start each asked input at the one target's field of its name, a title at its title. */
@@ -2840,7 +2943,22 @@ export class ActionRegistry {
         return Object.fromEntries(started);
     }
 
-    /** Pick the object each asked input starts at, such as the default template of a creation. */
+    /** Give a new object that needs a time the next one its type declares. */
+    static #timed(call: ActionCall, asked: readonly ActionInput[], moment: Moment): JsonObject {
+        // leave a time the person may leave out
+        const required = asked.filter(({ presence }) => presence === "required");
+        const names = new Set(required.map(({ name }) => name));
+        const next = call.object.timed?.next(moment) ?? {};
+
+        return Object.fromEntries(Object.entries(next).filter(([name]) => names.has(name)));
+    }
+
+    /** Report whether an input takes the parent a creation needs. */
+    static #isParent({ call }: Action, { name, presence }: ActionInput): boolean {
+        return call?.isCreation === true && name === "parent" && presence === "required";
+    }
+
+    /** Pick the object each asked input starts at: a declared one, or the only possible parent. */
     async #initial(
         action: Action,
         element: Element | null,
@@ -2851,9 +2969,13 @@ export class ActionRegistry {
                 // read the input's one type in the replica of the objects the action is on
                 const objects = input.objects;
                 const client = this.clientOf(action, input, element);
-                const [reference, ...others] =
-                    objects?.types === "any" ? [] : (objects?.types ?? []);
-                if (objects?.initial === undefined || client === undefined) {
+                const types =
+                    objects === undefined ? [] : this.objectTypes(action, input, element, {});
+                const [reference, ...others] = types === "any" ? [] : types;
+                const isDeclared = objects?.initial !== undefined;
+                const isOneType = reference !== undefined && others.length === 0;
+                const isParent = isOneType && ActionRegistry.#isParent(action, input);
+                if (objects === undefined || client === undefined || !(isDeclared || isParent)) {
                     return [];
                 }
                 if (reference === undefined || others.length > 0) {
@@ -2864,15 +2986,23 @@ export class ActionRegistry {
                 await client.$declare([reference]);
                 const type = client.$type(reference);
 
-                // take the one object meeting the initial condition
+                // read the object meeting the initial condition, or the possible parents up to a second
+                const { where, initial, permission } = objects;
                 const live = client
                     .$collection(type)
-                    .findMany({ where: { ...objects.where, ...objects.initial }, limit: 1 })
+                    .findMany({
+                        where: { ...where, ...initial },
+                        limit: isDeclared ? 1 : 2,
+                        ...(permission === undefined ? {} : { permission }),
+                    })
                     .subscribe();
-                const [row] = await this.#read(live, client.$source.connection);
-                const id = row === undefined ? undefined : schema.string().parse(row["id"]);
+                const rows = await this.#read(live, client.$source.connection);
+                const [id, second] = rows.map((row) => schema.string().parse(row["id"]));
 
-                return id === undefined ? [] : [[input.name, type.reference(client.$scope, id)]];
+                // start at the one possible object
+                return id === undefined || second !== undefined
+                    ? []
+                    : [[input.name, type.reference(client.$scope, id)]];
             }),
         );
 
@@ -2983,7 +3113,7 @@ export class ActionRegistry {
         call: ActionCall,
         client: ObjectReplica,
         resolved: ActionResolution,
-        change: ActionChange,
+        change: () => ActionChange,
         onRefused: () => void,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
@@ -3034,7 +3164,7 @@ export class ActionRegistry {
     #predicted(
         action: Action,
         submission: Submission<readonly unknown[]>,
-        change: ActionChange,
+        change: () => ActionChange,
         onRefused: () => void,
     ): Promise<readonly unknown[]> {
         // wait for the home's answer of a call only the home decides
@@ -3048,7 +3178,7 @@ export class ActionRegistry {
         const refuse = (error: unknown): void => {
             // ask the person to lift a refusal of their own change, else tell it
             if (!this.#request(error)) {
-                this.refuse(change, error);
+                this.refuse(change(), error);
                 if (ActionRegistry.#isAnswerable(error)) {
                     onRefused();
                 }
@@ -3064,7 +3194,7 @@ export class ActionRegistry {
 
     /** Tell the person a call succeeded once the frame showing it paints, as a task of the page. */
     async #succeed(
-        change: ActionChange,
+        titling: Promise<ActionChange>,
         run: ActionRun,
         next: ObjectReference | null,
     ): Promise<void> {
@@ -3076,6 +3206,7 @@ export class ActionRegistry {
         });
 
         // tell it at once off a page
+        const change = await titling;
         const report = () => this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
         const environment = this.#environment;
         if (environment === undefined) {
@@ -3281,7 +3412,7 @@ export class ActionRegistry {
         return { x, y, width, height };
     }
 
-    /** Read the title of a call's one target before it changes, null for several or none. */
+    /** Read the title of a call's one target, null for several or none. */
     async #title(call: ActionCall, values: JsonObject): Promise<string | Message | null> {
         // take the one target, else the one value referring to an object of the call's type
         const { object } = call;

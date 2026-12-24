@@ -72,11 +72,13 @@ const FACETS: Readonly<Record<string, string>> = {
 /** Search objects as a person types, of one scope or all of the view, correcting typos. */
 export function useSearch(
     text: Accessor<string | undefined>,
-    options: Omit<SearchOptions, "where" | "types"> & {
+    options: Omit<SearchOptions, "where" | "types" | "permission"> & {
         /** The types it finds, or every one each scope searches when absent. */
         readonly types?: readonly ObjectType[] | undefined;
         /** The condition the objects meet, any when absent. */
         readonly where?: Accessor<JsonCondition> | undefined;
+        /** The permission the person also has on them, only reading them when absent. */
+        readonly permission?: string | undefined;
         /** The scope the scoped objects are in, any of the view when absent. */
         readonly scope?: Accessor<string> | undefined;
     },
@@ -132,7 +134,7 @@ export function useSearch(
     const searched = () => {
         // read the text and the options now, as a caller's getters may change them
         const current = settled();
-        const { scope, types, where, ...rest } = options;
+        const { scope, types, where, permission, ...rest } = options;
 
         // search the given scope, and the universe for universe objects
         const isGlobal = types?.some((type) => type.isGlobal) === true;
@@ -151,7 +153,7 @@ export function useSearch(
                   typed: current,
                   replicas,
                   types,
-                  rest,
+                  rest: { ...rest, ...(permission === undefined ? {} : { permission }) },
                   where: where?.(),
               };
     };

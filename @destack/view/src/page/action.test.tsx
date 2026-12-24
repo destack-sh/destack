@@ -4,8 +4,8 @@ import { Failure } from "@destack/error";
 import { createMemo, createRoot, createSignal, flush, Loading, onCleanup, Show } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import {
+    archivable,
     type Action,
-    comment,
     Keybinding,
     defineAction,
     currentObject,
@@ -17,9 +17,12 @@ import {
     definePackage,
     field,
     nested,
+    relationship,
+    shareable,
     picked,
     searchable,
     selected,
+    timed,
     trashable,
     type ObjectType,
 } from "@destack/object";
@@ -1163,13 +1166,21 @@ const PERSON = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000003",
 );
 
+/** Another person. */
+const OTHER = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000004",
+);
+
 /** Open two boards of a space on the person's device. */
 async function openBoards<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
+    others: readonly ObjectType[] = [],
 ) {
-    // serve the types in a public space
+    // serve the package's types in a public space, others at the home alone
     const { simulation } = testWorld();
-    const served = definePackage({ ...testIdentity, objects: [board, ...Object.values(objects)] });
+    const own = Object.values(objects).filter((each) => each.package.id === board.package.id);
+    const served = definePackage({ ...testIdentity, objects: [board, ...own, ...others] });
     const home = await TestObjectStore.open({ simulation, packages: [served] });
     onTestFinished(() => home[Symbol.asyncDispose]());
 
@@ -1369,18 +1380,52 @@ test("ask a board, which decides its own access, instead of the space with its r
     expect(answers).toEqual([false, false]);
 });
 
-test("offer to add what the home alone attaches to a card", async () => {
-    // ask to comment on a card, whose type lists no such permission
-    const { actions, cards } = await openPage();
-    const apples = present(cards[0], "the first card");
-    const check = comment.creationCheck(apples.scope, apples);
+test("offer to add what the home alone attaches to a memo", async () => {
+    // let bulletins go on archivable objects, and leave them out of the page's types
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller().hidden() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [archivable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const bulletin = defineObject(
+        {
+            name: "bulletin",
+            plural: "bulletins",
+            title: t`${plural(argument("count"), { one: "bulletin", other: "bulletins" })}`,
+            scope: board,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            on: [{ trait: "archivable", by: "read" }],
+            traits: [nested({ in: "any", add: "announce" })],
+        },
+        (method) => ({ list: method.list() }),
+    );
+    const [client, , open, scope] = await openBoards({ memo }, [bulletin]);
+    const host = new ActionHost({
+        open,
+        clients: new Map([[client.$scope, client]]),
+        scope,
+        installation: "installation-1",
+        person: PERSON,
+    });
+
+    // ask to add a bulletin to a memo
+    const { id } = await client.memo.create({});
+    const check = bulletin.creationCheck(client.$scope, memo.reference(client.$scope, id));
     const asking = new AbortController();
     onTestFinished(() => asking.abort());
 
-    expect((await actions.permits([check], asking.signal).next()).value).toBe(true);
+    expect((await host.permits(check, asking.signal).next()).value).toBe(true);
 });
 
-test("check nothing for a nested object until its parent is chosen", async () => {
+test("check a nested object by its parent, any possible one until it is chosen", async () => {
     // offer a step, which goes under a card alone
     const step = defineObject(
         {
@@ -1389,22 +1434,43 @@ test("check nothing for a nested object until its parent is chosen", async () =>
             title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
             scope: board,
             fields: {},
-            access: { permissions: { read: through("parent", "read") } },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
             traits: [nested({ in: card, add: "write" })],
         },
-        (method) => ({ create: method.create({ title: t`New step` }) }),
+        (method) => ({ list: method.list(), create: method.create({ title: t`New step` }) }),
     );
-    const { actions, cards, clients } = await openPage();
-    const [client] = clients;
-    const apples = present(cards[0], "the first card");
+    const [client] = await openBoards({ card, step });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const { id } = await client.card.create({ title: "Apples" });
+    const apples = card.policy.reference(client.$scope, id);
     const create = step.action("create");
 
     // choose no card, then one
-    expect([
-        actions.checks(create, null),
-        actions.checks(create, null, { parent: JsonValue.object(apples) }),
-    ]).toEqual([
-        [],
+    const possible = present(actions.checks(create, null), "the checks without a card");
+    expect([possible, actions.checks(create, null, { parent: JsonValue.object(apples) })]).toEqual([
+        [
+            {
+                ...card.typeReference,
+                scope: client.$scope,
+                id: null,
+                permission: "write",
+                child: step.typeReference,
+            },
+        ],
         [
             {
                 ...card.typeReference,
@@ -1415,6 +1481,19 @@ test("check nothing for a nested object until its parent is chosen", async () =>
             },
         ],
     ]);
+
+    // permit it while the board has a card
+    const asking = new AbortController();
+    onTestFinished(() => asking.abort());
+    const permitted = actions.permits(possible, asking.signal);
+    expect((await permitted.next()).value).toBe(true);
+    await client.card.delete({ id });
+    for await (const isPermitted of permitted) {
+        // stop once the board has none
+        if (!isPermitted) {
+            break;
+        }
+    }
 });
 
 test("create in the space a type whose field alone is called parent", async () => {
@@ -1531,6 +1610,39 @@ test("title a lone target and count several", async () => {
         await actions.targetTitle(finish, both, localization),
         await actions.targetTitle(finish, one, localization),
     ]).toEqual(["2 cards", "Apples"]);
+});
+
+test("change an object before its title is read", async () => {
+    // leave each read of an object by reference without an answer
+    const { actions, cards, clients, state } = await openPage();
+    vi.spyOn(clients[0].$source, "get").mockImplementation(() => new Promise(() => {}));
+
+    // give a card another title
+    const id = present(cards[0], "the first card");
+    await actions.run(card.setter("title"), null, { id, title: "Apricots" });
+
+    expect(await state()).toEqual([["Apricots open", "Bread open"], ["Cheese open"]]);
+});
+
+test("tell a refusal before the title is read", async () => {
+    // refuse a predicted change, leaving each read of an object without an answer
+    const { actions, cards, clients } = await openPage();
+    const denied = ObjectError.of("CALL_BLOCKED", "cannot update card 'Apples': closed");
+    const refused = Promise.reject(denied);
+    refused.catch(() => undefined);
+    vi.spyOn(clients[0].$source, "get").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(clients[0], "$perform").mockImplementation(
+        () => new Submission(Promise.resolve([]), refused),
+    );
+    const told: string[] = [];
+    actions.report(({ kind }) => void told.push(kind));
+
+    // give a card another title
+    const id = present(cards[0], "the first card");
+    await actions.run(card.setter("title"), null, { id, title: "Apricots" });
+    await testWorld().simulation.sleep(100);
+
+    expect(told).toEqual(["failed"]);
 });
 
 test("call across spaces", async () => {
@@ -1986,8 +2098,137 @@ test("ask for the fields the caller may write", async () => {
     });
 });
 
+test("list an attached creation to those who may create it", async () => {
+    // declare memos people remark on
+    const remark = defineObject(
+        {
+            name: "remark",
+            plural: "remarks",
+            title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+            scope: board,
+            fields: { tone: field.enum(["calm", "urgent"]).labeled(t`tone`) },
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: "any", add: "write" })],
+        },
+        (method) => ({
+            create: method.create({ permission: "read", fields: ["tone"], title: t`Remark` }),
+            list: method.list(),
+        }),
+    );
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                stage: field
+                    .enum(["idea", "draft"])
+                    .default("idea")
+                    .labeled(t`stage`),
+            },
+            attachments: [remark.attach({ by: "write" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            list: method.list(),
+            create: method.create({ permission: "read" }),
+            update: method.update({ fields: ["stage"] }),
+        }),
+    );
+    const [client] = await openBoards({ memo, remark });
+    const first = await client.memo.create({}).predicted;
+    const second = await client.memo.create({}).predicted;
+
+    // select both memos in a part of the page
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    const references = [first, second].map(({ id }) => memo.policy.reference(client.$scope, id));
+    actions.place(() => new Place().with(selected(memo), references), part);
+
+    // refuse what the person asks for, after listing with their own access
+    const creations = async () =>
+        [await actions.on(part), await actions.at(part)].map((listed) =>
+            listed.filter(({ call }) => call?.isCreation === true).map(({ name }) => name),
+        );
+    const allowed = await creations();
+    vi.spyOn(client.$source, "check").mockImplementation(() =>
+        Subscription.from({
+            ready: Promise.resolve(),
+            read: async () => false,
+            latest: () => undefined,
+            watch: async function* () {
+                const position = { log: "board", epoch: "first", sequence: 0 };
+                yield { value: false, position, isComplete: true };
+            },
+            close: async () => {},
+        }),
+    );
+
+    expect({ allowed, refused: await creations() }).toEqual({
+        allowed: [["memo.remark.create"], ["memo.remark.create"]],
+        refused: [[], []],
+    });
+});
+
+test("check sharing an object by the permission its type shares by", async () => {
+    // offer sharing a memo, which its host's permission decides
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            traits: [shareable({})],
+        },
+        (method) => ({ list: method.list(), create: method.create() }),
+    );
+    const [client] = await openBoards({ memo, relationship });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const { id } = await client.memo.create({ title: "Groceries" }).predicted;
+    const groceries = memo.policy.reference(client.$scope, id);
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    actions.place(() => new Place().with(selected(memo), [groceries]), part);
+    const share = relationship.action("create", client.$type(memo.typeReference));
+
+    expect(actions.checks(share, part)).toEqual([{ ...groceries, permission: "share" }]);
+});
+
 test("write a command for each target or parent", async () => {
-    // keep memos people remark on
+    // declare memos people remark on
     const remark = defineObject(
         {
             name: "remark",
@@ -2237,6 +2478,236 @@ test("ask again while creating more", async () => {
         ],
         state: [["Apples open", "Bread open", "Dates open"], ["Cheese open"]],
     });
+});
+
+test("create more from the first question inside an object of the same type", async () => {
+    // nest chores, each asked for its title
+    const chore = defineObject(
+        {
+            name: "chore",
+            plural: "chores",
+            title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+            scope: board,
+            traits: [nested({ in: "self", optional: true, add: "write" })],
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`Title`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New chore` }) }),
+    );
+    const [client] = await openBoards({ chore });
+    const { id } = await client.chore.create({ title: "Clean" }).predicted;
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // cancel the question of a chore on the board, then of one inside the first
+    const questions: boolean[] = [];
+    actions.prompt(async ({ isAgain }: ActionQuestion) => {
+        questions.push(isAgain);
+
+        return undefined;
+    });
+    await actions.run(chore.action("create"), null);
+    await actions.run(chore.action("create"), null, {
+        parent: chore.reference(client.$scope, id),
+    });
+
+    expect(questions).toEqual([false, true]);
+});
+
+test("start a creation in the only parent the person may add to", async () => {
+    const owned = { owner: field.reference(principal.user).caller() };
+    const title = field.string(schema.string()).labeled(t`Title`);
+
+    // declare labels on any type that takes them
+    const label = defineObject(
+        {
+            name: "label",
+            plural: "labels",
+            title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+            scope: board,
+            traits: [nested({ in: "any", add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ create: method.create({ title: t`New label` }) }),
+    );
+
+    // declare notes in books, each written in by its author
+    const book = defineObject(
+        {
+            name: "book",
+            plural: "books",
+            title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+            scope: board,
+            fields: { ...owned, author: field.reference(principal.user), title },
+            attachments: [label.attach({ by: "write" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("author") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New book` }) }),
+    );
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            traits: [nested({ in: book, add: "write" })],
+            fields: { title },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
+    );
+    const [client] = await openBoards({ book, note, label });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // ask nothing without a book and with another author's
+    //  and cancel the question of a note and a label with one book, and of a note with two
+    const questions: JsonObject[] = [];
+    actions.prompt(async ({ values }: ActionQuestion) => {
+        questions.push(values);
+
+        return undefined;
+    });
+    await actions.run(note.action("create"), null);
+    await client.book.create({ title: "Almanac", author: OTHER }).predicted;
+    await actions.run(note.action("create"), null);
+    const { id } = await client.book.create({ title: "Log", author: PERSON }).predicted;
+    await actions.run(note.action("create"), null);
+    await actions.run(label.action("create"), null);
+    await client.book.create({ title: "Plans", author: PERSON }).predicted;
+    await actions.run(note.action("create"), null);
+
+    // list the books the question offers
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const input = note.action("create").inputs.find(({ name }) => name === "parent");
+    const objects = present(input?.objects, "the books of a new note");
+    const offered = await actions.search(objects, "", client.$scope, localization);
+
+    const parent = book.reference(client.$scope, id);
+    expect({
+        questions,
+        offered: offered
+            .map((choice) => choice.title)
+            .toSorted((left, right) => left.localeCompare(right)),
+    }).toEqual({
+        questions: [{ parent }, { parent }, {}],
+        offered: ["Log", "Plans"],
+    });
+});
+
+test("start a creation that needs a time at the next half hour", async () => {
+    // live a quarter hour off UTC's half hours
+    testWorld({ timeZone: "Asia/Kathmandu" });
+
+    // plan talks at a time, and errands with or without one
+    const owner = field.reference(principal.user).caller();
+    const startsAt = field.time().labeled(t`Start`);
+    const endsAt = field.time().labeled(t`End`);
+    const access = {
+        permissions: { read: relation("owner"), write: relation("owner") },
+        reserved: ["read", "write"],
+    } as const;
+    const talk = defineObject(
+        {
+            name: "talk",
+            plural: "talks",
+            title: t`${plural(argument("count"), { one: "talk", other: "talks" })}`,
+            scope: board,
+            traits: [timed({ start: "startsAt", end: "endsAt" })],
+            fields: { owner, startsAt, endsAt },
+            access,
+        },
+        (method) => ({ create: method.create({ title: t`New talk` }) }),
+    );
+    const errand = defineObject(
+        {
+            name: "errand",
+            plural: "errands",
+            title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
+            scope: board,
+            traits: [timed({ start: "startsAt", end: "endsAt" })],
+            fields: {
+                owner,
+                title: field.string(schema.string()).labeled(t`Title`),
+                startsAt: field
+                    .time()
+                    .optional()
+                    .labeled(t`Start`),
+                endsAt: field
+                    .time()
+                    .optional()
+                    .labeled(t`End`),
+            },
+            access,
+        },
+        (method) => ({ create: method.create({ title: t`New errand` }) }),
+    );
+    const [client] = await openBoards({ talk, errand });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // cancel the question of each
+    const questions: JsonObject[] = [];
+    actions.prompt(async ({ values }: ActionQuestion) => {
+        questions.push(values);
+
+        return undefined;
+    });
+    const { now } = client.$context().moment;
+    await actions.run(talk.action("create"), null);
+    await actions.run(errand.action("create"), null);
+
+    // take an hour from the first quarter past or quarter to of UTC after now
+    const quarter = 15 * 60 * 1000;
+    const start = now + 2 * quarter - ((now + quarter) % (2 * quarter) || 2 * quarter);
+    expect(questions).toEqual([{ startsAt: start, endsAt: start + 4 * quarter }, {}]);
 });
 
 test("ask again for a refused creation with what the person gave", async () => {
@@ -2701,7 +3172,7 @@ test("stop waiting for a silent scope", async () => {
         return [found?.choices(), found?.isPending(), found?.isComplete()];
     };
 
-    // expect it to wait less than a second, then to list nothing without being complete
+    // expect it to wait less than a second, then to list nothing
     await testWorld().simulation.sleep(500);
     const waiting = read();
     await testWorld().simulation.sleep(600);
