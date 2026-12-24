@@ -8,7 +8,6 @@ import {
     createSignal,
     For,
     type JSX,
-    latest,
     Match,
     omit,
     Show,
@@ -80,20 +79,20 @@ export function ActionSelect<Inputs extends ActionInputs>(
 
         return element === undefined ? undefined : { action: properties.action, element };
     });
-    // keep the last titles while the next ones load
-    const chosen = () => latest(() => own.current());
 
     // show what it is set to, that its objects differ, else what stands for nothing
     const isMixed = () => own.values().length > 1;
-    const isSet = () => chosen().some((choice) => choice.value !== null);
+    const isSet = () => own.current().some((choice) => choice.value !== null);
     const nothing = () =>
-        properties.placeholder ?? chosen()[0]?.title ?? locale().render(properties.action.title);
+        properties.placeholder ??
+        own.current()[0]?.title ??
+        locale().render(properties.action.title);
     const label = () =>
         [
             locale().render(properties.action.title),
             isMixed()
                 ? locale().render(t.context("option")`Mixed`)
-                : locale().list(chosen().map((choice) => choice.title)),
+                : locale().list(own.current().map((choice) => choice.title)),
         ]
             .filter((each) => each !== "")
             .join(": ");
@@ -101,7 +100,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
         <Show when={properties.icon}>{(name) => <Icon icon={name()} xstyle={styles.mark} />}</Show>
     );
     const standard = () => (
-        <For each={chosen()}>
+        <For each={own.current()}>
             {(choice) => (
                 <>
                     <Show
@@ -168,12 +167,12 @@ export function ActionSelect<Inputs extends ActionInputs>(
                         <Match
                             when={
                                 isSet() ||
-                                (chosen().length > 0 && properties.children !== undefined)
+                                (own.current().length > 0 && properties.children !== undefined)
                             }
                         >
                             {properties.children === undefined
                                 ? standard()
-                                : properties.children(chosen())}
+                                : properties.children(own.current())}
                         </Match>
                     </Switch>
                 </DropdownMenuTrigger>
