@@ -126,6 +126,7 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
     }));
     written.catch(() => undefined);
     const { clock } = useEnvironment();
+    const leaving = new AbortController();
     let latest: PresenceState | undefined;
     let sent = "";
     let handle: number | undefined;
@@ -140,7 +141,7 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
 
         // show a changed one, and hold the next sends for an interval
         const key = JSON.stringify(next);
-        if (next !== undefined && key !== sent) {
+        if (next !== undefined && key !== sent && !leaving.signal.aborted) {
             sent = key;
             const { packageId, type, id } = object;
             const parent = { packageId, type, id };
@@ -149,8 +150,13 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
             );
 
             // leave a scope that cannot open to the route's queries, which show why
-            shown.then(undefined, () => undefined);
-            handle = clock.setTimeout(send, PRESENCE_INTERVAL);
+            const settled = shown.then(
+                () => undefined,
+                () => undefined,
+            );
+
+            // wait for the home too, which takes a presence on a new object once it has the object
+            handle = clock.setTimeout(() => void settled.then(send), PRESENCE_INTERVAL);
         }
     };
 
@@ -164,7 +170,6 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
     createEffect(state, show);
 
     // show it again once a lost connection returns, whose home ended it meanwhile
-    const leaving = new AbortController();
     untrack(opened).replica.then(
         ({ $source: { connection } }) => {
             // follow nothing once the person left
