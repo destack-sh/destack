@@ -801,11 +801,12 @@ export class ActionRegistry {
     actions(focus: Element | null): Action[] {
         // put an element's handled actions before those of the elements around it, the page's last
         const places = this.places(focus);
+        const path = this.#focusPath(focus);
         this.#revision();
         const [listing] = this.#listing;
         listing();
         const handled = [...this.#actions].flatMap(([key, action]) => {
-            const handling = this.#handling(key, focus);
+            const handling = this.#handling(key, focus, path);
 
             return handling === undefined || !isGiven(action, places, {})
                 ? []
@@ -2552,11 +2553,12 @@ export class ActionRegistry {
     press(event: KeyboardEvent, part?: Element): boolean {
         // bind the actions at the focus
         const focus = this.target(event);
+        const path = this.#focusPath(focus);
         const isField = isTextField(event.target);
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
             const key = DeclarationReference.key(action.reference);
-            const handler = this.#handling(key, focus)?.element;
+            const handler = this.#handling(key, focus, path)?.element;
             const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
             const isBound =
                 isOwn && (action.focus === "any" || !isField) && this.allows(action, event);
@@ -3757,17 +3759,26 @@ export class ActionRegistry {
         }
     }
 
-    /** Choose who handles an action: around the focus, the focused app's frame, then the page. */
-    #handling(key: string, focus: Element | null): Handling | undefined {
+    /** List what may handle actions: around the focus, the focused app's frame, then the page. */
+    #focusPath(focus: Element | null): ActionElement[] {
         // look around the focused app's frame too for a focus outside every view
         const frame = this.#frameAt(focus)?.element ?? null;
         const around = frame === null ? [] : this.#path(frame);
         const own = this.#path(focus).filter((given) => !around.includes(given));
 
+        return [...own, ...around];
+    }
+
+    /** Choose who handles an action, the innermost on the path first. */
+    #handling(
+        key: string,
+        focus: Element | null,
+        path = this.#focusPath(focus),
+    ): Handling | undefined {
         // take the first enabled handler of the innermost element that has one, the page's latest
         const [version] = this.#version(key);
         version();
-        for (const given of [...own, ...around]) {
+        for (const given of path) {
             const enabled = (given.handlers.get(key) ?? []).filter(
                 ({ handler }) => handler.isEnabled?.(focus) ?? true,
             );
