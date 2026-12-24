@@ -508,6 +508,9 @@ export const Toaster = defineComponent({
             { readonly key: string; readonly run: ActionRun } | undefined
         >(undefined, { ownedWrite: true });
         const reporting = actions.report((result) => {
+            // end the offer whose toast this one replaces
+            setOffered((shown) => (shown?.key === result.key ? undefined : shown));
+
             // tell a failure with the text its reason declares
             if (result.kind === "failed") {
                 const description =

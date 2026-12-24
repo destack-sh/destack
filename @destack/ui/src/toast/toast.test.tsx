@@ -1,6 +1,16 @@
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, type MethodMessage, trashable } from "@destack/object";
+import { none } from "@destack/access";
 import { present } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
-import { flush, OutdatedContext } from "@destack/view";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import {
+    type ActionReport,
+    ActionRegistry,
+    type ActionRun,
+    flush,
+    OutdatedContext,
+    PageUndo,
+} from "@destack/view";
 import { OUTDATED_TOAST, Toaster, type ToastManager, useToast } from "./index.ts";
 import { TopLayer } from "../layer/layer.ts";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
@@ -13,6 +23,24 @@ const PAST_LEAVING = 250;
 
 /** The milliseconds a toast with an action shows. */
 const ACTION_TIME = 8000;
+
+/** A note that goes to the trash. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        access: { permissions: { read: none(), write: none() } },
+        traits: [trashable({ within: { days: 30 }, by: "write" })],
+    },
+    (method) => ({ create: method.create({ permission: "write" }) }),
+);
+
+/** Refuse a call the test never makes. */
+function refuse(): never {
+    throw new TypeError("the test makes no such call");
+}
 
 /** Render a toaster, answering its element and its toasts. */
 function drawToaster(
@@ -315,6 +343,69 @@ test("fade pushed-out toasts", () => {
         after: ["default: Note 7", "default: Note 6", "default: Note 5"],
         left: ["Note 4", "Note 3", "Note 2"],
     });
+});
+
+test("keep the reason of a refused deletion after another change", () => {
+    // follow a page's undo over one stack
+    let queue: ((mutation: string) => void) | undefined;
+    const pageUndo = new PageUndo([
+        {
+            undo: refuse,
+            redo: refuse,
+            close: async () => {},
+            latest: () => new Promise(() => {}),
+            watch: async function* () {},
+            listen: (listener) => {
+                queue = listener;
+
+                return () => {};
+            },
+        },
+    ]);
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    pageUndo.listen(closing.signal);
+
+    // draw a toaster on the page's actions
+    stubPopovers();
+    const actions = new ActionRegistry();
+    vi.spyOn(actions, "undo").mockReturnValue(pageUndo);
+    let report: ActionReport | undefined;
+    vi.spyOn(actions, "report").mockImplementation((given) => {
+        report = given;
+
+        return () => {};
+    });
+    const { container } = render(() => <Toaster duration={1000} />, { actions });
+    const change = (run: ActionRun, mutation: string) => {
+        pageUndo.act(run);
+        queue?.(mutation);
+        flush();
+    };
+
+    // offer to undo a deletion, which its home then refuses
+    const deletion = { action: note.action("delete"), place: null };
+    const told = {
+        key: "note.delete",
+        message: (which: MethodMessage) =>
+            which === "failure" ? t`Could not delete the note` : t`Note deleted`,
+    };
+    change(deletion, "mutation-1");
+    report?.({ ...told, kind: "succeeded", run: deletion, next: null });
+    flush();
+    const seen = [shown(container)];
+    report?.({ ...told, kind: "failed", description: t`Closed.`, arguments: {} });
+    flush();
+    seen.push(shown(container));
+
+    // change something else, which ends an offer but no reason
+    change({ action: note.action("restore"), place: null }, "mutation-2");
+    seen.push(shown(container));
+    expect(seen).toEqual([
+        ["default: Note deleted"],
+        ["error: Could not delete the note"],
+        ["error: Could not delete the note"],
+    ]);
 });
 
 test("offer a reload once the page is outdated", () => {
