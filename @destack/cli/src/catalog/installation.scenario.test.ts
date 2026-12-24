@@ -203,11 +203,7 @@ test("delete an installation and purge its data", async () => {
         ],
     }).toEqual({
         deleting: [1, "error  cannot run 'delete' on 'notebooks': confirm it with --yes\n"],
-        uninstalling: [
-            0,
-            `Deleted  installation 'notebooks' ${notebooks?.id}\nRemoving  installation 'notebooks': deployed\n`,
-            "",
-        ],
+        uninstalling: [0, `Deleted  installation 'notebooks' ${notebooks?.id}\n`, ""],
         removed: ["notebooks"],
         again: [
             1,
