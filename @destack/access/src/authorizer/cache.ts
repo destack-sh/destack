@@ -73,6 +73,8 @@ export class AuthorizerCache {
     /** The log's changes up to one position, which every entry checks its reads against. */
     #changes:
         | {
+              /** The connection that reads them. */
+              readonly database: DatabaseConnection;
               /** The position. */
               readonly through: LogPosition;
               /** The changes to some tables after a sequence, by both, absent once compacted. */
@@ -342,15 +344,15 @@ export class AuthorizerCache {
         through: LogPosition,
         database: DatabaseConnection,
     ): Promise<readonly Change[] | undefined> {
-        // start again at another position
+        // start again on another connection or at another position
         const known = this.#changes;
         const isKnown =
-            known !== undefined &&
+            known?.database === database &&
             known.through.log === through.log &&
             known.through.epoch === through.epoch &&
             known.through.sequence === through.sequence;
         if (!isKnown) {
-            this.#changes = { through, ranges: new Map() };
+            this.#changes = { database, through, ranges: new Map() };
         }
         const { ranges } = present(this.#changes, "the changes started");
 
