@@ -852,6 +852,13 @@ export class ComputerDevice<
         const scope = isLocal ? this.id : machineId;
         await DeviceReplica.migrate(database, scope, objects);
 
+        // connect to their store, closed after the client
+        const path = PackageMount.path(first.package.id);
+        const remote = isLocal
+            ? this.loopback.connection(path, this.id)
+            : this.loopback.connection(path, machineId, machineId);
+        stack.defer(() => remote.close("the device stopped following"));
+
         return DeviceReplica.start(
             {
                 environment: this.environment,
@@ -861,13 +868,7 @@ export class ComputerDevice<
                 caller: isLocal
                     ? principal.device.reference(Scope.universe.id, this.id)
                     : principal.machine.reference(Scope.universe.id, machineId),
-                remote: isLocal
-                    ? this.loopback.connection(PackageMount.path(first.package.id), this.id)
-                    : this.loopback.connection(
-                          PackageMount.path(first.package.id),
-                          machineId,
-                          machineId,
-                      ),
+                remote,
             },
             stack,
         );
@@ -906,12 +907,13 @@ export class ComputerDevice<
                 ? (await this.locate(location.space)).placement.space
                 : location.scope;
         const remote = session.connection(serving, scope, async () => this.host(location), consent);
+        stack.defer(() => remote.close("the objects closed"));
 
         // follow them as the person
         return this.replica(objects, remote, session.credential.subject, stack);
     }
 
-    /** Replicate a connection's objects as a caller until the stack closes. */
+    /** Replicate the objects of a caller's connection until the stack closes, leaving it open. */
     async replica<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
         remote: ObjectConnection,
