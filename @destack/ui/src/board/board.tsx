@@ -303,6 +303,15 @@ const styles = style.create({
     itemTitle: {
         fontWeight: weight.medium,
     },
+    // space the values wider than their buttons' padding
+    itemValues: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: space[3],
+        rowGap: space[1],
+        color: color.mutedForeground,
+    },
     lifting: {
         cursor: { default: "grab", ":active": "grabbing" },
     },
@@ -2466,6 +2475,18 @@ export function BoardItemTitle(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     return renderElement("span", "board-item-title", properties, styles.itemTitle);
+}
+
+/** Render the values under a card's title, aligned with its edges. */
+export function BoardItemValues(
+    properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement(
+        "div",
+        "board-item-values",
+        mergeProperties({ "data-edge": "both" as const }, properties),
+        [text.xs, styles.itemValues],
+    );
 }
 
 /** Render the button that lifts the nearest card, for cards with controls inside them. */

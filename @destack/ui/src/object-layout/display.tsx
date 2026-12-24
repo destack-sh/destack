@@ -243,13 +243,6 @@ const styles = style.create({
         gap: space[2],
         minWidth: 0,
     },
-    cardValues: {
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        gap: space[2],
-        color: color.mutedForeground,
-    },
     identifier: {
         flexShrink: 0,
         marginInlineEnd: space[1],
@@ -936,7 +929,7 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
                     <LineText text={appearance(properties.row).title} />
                 </board.BoardItemTitle>
                 <Show when={shown().length > 0}>
-                    <div {...style.attrs(text.xs, styles.cardValues)}>
+                    <board.BoardItemValues>
                         <For each={shown()}>
                             {(name) => (
                                 <ObjectFieldValue
@@ -947,7 +940,7 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
                                 />
                             )}
                         </For>
-                    </div>
+                    </board.BoardItemValues>
                 </Show>
             </div>
         </board.BoardItem>
