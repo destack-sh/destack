@@ -1,5 +1,5 @@
 import * as stylex from "@stylexswc/rs-compiler";
-import { transform } from "lightningcss";
+import { type Selector, transform } from "lightningcss";
 import type { Environment } from "@destack/environment";
 import { basename, dirname, join, relative } from "node:path";
 import { type BuildExtension, type Plugin, runtimeCss } from "@destack/package/build";
@@ -376,6 +376,7 @@ function sheetOf(rules: readonly Rule[]): string {
             ...lightningcss,
             filename: "stylex.css",
             code: new TextEncoder().encode(collected),
+            visitor: { Selector: withSubject },
         });
 
         return new TextDecoder().decode(code);
@@ -394,6 +395,45 @@ function sheetOf(rules: readonly Rule[]): string {
                 : "an unknown line";
         throw new TypeError(`stylesheet is invalid at '${text}'`, { cause });
     }
+}
+
+/**
+ * Write a rule's own class where its `:is` or `:where` ends in any element.
+ *
+ * It matches the same elements at the same specificity.
+ * Browsers restyle everything below a changed element for a rule ending in any element.
+ */
+function withSubject(selector: Selector): Selector {
+    // leave selectors of several elements, and those without a class
+    const own = selector.find((component) => component.type === "class");
+    if (own === undefined || selector.some((component) => component.type === "combinator")) {
+        return selector;
+    }
+
+    return selector.map((component) =>
+        component.type === "pseudo-class" && (component.kind === "is" || component.kind === "where")
+            ? {
+                  ...component,
+                  selectors: component.selectors.map((each) => endingIn([own], each)),
+              }
+            : component,
+    );
+}
+
+/** Write a selector's last element as another where only pseudo-classes describe it. */
+function endingIn(subject: Selector, selector: Selector): Selector {
+    // leave a single element, and one with a class, a tag or an attribute
+    const start = selector.findLastIndex((component) => component.type === "combinator") + 1;
+    const last = selector.slice(start).filter((component) => component.type !== "universal");
+    if (start === 0 || last.some((component) => component.type !== "pseudo-class")) {
+        return selector;
+    }
+
+    return [
+        ...selector.slice(0, start),
+        { type: "pseudo-class", kind: "where", selectors: [subject] },
+        ...last,
+    ];
 }
 
 /** Read a module's path within its package, a dependency's below its build's digest-named tree. */

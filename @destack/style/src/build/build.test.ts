@@ -68,6 +68,13 @@ function fixtures(): Plugin {
                 return `import * as style from "@destack/style";\nimport { media } from "../../stylex/media.stylex.ts";\nexport const styles = style.create({ text: { color: { default: "teal", ":hover": { default: null, [media.hover]: "plum" } } } });\n`;
             }
 
+            // write a module whose styles stand below what has something
+            else if (id.endsWith("/fixture/below.ts")) {
+                return `import * as style from "@destack/style";\nexport const styles = style.create({ text: { color: { default: null, ":is(nav:has(a) > *)": "teal", ":is(nav:has(a) > :last-child)": "plum", ":is(nav > a)": "navy" }, "::before": { color: { default: null, ":is(nav:has(a) > *)": "red" } } } });\n`;
+            } else if (id.endsWith("/fixture/below-solo.ts")) {
+                return `import "virtual:stylex.css";\nimport "/fixture/below";\n`;
+            }
+
             // write a module whose style reads a variable a package's source declares
             else if (id.endsWith("/fixture/frame.ts")) {
                 return `import * as style from "@destack/style";\nimport { frame } from "@destack/style/frame.stylex";\nexport const styles = style.create({ text: { maxWidth: frame.max } });\n`;
@@ -244,6 +251,27 @@ test("layer a variable with a type like any other", async () => {
     expect(sheets).toEqual({
         "stylex.css":
             '@layer base, components;\n\n@layer priority1 {\n  @property --xyc52t6 {\n    syntax: "<length>";\n    inherits: true;\n    initial-value: 0;\n  }\n\n  :root, .xj4qhx9 {\n    --xyc52t6: 0px;\n  }\n}\n\n@layer priority2, priority3, priority4, priority5, priority6, priority7, priority8, priority9, priority10, priority11, priority12, priority13, priority14, priority15, priority16;\n',
+    });
+});
+
+test("end a selector in its own class", async () => {
+    // build styles below any element that has a link
+    await using simulation = testSimulation();
+    const sheets = await stylesheets(simulation.environment("test"), "/fixture/below-solo");
+
+    // expect the rule's class in place of any element, and a tag as it stands
+    expect(sheets).toEqual({
+        "stylex.css": [
+            "@layer base, components, priority1, priority2, priority3;\n",
+            "@layer priority4 {",
+            "  .x1mlpmhs:is(nav > a) {\n    color: navy;\n  }\n",
+            "  .x20oj9l:is(nav:has(a) > :where(.x20oj9l):last-child) {\n    color: plum;\n  }\n",
+            "  .x145a53i:is(nav:has(a) > :where(.x145a53i)) {\n    color: teal;\n  }\n}\n",
+            "@layer priority5, priority6, priority7, priority8;\n",
+            "@layer priority9 {",
+            "  .xzfqs2e:is(nav:has(a) > :where(.xzfqs2e)):before {\n    color: red;\n  }\n}\n",
+            "@layer priority10, priority11, priority12, priority13, priority14, priority15, priority16;\n",
+        ].join("\n"),
     });
 });
 
