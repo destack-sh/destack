@@ -615,11 +615,13 @@ export function ActivityCommentInput(properties: {
 export function ActivityComposer(properties: {
     /** Send the comment's words, failing on a refusal. */
     readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
+    /** The menus of its text. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     return (
         <ActivityCommentForm onComment={properties.onComment}>
             <ComposerFrame size="sm">
-                <ActivityCommentInput />
+                <ActivityCommentInput>{properties.children}</ActivityCommentInput>
                 <ComposerFooter>
                     <ComposerSubmit />
                 </ComposerFooter>
