@@ -76,7 +76,7 @@ A page draws each named icon as `<use href="#icon-<name>">`, the same on the ser
 `IconSprite` appends each symbol a page draws once, to an `IconSpriteTarget`: the page's stream on a server, its document in a browser.
 
 ```ts
-import { IconLibrary, IconSprite } from "@destack/icon";
+import { IconLibrary, IconSprite } from "@destack/icon/sprite";
 
 // draw a bell, appending its symbol once it loads
 const library = new IconLibrary([]);
@@ -107,7 +107,7 @@ export const color = LOGO_COLORS["logo/github"];
 An `IconLibrary` draws it by its reference.
 
 ```ts
-import { IconLibrary } from "@destack/icon";
+import { IconLibrary } from "@destack/icon/sprite";
 import { defineIcon } from "@destack/icon/declare";
 import { describeIcon } from "@destack/icon/inspect";
 
