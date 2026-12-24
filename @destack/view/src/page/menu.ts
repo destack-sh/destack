@@ -12,7 +12,7 @@ import {
 import { DeclarationReference } from "@destack/package/declare";
 import { SwatchName } from "@destack/style";
 import { JsonValue, present, schema } from "@destack/schema";
-import { type Accessor, createMemo, mapArray } from "solid-js";
+import { type Accessor, createMemo, latest, mapArray } from "solid-js";
 import type { ActionRegistry } from "./action.ts";
 import { useLocale } from "./locale.ts";
 import { useAction } from "./state.ts";
@@ -240,8 +240,12 @@ export class PageMenu implements MenuSource {
 
     /** Run an entry where the menu is, with its input's value where it asks for one. */
     run(entry: MenuEntry, value: JsonValue | undefined): void {
+        // stop its preview
         this.preview(entry, undefined);
-        this.#actions.start(this.#action(entry), this.#element(), this.#values(entry, value));
+
+        // run the action's latest state, which the page may still load the choices of
+        const action = latest(() => this.#action(entry));
+        this.#actions.start(action, this.#element(), this.#values(entry, value));
     }
 
     /** Show what an entry would do with a value where the menu is, or stop at undefined. */
