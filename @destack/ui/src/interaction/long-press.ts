@@ -119,10 +119,10 @@ export class LongPress {
         const element = pressed.currentTarget;
         const isSecond = this.#run !== undefined;
         this.#end(pressed, true);
+        this.#leftovers.abort();
         if (isSecond || !this.#accepts(pressed) || !(element instanceof HTMLElement)) {
             return;
         }
-        this.#leftovers.abort();
         this.#options.onLongPressStart?.(
             stepOf("longpressstart", element, pressed, pressed, false),
         );
@@ -151,7 +151,15 @@ export class LongPress {
         };
         view.addEventListener("pointermove", drift, options);
         view.addEventListener("pointerup", (event) => follow(event, false), options);
-        view.addEventListener("pointercancel", (event) => follow(event, true), options);
+
+        // leave the click and the menu to a gesture that takes the pointer
+        const lose = (event: PointerEvent): void => {
+            if (event.pointerId === pressed.pointerId) {
+                this.#end(event, true);
+                this.#leftovers.abort();
+            }
+        };
+        view.addEventListener("pointercancel", lose, options);
 
         // open the menu of a finger's long press nowhere but here
         this.#leftovers = new AbortController();
@@ -175,7 +183,7 @@ export class LongPress {
     #turn(element: HTMLElement, pressed: PointerEvent): void {
         // take the pointer from the presses in the element and around it
         this.#end(pressed, false);
-        takePointer(element, pressed);
+        takePointer(element, pressed.target instanceof Element ? pressed.target : element, pressed);
 
         // click nothing as the pointer lets go: a finger's touch ends where it began
         const { signal } = this.#leftovers;

@@ -29,6 +29,8 @@ export const MOVE_DISTANCE = 4;
 
 /** One step of a move. */
 export interface MoveEvent extends InteractionEvent<"movestart" | "move" | "moveend"> {
+    /** What the pointer pressed in the element, none for the keys. */
+    readonly pressed: Element | null;
     /** The horizontal viewport position. */
     readonly clientX: number;
     /** The vertical viewport position. */
@@ -87,6 +89,8 @@ interface MoveRun {
     readonly pointerType: PointerType;
     /** The element. */
     readonly element: HTMLElement;
+    /** What the pointer pressed in the element. */
+    readonly pressed: Element;
     /** Where the pointer pressed. */
     readonly start: Sample;
     /** The latest sample. */
@@ -178,6 +182,7 @@ export class Move {
             pointerId: event.pointerId,
             pointerType: pointerTypeOf(event),
             element,
+            pressed: event.target instanceof Element ? event.target : element,
             start: sample,
             last: sample,
             previous: sample,
@@ -322,6 +327,7 @@ export class Move {
         const center = centerOf(element);
         const step: MoveEvent = {
             ...interactionOf("move", "keyboard", element, event, false),
+            pressed: null,
             clientX: center.x,
             clientY: center.y,
             deltaX,
@@ -345,7 +351,7 @@ export class Move {
 
         // take the pointer from the element's other gestures
         this.#isTaking = true;
-        takePointer(run.element, run.event);
+        takePointer(run.element, run.pressed, run.event);
         this.#isTaking = false;
 
         // start from where the pointer pressed
@@ -390,6 +396,7 @@ export class Move {
 
         return {
             ...interactionOf(type, run.pointerType, run.element, run.event, isCancelled),
+            pressed: run.pressed,
             clientX: run.last.x,
             clientY: run.last.y,
             deltaX,

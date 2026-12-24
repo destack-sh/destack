@@ -73,10 +73,12 @@ export function interactionOf<Type extends string>(
     };
 }
 
-/** Take a pointer from every other gesture on an element and around it. */
-export function takePointer(element: HTMLElement, event: PointerEvent): void {
+/** Take a pointer from every other gesture on what it pressed and around it. */
+export function takePointer(element: Element, pressed: Element, event: PointerEvent): void {
+    // start at the element once what the pointer pressed left the page
     const { pointerId, pointerType } = event;
-    element.dispatchEvent(
+    const target = pressed.isConnected ? pressed : element;
+    target.dispatchEvent(
         new PointerEvent("pointercancel", { bubbles: true, pointerId, pointerType }),
     );
 }

@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
@@ -572,6 +573,60 @@ test("move the inner element", () => {
     expect(calls).toEqual(["inner", "inner end"]);
 });
 
+test("press an element again after what moves it took the finger", () => {
+    // press a cell in a row a finger lifts
+    const calls: string[] = [];
+    const clock = new ManualClock();
+    const gestures = rooted(() => ({
+        row: new Move({ delay: 500, onMoveEnd: () => calls.push("moved") }, clock),
+        cell: new Press({
+            onPressStart: (event) => event.continuePropagation(),
+            onPress: () => calls.push("press"),
+        }),
+    }));
+    const { container } = render(() => (
+        <div {...gestures.row.attributes()}>
+            <button type="button" {...gestures.cell.attributes()} />
+        </div>
+    ));
+    const cell = present(container.querySelector("button"), "the cell");
+    cell.getBoundingClientRect = () => DOMRect.fromRect({ width: EXTENT, height: EXTENT });
+
+    // lift the row and let go, then tap the cell
+    const finger = { pointerType: "touch" };
+    pointer(cell, "pointerdown", 10, 10, finger);
+    clock.pass(500);
+    pointer(cell, "pointerup", 10, 10, finger);
+    clock.pass(1);
+    pointer(cell, "pointerdown", 10, 10, { ...finger, pointerId: 2 });
+    pointer(cell, "pointerup", 10, 10, { ...finger, pointerId: 2 });
+    pointer(cell, "click", 10, 10, finger);
+
+    expect(calls).toEqual(["moved", "press"]);
+});
+
+test("cancel the press of a moved element whose pressed child is gone", () => {
+    // press a child of an element that a finger also moves, and take the child away
+    const calls: string[] = [];
+    const clock = new ManualClock();
+    const gestures = rooted(() => ({
+        move: new Move({ delay: 500 }, clock),
+        press: new Press({
+            onPressEnd: ({ isCancelled }) => calls.push(`end ${String(isCancelled)}`),
+        }),
+    }));
+    const element = drawElement(() =>
+        mergeProperties(gestures.press.attributes(), gestures.move.attributes()),
+    );
+    const child = document.createElement("span");
+    element.append(child);
+    pointer(child, "pointerdown", 10, 10, { pointerType: "touch" });
+    child.remove();
+    clock.pass(500);
+
+    expect(calls).toEqual(["end true"]);
+});
+
 test("start touch moves after a hold", () => {
     // drift before the delay, then hold still for it and move
     const { element, steps, ends, clock } = drawMove({ delay: 300 });
@@ -906,6 +961,33 @@ test("suppress long-press leftovers", () => {
         prevented: [menu.defaultPrevented, click.defaultPrevented, later.defaultPrevented],
         isFocused: document.activeElement === element,
     }).toEqual({ prevented: [true, true, false], isFocused: true });
+});
+
+test("leave the menu to a gesture that takes the finger", () => {
+    // take a finger that waits, then ask for a menu as it lets go
+    const { element } = drawLongPress();
+    const finger = { pointerType: "touch" };
+    pointer(element, "pointerdown", 10, 10, finger);
+    pointer(element, "pointercancel", 10, 10, finger);
+    pointer(element, "pointerup", 10, 10, finger);
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    element.dispatchEvent(menu);
+
+    expect(menu.defaultPrevented).toBe(false);
+});
+
+test("open the menu of a right click after a finger drifted", () => {
+    // let a finger drift into scrolling, then press the right button
+    const { element } = drawLongPress();
+    const finger = { pointerType: "touch" };
+    pointer(element, "pointerdown", 10, 10, finger);
+    pointer(element, "pointermove", 10, 40, finger);
+    pointer(element, "pointercancel", 10, 40, finger);
+    pointer(element, "pointerdown", 10, 10, { button: 2 });
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    element.dispatchEvent(menu);
+
+    expect(menu.defaultPrevented).toBe(false);
 });
 
 test("limit long-press to pointers", () => {

@@ -217,11 +217,15 @@ test("ask for the menu of an event let go in place", async () => {
     // press and release in place, then after a move
     const { event, drops } = drawMonth();
     const { simulation } = testWorld();
-    const asked: (readonly [number, number])[] = [];
-    event.addEventListener("contextmenu", ({ clientX, clientY }) => {
-        asked.push([clientX, clientY]);
+    const asked: (readonly [EventTarget | null, number, number])[] = [];
+    event.addEventListener("contextmenu", ({ target, clientX, clientY }) => {
+        asked.push([target, clientX, clientY]);
     });
-    pointer(event, "pointerdown", 350, 50, "touch");
+
+    // press the title
+    const title = document.createElement("span");
+    event.append(title);
+    pointer(title, "pointerdown", 350, 50, "touch");
     await simulation.sleep(LIFT_DELAY);
     pointer(event, "pointermove", 352, 51, "touch");
     pointer(event, "pointerup", 352, 51, "touch");
@@ -233,7 +237,7 @@ test("ask for the menu of an event let go in place", async () => {
     pointer(event, "pointerup", 350, 50, "touch");
     flush();
 
-    expect({ asked, drops }).toEqual({ asked: [[352, 51]], drops: [] });
+    expect({ asked, drops }).toEqual({ asked: [[title, 352, 51]], drops: [] });
 });
 
 test("cancel a drop outside targets", () => {
