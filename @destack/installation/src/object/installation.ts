@@ -1,4 +1,9 @@
-import { GRANT_DETAIL, type GrantDetail, PermissionPrompt } from "@destack/account/authentication";
+import {
+    GRANT_DETAIL,
+    type GrantDetail,
+    PermissionPrompt,
+    sudo,
+} from "@destack/account/authentication";
 import {
     AccessContext,
     Caller,
@@ -434,6 +439,7 @@ export const installation = defineObject(
                 create: none(),
                 write: none(),
                 delete: none(),
+                purge: through("scope", "manage"),
                 replicate: self(),
                 run: self(),
                 observe: none(),
@@ -460,6 +466,7 @@ export const installation = defineObject(
             },
             descriptions: { open: t.context("option")`Open apps` },
             reserved: ["replicate", "run"],
+            elevated: { purge: sudo },
         },
         traits: [
             presentable({
@@ -523,7 +530,7 @@ export const installation = defineObject(
         purge: method.mutation({
             title: t.context("action")`Uninstall and delete data`,
             icon: "trash",
-            permission: "delete",
+            permission: "purge",
             question: t`Uninstall ${argument("objects")} from ${argument("space")} and delete its data?`,
             description: t`You cannot undo this.`,
             success: t`${argument("objects")} uninstalled`,
