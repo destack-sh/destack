@@ -9,9 +9,6 @@ import { buildExecutable } from "./executable.ts";
 /** The real host the compiled machine registers on. */
 const HOST = testHost();
 
-/** Whether the host is an arm64 Mac. */
-const isArm = HOST.host.architecture === "arm64";
-
 test.skipIf(HOST.host.os !== "darwin" || HOST.process.variables["DESTACK_TEST_AUTOSTART"] !== "1")(
     "start, stop and restart a compiled machine through a temporary LaunchAgent",
     async () => {
@@ -29,8 +26,8 @@ test.skipIf(HOST.host.os !== "darwin" || HOST.process.variables["DESTACK_TEST_AU
                     sharing: join(root, "@destack/build"),
                     outfile: executable,
                     maps: join(directory, "maps"),
-                    target: isArm ? "aarch64-apple-darwin" : "x86_64-apple-darwin",
-                    runtime: isArm ? "bun-darwin-arm64" : "bun-darwin-x64",
+                    target: "aarch64-apple-darwin",
+                    runtime: "bun-darwin-arm64",
                     version: "2026.9.123",
                 },
                 host,

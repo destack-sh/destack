@@ -9,7 +9,7 @@ import {
     type Timestamp,
 } from "@tufjs/models";
 import { Version } from "@destack/schema";
-import { TargetCustom } from "@destack/update/release";
+import { Target, TargetCustom } from "@destack/update/release";
 import { RepositoryConfiguration } from "./index.ts";
 import { RepositoryRenewal } from "./renewal.ts";
 import { R2ReleaseBucket } from "./bucket.ts";
@@ -228,13 +228,16 @@ async function requireContinuation(
         throw new Error("metadata revision must increase or retain the exact signed timestamp");
     }
 
-    // keep every published platform at the same or a later version
+    // keep every supported platform at the same or a later version
     const published = Metadata.fromJSON(
         MetadataKind.Targets,
         MetadataDocument.parse(renewal.targets.toString()),
     );
     for (const [path, old] of Object.entries(published.signed.targets)) {
-        requireSuccessor(path, old, targets.signed.targets[path]);
+        const [platform] = path.split(".");
+        if (Target.safeParse(platform).success) {
+            requireSuccessor(path, old, targets.signed.targets[path]);
+        }
     }
 
     // require every omitted archive to retain its authenticated published identity

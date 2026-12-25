@@ -2,11 +2,14 @@ import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "@destack/test/world";
+import { Metadata, MetadataKind } from "@tufjs/models";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { R2ReleaseBucket } from "./bucket.ts";
 import { RepositoryConfiguration } from "./configuration.ts";
+import { MetadataDocument } from "./document.ts";
 import { publish } from "./publish.ts";
+import { RepositoryRenewal } from "./renewal.ts";
 import { SignedRepository, SigningKey, TrustedRoot } from "@destack/update/publish";
 import { COMMIT } from "@destack/update/test";
 
@@ -188,6 +191,14 @@ test("publish exact bytes conditionally", async () => {
                 archive: first,
                 format: "tar.gz",
             },
+            {
+                kind: "installer",
+                target: "x86_64-apple-darwin",
+                version: "2026.9.1",
+                commit: COMMIT,
+                archive: first,
+                format: "tar.gz",
+            },
         ],
         environment,
     );
@@ -236,4 +247,39 @@ test("publish exact bytes conditionally", async () => {
         );
         expect(objects).toEqual(published);
     }
+
+    // refuse a release without a supported platform, and publish one without a dropped platform
+    const release = async (name: string, target: string) => {
+        const next = join(directory, name);
+        await SignedRepository.create(
+            next,
+            3,
+            root,
+            keys,
+            [
+                {
+                    kind: "installer",
+                    target,
+                    version: "2026.9.2",
+                    commit: COMMIT,
+                    archive: second,
+                    format: "tar.gz",
+                },
+            ],
+            environment,
+        );
+        await publish(next, configuration, environment);
+    };
+    await expect(release("linux", "x86_64-unknown-linux-gnu")).rejects.toThrow(
+        "refusing to remove a published platform: 'aarch64-apple-darwin.tar.gz'",
+    );
+    expect(objects).toEqual(published);
+    await release("apple", "aarch64-apple-darwin");
+    const current = await RepositoryRenewal.read(configuration.url, root, environment);
+    const { targets } = present(current, "the published release");
+    const listed = Metadata.fromJSON(
+        MetadataKind.Targets,
+        MetadataDocument.parse(targets.toString()),
+    );
+    expect(Object.keys(listed.signed.targets)).toEqual(["aarch64-apple-darwin.tar.gz"]);
 });
