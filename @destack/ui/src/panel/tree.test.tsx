@@ -178,6 +178,9 @@ function renderTree(shown: () => JSX.Element = Tree): HTMLElement {
                     build: Digest.parse(
                         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                     ),
+                    link: Digest.parse(
+                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    ),
                     base: "",
                     root,
                     universe: "https://destack.app",

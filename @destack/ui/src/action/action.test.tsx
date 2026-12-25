@@ -1,7 +1,14 @@
 import { argument, plural, t } from "@destack/locale";
-import { none, principal } from "@destack/access";
+import { none, principal, relation, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { defineAction, defineObject, field, presentable } from "@destack/object";
+import {
+    type Choice,
+    defineAction,
+    defineObject,
+    field,
+    nested,
+    presentable,
+} from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Scope } from "@destack/sync";
@@ -225,9 +232,10 @@ test("create from a title and chips", async () => {
     stubPopovers();
     const ran: unknown[] = [];
     const create = note.action("create");
+    const actions = new ActionRegistry();
+    attachUnreachable(actions);
     render(
         () => {
-            const actions = useActions();
             onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
 
             return (
@@ -237,7 +245,7 @@ test("create from a title and chips", async () => {
                 </>
             );
         },
-        { actions: new ActionRegistry() },
+        { actions },
     );
     flush();
     document.querySelector<HTMLButtonElement>("[data-action='note.create']")?.click();
@@ -675,6 +683,282 @@ test("toast a failed action", async () => {
         reported: [broken],
     });
 });
+
+/** An errand, which a person or an agent does. */
+const errand = defineObject(
+    {
+        name: "errand",
+        plural: "errands",
+        title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            title: field.string(schema.string()).labeled(t`title`),
+            assignee: field
+                .subject()
+                .optional()
+                .labeled(t`assignee`),
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** The person of a page that reaches no scope. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000001",
+);
+
+/** Attach actions to a page that reaches no scope, until the test ends. */
+function attachUnreachable(actions: ActionRegistry): void {
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person: PERSON,
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+}
+
+/** Read the texts of the elements a selector finds. */
+function textsOf(selector: string): string[] {
+    return [...document.querySelectorAll(selector)].map((each) => each.textContent.trim());
+}
+
+/** Type a title into the form on screen and submit it. */
+async function submitTitle(text: string): Promise<void> {
+    const form = present(document.querySelector("form"), "the form");
+    const title = present(form.querySelector("input"), "the title");
+    title.value = text;
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    form.querySelector<HTMLButtonElement>("button[type=submit]")?.click();
+    await settle();
+}
+
+test("create while the home that lists the people is unreachable", async () => {
+    // start an errand
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = errand.action("create");
+    const actions = new ActionRegistry();
+    attachUnreachable(actions);
+    render(
+        () => {
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const running = actions.run(create, null);
+    await settle();
+
+    // create it without an assignee
+    const chips = textsOf("[data-slot=action-chips] button");
+    await submitTitle("Buy flour");
+    await running;
+
+    expect({ chips, ran }).toEqual({ chips: ["Assignee"], ran: [{ title: "Buy flour" }] });
+});
+
+/** Hand a parcel to a person, whom another may accompany. */
+const handOver = defineAction({
+    name: "hand-over",
+    title: t`Hand over`,
+    icon: "circle",
+    input: {
+        title: field.string(schema.string()).labeled(t`title`),
+        receiver: field.subject().labeled(t`receiver`),
+        companion: field
+            .subject()
+            .optional()
+            .labeled(t`companion`),
+    },
+});
+
+test("require a person only where the input does, their list unreachable", async () => {
+    // hand a parcel over, which creates nothing
+    stubPopovers();
+    const ran: unknown[] = [];
+    const actions = new ActionRegistry();
+    attachUnreachable(actions);
+    render(
+        () => {
+            onCleanup(actions.handle(handOver, { run: ({ values }) => void ran.push(values) }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const running = actions.run(handOver, null);
+    await settle();
+
+    // submit it with a title only, then leave
+    const opened = textsOf("form [data-slot=field]");
+    await submitTitle("Flour");
+    const refused = textsOf("form [data-slot=field]");
+    document.querySelector<HTMLButtonElement>("dialog[open] button[aria-label=Close]")?.click();
+    await running;
+
+    expect({ opened, refused, ran }).toEqual({
+        opened: ["Title", "ReceiverReceiver", "CompanionCompanion"],
+        refused: ["Title", "ReceiverReceiverChoose an option", "CompanionCompanion"],
+        ran: [],
+    });
+});
+
+test("retry the choices of one input, the others staying usable", async () => {
+    // rename a note while the list of its colors fails
+    stubPopovers();
+    const ran: unknown[] = [];
+    let isFailing = true;
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(
+                actions.handle(rename, {
+                    choices: (input) => {
+                        if (input !== "color") {
+                            return [];
+                        } else if (isFailing) {
+                            throw new TypeError("the colors are out of reach");
+                        }
+
+                        return [{ value: "blue", title: "Sea" }];
+                    },
+                    run: ({ values }) => void ran.push(values),
+                }),
+            );
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const running = actions.run(rename, null);
+    await settle();
+    const failed = {
+        marks: textsOf("[data-slot=boundary-failure]").length,
+        options: textsOf("form option"),
+    };
+
+    // list them again, then choose one
+    isFailing = false;
+    document.querySelector<HTMLElement>("[data-slot=boundary-failure]")?.click();
+    await settle();
+    const listed = {
+        marks: textsOf("[data-slot=boundary-failure]").length,
+        options: textsOf("form option"),
+    };
+    const color = present(document.querySelector<HTMLSelectElement>("form select"), "the color");
+    color.value = present(color.options[0], "the first color").value;
+    color.dispatchEvent(new Event("change", { bubbles: true }));
+    await submitTitle("Lisbon");
+    await running;
+
+    // show a mark in place of the input that failed
+    expect({ failed, listed, ran }).toEqual({
+        failed: { marks: 1, options: [] },
+        listed: { marks: 0, options: ["Sea", "Choose"] },
+        ran: [{ title: "Lisbon", color: "blue", isShared: false }],
+    });
+});
+
+test("retry the choices of the one input left", async () => {
+    // rename a note whose color alone is left, the list of its colors failing
+    stubPopovers();
+    const ran: unknown[] = [];
+    let isFailing = true;
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(
+                actions.handle(rename, {
+                    choices: () => {
+                        if (isFailing) {
+                            throw new TypeError("the colors are out of reach");
+                        }
+
+                        return [{ value: "blue", title: "Sea" }];
+                    },
+                    run: ({ values }) => void ran.push(values),
+                }),
+            );
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const running = actions.run(rename, null, { title: "Lisbon", isShared: false });
+    await settle();
+    const marks = textsOf("[data-slot=overlay-failure]").length;
+
+    // list them again, then pick one
+    isFailing = false;
+    document.querySelector<HTMLElement>("[data-slot=overlay-failure] button")?.click();
+    await expect.poll(() => textsOf("[data-slot=command-item-title]")).toEqual(["Sea"]);
+    typeDigit("1");
+    await running;
+
+    expect({ marks, ran }).toEqual({
+        marks: 1,
+        ran: [{ title: "Lisbon", color: "blue", isShared: false }],
+    });
+});
+
+test("pick a choice by its digit once the choices are listed", async () => {
+    // ask for a note's color alone, its choices held back
+    stubPopovers();
+    const ran: unknown[] = [];
+    const actions = new ActionRegistry();
+    const colors = Promise.withResolvers<readonly Choice[]>();
+    vi.spyOn(actions, "choices").mockReturnValue(colors.promise);
+    render(
+        () => {
+            onCleanup(actions.handle(rename, { run: ({ values }) => void ran.push(values) }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const running = actions.run(rename, null, { title: "Lisbon", isShared: false });
+    await settle();
+
+    // type a digit before they are listed, and after
+    const errors: unknown[] = [];
+    const report = (event: ErrorEvent) => {
+        event.preventDefault();
+        errors.push(event.error);
+    };
+    window.addEventListener("error", report);
+    onTestFinished(() => window.removeEventListener("error", report));
+    typeDigit("2");
+    await settle();
+    const before = [...ran];
+    colors.resolve([
+        { value: "red", title: "Brick" },
+        { value: "blue", title: "Sea" },
+    ]);
+    await expect.poll(() => textsOf("[data-slot=command-item-title]")).toEqual(["Brick", "Sea"]);
+    typeDigit("2");
+    await running;
+
+    expect({ errors, before, ran }).toEqual({
+        errors: [],
+        before: [],
+        ran: [{ title: "Lisbon", color: "blue", isShared: false }],
+    });
+});
+
+/** Type a digit into the open dialog's search. */
+function typeDigit(key: string): void {
+    const search = present(document.querySelector("dialog[open] input"), "the search");
+    search.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}
 
 /** A sketch, which deletes for good. */
 const sketch = defineObject(
@@ -1180,4 +1464,145 @@ test("take a typed duration from a select menu", async () => {
     flush();
 
     expect({ shown, length: length() }).toEqual({ shown: "3h", length: 5_400_000 });
+});
+
+test("type an input beside one whose handler lists choices", async () => {
+    // rename a note whose color and sharing are given
+    stubPopovers();
+    const ran: unknown[] = [];
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(
+                actions.handle(rename, {
+                    choices: (input) =>
+                        input === "color" ? [{ value: "blue", title: "Sea" }] : [],
+                    run: ({ values }) => void ran.push(values),
+                }),
+            );
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    const running = actions.run(rename, null, { color: "blue", isShared: false });
+    await settle();
+    await submitTitle("Lisbon");
+    await running;
+
+    expect(ran).toEqual([{ title: "Lisbon", color: "blue", isShared: false }]);
+});
+
+/** A journal, which entries go in. */
+const journal = defineObject(
+    {
+        name: "journal",
+        plural: "journals",
+        title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            owner: field
+                .reference(principal.user)
+                .caller()
+                .labeled(t`owner`),
+            title: field.string(schema.string()).labeled(t`title`),
+        },
+        traits: [presentable({ title: "title" })],
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ list: method.list(), create: method.create() }),
+);
+
+/** An entry of a journal. */
+const entry = defineObject(
+    {
+        name: "entry",
+        plural: "entries",
+        title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
+        scope: Scope.universe.id,
+        fields: { title: field.string(schema.string()).labeled(t`title`) },
+        traits: [presentable({ title: "title" }), nested({ in: journal, add: "write" })],
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+    },
+    (method) => ({ list: method.list(), create: method.create() }),
+);
+
+test("submit an entry before its possible journals are known", async () => {
+    // hold back whether there is a journal
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = entry.action("create");
+    const actions = new ActionRegistry();
+    const journals = Promise.withResolvers<undefined>();
+    vi.spyOn(actions, "firstParent").mockReturnValue(journals.promise);
+    render(
+        () => {
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
+
+            return (
+                <MountRoot mount={testMount(null)}>
+                    <ActionDialog />
+                </MountRoot>
+            );
+        },
+        { actions },
+    );
+    const running = actions.run(create, null);
+    await settle();
+
+    // submit it, then learn that there are several
+    await submitTitle("Monday");
+    const before = textsOf("form [role=alert]");
+    journals.resolve(undefined);
+    await settle();
+    const after = textsOf("form [role=alert]");
+    document.querySelector<HTMLButtonElement>("dialog[open] button[aria-label=Close]")?.click();
+    await running;
+
+    // expect it to wait, then to ask for a journal
+    expect({ before, after, ran }).toEqual({ before: [], after: ["Choose an option"], ran: [] });
+});
+
+test("create no journal for an entry closed before its journals are known", async () => {
+    // hold back whether there is a journal, and create one where there is none
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = entry.action("create");
+    const creation = journal.action("create");
+    const actions = new ActionRegistry();
+    const journals = Promise.withResolvers<Awaited<ReturnType<ActionRegistry["firstParent"]>>>();
+    vi.spyOn(actions, "firstParent").mockReturnValue(journals.promise);
+    render(
+        () => {
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
+            onCleanup(actions.handle(creation, { run: ({ values }) => void ran.push(values) }));
+
+            return (
+                <MountRoot mount={testMount(null)}>
+                    <ActionDialog />
+                </MountRoot>
+            );
+        },
+        { actions },
+    );
+    const running = actions.run(create, null);
+    await settle();
+
+    // submit the entry and close it, then learn that there is no journal
+    await submitTitle("Monday");
+    document.querySelector<HTMLButtonElement>("dialog[open] button[aria-label=Close]")?.click();
+    await running;
+    const input = present(
+        create.inputs.find((each) => ActionRegistry.isParent(create, each)),
+        "the parent's input",
+    );
+    journals.resolve({ input, creation, values: { title: "Journal" } });
+    await settle();
+
+    expect(ran).toEqual([]);
 });
