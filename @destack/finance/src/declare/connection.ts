@@ -4,4 +4,11 @@ import { defineConnection } from "@destack/connection/declare";
 export const STRIPE_API = "https://api.stripe.com";
 
 /** The connection finance calls Stripe through, whose key the egress applies. */
-export const stripe = defineConnection({ name: "stripe", spec: { resource: STRIPE_API } });
+export const stripe = defineConnection({
+    name: "stripe",
+    title: "Stripe",
+    spec: {
+        resource: STRIPE_API,
+        protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
+    },
+});

@@ -137,9 +137,6 @@ const PACKAGES: readonly TestPackage[] = [
 /** The handle of the platform's account, whose home the fixture serves finance in. */
 const PLATFORM_HANDLE = "destack";
 
-/** The protocol the platform's Stripe connection sends its key with. */
-const STRIPE_PROTOCOL = { kind: "key", header: "authorization", scheme: "Bearer" } as const;
-
 /** The home the fixture's tests copy: the platform's home with finance and the publisher. */
 const HOME_OPTIONS = {
     ...TestPackage.options(PACKAGES),
@@ -276,7 +273,6 @@ export class TestFinance {
             scope: home.id,
             name: stripe.name,
             ...stripe.provision(),
-            protocol: STRIPE_PROTOCOL,
         });
         await home.settle();
         const vaults = owner.client(vaultPackage);
