@@ -1,15 +1,19 @@
 import { RelationGraph } from "../query/query.ts";
-import { Caller, principal, through } from "@destack/access";
+import { Caller, principal, Role, through } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
-import { present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope, ObjectReference } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     type Action,
+    authored,
+    comment,
     defineObject,
     definePackage,
     field,
+    nested,
     type ObjectType,
     shareable,
     tag,
@@ -50,6 +54,37 @@ const note = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** Boxes, which have tags of their own and start private to their owner. */
+const box = defineObject(
+    {
+        name: "box",
+        plural: "boxes",
+        title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        attachments: [comment.attach({ by: "comment" }), tag.attach({ by: "write" })],
+        traits: [authored({ by: "write" }), shareable({ access: "private" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Letters in a box, which its writers tag. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+        traits: [nested({ in: box, add: "write", move: "write" })],
+    },
+    (method) => ({ create: method.create(), copy: method.copy() }),
+);
+
 /** What a tag action's call passes to each tagging call: the object, and the tag. */
 const Tagged = schema.object({
     parent: ObjectReference,
@@ -59,7 +94,7 @@ const Tagged = schema.object({
 /** Tasks and notes, with this package's own tags beside them, as this test module belongs to it. */
 const workPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), task, note],
+    objects: [...Object.values(objectPackage.objects), task, note, box, letter],
 });
 
 test("tag an object as it is created", async () => {
@@ -368,4 +403,76 @@ test("store the hue a new tag's id picks", async () => {
 
     // expect the hue its id picks stored, and the chosen color kept
     expect([picked.color, chosen.color]).toEqual([Hue.of(picked.id), "red"]);
+});
+
+test("refuse a tag of another box", async () => {
+    // serve alice's space, which bob views, with two boxes
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope } = objects;
+    await new TestAccess(objects.database, objects.environment).relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: principal.space.reference(Scope.universe.id, scope),
+        role: Role.VIEWER.id,
+        subject: principal.user.reference(Scope.universe.id, users.bob),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const home = await work.box.create({ scope, title: "Home" });
+    const team = await work.box.create({ scope, title: "Team" });
+
+    // name a tag alike in the space and in each box, then again in one
+    const name = "Invoices";
+    const parent = box.reference(scope, home.id);
+    const shared = await work.tag.create({ scope, name });
+    const own = await work.tag.create({ scope, name, parent });
+    const other = await work.tag.create({ scope, name, parent: box.reference(scope, team.id) });
+    const again = await refusal(work.tag.create({ scope, name, parent }));
+
+    // put each on a letter of the first box
+    const post = await work.letter.create({ scope, title: "Post", parent: { id: home.id } });
+    const put = (id: typeof own.id) =>
+        refusal(
+            work.tagging.create({
+                scope,
+                parent: letter.reference(scope, post.id),
+                tag: tag.reference(scope, id),
+            }),
+        );
+    const added = [await put(shared.id), await put(own.id), await put(other.id)];
+    const bob = objects.as(users.bob).client(workPackage);
+    const viewed = await bob.tag.findMany({ scope });
+
+    // move the letter to a box that bob reads, copy it there, and count the tags with a name for each
+    const open = await work.box.create({ scope, title: "Open", access: "open" });
+    await work.letter.move({ scope, id: post.id, parent: { id: open.id } });
+    await work.letter.copy({ scope, id: post.id });
+    const count = async (client: typeof work) =>
+        (await client.tagging.findMany({ scope, with: { tag: true } })).filter((each) =>
+            Object.hasOwn(each.tag ?? {}, "name"),
+        ).length;
+    const named = { alice: await count(work), bob: await count(bob) };
+
+    // expect the other box's tag refused, and bob to read the space's tag alone
+    expect({ again, added, viewed: viewed.map(({ id }) => id), named }).toEqual({
+        again: [
+            "CONFLICT",
+            "OBJECT_EXISTS",
+            "'tag' with the same 'scope, parent, and name' already exists",
+        ],
+        added: [
+            "done",
+            "done",
+            [
+                "BAD_REQUEST",
+                "INPUT_INVALID",
+                "invalid input: tag: belongs to an object that this one is not in",
+            ],
+        ],
+        viewed: [shared.id],
+        named: { alice: 4, bob: 2 },
+    });
 });

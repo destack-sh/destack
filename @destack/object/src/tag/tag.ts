@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { intersection, principal, resource, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
@@ -8,7 +8,10 @@ import { archivable, authored, nested, presentable, searchable } from "../trait/
 /** The longest tag name, as long as a short phrase such as Waiting on Ines. */
 const NAME_LENGTH = 100;
 
-/** A label people put on objects of any type in a space, such as Q4 launch. */
+/** The tags of the space, in no other object. */
+const TOP = { "parent-id": { isNull: true } } as const;
+
+/** A label people put on objects, such as Q4 launch, of the space or of one object in it. */
 export const tag = defineObject(
     {
         name: "tag",
@@ -22,15 +25,30 @@ export const tag = defineObject(
                 .labeled(t.context("label")`name`),
         },
         constraints: {
-            once: { kind: "index", on: ["scope", "name"], unique: true },
+            once: {
+                kind: "index",
+                on: ["scope", "parent", "name"],
+                unique: true,
+                nullsNotDistinct: true,
+            },
         },
         access: {
-            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            attributes: { "parent-id": "string" },
+            permissions: {
+                read: union(
+                    intersection(resource(TOP), through("scope", "read")),
+                    through("parent", "read"),
+                ),
+                write: union(
+                    intersection(resource(TOP), through("scope", "write")),
+                    through("parent", "write"),
+                ),
+            },
         },
         traits: [
             authored({ by: "write" }),
             presentable({ icon: true, color: true }),
-            nested({ in: "self", optional: true, add: "write" }),
+            nested({ in: "any", optional: true, add: "write" }),
             searchable({ text: ["name"], sort: ["name"] }),
             archivable({ by: "write" }),
         ],

@@ -18,6 +18,7 @@ import presenceHandler from "../presence/presence.handler.ts";
 import layoutHandler from "../presentation/stored.handler.ts";
 import propertyHandler from "../property/property.handler.ts";
 import tagHandler from "../tag/tag.handler.ts";
+import taggingHandler from "../tag/tagging.handler.ts";
 import templateHandler from "../template/template.handler.ts";
 import type { template } from "../template/template.ts";
 import { defineServer, type PackageServer, type ServerDefinition } from "./implementation.ts";
@@ -116,6 +117,7 @@ export function serveObject(
             layoutHandler,
             propertyHandler,
             tagHandler,
+            taggingHandler,
             templateHandler,
         ],
         objects: {
