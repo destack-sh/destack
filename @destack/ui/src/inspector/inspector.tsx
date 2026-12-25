@@ -611,14 +611,17 @@ export function InspectorActivity(properties: {
 
 /** Follow whether an inspected object takes one of a type, and the person may add it. */
 function useAddPermission(added: ObjectType, read: () => LookupObject): () => boolean {
+    // ask for the permission of a type that takes them alone, as another does not have it
     const adding = useAction(() => {
         const { type, row } = read();
 
-        return {
-            action: added.action("create"),
-            given: { parent: type.reference(row.scope, row.id) },
-            isFollowed: false,
-        };
+        return type.attaches(added)
+            ? {
+                  action: added.action("create"),
+                  given: { parent: type.reference(row.scope, row.id) },
+                  isFollowed: false,
+              }
+            : undefined;
     });
 
     return () => read().type.attaches(added) && adding.isPermitted() === true;
