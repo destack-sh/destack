@@ -643,17 +643,24 @@ test("count live viewers", async () => {
         await until(simulation, boards, (rows) => rows.every((row) => row.presences.length === 0));
         expect(await shown()).toEqual([[], []]);
 
-        // refuse conditions relating the other storage's objects
-        let refused: unknown;
-        try {
-            bob.client.board.findMany({ where: { presences: {} } }).subscribe();
-        } catch (error) {
-            refused = error;
-        }
-        expect(refused).toMatchObject({
-            code: "BAD_REQUEST",
-            message: "relation 'presences' of object board is invalid: has another origin",
-        });
+        // refuse conditions relating the other storage's objects, and those on a count of them
+        const { board: boardsOf } = bob.client;
+        const refusals = [
+            () => boardsOf.findMany({ where: { presences: {} } }).subscribe(),
+            () =>
+                boardsOf
+                    .findMany({
+                        where: { viewers: { gt: 0 } },
+                        extras: { viewers: Expression.rollup("count", "presences") },
+                    })
+                    .subscribe(),
+        ].map((read) => refusal(read));
+        const refused = [
+            "BAD_REQUEST",
+            "RELATION_ACROSS_ORIGIN_INVALID",
+            "relation 'presences' of object board is invalid: has another origin",
+        ];
+        expect(await Promise.all(refusals)).toEqual([refused, refused]);
     })();
 });
 
