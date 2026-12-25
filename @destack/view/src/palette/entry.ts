@@ -19,8 +19,8 @@ export const ActionEntry = schema.object({
     name: DeclarationName,
     /** The title the palette shows, in the person's language. */
     title: schema.string().min(1),
-    /** The icon the palette shows beside the title. */
-    icon: IconName,
+    /** The icon the palette shows beside the title, null for none. */
+    icon: IconName.nullable(),
     /** The group the palette shows the title under, in the person's language. */
     category: schema.string().min(1).nullable(),
     /** The key combinations that run it, one for each of its bound input values. */

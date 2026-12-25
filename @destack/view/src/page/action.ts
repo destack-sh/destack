@@ -2539,7 +2539,7 @@ export class ActionRegistry {
             packageId: action.package.id,
             name: action.reference.name,
             title: localization.render(action.title),
-            icon: action.icon,
+            icon: action.icon ?? null,
             category: category === undefined ? null : localization.render(category),
             keybindings,
             creates:
