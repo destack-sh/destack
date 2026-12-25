@@ -1,8 +1,8 @@
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { MailError } from "@destack/mail/error";
-import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
+import { MailError } from "@destack/email/error";
+import { type TestMailAnswer, TestMailTransport } from "@destack/email/test";
 import type { Outcome } from "../provider/index.ts";
 import { TestMessage } from "../test/index.ts";
 import { emailProvider } from "./provider.ts";

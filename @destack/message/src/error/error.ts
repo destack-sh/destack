@@ -1,5 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
-import { MailReason } from "@destack/mail/error";
+import { MailReason } from "@destack/email/error";
 import { schema } from "@destack/schema";
 
 /** The message package's failures, each reason with the call error code it answers. */

@@ -6,7 +6,7 @@ import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { emailProvider } from "../email/index.ts";
-import { MailError } from "@destack/mail/error";
+import { MailError } from "@destack/email/error";
 import { message, messageAttempt, task } from "../object/index.ts";
 import messagePackage, { outboundMail } from "../package.ts";
 import { TestMessage } from "../test/index.ts";

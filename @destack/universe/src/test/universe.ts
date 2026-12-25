@@ -10,7 +10,7 @@ import { Bookmark } from "@destack/object/client";
 import { DEVICE_SCOPES, Issuer, MachineKey } from "@destack/account/client";
 import { MemoryBlobStorage } from "@destack/resource";
 import accountPackage from "@destack/account/package";
-import { LocalTransport } from "@destack/mail/local";
+import { LocalTransport } from "@destack/email/local";
 import { sudo, Totp } from "@destack/account/authentication";
 import {
     authenticatorCode,

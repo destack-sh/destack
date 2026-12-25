@@ -25,8 +25,8 @@ import { secret } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
 import { APPLICATION, TestVault } from "@destack/vault/test";
 import { VAULT } from "@destack/machine/test";
-import { mailConnector, mailProvider } from "@destack/mail/transport";
-import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
+import { mailConnector, mailProvider } from "@destack/email/transport";
+import { type TestMailAnswer, TestMailTransport } from "@destack/email/test";
 import { mail } from "@destack/installation/object";
 import {
     type Content,

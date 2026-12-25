@@ -121,7 +121,7 @@
     "peerDependencies": {
         "@destack/build": "workspace:*",
         "@destack/db": "workspace:*",
-        "@destack/mail": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",
@@ -138,7 +138,7 @@
         "@destack/db": {
             "optional": true
         },
-        "@destack/mail": {
+        "@destack/email": {
             "optional": true
         },
         "@destack/resource": {
@@ -170,7 +170,7 @@
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
         "@destack/db": "workspace:*",
-        "@destack/mail": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@solidjs/vite-plugin": "3.0.1",

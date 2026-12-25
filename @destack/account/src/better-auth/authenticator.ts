@@ -16,8 +16,8 @@ import { BetterAuthAudit } from "./audit.ts";
 import { AccountMail, type MailContent } from "./account-mail.ts";
 import { HomeLocator } from "./home.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
-import { MailError } from "@destack/mail/error";
-import type { MailTransport } from "@destack/mail/transport";
+import { MailError } from "@destack/email/error";
+import type { MailTransport } from "@destack/email/transport";
 import {
     CODE_PATH,
     CODE_SIGN_IN_PATH,

@@ -31,7 +31,7 @@ import {
     ArtifactsStorage,
     artifactsProvider,
 } from "@destack/git/cloudflare";
-import { mailProvider, type MailTransport } from "@destack/mail/transport";
+import { mailProvider, type MailTransport } from "@destack/email/transport";
 import type { Keyring } from "@destack/identity";
 import type { Identifier } from "@destack/schema";
 import { DurableObjectGraphStorage } from "./graph.ts";

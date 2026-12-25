@@ -65,7 +65,7 @@ import type { DnsResolver } from "../server/dns-resolver.ts";
 import { freshHandle, TestPerson, type TestSignIn } from "./person.ts";
 import { authenticatorCode, Enrollment } from "./authenticator.ts";
 import { sudo } from "../authentication/sudo.ts";
-import { LocalTransport } from "@destack/mail/local";
+import { LocalTransport } from "@destack/email/local";
 import {
     Simulation,
     type SimulatedClock,

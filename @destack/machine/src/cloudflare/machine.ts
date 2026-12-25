@@ -24,8 +24,8 @@ import {
 import { CONNECTING_IP_HEADER, WorkerdEnvironment } from "@destack/environment/workerd";
 import { type LocalKeyring, MemoryKeychain } from "@destack/identity";
 import { Envelope, EnvelopeConfiguration } from "@destack/identity/aws";
-import { MailSender } from "@destack/mail/sender";
-import { mailConnector } from "@destack/mail/transport";
+import { MailSender } from "@destack/email/sender";
+import { mailConnector } from "@destack/email/transport";
 import { CallKey, type Fetch, PackageMount, tablesOf } from "@destack/object";
 import { principal } from "@destack/access";
 import { RelayHost } from "@destack/relay/server";

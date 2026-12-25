@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { UniverseOrigin } from "@destack/account/address";
 import { Issuer } from "@destack/account/client";
-import { LocalTransport } from "@destack/mail/local";
+import { LocalTransport } from "@destack/email/local";
 import type { Fetch } from "@destack/object";
 import { Bookmark } from "@destack/object/client";
 import type { TestProject } from "@destack/test";

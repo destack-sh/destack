@@ -5,7 +5,7 @@ import { Readme } from "./readme.ts";
 
 test("read TypeScript listings by section", () => {
     const markdown = [
-        "# @destack/mail",
+        "# @destack/email",
         "",
         "## Overview",
         "",
@@ -14,7 +14,7 @@ test("read TypeScript listings by section", () => {
         "```",
         "",
         "```sh",
-        "## destack install @destack/mail",
+        "## destack install @destack/email",
         "```",
         "",
         "### Transports",

@@ -26,7 +26,7 @@ import {
     BetterAuthAuthenticator,
     type BetterAuthAuthenticatorOptions,
 } from "@destack/account/better-auth";
-import type { MailTransport } from "@destack/mail/transport";
+import type { MailTransport } from "@destack/email/transport";
 import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
 import { OAuthError } from "@destack/account/authentication";
 import { PAGE_LOAD_HEADERS } from "@destack/account/oauth";

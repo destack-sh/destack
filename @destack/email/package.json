@@ -1,5 +1,5 @@
 {
-    "name": "@destack/mail",
+    "name": "@destack/email",
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,

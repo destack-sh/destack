@@ -30,7 +30,7 @@ import {
 } from "@destack/machine/device";
 import { MachineHome } from "@destack/machine/home";
 import { Command } from "@destack/machine/process";
-import { PrintTransport } from "@destack/mail/print";
+import { PrintTransport } from "@destack/email/print";
 import { Bookmark } from "@destack/object/client";
 import { SpaceMount } from "@destack/object";
 import { Health } from "@destack/object/server";
@@ -61,7 +61,7 @@ import {
     type WorkerOutputs,
     WRANGLER_VARIABLES,
 } from "../deployment/root.ts";
-import { LocalTransport } from "@destack/mail/local";
+import { LocalTransport } from "@destack/email/local";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
 import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";

@@ -1,5 +1,5 @@
-import { MailError, type SesFailure, type SmtpReply } from "@destack/mail/error";
-import type { MailTransport } from "@destack/mail/transport";
+import { MailError, type SesFailure, type SmtpReply } from "@destack/email/error";
+import type { MailTransport } from "@destack/email/transport";
 import { type MessageProvider, Outcome } from "../provider/index.ts";
 
 /** Send email messages through a mail transport, keyed by each message's identifier. */

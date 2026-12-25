@@ -39,7 +39,7 @@ import {
     stripeWebhookSecret,
 } from "@destack/finance/declare";
 import type { Product } from "@destack/finance/object";
-import type { MailSender } from "@destack/mail/sender";
+import type { MailSender } from "@destack/email/sender";
 import { present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";

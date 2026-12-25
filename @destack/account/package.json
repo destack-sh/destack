@@ -43,15 +43,15 @@
         "better-auth": "1.7.25"
     },
     "peerDependencies": {
+        "@destack/email": "workspace:*",
         "@destack/event": "workspace:*",
-        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
-        "@destack/event": {
+        "@destack/email": {
             "optional": true
         },
-        "@destack/mail": {
+        "@destack/event": {
             "optional": true
         },
         "@destack/test": {
@@ -62,8 +62,8 @@
         "@better-auth/core": "1.7.25",
         "@better-auth/passkey": "1.7.25",
         "@destack/bucket": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/event": "workspace:*",
-        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/node": "26.6.1"
     }

@@ -19,7 +19,7 @@ import { PostgresDatabaseHost } from "@destack/db/postgres";
 import type { Environment } from "@destack/environment";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalGitStorage, localGitProvider } from "@destack/git/local";
-import { mailProvider, type MailTransport } from "@destack/mail/transport";
+import { mailProvider, type MailTransport } from "@destack/email/transport";
 import type { Keyring } from "@destack/identity";
 import { type Identifier, schema } from "@destack/schema";
 import { BunGraphStorage } from "./graph.ts";

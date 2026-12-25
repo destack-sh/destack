@@ -33,15 +33,15 @@
         "@destack/sync": "workspace:*"
     },
     "peerDependencies": {
+        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
-        "@destack/mail": "workspace:*",
         "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
-        "@destack/environment": {
+        "@destack/email": {
             "optional": true
         },
-        "@destack/mail": {
+        "@destack/environment": {
             "optional": true
         },
         "@destack/test": {
@@ -49,10 +49,10 @@
         }
     },
     "devDependencies": {
+        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/machine": "workspace:*",
-        "@destack/mail": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/workflow": "workspace:*",

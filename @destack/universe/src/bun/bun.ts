@@ -4,7 +4,7 @@ import { LocalBlobStorage } from "@destack/bucket/bun";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectPostgres } from "@destack/db/postgres";
 import { LocalKeyring } from "@destack/identity";
-import type { MailTransport } from "@destack/mail/transport";
+import type { MailTransport } from "@destack/email/transport";
 import type { UniverseOrigin } from "@destack/account/address";
 import type { ProviderClients } from "@destack/account/better-auth";
 import { CallKey } from "@destack/object";

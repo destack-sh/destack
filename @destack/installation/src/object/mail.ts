@@ -1,5 +1,5 @@
 import { defineObject } from "@destack/object";
-import { MailKind } from "@destack/mail";
+import { MailKind } from "@destack/email";
 import { space } from "@destack/account/object";
 import { provisioned } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";

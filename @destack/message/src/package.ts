@@ -1,6 +1,6 @@
 import { client, user } from "@destack/account/object";
 import { definePackage } from "@destack/object";
-import { defineMail } from "@destack/mail/declare";
+import { defineMail } from "@destack/email/declare";
 import { MessageError } from "./error/error.ts";
 import { endpoint, message, messageAttempt, task } from "./object/index.ts";
 import { t } from "@destack/locale";

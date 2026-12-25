@@ -26,7 +26,7 @@
         "@destack/event": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/locale": "workspace:*",
-        "@destack/mail": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/mcp": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",

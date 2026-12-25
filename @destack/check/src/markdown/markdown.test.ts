@@ -46,8 +46,8 @@ test("allow front matter titles", () => {
 
 test("title package READMEs", () => {
     const readme =
-        "# @destack/mail\n\nSend email over SMTP.\n\n## Overview\n\nMail.\n\n1. **Mail**: send it.\n\n## Reference\n\n### Mail\n";
-    const mail = { name: "@destack/mail", description: "Send email over SMTP." };
+        "# @destack/email\n\nSend email over SMTP.\n\n## Overview\n\nMail.\n\n1. **Mail**: send it.\n\n## Reference\n\n### Mail\n";
+    const mail = { name: "@destack/email", description: "Send email over SMTP." };
     expect([
         codes(readme, mail),
         codes(readme, { ...mail, description: "Send email over SMTP, SES or a printer." }),
@@ -56,18 +56,18 @@ test("title package READMEs", () => {
 });
 
 test("accept a new package's README of its title and description", () => {
-    const readme = "# @destack/mail\n\nSend email over SMTP.\n";
+    const readme = "# @destack/email\n\nSend email over SMTP.\n";
 
-    expect(codes(readme, { name: "@destack/mail", description: "Send email over SMTP." })).toEqual(
+    expect(codes(readme, { name: "@destack/email", description: "Send email over SMTP." })).toEqual(
         [],
     );
 });
 
 test("refuse READMEs that leave the standard", () => {
     // refuse a missing Overview item, unled and overlong parts, and a misplaced section
-    const mail = { name: "@destack/mail", description: "Send email." };
+    const mail = { name: "@destack/email", description: "Send email." };
     const readme = [
-        "# @destack/mail",
+        "# @destack/email",
         "",
         "Send email.",
         "",

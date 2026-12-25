@@ -1,10 +1,10 @@
-# @destack/mail
+# @destack/email
 
 Send email over SMTP or Amazon SES, or print it on machines without a provider.
 
 ## Overview
 
-`@destack/mail` is the email of a package, like Nodemailer with the transport its installation binds.
+`@destack/email` is the email of a package, like Nodemailer with the transport its installation binds.
 You declare mail, and send it through SMTP, Amazon SES or a printer.
 
 1. **Mail**: declare mail with `defineMail`, and write each email as a `Mail`.
@@ -15,7 +15,7 @@ For example, this is how you declare the mail, then send an email from your pack
 
 ```ts
 import { t } from "@destack/locale";
-import { defineMail } from "@destack/mail";
+import { defineMail } from "@destack/email";
 import { defineMount, definePackage } from "@destack/object";
 import { defineServer } from "@destack/object/server";
 
@@ -63,7 +63,7 @@ export default defineServer(site, (context) => {
 A `Mail` is one email to one address, which your server sends through the transport of its declared mail.
 
 ```ts
-import type { Mail } from "@destack/mail";
+import type { Mail } from "@destack/email";
 
 // a welcome email, the same message when sent again
 export const welcome: Mail = {
@@ -108,12 +108,12 @@ export interface MailTransport {
 
 Each transport writes the email as a `MimeMessage` with `Mail.compose`, with the HTML as an alternative to the text.
 
-| Transport                             | Entry                 | What it does                                                         |
-| ------------------------------------- | --------------------- | -------------------------------------------------------------------- |
-| `new SmtpTransport(client, { from })` | `@destack/mail/smtp`  | submits each email through an `SmtpClient`                           |
-| `new SesTransport(client, { from })`  | `@destack/mail/ses`   | sends each email through an `SesClient`                              |
-| `new PrintTransport(print)`           | `@destack/mail/print` | writes the address, subject and text of each email                   |
-| `new TestMailTransport(answers)`      | `@destack/mail/test`  | stores each email in `sent`, and refuses an email with a `MailError` |
+| Transport                             | Entry                  | What it does                                                         |
+| ------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| `new SmtpTransport(client, { from })` | `@destack/email/smtp`  | submits each email through an `SmtpClient`                           |
+| `new SesTransport(client, { from })`  | `@destack/email/ses`   | sends each email through an `SesClient`                              |
+| `new PrintTransport(print)`           | `@destack/email/print` | writes the address, subject and text of each email                   |
+| `new TestMailTransport(answers)`      | `@destack/email/test`  | stores each email in `sent`, and refuses an email with a `MailError` |
 
 #### SmtpClient
 
@@ -122,7 +122,7 @@ Each transport writes the email as a `MimeMessage` with `Mail.compose`, with the
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { SmtpClient, SmtpTransport } from "@destack/mail/smtp";
+import { SmtpClient, SmtpTransport } from "@destack/email/smtp";
 
 // submit to the server with STARTTLS and PLAIN
 const client = new SmtpClient({
@@ -179,7 +179,7 @@ A send stops after 15 seconds.
 
 ```ts
 import type { AwsCredentials } from "@destack/identity/aws";
-import { SesClient, SesTransport } from "@destack/mail/ses";
+import { SesClient, SesTransport } from "@destack/email/ses";
 
 declare const credentials: () => Promise<AwsCredentials>;
 
@@ -219,8 +219,8 @@ A deployment sets where the mail goes with a `MailSender`, and `MailSender.trans
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
 import type { AwsCredentials } from "@destack/identity/aws";
-import type { MailTransport } from "@destack/mail";
-import { MailSender } from "@destack/mail/sender";
+import type { MailTransport } from "@destack/email";
+import { MailSender } from "@destack/email/sender";
 
 /** Open the transport a deployment's mail setting describes. */
 export function openTransport(
@@ -253,8 +253,8 @@ export function openTransport(
 `TestMailTransport` refuses an email when its scripted answer is a `MailError`, and sends the rest.
 
 ```ts
-import { MailError } from "@destack/mail";
-import { TestMailTransport } from "@destack/mail/test";
+import { MailError } from "@destack/email";
+import { TestMailTransport } from "@destack/email/test";
 import { expect, test } from "@destack/test";
 
 test("send the welcome email once the provider accepts it again", async () => {
@@ -278,7 +278,7 @@ test("send the welcome email once the provider accepts it again", async () => {
 Transports follow Nodemailer's: one `send` over SMTP, SES or a printer.
 A `Mail` goes to one address, and its `key` sets the `Message-ID`, so a retry sends the same `Message-ID`.
 
-| Nodemailer                         | `@destack/mail`                       | Difference                  |
+| Nodemailer                         | `@destack/email`                      | Difference                  |
 | ---------------------------------- | ------------------------------------- | --------------------------- |
 | `createTransport(options)`         | `new SmtpTransport(client, { from })` | one sender per transport    |
 | `transporter.sendMail(message)`    | `transport.send(mail)`                |                             |

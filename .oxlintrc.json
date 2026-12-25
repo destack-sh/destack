@@ -395,6 +395,11 @@
                     "description": "Open Destack apps in desktop windows, with banners, a badge, a tray and a command palette."
                 },
                 {
+                    "directory": "@destack/email",
+                    "name": "@destack/email",
+                    "description": "Send email over SMTP or Amazon SES, or print it on machines without a provider."
+                },
+                {
                     "directory": "@destack/emoji",
                     "name": "@destack/emoji",
                     "description": "Localized emoji catalog data for pickers."
@@ -453,11 +458,6 @@
                     "directory": "@destack/machine",
                     "name": "@destack/machine",
                     "description": "Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and store their builds."
-                },
-                {
-                    "directory": "@destack/mail",
-                    "name": "@destack/mail",
-                    "description": "Send email over SMTP or Amazon SES, or print it on machines without a provider."
                 },
                 {
                     "directory": "@destack/mcp",
@@ -738,6 +738,7 @@
                 "@destack/connection": "builtin",
                 "@destack/db": "builtin",
                 "@destack/desktop": "host",
+                "@destack/email": "library",
                 "@destack/emoji": "library",
                 "@destack/environment": "builtin",
                 "@destack/error": "builtin",
@@ -750,7 +751,6 @@
                 "@destack/installation": "builtin",
                 "@destack/locale": "builtin",
                 "@destack/machine": "builtin",
-                "@destack/mail": "library",
                 "@destack/mcp": "library",
                 "@destack/message": "builtin",
                 "@destack/notification": "builtin",

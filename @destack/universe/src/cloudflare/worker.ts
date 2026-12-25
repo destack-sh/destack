@@ -6,7 +6,7 @@ import { BuildLayer, type AssetBinding } from "@destack/package/manifest";
 import type { DurableObjectNamespace } from "@destack/db/cloudflare";
 import { connectPostgres } from "@destack/db/postgres";
 import { Envelope, EnvelopeConfiguration, UNIVERSE_OWNER } from "@destack/identity/aws";
-import { MailSender } from "@destack/mail/sender";
+import { MailSender } from "@destack/email/sender";
 import { UniverseOrigin } from "@destack/account/address";
 import { ProviderClients } from "@destack/account/better-auth";
 import { type DurableObjectState, DurableObjectWorkload } from "@destack/object/cloudflare";

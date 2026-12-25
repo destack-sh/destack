@@ -40,7 +40,7 @@
         "@destack/forge": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/machine": "workspace:*",
-        "@destack/mail": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/message": "workspace:*",
         "@destack/notification": "workspace:*",
         "@destack/object": "workspace:*",
