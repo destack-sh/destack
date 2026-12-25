@@ -313,8 +313,8 @@ export interface CustomDefinition<
     readonly audit?: { readonly details: schema.Object<Record<string, schema.Schema>> };
     /** What the method acts on: by default its target, loaded under the caller's permission. */
     readonly target?: Target;
-    /** The condition every object a scoped method acts on meets, else the input's fields. */
-    readonly selected?: (input: JsonObject) => JsonCondition;
+    /** What decides a scoped method beside its scope: by default, what its input gives. */
+    readonly selected?: ScopeSelection;
     /** How a scoped method is decided: on its scope, or as a create of its type. */
     readonly authorization?: "scope" | "create";
     /** The condition its target meets, offered and run only on objects that meet it. */
@@ -1153,12 +1153,29 @@ export class MethodBuilder<
                   ? {
                         authorize: (context: MethodCall) => context.authorizeScoped(selected),
                         // decide a plain query on its scope, else on the columns it writes or selects
-                        validate: (object: ObjectType) =>
+                        validate: (object: ObjectType) => {
+                            // refuse a field that the type or the input lacks
+                            const listed = typeof selected === "object" ? selected : [];
+                            const given =
+                                input === undefined
+                                    ? {}
+                                    : InputSchema.fields(InputSchema.of(input)).shape;
+                            const unknown = listed.find(
+                                (name) =>
+                                    object.fields[name] === undefined ||
+                                    !Object.hasOwn(given, name),
+                            );
+                            if (unknown !== undefined) {
+                                throw new TypeError(
+                                    `object '${object.name}' scoped method is invalid: selects the unknown field '${unknown}'`,
+                                );
+                            }
                             requireScoped(
                                 object,
                                 definition.permission,
                                 mutates || selected !== undefined ? "columns" : "scope",
-                            ),
+                            );
+                        },
                     }
                   : {}),
             ...(inverse === undefined
@@ -1200,6 +1217,9 @@ export class MethodBuilder<
 
 /** The method builder of object types whose table its callers' types state. */
 export const method = new MethodBuilder();
+
+/** What a scoped method is decided on beside its scope. */
+export type ScopeSelection = readonly string[] | ((input: JsonObject) => JsonCondition);
 
 /** Refuse a scoped method whose permission reads more than its scope, or its written columns. */
 function requireScoped(object: ObjectType, permission: string, reads: "scope" | "columns"): void {

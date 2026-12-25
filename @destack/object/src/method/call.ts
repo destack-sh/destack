@@ -20,7 +20,6 @@ import {
     and,
     Condition,
     DatabaseError,
-    type JsonCondition,
     type OpenCondition,
     type ColumnValue,
     type TableDefinition,
@@ -76,7 +75,7 @@ import { type CallEffect, CallSite } from "./site.ts";
 import type { MethodKind } from "./kind.ts";
 import type { ServerContext } from "../workload/workload.ts";
 import type { SettlementContext } from "./settlement.ts";
-import type { IsSum } from "./builder.ts";
+import type { IsSum, ScopeSelection } from "./builder.ts";
 import type { list } from "../query/list.ts";
 import type { ParentValue } from "./procedure.ts";
 import type { Session } from "./reader.ts";
@@ -2923,15 +2922,20 @@ export class MethodCall<
     }
 
     /** Require a scoped method's permission in the call's scope, as on a new object there. */
-    async authorizeScoped(
-        this: MethodCall,
-        selected: ((input: JsonObject) => JsonCondition) | undefined,
-    ): Promise<void> {
-        // read the columns the selected condition requires at its top level, else the input's
+    async authorizeScoped(this: MethodCall, selected: ScopeSelection | undefined): Promise<void> {
+        // read the listed fields of the input, all of them without a list
         const definition = this.object.table[TABLE];
-        const input: JsonObject = this.input;
+        const given: JsonObject = this.input;
+        const input =
+            typeof selected === "object"
+                ? Object.fromEntries(
+                      Object.entries(given).filter(([name]) => selected.includes(name)),
+                  )
+                : given;
+
+        // read the columns the selected condition requires at its top level, else the input's
         const selection =
-            selected === undefined
+            typeof selected !== "function"
                 ? undefined
                 : Condition.schema.parse(definition.condition(selected(input)));
         const named =
