@@ -1754,22 +1754,21 @@ export class WorkspacePackage {
         build: Digest,
         shared: WorkspaceMemberOptions,
     ): Promise<Digest> {
-        // take the version asked, else the toolchain's in development, else the workspace's,
+        // take the version asked, else the engine's in development, else the workspace's,
         //  the mode deciding the bundles alone
-        const toolchain = import.meta.destack.package;
+        const { name: engine } = import.meta.destack.package;
         const { version: workspace } = this.workspace;
+        const { packages, source } = this.workspace.resolver;
         const versionOf = (name: string) =>
-            shared.versions?.[name] ??
-            (this.mode === "development" ? toolchain.version : workspace);
+            shared.versions?.[name] ?? (this.mode === "development" ? source : workspace);
         const asked = versionOf(member.name);
-        // record the toolchain's version when the closure builds it, else the running one's
+        // record the engine's version, the one asked when the closure builds it
         const owners = [member, ...this.#closureOf(member)];
         const released = owners
             .flatMap((owner) => owner.releases)
-            .find((release) => release.name === toolchain.name);
-        const isMember = owners.some((owner) => owner.name === toolchain.name);
-        const destack =
-            (isMember ? versionOf(toolchain.name) : released?.version) ?? toolchain.version;
+            .find((release) => release.name === engine);
+        const isMember = owners.some((owner) => owner.name === engine);
+        const destack = (isMember ? versionOf(engine) : released?.version) ?? source;
 
         // stamp each build at its target versions once across the workspace
         const key = `${build}\0${asked ?? ""}\0${destack}`;
@@ -1777,7 +1776,6 @@ export class WorkspacePackage {
             // resolve the stamped package version and write the released manifest once
             const versions = asked === undefined ? {} : { [member.name]: asked };
             const { files } = this.#store.environment;
-            const { packages, source } = this.workspace.resolver;
             const resolver = new Resolver(files, { packages, source, versions });
             const { version } = (await readPackageJson(member.directory, resolver)).package;
 

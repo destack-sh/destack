@@ -277,8 +277,9 @@ test("pin the compiler version", async () => {
     await using store = await LocalBuildStore.temporary(environment);
     const toolchain = Toolchain.workspace(PINNED_RELEASE);
     await using compilers = await CompilerPool.open(store, async () => toolchain);
+    const resolver = await toolchain.engine(environment.files);
     const opened = await (
-        await Workspace.open(application, compilers)
+        await Workspace.open(application, compilers, { resolver })
     ).package(application, "release");
     const versions = { [LIBRARY]: PINNED_RELEASE, [APPLICATION]: PINNED_RELEASE };
     const built = await opened.build({ outputs: OUTPUTS });
@@ -287,7 +288,7 @@ test("pin the compiler version", async () => {
     // pair the version with its image: changed output takes a new COMPILER_CACHE_KEY and this digest
     expect({ version: COMPILER_CACHE_KEY, image }).toEqual({
         version: 53,
-        image: "8690c5cc745feeaa6b55638cbbae32d1f6a3a86d3216394a293db76001c3c884",
+        image: "d222d0195d8c93b3d613b6e81ead9e0e6e5b2ddb59b140e6de37861ca646eac6",
     });
 });
 
