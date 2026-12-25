@@ -213,15 +213,6 @@ function Face(properties: {
         );
     };
 
-    // draw the face
-    const face = () => (
-        <ObjectAvatar
-            reference={properties.person.principal}
-            size={properties.size}
-            xstyle={[ring(), properties.person.status === "idle" && styles.idle]}
-        />
-    );
-
     // follow the person from their face, where the page shows what they see
     const actions = useActions();
     const locale = useLocale();
@@ -230,6 +221,16 @@ function Face(properties: {
         properties.size !== "xs" &&
         actions.has(followPerson, null, given()) &&
         actions.accepts(followPerson, null, given());
+
+    // draw the face
+    const face = () => (
+        <ObjectAvatar
+            reference={properties.person.principal}
+            size={properties.size}
+            role={isFollowable() ? undefined : "img"}
+            xstyle={[ring(), properties.person.status === "idle" && styles.idle]}
+        />
+    );
 
     return (
         <Show when={isFollowable()} fallback={face()}>

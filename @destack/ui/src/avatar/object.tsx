@@ -53,11 +53,19 @@ export interface ObjectAvatarProperties {
     readonly size?: AvatarSize | undefined;
     /** Its shape, round by default. */
     readonly shape?: AvatarShape | undefined;
+    /** Its identifier, such as for the label of a button around it. */
+    readonly id?: string | undefined;
+    /** The role of an avatar without a title beside it, which then says its object's title. */
+    readonly role?: "img" | undefined;
     /** The styles a caller adds, such as filling a tile. */
     readonly xstyle?: style.Styles;
 }
 
-/** Render an object as its icon, else the initials of its title, a dashed outline for none. */
+/**
+ * Render an object as its icon, else the initials of its title, a dashed outline for none.
+ *
+ * Assistive technology skips it without a role, as a title beside it says who it is.
+ */
 export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
     const locale = useLocale();
 
@@ -71,6 +79,7 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
                     ungranted="ask"
                     fallback={() => (
                         <Avatar
+                            aria-hidden="true"
                             size={properties.size}
                             shape={properties.shape}
                             xstyle={properties.xstyle}
@@ -87,6 +96,7 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
                     <Loading
                         fallback={
                             <Avatar
+                                aria-hidden="true"
                                 size={properties.size}
                                 shape={properties.shape}
                                 xstyle={properties.xstyle}
@@ -98,6 +108,8 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
                             name={properties.name}
                             size={properties.size}
                             shape={properties.shape}
+                            id={properties.id}
+                            role={properties.role}
                             xstyle={properties.xstyle}
                         />
                     </Loading>
@@ -145,6 +157,10 @@ function Found(properties: {
     readonly size: AvatarSize | undefined;
     /** Its shape. */
     readonly shape: AvatarShape | undefined;
+    /** Its identifier. */
+    readonly id: string | undefined;
+    /** The role of an avatar without a title beside it. */
+    readonly role: "img" | undefined;
     /** The styles a caller adds. */
     readonly xstyle: style.Styles | undefined;
 }): JSX.Element {
@@ -153,6 +169,9 @@ function Found(properties: {
         () => properties.reference,
         () => properties.name,
     );
+
+    // say its title where none stands beside it
+    const label = () => (properties.role === undefined ? undefined : appearance()?.title);
 
     // draw its icon without its color, which the disc has
     const glyph = () => {
@@ -184,6 +203,10 @@ function Found(properties: {
             when={appearance()?.icon !== undefined && image() === undefined}
             fallback={
                 <Avatar
+                    id={properties.id}
+                    role="img"
+                    aria-label={label()}
+                    aria-hidden={label() === undefined ? "true" : undefined}
                     size={properties.size}
                     shape={properties.shape}
                     color={appearance()?.color}
@@ -200,6 +223,10 @@ function Found(properties: {
         >
             {/* Icon in the label color, on a disc in the object's */}
             <Avatar
+                id={properties.id}
+                role="img"
+                aria-label={label()}
+                aria-hidden={label() === undefined ? "true" : undefined}
                 size={properties.size}
                 shape={properties.shape}
                 color={appearance()?.color}

@@ -360,7 +360,7 @@ function ObjectPickerValue(properties: {
 
             {/* Another object or a principal */}
             <Match when={referenced()}>
-                {(reference) => <ObjectAvatar reference={reference()} size="sm" />}
+                {(reference) => <ObjectAvatar role="img" reference={reference()} size="sm" />}
             </Match>
         </Switch>
     );

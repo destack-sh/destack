@@ -27,3 +27,23 @@ test("show a contact by its name and address", () => {
         "mira@studio-nord.example",
     ]);
 });
+
+test("hide an avatar without a role from assistive technology", () => {
+    // draw one without a role and one with
+    const reference = Contact.subject(Contact.email("mira@studio-nord.example"));
+    const { container } = render(() => (
+        <>
+            <ObjectAvatar reference={reference} name="Mira Sander" />
+            <ObjectAvatar reference={reference} name="Mira Sander" role="img" />
+        </>
+    ));
+
+    expect(
+        Array.from(container.children, (each) =>
+            ["aria-hidden", "role", "aria-label"].map((name) => each.getAttribute(name)),
+        ),
+    ).toEqual([
+        ["true", "img", null],
+        [null, "img", "Mira Sander"],
+    ]);
+});
