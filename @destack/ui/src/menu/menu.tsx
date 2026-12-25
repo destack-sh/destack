@@ -1093,7 +1093,7 @@ export const MenuContent = defineComponent({
                     "div",
                     "menu-content",
                     rest,
-                    () => [text.chrome, surface.overlay, styles.content, position()],
+                    () => [text.sm, surface.overlay, styles.content, position()],
                     {
                         id: menu.id,
                         popover: "auto" as const,
@@ -1573,9 +1573,7 @@ export function MenuField(properties: MenuElementProperties<HTMLDivElement>): JS
 
 /** Render the label of a menu's control, with its icon, at the size of an item's text. */
 export function MenuFieldLabel(properties: LabelProperties): JSX.Element {
-    return (
-        <FieldLabel {...properties} xstyle={[text.chrome, styles.fieldLabel, properties.xstyle]} />
-    );
+    return <FieldLabel {...properties} xstyle={[text.sm, styles.fieldLabel, properties.xstyle]} />;
 }
 
 /** Render the keyboard shortcut of an item at its end. */

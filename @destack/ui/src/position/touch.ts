@@ -12,6 +12,9 @@ const TOUCH_CONTROL = "36px";
 /** The size of a control in a bar on touch screens. */
 const TOUCH_BAR = "40px";
 
+/** The size of small text under a finger: 14 pixels beside the 16 of a row. */
+const TOUCH_SMALL = `calc(${text.baseFontSize} * 0.875)`;
+
 /** The sizes of the rows, controls, icons and text under a finger. */
 const styles = style.create({
     touch: {
@@ -24,10 +27,10 @@ const styles = style.create({
         [icon.base]: { default: null, [media.pointerCoarse]: icon.lg },
         [icons.size]: { default: null, [media.pointerCoarse]: icon.lg },
         // set the rows in the text a phone reads
-        [text.chromeFontSize]: { default: null, [media.pointerCoarse]: text.baseFontSize },
-        [text.chromeLineHeight]: { default: null, [media.pointerCoarse]: text.baseLineHeight },
-        [text.xsFontSize]: { default: null, [media.pointerCoarse]: text.smFontSize },
-        [text.xsLineHeight]: { default: null, [media.pointerCoarse]: text.smLineHeight },
+        [text.smFontSize]: { default: null, [media.pointerCoarse]: text.baseFontSize },
+        [text.smLineHeight]: { default: null, [media.pointerCoarse]: text.baseLineHeight },
+        [text.xsFontSize]: { default: null, [media.pointerCoarse]: TOUCH_SMALL },
+        [text.xsLineHeight]: { default: null, [media.pointerCoarse]: text.baseLineHeight },
     },
     // enlarge controls but not icons
     bar: {

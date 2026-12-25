@@ -254,7 +254,7 @@ export const Select = defineComponent({
                         [
                             inputStyle({ invalid: isInvalid() }),
                             styles.select,
-                            properties.size === "sm" && [text.chrome, styles.sm],
+                            properties.size === "sm" && styles.sm,
                             properties.variant === "ghost" && styles.ghost,
                             transition.hover,
                             properties.multiple === true && styles.multiple,
@@ -330,7 +330,7 @@ export function SelectItem(
         "option",
         "select-item",
         properties,
-        [text.chrome, state.disabled, styles.item, transition.hover],
+        [text.sm, state.disabled, styles.item, transition.hover],
         {
             ref: (created: HTMLOptionElement) => {
                 option = created;

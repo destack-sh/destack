@@ -1162,15 +1162,15 @@ A part marks its state with `data-*` flags, so a stylesheet styles a part by its
 Each chrome part takes its sizes from one theme token per measure, so rows line up across the rail, sidebars, tabs and menus; apps and Home compose the parts and set no sizes, weights or paddings.
 Geometry scenarios such as `shellRows` assert the shared lines, so a part that drifts fails its scenario.
 
-| Measure      | Token          | Value         | Parts                                                                                                                          |
-| ------------ | -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| chrome text  | `text.chrome`  | 13 px         | tabs, panel rows, tree rows, menus, options, breadcrumbs, headers, status bar, buttons, toggles, the palette, inspector fields |
-| content text | `text.sm`      | 14 px         | form fields, lists, tables and other content                                                                                   |
-| meta text    | `text.xs`      | 12 px         | badges, counts, shortcuts and group labels                                                                                     |
-| row height   | `size.row`     | 28 px         | rail items, panel rows, tree rows, tabs, menu rows and options                                                                 |
-| icon size    | `icon.base`    | 16 px         | icons in every chrome row                                                                                                      |
-| page icon    | `icon.xl`      | 24 px         | an object page's icon, above its title                                                                                         |
-| icon stroke  | `strokes.icon` | 1 px at 16 px | every icon: the sources' 1.5 on the 24 grid, scaled to its size                                                                |
+| Measure      | Token          | Value         | Parts                                                               |
+| ------------ | -------------- | ------------- | ------------------------------------------------------------------- |
+| text         | `text.sm`      | 14 px         | tabs, rows, menus, buttons, fields, tables, values and descriptions |
+| small text   | `text.xs`      | 12 px         | badges, counts, shortcuts and group labels                          |
+| reading text | `text.base`    | 16 px         | the text of a page, and all text on touch screens                   |
+| row height   | `size.row`     | 28 px         | rail items, panel rows, tree rows, tabs, menu rows and options      |
+| icon size    | `icon.base`    | 16 px         | icons in every chrome row                                           |
+| page icon    | `icon.xl`      | 24 px         | an object page's icon, above its title                              |
+| icon stroke  | `strokes.icon` | 1 px at 16 px | every icon: the sources' 1.5 on the 24 grid, scaled to its size     |
 
 ### Insets
 

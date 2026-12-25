@@ -65,7 +65,7 @@ const styles = style.create({
 /** Render an object as people read it: its lines, then what it can still take. */
 export function ObjectSummary(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
-        <div data-slot="object-summary" {...style.attrs(text.chrome, styles.summary)}>
+        <div data-slot="object-summary" {...style.attrs(text.sm, styles.summary)}>
             {properties.children}
         </div>
     );

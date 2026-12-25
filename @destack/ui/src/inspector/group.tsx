@@ -71,7 +71,7 @@ export type InspectorGroupElementProperties<Element extends HTMLElement = HTMLEl
 
 /** Render a group of related values, such as a shape's position, a line between groups. */
 export function InspectorGroup(properties: InspectorGroupElementProperties): JSX.Element {
-    return renderElement("section", "inspector-group", properties, [text.chrome, styles.group]);
+    return renderElement("section", "inspector-group", properties, [text.sm, styles.group]);
 }
 
 /** Render the title of a group, with its actions at the end. */

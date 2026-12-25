@@ -269,7 +269,7 @@ function PeriodFields(properties: {
             role="group"
             data-slot="period-input"
             aria-label={properties.label}
-            {...style.attrs(fieldSize === "sm" ? text.chrome : text.sm, styles.period)}
+            {...style.attrs(text.sm, styles.period)}
         >
             <FieldContext value={null}>
                 {/* Days */}

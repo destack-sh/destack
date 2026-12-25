@@ -982,7 +982,7 @@ function ToastItem(properties: {
                 >
                     <div
                         data-slot="toast-title"
-                        {...style.attrs(styles.title, isLine && [text.chrome, styles.lineTitle])}
+                        {...style.attrs(styles.title, isLine && [text.sm, styles.lineTitle])}
                     >
                         {entry.title}
                     </div>

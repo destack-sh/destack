@@ -104,7 +104,7 @@ export type HeaderElementProperties<Element extends HTMLElement = HTMLElement> =
 export function Header(properties: HeaderElementProperties): JSX.Element {
     return renderElement("header", "header", properties, [
         headerMarker,
-        text.chrome,
+        text.sm,
         touchBar,
         styles.header,
     ]);

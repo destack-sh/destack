@@ -128,7 +128,7 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
                     "action-bar",
                     rest,
                     () => [
-                        text.chrome,
+                        text.sm,
                         placement() === "floating" && surface.overlay,
                         styles.bar,
                         styles[placement()],

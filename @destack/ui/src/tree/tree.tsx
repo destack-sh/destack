@@ -299,7 +299,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
 
     return (
         <TreeContext value={tree}>
-            {renderElement("ul", "tree", rest, [text.chrome, styles.tree], {
+            {renderElement("ul", "tree", rest, [text.sm, styles.tree], {
                 role: "tree" as const,
                 ref: placeItems({
                     targets: (element) => tree.targets(element),

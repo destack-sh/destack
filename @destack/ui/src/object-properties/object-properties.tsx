@@ -325,7 +325,7 @@ export type ObjectPropertiesElementProperties<Element extends HTMLElement = HTML
 
 /** Render a group of an object's properties, labelled by its title. */
 export function ObjectProperties(properties: ObjectPropertiesElementProperties): JSX.Element {
-    // set the text of chrome, as its controls', and follow the property it adds
+    // follow the property it adds
     const id = createUniqueId();
     const [key, set] = createSignal<string | undefined>(undefined);
     const added: Added = { key, set: (next) => set(next) };
@@ -337,7 +337,7 @@ export function ObjectProperties(properties: ObjectPropertiesElementProperties):
                     "section",
                     "object-properties",
                     properties,
-                    [text.chrome, styles.group],
+                    [text.sm, styles.group],
                     {
                         "aria-labelledby": id,
                     },

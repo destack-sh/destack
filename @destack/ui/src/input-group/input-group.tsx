@@ -249,20 +249,14 @@ export const InputGroupAddon = defineComponent({
             typeof INPUT_GROUP_ADDON_PROPERTIES
         >,
     ): JSX.Element {
-        // set the text of chrome in a small group, as its control's
+        // leave the alignment and the click to the part itself
         const rest = omit(properties, "align", "onClick");
-        const fieldSize = useFieldSize();
 
         return renderElement(
             "div",
             "input-group-addon",
             rest,
-            () => [
-                fieldSize === "sm" ? text.chrome : text.sm,
-                styles.addon,
-                alignments[properties.align],
-                addonMarker,
-            ],
+            () => [text.sm, styles.addon, alignments[properties.align], addonMarker],
             {
                 get "data-align"() {
                     return properties.align;

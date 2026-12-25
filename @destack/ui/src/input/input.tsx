@@ -198,11 +198,7 @@ export const Input = defineComponent({
             () => [
                 inputStyle({ variant: properties.variant, invalid: isInvalid() }),
                 styles.input,
-                fieldSize === "sm" && [
-                    properties.variant !== "plain" && surface.track,
-                    text.chrome,
-                    styles.sm,
-                ],
+                fieldSize === "sm" && [properties.variant !== "plain" && surface.track, styles.sm],
                 join(),
             ],
             merge(fieldState?.attributes() ?? {}, { ref: bind }),

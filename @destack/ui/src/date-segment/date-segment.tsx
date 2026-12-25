@@ -152,7 +152,7 @@ export function dateSegmentBoxStyle(options: DateSegmentBoxOptions = {}): style.
         text.sm,
         state.typed,
         styles.box,
-        options.size === "sm" && [text.chrome, styles.sm],
+        options.size === "sm" && styles.sm,
         options.invalid === true && state.invalid,
         options.disabled === true && state.inert,
     ];

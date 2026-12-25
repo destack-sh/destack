@@ -554,7 +554,7 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
             {(shown) => (
                 <LinkListItem
                     ref={place(() => Place.current(properties.reference))}
-                    xstyle={text.chrome}
+                    xstyle={text.sm}
                     choice={Choice.object(properties.reference, shown())}
                 >
                     <LinkListItemTitle link={navigation?.link(properties.reference)}>

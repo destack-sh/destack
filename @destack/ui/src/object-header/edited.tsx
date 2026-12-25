@@ -47,7 +47,7 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
     );
 
     return (
-        <span {...style.attrs(text.chrome, styles.edited)}>
+        <span {...style.attrs(text.sm, styles.edited)}>
             <Show when={properties.row.updatedBy} fallback={time()}>
                 {(editor) => (
                     <AsyncBoundary fallback={time()} failure={time}>

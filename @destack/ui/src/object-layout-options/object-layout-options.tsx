@@ -139,8 +139,8 @@ const styles = style.create({
     label: {
         flexGrow: 1,
         color: color.mutedForeground,
-        fontSize: text.chromeFontSize,
-        lineHeight: text.chromeLineHeight,
+        fontSize: text.smFontSize,
+        lineHeight: text.smLineHeight,
         fontWeight: weight.medium,
     },
     note: {
@@ -153,7 +153,7 @@ const styles = style.create({
         borderRadius: radius[4],
         backgroundColor: color.muted,
         borderColor: "transparent",
-        fontSize: text.chromeFontSize,
+        fontSize: text.smFontSize,
     },
     labelled: {
         display: "flex",

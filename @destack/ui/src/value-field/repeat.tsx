@@ -98,7 +98,7 @@ export function RepeatInput(properties: ValueInputProperties): JSX.Element {
     };
 
     return (
-        <div {...style.attrs(fieldSize === "sm" ? text.chrome : text.sm, styles.repeat)}>
+        <div {...style.attrs(text.sm, styles.repeat)}>
             {/* Common repeats */}
             <Select
                 xstyle={styles.choice}

@@ -130,7 +130,7 @@ export function BreadcrumbList(
 ): JSX.Element {
     return (
         <Overflow xstyle={styles.overflow}>
-            {renderElement("ol", "breadcrumb-list", properties, [text.chrome, styles.list])}
+            {renderElement("ol", "breadcrumb-list", properties, [text.sm, styles.list])}
         </Overflow>
     );
 }

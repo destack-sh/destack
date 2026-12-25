@@ -290,7 +290,7 @@ function LevelMenu(properties: {
         <Show
             when={properties.onValueChange !== undefined}
             fallback={
-                <span {...style.attrs(text.chrome, styles.fixed)}>
+                <span {...style.attrs(text.sm, styles.fixed)}>
                     <Icon icon={LEVEL_ICONS[level()]} />
                     {title()}
                 </span>

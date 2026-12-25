@@ -607,7 +607,7 @@ export function Command(properties: CommandProperties): JSX.Element {
                     <CommandPlacementContext value={placement}>
                         <CommandHostContext value="inline">
                             {renderElement("div", "command", rest, () => [
-                                typography.text.chrome,
+                                typography.text.sm,
                                 [surface.popover, styles.command],
                                 isDialog && dialogStyles.command,
                                 placement === "window" && windowStyles.command,
