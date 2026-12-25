@@ -52,6 +52,9 @@ const TOOL_REPLY = schema.looseObject({
     content: schema.tuple([schema.looseObject({ text: schema.string() })]),
 });
 
+/** The answer of a space's `destroy` tool. */
+const CALL_REPLY = schema.object({ request: schema.string(), result: schema.json() });
+
 /** The answer of a space's `call` tool given several calls. */
 const CALLS_REPLY = schema.object({
     request: schema.string(),
@@ -117,7 +120,7 @@ export class UniverseMcpBackend implements McpBackend {
         const listing =
             accessible.length === 0 ? "none" : accessible.map((entry) => entry.address).join(", ");
 
-        return `Destack universe MCP. Accessible spaces: ${listing}. Pass 'space' (e.g. '${accessible[0]?.address ?? "@handle/space"}') or omit it for your default space. Call 'describe' before 'query' or 'call'.`;
+        return `Destack universe MCP. Accessible spaces: ${listing}. Pass 'space' (e.g. '${accessible[0]?.address ?? "@handle/space"}') or omit it for your default space. Call 'describe' before 'query', 'call' or 'destroy'.`;
     }
 
     /** List the spaces the caller can open. */
@@ -237,6 +240,15 @@ export class UniverseMcpBackend implements McpBackend {
         }));
 
         return CALLS_REPLY.parse(await this.#forwardTool("call", { calls: written }, targetSpace));
+    }
+
+    /** Run one method that removes an object for good in the target space. */
+    async destroy({ space: targetSpace, ...call }: McpCallInput): Promise<McpCallsResult> {
+        const { request, result } = CALL_REPLY.parse(
+            await this.#forwardTool("destroy", call, targetSpace),
+        );
+
+        return { request, results: [result] };
     }
 
     /** Read one `destack://<space>/<package>/<object>/<id>` resource from its space's machine. */
