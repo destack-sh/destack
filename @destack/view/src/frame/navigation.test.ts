@@ -24,7 +24,14 @@ test("show entries below a named root and an empty root", () => {
             // show the path below the root
             const page = new MemoryNavigation(`https://tasks.example.test${root}?panel=end`);
             const navigation = new FrameNavigation(page.currentEntry.url, { root }, shell, page);
-            navigation.show({ path, key: path, index: 0, state: null, type: "push" });
+            navigation.show({
+                path,
+                key: path,
+                index: 0,
+                state: null,
+                previous: null,
+                type: "push",
+            });
 
             // read the address back to its path
             const { url } = navigation.currentEntry;
@@ -81,7 +88,7 @@ test("show each change at once, and the shell's entry once it answered", async (
     };
     const page = new MemoryNavigation("https://tasks.example.test/board");
     const navigation = new FrameNavigation(page.currentEntry.url, { root: "/board" }, shell, page);
-    const entry = { path: "/", key: "list", index: 0, type: "replace" } as const;
+    const entry = { path: "/", key: "list", index: 0, previous: null, type: "replace" } as const;
     navigation.show({ ...entry, state: null });
     const read = () => LocationState.read(navigation.currentEntry);
     const empty = read();
@@ -129,7 +136,14 @@ test("send changes made before the shell's first entry under its key, at the sam
         const { objects: waiting } = LocationState.read(navigation.currentEntry);
 
         // take the tab's entry from the shell
-        navigation.show({ path, key: "tab", index: 0, state: null, type: "replace" });
+        navigation.show({
+            path,
+            key: "tab",
+            index: 0,
+            state: null,
+            previous: null,
+            type: "replace",
+        });
         const { objects } = LocationState.read(navigation.currentEntry);
 
         return { early, waiting, updated, objects };

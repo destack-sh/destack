@@ -378,7 +378,14 @@ test("prompt across the frame both ways, its trigger's box moving with it", asyn
 test("show an app each entry once, its objects too, and the last one again to its next document", async () => {
     // show an entry before the app connects, then two more, the last one twice
     const { element, frame, closing } = frameApp();
-    frame.show({ key: "entry-1", path: "/", index: 0, state: null, type: "replace" });
+    frame.show({
+        key: "entry-1",
+        path: "/",
+        index: 0,
+        state: null,
+        previous: null,
+        type: "replace",
+    });
     const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await expect.poll(() => first.called.entries.length).toBe(1);
     frame.show({
@@ -393,6 +400,7 @@ test("show an app each entry once, its objects too, and the last one again to it
             scroll: null,
             details: null,
         },
+        previous: null,
         type: "push",
     });
     frame.show({
@@ -400,6 +408,7 @@ test("show an app each entry once, its objects too, and the last one again to it
         path: "/task-1?tab=activity",
         index: 1,
         state: null,
+        previous: null,
         type: "replace",
     });
     frame.show({
@@ -407,6 +416,7 @@ test("show an app each entry once, its objects too, and the last one again to it
         path: "/task-1?tab=activity",
         index: 1,
         state: null,
+        previous: null,
         type: "replace",
     });
 
@@ -423,6 +433,7 @@ test("show an app each entry once, its objects too, and the last one again to it
             scroll: null,
             details: null,
         },
+        previous: null,
         type: "replace",
     });
     await expect.poll(() => first.called.entries.length).toBe(4);
@@ -433,7 +444,7 @@ test("show an app each entry once, its objects too, and the last one again to it
 
     expect({ first: first.called.entries, next: next.called.entries }).toEqual({
         first: [
-            { key: "entry-1", path: "/", index: 0, state: null, type: "replace" },
+            { key: "entry-1", path: "/", index: 0, state: null, previous: null, type: "replace" },
             {
                 key: "entry-2",
                 path: "/task-1",
@@ -446,6 +457,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                     scroll: null,
                     details: null,
                 },
+                previous: null,
                 type: "push",
             },
             {
@@ -453,6 +465,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                 path: "/task-1?tab=activity",
                 index: 1,
                 state: null,
+                previous: null,
                 type: "replace",
             },
             {
@@ -467,6 +480,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                     scroll: null,
                     details: null,
                 },
+                previous: null,
                 type: "replace",
             },
         ],
@@ -483,6 +497,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                     scroll: null,
                     details: null,
                 },
+                previous: null,
                 type: "replace",
             },
         ],

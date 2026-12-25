@@ -20,8 +20,8 @@ test("digest the frame protocol beside its format", async () => {
 
     // compare the digest beside the tag: a changed protocol takes a raised number and a new digest
     expect(await FRAME_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.view.frame/47",
-        oldest: 47,
-        digest: "2363fca3c9aa031a7d2d2329b9ef825aaf29bcbe396b77b5f9c1cc1e6359ed91",
+        format: "destack.view.frame/48",
+        oldest: 48,
+        digest: "44cd1ebebca64624a67408a3d139b32a1c409233b00179a1084d941f322e26ca",
     });
 });

@@ -169,6 +169,10 @@ export interface Navigate<State extends schema.Object> {
         destination: ViewDestination<State, Declared>,
         options?: NavigateOptions,
     ): void;
+    /** Step back where the entry behind shows a destination's route and parameters, else move. */
+    readonly up: <Declared extends RouteParameters>(
+        destination: ViewDestination<State, Declared>,
+    ) => void;
     /** Write the address of a destination below the page's origin. */
     readonly href: <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
@@ -198,12 +202,9 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // show the first route whose pattern reads the path and the search its hosts leave,
+        // show the first route whose pattern reads the path and its search,
         //  a panel beside an unknown path staying at the start
-        const nested = new URLSearchParams(
-            [...address.searchParams].filter(([name]) => !HOSTED_PARAMETERS.has(name)),
-        ).toString();
-        const located = nested === "" ? path : `${path}?${nested}`;
+        const located = routePath(path, address);
         const matched = view.routes.find((each) => each.match(located) !== null);
         const isStart = path === "/" || isPanel();
         const route = matched ?? (isStart ? view.start() : undefined);
@@ -294,6 +295,8 @@ export function useLocation<State extends schema.Object>(
                     return object === undefined ? [] : [[name, object] as const];
                 }),
             ),
+            route,
+            texts,
             isSameRoute,
             isSameParameters: isSameRoute && JSON.stringify(texts) === JSON.stringify(kept),
         };
@@ -332,6 +335,35 @@ export function useLocation<State extends schema.Object>(
         });
     };
     const navigate = Object.assign(move, {
+        up: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) => {
+            // read the texts of the destination's route in the entry behind
+            const { route, texts, objects } = untrack(() => locate(destination));
+            const { previous } = navigation.currentEntry;
+            const address = previous === null ? undefined : new URL(previous.url);
+            const path = address && ViewPath.relative(root(), address.pathname);
+            const before =
+                address === undefined || path === undefined
+                    ? null
+                    : route.match(routePath(path, address));
+
+            // compare each parameter, an object by its reference as a path may have its key
+            const shown = previous === null ? {} : LocationState.read(previous).objects;
+            const isBehind =
+                before !== null &&
+                Object.entries(texts).every(
+                    ([name, text]) =>
+                        text === before[name] ||
+                        (objects[name] !== undefined &&
+                            ObjectReference.isSame(objects[name], shown[name])),
+                );
+
+            // step back to it, else add an entry
+            if (isBehind) {
+                navigation.back();
+            } else {
+                move(destination, { history: "push" });
+            }
+        },
         href: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
         current: () => {
@@ -342,6 +374,15 @@ export function useLocation<State extends schema.Object>(
     });
 
     return [location, navigate];
+}
+
+/** Write the path a route matches: the one below the view, with the search its hosts leave. */
+function routePath(path: ViewPath, address: URL): string {
+    const search = new URLSearchParams(
+        [...address.searchParams].filter(([name]) => !HOSTED_PARAMETERS.has(name)),
+    ).toString();
+
+    return search === "" ? path : `${path}?${search}`;
 }
 
 /** List a route's object parameters with their types and the texts a path gives them. */

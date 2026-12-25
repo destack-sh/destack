@@ -26,6 +26,10 @@ export interface ViewLink<State extends schema.Object> {
     <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared> | ObjectReference,
     ): LinkAttributes;
+    /** Link an anchor to a location above the page, stepping back where it is the entry behind. */
+    readonly up: <Declared extends RouteParameters>(
+        to: ViewDestination<State, Declared>,
+    ) => LinkAttributes;
     /** Open an object: on the view's route showing it here, else through the shell. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
     /** Open an object here and move the focus into it, through the shell that frames the view. */
@@ -66,6 +70,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     // link a location of the view, moved within the page
     const routeLink = <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
+        move: () => void = () => navigate(to, { history: "push" }),
     ): LinkAttributes => ({
         href: addressOf(to),
         [ObjectPath.attribute]: shownBy(to),
@@ -79,7 +84,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
             const placement = FramePlacement.of(event);
             if (placement === "here") {
                 event.preventDefault();
-                navigate(to, { history: "push" });
+                move();
             }
             // show it where the click asks through the shell
             else if (shell !== null) {
@@ -141,6 +146,10 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         to: ViewDestination<State, Declared> | ObjectReference,
     ) => ("packageId" in to ? objectLink(to) : routeLink(to));
 
+    // link a location above the page
+    const up = <Declared extends RouteParameters>(to: ViewDestination<State, Declared>) =>
+        routeLink(to, () => navigate.up(to));
+
     // enter an object here
     const enter = (object: ObjectReference): void => {
         // enter through the shell, which focuses the frame
@@ -157,7 +166,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     const show = (location: FrameLocation, placement: FramePlacement): void =>
         present(shell, "the shell").show(location, placement);
 
-    return Object.assign(link, { open, enter, show });
+    return Object.assign(link, { up, open, enter, show });
 }
 
 /** Write the path of the last object a location's route shows, none on the current route. */
