@@ -505,7 +505,7 @@ export const objectLayoutCalendarEditTime = defineScenario({
     parameters: {},
     when: [
         { click: { css: `[data-event$="@2026-10-12"]` } },
-        { click: { role: "radio", name: "All day", within: { role: "dialog" } } },
+        { click: { role: "switch", name: "All day", within: { role: "dialog" } } },
         { press: "Escape" },
         {
             click: { role: "button", name: "All" },
@@ -528,7 +528,7 @@ export const objectLayoutCalendarEditTimeOne = defineScenario({
     parameters: {},
     when: [
         { click: { css: `[data-event$="@2026-10-12"]` } },
-        { click: { role: "radio", name: "All day", within: { role: "dialog" } } },
+        { click: { role: "switch", name: "All day", within: { role: "dialog" } } },
         { press: "Escape" },
         {
             click: { role: "button", name: "This one" },
