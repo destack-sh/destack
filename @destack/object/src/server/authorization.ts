@@ -124,11 +124,25 @@ export class Authorization extends access.Authorization {
         permission: Permission,
         required?: Permission,
     ): Promise<SQL> {
-        // match both permissions' candidates, which hold every row both allow
-        const permitted = await this.#candidates(object, permission);
-        const held = required === undefined ? undefined : await this.#candidates(object, required);
+        // match every row of storage outside the database, and every row once the transaction wrote what decides access
+        const table = object.table;
+        const isDeciding =
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
+        if (object.storage !== "durable" || isDeciding) {
+            return sql`true`;
+        }
 
-        return held === undefined ? permitted : and(permitted, held);
+        // match the caller's candidates, and the rows of other scopes, which `filter` decides as replicas
+        const named = required === undefined ? [permission] : [permission, required];
+        const permitted = await this.authorizer.candidates(
+            this.snapshot,
+            named,
+            this.access,
+            table,
+        );
+        const isReplica = sql<boolean>`${table[TABLE].column("scope")} <> ${this.access.scope}`;
+
+        return or(isReplica, permitted);
     }
 
     /** Report whether SQL alone decides a type's rows by some permissions. */
@@ -156,13 +170,7 @@ export class Authorization extends access.Authorization {
         const table = object.table;
         const named = required === undefined ? [permission] : [permission, required];
         if (this.isExact(object, named)) {
-            const [permitted = sql`true`, held] = await Promise.all(
-                named.map((each) =>
-                    this.authorizer.candidates(this.snapshot, each, this.access, table),
-                ),
-            );
-
-            return and(permitted, held);
+            return await this.authorizer.candidates(this.snapshot, named, this.access, table);
         }
 
         // decide the candidates as a list does
@@ -180,28 +188,6 @@ export class Authorization extends access.Authorization {
         const ids = JSON.stringify(kept.map((row) => row["id"]));
 
         return and(candidates, listed(table[TABLE].column("id"), sql`${ids}`));
-    }
-
-    /** Match a superset of one permission's rows: its lookup, and the replicas `filter` decides. */
-    async #candidates(object: ObjectType, permission: Permission): Promise<SQL> {
-        // match every row of storage outside the database, and every row once the transaction wrote what decides access
-        const table = object.table;
-        const isDeciding =
-            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
-        if (object.storage !== "durable" || isDeciding) {
-            return sql`true`;
-        }
-
-        // match the caller's candidates, and the rows of other scopes, which `filter` decides as replicas
-        const permitted = await this.authorizer.candidates(
-            this.snapshot,
-            permission,
-            this.access,
-            table,
-        );
-        const isReplica = sql<boolean>`${table[TABLE].column("scope")} <> ${this.access.scope}`;
-
-        return or(isReplica, permitted);
     }
 
     /** Filter the rows in hand the caller has a permission on, and a required one too. */
