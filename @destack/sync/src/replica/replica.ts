@@ -2044,9 +2044,7 @@ export class Replica {
 
         // write the retained rows with hidden columns cleared and record them as included
         const rows = await this.#conceal(transaction, table, shown, hidden);
-        const isKeyed = table[TABLE].uniqueKeys
-            .slice(1)
-            .some((unique) => unique.where === undefined);
+        const isKeyed = table[TABLE].uniqueKeys.length > 1;
         // write a table of no further unique key directly, as its rows conflict only by their own key
         if (!isKeyed) {
             await transaction.upsert(table, rows);
@@ -2072,15 +2070,22 @@ export class Replica {
         table: Table,
         rows: readonly Row[],
     ): Promise<void> {
-        // take the unique keys covering every row, a partial one leaving rows outside it unconflicted
+        // index the written rows by their own key
         const declared = table[TABLE];
-        const keys = declared.uniqueKeys.filter((unique) => unique.where === undefined);
         const written = new Map(rows.map((row) => [Key.name(table, row), row]));
         const stale = new Map<string, Key>();
         const moving = new Map<string, Key>();
-        for (const unique of keys) {
+        for (const unique of declared.uniqueKeys) {
+            // compile the condition of the rows that the key covers
+            const where = unique.where ?? {};
+            const covered = Predicate.compile(
+                Condition.resolve(where, Namespace.fields(table)),
+                table,
+            );
+            const covers = (row: Row) => Predicate.matches(covered, row);
+
             // match each row's values in one query, leaving rows with a null unless nulls share keys
-            const conditions = rows.flatMap((row) => {
+            const conditions = rows.filter(covers).flatMap((row) => {
                 // pair each column with its value, a null as a null match
                 const pairs = unique.columns.map((column) => {
                     const value = row[column];
@@ -2112,13 +2117,14 @@ export class Replica {
             const held = await transaction
                 .snapshot()
                 .read(table)
-                .findMany({ where: { OR: conditions } });
+                .findMany({ where: { AND: [where, { OR: conditions }] } });
             for (const row of held) {
                 const name = Key.name(table, row);
                 const page = written.get(name);
                 // leave a row the page writes with the same values, which holds its own key
                 if (
                     page !== undefined &&
+                    covers(page) &&
                     unique.columns.every((column) => page[column] === row[column])
                 ) {
                     continue;
