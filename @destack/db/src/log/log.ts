@@ -60,7 +60,7 @@ export type LogCursor = {
 /** Cursors as the checkpoint table stores them. */
 export const LogCursor = {
     /** Write a cursor's tables as the JSON array of their SQL names. */
-    tables(cursor: LogCursor): string {
+    tables(cursor: Pick<LogCursor, "tables">): string {
         return JSON.stringify(cursor.tables.map((table) => table[TABLE].sqlName));
     },
 };
@@ -69,7 +69,7 @@ export const LogCursor = {
 export interface Checkpoint {
     /** The log sequence the checkpoint is at. */
     readonly sequence: number;
-    /** Each continued job's next wake by name, in UTC epoch milliseconds, none for a cursor. */
+    /** Each job's next wake and its owed keys' by name, in UTC epoch milliseconds. */
     readonly wakes: Readonly<Record<string, number>>;
 }
 
@@ -1100,6 +1100,16 @@ export class Log {
             VALUES (${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)})
             ON CONFLICT (name) DO UPDATE SET sequence = excluded.sequence, expires_at = excluded.expires_at, tables = excluded.tables, claim = NULL, claimed_at = NULL
         `);
+    }
+
+    /** Read the sequence before some tables' oldest retained change. */
+    async oldest(tables: readonly Table[]): Promise<number> {
+        const [row] = await this.database.all(sql`
+            SELECT max(sequence) AS oldest FROM ${sql.relation(LOG_START)}
+            WHERE ${listed(sql`"table"`, sql`${LogCursor.tables({ tables })}`)}
+        `);
+
+        return LogColumn.nullableInteger(row?.["oldest"]) ?? 0;
     }
 
     /** Place a cursor's checkpoint at its tables' oldest retained change unless placed. */

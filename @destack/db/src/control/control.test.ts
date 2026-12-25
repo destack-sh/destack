@@ -1915,6 +1915,176 @@ test("project changed keys across restarts", async () => {
     });
 });
 
+test("project the changed keys alone, and those owed at a stop, across restarts", async () => {
+    // record 1,000 notes in spaces of their own
+    await using simulation = testSimulation();
+    const { database, telemetry } = await openJobs(simulation, [note, lock]);
+    const append = (ids: readonly string[]) =>
+        database.transaction((transaction) =>
+            transaction
+                .insert(note)
+                .values(ids.map((id) => ({ id, scope: id })))
+                .execute(),
+        );
+    await append(Array.from({ length: 1000 }, (_, index) => `note-${index}`));
+
+    // project each changed space, refusing one and stopping within another while told to
+    const projected: string[] = [];
+    const entered = Promise.withResolvers<void>();
+    let isBlocking = false;
+    const projection: Projection = {
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        keys: "changed",
+        project: async (key, { signal }) => {
+            projected.push(key);
+            if (isBlocking && key === "refused") {
+                throw new TypeError("the space is refused");
+            } else if (isBlocking && key === "stopped") {
+                entered.resolve();
+                await waitAborted(signal);
+                signal.throwIfAborted();
+            }
+        },
+    };
+    const start = () => {
+        const set = { controllers: [], projections: [projection], cursors: [], position: "set" };
+        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+
+        return { loop, tasks };
+    };
+
+    // project the retained changes at the first start, and none at the next
+    const first = start();
+    await first.loop.idle();
+    await first.tasks.close();
+    const initial = new Set(projected.splice(0)).size;
+    const second = start();
+    await second.loop.idle();
+    await second.tasks.close();
+    const unchanged = projected.splice(0);
+
+    // stop while one space fails and another still projects
+    isBlocking = true;
+    const third = start();
+    await third.loop.idle();
+    await append(["done", "refused", "stopped"]);
+    await entered.promise;
+    await simulation.until(() => projected.includes("refused") && projected.includes("done"));
+    await third.tasks.close();
+    projected.splice(0);
+    telemetry.take();
+
+    // project the owed spaces alone
+    isBlocking = false;
+    const fourth = start();
+    await simulation.until(() => projected.length >= 2);
+    await fourth.loop.idle();
+    await fourth.tasks.close();
+    expect({ initial, unchanged, owed: projected.toSorted() }).toEqual({
+        initial: 1000,
+        unchanged: [],
+        owed: ["refused", "stopped"],
+    });
+});
+
+test("follow the oldest retained change once the log is compacted past a position", async () => {
+    // follow the spaces notes change
+    await using simulation = testSimulation();
+    const { database, world, recorded } = await openJobs(simulation, [note, lock]);
+    const append = (id: string) =>
+        database.transaction((transaction) =>
+            transaction.insert(note).values({ id, scope: id }).execute(),
+        );
+    const projected: string[] = [];
+    const projection: Projection = {
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        keys: "changed",
+        project: async (key) => {
+            projected.push(key);
+        },
+    };
+    const pass = async () => {
+        const set = { controllers: [], projections: [projection], cursors: [], position: "set" };
+        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+        await loop.idle();
+        await tasks.close();
+    };
+    await append("first");
+    await pass();
+    projected.splice(0);
+
+    // compact a change past the stopped loop's expired position, then make another
+    await append("lost");
+    const expired = world.clock.now() + 8 * 24 * 60 * 60_000;
+    await database.log.compact(expired, expired);
+    await append("retained");
+    await pass();
+    const lost = recorded.logs.filter(
+        ({ eventName }) => eventName === "destack.controller.changes.lost",
+    );
+
+    // report the lost changes once, and project the retained one alone
+    expect({ projected, lost: lost.length }).toEqual({ projected: ["retained"], lost: 1 });
+});
+
+test("leave a position unsaved above the most owed keys", async () => {
+    // refuse every space of some notes
+    await using simulation = testSimulation();
+    const { database, telemetry } = await openJobs(simulation, [note, lock]);
+    const projection: Projection = {
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        concurrency: 100,
+        project: async () => {
+            throw new TypeError("the space is refused");
+        },
+    };
+    const owedAfter = async (position: string, from: number, count: number) => {
+        // note the spaces, and stop once each was refused
+        await database.transaction((transaction) =>
+            transaction
+                .insert(note)
+                .values(
+                    Array.from({ length: count }, (_, index) => ({
+                        id: `note-${from + index}`,
+                        scope: `space-${from + index}`,
+                    })),
+                )
+                .execute(),
+        );
+        const set = { controllers: [], projections: [projection], cursors: [], position };
+        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+        await loop.idle();
+        await tasks.close();
+        telemetry.take();
+        const saved = (await database.log.checkpointed([position])).get(position);
+
+        return saved === undefined ? undefined : Object.keys(saved.wakes).length;
+    };
+
+    // save 1,000 owed keys, and none of 1,001
+    const saved = await owedAfter("full", 0, 1000);
+    const above = await owedAfter("above", 1000, 1);
+    expect({ saved, above }).toEqual({ saved: 1000, above: undefined });
+});
+
 test("project keys listed by several inputs", async () => {
     // record a note in one space and an order in another before the start
     await using simulation = testSimulation();
