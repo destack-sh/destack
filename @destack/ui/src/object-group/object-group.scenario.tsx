@@ -49,7 +49,7 @@ export const objectGroupStages = defineScenario({
                     layout={VIEW}
                     group={
                         new ObjectGroup({
-                            by: "stage",
+                            field: "stage",
                             value: stage,
                             rows: [],
                             object: undefined,

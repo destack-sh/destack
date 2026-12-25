@@ -440,7 +440,7 @@ export class ObjectListState<Row extends ObjectRow> {
                     .filter((group) => !isHidden(group))
                     .map((group) => ({
                         key: group.key,
-                        ...(group.by === null
+                        ...(group.field === null
                             ? {}
                             : {
                                   label: Choice.group(
@@ -533,14 +533,14 @@ export class ObjectListState<Row extends ObjectRow> {
     isLabel(group: ObjectGroup<Row>): boolean {
         const { object, layout } = this;
 
-        return group.by !== null && object.grouping(layout, group.by).by !== "value";
+        return group.field !== null && object.grouping(layout, group.field).by !== "value";
     }
 
     /** Report whether a group is a letter. */
     isLetter(group: ObjectGroup<Row>): boolean {
         const { object, layout } = this;
 
-        return group.by !== null && object.grouping(layout, group.by).by === "initial";
+        return group.field !== null && object.grouping(layout, group.field).by === "initial";
     }
 
     /** Find an object by its identifier. */

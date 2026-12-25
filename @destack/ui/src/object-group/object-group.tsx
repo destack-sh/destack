@@ -48,13 +48,13 @@ export function ObjectGroupTitle(properties: ObjectGroupProperties): JSX.Element
 /** Read the object or person a group's value refers to, null for a value of the field. */
 function referenceOf(properties: ObjectGroupProperties): ObjectReference | null {
     // read no reference without a value
-    const { object: row, by, value, rows } = properties.group;
-    if (by === null || value === null) {
+    const { object: row, field: name, value, rows } = properties.group;
+    if (name === null || value === null) {
         return null;
     }
 
     // read the listed object, else the person its first row refers to
-    const { field } = properties.object.grouping(properties.layout, by);
+    const { field } = properties.object.grouping(properties.layout, name);
     const target = field.target?.();
     if (row !== undefined && target !== undefined) {
         return target.reference(
@@ -63,5 +63,5 @@ function referenceOf(properties: ObjectGroupProperties): ObjectReference | null 
         );
     }
 
-    return ObjectReference.safeParse(rows[0]?.[by]).data ?? null;
+    return ObjectReference.safeParse(rows[0]?.[name]).data ?? null;
 }
