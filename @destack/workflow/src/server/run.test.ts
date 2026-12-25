@@ -178,6 +178,30 @@ test("pause resume and cancel", async () => {
     ]).toEqual(["paused", ["pending", TEST_START + 60 * MINUTE], "cancelled"]);
 });
 
+test("cancel a run that waits past its expiry", async () => {
+    const wait = defineWorkflow(
+        {
+            name: "wait",
+            title: t`Wait`,
+            input: schema.object({}),
+            output: NO_OUTPUT,
+            expiring: { after: { hours: 1 } },
+        },
+        NOTES,
+    );
+    const fixture = await openWorkflow(wait, async (step) => {
+        await step.sleep("hold", { hours: 3 });
+    });
+
+    // cancel alice's run two hours into its sleep
+    await fixture.start(() => wait.start({}, actor()));
+    const [started] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "waiting");
+    await fixture.simulation.jump(TEST_START + 120 * MINUTE);
+    await fixture.objects(alice).run(wait.run, "cancel", { id: String(started?.["id"]) });
+    const [cancelled] = await fixture.waitUntil(() => true);
+    expect(cancelled?.["state"]).toEqual("cancelled");
+});
+
 test("reset to a step", async () => {
     const tally = defineWorkflow(
         {
