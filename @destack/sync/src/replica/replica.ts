@@ -112,8 +112,6 @@ interface ApplyProgress {
     readonly record: ReplicaRecord | undefined;
     /** The position the stream reached in memory, absent before its first applied run. */
     readonly reached: ReplicaPosition | undefined;
-    /** The marks of the last applied page. */
-    readonly marks: string | undefined;
 }
 
 /** A local replica of one scope's rows in a remote database's tables. */
@@ -511,14 +509,8 @@ export class Replica {
         page: Page,
         options: ApplyOptions,
     ): boolean {
-        // require a record, with the page's scopes and subjects when it moves them
-        if (
-            record === undefined ||
-            (page.scopes !== undefined && !JsonValue.equals(record.scopes, page.scopes)) ||
-            (page.subjects !== undefined && !JsonValue.equals(record.subjects, page.subjects)) ||
-            (page.replicas !== undefined && !JsonValue.equals(record.replicas, page.replicas)) ||
-            (page.access !== undefined && record.access !== page.access)
-        ) {
+        // require a record with the page's marks
+        if (record === undefined || !Replica.#isMarked(record, page)) {
             return false;
         }
 
@@ -985,7 +977,7 @@ export class Replica {
         progress: ApplyProgress,
     ): Promise<ApplyProgress> {
         // take the apply's progress so far
-        let { pages, rows, spilled, isSnapshot, parameters, record, reached, marks } = progress;
+        let { pages, rows, spilled, isSnapshot, parameters, record, reached } = progress;
         const attributed = {
             "destack.replica.name": this.name,
             "destack.replica.scope": this.scope,
@@ -1037,7 +1029,6 @@ export class Replica {
             if (home !== undefined) {
                 new ReplicaSet(database).mark(active, home);
             }
-            marks = Replica.#marks(page);
             pages = [];
             rows = 0;
             spilled = 0;
@@ -1071,7 +1062,7 @@ export class Replica {
             spilled += batch.length;
         }
 
-        return { pages, rows, spilled, isSnapshot, parameters, record, reached, marks };
+        return { pages, rows, spilled, isSnapshot, parameters, record, reached };
     }
 
     /** Apply one stream of pages, staging each run until it completes. */
@@ -1090,7 +1081,6 @@ export class Replica {
             parameters: options.subscription?.parameters,
             record: await this.#record(database),
             reached: undefined,
-            marks: undefined,
         };
         const attributed = {
             "destack.replica.name": this.name,
@@ -1099,12 +1089,13 @@ export class Replica {
         for await (const page of pages) {
             // move past a bare page continuing this stream's run in memory, unless it may settle a prediction
             const received = progress;
-            const { reached, marks } = received;
+            const { reached, record } = received;
             const staged = received.pages.length + received.spilled;
             if (
                 page.complete &&
                 reached !== undefined &&
-                Replica.#isBeat(page, staged, reached, marks) &&
+                record !== undefined &&
+                Replica.#isBeat(page, staged, reached, record) &&
                 !(await Replica.#isPredicting(database, options.prediction))
             ) {
                 const before = this.#home(reached);
@@ -1746,18 +1737,14 @@ export class Replica {
         page: Page,
         staged: number,
         reached: ReplicaPosition,
-        marks: string | undefined,
+        record: ReplicaRecord,
     ): boolean {
         return (
             !page.reset &&
             staged === 0 &&
             page.changes.length === 0 &&
             (page.results ?? []).length === 0 &&
-            (Replica.#marks(page) === marks ||
-                (page.scopes === undefined &&
-                    page.subjects === undefined &&
-                    page.replicas === undefined &&
-                    page.access === undefined)) &&
+            Replica.#isMarked(record, page) &&
             page.parameters === undefined &&
             page.position.log === reached.log &&
             page.position.epoch === reached.epoch
@@ -1813,14 +1800,14 @@ export class Replica {
         return new Set(elements.map((element) => canonicalize(element)));
     }
 
-    /** Key the scopes, subjects, replicas and access a page marks its rows with. */
-    static #marks(page: Page): string {
-        return canonicalize([
-            page.scopes ?? null,
-            page.subjects ?? null,
-            page.replicas ?? null,
-            page.access ?? null,
-        ]);
+    /** Report whether a record has the marks that a page sends. */
+    static #isMarked(record: ReplicaRecord, page: Page): boolean {
+        return (
+            (page.scopes === undefined || JsonValue.equals(record.scopes, page.scopes)) &&
+            (page.subjects === undefined || JsonValue.equals(record.subjects, page.subjects)) &&
+            (page.replicas === undefined || JsonValue.equals(record.replicas, page.replicas)) &&
+            (page.access === undefined || record.access === page.access)
+        );
     }
 
     /**

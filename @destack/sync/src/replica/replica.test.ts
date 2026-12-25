@@ -2921,7 +2921,7 @@ test("move past bare pages", async () => {
         ...extra,
     });
 
-    // snapshot, then take a beat at the same position and one past a commit outside the queries
+    // measure three beats after a snapshot
     const beat = async (name: string, prediction?: Prediction) => {
         const notes = new Replica({ name, scope: "inbox", tables: [note] });
         const costs: Record<string, number>[] = [];
@@ -2933,8 +2933,9 @@ test("move past bare pages", async () => {
             }
         };
         const pages = async function* () {
-            yield page(4, { reset: true });
-            for (const next of [page(4), page(7)]) {
+            const scopes = ["inbox"];
+            yield page(4, { reset: true, scopes, access: "reader" });
+            for (const next of [page(4), page(7), page(7, { scopes })]) {
                 // close the previous page's window
                 await measure();
                 mark = await Recording.read(simulation.telemetry);
@@ -2966,8 +2967,8 @@ test("move past bare pages", async () => {
         unpredicted: await beat("notes"),
         predicted: await beat("predicted", prediction),
     }).toEqual({
-        unpredicted: { costs: [{}, {}], recorded: 4 },
-        predicted: { costs: [mutations, {}], recorded: 4 },
+        unpredicted: { costs: [{}, {}, {}], recorded: 4 },
+        predicted: { costs: [mutations, {}, {}], recorded: 4 },
     });
 });
 
