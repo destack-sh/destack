@@ -1414,7 +1414,9 @@ export class Gateway {
     /** Resolve a bound connection to its API, applying its credential as the installation's. */
     #resolveConnection(caller: EgressCaller, resource: WorkloadResource): Destination {
         // read the connection's API, the installation consuming it and the connection
-        const { resource: url } = ConnectionSpec.parse(resource.spec);
+        const { resource: url } = ConnectionSpec.pick({ resource: true })
+            .loose()
+            .parse(resource.spec);
         const consumer = principal.installation.reference(caller.scope, caller.installationId);
         const id = schema.identifier("connection").parse(resource.id);
 

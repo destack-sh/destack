@@ -617,7 +617,14 @@ const GITHUB = {
     ...ConnectionKind.identity,
     provisioned: true as const,
     name: "github",
-    description: { name: "github", spec: { resource: "https://api.github.test/v3", scopes: [] } },
+    description: {
+        name: "github",
+        spec: {
+            resource: "https://api.github.test/v3",
+            scopes: [],
+            protocol: { kind: "key" as const, header: "authorization", scheme: "token" },
+        },
+    },
 };
 
 /** The key the connection stores, which only the API sees. */
@@ -657,7 +664,6 @@ test("lease a connection's key", async () => {
         definitionName: GITHUB.name,
         spec: GITHUB.description.spec,
         name: GITHUB.name,
-        protocol: { kind: "key", header: "authorization", scheme: "token" },
     });
     await connections.rotate({
         scope: ids.space,
