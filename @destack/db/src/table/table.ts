@@ -1721,7 +1721,7 @@ export function alias<Definition extends Table, Name extends string>(
             dependents: source[TABLE].dependents,
             tags: source[TABLE].tags,
             parents: source[TABLE].parents,
-            predefined: source[TABLE].predefined,
+            predefined: [],
             fullText: source[TABLE].fullText,
             globalIndexes: () => source[TABLE].globalIndexes,
         },

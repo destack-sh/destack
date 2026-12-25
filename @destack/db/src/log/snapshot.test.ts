@@ -1,12 +1,12 @@
 import { eq, inArray, sql } from "../sql/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
-import { defineTable, type Select } from "../table/table.ts";
+import { defineTable, TABLE, type Select } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
-import { integer, text } from "../table/column.ts";
+import { bigint, binary, boolean, integer, json, numeric, real, text } from "../table/column.ts";
 import { Order } from "../query/order.ts";
 import { LogColumn, LogPosition } from "./position.ts";
-import type { Visibility } from "./snapshot.ts";
+import type { Snapshot, Visibility } from "./snapshot.ts";
 import { Key } from "../query/key.ts";
 import { testSimulation } from "@destack/test/world";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
@@ -80,6 +80,32 @@ const grant = defineTable(
         id: text("id").primaryKey(),
         /** The folder the grant lives in. */
         scope: text("scope").notNull(),
+    },
+    { log: {} },
+);
+
+/** Samples with a column of each kind. */
+const sample = defineTable(
+    "snapshot_sample",
+    {
+        /** The sample's key. */
+        id: text("id").primaryKey(),
+        /** An integer. */
+        count: integer("sample_count").notNull(),
+        /** A real number. */
+        share: real("share"),
+        /** A flag. */
+        isOpen: boolean("is_open").notNull(),
+        /** An exact integer. */
+        size: bigint("size"),
+        /** An exact decimal. */
+        price: numeric("price"),
+        /** Bytes. */
+        body: binary("body"),
+        /** Any JSON value. */
+        value: json("value", schema.json()),
+        /** JSON that stores null. */
+        always: json("always", schema.json()).notNull(),
     },
     { log: {} },
 );
@@ -421,6 +447,97 @@ test("read under an overlay", async () => {
             sorted.slice(0, 3),
         ]);
     }
+});
+
+test("query rows of every column kind in place of the stored ones", async () => {
+    // store three samples
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([sample], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const empty: Select<typeof sample> = {
+        id: "empty",
+        count: 0,
+        share: null,
+        isOpen: false,
+        size: null,
+        price: null,
+        body: null,
+        value: null,
+        always: null,
+    };
+    const full: Select<typeof sample> = {
+        id: "full",
+        count: -7,
+        share: 0.5,
+        isOpen: true,
+        size: 9_007_199_254_740_993n,
+        price: "12.50",
+        body: new Uint8Array([0, 92, 255]),
+        value: "a 'text'",
+        always: { nested: [1, null, "2"] },
+    };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(sample).values([empty, { ...full, id: "gone" }, full]);
+    });
+    const position = await database.log.position();
+
+    // list the stored samples equal to those a snapshot has, column by column
+    const names = Object.keys(empty);
+    const unchanged = async (snapshot: Snapshot) => {
+        const isSame = sql.join(
+            names.map((name) => {
+                const column = sql.identifier(sample[TABLE].column(name).definition.name);
+
+                return sql`shown.${column} IS NOT DISTINCT FROM stored.${column}`;
+            }),
+            sql` AND `,
+        );
+
+        const same = await snapshot.query(
+            async (source) => sql`SELECT stored.id AS id FROM ${sample} AS stored
+                INNER JOIN ${source(sample)} AS shown ON ${isSame}`,
+            schema.object({ id: schema.string() }),
+        );
+
+        return same.map(({ id }) => id).toSorted();
+    };
+
+    // put the same rows over the stored ones, and remove one
+    const layered = database.snapshot().layer({
+        rows: async () =>
+            new Map([
+                [Key.name(sample, empty), empty],
+                [Key.name(sample, full), full],
+                [Key.name(sample, { id: "gone" }), null],
+            ]),
+        changes: () => Promise.reject(new TypeError("the overlay shows rows alone")),
+    });
+    expect({
+        live: await unchanged(database.snapshot()),
+        layered: await unchanged(layered),
+    }).toEqual({
+        live: ["empty", "full", "gone"],
+        layered: ["empty", "full"],
+    });
+
+    // change each sample, then read them as they were
+    await database.transaction(async (transaction) => {
+        await transaction.update(sample).set({ count: 1 });
+        await transaction.delete(sample).where(eq(sample.id, "gone"));
+    });
+    const earlier = await database.log.at(position).query(
+        async (source) => sql`SELECT shown.id AS id, CAST(shown.sample_count AS INTEGER) AS count
+            FROM ${source(sample)} AS shown`,
+        schema.object({ id: schema.string(), count: schema.number() }),
+    );
+    expect(new Map(earlier.map(({ id, count }) => [id, count]))).toEqual(
+        new Map([
+            ["empty", 0],
+            ["full", -7],
+            ["gone", -7],
+        ]),
+    );
 });
 
 test("select by text and integer keys", async () => {

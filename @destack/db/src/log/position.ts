@@ -6,6 +6,14 @@ import { DatabaseError } from "../error/error.ts";
 import { LOG, LOG_EPOCH, LOG_START } from "./schema.ts";
 import { json } from "../table/column.ts";
 
+/** The names of the head's columns beside rows read by name. */
+const HEAD_NAMES: ReadonlySet<string> = new Set([
+    "headEpoch",
+    "headLogged",
+    "headStart",
+    "headMatched",
+]);
+
 /** The log's columns, read by the driver types they return, since the log writes them all. */
 export const LogColumn = {
     /** Read a sequence or time from a number, big integer or numeric text, failing for others. */
@@ -251,6 +259,35 @@ export function splitHead(read: readonly (readonly unknown[])[]): {
     const rows = isEmpty ? [] : read.map((row) => row.slice(3));
 
     return { epoch: LogColumn.text(epoch), sequence, rows };
+}
+
+/** Select a statement's rows by column name with the log's head, alone without rows. */
+export function selectWithHead(rows: SQL, dialect: Dialect): SQL {
+    return sql`SELECT head.epoch AS "headEpoch", head.logged AS "headLogged", head."logStart" AS "headStart", matched.*
+        FROM (${selectHead(dialect)}) AS head
+        LEFT JOIN (SELECT 1 AS "headMatched", result.* FROM (${rows}) AS result) AS matched ON TRUE`;
+}
+
+/** Split rows read by name with the head into the head's epoch and sequence and the rows. */
+export function splitWithHead(read: readonly Readonly<Record<string, unknown>>[]): {
+    readonly epoch: string;
+    readonly sequence: number;
+    readonly rows: readonly Readonly<Record<string, unknown>>[];
+} {
+    // take the head from the first row, which a read with the head always has
+    const [first] = read;
+    if (first === undefined) {
+        throw new TypeError("a read with the head returned no head");
+    }
+    const { headEpoch, headLogged, headStart, headMatched } = first;
+    const sequence = latestOf(LogColumn.nullableInteger(headLogged), LogColumn.integer(headStart));
+
+    // take the rows without the head, none when the lone row matched nothing
+    const rows = (headMatched === null ? [] : read).map((row) =>
+        Object.fromEntries(Object.entries(row).filter(([name]) => !HEAD_NAMES.has(name))),
+    );
+
+    return { epoch: LogColumn.text(headEpoch), sequence, rows };
 }
 
 /** Read a head's latest sequence: the latest logged one, or the log start. */

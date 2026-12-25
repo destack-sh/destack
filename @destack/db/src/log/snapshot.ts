@@ -1,4 +1,4 @@
-import { nth } from "@destack/schema";
+import { nth, type schema } from "@destack/schema";
 import type { Search } from "../search/search.ts";
 import { and, inArray, or, sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
@@ -18,7 +18,9 @@ import {
     LogColumn,
     selectBesideHead,
     selectHead,
+    selectWithHead,
     splitHead,
+    splitWithHead,
     type LogPosition,
 } from "./position.ts";
 import type { Row } from "../table/row.ts";
@@ -28,7 +30,13 @@ import type { Log } from "./log.ts";
 import type { QueryOptions } from "../query/option.ts";
 import { RelationalQueryBuilder } from "./query.ts";
 import { Column, type ColumnValue } from "../table/column.ts";
-import { elementValue, jsonElements, jsonOf, Statement } from "../query/statement.ts";
+import {
+    elementValue,
+    jsonElements,
+    jsonOf,
+    rowsWithImages,
+    Statement,
+} from "../query/statement.ts";
 import { DatabaseError } from "../error/error.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 
@@ -155,6 +163,91 @@ export class Snapshot {
         return this.position === undefined && this.#overlay === undefined;
     }
 
+    /**
+     * Read rows by a statement that reads whole tables as the snapshot has them.
+     *
+     * The statement reads each table through `source`: the table itself, or its rows with the
+     *  changed ones in their place.
+     * The rows come in any order.
+     */
+    async query<Parsed>(
+        build: (source: (table: Table) => SQL) => Promise<SQL>,
+        shape: schema.Schema<Parsed>,
+    ): Promise<Parsed[]> {
+        // read the live tables under the overlay
+        const { position, database } = this;
+        if (position === undefined) {
+            const { statement } = await this.#over(build);
+
+            return await database.execute(statement, shape);
+        }
+
+        // read with the images since the position, again from the head a read finds later
+        let { sequence } = position;
+        for (;;) {
+            const { statement, tables } = await this.#over(build, sequence);
+            const read = await database.all(selectWithHead(statement, database.dialect));
+            const { epoch, sequence: latest, rows } = splitWithHead(read);
+            const head = this.#require(epoch, latest);
+
+            // take the rows once no commit since changed a table they are from
+            if (await this.#isUnchanged(tables, sequence, head)) {
+                return rows.map((row) => shape.parse(row));
+            }
+            sequence = head;
+        }
+    }
+
+    /** Report whether no commit between two sequences changed some tables. */
+    async #isUnchanged(tables: readonly Table[], after: number, upto: number): Promise<boolean> {
+        const changed = await Promise.all(
+            tables.map(async (table) => await this.#images(table, after, upto)),
+        );
+
+        return changed.every((images) => images.size === 0);
+    }
+
+    /** Build a statement over the tables as the snapshot has them, by a read's sequence. */
+    async #over(
+        build: (source: (table: Table) => SQL) => Promise<SQL>,
+        read?: number,
+    ): Promise<{ readonly statement: SQL; readonly tables: readonly Table[] }> {
+        // build it over the live tables, noting which it reads
+        const tables = new Set<Table>();
+        const live = await build((table) => {
+            tables.add(table);
+
+            return sql`${table}`;
+        });
+
+        // build it again where some have changed rows
+        const changed = new Map<Table, SQL>();
+        for (const table of tables) {
+            const images = await this.#since(table, read);
+            if (images.size > 0) {
+                changed.set(table, rowsWithImages(table, images));
+            }
+        }
+        const statement =
+            changed.size === 0 ? live : await build((table) => changed.get(table) ?? sql`${table}`);
+
+        return { statement, tables: [...tables] };
+    }
+
+    /** Report whether some tables' rows are the live database's: no position and none overlaid. */
+    async isCurrentIn(tables: readonly Table[]): Promise<boolean> {
+        // answer by the position without an overlay
+        const overlay = this.#overlay;
+        if (this.position !== undefined || overlay === undefined) {
+            return this.position === undefined;
+        }
+
+        // look for overlaid rows
+        const overlaid = await Promise.all(tables.map(async (table) => await overlay.rows(table)));
+
+        return overlaid.every((rows) => rows.size === 0);
+    }
+
     /** Show the same view under an overlay, over a transaction's committed rows. */
     layer(overlay: Overlay, committed: IdentityMap | undefined = this.#committed): Snapshot {
         return new Snapshot(
@@ -165,6 +258,25 @@ export class Snapshot {
             this.#reads,
             committed,
         );
+    }
+
+    /** Show the same view with some rows added, or in place of the ones with their keys. */
+    with(rows: ReadonlyMap<Table, readonly Row[]>): Snapshot {
+        const below = this.#overlay;
+
+        return this.layer({
+            rows: async (table) => {
+                const added = (rows.get(table) ?? []).map(
+                    (row) => [Key.name(table, row), row] as const,
+                );
+
+                return new Map([...((await below?.rows(table)) ?? []), ...added]);
+            },
+            changes: async (table) => [
+                ...((await below?.changes(table)) ?? []),
+                ...(rows.get(table) ?? []).map((after) => ({ table, before: null, after })),
+            ],
+        });
     }
 
     /** Show the same view, recording the SQL names of the tables its reads touch. */

@@ -13,7 +13,9 @@ import type { Column, DriverValue } from "../table/column.ts";
 import { TABLE, type Table } from "../table/table.ts";
 import type { Row } from "../table/row.ts";
 import type { Dialect } from "../dialect/dialect.ts";
+import { literal } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
+import { schema } from "@destack/schema";
 
 /** A statement rendered once per dialect and place, run with named values. */
 export class Statement<Built extends SQLWrapper = SQLWrapper> {
@@ -75,14 +77,14 @@ export class Statement<Built extends SQLWrapper = SQLWrapper> {
     } {
         // reuse the rendering of the database's dialect and place
         const { dialect } = database;
-        const { namespace, schema } = database.state;
-        const key = `${dialect}:${namespace ?? ""}:${schema ?? ""}`;
+        const { namespace, schema: place } = database.state;
+        const key = `${dialect}:${namespace ?? ""}:${place ?? ""}`;
         const known = this.#rendered.get(key);
         if (known !== undefined) {
             return known;
         }
         const built = this.#build((name) => sql.placeholder(name), database);
-        const rendered = { template: render(built, dialect, { namespace, schema }), built };
+        const rendered = { template: render(built, dialect, { namespace, schema: place }), built };
         this.#rendered.set(key, rendered);
 
         return rendered;
@@ -103,6 +105,87 @@ export function jsonElements(array: SQLWrapper, name: string): SQL {
         sqlite: sql`json_each(${array}) AS ${sql.identifier(name)}`,
         postgresql: sql`jsonb_array_elements(${array}::jsonb) AS ${sql.identifier(name)}(value)`,
     });
+}
+
+/** The column with the position of a row in hand. */
+export const ROW_POSITION = "destack_position";
+
+/** Select some columns of rows in hand as rows of their table, with each one's position. */
+export function rowsInHand(table: Table, columns: readonly string[], rows: readonly Row[]): SQL {
+    // write the columns of each row beside its position, bytes as the hexadecimal both dialects read
+    const definition = table[TABLE];
+    const written = rows.map((row, position) => {
+        const values = Object.fromEntries(columns.map((column) => [column, row[column] ?? null]));
+        const bytes = Object.entries(values).flatMap(([column, value]) =>
+            value instanceof Uint8Array ? [[column, value.toHex()] as const] : [],
+        );
+
+        return {
+            ...definition.encode(values),
+            ...Object.fromEntries(bytes),
+            [ROW_POSITION]: position,
+        };
+    });
+
+    // read each column back in its own type
+    const element = sql.raw("element.value");
+    const fields = columns.map((property) => {
+        // decode bytes, and cast any other value to the column's type
+        const column = definition.column(property);
+        const { name, kind, types } = column.definition;
+        const value = valueAt(column, element, sql.raw(literal(property)));
+        const typed =
+            kind === "binary"
+                ? dialectSQL({
+                      sqlite: sql`unhex(${value})`,
+                      postgresql: sql`decode(${value}, 'hex')`,
+                  })
+                : dialectSQL({
+                      sqlite: sql`CAST(${value} AS ${sql.raw(types.sqlite)})`,
+                      postgresql: sql`CAST(${value} AS ${sql.raw(types.postgresql)})`,
+                  });
+
+        return sql`${typed} AS ${sql.identifier(name)}`;
+    });
+
+    return sql`SELECT ${sql.join(fields, sql`, `)}, CAST(${element} ->> ${sql.raw(literal(ROW_POSITION))} AS INTEGER) AS ${sql.identifier(ROW_POSITION)}
+        FROM ${jsonElements(sql`${JSON.stringify(written)}`, "element")}`;
+}
+
+/** Select a table's logged columns with some rows in place of the stored ones, null for none. */
+export function rowsWithImages(table: Table, images: ReadonlyMap<string, Row | null>): SQL {
+    // select the stored rows but the replaced ones, by their key
+    const columns = Object.keys(table[TABLE].logged);
+    const names = columns.map((property) =>
+        sql.identifier(table[TABLE].column(property).definition.name),
+    );
+    const keys = table[TABLE].key;
+    const replaced = [...images.keys()].map((name) => {
+        // read the key's values from its name
+        const [, ...values] = schema.array(schema.json()).parse(JSON.parse(name));
+
+        return Object.fromEntries(keys.map((property, index) => [property, values[index] ?? null]));
+    });
+    const key = sql.join(
+        keys.map((property) => sql`${table[TABLE].column(property)}`),
+        sql`, `,
+    );
+    const replacedKeys = sql.join(
+        keys.map((property) => sql.identifier(table[TABLE].column(property).definition.name)),
+        sql`, `,
+    );
+    const stored = sql`SELECT ${sql.join(names, sql`, `)} FROM ${table}
+        WHERE (${key}) NOT IN (SELECT ${replacedKeys} FROM (${rowsInHand(table, keys, replaced)}) AS replaced)`;
+
+    // add the replacing rows
+    const rows = [...images.values()].filter((row) => row !== null);
+    if (rows.length === 0) {
+        return sql`(${stored})`;
+    }
+    const added = sql`SELECT ${sql.join(names, sql`, `)}
+        FROM (${rowsInHand(table, columns, rows)}) AS added`;
+
+    return sql`(${stored} UNION ALL ${added})`;
 }
 
 /** Select a JSON array's strings as rows of a `value` column, ordered by a `key` column. */
@@ -154,20 +237,27 @@ export function textValues(json: SQLWrapper, name: string): SQL {
     });
 }
 
+/** Read a column's value at a key or position of a JSON element, as JSON or text. */
+function valueAt(column: Column, element: SQL, at: SQL): SQL {
+    // read text for any column but JSON
+    const { kind, classification } = column.definition;
+    if (kind !== "json" || classification === "sensitive") {
+        return sql`(${element} ->> ${at})`;
+    }
+
+    // read JSON null as SQL NULL unless the column stores it
+    return column.isNullStored
+        ? sql`(${element} -> ${at})`
+        : dialectSQL({
+              sqlite: sql`NULLIF(${element} -> ${at}, 'null')`,
+              postgresql: sql`NULLIF(${element} -> ${at}, 'null'::jsonb)`,
+          });
+}
+
 /** Read a JSON element's value at a position as a column's type, the element named `wanted`. */
 export function elementValue(column: Column, index: number, dialect: Dialect): SQL {
-    // read a JSON column's element, JSON null as SQL NULL unless the column stores it
-    const position = sql.raw(String(index));
-    const isJson =
-        column.definition.kind === "json" && column.definition.classification !== "sensitive";
-    const element = !isJson
-        ? sql`wanted.value ->> ${position}`
-        : column.isNullStored
-          ? sql`wanted.value -> ${position}`
-          : dialectSQL({
-                sqlite: sql`NULLIF(wanted.value -> ${position}, 'null')`,
-                postgresql: sql`NULLIF(wanted.value -> ${position}, 'null'::jsonb)`,
-            });
+    // read the value at the position
+    const element = valueAt(column, sql.raw("wanted.value"), sql.raw(String(index)));
     const type = column.definition.types.postgresql;
     const isBinary = column.definition.kind === "binary";
 
