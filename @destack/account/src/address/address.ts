@@ -78,6 +78,7 @@ const MCP_PATHS: ReadonlySet<string> = new Set([
 /** The universe's account pages: the names of Home's views, each answering at `/<name>`. */
 export const UNIVERSE_PAGES = {
     start: "start",
+    connect: "connect",
     signIn: "sign-in",
     signUp: "sign-up",
     signOut: "sign-out",
@@ -85,6 +86,9 @@ export const UNIVERSE_PAGES = {
     verification: "verification",
     grants: "grants",
 } as const;
+
+/** The path at the universe's origin that providers return a person to, as registered with them. */
+export const CALLBACK_PATH = "/connections/callback";
 
 /** The query parameter for the Home address a universe page goes back to. */
 export const RETURN_PARAMETER = "return";
