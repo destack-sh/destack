@@ -1067,9 +1067,75 @@ test("pull in one read per round", async () => {
         before: false,
         after: true,
         manifest: build.manifest,
-        first: ["read", "read", "read", "attachments/"],
+        first: ["attachments/", "read", "read", "read"],
         second: ["attachments/"],
     });
+});
+
+test("store an image with its attachments or not at all when a pull ends early", async () => {
+    // serve an image with two attached files
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await temporary(files);
+    await using served = await openStore(join(directory, "served"), environment);
+    const source = served.store;
+    const digest = await source.put(await written(SOURCES, crypto));
+    const image = await source.putImage(BuildImage.of(digest));
+    const attached = await Promise.all(
+        ["bundle/one.json", "bundle/two.json"].map(async (path) => {
+            const bytes = new TextEncoder().encode(JSON.stringify(path));
+            const file = await PackageFile.describe(path, "application/json", bytes, crypto);
+            await source.write(BuildObject.files([{ digest: file.digest, bytes }]));
+
+            return file;
+        }),
+    );
+    await source.attach(image, attached);
+    const root = { kind: "image", digest: image } as const;
+
+    // end a pull into a new store after each step, a step being a listing or an entry read
+    const seen: [boolean, number][] = [];
+    let isEnded = false;
+    for (let steps = 0; !isEnded; steps += 1) {
+        await using copied = await openStore(join(directory, `copied-${steps}`), environment);
+        const target = copied.store;
+        let left = steps;
+        const step = () => {
+            if (left === 0) {
+                throw new Error("the pull ended");
+            }
+            left -= 1;
+        };
+        const ending = {
+            attachments: async (subject: Digest) => {
+                step();
+
+                return await source.attachments(subject);
+            },
+            read: async function* (objects: Parameters<typeof source.read>[0]) {
+                for await (const entry of source.read(objects)) {
+                    yield entry;
+                    step();
+                }
+            },
+        };
+        isEnded = await target.pull(ending, root, "all").then(
+            () => true,
+            () => false,
+        );
+        seen.push([await target.contains(image), (await target.attachments(image)).length]);
+
+        // pull the rest
+        await target.pull(source, root, "all");
+        expect([await target.contains(image), await target.attachments(image)]).toEqual([
+            true,
+            attached,
+        ]);
+    }
+
+    // find nothing after each step but the last
+    expect(seen).toEqual([...seen.slice(1).map(() => [false, 0]), [true, 2]]);
 });
 
 test("push only missing objects", async () => {
@@ -1551,7 +1617,7 @@ test("pull one output", async () => {
         ],
         arrived: files.filter((_, index) => stored[index] === true).map((file) => file.path),
     }).toEqual({
-        requested: ["read", "read", "read", "attachments/", "attachments/"],
+        requested: ["attachments/", "read", "read", "read", "attachments/"],
         isComplete: false,
         hasOutput: true,
         isLoadable: [true, false],
