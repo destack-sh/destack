@@ -14,7 +14,7 @@ import { device } from "../object/device.ts";
 import { Choice } from "../presentation/choice.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
-import { ObjectGroup, type Layout } from "../presentation/layout.ts";
+import { ObjectGroup, Layout } from "../presentation/layout.ts";
 import { nested, orderable, trashable } from "../trait/index.ts";
 import { testSimulation } from "../test/index.ts";
 
@@ -100,13 +100,13 @@ test("group by enum", async () => {
     await tasks.create({ title: "Plan", status: "done" }).predicted;
 
     // group them by status, ordered by title within each
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "status",
         title: t`By status`,
         display: { kind: "list" },
         groupBy: ["status"],
         orderBy: { title: "asc" },
-    };
+    });
     const groups = await client.task.groups({ layout });
 
     expect(titled(groups)).toEqual([
@@ -172,22 +172,27 @@ test("limit groups of a few enums alone", async () => {
 });
 
 test("group the first objects of each group with their trees", async () => {
-    // create an open step on a list with steps below, and a finished one whose own step is open
+    // create an open step with steps below, and a finished one whose open step is on a list
     const client = await openClient();
-    const create = async (title: string, parent?: string, status: "open" | "done" = "open") => {
-        const above = parent === undefined ? {} : { parent: { id: parent } };
+    const create = async (
+        title: string,
+        parent?: string,
+        status: "open" | "done" = "open",
+        placed = {},
+    ) => {
+        const above = parent === undefined ? placed : { ...placed, parent: { id: parent } };
 
         return (await client.step.create({ title, status, ...above }).predicted).id;
     };
     const inbox = await client.list.create({ name: "Inbox" }).predicted;
     const listed = { list: list.reference(inbox.scope, inbox.id) };
-    const { id: first } = await client.step.create({ title: "B", ...listed }).predicted;
+    const first = await create("B");
     const middle = await create("D", first);
     await create("C", middle, "done");
     await create("E");
     await create("F", undefined, "done");
     const finished = await create("G", undefined, "done");
-    await create("A", finished);
+    await create("A", finished, "open", listed);
 
     // follow the first step of each status with the steps above and below it
     const layout: Layout = {
@@ -205,11 +210,11 @@ test("group the first objects of each group with their trees", async () => {
     const after = titled(await live.read());
     expect({ before, after }).toEqual({
         before: [
-            ["open", ["A", "D", "B"]],
+            ["open", ["A", "B", "D"]],
             ["done", ["C", "G"]],
         ],
         after: [
-            ["open", ["A", "D", "B"]],
+            ["open", ["A", "B", "D"]],
             ["done", ["C", "Z"]],
         ],
     });
@@ -250,14 +255,14 @@ test("order limited trees by the type's order and by a count", async () => {
 test("tell whether a read holds nothing", async () => {
     // read the tasks by status with every group shown, before the first task and after it
     const client = await openClient();
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "status",
         title: t`By status`,
         display: { kind: "board" },
         groupBy: ["status"],
         hasEmptyGroups: true,
         totals: { count: { function: "count" } },
-    };
+    });
     const queries = [
         client.task.findMany({}).plain,
         client.task.groups({ layout }).plain,
@@ -284,21 +289,21 @@ test("group by reference", async () => {
     await client.task.create({ title: "Loose" }).predicted;
 
     // follow the groups by list, empty ones shown, then place a third list
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "lists",
         title: t`By list`,
         display: { kind: "board" },
         groupBy: ["list"],
         hasEmptyGroups: true,
         orderBy: { title: "asc" },
-    };
+    });
     const live = client.task.groups({ layout }).subscribe();
     onTestFinished(() => live.close());
     await live.ready;
     const groups = await live.read();
     const before = titled(groups);
 
-    // title each group: none, then each list by its name
+    // title each group: each list by its name, then none
     const context = {
         subject: undefined,
         scope: "space-1",
@@ -315,22 +320,22 @@ test("group by reference", async () => {
     const trashed = titled(await live.read());
 
     expect({ titles, before, after, trashed }).toEqual({
-        titles: ["No value", "Inbox", "Later"],
+        titles: ["Inbox", "Later", "No value"],
         before: [
-            [null, ["Loose"]],
             [inbox.id, []],
             [later.id, ["Ship"]],
+            [null, ["Loose"]],
         ],
         after: [
-            [null, ["Loose"]],
             [inbox.id, []],
             [later.id, ["Ship"]],
             [someday.id, []],
+            [null, ["Loose"]],
         ],
         trashed: [
-            [null, ["Loose", "Ship"]],
             [inbox.id, []],
             [someday.id, []],
+            [null, ["Ship", "Loose"]],
         ],
     });
 });
@@ -355,12 +360,12 @@ test("hold back groups while the list of a task is missing", async () => {
     };
 
     // follow the tasks by list, noting the groups shown
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "lists",
         title: t`By list`,
         display: { kind: "list" },
         groupBy: ["list"],
-    };
+    });
     const collection = ObjectCollection.of(source, task, () => client.$context());
     const live = collection.groups({ layout }).subscribe();
     onTestFinished(() => live.close());
@@ -392,13 +397,13 @@ test("group inside groups", async () => {
     await client.task.create({ title: "Write", status: "done" }).predicted;
 
     // group them by status, then by list inside each status
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "status-list",
         title: t`By status and list`,
         display: { kind: "list" },
         groupBy: ["status", "list"],
         orderBy: { title: "asc" },
-    };
+    });
     const groups = await client.task.groups({ layout });
     const titles = groups.map((group) => [
         group.key,
@@ -409,8 +414,8 @@ test("group inside groups", async () => {
         [
             '"open"',
             [
-                ['"open"/null', ["Plan"]],
                 [`"open"/"${inbox.id}"`, ["Ship"]],
+                ['"open"/null', ["Plan"]],
             ],
         ],
         ['"done"', [['"done"/null', ["Write"]]]],
@@ -463,13 +468,13 @@ test("total groups live", async () => {
     await client.task.create({ title: "Write", status: "done", points: 5 }).predicted;
 
     // total the points and count the tasks of the layout and of each status, then add a task
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "status",
         title: t`By status`,
         display: { kind: "list" },
         groupBy: ["status"],
         totals: { points: { function: "sum", column: "points" }, tasks: { function: "count" } },
-    };
+    });
     const groups = await client.task.groups({ layout });
     const live = client.task.totals({ layout }).subscribe();
     onTestFinished(() => live.close());
@@ -511,13 +516,13 @@ test("count each group as its rows are grouped", async () => {
 
     // count by list, by initial, by list and status, and without groups
     const grouped = async (groupBy: readonly string[]) => {
-        const layout: Layout = {
+        const layout = Layout.of({
             name: "grouped",
             title: t`Grouped`,
             display: { kind: "list" },
             groupBy,
             hasEmptyGroups: true,
-        };
+        });
         const groups = await client.task.groups({ layout });
         const totals = await client.task.totals({ layout });
         const walked = groups.flatMap((group) => group.walk());
@@ -533,8 +538,8 @@ test("count each group as its rows are grouped", async () => {
         [
             ["list"],
             [
-                ["null", 3],
                 [inList, 1],
+                ["null", 3],
             ],
         ],
         [
@@ -548,12 +553,12 @@ test("count each group as its rows are grouped", async () => {
         [
             ["list", "status"],
             [
-                ["null", 3],
-                ['null/"open"', 2],
-                ['null/"done"', 1],
                 [inList, 1],
                 [`${inList}/"open"`, 1],
                 [`${inList}/"done"`, 0],
+                ["null", 3],
+                ['null/"open"', 2],
+                ['null/"done"', 1],
             ],
         ],
         [[], [["null", 4]]],
@@ -627,13 +632,13 @@ test("count a field's values for a facet", async () => {
 
 /** Lay out every task by some groups and an order. */
 function layoutOf(groupBy: readonly string[], orderBy: NonNullable<Layout["orderBy"]>): Layout {
-    return {
+    return Layout.of({
         name: "all",
         title: t`All`,
         display: { kind: "list" },
         groupBy,
         orderBy,
-    };
+    });
 }
 
 /** Read a facet's values as their value, stored value and count. */

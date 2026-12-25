@@ -2238,7 +2238,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const choices = (values ?? []).filter((each) => typeof each !== "object");
         const order = values === undefined ? own : objects.size > 0 ? [...objects.keys()] : choices;
 
-        // put the rows without a listed value first, then each value in that order
+        // put the rows without a listed value last
         const listing = new Set<unknown>(order);
         const rest: Item[] = [];
         for (const [value, bucket] of buckets) {
@@ -2249,8 +2249,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
         }
         const groups = [
-            ...(rest.length === 0 ? [] : [{ value: null, rows: rest }]),
             ...order.map((value) => ({ value, rows: buckets.get(value) ?? [] })),
+            ...(rest.length === 0 ? [] : [{ value: null, rows: rest }]),
         ];
 
         // leave out the empty groups the layout hides and empty archived ones

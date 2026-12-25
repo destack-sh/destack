@@ -192,13 +192,13 @@ test("read stale stored values", () => {
 
 test("group by reference order", () => {
     // group two tasks by status, one with a status that is gone
-    const layout: Layout = {
+    const layout = Layout.of({
         name: "board",
         title: t`Board`,
         display: { kind: "board" },
         groupBy: ["status"],
         hasEmptyGroups: true,
-    };
+    });
     const rows = [
         { title: "a", status: status.reference("space-1", "status-2") },
         { title: "b", status: status.reference("space-1", "status-9") },
@@ -212,9 +212,9 @@ test("group by reference order", () => {
     }).toEqual({
         listed: undefined,
         groups: [
-            [null, ["b"]],
             ["status-1", []],
             ["status-2", ["a"]],
+            [null, ["b"]],
         ],
     });
 });
