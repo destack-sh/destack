@@ -126,9 +126,9 @@ export class SimulatedClock implements Clock {
             return Promise.reject(this.#failure.error);
         }
 
-        // add the wait until its deadline
+        // add the wait until its deadline, open for a sleep alone, as nobody waits for a timeout
         const { promise, resolve, reject } = Promise.withResolvers<void>();
-        const close = abortTrace.open(site);
+        const close = abortTrace.open(isReferenced ? site : undefined);
         const sleep: SimulatedSleep = {
             deadline: this.now() + Math.max(Math.ceil(milliseconds), 0),
             order: this.#order,
