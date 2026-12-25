@@ -56,19 +56,18 @@ export type Task = readonly [
     project: string | null,
 ];
 
-/** A message in the move-in channel: who wrote it, when, and what they said. */
-export type Message = readonly [author: "Florian" | "Claude", time: string, text: string];
+/** A person you know: the name, role, address and hue. */
+export type Contact = readonly [name: string, role: string, address: string, hue: Hue];
 
-/** The messages in the channel you move in with your agent. */
-export const messages: readonly Message[] = [
-    ["Claude", "09:12", "Your Linear tasks are in Tasks, with their projects and states."],
-    ["Claude", "09:13", "Your Notion pages are next, then the databases."],
-    ["Florian", "09:40", "Leave the archive in Notion, I'll export it myself."],
-    ["Claude", "09:41", "Ok, I'll skip the archive."],
-    ["Florian", "10:02", "What do the three people I invited cost?"],
-    ["Claude", "10:02", "Nothing. Your space bills compute, storage and requests, not seats."],
-    ["Florian", "10:03", "And getting my data out again?"],
-    ["Claude", "10:03", "Also free. Data in and out costs nothing."],
+/** The people you work with, by name. */
+export const contacts: readonly Contact[] = [
+    ["Anna Keller", "Head of design", "anna@studio.example", "pink"],
+    ["Ben Osei", "Freelance developer", "ben@osei.example", "blue"],
+    ["Carla Rossi", "Client, Rossi Interiors", "carla@rossi.example", "orange"],
+    ["Emil Brandt", "Film editor", "emil@brandt.example", "green"],
+    ["Emma Lind", "Accountant", "emma@lind.example", "cyan"],
+    ["Jonas Weber", "Client, Weber Bikes", "jonas@weber.example", "purple"],
+    ["Mira Sander", "Illustrator", "mira@sander.example", "yellow"],
 ];
 
 /** A block of your week: its day, start and end hours, title, and whether it is bookable. */
@@ -80,18 +79,21 @@ export type WeekBlock = readonly [
     isBookable: boolean,
 ];
 
+/** The blocks of your week for a task. */
+const WORK: ReadonlySet<string> = new Set(["Notes", "First app", "Clients"]);
+
 /** Your week, Monday to Friday. */
 export const week: readonly WeekBlock[] = [
     [0, 9, 11, "Focus", false],
     [0, 12.5, 13.5, "Run", false],
-    [0, 14, 15, "Notes · #3", false],
+    [0, 14, 15, "Notes", false],
     [0, 15.5, 16.5, "Bookable", true],
     [1, 9, 11, "Focus", false],
-    [1, 14, 15.5, "First app · #5", false],
+    [1, 14, 15.5, "First app", false],
     [1, 15.5, 16.5, "Bookable", true],
     [2, 9, 11, "Focus", false],
     [2, 13, 14, "Bookable", true],
-    [2, 15, 16, "Clients · #6", false],
+    [2, 15, 16, "Clients", false],
     [3, 10, 12, "Focus", false],
     [3, 12.5, 13.5, "Run", false],
     [3, 16, 17, "Bookable", true],
@@ -100,52 +102,8 @@ export const week: readonly WeekBlock[] = [
     [4, 16, 17, "Weekly review", false],
 ];
 
-/** How far along a piece is: learning its notes, polishing it, or ready to play. */
-export type PieceState = "learning" | "polishing" | "ready";
-
-/** A piece you practise: its title, composer, bars you can play of all, state, and tempo. */
-export type Piece = readonly [
-    title: string,
-    composer: string,
-    bars: number,
-    total: number,
-    state: PieceState,
-    tempo: number,
-    target: number,
-];
-
-/** The pieces on your piano app, the one you work on most first. */
-export const pieces: readonly Piece[] = [
-    ["Clair de lune", "Debussy", 26, 72, "learning", 44, 66],
-    ["Gymnopédie No. 1", "Satie", 78, 78, "polishing", 64, 72],
-    ["Arabesque No. 1", "Debussy", 12, 107, "learning", 60, 96],
-    ["Prelude in E minor", "Chopin", 25, 25, "ready", 56, 56],
-];
-
-/** A block of today's practice: what to play, for how many minutes, and whether it is done. */
-export type Drill = readonly [focus: string, minutes: number, isDone: boolean];
-
-/** Today's practice, in the order you play it. */
-export const drills: readonly Drill[] = [
-    ["Scales and arpeggios, hands together", 10, true],
-    ["Clair de lune, bars 15 to 26 at 44", 25, false],
-    ["Arabesque, bars 1 to 12, hands apart", 20, false],
-];
-
-/** A note from your teacher: the piece and bars it is about, and what to do. */
-export type Note = readonly [piece: string, bars: string, text: string];
-
-/** Your teacher's notes from the last lesson, the newest first. */
-export const notes: readonly Note[] = [
-    ["Clair de lune", "bars 15–26", "Slow down, and pedal less."],
-    ["Arabesque No. 1", "bars 1–4", "Let the triplets float against the left hand."],
-];
-
-/** The minutes you practised on each of the last seven days, today last. */
-export const practice: readonly number[] = [25, 40, 0, 30, 45, 20, 35];
-
 /** A mail: its sender, subject, preview, when it came, and whether it is unread. */
-export type Mail = readonly [
+export type Email = readonly [
     sender: string,
     subject: string,
     preview: string,
@@ -165,9 +123,9 @@ export class Story {
     /** Your tasks, yours and your agent's. */
     readonly tasks: readonly Task[];
     /** The mail in the inbox, newest first. */
-    readonly mails: readonly Mail[];
+    readonly mails: readonly Email[];
     /** The mail the tools you moved off send once your agent cancels them, newest first. */
-    readonly cancellations: readonly Mail[];
+    readonly cancellations: readonly Email[];
     /** Your week as calendar events, the free times your booking page offers in the background. */
     readonly events: readonly CalendarEvent[];
 
@@ -180,13 +138,13 @@ export class Story {
 
         // date the moving in within the week, as the welcome page lists it
         this.tasks = [
-            ["#1", "Bring my mail", "done", "F", "cyan", -1, "Move in"],
-            ["#2", "Import my tasks", "done", "A", "purple", 0, "Move in"],
-            ["#3", "Move my notes from Notion", "started", "A", "purple", 1, "Move in"],
-            ["#4", "Connect my agent", "done", "F", "cyan", 0, "Move in"],
-            ["#5", "Make my first app", "review", "F", "cyan", 2, "Move in"],
-            ["#6", "Move my clients in", "todo", "F", "cyan", 3, "Move in"],
-            ["#7", "Cancel my legacy SaaS", "todo", "A", "purple", 4, null],
+            ["TASK-1", "Bring my mail", "done", "F", "cyan", -1, "Move in"],
+            ["TASK-2", "Import my tasks", "done", "A", "purple", 0, "Move in"],
+            ["TASK-3", "Move my notes from Notion", "started", "A", "purple", 1, "Move in"],
+            ["TASK-4", "Connect my agent", "done", "F", "cyan", 0, "Move in"],
+            ["TASK-5", "Make my first app", "review", "F", "cyan", 2, "Move in"],
+            ["TASK-6", "Move my clients in", "todo", "F", "cyan", 3, "Move in"],
+            ["TASK-7", "Cancel my legacy SaaS", "todo", "A", "purple", 4, null],
         ];
 
         // date the inbox: this morning's mail by its time, older mail by its day
@@ -281,7 +239,7 @@ export class Story {
                 title: isBookable ? "Open slot" : title,
                 start: this.at(day, wallTimeOf(start)),
                 end: this.at(day, wallTimeOf(end)),
-                color: isBookable ? "green" : title.includes(" · ") ? "orange" : "cyan",
+                color: isBookable ? "green" : WORK.has(title) ? "orange" : "cyan",
                 display: isBookable ? "background" : "auto",
             })),
         ];

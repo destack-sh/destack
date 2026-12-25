@@ -5,48 +5,21 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
-import { Badge } from "@destack/ui/badge";
 import { Button } from "@destack/ui/button";
 import { EventCalendar, EventCalendarBody, EventCalendarTime } from "@destack/ui/event-calendar";
 import { Icon } from "@destack/ui/icon";
-import {
-    Message,
-    MessageAuthor,
-    MessageAvatar,
-    MessageContent,
-    MessageHeader,
-} from "@destack/ui/message";
 import { Glyph } from "@destack/ui/glyph";
 import { Page, PageHeader, PageIcon, PageMain, PageTitle } from "@destack/ui/page";
 import { Stack } from "@destack/ui/stack";
 import { Text } from "@destack/ui/text";
-import { Show, type JSX } from "@destack/view";
-import { barY, Chart, defineChart } from "@destack/ui/chart";
-import { scaleBand } from "@destack/ui/chart/scales/band";
-import { scaleLinear } from "@destack/ui/chart/scales/linear";
-import { Composer, ComposerAddon, ComposerFrame, ComposerInput } from "@destack/ui/composer";
-import { Progress, ProgressRange, ProgressTrack } from "@destack/ui/progress";
+import { For, Show, type JSX } from "@destack/view";
 import { Tabs, TabsList, TabsTrigger } from "@destack/ui/tabs";
-import { ViewBar, ViewBarActions } from "@destack/ui/view-bar";
 import { swatches } from "@destack/theme/swatch";
 import { AgentAvatar } from "../figure/agent";
 import { AppHeader } from "../figure/app";
-import {
-    messages,
-    pieces,
-    type PieceState,
-    practice,
-    type Task,
-    type TaskState,
-    useStory,
-    wallTimeOf,
-    week,
-    welcome,
-    drills,
-    notes,
-} from "./story";
+import { contacts, type Email, type Task, type TaskState, useStory, welcome } from "./story";
 import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The welcome page's rich text, read from its Markdown, its callout waving in orange. */
@@ -78,44 +51,47 @@ const TASK_STATES: readonly (readonly [
     ["done", "Done", "circle-check", "green"],
 ];
 
-/** Each piece state's name and badge colour. */
-const PIECE_STATES: Readonly<Record<PieceState, readonly [name: string, hue: Hue]>> = {
-    learning: ["Learning", "yellow"],
-    polishing: ["Polishing", "blue"],
-    ready: ["Ready", "green"],
-};
+/** The size of a shape on the board. */
+const SHAPE_WIDTH = 140;
 
-/** The first free block of your week, where practice fits next. */
-const NEXT_FREE = present(
-    week.find(([, , , , isBookable]) => isBookable),
-    "free block",
-);
+/** The height of a shape on the board. */
+const SHAPE_HEIGHT = 64;
 
-/** The height of the practice chart in pixels, about a third of the figure's view. */
-const CHART_HEIGHT = 96;
+/** The shapes of the board: each with its place and hue. */
+const SHAPES: readonly (readonly [label: string, x: number, y: number, hue: Hue])[] = [
+    ["Mail and tasks", 40, 60, "green"],
+    ["Notion pages", 250, 60, "yellow"],
+    ["Clients", 460, 60, "blue"],
+    ["My first app", 250, 210, "purple"],
+    ["Cancel the SaaS", 250, 360, "red"],
+];
 
-/** Who writes in the chat. */
-type Author = (typeof messages)[number][0];
+/** The arrows of the board. */
+const ARROWS = [
+    "M180 92 H244 m-8 -5 l8 5 l-8 5",
+    "M390 92 H454 m-8 -5 l8 5 l-8 5",
+    "M320 124 V204 m-5 -8 l5 8 l5 -8",
+    "M320 274 V354 m-5 -8 l5 8 l5 -8",
+    "M530 124 V392 H396 m8 -5 l-8 5 l8 5",
+];
 
-/** The chat's posts: each run of messages by one author, under its first time. */
-const POSTS: readonly (readonly [author: Author, time: string, lines: string[]])[] =
-    messages.reduce<[author: Author, time: string, lines: string[]][]>(
-        (posts, [author, time, line]) => {
-            // add to the last post while its author writes on, else start a post
-            const last = posts.at(-1);
-            if (last?.[0] === author) {
-                last[2].push(line);
-            } else {
-                posts.push([author, time, [line]]);
-            }
+/** The tools of the board. */
+const BOARD_TOOLS: readonly IconName[] = [
+    "mouse-pointer",
+    "hand",
+    "square",
+    "sticky-note",
+    "type",
+    "move-up-right",
+    "pencil",
+    "eraser",
+];
 
-            return posts;
-        },
-        [],
-    );
-
-/** The priority icons tasks cycle through, from urgent to low. */
+/** The priority icons that tasks cycle through. */
 const PRIORITIES: readonly IconName[] = ["signal-high", "signal-medium", "signal-low"];
+
+/** The hues of the senders' avatars. */
+const SENDER_HUES: readonly Hue[] = ["blue", "green", "orange", "pink", "cyan", "purple"];
 
 /** Draw Pages on your welcome page: its icon, title and description, then its rich text. */
 export function Pages() {
@@ -123,9 +99,15 @@ export function Pages() {
         <View
             trail={["Pages", "Welcome"]}
             actions={
-                <Button size="sm" variant="ghost" isIconOnly aria-label="Actions">
-                    <Icon icon="ellipsis" />
-                </Button>
+                <>
+                    <Tool icon="user-plus" label="Share" />
+                    <Button size="sm" variant="ghost">
+                        <Icon icon="star" />
+                    </Button>
+                    <Button size="sm" variant="ghost">
+                        <Icon icon="ellipsis" />
+                    </Button>
+                </>
             }
         >
             <Page>
@@ -156,23 +138,12 @@ export function Tasks() {
     return (
         <View
             trail={["Tasks"]}
-            bar={
-                <ListBar
-                    tabs={[
-                        ["circle-user", "My tasks"],
-                        ["contrast", "Active"],
-                        ["circle-dashed", "Backlog"],
-                    ]}
-                    active="Active"
-                    actions={
-                        <>
-                            <Tool icon="funnel" label="Filter" />
-                            <Tool icon="sliders-horizontal" label="Display" />
-                            <Tool icon="plus" label="New task" />
-                        </>
-                    }
-                />
-            }
+            tabs={[
+                ["layers", "All tasks"],
+                ["contrast", "Active"],
+                ["circle-user", "My tasks"],
+            ]}
+            actions={<Tool icon="plus" label="New task" />}
         >
             <div data-xray="Database" {...style.attrs(styles.list)}>
                 {TASK_STATES.map(([taskState, name, icon, hue]) => {
@@ -211,104 +182,119 @@ export function Mail(properties: { isChanged: boolean }) {
     const inbox = () =>
         properties.isChanged ? [...story().cancellations, ...story().mails] : story().mails;
 
+    // group today's mail and the older mail
+    const periods = () =>
+        [
+            ["Today", inbox().filter(isToday)],
+            ["Last 7 days", inbox().filter((mail) => !isToday(mail))],
+        ] as const;
+
     return (
         <View
             trail={["Mail"]}
-            bar={
-                <ListBar
-                    tabs={[
-                        ["inbox", "Important"],
-                        ["layers", "Other"],
-                    ]}
-                    active="Important"
-                    actions={
-                        <>
-                            <Tool icon="search" label="Search" />
-                            <Tool icon="pencil" label="Compose" />
-                        </>
-                    }
-                />
-            }
+            tabs={[
+                ["inbox", "Inbox"],
+                ["alarm-clock", "Snoozed"],
+                ["archive", "Archive"],
+            ]}
+            actions={<Tool icon="pencil" label="New email" />}
         >
             <div data-xray="Messaging" {...style.attrs(styles.inbox)}>
-                {inbox().map(([sender, subject, preview, time, isUnread], index) => (
-                    <div {...style.attrs(styles.mail, index === 0 && styles.chosen)}>
-                        {/* unread mark, sender, subject and preview on one line, then the time */}
-                        <span
-                            {...style.attrs(
-                                styles.unread,
-                                isUnread && styles.dot(swatches.blue.mark),
-                            )}
-                        />
-                        <span {...style.attrs(styles.line, isUnread && styles.strong)}>
-                            {sender}
-                        </span>
-                        <span {...style.attrs(styles.line)}>
-                            <span {...style.attrs(isUnread && styles.strong)}>{subject}</span>
-                            <span {...style.attrs(styles.quiet, styles.preview)}>{preview}</span>
-                        </span>
-                        <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
-                    </div>
+                {periods().map(([period, mails]) => (
+                    <>
+                        <div {...style.attrs(text.sm, styles.period)}>{period}</div>
+                        {mails.map((mail) => (
+                            <MailRow mail={mail} />
+                        ))}
+                    </>
                 ))}
             </div>
         </View>
     );
 }
 
-/** Draw Chat in the channel you move in with your agent, each run of messages under its author. */
-export function Chat() {
+/** Draw Canvas on the board of your move: its shapes, joined by arrows. */
+export function Canvas() {
+    return (
+        <View trail={["Canvas", "Move in"]} actions={<Tool icon="user-plus" label="Share" />}>
+            <div data-xray="Database" {...style.attrs(styles.board)}>
+                <svg viewBox="0 0 640 520" role="img" aria-label="The plan of your move">
+                    {/* Arrows */}
+                    <For each={ARROWS}>
+                        {(path) => <path d={path} {...style.attrs(styles.arrow)} />}
+                    </For>
+
+                    {/* Shapes */}
+                    <For each={SHAPES}>
+                        {([label, x, y, hue]) => (
+                            <g>
+                                <rect
+                                    x={x}
+                                    y={y}
+                                    width={SHAPE_WIDTH}
+                                    height={SHAPE_HEIGHT}
+                                    rx="6"
+                                    {...style.attrs(
+                                        styles.shape(swatches[hue].tint, swatches[hue].mark),
+                                    )}
+                                />
+                                <text
+                                    x={x + SHAPE_WIDTH / 2}
+                                    y={y + SHAPE_HEIGHT / 2}
+                                    {...style.attrs(text.sm, styles.label)}
+                                >
+                                    {label}
+                                </text>
+                            </g>
+                        )}
+                    </For>
+                </svg>
+
+                {/* Tools */}
+                <div {...style.attrs(styles.tools)}>
+                    <For each={BOARD_TOOLS}>{(icon) => <Icon icon={icon} />}</For>
+                </div>
+            </div>
+        </View>
+    );
+}
+
+/** Draw Contacts on the people you work with, by the first letter of their names. */
+export function Contacts() {
+    // group the people by their initials
+    const initials = Map.groupBy(contacts, ([name]) => name.slice(0, 1));
+
     return (
         <View
-            trail={[
-                "Chat",
-                <>
-                    <Icon icon="hash" />
-                    move-in
-                </>,
+            trail={["Contacts"]}
+            tabs={[
+                ["user", "People"],
+                ["building", "Organizations"],
             ]}
-            actions={<Tool icon="search" label="Search" />}
+            actions={<Tool icon="plus" label="New contact" />}
         >
-            <div {...style.attrs(styles.chat)}>
-                {/* messages */}
-                <div data-xray="Messaging" {...style.attrs(styles.messages)}>
-                    {POSTS.map(([author, time, lines]) => (
-                        <Message>
-                            <MessageAvatar position="top">
-                                <span {...style.attrs(styles.portrait)}>
-                                    {author === "Claude" ? (
-                                        <AgentAvatar size="fill" />
-                                    ) : (
-                                        <Avatar color="cyan">
-                                            <AvatarFallback>F</AvatarFallback>
-                                        </Avatar>
-                                    )}
-                                </span>
-                            </MessageAvatar>
-                            <MessageContent>
-                                <MessageHeader>
-                                    <MessageAuthor>{author}</MessageAuthor>
-                                    <span>Today at {time}</span>
-                                </MessageHeader>
-                                {lines.map((line) => (
-                                    <Text blocks={Markdown.parse(line)} />
-                                ))}
-                            </MessageContent>
-                        </Message>
-                    ))}
-                </div>
-
-                {/* composer, one row */}
-                <Composer xstyle={styles.composer}>
-                    <ComposerFrame>
-                        <ComposerAddon align="inline-start">
-                            <Icon icon="circle-plus" />
-                        </ComposerAddon>
-                        <ComposerInput placeholder="Message #move-in" />
-                        <ComposerAddon>
-                            <Icon icon="face-slightly-smiling" />
-                        </ComposerAddon>
-                    </ComposerFrame>
-                </Composer>
+            <div data-xray="Identity" {...style.attrs(styles.inbox)}>
+                <For each={[...initials]}>
+                    {([initial, people]) => (
+                        <>
+                            <div {...style.attrs(text.sm, styles.period)}>{initial}</div>
+                            <For each={people}>
+                                {([name, role, address, hue]) => (
+                                    <div {...style.attrs(text.sm, styles.contact)}>
+                                        <Person initial={initial} hue={hue} />
+                                        <span {...style.attrs(styles.line)}>{name}</span>
+                                        <span {...style.attrs(styles.line, styles.quiet)}>
+                                            {role}
+                                        </span>
+                                        <span {...style.attrs(text.xs, styles.quiet)}>
+                                            {address}
+                                        </span>
+                                    </div>
+                                )}
+                            </For>
+                        </>
+                    )}
+                </For>
             </div>
         </View>
     );
@@ -322,12 +308,12 @@ export function Calendar() {
     return (
         <View
             trail={["Calendar"]}
-            actions={
-                <>
-                    <Tool icon="calendar-dot" label="Today" />
-                    <Tool icon="plus" label="New event" />
-                </>
-            }
+            tabs={[
+                ["calendar-days", "Week"],
+                ["calendar", "Month"],
+                ["list", "Agenda"],
+            ]}
+            actions={<Tool icon="plus" label="New event" />}
         >
             <Show when={story()} keyed>
                 {(current) => (
@@ -354,162 +340,25 @@ export function Calendar() {
     );
 }
 
-/** Draw Piano, the app you made: your pieces, your practice, and your teacher's notes. */
-export function Piano() {
-    // read the week, and the minutes practised in it
-    const story = useStory();
-    const minutes = practice.reduce((sum, each) => sum + each, 0);
-
-    return (
-        <View
-            trail={[<span data-xray="Code">Piano</span>]}
-            actions={
-                <>
-                    <span
-                        data-xray="Identity"
-                        {...style.attrs(text.xs, styles.quiet, styles.inline)}
-                    >
-                        <Person initial="A" hue="pink" />
-                        <span {...style.attrs(styles.wide)}>Anna can see this</span>
-                    </span>
-                    <span data-xray="Jobs">
-                        <Tool icon="calendar-check" label="Book practice" />
-                    </span>
-                </>
-            }
-        >
-            <div {...style.attrs(styles.list)}>
-                {/* the last seven days */}
-                <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon="metronome" />
-                    <b>Practice</b>
-                    <span {...style.attrs(styles.quiet)}>
-                        {Math.floor(minutes / 60)}h {minutes % 60}m this week
-                    </span>
-                </div>
-                <Chart
-                    data-xray="Analytics"
-                    label="Minutes practised on each of the last seven days"
-                    height={CHART_HEIGHT}
-                    definition={defineChart({
-                        marks: [
-                            barY(
-                                practice.map((practised, index) => ({
-                                    day: story().label(index - practice.length + 1, {
-                                        weekday: "short",
-                                    }),
-                                    minutes: practised,
-                                })),
-                                { x: "day", y: "minutes", radius: { end: 4 } },
-                            ),
-                        ],
-                        scales: {
-                            x: { scale: () => scaleBand().padding(0.4) },
-                            y: { scale: scaleLinear, nice: true },
-                        },
-                    })}
-                />
-
-                {/* today's practice, booked into a gap of your calendar */}
-                <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon="calendar" />
-                    <b>Today</b>
-                    <span data-xray="Jobs" data-source="Calendar" {...style.attrs(styles.quiet)}>
-                        {wallTimeOf(NEXT_FREE[1])} – {wallTimeOf(NEXT_FREE[2])}
-                    </span>
-                </div>
-                <div data-xray="Code" {...style.attrs(styles.rows)}>
-                    {drills.map(([focus, drilled, isDone]) => (
-                        <div {...style.attrs(text.sm, styles.row)}>
-                            <Icon
-                                icon={isDone ? "circle-check" : "circle-dashed"}
-                                xstyle={isDone ? styles.hue(swatches.green.mark) : styles.quiet}
-                            />
-                            <span {...style.attrs(styles.title, isDone && styles.quiet)}>
-                                {focus}
-                            </span>
-                            <span {...style.attrs(text.xs, styles.quiet, styles.figure)}>
-                                {drilled} min
-                            </span>
-                        </div>
-                    ))}
-                </div>
-
-                {/* the pieces, and how far along each is */}
-                <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon="eighth-notes" />
-                    <b>Pieces</b>
-                    <span {...style.attrs(styles.quiet)}>{pieces.length}</span>
-                </div>
-                <div data-xray="Database" {...style.attrs(styles.rows)}>
-                    {pieces.map(([title, composer, bars, total, pieceState, tempo, target]) => (
-                        <div {...style.attrs(text.sm, styles.row)}>
-                            <span {...style.attrs(styles.title)}>
-                                {title} <span {...style.attrs(styles.quiet)}>{composer}</span>
-                            </span>
-                            <span {...style.attrs(styles.meta)}>
-                                <span
-                                    {...style.attrs(
-                                        text.xs,
-                                        styles.quiet,
-                                        styles.figure,
-                                        styles.wide,
-                                    )}
-                                >
-                                    ♩ {tempo === target ? tempo : `${tempo} → ${target}`}
-                                </span>
-                                <Progress
-                                    value={bars}
-                                    max={total}
-                                    aria-label={`${title}: bar ${bars} of ${total}`}
-                                    xstyle={[styles.progress, styles.wide]}
-                                >
-                                    <ProgressTrack>
-                                        <ProgressRange />
-                                    </ProgressTrack>
-                                </Progress>
-                                <Badge variant="soft" color={PIECE_STATES[pieceState][1]}>
-                                    {PIECE_STATES[pieceState][0]}
-                                </Badge>
-                            </span>
-                        </div>
-                    ))}
-                </div>
-
-                {/* your teacher's notes from the last lesson */}
-                <div {...style.attrs(text.sm, styles.group)}>
-                    <Person initial="A" hue="pink" />
-                    <b>Anna's notes</b>
-                    <span {...style.attrs(styles.quiet)}>{notes.length}</span>
-                </div>
-                <div data-xray="Messaging" {...style.attrs(styles.rows)}>
-                    {notes.map(([piece, bars, said]) => (
-                        <div {...style.attrs(text.sm, styles.row)}>
-                            <span {...style.attrs(styles.title)}>{said}</span>
-                            <span {...style.attrs(text.xs, styles.quiet, styles.wide)}>
-                                {piece} · {bars}
-                            </span>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        </View>
-    );
-}
-
-/** Draw an app's view: its header, its view bar when it has one, then its content. */
+/** Draw an app's view: its header, then its content. */
 export function View(properties: {
     trail: readonly JSX.Element[];
     actions?: JSX.Element;
-    bar?: JSX.Element;
+    tabs?: readonly (readonly [icon: IconName, name: string])[];
     children: JSX.Element;
 }) {
     return (
         <article {...style.attrs(text.sm, styles.view)}>
-            {/* header and bar, still */}
+            {/* header with the views and actions, still */}
             <div inert>
-                <AppHeader trail={properties.trail}>{properties.actions}</AppHeader>
-                {properties.bar}
+                <AppHeader
+                    trail={properties.trail}
+                    tabs={
+                        <Show when={properties.tabs}>{(tabs) => <ViewTabs tabs={tabs()} />}</Show>
+                    }
+                >
+                    {properties.actions}
+                </AppHeader>
             </div>
 
             {/* content, scrolled by the body around it as it ignores the pointer */}
@@ -522,26 +371,19 @@ export function View(properties: {
     );
 }
 
-/** Draw a list's view bar: its saved views as tabs, then its actions. */
-function ListBar(properties: {
-    tabs: readonly (readonly [icon: IconName, name: string])[];
-    active: string;
-    actions: JSX.Element;
-}) {
+/** Draw a list's saved views as tabs, the first one open. */
+function ViewTabs(properties: { tabs: readonly (readonly [icon: IconName, name: string])[] }) {
     return (
-        <ViewBar>
-            <Tabs defaultValue={properties.active}>
-                <TabsList aria-label="Views">
-                    {properties.tabs.map(([icon, name]) => (
-                        <TabsTrigger value={name}>
-                            <Icon icon={icon} />
-                            {name}
-                        </TabsTrigger>
-                    ))}
-                </TabsList>
-            </Tabs>
-            <ViewBarActions>{properties.actions}</ViewBarActions>
-        </ViewBar>
+        <Tabs defaultValue={present(properties.tabs[0], "a view")[1]}>
+            <TabsList variant="subtle" aria-label="Views">
+                {properties.tabs.map(([icon, name]) => (
+                    <TabsTrigger value={name}>
+                        <Icon icon={icon} />
+                        {name}
+                    </TabsTrigger>
+                ))}
+            </TabsList>
+        </Tabs>
     );
 }
 
@@ -594,6 +436,33 @@ function TaskRow(properties: { task: Task; index: number }) {
     );
 }
 
+/** Report whether an email came today, which shows its time instead of its day. */
+function isToday([, , , time]: Email): boolean {
+    return time.includes(":");
+}
+
+/** Draw an email as a list row: unread mark, sender, subject, preview and time. */
+function MailRow(properties: { mail: Email }) {
+    // color the sender by the name
+    const [sender, subject, preview, time, isUnread] = properties.mail;
+    const letters = Array.from(sender, (letter) => letter.charCodeAt(0));
+    const sum = letters.reduce((total, letter) => total + letter, 0);
+    const hue = present(SENDER_HUES[sum % SENDER_HUES.length], "a hue");
+
+    return (
+        <div {...style.attrs(text.sm, styles.mail)}>
+            <span {...style.attrs(styles.unread, isUnread && styles.dot)} />
+            <Person initial={sender.slice(0, 1)} hue={hue} />
+            <span {...style.attrs(styles.line, isUnread && styles.strong)}>{sender}</span>
+            <span {...style.attrs(styles.line)}>
+                <span {...style.attrs(isUnread && styles.strong)}>{subject}</span>
+                <span {...style.attrs(styles.quiet, styles.preview)}>{preview}</span>
+            </span>
+            <span {...style.attrs(text.xs, styles.quiet)}>{time}</span>
+        </div>
+    );
+}
+
 /** Draw a person as a small avatar of their initial in their colour. */
 function Person(properties: { initial: string; hue: Hue }) {
     return (
@@ -632,13 +501,11 @@ const styles = style.create({
     inline: {
         alignItems: "center",
         display: "inline-flex",
-        gap: "0.5rem",
+        gap: "0.25rem",
+        whiteSpace: "nowrap",
     },
     quiet: {
         color: color.mutedForeground,
-    },
-    progress: {
-        width: "6rem",
     },
     hue: (mark: string) => ({
         color: mark,
@@ -649,9 +516,6 @@ const styles = style.create({
         display: "grid",
         paddingBlock: "0.5rem",
         paddingInline: "0.5rem",
-    },
-    rows: {
-        display: "grid",
     },
     group: {
         alignItems: "center",
@@ -667,17 +531,13 @@ const styles = style.create({
         alignItems: "center",
         display: "flex",
         gap: "0.75rem",
-        height: "2.25rem",
-        paddingInline: "0.75rem",
+        height: "2.5rem",
+        paddingInlineStart: "3rem",
+        paddingInlineEnd: "0.75rem",
     },
     key: {
         fontVariantNumeric: "tabular-nums",
-        width: "2.25rem",
-    },
-    figure: {
-        flexShrink: 0,
-        fontVariantNumeric: "tabular-nums",
-        whiteSpace: "nowrap",
+        width: "3rem",
     },
     title: {
         flexGrow: 1,
@@ -711,26 +571,30 @@ const styles = style.create({
         columnGap: space[3],
         display: "grid",
         gridTemplateColumns: {
-            default: `${space[2]} 7rem minmax(0, 1fr) auto`,
-            [NARROW]: `${space[2]} 5rem minmax(0, 1fr) auto`,
+            default: `${space[2]} auto 7rem minmax(0, 1fr) auto`,
+            [NARROW]: `${space[2]} auto 5rem minmax(0, 1fr) auto`,
         },
-        height: "2.25rem",
+        height: "2.5rem",
         paddingInline: space[3],
     },
-    chosen: {
-        backgroundColor: color.selected,
+    // head the mail of a period
+    period: {
+        color: color.mutedForeground,
+        fontWeight: weight.medium,
+        paddingBlock: space[2],
+        paddingInline: space[1],
     },
     unread: {
         borderRadius: radius.full,
         height: "0.375rem",
         width: "0.375rem",
     },
-    dot: (mark: string) => ({
-        backgroundColor: mark,
-    }),
+    dot: {
+        backgroundColor: color.foreground,
+    },
     strong: {
         color: color.foreground,
-        fontWeight: weight.medium,
+        fontWeight: weight.semibold,
     },
     // keep a line of a row on one line, cut at its end
     line: {
@@ -742,32 +606,49 @@ const styles = style.create({
     preview: {
         marginInlineStart: space[2],
     },
-    // stand an avatar as tall as two lines of a message
-    portrait: {
-        display: "flex",
-        height: size[2],
-        width: size[2],
+    // a contact as one line: avatar, name, role, address
+    contact: {
+        alignItems: "center",
+        columnGap: space[3],
+        display: "grid",
+        gridTemplateColumns: "auto minmax(0, 1fr) minmax(0, 1fr) 9rem",
+        height: "2.5rem",
+        paddingInline: space[3],
     },
 
-    // chat, filling the view and no more, so the composer stays at its foot
-    chat: {
+    // canvas
+    board: {
+        backgroundImage: `radial-gradient(${color.border} 1px, transparent 1px)`,
+        backgroundSize: "1.25rem 1.25rem",
         display: "grid",
-        flexBasis: 0,
         flexGrow: 1,
-        gridTemplateRows: "minmax(0, 1fr) auto",
-        minHeight: 0,
+        placeItems: "center",
+        position: "relative",
     },
-    messages: {
-        alignContent: "end",
-        display: "grid",
+    arrow: {
+        fill: "none",
+        stroke: color.mutedForeground,
+        strokeWidth: 1.5,
+    },
+    shape: (ground: string, line: string) => ({
+        fill: ground,
+        stroke: line,
+        strokeWidth: 1.5,
+    }),
+    label: {
+        dominantBaseline: "central",
+        fill: color.foreground,
+        textAnchor: "middle",
+    },
+    tools: {
+        backgroundColor: color.muted,
+        borderRadius: radius[3],
+        display: "flex",
         gap: space[4],
-        overflow: "hidden",
-        padding: space[6],
-    },
-
-    composer: {
-        paddingBlockEnd: space[4],
-        paddingInline: space[4],
+        insetBlockEnd: space[4],
+        paddingBlock: space[2],
+        paddingInline: space[3],
+        position: "absolute",
     },
 
     // calendar

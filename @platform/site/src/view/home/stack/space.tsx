@@ -2,7 +2,9 @@ import type { IconName } from "@destack/icon";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
-import { color, radius, space } from "@destack/theme/tokens.stylex";
+import { text } from "@destack/theme/text";
+import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { Tile, TileMedia, TileTitle } from "@destack/ui/tile";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import {
@@ -33,8 +35,8 @@ import { AppRail } from "../figure/app";
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
 import { Cast } from "../figure/cast";
-import { Calendar, Chat, Mail, Pages, Piano, Tasks, View } from "./apps";
-import { messages, useStory } from "./story";
+import { Calendar, Canvas, Contacts, Mail, Pages, Tasks, View } from "./apps";
+import { useStory } from "./story";
 
 /** An app of your space: its name, icon, address and view. */
 export type App = {
@@ -77,13 +79,6 @@ export const apps: readonly App[] = [
         view: Mail,
     },
     {
-        name: "Chat",
-        icon: "app/chat",
-        color: "green",
-        path: "/chat/move-in",
-        view: Chat,
-    },
-    {
         name: "Calendar",
         icon: "app/calendar",
         color: "red",
@@ -91,11 +86,18 @@ export const apps: readonly App[] = [
         view: Calendar,
     },
     {
-        name: "Piano",
-        icon: "app/piano",
-        color: "pink",
-        path: "/piano",
-        view: Piano,
+        name: "Canvas",
+        icon: "app/canvas",
+        color: "purple",
+        path: "/canvas/move-in",
+        view: Canvas,
+    },
+    {
+        name: "Contacts",
+        icon: "app/contacts",
+        color: "green",
+        path: "/contacts",
+        view: Contacts,
     },
 ];
 
@@ -253,36 +255,23 @@ function SpacePane() {
     );
 }
 
-/** Draw your space's Home: its apps, then what needs you. */
+/** Draw your space's Home: a greeting, what needs you, then your apps. */
 function Home() {
-    // read what needs you: your open tasks, then your agent's last message
+    // read what needs you: your open tasks
     const story = useStory();
     const assigned = () =>
         story().tasks.filter(([, , state, owner]) => owner === "F" && state !== "done");
-    const mention = present(
-        messages.findLast(([author]) => author === "Claude"),
-        "your agent's last message",
-    );
 
     return (
         <View trail={["Home"]}>
             <div {...style.attrs(styles.home)}>
-                {/* Apps */}
-                <Section>
-                    <SectionHeader>
-                        <SectionTitle>Apps</SectionTitle>
-                    </SectionHeader>
-                    <Cluster space="2" align="start">
-                        {apps.map((app) => (
-                            <span {...style.attrs(styles.app)}>
-                                <span {...style.attrs(styles.tile)}>
-                                    <Icon icon={app.icon} size={22} />
-                                </span>
-                                {app.name}
-                            </span>
-                        ))}
-                    </Cluster>
-                </Section>
+                {/* Greeting */}
+                <div {...style.attrs(styles.greeting)}>
+                    <span {...style.attrs(text.xl, styles.hello)}>Good morning</span>
+                    <span {...style.attrs(text.sm)}>
+                        {story().label(0, { weekday: "long", month: "long", day: "numeric" })}
+                    </span>
+                </div>
 
                 {/* Inbox */}
                 <Section>
@@ -297,26 +286,32 @@ function Home() {
                                 </ItemMedia>
                                 <ItemContent>
                                     <ItemTitle>
-                                        {id} {title}
-                                    </ItemTitle>
-                                    <ItemDescription>
                                         {state === "review"
-                                            ? "Waiting for your review"
-                                            : "Assigned to you"}
-                                    </ItemDescription>
+                                            ? `${id} waits for your review`
+                                            : `Claude assigned you ${id}`}
+                                    </ItemTitle>
+                                    <ItemDescription>{title}</ItemDescription>
                                 </ItemContent>
                             </Item>
                         ))}
-                        <Item size="sm">
-                            <ItemMedia variant="icon">
-                                <Icon icon="app/chat" />
-                            </ItemMedia>
-                            <ItemContent>
-                                <ItemTitle>{mention[0]} in #move-in</ItemTitle>
-                                <ItemDescription>{mention[2]}</ItemDescription>
-                            </ItemContent>
-                        </Item>
                     </ItemGroup>
+                </Section>
+
+                {/* Apps */}
+                <Section>
+                    <SectionHeader>
+                        <SectionTitle>Apps</SectionTitle>
+                    </SectionHeader>
+                    <Cluster space="2" align="start">
+                        {apps.map((app) => (
+                            <Tile>
+                                <TileMedia color={app.color}>
+                                    <Icon icon={app.icon} />
+                                </TileMedia>
+                                <TileTitle>{app.name}</TileTitle>
+                            </Tile>
+                        ))}
+                    </Cluster>
                 </Section>
             </div>
         </View>
@@ -333,23 +328,18 @@ const styles = style.create({
         paddingBlock: space[5],
         paddingInline: space[6],
     },
-    // stand an app as its tile over its name, as Home's tiles do
-    app: {
-        alignItems: "center",
-        display: "inline-flex",
-        flexDirection: "column",
-        gap: space[2],
-        inlineSize: "4rem",
-    },
-    // ground an app's icon on a rounded tile
-    tile: {
-        alignItems: "center",
-        backgroundColor: color.selected,
-        blockSize: "2.75rem",
+    // ground the greeting
+    greeting: {
+        alignItems: "end",
+        backgroundColor: color.muted,
         borderRadius: radius[5],
-        display: "inline-flex",
-        inlineSize: "2.75rem",
-        justifyContent: "center",
+        display: "flex",
+        justifyContent: "space-between",
+        minBlockSize: "5.5rem",
+        padding: space[4],
+    },
+    hello: {
+        fontWeight: weight.semibold,
     },
     panes: {
         flexGrow: 1,

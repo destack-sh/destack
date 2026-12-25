@@ -7,7 +7,7 @@ import {
     BreadcrumbPage,
     BreadcrumbSeparator,
 } from "@destack/ui/breadcrumb";
-import { Header, HeaderActions } from "@destack/ui/header";
+import { Header } from "@destack/ui/header";
 import {
     Rail,
     RailAction,
@@ -78,8 +78,12 @@ export function AppRail<
     );
 }
 
-/** Draw a page's header: where you are as a trail, the page last, then its actions. */
-export function AppHeader(properties: { trail: readonly JSX.Element[]; children?: JSX.Element }) {
+/** Draw a page's header: where you are as a trail, the page's views, then its actions. */
+export function AppHeader(properties: {
+    trail: readonly JSX.Element[];
+    tabs?: JSX.Element;
+    children?: JSX.Element;
+}) {
     return (
         <Header data-component="PageHeader">
             <Icon icon="panel-left" xstyle={styles.quiet} />
@@ -99,7 +103,8 @@ export function AppHeader(properties: { trail: readonly JSX.Element[]; children?
                     )}
                 </BreadcrumbList>
             </Breadcrumb>
-            <HeaderActions>{properties.children}</HeaderActions>
+            {properties.tabs}
+            <span {...style.attrs(styles.actions)}>{properties.children}</span>
         </Header>
     );
 }
@@ -111,6 +116,13 @@ const styles = style.create({
         inlineSize: "100%",
         blockSize: "100%",
         borderRadius: radius[5],
+    },
+    // set the actions at the end
+    actions: {
+        alignItems: "center",
+        display: "flex",
+        flexShrink: 0,
+        marginInlineStart: "auto",
     },
     quiet: {
         color: color.mutedForeground,

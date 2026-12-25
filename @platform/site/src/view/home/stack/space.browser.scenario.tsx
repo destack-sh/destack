@@ -74,13 +74,24 @@ export const mail = defineScenario({
     when: [{ wait: 300 }],
 });
 
-/** Show Chat in your space. */
-export const chat = defineScenario({
+/** Show Canvas in your space. */
+export const canvas = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
-    name: "chat",
+    name: "canvas",
     layout: "padded",
-    render: () => <Figure app={appOf("Chat")} />,
+    render: () => <Figure app={appOf("Canvas")} />,
+    parameters: {},
+    when: [{ wait: 300 }],
+});
+
+/** Show Contacts in your space. */
+export const contacts = defineScenario({
+    of: SpaceBrowser,
+    interaction: viewInteraction,
+    name: "contacts",
+    layout: "padded",
+    render: () => <Figure app={appOf("Contacts")} />,
     parameters: {},
     when: [{ wait: 300 }],
 });
@@ -92,17 +103,6 @@ export const calendar = defineScenario({
     name: "calendar",
     layout: "padded",
     render: () => <Figure app={appOf("Calendar")} />,
-    parameters: {},
-    when: [{ wait: 300 }],
-});
-
-/** Show Piano in your space. */
-export const piano = defineScenario({
-    of: SpaceBrowser,
-    interaction: viewInteraction,
-    name: "piano",
-    layout: "padded",
-    render: () => <Figure app={appOf("Piano")} />,
     parameters: {},
     when: [{ wait: 300 }],
 });

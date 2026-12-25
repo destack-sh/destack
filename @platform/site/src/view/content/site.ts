@@ -1,7 +1,7 @@
 import type { SearchEntry } from "./search.ts";
 
 /** The one sentence that says what Destack is, shared by search and link previews. */
-export const tagline = "rewrite your software stack into one fully integrated software system";
+export const tagline = "delete your SaaS, rewrite your software, control your stack";
 
 /** The site's origin, which absolute links and metadata start from. */
 export const origin = "https://destack.sh";
