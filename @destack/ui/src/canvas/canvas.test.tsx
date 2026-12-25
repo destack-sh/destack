@@ -18,7 +18,13 @@ import {
     nudgeShapes,
 } from "./action.ts";
 import { Canvas, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
-import { type CanvasChange, type CanvasShape, CanvasState, useCanvas } from "./state.ts";
+import {
+    type CanvasChange,
+    type CanvasEdit,
+    type CanvasShape,
+    CanvasState,
+    useCanvas,
+} from "./state.ts";
 
 /** The turns an answer takes at most through the promises of a write. */
 const TURNS = 10;
@@ -65,7 +71,7 @@ test("show a shape written again over its removal while the owner settles both",
         canvas = new CanvasState({
             shapes: [boxAt(0)],
             name: "Plan",
-            newId: () => "copy",
+            newId: () => "box",
             onShapesChange: (change) => {
                 const { promise, resolve } = Promise.withResolvers<void>();
                 writes.push(change);
@@ -86,7 +92,8 @@ test("show a shape written again over its removal while the owner settles both",
     state.remove(["box"]);
     flush();
     shown.push(container.textContent);
-    state.change(boxAt(10));
+    const { id: _id, ...draft } = boxAt(10);
+    state.create(draft);
     flush();
     shown.push(container.textContent);
 
@@ -100,16 +107,15 @@ test("show a shape written again over its removal while the owner settles both",
     shown.push(container.textContent);
 
     // hide the box, show the written box until it settles, then the owner's
-    expect([
-        shown,
-        writes.map(({ updated, removed }) => [updated.map(({ x }) => x), removed]),
-    ]).toEqual([
-        ["box 0", "", "box 10", "box 10", "box 0"],
+    expect([shown, writes.map(({ added, removed }) => [added.map(({ x }) => x), removed])]).toEqual(
         [
-            [[], ["box"]],
-            [[10], []],
+            ["box 0", "", "box 10", "box 10", "box 0"],
+            [
+                [[], ["box"]],
+                [[10], []],
+            ],
         ],
-    ]);
+    );
 });
 
 test("take the selection's frame away with its shape", async () => {
@@ -202,6 +208,151 @@ test("write a new note on while its owner's shapes catch up", async () => {
         [1, 0],
         [0, 1],
     ]);
+});
+
+test("write a label while the person types it", async () => {
+    // keep the shapes as an owner that applies each change at once
+    const text: CanvasShape = { ...boxAt(100), id: "text", form: { kind: "text", width: 40 } };
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([boxAt(0), text]);
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    const { container } = render(() => (
+        <Canvas
+            shapes={shapes()}
+            name="Plan"
+            newId={() => "copy"}
+            onShapesChange={({ updated, removed }) => {
+                const edits = new Map(updated.map((edit) => [edit.id, edit]));
+                setShapes((all) =>
+                    all
+                        .filter(({ id }) => !removed.includes(id))
+                        .map((shape) => ({ ...shape, ...edits.get(shape.id) })),
+                );
+
+                return new Submission(Promise.resolve(), Promise.resolve());
+            }}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+            </CanvasViewport>
+            <Reader />
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+    const labels = () => shapes().map(({ id, x, label }) => [id, x, label]);
+    const type = async (label: string) => {
+        const editor = present(container.querySelector("textarea"), "the label's editor");
+        editor.value = label;
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        await settle();
+
+        return editor;
+    };
+
+    // type into the box, which another person moves meanwhile
+    state.edit("box");
+    flush();
+    await type("Re");
+    const typed = labels();
+    setShapes((all) => all.map((shape) => (shape.id === "box" ? { ...shape, x: 50 } : shape)));
+    await settle();
+    await type("Release");
+    const written = labels();
+
+    // empty the text, then leave it
+    state.edit("text");
+    flush();
+    const editor = await type("");
+    const emptied = labels();
+    editor.dispatchEvent(new FocusEvent("blur"));
+    await settle();
+
+    expect({ typed, written, emptied, left: labels() }).toEqual({
+        typed: [
+            ["box", 0, "Re"],
+            ["text", 100, "box"],
+        ],
+        written: [
+            ["box", 50, "Release"],
+            ["text", 100, "box"],
+        ],
+        emptied: [
+            ["box", 50, "Release"],
+            ["text", 100, "box"],
+        ],
+        left: [["box", 50, "Release"]],
+    });
+});
+
+test("change the edited fields of a shape others edit meanwhile", async () => {
+    // keep the shapes as an owner that answers each write later
+    const updates: (readonly CanvasEdit[])[] = [];
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([boxAt(0)]);
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    render(() => (
+        <Canvas
+            shapes={shapes()}
+            name="Plan"
+            newId={() => "copy"}
+            onShapesChange={({ updated }) => {
+                updates.push(updated);
+
+                return new Submission(Promise.resolve(), new Promise<void>(() => {}));
+            }}
+        >
+            <Reader />
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+    const box = () => present(state.byId().get("box"), "the box");
+    const place = () => [box().x, box().y, box().label, box().style.color];
+    const other = async (edit: Partial<CanvasShape>) => {
+        setShapes((all) => all.map((shape) => ({ ...shape, ...edit })));
+        await settle();
+    };
+
+    // label the box, which another person moves before the owner has the label
+    state.change({ ...box(), label: "Release" });
+    await other({ x: 50 });
+    const labeled = place();
+
+    // drag it down, while another person moves it across and labels it
+    const from = box();
+    state.begin(() => {});
+    await other({ x: 70, label: "Launch" });
+    state.move([from], { x: 0, y: 30 }, false);
+    flush();
+    const dragged = place();
+    state.end();
+    state.commit();
+
+    // color it, and leave a drag back to its start unwritten
+    state.select(["box"]);
+    flush();
+    state.restyle({ color: "red" });
+    state.move([box()], { x: 0.2, y: 0 }, false);
+    state.commit();
+    await settle();
+
+    expect({ labeled, dragged, left: place(), updates }).toEqual({
+        labeled: [50, 0, "Release", "gray"],
+        dragged: [70, 30, "Release", "gray"],
+        left: [70, 30, "Release", "red"],
+        updates: [
+            [{ id: "box", label: "Release" }],
+            [{ id: "box", y: 30 }],
+            [{ id: "box", style: { ...boxAt(0).style, color: "red" } }],
+        ],
+    });
 });
 
 /** A pointer's place on the view, with the points a device read or a browser predicts. */

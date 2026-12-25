@@ -9,6 +9,7 @@ import {
     type CanvasBox,
     type CanvasChange,
     type CanvasDraft,
+    type CanvasEdit,
     type CanvasEnd,
     type CanvasForm,
     type CanvasShape,
@@ -84,7 +85,7 @@ function canvasOf(shapes: readonly CanvasShape[]) {
     const writes: CanvasChange[] = [];
     const orders: [string, string | null][] = [];
     const drafts: CanvasDraft[] = [];
-    const changes: CanvasShape[] = [];
+    const changes: CanvasEdit[] = [];
     const deletes: (readonly string[])[] = [];
     const identifiers = [1, 2, 3, 4, 5, 6, 7, 8].map((count) => `copy-${String(count)}`);
     const canvas = createRoot(
@@ -272,9 +273,9 @@ test("nudge the selection by a screen pixel, or ten, at the camera's zoom", () =
     canvas.nudge("down", "large");
 
     // move the unlocked shape, each nudge from where the one before shows it
-    expect(changes.map(({ id, x, y }) => ({ id, x, y }))).toEqual([
-        { id: "a", x: 1, y: 0 },
-        { id: "a", x: 1, y: 10 },
+    expect(changes).toEqual([
+        { id: "a", x: 1 },
+        { id: "a", y: 10 },
     ]);
 });
 
@@ -302,7 +303,7 @@ test("settle drawn and moved shapes on whole canvas pixels", () => {
             form: { kind: "box", width: 259, height: 91, outline: "rectangle", radius: 8 },
         },
     ]);
-    expect(changes.map(({ id, x, y }) => ({ id, x, y }))).toEqual([{ id: "a", x: 4, y: -1 }]);
+    expect(changes).toEqual([{ id: "a", x: 4, y: -1 }]);
 });
 
 test("snap a moved box to the edges and middles of another, showing the lines it meets", () => {
@@ -340,10 +341,13 @@ test("turn a shape around a point, its bounds around its turned corners", () => 
     const diagonal = 40 * Math.SQRT2;
     expect({
         bounds: { width: rounded(bounds.width), height: rounded(bounds.height) },
-        changes: changes.map(({ x, y, rotation }) => ({ x, y, rotation: rounded(rotation) })),
+        changes: changes.map(({ rotation = 0, ...edit }) => ({
+            ...edit,
+            rotation: rounded(rotation),
+        })),
     }).toEqual({
         bounds: { width: rounded(diagonal), height: rounded(diagonal) },
-        changes: [{ x: -40, y: 0, rotation: rounded(Math.PI / 2) }],
+        changes: [{ id: "a", x: -40, rotation: rounded(Math.PI / 2) }],
     });
 });
 
@@ -361,7 +365,7 @@ test("resize from a corner, keeping the ratio with Shift and the turned shape's 
         canvas.resize(shape, canvas.box(shape), "bottom-right", point, isLocked, false);
         canvas.commit();
 
-        return changes.map(({ x, y, form }) => ({ x, y, form }));
+        return changes;
     };
 
     // drag the corner of an upright box freely, then keeping its ratio, then of a box half turned
@@ -370,10 +374,10 @@ test("resize from a corner, keeping the ratio with Shift and the turned shape's 
         kept: resized(0, { x: 100, y: 30 }, true),
         turned: resized(Math.PI, { x: -10, y: -10 }, false),
     }).toEqual({
-        free: [{ x: 0, y: 0, form: { ...wide, width: 100, height: 30 } }],
-        kept: [{ x: 0, y: 0, form: { ...wide, width: 100, height: 50 } }],
+        free: [{ id: "a", form: { ...wide, width: 100, height: 30 } }],
+        kept: [{ id: "a", form: { ...wide, width: 100, height: 50 } }],
         // the turned box keeps its far corner at (40, 20) and grows up and left
-        turned: [{ x: -10, y: -10, form: { ...wide, width: 50, height: 30 } }],
+        turned: [{ id: "a", x: -10, y: -10, form: { ...wide, width: 50, height: 30 } }],
     });
 });
 
@@ -461,11 +465,11 @@ test("scale a selection by the box around it, a group's shapes and a stroke's po
     canvas.commit();
 
     // each place and width doubles across, the heights stay
-    expect(changes.map(({ id, x, form }) => ({ id, x, form }))).toEqual([
-        { id: "a", x: 0, form: { ...BOX, width: 80 } },
+    expect(changes).toEqual([
+        { id: "a", form: { ...BOX, width: 80 } },
         { id: "s", x: 200, form: { ...stroke, points: [0, 0, 0.5, 80, 40, 0.5] } },
-        { id: "g", x: 400, form: { kind: "group" } },
-        { id: "c", x: 0, form: { ...BOX, width: 80 } },
+        { id: "g", x: 400 },
+        { id: "c", form: { ...BOX, width: 80 } },
     ]);
 });
 
@@ -521,9 +525,9 @@ test("flip a selection across its middle, mirroring strokes, arrow ends and bend
     canvas.flip("horizontal");
 
     // the boxes swap sides, the stroke runs back from its mirrored start, the arrow bends the other way
-    expect(changes.map(({ id, x, form }) => ({ id, x, form }))).toEqual([
-        { id: "a", x: 100, form: BOX },
-        { id: "b", x: 0, form: BOX },
+    expect(changes).toEqual([
+        { id: "a", x: 100 },
+        { id: "b", x: 0 },
         {
             id: "line",
             x: 140,
@@ -854,7 +858,7 @@ test("bend an arrow by a drag across its line, straight again near it", () => {
 
     expect({
         middle,
-        changes: changes.map(({ form }) => form.kind === "arrow" && form.bend),
+        changes: changes.map(({ form }) => form?.kind === "arrow" && form.bend),
     }).toEqual({
         middle: { x: 50, y: 40 },
         changes: [40, 0],
@@ -1109,11 +1113,10 @@ test("free the ends of arrows bound to a removed shape where they met it", () =>
             added: [],
             updated: [
                 {
-                    ...shapeOf("toReview", null, arrow),
+                    id: "toReview",
                     form: { ...arrow, end: { kind: "free", point: { x: 337, y: 56 } } },
                 },
             ],
-            parents: [],
             removed: ["review"],
             moves: [],
         },

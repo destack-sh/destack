@@ -1628,41 +1628,69 @@ function BoxView(properties: {
     );
 }
 
-/** Edit a shape's text in place, settling it when the editor loses focus. */
+/** Edit a shape's text in place, writing it as the person types. */
 function LabelEditor(properties: {
     readonly shape: CanvasShape;
     readonly canvas: CanvasState;
 }): JSX.Element {
-    // grow a note or box to its text, from the height it had when the edit began
+    // grow a note or box to its text, from the height a person gave it
     const base = untrack(() => properties.shape);
-    const grown = (area: HTMLTextAreaElement): CanvasShape => {
+    let least = "height" in base.form ? base.form.height : 0;
+    let height = least;
+    const label = (area: HTMLTextAreaElement): CanvasShape => {
         // add the label's padding above and below to the text's own height
-        const label = present(area.parentElement, "a label editor's label");
-        const padding = getComputedStyle(label);
+        const frame = present(area.parentElement, "a label editor's label");
+        const padding = getComputedStyle(frame);
         const inset = parseFloat(padding.paddingBlockStart) + parseFloat(padding.paddingBlockEnd);
 
-        return CanvasState.grow({ ...base, label: area.value }, area.scrollHeight + inset);
+        // label the shape as it stands now
+        const shape = { ...untrack(() => properties.shape), label: area.value };
+        const { form } = shape;
+        if (!("height" in form)) {
+            return shape;
+        }
+
+        // take a height another person gave it
+        if (form.height !== height) {
+            least = form.height;
+        }
+
+        // start from the least height, so a shorter text shrinks it again
+        const fitted = CanvasState.grow(
+            { ...shape, form: { ...form, height: least } },
+            area.scrollHeight + inset,
+        );
+        height = "height" in fitted.form ? fitted.form.height : least;
+
+        return fitted;
     };
 
-    // end the edit with the text and its height
-    const settle = (area: HTMLTextAreaElement): void => {
-        // stop editing with the grown shape
-        const { canvas } = properties;
-        const shape = grown(area);
-        canvas.edit(undefined);
+    // report whether a text is empty
+    const isEmpty = (area: HTMLTextAreaElement) =>
+        base.form.kind === "text" && area.value.trim() === "";
 
-        // remove a text left empty, which shows nothing
-        if (shape.form.kind === "text" && shape.label.trim() === "") {
-            canvas.revert();
-            canvas.remove([shape.id]);
+    // write the text and its height
+    const write = (area: HTMLTextAreaElement): void => {
+        // show it in place
+        const { canvas } = properties;
+        canvas.preview([label(area)]);
+
+        // tell the owner, except of an empty text
+        if (!isEmpty(area)) {
+            canvas.commit();
         }
-        // change the shape when its text or height differ
-        else if (JSON.stringify(shape) !== JSON.stringify(base)) {
-            canvas.change(shape);
-        }
-        // drop the preview otherwise
-        else {
-            canvas.revert();
+    };
+
+    // end the edit, and remove an empty text
+    const settle = (area: HTMLTextAreaElement): void => {
+        // stop editing, back to the shape the owner has
+        const { canvas } = properties;
+        canvas.edit(undefined);
+        canvas.revert();
+
+        // remove an empty text, which shows nothing
+        if (isEmpty(area)) {
+            canvas.remove([base.id]);
         }
     };
 
@@ -1672,7 +1700,7 @@ function LabelEditor(properties: {
             rows={1}
             value={untrack(() => properties.shape.label)}
             ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
-            onInput={(event) => properties.canvas.preview([grown(event.currentTarget)])}
+            onInput={(event) => write(event.currentTarget)}
             onBlur={(event) => settle(event.currentTarget)}
             onKeyDown={(event) => {
                 // write on in the next note: across with Tab, down with Control or Command and Enter
