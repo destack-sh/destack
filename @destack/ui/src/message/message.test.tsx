@@ -9,8 +9,10 @@ import {
     MessageAuthor,
     MessageAvatar,
     MessageContent,
+    MessageDescription,
     MessageFooter,
     MessageHeader,
+    MessageTime,
 } from "./index.ts";
 
 /** Send a finger's event to an element at a place. */
@@ -66,6 +68,24 @@ test("render message parts", () => {
             '<fieldset role="none">',
             '<button data-variant="ghost" data-size="default" type="button" data-slot="toolbar-button">Reply</button>',
             "</fieldset></div></div>",
+        ].join(""),
+    );
+});
+
+test("render a time and a description", () => {
+    const { container } = render(() => (
+        <MessageHeader>
+            <MessageAuthor>Ada</MessageAuthor>
+            <MessageTime>Monday</MessageTime>
+            <MessageDescription>to Studio</MessageDescription>
+        </MessageHeader>
+    ));
+
+    expect(markup(container)).toBe(
+        [
+            '<div data-slot="message-header"><span data-slot="message-author">Ada</span>',
+            '<span data-slot="message-time">Monday</span>',
+            '<div data-slot="message-description">to Studio</div></div>',
         ].join(""),
     );
 });

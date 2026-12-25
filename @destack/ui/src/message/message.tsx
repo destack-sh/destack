@@ -128,13 +128,44 @@ const styles = style.create({
         flexWrap: "wrap",
         alignItems: "baseline",
         columnGap: space[2],
+        // stand off the body it unfolds
+        marginBlockEnd: {
+            default: null,
+            [style.when.ancestor(
+                ":has([data-panel-open] [data-slot=message-header])",
+                messageMarker,
+            )]: space[2],
+        },
         minWidth: 0,
         color: color.mutedForeground,
     },
+    // fill the line up to a time at its end
     author: {
+        flexGrow: {
+            default: 0,
+            [style.when.ancestor(":has([data-slot=message-time])", messageMarker)]: 1,
+        },
+        flexShrink: 1,
+        flexBasis: {
+            default: "auto",
+            [style.when.ancestor(":has([data-slot=message-time])", messageMarker)]: 0,
+        },
+        minWidth: 0,
         color: color.foreground,
         fontWeight: weight.medium,
         overflowWrap: "anywhere",
+    },
+    time: {
+        flexShrink: 0,
+        whiteSpace: "nowrap",
+    },
+    // take one line below the author
+    description: {
+        flexBasis: "100%",
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
     },
     footer: {
         display: "flex",
@@ -475,6 +506,16 @@ export function MessageHeader(properties: MessageElementProperties): JSX.Element
 /** Render the name of who wrote a message, in its header. */
 export function MessageAuthor(properties: MessageElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "message-author", properties, [text.sm, styles.author]);
+}
+
+/** Render when a message was written, at the end of its author's line. */
+export function MessageTime(properties: MessageElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "message-time", properties, styles.time);
+}
+
+/** Render a line below a message's author, such as who it is to. */
+export function MessageDescription(properties: MessageElementProperties): JSX.Element {
+    return renderElement("div", "message-description", properties, styles.description);
 }
 
 /** Render what stands below a message, such as whether it was read, or its actions. */
