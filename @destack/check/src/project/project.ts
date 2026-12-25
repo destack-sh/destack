@@ -13,9 +13,9 @@ import { CheckError } from "../error/index.ts";
 import { Readme } from "../markdown/index.ts";
 import { checkPackageDirectory, Toolchain } from "../toolchain/index.ts";
 import { listChangedModules, packageDigests, Workspace } from "../workspace/index.ts";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import type { TestPlan, TestTarget } from "@destack/test/plan";
-import { TEST_TIERS, type TestTier } from "@destack/test/config";
+import { TEST_TIERS, TestCode, type TestTier } from "@destack/test/config";
 import { TestStore } from "./store.ts";
 
 /** Vitest's JSON report: each test file's outcome and span per project, in epoch milliseconds. */
@@ -28,7 +28,11 @@ const VitestReport = schema.looseObject({
             endTime: schema.number(),
         }),
     ),
+    numPassedTests: schema.number(),
 });
+
+/** The totals of Bun's JUnit report, whose first element counts what the pattern left out too. */
+const JUNIT_TOTALS = /<testsuites [^>]*\btests="(\d+)"[^>]*\bskipped="(\d+)"/u;
 
 /** The module a package declares its objects, views and mounts in. */
 const PACKAGE_DECLARATION = "src/package.ts";
@@ -283,12 +287,13 @@ export class Project {
 
             return result.code;
         }
-        if (!isRecorded) {
-            return await this.#run(options, hasNode, undefined, (options.files?.length ?? 0) > 0);
+        const isMatching = Project.#isMatching(options);
+        const named = options.files ?? [];
+        if (!isRecorded && !isMatching) {
+            return await this.#run(options, hasNode, undefined, named.length > 0);
         }
 
         // run the selected files, then record their durations and setup time once the whole run passed
-        const named = options.files ?? [];
         const selected =
             named.length === 0
                 ? this.files(planned, options)
@@ -299,12 +304,16 @@ export class Project {
         try {
             const started = this.environment.clock.now();
             const code = await this.#run(
-                { ...options, files: selected },
+                isRecorded ? { ...options, files: selected } : options,
                 hasNode,
                 directory,
                 named.length > 0,
             );
-            if (code === 0 && (await this.environment.files.exists(join(directory, "bun.json")))) {
+            if (
+                code === 0 &&
+                isRecorded &&
+                (await this.environment.files.exists(join(directory, "bun.json")))
+            ) {
                 const { durations, firstStarted } = await this.#passes(directory);
                 await this.#recordRun(planned, options, durations, started, firstStarted);
             }
@@ -411,9 +420,9 @@ export class Project {
                   results === undefined ? undefined : join(results, "node.json"),
                   isFiltered,
               )
-            : 0;
+            : undefined;
 
-        return bun !== 0 ? bun : node;
+        return TestCode.join(node === undefined ? [bun] : [bun, node]);
     }
 
     /** Parse a test runner's report, refusing one that is not JSON with its path and start. */
@@ -564,8 +573,21 @@ export class Project {
             stdout: "inherit",
             stderr: "inherit",
         });
+        const code = await child.exited;
 
-        return await child.exited;
+        // tell a pattern without a test from a passed run
+        if (code !== 0 || results === undefined || !Project.#isMatching(options)) {
+            return code;
+        }
+        const text = await this.environment.files.readTextFile(results);
+        const { numPassedTests } = VitestReport.parse(Project.#report(results, text));
+
+        return numPassedTests === 0 ? TestCode.unmatched : code;
+    }
+
+    /** Report whether a run must have a test that matches its pattern. */
+    static #isMatching(options: TestOptions): boolean {
+        return options.grep !== undefined && (options.mode ?? "run") === "run";
     }
 
     /** Return targets eligible for direct Bun + browser execution, else undefined for Vitest. */
@@ -701,6 +723,7 @@ export class Project {
         // track per-file durations and when the first test process started
         const durations = new Map<string, number>();
         let firstStarted: number | undefined;
+        const codes: number[] = [];
 
         // run Bun targets concurrently when independent, capping total workers to MOST_WORKERS
         if (direct.bun.length > 0) {
@@ -722,6 +745,10 @@ export class Project {
                 readonly provided: Readonly<Record<string, unknown>>;
                 readonly teardowns: readonly (() => Promise<void> | void)[];
             }[] = [];
+            const { files } = this.environment;
+            const results = Project.#isMatching(options)
+                ? await files.makeTemporaryDirectory(BunFileSystem.owned("destack-test-"))
+                : undefined;
             try {
                 for (const target of direct.bun) {
                     const setup = await this.#runBunSetups(target);
@@ -741,22 +768,32 @@ export class Project {
                 );
                 firstStarted = this.environment.clock.now();
                 let next = 0;
-                const codes: number[] = [];
                 const runNext = async (): Promise<void> => {
                     while (next < runs.length) {
                         const run = runs[next];
+                        const report =
+                            results === undefined ? undefined : join(results, `${next}.xml`);
                         next += 1;
                         if (run === undefined) {
                             return;
                         }
                         const runStarted = this.environment.clock.now();
-                        const exited = await this.environment.process.spawn(run.command, {
+                        const reporting =
+                            report === undefined
+                                ? []
+                                : ["--reporter=junit", `--reporter-outfile=${report}`];
+                        const command = [...run.command, ...reporting];
+                        const exited = await this.environment.process.spawn(command, {
                             workingDirectory: this.directory,
                             variables: run.variables,
                             stdout: "inherit",
                             stderr: "inherit",
                         }).exited;
-                        codes.push(exited);
+                        const isUnmatched =
+                            exited === 0 &&
+                            report !== undefined &&
+                            Project.#isUnmatched(await files.readTextFile(report));
+                        codes.push(isUnmatched ? TestCode.unmatched : exited);
                         if (exited === 0 && run.files.length > 0) {
                             const perFile = Math.max(
                                 0,
@@ -771,15 +808,18 @@ export class Project {
                 await Promise.all(
                     Array.from({ length: Math.min(workers, runs.length) }, () => runNext()),
                 );
-                const failed = codes.find((code) => code !== 0);
-                if (failed !== undefined) {
-                    return { code: failed, durations, firstStarted };
+                const code = TestCode.join(codes);
+                if (code !== TestCode.passed && code !== TestCode.unmatched) {
+                    return { code, durations, firstStarted };
                 }
             } finally {
                 for (const { teardowns } of prepared.toReversed()) {
                     for (const teardown of teardowns.toReversed()) {
                         await teardown();
                     }
+                }
+                if (results !== undefined) {
+                    await files.remove(results, { recursive: true, force: true });
                 }
             }
         }
@@ -801,10 +841,17 @@ export class Project {
                 }
             }
 
-            return { code, durations, firstStarted };
+            codes.push(code);
         }
 
-        return { code: 0, durations, firstStarted };
+        return { code: TestCode.join(codes), durations, firstStarted };
+    }
+
+    /** Report whether Bun's JUnit report counts no test that ran. */
+    static #isUnmatched(report: string): boolean {
+        const [, tests, skipped] = present(JUNIT_TOTALS.exec(report), "the totals of a report");
+
+        return tests === skipped;
     }
 
     /** Run a target's global setups in-process and collect its provided context and teardowns. */

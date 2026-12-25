@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test } from "@destack/test";
+import { TestCode } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
 import { Project } from "./project.ts";
 
@@ -119,5 +120,26 @@ test("refuse a package declaration a host cannot load", async () => {
             "export default definePackage(...) from src/package.ts",
         ],
         ["src/package.ts", "declaration", "the declaration is invalid"],
+    ]);
+});
+
+test("tell a pattern without a test from a passed run", async () => {
+    // write a package with one test
+    const directory = await scratchPackage({
+        "src/count.test.ts": [
+            'import { expect, test } from "bun:test";',
+            "",
+            'test("count one", () => {',
+            "    expect(1).toBe(1);",
+            "});",
+            "",
+        ].join("\n"),
+    });
+    const project = await Project.open(directory, testHost());
+
+    // run it by a pattern that matches, then by one that does not
+    expect([await project.test({ grep: "count" }), await project.test({ grep: "add" })]).toEqual([
+        TestCode.passed,
+        TestCode.unmatched,
     ]);
 });
