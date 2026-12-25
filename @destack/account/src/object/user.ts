@@ -129,6 +129,7 @@ export const user = defineObject(
         }),
         accept: method.mutation({
             title: t.context("action")`Accept invitation`,
+            icon: "check",
             permission: "open",
             input: schema.object({
                 /** The invitation to accept, one of the user's. */

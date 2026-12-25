@@ -195,22 +195,29 @@ export const client = defineObject(
         /** Link the calling session to a client by a proof of one of its keys. */
         link: method.mutation({
             title: t.context("action")`Link`,
+            icon: "link",
             permission: "write",
             input: schema.object({ proof: CompactProof }),
         }),
         /** Store a browser client's Web Push subscription. */
         subscribe: method.mutation({
             title: t.context("action")`Subscribe`,
+            icon: "bell-ring",
             permission: "write",
             input: schema.object({ push: PushSubscription }),
         }),
         /** Forget a client's Web Push subscription, as its push service no longer knows it. */
         unsubscribe: method.mutation({
             title: t.context("action")`Unsubscribe`,
+            icon: "bell-off",
             permission: "unsubscribe",
         }),
         /** Withdraw a client with its keys and sessions. */
-        revoke: method.mutation({ title: t.context("action")`Revoke`, permission: "revoke" }),
+        revoke: method.mutation({
+            title: t.context("action")`Revoke`,
+            icon: "ban",
+            permission: "revoke",
+        }),
         /** Record the client's proven contact now. */
         report: method.mutation({
             title: t.context("action")`Report`,

@@ -84,9 +84,14 @@ export const session = defineObject(
         },
     },
     (method) => ({
-        revoke: method.mutation({ title: t.context("action")`Revoke`, permission: "revoke" }),
+        revoke: method.mutation({
+            title: t.context("action")`Revoke`,
+            icon: "ban",
+            permission: "revoke",
+        }),
         revokeOthers: method.mutation({
             title: t.context("action")`Revoke others`,
+            icon: "ban",
             permission: "revoke",
         }),
         link: method.update({ visibility: "package", fields: ["client"] }),

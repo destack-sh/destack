@@ -240,6 +240,7 @@ export const space = defineObject(
         /** Move a space to another address within its account. */
         rename: method.mutation({
             title: t.context("action")`Rename`,
+            icon: "pencil",
             permission: "manage",
             input: schema.object({
                 /** The new address. */

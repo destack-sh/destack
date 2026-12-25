@@ -90,7 +90,11 @@ export const key = defineObject(
             isPredicted: false,
         }),
         enroll: method.create({ visibility: "package" }),
-        revoke: method.mutation({ title: t.context("action")`Revoke`, permission: "revoke" }),
+        revoke: method.mutation({
+            title: t.context("action")`Revoke`,
+            icon: "ban",
+            permission: "revoke",
+        }),
     }),
 );
 /** A persisted key record. */

@@ -288,9 +288,17 @@ export const machine = defineObject(
             permission: "relay",
             input: EndpointRelay,
         }),
-        enable: method.mutation({ title: t.context("action")`Enable`, permission: "operate" }),
+        enable: method.mutation({
+            title: t.context("action")`Enable`,
+            icon: "power",
+            permission: "operate",
+        }),
         drain: method.mutation({ title: t.context("action")`Drain`, permission: "operate" }),
-        disable: method.mutation({ title: t.context("action")`Disable`, permission: "operate" }),
+        disable: method.mutation({
+            title: t.context("action")`Disable`,
+            icon: "power-off",
+            permission: "operate",
+        }),
         /** Record the machine leaving its home, as the home sees its last live link close. */
         leave: method.mutation({ title: t.context("action")`Leave`, permission: "delete" }),
         /** Record what the machine runs now, replacing the last report. */
@@ -325,6 +333,7 @@ export const machine = defineObject(
         }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
+            icon: "pencil",
             permission: "write",
             input: schema.object({
                 /** The new name. */
