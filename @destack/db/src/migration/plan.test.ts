@@ -876,6 +876,75 @@ test("drop indexed columns safely", async () => {
     }).toEqual({ unapplied: [], rows: [{ id: "a", name: "laptop" }] });
 });
 
+/** Build the columns of a machine table. */
+function machineColumns() {
+    return {
+        id: text("id").primaryKey(),
+        ownerId: text("owner_id").notNull(),
+        ownerType: text("owner_type").notNull(),
+        hostId: text("host_id").notNull(),
+        hostType: text("host_type").notNull(),
+    };
+}
+
+test("replace indexes over existing rows", async () => {
+    // declare an index and a unique constraint, then others over the same columns
+    const before = defineTable(
+        "machine",
+        machineColumns(),
+        {
+            constraints: (columns) => [
+                index("machine_host").on(columns.hostType, columns.hostId),
+                unique("machine_one").on(columns.ownerType, columns.ownerId),
+            ],
+        },
+        CURRENT_RELEASE,
+    );
+    const after = defineTable(
+        "machine",
+        machineColumns(),
+        {
+            constraints: (columns) => [
+                index("machine_host_id").on(columns.hostId),
+                unique("machine_one").on(columns.ownerId, columns.ownerType),
+            ],
+        },
+        CURRENT_RELEASE,
+    );
+    const database = await open([]);
+    await database.migrate([before], { scope: TEST_SCOPE });
+    await database.run(
+        sql`INSERT INTO ${before} (id, owner_id, owner_type, host_id, host_type) VALUES ('a', 'ada', 'user', 'lab', 'space')`,
+    );
+
+    // migrate, then find nothing left to change
+    const plan = await database.migrate([after], { scope: TEST_SCOPE });
+    const again = await database.migrate([after], { scope: TEST_SCOPE });
+    expect({
+        plan: review(plan),
+        again: review(again),
+        rows: await database.select().from(after),
+        refused: await refusal(
+            database.run(
+                sql`INSERT INTO ${after} (id, owner_id, owner_type, host_id, host_type) VALUES ('b', 'ada', 'user', 'lab', 'space')`,
+            ),
+        ),
+    }).toEqual({
+        plan:
+            TestDatabase.target() === "sqlite"
+                ? [`fallible replace table/${table(after)}: rebuild table: constraints`]
+                : [
+                      `safe delete table/${table(after)}/constraint/${indexName(after, "machine_one")}: drop constraint ${indexName(after, "machine_one")}`,
+                      `safe delete table/${table(after)}/index/${indexName(after, "machine_host")}: drop index ${indexName(after, "machine_host")}`,
+                      `fallible create table/${table(after)}/constraint/${indexName(after, "machine_one")}: add constraint ${indexName(after, "machine_one")}`,
+                      `safe create table/${table(after)}/index/${indexName(after, "machine_host_id")}: create index ${indexName(after, "machine_host_id")}`,
+                  ],
+        again: [],
+        rows: [{ id: "a", ownerId: "ada", ownerType: "user", hostId: "lab", hostType: "space" }],
+        refused: ["CONFLICT", "ROW_EXISTS", "a record with the same unique key already exists"],
+    });
+});
+
 test("rename drop add and index columns", async () => {
     const database = await open([taskTwo]);
     await database.migrate([taskOne], { scope: TEST_SCOPE });
