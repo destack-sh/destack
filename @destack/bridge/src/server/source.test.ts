@@ -502,11 +502,20 @@ async function open() {
         writes: number;
         /** Whether the loan is taken back. */
         isTaken: boolean;
+        /** The account of the loan. */
+        account: string;
         /** What is over the limit of the provider. */
         limited: "nothing" | "writes" | "all";
         /** What happens as a write arrives. */
         onWrite: (() => Promise<void>) | undefined;
-    } = { answers: 0, writes: 0, isTaken: false, limited: "nothing", onWrite: undefined };
+    } = {
+        answers: 0,
+        writes: 0,
+        isTaken: false,
+        account: "ada@example.org",
+        limited: "nothing",
+        onWrite: undefined,
+    };
     simulation.network.server("api.example.org").http({
         hostname: "api.example.org",
         port: 443,
@@ -662,7 +671,7 @@ async function open() {
                                         );
                                     }
 
-                                    return { account: ACCOUNT, title: "ada@example.org" };
+                                    return { account: ACCOUNT, title: lost.account };
                                 },
                                 run: async (_packageId, exported, input, functions) => {
                                     if (!served.isInstalled) {
@@ -1717,6 +1726,62 @@ test("send a change once the provider takes requests again", async () => {
         writes: ["One", "Unreachable", []],
         all: ["One", "Unreachable", []],
         nothing: ["Two", "Synced", []],
+    });
+});
+
+test("go on with a new loan of the same account alone", async () => {
+    // follow two items, then change one and make one while the loan is gone
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    const given = { version: 1, isLocked: false };
+    api.set("a", { key: "a", values: { title: "One", notes: "" }, ...given });
+    api.set("b", { key: "b", values: { title: "Two", notes: "" }, ...given });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const target = { spaceId: scope, id, loan: LOAN };
+    lost.isTaken = true;
+    const one = nth(
+        (await entries.findMany({ scope })).filter(({ title }) => title === "One"),
+        0,
+    );
+    await entries.update({ spaceId: scope, id: one.id, revision: one.revision, title: "First" });
+    await entries.create({ spaceId: scope, parent: { id: parent.id }, title: "Three", notes: [] });
+    const read = async () => {
+        await settle();
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const { conditions, title } = nth(await sources.findMany({ scope }), 0);
+        const here = (await entries.findMany({ scope })).map((each) => each.title ?? "");
+
+        return {
+            here: here.toSorted(),
+            there: [...api.values()].map(({ values }) => values.title).toSorted(),
+            synced: conditions["synced"]?.reason,
+            title,
+        };
+    };
+    const gone = await read();
+
+    // lend another account, which sees nothing of the calendar
+    const kept = [...api];
+    api.clear();
+    Object.assign(lost, { isTaken: false, account: "bob@example.org" });
+    await sources.connect(target);
+    const other = await read();
+
+    // lend the same account anew
+    for (const [key, each] of kept) {
+        api.set(key, each);
+    }
+    lost.account = "ada@example.org";
+    await sources.connect(target);
+    const waiting = { here: ["First", "Three", "Two"], title: "ada@example.org" };
+    expect({ gone, other, again: await read() }).toEqual({
+        gone: { ...waiting, there: ["One", "Two"], synced: "Unauthorized" },
+        other: { ...waiting, there: [], synced: "Unauthorized" },
+        again: { ...waiting, there: ["First", "Three", "Two"], synced: "Synced" },
     });
 });
 

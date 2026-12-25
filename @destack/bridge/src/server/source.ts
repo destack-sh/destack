@@ -937,9 +937,13 @@ class SourcePass {
             },
         );
 
-        // name the account, for whoever sees the source
-        if (this.#row.title !== title) {
+        // record the account of the first pass
+        if (this.#row.title === null) {
             await this.#observe(undefined, { title });
+        }
+        // refuse any other account
+        else if (this.#row.title !== title) {
+            throw unavailable("Unauthorized");
         }
 
         return account;
