@@ -4,6 +4,9 @@ import { read, run } from "../distribution/command.ts";
 import { CHECKOUT } from "../distribution/checkout.ts";
 import { readCommit } from "../distribution/distribution.ts";
 
+/** The longest text GitHub takes for a release, in characters. */
+const NOTES_LENGTH = 125_000;
+
 /** Record a published release as its version tag and a GitHub Release listing its commits. */
 export async function recordRelease(environment: Environment<HostCapability>): Promise<void> {
     // read the published version and the commit it was built from
@@ -22,10 +25,16 @@ export async function recordRelease(environment: Environment<HostCapability>): P
     );
     const previous = tags.split("\n").find((tag) => tag !== "");
     const log = ["log", "--format=- %s", `${previous}..${commit}`];
-    const notes =
+    const commits =
         previous === undefined
             ? "The first release.\n"
             : await read("git", log, environment, CHECKOUT);
+
+    // link the comparison of a release with more commits than its notes take
+    const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository } =
+        environment.process.variables;
+    const comparison = `${server}/${repository}/compare/${previous}...v${version}`;
+    const notes = commits.length <= NOTES_LENGTH ? commits : `${comparison}\n`;
 
     // tag the commit and publish the release with its notes
     const { files } = environment;
