@@ -244,7 +244,7 @@ export class DeviceElection {
         module: URL,
         name: string,
         request: Promise<JsonObject>,
-        environment: Environment<"storage" | "workers">,
+        environment: Environment<"storage" | "workers" | "display">,
         takePreloaded?: () => ReturnType<Environment<"workers">["workers"]["start"]> | undefined,
     ): BrowserTabWorker {
         return async (fail, signal) => {
@@ -264,10 +264,18 @@ export class DeviceElection {
                     (Worker) => new Worker(module, { type: "module", name: `destack:${name}` }),
                 );
 
+            // end it as the page leaves, which frees its locks
+            const closed = Promise.withResolvers<void>();
+            const leave = environment.display.onLeave(() => end());
+            const end = () => {
+                leave[Symbol.dispose]();
+                worker.terminate();
+                closed.resolve();
+            };
+
             // follow the worker's answers from its start, telling of a failure at any time
             let isServing = false;
             const serving = Promise.withResolvers<void>();
-            const closed = Promise.withResolvers<void>();
             serving.promise.catch(() => undefined);
             const refuse = (message: string, stack?: string) => {
                 // keep the worker's failure and stack as the cause
@@ -313,7 +321,7 @@ export class DeviceElection {
                     Promise.race([request, leaving.then(() => request)]),
                 )
                 .catch((error: unknown) => {
-                    worker.terminate();
+                    end();
                     throw error;
                 });
             worker.postMessage(asked);
@@ -324,7 +332,7 @@ export class DeviceElection {
                     Promise.race([serving.promise, leaving]),
                 )
                 .catch((error: unknown) => {
-                    worker.terminate();
+                    end();
                     throw error;
                 });
 
@@ -335,7 +343,7 @@ export class DeviceElection {
                 worker.postMessage({ kind: "close" });
                 await Promise.race([closed.promise, late]);
                 waiting.abort();
-                worker.terminate();
+                end();
             };
         };
     }

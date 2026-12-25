@@ -67,6 +67,32 @@ test("stop the started worker when its request fails", async () => {
     expect(stopped?.aborted).toBe(true);
 });
 
+test("stop a worker as its page leaves", async () => {
+    // define a device worker that serves and never closes, as a page in the browser's cache freezes it
+    await using simulation = testSimulation();
+    let stopped: AbortSignal | undefined;
+    simulation.workers.define(DEVICE, (scope, _environment, signal) => {
+        stopped = signal;
+        scope.addEventListener("message", () => scope.postMessage({ kind: "serving" }));
+    });
+
+    // let a page lead, then leave
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const page = DeviceElection.start(
+        "notes",
+        "build-1",
+        DeviceElection.worker(DEVICE, "notes", Promise.resolve({}), environment),
+        environment,
+    );
+    onTestFinished(() => page.close());
+    await simulation.idle();
+    const isStoppedBefore = stopped?.aborted;
+    environment.display.leave();
+
+    // expect the worker to stop at once, with no time for an answer
+    expect([isStoppedBefore, stopped?.aborted]).toEqual([false, true]);
+});
+
 test("leave a device whose worker fails while it serves", async () => {
     // define a device worker that fails once told to
     await using simulation = testSimulation();
