@@ -30,27 +30,35 @@ test("take one port block per local universe on this computer", async () => {
 });
 
 test("read the commit of each app checkout", async () => {
-    // keep a committed app, one without a commit and one without a repository
+    // keep a committed app, one without a commit, one without a repository and another publisher's
     const host = testHost();
     const { files } = host;
     const home = await files.makeTemporaryDirectory("destack-apps-");
     onTestFinished(() => files.remove(home, { recursive: true }));
     const environment = { ...host, host: { ...host.host, home } };
-    const scope = join(home, "Destack", "destack.app", "@destack");
+    const root = join(home, "Destack", "destack.app");
     const git = async (app: string, ...words: string[]) =>
-        await Command.run(environment, ["git", "-C", join(scope, app), ...words], {});
-    for (const app of ["calendar", "contacts", "tasks"]) {
-        await files.mkdir(join(scope, app), { recursive: true });
+        await Command.run(environment, ["git", "-C", join(root, app), ...words], {});
+    for (const app of ["@bridge/ics", "@destack/contacts", "@destack/tasks", "@other/notes"]) {
+        await files.mkdir(join(root, app), { recursive: true });
     }
-    await git("contacts", "init", "--quiet");
-    await git("tasks", "init", "--quiet");
+    await git("@destack/contacts", "init", "--quiet");
+    await git("@destack/tasks", "init", "--quiet");
     const identity = ["-c", "user.name=ada", "-c", "user.email=ada@example.test"];
-    await git("tasks", ...identity, "commit", "--quiet", "--allow-empty", "-m", "add tasks");
-    const { output } = await git("tasks", "rev-parse", "HEAD");
+    await git(
+        "@destack/tasks",
+        ...identity,
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "add tasks",
+    );
+    const { output } = await git("@destack/tasks", "rev-parse", "HEAD");
 
     // expect a commit for the committed app alone
     expect(await LocalUniverse.apps(environment)).toEqual([
-        { name: "@destack/calendar", commit: undefined },
+        { name: "@bridge/ics", commit: undefined },
         { name: "@destack/contacts", commit: undefined },
         { name: "@destack/tasks", commit: output.trim() },
     ]);
