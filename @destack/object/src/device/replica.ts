@@ -3324,19 +3324,18 @@ export class DeviceReplica<
                 return follower.key;
             },
             watches,
-            candidates: async (of, named) => {
+            candidates: async (of, extent, named, scopes) => {
                 // match every related row
                 if (named === undefined) {
-                    return await EVERYONE.candidates(of);
+                    return await EVERYONE.candidates(of, extent);
                 }
 
                 // match the rows of other scopes beside the scope's candidates
+                const own = await follower.candidates(of, extent, named, scopes);
                 const elsewhere = Condition.render({ scope: { ne: this.$scope } }, of);
 
-                return sql`(${elsewhere} OR ${await follower.candidates(of, named)})`;
+                return extent === "all" || own === "all" ? own : sql`(${elsewhere} OR ${own})`;
             },
-            isExact: (of, named, scopes) =>
-                (named === undefined ? EVERYONE : follower).isExact(of, named, scopes),
             visible: async (of, rows, position, named) => {
                 // show every related row
                 if (named === undefined) {

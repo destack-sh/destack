@@ -345,10 +345,7 @@ test("list forty reports in the statements of one", async () => {
     await count();
 
     // expect the same statements for both
-    const statements = [
-        ["SELECT", "destack__access__relationship", 1],
-        ["WITH", "destack__access__relationship", 3],
-    ];
+    const statements = [["SELECT", "destack__access__relationship", 4]];
     expect([one, await count()]).toEqual([
         { length: 1, statements },
         { length: 40, statements },

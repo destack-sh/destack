@@ -251,29 +251,32 @@ export class Follower implements Audience {
         return this.#authorization.access.scopes[0];
     }
 
-    /** Match the rows of a table the caller may list, which `visible` decides unless exact. */
-    async candidates(table: Table, permission?: string): Promise<SQL> {
+    /** Match the rows that `visible` may keep, or those of them that it keeps for sure. */
+    async candidates(
+        table: Table,
+        extent: "some" | "all",
+        permission?: string,
+        scopes?: "every" | readonly string[],
+    ): Promise<"all" | SQL> {
         // leave replica records to their queries and unlisted tables empty
         const listing = this.#listing(table, permission);
         if (listing === "query") {
-            return sql`true`;
+            return "all";
         } else if (listing === "none") {
             return sql`false`;
         }
-        // match every row at its home in another scope, or published here, each decided apart
+        // decide each row at its home in another scope, or published here
         else if (
             this.#isElsewhere(listing.object) ||
             this.#authorization.isTarget(listing.object)
         ) {
-            return sql`true`;
+            return extent === "all" ? sql`false` : "all";
         }
 
         // match the candidates of the query's permission
-        return await this.#authorization.candidates(
-            listing.object,
-            listing.permission,
-            listing.required,
-        );
+        const { object, permission: listed, required } = listing;
+
+        return await this.#authorization.candidates(object, listed, extent, required, scopes);
     }
 
     /** Refuse a query of a type whose `list` the caller's grant does not give. */
@@ -304,34 +307,6 @@ export class Follower implements Audience {
                 data: { permission: listing.permission, scope, objectId: null, grant },
             },
         );
-    }
-
-    /** Report whether the candidates match exactly. */
-    isExact(table: Table, permission?: string, scopes?: "every" | readonly string[]): boolean {
-        // leave replica records and unlisted tables to their SQL conditions
-        const listing = this.#listing(table, permission);
-        if (listing === "query" || listing === "none") {
-            return true;
-        }
-        // decide elsewhere rows, published targets, and reads outside the followed scope in memory
-        else if (
-            this.#isElsewhere(listing.object) ||
-            this.#authorization.isTarget(listing.object) ||
-            scopes === undefined ||
-            scopes === "every" ||
-            scopes.length === 0 ||
-            !scopes.every((scope) => scope === this.#scope)
-        ) {
-            return false;
-        }
-
-        // decide by the listing's permissions
-        const { object, permission: listed, required } = listing;
-
-        return this.#authorization.isExact(object, [
-            listed,
-            ...(required === undefined ? [] : [required]),
-        ]);
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */

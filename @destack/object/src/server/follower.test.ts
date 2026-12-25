@@ -1493,7 +1493,7 @@ test("replicate each person once", async () => {
     expect(await replicated()).toEqual([bob, cy]);
 });
 
-test("report exact candidates within the followed scope alone", async () => {
+test("allow an owner's rows without a decision", async () => {
     // open a notes space where alice is an owner and bob has no scope-wide access
     const alice = principal.user.reference(Scope.universe.id, users.alice);
     const bob = principal.user.reference(Scope.universe.id, users.bob);
@@ -1514,26 +1514,27 @@ test("report exact candidates within the followed scope alone", async () => {
         AccessContext.of(Caller.of(bob), served.environment.clock.now()),
     );
 
-    // expect exact candidates for each caller in the followed scope alone
-    expect({
-        ownerInScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, [
-            deviceFixture.spaceId,
-        ]),
-        ownerWithoutScopes: ownerFollower.isExact(noteFixture.notebook.table),
-        ownerEveryScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, "every"),
-        ownerOtherScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, [
-            Scope.universe.id,
-        ]),
-        bobInScope: bobFollower.isExact(noteFixture.notebook.table, undefined, [
-            deviceFixture.spaceId,
-        ]),
-    }).toEqual({
-        ownerInScope: true,
-        ownerWithoutScopes: false,
-        ownerEveryScope: false,
-        ownerOtherScope: false,
-        bobInScope: true,
+    // write a notebook, and read the rows that each caller has for sure
+    const client = served.as(users.alice).client(noteFixture.notesPackage);
+    const { id } = await client.notebook.create({ spaceId: deviceFixture.spaceId, name: "Plans" });
+    const { table } = noteFixture.notebook;
+    const rows = async (follower: Follower) => {
+        const reach = await follower.candidates(table, "all");
+
+        return await served.database
+            .select({ id: table.id })
+            .from(table)
+            .where(reach === "all" ? undefined : reach);
+    };
+    expect({ owner: await rows(ownerFollower), bob: await rows(bobFollower) }).toEqual({
+        owner: [{ id }],
+        bob: [],
     });
+
+    // leave no row of the space to a decision for the owner alone
+    const scopes = [deviceFixture.spaceId];
+    expect(await ownerFollower.candidates(table, "all", undefined, scopes)).toBe("all");
+    expect(await bobFollower.candidates(table, "all", undefined, scopes)).not.toBe("all");
 });
 
 /** Follow a server's replicas until they are at the home database's position, until test end. */

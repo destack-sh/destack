@@ -4,7 +4,7 @@ import { type Manager, AccessContext, Caller, type Permission } from "@destack/a
 import { ObjectError } from "../error/error.ts";
 import * as access from "@destack/access";
 import { earliest, type Authorizer, type ResolveOptions, Access } from "@destack/access/authorizer";
-import { type Condition, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
+import { and, type Condition, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
 import { nth, present, schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
@@ -121,43 +121,50 @@ export class Authorization extends access.Authorization {
         });
     }
 
-    /** Match a superset of the rows the caller may have a permission on, which `filter` decides. */
+    /** Match the rows that `filter` may keep, or those of them that it keeps for sure. */
     async candidates(
         object: ObjectType,
         permission: Permission,
+        extent: "some" | "all",
         required?: Permission,
-    ): Promise<SQL> {
-        // match every row of storage outside the database, and every row once the transaction wrote what decides access
-        const table = object.table;
-        const isDeciding =
-            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
+        scopes: "every" | readonly string[] = "every",
+    ): Promise<"all" | SQL> {
+        // leave rows stored elsewhere and uncommitted access writes to a decision each
+        const { decidingTables } = this.authorizer.schema;
+        const isDeciding = this.transaction.changes.writes(decidingTables) > 0;
         if (object.storage !== "durable" || isDeciding) {
-            return sql`true`;
+            return extent === "all" ? sql`false` : "all";
         }
 
-        // match the caller's candidates, and the rows of other scopes, which `filter` decides as replicas
+        // leave out what the caller has on every row of its own scope
         const named = required === undefined ? [permission] : [permission, required];
-        const permitted = await this.authorizer.candidates(this.snapshot, named, this.access, {
-            source: table,
-            isHome: true,
-        });
-        const isReplica = sql<boolean>`${table[TABLE].column("scope")} <> ${this.access.scope}`;
+        const isHome = this.#isHome(scopes);
+        const isWhole = isHome && named.every((each) => this.access.hasEverywhere(each));
+        if (extent === "all" && isWhole && this.snapshot.position === undefined) {
+            return "all";
+        }
 
-        return or(isReplica, permitted);
+        // match the caller's candidates in its own scope
+        const options = { source: object.table, isHome: true };
+        const own = await this.authorizer.candidates(
+            this.snapshot,
+            named,
+            this.access,
+            extent,
+            options,
+        );
+        const scope = object.table[TABLE].column("scope");
+        if (extent === "all") {
+            return and(sql`${scope} = ${this.access.scope}`, own);
+        }
+
+        // add the rows of other scopes, which `filter` decides as replicas
+        return isHome ? own : or(sql`${scope} <> ${this.access.scope}`, own);
     }
 
-    /** Report whether SQL alone decides a type's rows by some permissions. */
-    isExact(object: ObjectType, permissions: readonly Permission[]): boolean {
-        // leave rows stored elsewhere, uncommitted access writes and past positions to rows in hand
-        const { decidingTables } = this.authorizer.schema;
-        const isStored = object.storage === "durable" && this.snapshot.position === undefined;
-        const isDeciding = this.transaction.changes.writes(decidingTables) > 0;
-
-        return (
-            isStored &&
-            !isDeciding &&
-            permissions.every((each) => this.authorizer.isExact(each, this.access))
-        );
+    /** Report whether some scopes are the caller's own alone. */
+    #isHome(scopes: "every" | readonly string[]): boolean {
+        return scopes !== "every" && scopes.every((scope) => scope === this.access.scope);
     }
 
     /** Match exactly the rows the caller may have a permission on, for reads of related rows. */
@@ -167,17 +174,17 @@ export class Authorization extends access.Authorization {
         required?: Permission,
         where: Condition = {},
     ): Promise<SQL> {
-        // match exactly where SQL decides
+        // take the candidates where none needs a decision
         const table = object.table;
-        const named = required === undefined ? [permission] : [permission, required];
-        if (this.isExact(object, named)) {
-            return await this.authorizer.candidates(this.snapshot, named, this.access, {
-                source: table,
-            });
+        const reach = await this.candidates(object, permission, "some", required);
+        const some = reach === "all" ? sql`true` : reach;
+        const all = await this.candidates(object, permission, "all", required);
+        if (all === "all") {
+            return some;
         }
 
-        // decide the candidates as a list does, one past the bound
-        const candidates = await this.candidates(object, permission, required);
+        // decide the others as a list does, one past the bound
+        const candidates = and(sql`NOT coalesce(${all}, false)`, some);
         const rows = await this.snapshot.ordered(table, {
             where,
             orderBy: { id: "asc" },
@@ -207,12 +214,9 @@ export class Authorization extends access.Authorization {
                 `relation read of ${object.name} is invalid: reads more than ${MAX_READABLE_ROWS} rows`,
             );
         }
-        if (rows.length === 0) {
-            return sql`false`;
-        }
         const ids = JSON.stringify(rows.map((row) => row["id"]));
 
-        return listed(table[TABLE].column("id"), sql`${ids}`);
+        return or(all, listed(table[TABLE].column("id"), sql`${ids}`));
     }
 
     /** Filter the rows in hand the caller has a permission on, and a required one too. */
