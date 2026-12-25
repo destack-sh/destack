@@ -370,7 +370,7 @@ export function controlState(
                 const context = ObjectController.context(
                     store,
                     notice,
-                    verb,
+                    undefined,
                     originated,
                     reconciliation,
                 );
