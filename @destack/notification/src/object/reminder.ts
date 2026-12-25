@@ -60,7 +60,6 @@ export const reminder = defineObject(
                 unique: true,
                 nullsNotDistinct: true,
             },
-            source: { kind: "index", on: ["source"] },
             dueAt: { kind: "index", on: ["dueAt"] },
         },
         access: {
