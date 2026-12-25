@@ -1,4 +1,5 @@
 export * as schema from "./validate/index.ts";
+export { skipUnknown } from "./validate/unknown.ts";
 export * from "./compare/index.ts";
 export * from "./identifier/index.ts";
 export * from "./version/index.ts";
