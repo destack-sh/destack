@@ -162,6 +162,7 @@ A view reads its live data with hooks.
 | --------------------------- | ------------------------------------------------------ |
 | `useClient`                 | the object types to read and write                     |
 | `useQuery`                  | the result of a query, after each change               |
+| `useInfiniteQuery`          | the first rows of a list, and more as asked            |
 | `useObject`                 | one object by its reference, in any scope              |
 | `useSync`                   | the connection and the changes still waiting           |
 | `useTextField`              | a collaborative text field, a `TextBuffer` per opening |

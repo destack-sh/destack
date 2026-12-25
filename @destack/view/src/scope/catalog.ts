@@ -34,7 +34,13 @@ import {
 } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
 import { useEnvironment, useView } from "../page/context.ts";
-import { type QueryAccessor, useClient, useQuery } from "./query.ts";
+import {
+    type InfiniteQueryAccessor,
+    type QueryAccessor,
+    useClient,
+    useLimit,
+    useQuery,
+} from "./query.ts";
 import { useSetting } from "./scope.ts";
 import type { LocationList } from "../location/location.ts";
 import { useOutlet } from "../location/outlet.tsx";
@@ -46,6 +52,13 @@ const LAYOUT_NAME_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 /** The letters a saved layout's name draws: 36^8 names, far past a type's few dozen layouts. */
 const LAYOUT_NAME_LETTERS = 8;
+
+/** The displays that read the first objects of each group, and more as a person scrolls. */
+const LIMITED_DISPLAYS: ReadonlySet<Layout["display"]["kind"]> = new Set([
+    "list",
+    "table",
+    "board",
+]);
 
 /** A layout the space saved, as its queries find it. */
 type LayoutRow = FindResult<typeof layout, typeof layout>;
@@ -287,6 +300,7 @@ export interface LayoutSource<Row extends ObjectRow> {
         readonly where: JsonCondition;
         readonly phase?: QueryPhase;
         readonly window?: TimeScale;
+        readonly limit?: number;
     }) => ObjectQuery<readonly ObjectGroup<Row>[]>;
     /** Measure the totals of the objects a layout shows. */
     readonly totals: (options: {
@@ -337,6 +351,8 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly #window: Accessor<TimeScale | undefined>;
     /** Replace the time a calendar shows. */
     readonly #setWindow: (window: TimeScale) => void;
+    /** How many objects of each group it reads. */
+    readonly #limit: ReturnType<typeof useLimit>;
 
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
@@ -405,14 +421,16 @@ export class LayoutQuery<Row extends ObjectRow> {
         );
 
         // follow the layout's groups of the objects, and their totals
-        this.groups = useQuery(() =>
+        const groups = (limit: number) =>
             source.groups({
                 layout: this.#placed(),
                 where: this.filtered(),
                 ...this.#phased(),
                 ...this.#windowed(),
-            }),
-        );
+                ...(this.#isLimited() ? { limit } : {}),
+            });
+        this.#limit = useLimit(groups);
+        this.groups = useQuery(() => groups(this.#limit.limit()));
         this.totals = deferred(
             useQuery(() =>
                 source.totals({
@@ -483,6 +501,27 @@ export class LayoutQuery<Row extends ObjectRow> {
         return ObjectDisplay.isTimed(ungrouped.display)
             ? { ...ungrouped, children: "flat" }
             : this.layout();
+    }
+
+    /** Report whether it reads the first objects of each group alone. */
+    #isLimited(): boolean {
+        const { display, groupBy = [] } = this.#placed();
+
+        return LIMITED_DISPLAYS.has(display.kind) && this.catalog.type.isLimitable(groupBy);
+    }
+
+    /** Read whether a group, or one inside it, may have more objects, and how to read them. */
+    more(
+        group: ObjectGroup<Row>,
+    ): Pick<InfiniteQueryAccessor<Row>, "hasNext" | "isFetching" | "fetchNext"> {
+        const { limit, double } = this.#limit;
+
+        return {
+            hasNext: () =>
+                this.#isLimited() && group.leaves().some((each) => each.rows.length >= limit()),
+            isFetching: () => this.groups.status() === "pending",
+            fetchNext: double,
+        };
     }
 
     /** Read the time a calendar shows, none for other displays. */

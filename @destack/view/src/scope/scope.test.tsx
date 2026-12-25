@@ -32,7 +32,15 @@ import { MountRoot, renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createEffect, createSignal, onSettled } from "../solid/reactive.ts";
-import { type SettingState, useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
+import {
+    type SettingState,
+    useClient,
+    useInfiniteQuery,
+    useObject,
+    useQuery,
+    useSetting,
+    useSync,
+} from "./index.ts";
 import { QueryState } from "./query.ts";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -624,6 +632,97 @@ test("follow a changing filter", async () => {
     setTitle("Bread");
     await settle("Bread");
     expect([...new Set(shown)]).toEqual(["Apples", "Bread"]);
+});
+
+test("read more of a long list, and start over for another", async () => {
+    // serve 120 titles, 60 of them apples, as many as a query asks for
+    const { tab } = testWorld();
+    const titles = Array.from({ length: 120 }, (_title, index) =>
+        index % 2 === 0 ? `Apple ${index}` : `Bread ${index}`,
+    );
+    const connection = new Observable(ObjectConnectionState.online);
+    const listOf = (kind: string, limit: number) =>
+        ObjectQuery.of(card, { where: { title: { like: `${kind}%` } }, limit }, connection, () =>
+            Subscription.from<readonly string[]>({
+                ready: Promise.resolve(),
+                read: async () => [],
+                latest: () => undefined,
+                async *watch(signal) {
+                    const value = titles.filter((title) => title.startsWith(kind)).slice(0, limit);
+                    const position = { log: "cards", epoch: "0", sequence: 0 };
+
+                    // answer later, as a server does
+                    await yieldToEventLoop();
+                    yield { value, position, isComplete: true };
+                    await waitAborted(signal);
+                },
+                close: async () => {},
+            }),
+        );
+
+    // list them, with a button that reads more
+    const [kind, setKind] = createSignal("");
+    const Listed = () => {
+        const cards = useInfiniteQuery((limit) => listOf(kind(), limit));
+
+        return (
+            <button type="button" onClick={() => cards.fetchNext()}>
+                {`${cards().length} ${cards.hasNext() ? "more" : "all"}`}
+            </button>
+        );
+    };
+    const mount = ViewMount.of({
+        context: CONTEXT,
+        clients: () => new Map(),
+        signal: new AbortController().signal,
+        open: noSpace,
+    });
+    const { container } = render(
+        () => (
+            <MountRoot mount={mount}>
+                <Loading fallback={undefined}>
+                    <Listed />
+                </Loading>
+            </MountRoot>
+        ),
+        { environment: tab },
+    );
+    const shown: string[] = [];
+    const settle = async (text: string) => {
+        await changed(
+            container,
+            () => {
+                shown.push(container.textContent);
+
+                return container.textContent === text;
+            },
+            RENDER_MILLISECONDS,
+        );
+    };
+    const more = () => container.querySelector("button")?.click();
+    await settle("50 more");
+    shown.length = 0;
+
+    // read the rest in two steps, the second asking for more than there are
+    more();
+    await settle("100 more");
+    more();
+    await settle("120 all");
+
+    // list the apples from their first
+    setKind("Apple");
+    await settle("50 more");
+    more();
+    await settle("60 all");
+
+    // expect no other state between, such as an end before the last row
+    expect(shown.filter((text, index) => text !== shown[index - 1])).toEqual([
+        "50 more",
+        "100 more",
+        "120 all",
+        "50 more",
+        "60 all",
+    ]);
 });
 
 test("stop following a replica's connection once its component goes", async () => {
