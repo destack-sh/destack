@@ -3452,11 +3452,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // derive an action setting each input people set, left out by the declared ones
         const setters = this.derived.setters();
         const set = [...setters].flatMap(([input, action]) => {
-            // take each setter no declared action replaces
+            // take each setter no declared action replaces, and whose value a menu asks for
             const method = updates.get(input);
             const isOffered =
                 !named.has(action.name) &&
-                rows.every((row) => this.isChangeable(row, { field: input })) &&
+                this.setterInput(input, rows)?.isAsked === true &&
                 (method === undefined ||
                     rows.every((row) => this.#runsOn(method, row, context.moment.now)));
 
@@ -3859,6 +3859,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             this.derived.setters().has(input) &&
             rows.every((row) => this.isChangeable(row, { field: input }))
         );
+    }
+
+    /** Find the input of the action that sets a field, absent where people do not set it. */
+    setterInput(
+        this: ObjectType,
+        name: string,
+        rows: readonly Readonly<Record<string, unknown>>[] = [],
+    ): ActionInput | undefined {
+        return this.isSettable(name, rows)
+            ? this.setter(name).inputs.find((input) => input.name === name)
+            : undefined;
     }
 
     /** List the action setting each input people set one value of. */

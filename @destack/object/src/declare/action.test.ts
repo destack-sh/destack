@@ -5,6 +5,7 @@ import { connectBunSqlite } from "@destack/db/bun";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { PackageVersion, PackageId } from "@destack/package";
 import {
+    Hours,
     Identifier,
     type JsonObject,
     JsonValue,
@@ -1514,6 +1515,29 @@ test("offer input setters", () => {
         ["issue.setStatus", "issue.setProject", "issue.setAssignee"],
     ]);
     expect(() => draft.setter("title")).toThrow("object 'draft' has no setter for 'title'");
+});
+
+test("offer no setter that a menu cannot ask for", () => {
+    // keep the setter of the hours, which a page's own input runs
+    const shop = defineObject(
+        {
+            name: "shop",
+            plural: "shops",
+            title: t`${plural(argument("count"), { one: "shop", other: "shops" })}`,
+            scope: Scope.universe.id,
+            fields: {
+                title: field.string().labeled(t`title`),
+                hours: field
+                    .json(Hours)
+                    .optional()
+                    .labeled(t`hours`),
+            },
+            access: { permissions: { write: none() } },
+        },
+        (method) => ({ update: method.update({ permission: "write" }) }),
+    );
+    const offered = shop.actions([{ id: "shop-1" }], [], PERSON).map(({ name }) => name);
+    expect([offered, shop.setter("hours").name]).toEqual([["shop.setTitle"], "shop.setHours"]);
 });
 
 test("read variables by name", async () => {
