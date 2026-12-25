@@ -52,6 +52,7 @@ export const invitation = defineObject(
             table: typeof accessInvitation;
         }>({
             title: t.context("action")`Invite`,
+            icon: "mail-plus",
             kind: "custom",
             permission: "grant",
             input: InvitationInput,
@@ -107,6 +108,7 @@ export const invitation = defineObject(
             table: typeof accessInvitation;
         }>({
             title: t.context("action")`Accept`,
+            icon: "check",
             kind: "custom",
             permission: "read",
             input: Empty,
@@ -132,6 +134,7 @@ export const invitation = defineObject(
             table: typeof accessInvitation;
         }>({
             title: t.context("action")`Delete`,
+            icon: "trash",
             kind: "custom",
             permission: "read",
             input: Empty,

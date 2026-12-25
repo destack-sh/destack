@@ -240,6 +240,7 @@ export const property = defineObject(
         /** Add an option to a select, in its key's hue. */
         addOption: method.mutation({
             title: t.context("action")`Add option`,
+            icon: "plus",
             permission: "write",
             input: OptionLook.extend({ title: OptionTitle }),
             output: schema.object({ key: OptionKey }),
@@ -247,12 +248,14 @@ export const property = defineObject(
         /** Change an option's title, color or icon. */
         setOption: method.mutation({
             title: t.context("action")`Edit option`,
+            icon: "pencil",
             permission: "write",
             input: OptionLook.extend({ key: OptionKey }),
         }),
         /** Move an option before another, or to the end. */
         moveOption: method.mutation({
             title: t.context("action")`Move option`,
+            icon: "move",
             permission: "write",
             input: schema.object({
                 /** The option to move. */
@@ -264,6 +267,7 @@ export const property = defineObject(
         /** Stop offering an option, keeping the values that hold it. */
         archiveOption: method.mutation({
             title: t.context("action")`Archive option`,
+            icon: "archive",
             permission: "write",
             input: schema.object({
                 /** The option to archive. */

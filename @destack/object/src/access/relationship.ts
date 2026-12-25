@@ -263,6 +263,7 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Delete`,
+            icon: "trash",
             kind: "custom",
             permission: "read",
             input: Empty,

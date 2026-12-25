@@ -349,6 +349,7 @@ export class Merge {
         return method
             .mutation({
                 title: t.context("action")`Separate`,
+                icon: "split",
                 success: t`${argument("objects")} separated`,
                 failure: t`Could not separate ${argument("objects")}`,
                 event: t`separated a duplicate from ${argument("objects")}`,

@@ -104,6 +104,7 @@ export const comment = defineObject(
         }),
         reply: method.mutation({
             title: t.context("action")`Reply`,
+            icon: "reply",
             permission: "comment",
             input: schema.object({
                 /** The reply's text. */

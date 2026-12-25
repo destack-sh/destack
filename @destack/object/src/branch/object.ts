@@ -68,11 +68,16 @@ export const branch = defineObject(
         }),
 
         /** Merge an open branch: run its calls in one mutation as their authors and close it. */
-        merge: method.mutation({ title: t.context("action")`Merge`, permission: "merge" }),
+        merge: method.mutation({
+            title: t.context("action")`Merge`,
+            icon: "git-merge",
+            permission: "merge",
+        }),
 
         /** Run some of an open branch's calls on the main line, keeping the rest. */
         pick: method.mutation({
             title: t.context("action")`Pick`,
+            icon: "cherry",
             permission: "merge",
             input: schema.object({
                 /** The positions of the calls to run. */
@@ -89,7 +94,11 @@ export const branch = defineObject(
             }),
         }),
         /** Close an open branch without replaying its calls. */
-        discard: method.mutation({ title: t.context("action")`Discard`, permission: "discard" }),
+        discard: method.mutation({
+            title: t.context("action")`Discard`,
+            icon: "trash",
+            permission: "discard",
+        }),
 
         /** Rebuild an open branch's rows once the main line changed a table they read. */
         rebuild: method.mutation({
