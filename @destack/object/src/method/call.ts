@@ -2263,28 +2263,44 @@ export class MethodCall<
         }
 
         // look for the nearest limited object, from the source outward
-        let { object } = this;
-        let row: Row | undefined = source;
-        while (row !== undefined) {
-            const values = Table.json(object.table, row);
+        const own = Table.json(this.object.table, source);
+        if (own["inheritance"] === "limit") {
+            return { inheritance: "limit" };
+        }
+        for await (const { values } of this.lineage(
+            ObjectReference.safeParse(own["parent"]).data,
+        )) {
             if (values["inheritance"] === "limit") {
                 return { inheritance: "limit" };
             }
-
-            // read the object it is in
-            const parent = ObjectReference.safeParse(values["parent"]).data;
-            const type = parent === undefined ? undefined : this.type(parent);
-            if (parent === undefined || type === undefined) {
-                return {};
-            }
-            object = type;
-            row = await this.read<Table>(type.table).findFirst({
-                where: { id: parent.id },
-                ...type.lifecycle.everyPhase,
-            });
         }
 
         return {};
+    }
+
+    /** Read an object, then each object it is in, from the nearest outward. */
+    async *lineage(
+        first: ObjectReference | undefined,
+    ): AsyncGenerator<{ readonly reference: ObjectReference; readonly values: JsonObject }> {
+        let reference = first;
+        while (reference !== undefined) {
+            // end at a type or an object that is not here
+            const type = this.type(reference);
+            const row: Row | undefined =
+                type &&
+                (await this.read<Table>(type.table).findFirst({
+                    where: { id: reference.id },
+                    ...type.lifecycle.everyPhase,
+                }));
+            if (type === undefined || row === undefined) {
+                return;
+            }
+
+            // give it, then go on with the object it is in
+            const values: JsonObject = Table.json(type.table, row);
+            yield { reference, values };
+            reference = ObjectReference.safeParse(values["parent"]).data;
+        }
     }
 
     /** Save a copy of the target as a template under a title, repeating on a timing. */
@@ -2953,7 +2969,7 @@ export class MethodCall<
 
         // check the permission on a new object with those columns and no relationships, reading none
         const id = this.object.generateId(this.environment);
-        const row = definition.defaults({ ...named, id, scope: this.scope });
+        const row = definition.defaults(this.object.inherit({ ...named, id, scope: this.scope }));
         await this.#requirePermitted(row, "scope", this.authorization.snapshot, "open");
     }
 
