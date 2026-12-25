@@ -147,7 +147,8 @@ export class HandlerClient {
         // read the first row or the rows of a type the installation serves, as the package
         else if (asked.kind === "findFirst" || asked.kind === "findMany") {
             const type = this.#type(asked.table);
-            const reader = asked.columns === "all" ? context.reveal(type) : context.read(type);
+            const reader =
+                asked.columns === "all" ? context.reveal(type) : context.read<Table>(type.table);
             const query = {
                 ...(asked.where === undefined ? {} : { where: asked.where }),
                 ...(asked.orderBy === undefined ? {} : { orderBy: asked.orderBy }),
