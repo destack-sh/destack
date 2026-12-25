@@ -574,6 +574,36 @@ test("list the week's events", () => {
     ]);
 });
 
+test("lead a listed event's title with its icon", () => {
+    // list a whole day with an icon in an agenda
+    const { container } = drawCalendar(
+        "en-GB",
+        "2026-11-18",
+        [
+            {
+                key: "launch",
+                title: "Launch",
+                icon: "contrast",
+                start: "2026-11-18",
+                end: "2026-11-18",
+            },
+        ],
+        "agenda",
+    );
+    const listed = container.querySelector("[data-slot=event-calendar-event]");
+
+    // expect the time, the color's dot and the title, each in a column of its own
+    const columns = [...(listed?.children ?? [])].map((column) => [
+        column.textContent,
+        column.querySelectorAll("[data-slot=icon]").length,
+    ]);
+    expect(columns).toEqual([
+        ["All day", 0],
+        ["", 0],
+        ["Launch", 1],
+    ]);
+});
+
 test("list the days after the date below a phone's month", () => {
     // draw a month on a phone
     const events: readonly CalendarEvent[] = [
