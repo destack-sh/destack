@@ -79,6 +79,8 @@ export interface ProvisionedDefinition<
     readonly kind: Provisioned;
     /** The conditions the type's own controllers decide, each with its controller. */
     readonly conditions?: Readonly<Record<string, string>>;
+    /** The reasons of waiting decisions that only a person ends. */
+    readonly stalls?: readonly string[];
     /** The type of the resources' desired states, for a kind with states. */
     readonly states?: () => ObjectType;
 }
@@ -227,16 +229,23 @@ export const Provisioned = {
             );
         }
 
+        // provision them, unless their kind is external and the type's own controllers decide them
+        const isExternal = provisioned.kind.provisioned.management === "external";
+        const conditions = {
+            ...(isExternal ? {} : { [PROVISIONED_CONDITION]: PROVISION_CONTROLLER }),
+            ...provisioned.conditions,
+        };
+
         // declare, reconcile, bind, share and restore the resources as every kind does
         return {
             ...definition,
             controlled: {
                 approval: true,
-                conditions: {
-                    [PROVISIONED_CONDITION]: PROVISION_CONTROLLER,
-                    ...provisioned.conditions,
-                },
-                finalizers: [PROVISION_CONTROLLER],
+                conditions,
+                finalizers: isExternal
+                    ? [...new Set(Object.values(conditions))]
+                    : [PROVISION_CONTROLLER],
+                ...(provisioned.stalls === undefined ? {} : { stalls: provisioned.stalls }),
             },
             // bind consumers by the binder, or also one at a time where the definition gates it
             bindable: definition.bindable ?? true,
