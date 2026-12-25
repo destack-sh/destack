@@ -179,9 +179,10 @@ test("delete an installation and purge its data", async () => {
     const after = await names();
     const again = await run(["installation", "notebooks", "delete", "--yes"]);
 
-    // purge its data once the person takes the step-up it asks
+    // refuse a purge of its data unconfirmed, purge once the person takes the step-up it asks
     const purge = ["database", "main", "purge", "--package-id", "@example/notebooks", "--json"];
-    const purging = terminal.start(["--space", "home", ...purge]);
+    const unconfirmed = await run(purge);
+    const purging = terminal.start(["--space", "home", ...purge, "--yes"]);
     await world.simulation.until(() => terminal.links().length > 0, 60_000);
     const [page] = terminal.links();
     const back = await world.universe.approve(page ?? "", world.owner);
@@ -196,6 +197,7 @@ test("delete an installation and purge its data", async () => {
         uninstalling: [uninstalling.code, uninstalling.output, uninstalling.error],
         removed: before.filter((name) => !after.includes(name)),
         again: [again.code, again.error],
+        unconfirmed: unconfirmed.code,
         purged: [
             purged.code,
             schema.looseObject({ name: schema.string() }).parse(JSON.parse(purged.output)).name,
@@ -209,6 +211,7 @@ test("delete an installation and purge its data", async () => {
             1,
             "error  installation 'notebooks' not found\nreason  @destack/object OBJECT_NOT_FOUND\n",
         ],
+        unconfirmed: 1,
         purged: [0, "main", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
     });
 });
