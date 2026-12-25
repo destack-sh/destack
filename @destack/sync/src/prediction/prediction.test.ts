@@ -866,6 +866,44 @@ test("rebase diverged pages and keep cross-replica rows while another replica la
     });
 });
 
+test("rebase beside a prediction of a missing table", async () => {
+    // predict a tag
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, tag, ...replicaTables, ...predictionTables],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const earlier = predicting([note, tag]);
+    await replicate(notes, client, [page(1, [], { reset: true })], earlier);
+    await earlier.predict(client, IDS[0], "tab-1", async (transaction) => {
+        await transaction.insert(tag).values({ id: "a", scope: "inbox", name: "Local" });
+
+        return { kind: "add", calls: [noteCall("a")], result: undefined };
+    });
+
+    // predict a note without the tag's table, then take a page with another note
+    const prediction = predicting([note]);
+    await prediction.predict(client, IDS[1], "tab-1", async (transaction) => {
+        const calls = [noteCall("b", "Local")];
+        await predict(transaction, { id: IDS[1], calls });
+
+        return { kind: "add", calls, result: undefined };
+    });
+    await replicate(notes, client, [page(2, [{ id: "c", title: "Server" }])], prediction);
+
+    // expect both predictions
+    expect({
+        notes: await client.select({ id: note.id }).from(note).orderBy(asc(note.id)),
+        tags: await client.select({ id: tag.id, name: tag.name }).from(tag),
+        pending: (await prediction.pending(client)).map((entry) => entry.id),
+    }).toEqual({
+        notes: [{ id: "b" }, { id: "c" }],
+        tags: [{ id: "a", name: "Local" }],
+        pending: [IDS[0], IDS[1]],
+    });
+});
+
 test("settle a mutation that writes a followed table and an unfollowed table", async () => {
     // follow only notes, not tags
     const simulation = testSimulation({ seed: 1, start: START });

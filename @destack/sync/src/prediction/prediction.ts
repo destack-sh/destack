@@ -451,7 +451,7 @@ export class Prediction {
             .orderBy(asc(mutation.position));
         const branchRow = await this.#readBranch(database);
 
-        return Prediction.#orderActive(rows, branchRow);
+        return Prediction.#orderActive(rows, branchRow).filter((entry) => this.#hasTables(entry));
     }
 
     /** Read the checked-out branch's applied diff, absent on clients without branches. */
@@ -1156,6 +1156,16 @@ export class Prediction {
         });
     }
 
+    /** Report whether the store has every table a layer's changes write. */
+    #hasTables({ changes }: { readonly changes: string | null }): boolean {
+        const tables = this.#tablesByName();
+
+        return (
+            changes === null ||
+            Prediction.#parseChanges(changes).every((change) => tables.has(change.table))
+        );
+    }
+
     /** Map the tables predictions change by their SQL names. */
     #tablesByName(): ReadonlyMap<string, Table> {
         return new Map(this.#tables().map((table) => [table[TABLE].sqlName, table]));
@@ -1164,7 +1174,11 @@ export class Prediction {
     /** Revert all applied prediction diffs in reverse order and clear their stored diffs. */
     async #revertAll(
         transaction: DatabaseConnection,
-        active: readonly { readonly kind: "mutation" | "branch"; readonly changes: string }[],
+        active: readonly {
+            readonly kind: "mutation" | "branch";
+            readonly key: string;
+            readonly changes: string;
+        }[],
     ): Promise<void> {
         if (active.length === 0) {
             return;
@@ -1180,10 +1194,11 @@ export class Prediction {
 
         // write the restored rows and clear applied diffs on mutation and checkout
         await inverse.apply(transaction);
+        const reverted = active.flatMap((row) => (row.kind === "mutation" ? [row.key] : []));
         await transaction
             .update(mutation)
             .set({ changes: null, tables: null })
-            .where(isNotNull(mutation.changes));
+            .where(inArray(mutation.id, reverted));
         if (this.#branches !== undefined && active.some((row) => row.kind === "branch")) {
             await transaction
                 .update(checkout)
@@ -1356,15 +1371,22 @@ export class Prediction {
         });
     }
 
-    /** Read the mutations the server has not rejected, in order. */
+    /** Read the mutations of known tables the server has not rejected, in order. */
     async #queued(
         database: DatabaseConnection,
     ): Promise<{ readonly id: string; readonly calls: Call[]; readonly branch: string | null }[]> {
-        return database
-            .select({ id: mutation.id, calls: mutation.calls, branch: mutation.branch })
+        const rows = await database
+            .select({
+                id: mutation.id,
+                calls: mutation.calls,
+                branch: mutation.branch,
+                changes: mutation.changes,
+            })
             .from(mutation)
             .where(ne(mutation.state, "rejected"))
             .orderBy(asc(mutation.position));
+
+        return rows.filter((row) => this.#hasTables(row));
     }
 
     /** Read the mutations waiting for the server, in order, with the branch each pushes to. */
