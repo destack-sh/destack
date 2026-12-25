@@ -873,20 +873,20 @@ test("move checkpoints forward together", async () => {
     const { database, clock } = await open();
     const expiresAt = clock.now() + 60_000;
 
-    // move two checkpoints to 3, then one of them back to 2 beside a new one, with their wakes
-    const wakes = { "job:a": 5 };
+    // move two checkpoints to 3, then one of them back to 2 beside a new one, with their jobs
+    const jobs = { "job:a": { wake: 5, due: { "a key": 7 } } };
     await database.log.forward(
         [
-            { ...reader("set:a"), wakes },
-            { ...reader("set:b"), wakes: {} },
+            { ...reader("set:a"), jobs },
+            { ...reader("set:b"), jobs: {} },
         ],
         3,
         expiresAt,
     );
     await database.log.forward(
         [
-            { ...reader("set:b"), wakes },
-            { ...reader("set:c"), wakes },
+            { ...reader("set:b"), jobs },
+            { ...reader("set:c"), jobs },
         ],
         2,
         expiresAt,
@@ -895,9 +895,9 @@ test("move checkpoints forward together", async () => {
     // keep the moved ones at 3, place the new one at 2, and leave out a missing name
     const read = await database.log.checkpointed(["set:a", "set:b", "set:c", "set:d"]);
     expect([...read].toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
-        ["set:a", { sequence: 3, wakes }],
-        ["set:b", { sequence: 3, wakes: {} }],
-        ["set:c", { sequence: 2, wakes }],
+        ["set:a", { sequence: 3, jobs }],
+        ["set:b", { sequence: 3, jobs: {} }],
+        ["set:c", { sequence: 2, jobs }],
     ]);
 });
 

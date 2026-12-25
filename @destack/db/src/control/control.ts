@@ -103,6 +103,9 @@ const STORED_CONDITIONS = 10_000;
 /** How long the log keeps changes past a stopped loop's position: a week. */
 const POSITION_HOLD_MILLISECONDS = 7 * 24 * 60 * 60_000;
 
+/** The most due keys of a checkpoint: 1,000 keys of about 40 bytes, 40 KB a write. */
+const MAX_DUE_KEYS = 1000;
+
 /** How often a loop saves a set's position at most: Kafka's default auto-commit interval. */
 const POSITION_INTERVAL_MILLISECONDS = 5000;
 
@@ -415,8 +418,8 @@ export class ControlLoop {
     readonly #releasing = new Map<string, Promise<void>>();
     /** How often the loop saves a set's position at most, in milliseconds. */
     readonly #positionInterval: number;
-    /** The sets whose continued jobs owed nothing when the loop was stopped. */
-    #settledAtStop: readonly ControllerSet[] = [];
+    /** The checkpoints to write once stopped, read before the running keys ended. */
+    #stopped: ReadonlyMap<ControllerSet, LogCursor & Checkpoint> = new Map();
     /** Why the idle loop last left positions unwritten, logged once per change. */
     #deferred = "";
 
@@ -854,9 +857,7 @@ export class ControlLoop {
                     ...store,
                     "destack.controller.keys": this.#runningKeys(),
                 });
-                this.#settledAtStop = this.#isListed
-                    ? [...this.#sets.keys()].filter((set) => this.#isSettled(set))
-                    : [];
+                this.#stopped = this.#isListed ? this.#unsaved(0) : new Map();
             },
             { once: true },
         );
@@ -922,7 +923,7 @@ export class ControlLoop {
             // write what the cursors deferred while this instance still holds their locks
             if (!this.database.state.isClosing) {
                 await this.#settleCursors();
-                await this.#settlePositions(this.#unsaved(this.#settledAtStop, 0));
+                await this.#save(this.#stopped);
             }
 
             // leave a closing database's locks for the next instance to take over
@@ -1278,11 +1279,14 @@ export class ControlLoop {
             return false;
         }
 
-        // wake them at their saved wakes, then for the changes since
+        // wake them at their saved wakes, for their due keys, then for the changes since
         for (const job of continued) {
-            const wake = from.wakes[job.name];
+            const { wake, due = {} } = from.jobs[job.name] ?? {};
             if (wake !== undefined) {
                 this.#wakeAt(job, wake);
+            }
+            for (const [key, at] of Object.entries(due)) {
+                this.#enqueue(job, key, at, "retry");
             }
         }
 
@@ -2278,19 +2282,15 @@ export class ControlLoop {
                         await this.#settleCursors();
                     }
 
-                    // write the due positions of the sets whose own jobs owe nothing, past the unwatched changes
-                    const unsaved = this.#unsaved(
-                        [...this.#sets.keys()].filter((set) => this.#isSettled(set)),
-                        this.#positionInterval,
-                    );
+                    // write the checkpoints an interval after the last ones, past the unwatched changes
                     if (
-                        unsaved.length > 0 &&
                         this.#isListed &&
                         this.#isListening &&
-                        !round.aborted
+                        !round.aborted &&
+                        this.#unsaved(this.#positionInterval).size > 0
                     ) {
                         await this.#isFollowed();
-                        await this.#settlePositions(unsaved);
+                        await this.#save(this.#unsaved(this.#positionInterval));
                     }
 
                     // settle idle waiters once every key and change is settled
@@ -2377,20 +2377,19 @@ export class ControlLoop {
                 this.#continuedOf(set).length > 0 &&
                 this.#followed !== this.#checkpointed.get(set.position)?.sequence,
         );
-        const owing = behind.flatMap((set) =>
-            this.#continuedOf(set).flatMap((job) => {
+        const owing = behind.flatMap((set) => {
+            const isFull = this.#isAboveDue(set);
+
+            return this.#continuedOf(set).flatMap((job) => {
                 const owed = [
                     ...(job.status === "active" ? [] : [job.status]),
-                    ...(job.due.size === 0 ? [] : ["due"]),
-                    ...(job.running.size === 0 ? [] : ["running"]),
-                    ...(job.failures.size === 0 ? [] : ["failures"]),
-                    ...(job.waiting.size === 0 ? [] : ["waiting"]),
                     ...(job.unsettled === 0 ? [] : ["unsettled"]),
+                    ...(isFull && job.owing > 0 ? ["owed"] : []),
                 ];
 
                 return owed.length === 0 ? [] : [`${job.name} ${owed.join(" ")}`];
-            }),
-        );
+            });
+        });
 
         // add the loop's own conditions
         const loop = [
@@ -2409,65 +2408,86 @@ export class ControlLoop {
         }
     }
 
-    /** Report whether a set's continued jobs owe no key a pass. */
-    #isSettled(set: ControllerSet): boolean {
-        return this.#continuedOf(set).every(
-            (job) =>
-                job.status === "active" &&
-                job.due.size === 0 &&
-                job.running.size === 0 &&
-                job.failures.size === 0 &&
-                job.waiting.size === 0 &&
-                job.unsettled === 0,
-        );
+    /** Report whether a set's continued jobs owe more keys than a checkpoint has. */
+    #isAboveDue(set: ControllerSet): boolean {
+        return this.#continuedOf(set).reduce((sum, job) => sum + job.owing, 0) > MAX_DUE_KEYS;
     }
 
-    /** Select the sets whose position moved and was last written an interval ago or never. */
-    #unsaved(sets: readonly ControllerSet[], interval: number): ControllerSet[] {
-        return sets.filter((set) => {
-            const { position } = set;
-            const written = position === undefined ? undefined : this.#written.get(position);
+    /** Read a set's checkpoint, absent without a position, while it lists or above the due keys. */
+    #checkpointOf(set: ControllerSet): (LogCursor & Checkpoint) | undefined {
+        // leave a set without a position or continued jobs, and one whose jobs still list
+        const { position } = set;
+        const continued = this.#continuedOf(set);
+        const isListed = continued.every((job) => job.status === "active" && job.unsettled === 0);
+        const isLeft = !isListed || this.#isAboveDue(set);
+        if (position === undefined || continued.length === 0 || isLeft) {
+            return undefined;
+        }
 
-            return (
-                position !== undefined &&
-                this.#continuedOf(set).length > 0 &&
-                this.#followed !== this.#checkpointed.get(position)?.sequence &&
-                (written === undefined || this.#clock.now() - written >= interval)
-            );
-        });
+        // read the wake and the due keys of each job that has any
+        const jobs = continued
+            .filter((job) => job.wake !== undefined || job.owing > 0)
+            .map((job) => [job.name, job.checkpoint()] as const);
+
+        return {
+            name: position,
+            tables: [...new Set(continued.flatMap((job) => ControlLoop.#tables(job.definition)))],
+            sequence: this.#followed,
+            jobs: Object.fromEntries(jobs),
+        };
     }
 
-    /** Write the positions of sets that owe nothing in one statement. */
-    async #settlePositions(sets: readonly ControllerSet[]): Promise<void> {
-        // read the position and the sets settled at it together, as a change may wake a key meanwhile
-        const after = this.#followed;
-        const settled = sets.filter((set) => this.#isSettled(set));
+    /** Read the checkpoints that moved and were last written an interval ago or never. */
+    #unsaved(interval: number): Map<ControllerSet, LogCursor & Checkpoint> {
+        const unsaved = new Map<ControllerSet, LogCursor & Checkpoint>();
+        for (const set of this.#sets.keys()) {
+            // skip a set without a position, and one written within the interval
+            const written =
+                set.position === undefined ? undefined : this.#written.get(set.position);
+            const isRecent = written !== undefined && this.#clock.now() - written < interval;
+            const checkpoint = isRecent ? undefined : this.#checkpointOf(set);
+            if (checkpoint === undefined) {
+                continue;
+            }
 
-        // leave each position to the instance leading every job it covers, with the next wakes
-        const cursors: (LogCursor & Pick<Checkpoint, "wakes">)[] = [];
-        for (const set of settled) {
-            const continued = this.#continuedOf(set);
-            const leading = await Promise.all(
-                continued.map(async (each) => (await each.leading) ?? true),
-            );
-            if (set.position !== undefined && leading.every((isLeading) => isLeading)) {
-                const tables = [
-                    ...new Set(continued.flatMap((each) => ControlLoop.#tables(each.definition))),
-                ];
-                const wakes = Object.fromEntries(
-                    continued.flatMap((each) =>
-                        each.wake === undefined ? [] : [[each.name, each.wake]],
-                    ),
-                );
-                cursors.push({ name: set.position, tables, wakes });
+            // add one with another sequence, wake or due key than the last
+            const last = this.#checkpointed.get(checkpoint.name);
+            const isSame =
+                last?.sequence === checkpoint.sequence &&
+                JsonValue.equals(last.jobs, checkpoint.jobs);
+            if (!isSame) {
+                unsaved.set(set, checkpoint);
             }
         }
 
-        // move them forward, holding their changes for a stopped loop
+        return unsaved;
+    }
+
+    /** Write the checkpoints of some sets in one statement. */
+    async #save(checkpoints: ReadonlyMap<ControllerSet, LogCursor & Checkpoint>): Promise<void> {
+        // leave each to the instance leading every job of its set
+        const led = await Promise.all(
+            [...checkpoints].map(async ([set, checkpoint]) => {
+                const leading = await Promise.all(
+                    this.#continuedOf(set).map(async (job) => (await job.leading) ?? true),
+                );
+
+                return leading.every((isLeading) => isLeading) ? [checkpoint] : [];
+            }),
+        );
+
+        // write none without a statement
+        const moved = led.flat();
+        const [first] = moved;
+        if (first === undefined) {
+            return;
+        }
+
+        // move them forward to the one sequence they were read at, holding their changes for a stopped loop
         const expiresAt = this.#clock.now() + POSITION_HOLD_MILLISECONDS;
-        await this.database.log.forward(cursors, after, expiresAt);
-        for (const { name, wakes } of cursors) {
-            this.#checkpointed.set(name, { sequence: after, wakes });
+        await this.database.log.forward(moved, first.sequence, expiresAt);
+        for (const { name, sequence, jobs } of moved) {
+            this.#checkpointed.set(name, { sequence, jobs });
             this.#written.set(name, this.#clock.now());
         }
     }
@@ -3177,6 +3197,24 @@ class Job {
     /** The job's name in reports and locks. */
     get name(): string {
         return this.definition.name;
+    }
+
+    /** Count the keys it owes by its largest set, as a failed key is mostly due or running. */
+    get owing(): number {
+        return Math.max(this.due.size + this.running.size, this.failures.size, this.waiting.size);
+    }
+
+    /** Read its wake and the keys it owes a pass, as a checkpoint has them. */
+    checkpoint(): Checkpoint["jobs"][string] {
+        const started = [...this.running.keys(), ...this.failures.keys(), ...this.waiting];
+
+        return {
+            ...(this.wake === undefined ? {} : { wake: this.wake }),
+            due: Object.fromEntries([
+                ...started.map((key) => [key, 0] as const),
+                ...[...this.due].map(([key, { at }]) => [key, at] as const),
+            ]),
+        };
     }
 }
 

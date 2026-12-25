@@ -65,16 +65,24 @@ export const LogCursor = {
     },
 };
 
-/** A checkpoint's position, with the next wake of each job a control set continues from it. */
+/** The jobs of a checkpoint as its row stores them, by name. */
+const CHECKPOINT_JOBS = schema.record(
+    schema.string(),
+    schema.object({
+        /** When the job lists its rows next, in UTC epoch milliseconds, absent for never. */
+        wake: schema.number().exactOptional(),
+        /** When each key it owes a pass is due, in UTC epoch milliseconds, zero for now. */
+        due: schema.record(schema.string(), schema.number()),
+    }),
+);
+
+/** A checkpoint's position, with the wake and the due keys of each job that continues from it. */
 export interface Checkpoint {
     /** The log sequence the checkpoint is at. */
     readonly sequence: number;
-    /** Each continued job's next wake by name, in UTC epoch milliseconds, none for a cursor. */
-    readonly wakes: Readonly<Record<string, number>>;
+    /** The wake and the due keys of each job, by the job's name. */
+    readonly jobs: Readonly<schema.Infer<typeof CHECKPOINT_JOBS>>;
 }
-
-/** The wakes of a checkpoint as its row stores them. */
-const CHECKPOINT_WAKES = schema.record(schema.string(), schema.number());
 
 /** A cursor's claimed page: where it ends, and when it was claimed. */
 export interface LogClaim {
@@ -1212,7 +1220,7 @@ export class Log {
 
     /** Move several cursors' checkpoints forward to a sequence in one statement, never backward. */
     async forward(
-        cursors: readonly (LogCursor & Pick<Checkpoint, "wakes">)[],
+        cursors: readonly (LogCursor & Pick<Checkpoint, "jobs">)[],
         sequence: number,
         expiresAt: number,
     ): Promise<void> {
@@ -1224,7 +1232,7 @@ export class Log {
         const rows = sql.join(
             cursors.map(
                 (cursor) =>
-                    sql`(${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)}, ${JSON.stringify(cursor.wakes)})`,
+                    sql`(${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)}, ${JSON.stringify(cursor.jobs)})`,
             ),
             sql`, `,
         );
@@ -1235,7 +1243,7 @@ export class Log {
         `);
     }
 
-    /** Read several checkpoints by name in one statement: their sequences and wakes. */
+    /** Read several checkpoints by name in one statement: their sequences and jobs. */
     async checkpointed(names: readonly string[]): Promise<Map<string, Checkpoint>> {
         // answer no names without a statement
         if (names.length === 0) {
@@ -1254,7 +1262,7 @@ export class Log {
                 LogColumn.text(row["name"]),
                 {
                     sequence: LogColumn.integer(row["sequence"]),
-                    wakes: CHECKPOINT_WAKES.parse(JSON.parse(LogColumn.text(row["wakes"]))),
+                    jobs: CHECKPOINT_JOBS.parse(JSON.parse(LogColumn.text(row["wakes"]))),
                 },
             ]),
         );
