@@ -177,7 +177,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
             },
             additionalProperties: false,
         },
-        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     {
         name: "destroy",
