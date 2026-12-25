@@ -163,7 +163,7 @@ test("refuse a visitor's lookup of a public article's readers", async () => {
     expect(await refusal(asked)).toEqual([
         "FORBIDDEN",
         "LOOKUP_DENIED",
-        "lookup of 'read' on article is forbidden: needs 'share'",
+        "lookup of 'read' on article is forbidden: needs 'share' on article",
     ]);
 });
 
