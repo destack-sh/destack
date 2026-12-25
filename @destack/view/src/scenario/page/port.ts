@@ -258,9 +258,9 @@ export class MemoryPort {
                 post({ kind: "closed", socket: number, code: event.code, reason: event.reason });
             });
         }
-        // send on a socket
+        // send on a socket, unless the home closed the socket first
         else if (request.kind === "send") {
-            present(sockets.get(request.socket), "the socket").send(request.message);
+            sockets.get(request.socket)?.send(request.message);
         }
         // close a socket, unless the home closed the socket first
         else if (request.kind === "close") {
