@@ -3,6 +3,7 @@ import { Simulation } from "@destack/environment/simulation";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
 import { schema } from "@destack/schema";
 import { inject } from "@destack/test";
+import { TestCode } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
 import { Driver, STEP_LIMIT } from "@destack/test/scenario";
 import { Globals, viewInteraction } from "../scenario/index.ts";
@@ -208,10 +209,11 @@ async function main(): Promise<void> {
     if (origin === undefined || endpoint === undefined) {
         throw new TypeError("usage: run.ts <origin> <endpoint> [grep]");
     }
+    const isFiltered = grep !== undefined && grep !== "";
     const summary = await runBrowserScenarios({
         origin,
         endpoint,
-        ...(grep === undefined || grep === "" ? {} : { grep }),
+        ...(isFiltered ? { grep } : {}),
     });
     for (const result of summary.results) {
         const mark = result.status === "passed" ? "✓" : "✗";
@@ -223,7 +225,12 @@ async function main(): Promise<void> {
     process.stdout.writeSync(
         `${summary.passed} passed, ${summary.failed} failed (${summary.durationMs}ms)\n`,
     );
-    process.exit(summary.failed === 0 ? 0 : 1);
+
+    // tell a pattern without a scenario from a passed run
+    if (isFiltered && summary.results.length === 0) {
+        process.exit(TestCode.unmatched);
+    }
+    process.exit(summary.failed === 0 ? TestCode.passed : 1);
 }
 
 if (import.meta.main) {
