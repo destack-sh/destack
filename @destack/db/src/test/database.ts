@@ -49,6 +49,12 @@ export const TEST_CIPHER = new AesColumnCipher(new Uint8Array(32).fill(7), HOST.
 /** The connections a test process pools, past a world's 18 open transactions: 88 for 4 workers. */
 const TEST_POOL_CONNECTIONS = 20;
 
+/** How long a statement runs, in milliseconds: the hang limit of a bench, the longest tier. */
+const STATEMENT_TIMEOUT_MILLISECONDS = 600_000;
+
+/** How often the server looks for a client that is gone, in milliseconds. */
+const CLIENT_CHECK_MILLISECONDS = 1000;
+
 /** How long an unclaimed test schema stays for reuse, in milliseconds: an hour of runs. */
 const SCHEMA_RETENTION_MILLISECONDS = 60 * 60 * 1000;
 
@@ -712,10 +718,14 @@ class TestServer {
 
     /** Open a server's pool and claim session. */
     private constructor(address: string) {
-        // commit without waiting for the WAL flush, which a test schema has no use for
+        // commit without waiting for the WAL flush, and end a statement whose test is over
         this.pool = new postgresql.PostgresPool(address, HOST, {
             connections: TEST_POOL_CONNECTIONS,
-            settings: { synchronous_commit: "off" },
+            settings: {
+                synchronous_commit: "off",
+                statement_timeout: String(STATEMENT_TIMEOUT_MILLISECONDS),
+                client_connection_check_interval: String(CLIENT_CHECK_MILLISECONDS),
+            },
         });
         // open one session for the process's claims, as its advisory locks end with its connection
         this.session = postgres(address, {

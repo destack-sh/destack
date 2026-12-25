@@ -4,7 +4,7 @@ import { Simulation } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
 import { integer, text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
-import { asc } from "../sql/index.ts";
+import { asc, sql } from "../sql/index.ts";
 import { Uuid } from "@destack/schema";
 import { TestDatabase } from "./database.ts";
 
@@ -159,4 +159,21 @@ test("start each new database at its own log", async () => {
         [first, second].map(async (each) => (await each.database.log.position()).log),
     );
     expect(new Set(logs).size).toEqual(2);
+});
+
+test("limit the statements of a PostgreSQL test", async () => {
+    // read the limits of a pooled PostgreSQL connection
+    const environment = world().environment("database");
+    const storage = await TestDatabase.create([tally], {
+        environment,
+        dialect: "postgresql",
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const limits = await storage.database.values(
+        sql`SELECT current_setting('statement_timeout'), current_setting('client_connection_check_interval')`,
+    );
+
+    // expect the limit of a bench, and a look for the client each second
+    expect(limits).toEqual([["10min", "1s"]]);
 });
