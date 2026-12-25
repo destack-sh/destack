@@ -220,12 +220,14 @@ test("identify records across retries", async () => {
     const otherInstallation = emitter.with({
         [EMITTER_ATTRIBUTES.installation]: OTHER_INSTALLATION,
     });
+    const otherVersion = new TestEmitter(emitter.resource, { ...emitter.scope, version: "2.0.0" });
     const identified = {
         first: await identities(ids.space, exported),
         retried: await identities(ids.space, exported),
         otherScope: await identities("space-01996ab0-0000-7000-8000-0000000000ff", exported),
         otherInstance: await identities(ids.space, otherInstance.logs([line])),
         otherInstallation: await identities(ids.space, otherInstallation.logs([line])),
+        otherVersion: await identities(ids.space, otherVersion.logs([line])),
         page: await identities(
             ids.space,
             pageEmitter("user-01996ab0-0000-7000-8000-0000000000aa").logs([line]),
@@ -238,13 +240,14 @@ test("identify records across retries", async () => {
 
     // keep a retried export's identity, and give another scope and each other emitter their own
     expect(identified).toEqual({
-        first: ["log-74b78326-a0b8-8969-a716-d7218ee17e9f"],
-        retried: ["log-74b78326-a0b8-8969-a716-d7218ee17e9f"],
-        otherScope: ["log-2f175007-a0ab-802b-b03f-9a293050906a"],
-        otherInstance: ["log-388bae2c-68dd-818d-bb4f-05d04c7d0161"],
-        otherInstallation: ["log-00835c51-bcac-8b9f-b75b-36f9e95558a5"],
-        page: ["log-5e380f1e-d486-8b28-9cb7-ec4d9d22268c"],
-        otherPage: ["log-787b4562-c938-8c82-a367-cfc809e1f62f"],
+        first: ["log-b5f65aad-6c92-84e1-bc22-ff3f60cc8775"],
+        retried: ["log-b5f65aad-6c92-84e1-bc22-ff3f60cc8775"],
+        otherScope: ["log-cb45eef1-9394-82a6-ba4a-ed272ae444f4"],
+        otherInstance: ["log-8652604b-7e12-887c-9ddd-3b6eb12968c6"],
+        otherInstallation: ["log-cbb7aa07-01ec-894a-b472-3ccdd0994db9"],
+        otherVersion: ["log-dbf1c4f1-24a8-81e5-a7af-ca28251b723a"],
+        page: ["log-6f3ad013-048a-89c1-99d3-427ca0511b8d"],
+        otherPage: ["log-b6d80970-63a2-81ee-8f02-124eabd9a7db"],
     });
 });
 
