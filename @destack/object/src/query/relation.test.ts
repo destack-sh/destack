@@ -582,6 +582,7 @@ test("relate the platform's types and an attaching type", () => {
           "comments": "many destack__object__comment {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tag"}}",
           "descendants": "many destack__object__tag {"kind":"descendants","column":"parentId"} null",
           "favorites": "many destack__object__favorite {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"tag"}}]}",
+          "parent": "one destack__object__tag {"kind":"key","column":"id","parent":"parentId"} {"deletedAt":{"isNull":true}}",
           "previews": "many destack__object__preview {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tag"}}",
           "reactions": "many destack__object__reaction {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tag"}}",
           "receipts": "many destack__object__receipt {"kind":"key","column":"objectId","parent":"id"} {"AND":[{"object":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"object":{"type":"tag"}}]}",

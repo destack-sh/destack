@@ -828,6 +828,18 @@ test("list ancestors and descendants", async () => {
         includedTitles(tops, "descendants", handbook.id),
         includedTitles(deepest, "ancestors", chapter.id).toSorted(),
     ]).toEqual([["Handbook"], ["Chapter", "Guide"], ["Guide", "Handbook"]]);
+
+    // list the pages by a condition on their parent, each with its parent
+    const below = await alice.page.findMany({
+        scope: spaceId,
+        where: { parent: { title: { in: ["Handbook", "Guide"] } } },
+        orderBy: { title: "asc" },
+        with: { parent: true },
+    });
+    expect(below.map((item) => [item.title, item.parent?.title])).toEqual([
+        ["Chapter", "Guide"],
+        ["Guide", "Handbook"],
+    ]);
 });
 
 test("follow a growing tree", async () => {

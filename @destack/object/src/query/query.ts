@@ -497,7 +497,7 @@ export class RelationGraph {
         }
         const parent = this.#of(object.parent?.object);
         const toParent = { kind: "key", column: "id", parent: "parentId" } as const;
-        if (parent !== undefined && !parent.same(object)) {
+        if (parent !== undefined) {
             relate("parent", QueryDerivation.one(parent, toParent));
         }
         // relate a parent of any type through each listed host taking the type, by its own key
