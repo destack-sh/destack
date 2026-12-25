@@ -449,7 +449,7 @@ export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.El
     const input = () => {
         const found = properties.object.setterInput(properties.name, [properties.row]);
 
-        return found?.isAsked === true ? found : undefined;
+        return found?.type.kind === "json" ? undefined : found;
     };
 
     // take its value from the row
