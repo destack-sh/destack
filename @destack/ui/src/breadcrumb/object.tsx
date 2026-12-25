@@ -196,7 +196,9 @@ function ObjectTrailApp<State extends schema.Object>(properties: {
                         <BreadcrumbItem>
                             <Show when={properties.view.start()} fallback={<span>{label}</span>}>
                                 {(start) => (
-                                    <BreadcrumbLink {...link({ route: start(), parameters: {} })}>
+                                    <BreadcrumbLink
+                                        {...link.up({ route: start(), parameters: {} })}
+                                    >
                                         {label}
                                     </BreadcrumbLink>
                                 )}
@@ -232,7 +234,7 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
             {(route) => (
                 <>
                     <BreadcrumbItem>
-                        <BreadcrumbLink {...link({ route: route(), parameters: {} })}>
+                        <BreadcrumbLink {...link.up({ route: route(), parameters: {} })}>
                             {locale().capitalize(
                                 locale().render(properties.type.declared.title, { count: 2 }),
                             )}
@@ -265,7 +267,7 @@ function ObjectTrailLink<State extends schema.Object>(
                     }
                 >
                     {(destination) => (
-                        <BreadcrumbLink {...link(destination())}>
+                        <BreadcrumbLink {...link.up(destination())}>
                             <ObjectTitle reference={properties.reference} />
                         </BreadcrumbLink>
                     )}
@@ -297,9 +299,9 @@ function ObjectTrailBack<State extends schema.Object>(
         const route = listing();
 
         return above !== undefined
-            ? link(above)
+            ? link.up(above)
             : route !== undefined
-              ? link({ route, parameters: {} })
+              ? link.up({ route, parameters: {} })
               : undefined;
     };
 
