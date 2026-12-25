@@ -39,7 +39,7 @@ import {
 } from "@destack/access";
 // NOTE #Cleanup: fold object's Authorization into access's, or name it for what it adds, to drop this import
 import * as accessControl from "@destack/access";
-import { Authorizer, type Reader, Access, type ChainOptions } from "@destack/access/authorizer";
+import { Authorizer, type ChainOptions } from "@destack/access/authorizer";
 import {
     ObjectReference,
     ObjectTypeReference,
@@ -198,9 +198,6 @@ const PROCESS_SYSTEM = "destack.process";
 
 /** The prefix of the positions of the store loop's sets in the log. */
 const POSITION_PREFIX = "control:";
-
-/** The recent pages sharing grant readers: 64 readers of a few KiB, well under a megabyte. */
-const SHARED_READERS = 64;
 
 /** A row read by its identifier alone. */
 const Identified = schema.looseObject({ id: schema.string() });
@@ -694,8 +691,6 @@ export class ObjectStore {
     readonly source: ObjectSource;
     /** The replicas the store follows into its database. */
     readonly sink: ObjectSink;
-    /** The shared grant readers, by scope and page position. */
-    readonly #readers = new Map<string, Reader>();
     /** Each row shape's last listing. */
     readonly #rowListings = new Map<RowShape, RowListing>();
     /** The options each catalog compiles with, apart from the servers and handler clients. */
@@ -4915,28 +4910,6 @@ export class ObjectStore {
                       ),
                   ]),
         ];
-    }
-
-    /** Share one grant reader per scope and page position. */
-    reader(access: Access, position: LogPosition): Reader {
-        // reuse a known reader
-        const key = JSON.stringify([access.scope, position.epoch, position.sequence]);
-        const known = this.#readers.get(key);
-        if (known) {
-            return known;
-        }
-
-        // start one reading the grants as of the position, and drop the oldest
-        const reader = this.authorizer.reader(this.database.log.at(position), access.scopes);
-        this.#readers.set(key, reader);
-        if (this.#readers.size > SHARED_READERS) {
-            const [oldest] = this.#readers.keys();
-            if (oldest !== undefined) {
-                this.#readers.delete(oldest);
-            }
-        }
-
-        return reader;
     }
 
     /** Read the object a `get` call names, with its rollups. */

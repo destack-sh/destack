@@ -13,6 +13,7 @@ import {
     type Decision,
     Manager,
     isPrincipal,
+    accessRelationship,
 } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
 import {
@@ -35,6 +36,7 @@ import {
     type RelationalQueryBuilder,
     type InsertRecord,
     type SelectRecord,
+    type RecordImage,
 } from "@destack/db";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import type { Audience } from "@destack/sync/dataflow";
@@ -87,7 +89,7 @@ import { Numbered } from "../trait/numbered.ts";
 import { Presentable } from "../trait/presentable.ts";
 import { Replay } from "../audit/replay.ts";
 import { TextSpan } from "../sequence/index.ts";
-import type { Access, Reader } from "@destack/access/authorizer";
+import type { Access } from "@destack/access/authorizer";
 import { CallError } from "../error/index.ts";
 import { Chunk } from "../text/chunk.ts";
 import { Method, type MethodConflict } from "./method.ts";
@@ -121,6 +123,14 @@ const ATTACHED = schema.array(schema.looseObject({ id: schema.string() }));
 
 /** The phases of a template's children that a copy includes. */
 const TEMPLATE_PHASES: readonly ObjectPhase[] = ["template"];
+
+/** An object that a call creates, before it is stored. */
+interface NewObject {
+    /** The object's row. */
+    readonly row: Row;
+    /** The relationships it starts with. */
+    readonly relationships: readonly RecordImage<typeof accessRelationship>[];
+}
 
 /** One object of a copy: its type, its source, and its own and its parent's identifiers. */
 interface Copy {
@@ -1599,23 +1609,23 @@ export class MethodCall<
         return undefined;
     }
 
-    /** Require the receiving parent and the create permission on the input, reading grants once. */
-    async authorizeCreate(this: MethodCall, grants?: Reader): Promise<void> {
+    /** Require the receiving parent and the create permission on the input. */
+    async authorizeCreate(this: MethodCall): Promise<void> {
         // require the receiving parent and the creation as the input gives it, before any hook runs
-        const reader = grants ?? (await this.authorization.reader(this.scope));
+        await this.#requireParent();
+        await this.#requireCreatable();
+    }
+
+    /** Require the parent the input gives to receive the object, none for a type without one. */
+    async #requireParent(this: MethodCall): Promise<void> {
         const parent = this.object.parent && this.parent();
         if (parent) {
-            await this.requireReceiving(parent, reader);
+            await this.requireReceiving(parent);
         }
-        await this.#requireCreatable(reader);
     }
 
     /** Require the add permission on an object's new parent, or on the scope for none. */
-    async requireReceiving(
-        this: MethodCall,
-        parent: ObjectReference | undefined,
-        reader?: Reader,
-    ): Promise<void> {
+    async requireReceiving(this: MethodCall, parent: ObjectReference | undefined): Promise<void> {
         // require the scope to take the object as it takes a new one
         if (parent === undefined) {
             const creation = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
@@ -1702,7 +1712,7 @@ export class MethodCall<
         // require adding under the parent by the subject's own rights, hiding a parent it cannot read
         const implied = authorization.subject();
         const add = authorizer.schema.policy(parent).permission(declared.add);
-        if (!(await implied.check(add, parent, reader)).isAllowed) {
+        if (!(await implied.check(add, parent)).isAllowed) {
             const host =
                 declared.object === "any"
                     ? this.objects.find((object) => object.policy.is(parent))
@@ -1718,10 +1728,31 @@ export class MethodCall<
         await this.requireParentReady(parent.id);
     }
 
-    /** Require each item's receiving parent and create permission, reading the grants once. */
+    /** Require each item's receiving parent and create permission. */
     async authorizeItems(this: MethodCall): Promise<void> {
-        const reader = await this.authorization.reader(this.scope);
-        await this.#eachItem((item) => item.authorizeCreate(reader));
+        // require each parent, and build what each item creates
+        const created = await this.#eachItem(async (item) => {
+            await item.#requireParent();
+
+            return await item.#newObject();
+        });
+
+        // decide the items at once
+        const added = this.#withRelationships(created);
+        const { permitted } = await this.authorization.checkRows(
+            this.permission(),
+            this.scope,
+            created.map(({ row }) => row),
+            added,
+        );
+
+        // refuse the first that is not permitted
+        await this.#eachItem(async (item, itemIndex) => {
+            if (!permitted.has(itemIndex)) {
+                const { row } = nth(created, itemIndex);
+                await item.#requirePermitted(row, "new", added, "concealed");
+            }
+        });
     }
 
     /** Insert a created object under an unused identifier and require guarded writes. */
@@ -2644,9 +2675,8 @@ export class MethodCall<
 
         // require the upsert's own permission on the loaded object at its home, then change the fields
         if (!this.isPredicted) {
-            const grants = await this.authorization.reader(this.scope);
             const checked = this.object.table[TABLE].row(existing);
-            await this.#requirePermitted(checked, "stored", grants, "open");
+            await this.#requirePermitted(checked, "stored", this.authorization.snapshot, "open");
         }
         const changes = Object.fromEntries(updated.map((name) => [name, written[name]]));
 
@@ -2811,9 +2841,13 @@ export class MethodCall<
 
         // answer it to a caller who could create it as written, which a prediction's replica shows already
         if (!this.isPredicted) {
-            const grants = await this.authorization.reader(this.scope);
             const checked = this.object.table[TABLE].row(row);
-            await this.#requirePermitted(checked, "stored", grants, "concealed");
+            await this.#requirePermitted(
+                checked,
+                "stored",
+                this.authorization.snapshot,
+                "concealed",
+            );
         }
 
         return row;
@@ -2851,25 +2885,41 @@ export class MethodCall<
     }
 
     /** Require the create permission on the object as its input gives it. */
-    async #requireCreatable(this: MethodCall, reader?: Reader): Promise<void> {
+    async #requireCreatable(this: MethodCall): Promise<void> {
+        // check it on the object with its first relationships
+        const created = await this.#newObject();
+        const added = this.#withRelationships([created]);
+        await this.#requirePermitted(created.row, "new", added, "concealed");
+    }
+
+    /** Show the call's snapshot with the first relationships of some new objects. */
+    #withRelationships(created: readonly NewObject[]): Snapshot {
+        const relationships = created.flatMap((each) => each.relationships);
+        const rows = relationships.map((each) => Table.values(accessRelationship, each));
+
+        return this.authorization.snapshot.with(new Map([[accessRelationship, rows]]));
+    }
+
+    /** Build the row and first relationships of the object that the input creates. */
+    async #newObject(this: MethodCall): Promise<NewObject> {
         // build the row under an identifier, with column defaults, as its place decides on it
         const id = this.id ?? this.object.generateId(this.environment);
         const definition = this.object.table[TABLE];
         const values = this.object.inherit(this.with({ id }).#columns());
         const row = definition.defaults(Table.values(this.object.table, values));
 
-        // grant the creation's first relationships, then check the permission on the row
-        const { authorization } = this;
-        const grants = reader ?? (await authorization.reader(this.scope));
+        // read the relationships the creation starts with
         const created = this.object.reference(this.scope, id);
         const initial = (await this.#readCreation()?.(this.with({ id }), created)) ?? {};
-        const { authorizer } = authorization;
-        grants.creating(
+        const { authorizer, environment } = this.authorization;
+        const relationships = authorizer.initialRelationships(
             created,
-            row,
-            authorizer.initialRelationships(created, initial, this.now, authorization.environment),
+            initial,
+            this.now,
+            environment,
         );
-        await this.#requirePermitted(row, "new", grants, "concealed");
+
+        return { row, relationships };
     }
 
     /** Require a scoped method's permission in the call's scope, as on a new object there. */
@@ -2900,9 +2950,7 @@ export class MethodCall<
         // check the permission on a new object with those columns and no relationships, reading none
         const id = this.object.generateId(this.environment);
         const row = definition.defaults({ ...named, id, scope: this.scope });
-        const grants = await this.authorization.reader(this.scope);
-        grants.creating(this.object.reference(this.scope, id), row, []);
-        await this.#requirePermitted(row, "scope", grants, "open");
+        await this.#requirePermitted(row, "scope", this.authorization.snapshot, "open");
     }
 
     /** Read the columns of a call candidate from its input. */
@@ -2940,35 +2988,26 @@ export class MethodCall<
         this: MethodCall,
         row: Row,
         state: "stored" | "new" | "scope",
-        grants: Reader,
+        snapshot: Snapshot,
         refusal: "open" | "concealed",
     ): Promise<void> {
         // check the permission on the row
         const { authorization } = this;
-        const { authorizer, snapshot } = authorization;
+        const { authorizer } = authorization;
         const permission = this.permission();
         const allows = async (access: Access) =>
-            (await authorizer.checkRows(snapshot, permission, access, [row], grants)).permitted.has(
-                0,
-            );
+            (await authorizer.checkRows(snapshot, permission, access, [row])).permitted.has(0);
         const select = async (access: Access) => ((await allows(access)) ? [row] : []);
         const access = await authorization.in(this.scope);
 
         // record the decision on the active span
-        const checked = await authorizer.checkRows(snapshot, permission, access, [row], grants);
+        const checked = await authorizer.checkRows(snapshot, permission, access, [row]);
         const isPermitted = checked.permitted.has(0);
-        const step = isPermitted
-            ? undefined
-            : present(
-                  Object.entries(checked.refused).find(([, count]) => count > 0)?.[0],
-                  "the step refusing the row",
-              );
         trace.getSpan(this.environment.telemetry.context.active())?.setAttributes({
             "destack.authorization.permission": permission.name,
             "destack.authorization.target": `${this.object.name}/${this.scope}`,
             "destack.authorization.permitted": isPermitted,
             "destack.authorization.subject": Subject.key(authorization.context().subject),
-            ...(step === undefined ? {} : { "destack.authorization.refused": step }),
             "destack.authorization.scopes": access.scopes.map((each) => each.id),
             "destack.authorization.roles": [...access.grants.keys()],
         });
@@ -3001,9 +3040,7 @@ export class MethodCall<
         const isReadable =
             refusal === "open" ||
             (reading !== undefined &&
-                (
-                    await authorizer.checkRows(snapshot, reading, access, [row], grants)
-                ).permitted.has(0));
+                (await authorizer.checkRows(snapshot, reading, access, [row])).permitted.has(0));
         const caller = this.caller.subject;
         const denial = ObjectError.of(
             "PERMISSION_DENIED",

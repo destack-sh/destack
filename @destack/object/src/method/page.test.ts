@@ -11,14 +11,7 @@ import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
 import { ObjectReference, RequestId, Scope } from "@destack/sync";
-import {
-    anyone,
-    Contact,
-    principal,
-    type ExplanationNode,
-    type ExplanationStep,
-    Role,
-} from "@destack/access";
+import { anyone, Contact, principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { role } from "../access/index.ts";
@@ -290,55 +283,16 @@ test("share page trees", async () => {
         (await reader.page.get({ scope: spaceId, id: tools.id })).title,
     ]).toEqual([["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${tools.id}' not found`], "Tools"]);
 
-    // explain why a reader may not write: the link's role falls short, and the paths that grant it
+    // explain why a reader may not write: neither the link's role nor the space's gives it
     const why = await check("write");
-    const direct = `write page ${onboarding.id} / write-direct page ${onboarding.id}`;
-    const parent = `write page ${onboarding.id} / parent page ${handbook.id} / write-direct page ${handbook.id}`;
-    const manage = `write page ${onboarding.id} / manage page ${onboarding.id}`;
-    const managed = `${manage} / manage-direct page ${onboarding.id}`;
-    const inherited = `${manage} / parent page ${handbook.id} / manage-direct page ${handbook.id}`;
-    const link = `Commenter page ${handbook.id}`;
-    const membership = `signed-in space ${spaceId}`;
-    expect([why.isAllowed, nodeLines(why.tree), why.paths.map(pathLine)]).toEqual([
+    const grants = why.grants.map(
+        ({ name, object, failure }) => `${name} on ${object.type} ${object.id}: ${failure}`,
+    );
+    expect([why.isAllowed, grants.toSorted(), why.relations.toSorted(), why.roles]).toEqual([
         false,
-        [
-            `role: ${direct} / ${link}`,
-            `role: ${direct} / ${membership}`,
-            `role: ${parent} / ${link}`,
-            `role: ${parent} / ${membership}`,
-            `role: ${managed} / ${link}`,
-            `role: ${managed} / ${membership}`,
-            `role: ${inherited} / ${link}`,
-            `role: ${inherited} / ${membership}`,
-            `role: ${manage} / ${link}`,
-            `role: ${manage} / ${membership}`,
-            `role: write page ${onboarding.id} / ${link}`,
-            `role: write page ${onboarding.id} / ${membership}`,
-        ],
-        [
-            `${direct} / owner page ${onboarding.id}`,
-            `${direct} / Editor page ${handbook.id}`,
-            `${direct} / Owner space ${spaceId}`,
-            `${direct} / owner universe universe`,
-            `${parent} / owner page ${handbook.id}`,
-            `${parent} / Editor page ${handbook.id}`,
-            `${parent} / Owner space ${spaceId}`,
-            `${parent} / owner universe universe`,
-            `${managed} / owner page ${onboarding.id}`,
-            `${managed} / Editor page ${handbook.id}`,
-            `${managed} / Owner space ${spaceId}`,
-            `${managed} / owner universe universe`,
-            `${inherited} / owner page ${handbook.id}`,
-            `${inherited} / Editor page ${handbook.id}`,
-            `${inherited} / Owner space ${spaceId}`,
-            `${inherited} / owner universe universe`,
-            `${manage} / Editor page ${handbook.id}`,
-            `${manage} / Owner space ${spaceId}`,
-            `${manage} / owner universe universe`,
-            `write page ${onboarding.id} / Editor page ${handbook.id}`,
-            `write page ${onboarding.id} / Owner space ${spaceId}`,
-            `write page ${onboarding.id} / owner universe universe`,
-        ],
+        [`Commenter on page ${handbook.id}: role`, `signed-in on space ${spaceId}: role`],
+        ["owner"],
+        ["Owner", "Editor"],
     ]);
 
     // let a reader ask for editing, and edit once the owner accepts
@@ -903,26 +857,6 @@ function shelf(
     }[],
 ): [string, string[]][] {
     return rows.map((row) => [row.title, row.descendants.map((below) => below.title)]);
-}
-
-/** Write each failed tuple of an explanation on one line, after why it failed. */
-function nodeLines(node: ExplanationNode): string[] {
-    switch (node.kind) {
-        case "tuple":
-            return [`${node.failure ?? "allowed"}: ${pathLine(node.steps)}`];
-        case "some":
-        case "all":
-            return node.nodes.flatMap((each) => nodeLines(each));
-        case "except":
-            return [...nodeLines(node.include), ...nodeLines(node.exclude)];
-        case "condition":
-            return [`condition: ${node.on}`];
-    }
-}
-
-/** Write an explained path on one line, a step by its name and object. */
-function pathLine(steps: readonly ExplanationStep[]): string {
-    return steps.map((step) => `${step.name} ${step.object.type} ${step.object.id}`).join(" / ");
 }
 
 test("undo an editor's update of a shared page", async () => {

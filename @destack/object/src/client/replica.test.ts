@@ -3004,7 +3004,7 @@ test("restart only on relevant access changes", async () => {
     expect(errors).toEqual([]);
 });
 
-test("show relationships to readers only", async () => {
+test("show relationships to their granters and subjects", async () => {
     const { access, connect } = await serveNotes();
     const alice = connect(users.alice);
 
@@ -3024,7 +3024,7 @@ test("show relationships to readers only", async () => {
         });
     }
 
-    // list the same relationships for each reader, and none for a stranger
+    // list every relationship for those who may share it, a reader's own, and none for a stranger
     const objectKey = ObjectReference.key(notebook.reference(spaceId, research.id));
     const listed = async (user: Identifier<"user">) =>
         (await access(user).relationship.findMany({ scope: spaceId, where: { objectKey } }))
@@ -3034,11 +3034,7 @@ test("show relationships to readers only", async () => {
             )
             .toSorted();
     expect([await listed(users.alice), await listed(users.bob), await listed(users.carol)]).toEqual(
-        [
-            ["Editor:bob", "Viewer:carol"],
-            ["Editor:bob", "Viewer:carol"],
-            ["Editor:bob", "Viewer:carol"],
-        ],
+        [["Editor:bob", "Viewer:carol"], ["Editor:bob"], ["Viewer:carol"]],
     );
     expect(await listed(users.dave)).toEqual([]);
 });

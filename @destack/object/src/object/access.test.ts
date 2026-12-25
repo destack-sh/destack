@@ -164,7 +164,7 @@ test("follow roles and members", async () => {
         ]);
     };
 
-    // upsert a new role at once and its binding to a member
+    // upsert a new role at once beside the predefined ones, and its binding to a member
     const reviewer = await store
         .mutate(context.access(), {
             id: RequestId.create(world),
@@ -178,7 +178,13 @@ test("follow roles and members", async () => {
             ],
         })
         .then(([written]) => written);
-    expect(await next()).toEqual([["destack__access__role", "insert", "reviewer"]]);
+    expect(await next()).toEqual(
+        ["Owner", "Editor", "Commenter", "Viewer", "reviewer"].map((name) => [
+            "destack__access__role",
+            "insert",
+            name,
+        ]),
+    );
     const granting = await Transaction.open(database);
     const authorization = await store.authorize(granting, SPACE_ID, context.access());
     await Relationship.grant(

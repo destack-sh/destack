@@ -1216,13 +1216,24 @@ export class ObjectSource {
             lifetime,
             "durable",
             (audience, signal, isResumed) => {
-                // replicate the chain's scopes and roles, and the caller's subjects' relationships
+                // replicate the chain's scopes, the universe's and the caller's roles, and the
+                //  relationships of the caller's subjects
                 const { chain } = audience;
-                const subjects = audience.authorization.access.authority.subjects;
+                const { authority, bindings } = audience.authorization.access;
+                const { subjects } = authority;
+                const bound = { in: [...new Set(bindings.map(({ roleId }) => roleId))] };
                 const queries: Record<string, sync.Query> = {
                     scopes: { table: Scope.table, scopes: chain },
-                    roles: { table: accessRole, scopes: chain },
-                    permissions: { table: accessRolePermission, scopes: chain },
+                    roles: {
+                        table: accessRole,
+                        scopes: chain,
+                        where: { OR: [{ scope: Scope.universe.id }, { id: bound }] },
+                    },
+                    permissions: {
+                        table: accessRolePermission,
+                        scopes: chain,
+                        where: { OR: [{ scope: Scope.universe.id }, { roleId: bound }] },
+                    },
                     relationships: {
                         table: accessRelationship,
                         scopes: chain,

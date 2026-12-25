@@ -324,11 +324,13 @@ export class Follower implements Audience {
             return false;
         }
 
-        // report whether SQL alone decides the listing and required permission
-        return (
-            this.#authorization.exact(listing.object, listing.permission, listing.required) !==
-            undefined
-        );
+        // decide by the listing's permissions
+        const { object, permission: listed, required } = listing;
+
+        return this.#authorization.isExact(object, [
+            listed,
+            ...(required === undefined ? [] : [required]),
+        ]);
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */
@@ -432,7 +434,7 @@ export class Follower implements Audience {
             rows,
             {
                 scope: this.#scope,
-                reader: this.#reader(position),
+                snapshot: this.#snapshot(position),
                 ...(listing.required === undefined ? {} : { required: listing.required }),
             },
         );
@@ -473,7 +475,11 @@ export class Follower implements Audience {
         const object = "object" in listing ? listing.object : listing;
 
         // conceal unreadable fields
-        const concealed = await this.#authorization.concealed(object, rows, this.#reader(position));
+        const concealed = await this.#authorization.concealed(
+            object,
+            rows,
+            this.#snapshot(position),
+        );
         this.#until = earliest([this.#until, concealed.until]);
 
         // journal the first personal values a remote caller's stream of the type shows
@@ -1039,9 +1045,9 @@ export class Follower implements Audience {
         return { object, permission: listing, required };
     }
 
-    /** Share one grant reader among the scope's followers at a position. */
-    #reader(position: LogPosition) {
-        return this.#store.reader(this.#authorization.access, this.#decided ?? position);
+    /** Read the database as of the position that decides, else as of the page's. */
+    #snapshot(position: LogPosition): Snapshot {
+        return this.#store.database.log.at(this.#decided ?? position);
     }
 }
 

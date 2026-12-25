@@ -3,14 +3,8 @@ import type { Environment } from "@destack/environment";
 import { type Manager, AccessContext, Caller, type Permission } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
 import * as access from "@destack/access";
-import {
-    earliest,
-    type Authorizer,
-    type Reader,
-    type ResolveOptions,
-    Access,
-} from "@destack/access/authorizer";
-import { and, type Condition, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
+import { earliest, type Authorizer, type ResolveOptions, Access } from "@destack/access/authorizer";
+import { type Condition, Key, listed, or, sql, TABLE, type SQL, type Row } from "@destack/db";
 import { Snapshot, type Transaction } from "@destack/db/database";
 import { nth, present, schema, zip } from "@destack/schema";
 import { CallError } from "../error/index.ts";
@@ -31,9 +25,9 @@ const MAX_READABLE_ROWS = 10_000;
 /** The kinds of method a scope with capped storage still runs, since they free storage. */
 const FREEING_KINDS: ReadonlySet<MethodKind> = new Set(["delete", "deleteMany", "purge"]);
 
-/** The rows a filter refuses at each step, from another scope to a refused replica. */
+/** The rows a filter refuses: of another scope, by the permission, and replicas. */
 type FilterRefusals = {
-    readonly [Step in "scope" | "gate" | "chain" | "tree" | "replica"]: number;
+    readonly [Step in "scope" | "permission" | "replica"]: number;
 };
 
 /** A caller's authorization in one call's transaction. */
@@ -133,37 +127,37 @@ export class Authorization extends access.Authorization {
         permission: Permission,
         required?: Permission,
     ): Promise<SQL> {
-        // match both permissions' candidates, which hold every row both allow
-        const permitted = await this.#candidates(object, permission);
-        const held = required === undefined ? undefined : await this.#candidates(object, required);
-
-        return held === undefined ? permitted : and(permitted, held);
-    }
-
-    /** Match exactly the rows the caller has a permission on, when SQL alone decides it. */
-    exact(object: ObjectType, permission: Permission, required?: Permission): SQL | undefined {
-        // match durable storage without uncommitted access writes
+        // match every row of storage outside the database, and every row once the transaction wrote what decides access
         const table = object.table;
         const isDeciding =
             this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
         if (object.storage !== "durable" || isDeciding) {
-            return undefined;
+            return sql`true`;
         }
 
-        // require SQL to decide both the permission and any required permission
-        const permissionRows = this.authorizer.exact(this.snapshot, permission, this.access, table);
-        const requiredRows =
-            required === undefined
-                ? undefined
-                : this.authorizer.exact(this.snapshot, required, this.access, table);
-        if (
-            permissionRows === undefined ||
-            (required !== undefined && requiredRows === undefined)
-        ) {
-            return undefined;
-        }
+        // match the caller's candidates, and the rows of other scopes, which `filter` decides as replicas
+        const named = required === undefined ? [permission] : [permission, required];
+        const permitted = await this.authorizer.candidates(this.snapshot, named, this.access, {
+            source: table,
+            isHome: true,
+        });
+        const isReplica = sql<boolean>`${table[TABLE].column("scope")} <> ${this.access.scope}`;
 
-        return requiredRows === undefined ? permissionRows : and(permissionRows, requiredRows);
+        return or(isReplica, permitted);
+    }
+
+    /** Report whether SQL alone decides a type's rows by some permissions. */
+    isExact(object: ObjectType, permissions: readonly Permission[]): boolean {
+        // leave rows stored elsewhere, uncommitted access writes and past positions to rows in hand
+        const { decidingTables } = this.authorizer.schema;
+        const isStored = object.storage === "durable" && this.snapshot.position === undefined;
+        const isDeciding = this.transaction.changes.writes(decidingTables) > 0;
+
+        return (
+            isStored &&
+            !isDeciding &&
+            permissions.every((each) => this.authorizer.isExact(each, this.access))
+        );
     }
 
     /** Match exactly the rows the caller may have a permission on, for reads of related rows. */
@@ -175,9 +169,11 @@ export class Authorization extends access.Authorization {
     ): Promise<SQL> {
         // match exactly where SQL decides
         const table = object.table;
-        const exact = this.exact(object, permission, required);
-        if (exact !== undefined) {
-            return exact;
+        const named = required === undefined ? [permission] : [permission, required];
+        if (this.isExact(object, named)) {
+            return await this.authorizer.candidates(this.snapshot, named, this.access, {
+                source: table,
+            });
         }
 
         // decide the candidates as a list does, one past the bound
@@ -219,28 +215,6 @@ export class Authorization extends access.Authorization {
         return listed(table[TABLE].column("id"), sql`${ids}`);
     }
 
-    /** Match a superset of one permission's rows: its lookup, and the replicas `filter` decides. */
-    async #candidates(object: ObjectType, permission: Permission): Promise<SQL> {
-        // match every row of storage outside the database, and every row once the transaction wrote what decides access
-        const table = object.table;
-        const isDeciding =
-            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
-        if (object.storage !== "durable" || isDeciding) {
-            return sql`true`;
-        }
-
-        // match the caller's candidates, and the rows of other scopes, which `filter` decides as replicas
-        const permitted = await this.authorizer.candidates(
-            this.snapshot,
-            permission,
-            this.access,
-            table,
-        );
-        const isReplica = sql<boolean>`${table[TABLE].column("scope")} <> ${this.access.scope}`;
-
-        return or(isReplica, permitted);
-    }
-
     /** Filter the rows in hand the caller has a permission on, and a required one too. */
     async filter<Filtered extends Row>(
         object: ObjectType,
@@ -248,7 +222,8 @@ export class Authorization extends access.Authorization {
         rows: readonly Filtered[],
         options: {
             readonly scope?: string;
-            readonly reader?: Reader;
+            /** The snapshot to decide at, the call's own by default. */
+            readonly snapshot?: Snapshot;
             readonly required?: Permission;
             /** How replicas of other scopes pass: included ones by default. */
             readonly replicas?: ReplicaDecision;
@@ -277,9 +252,7 @@ export class Authorization extends access.Authorization {
                     "destack.authorization.rows": rows.length,
                     "destack.authorization.permitted": held.rows.length,
                     "destack.authorization.refused.scope": refused("scope"),
-                    "destack.authorization.refused.gate": refused("gate"),
-                    "destack.authorization.refused.chain": refused("chain"),
-                    "destack.authorization.refused.tree": refused("tree"),
+                    "destack.authorization.refused.permission": refused("permission"),
                     "destack.authorization.refused.replica": refused("replica"),
                 });
                 const until = earliest([permitted.until, held.until]);
@@ -298,7 +271,7 @@ export class Authorization extends access.Authorization {
         object: ObjectType,
         permission: Permission,
         rows: readonly Filtered[],
-        options: { readonly scope?: string; readonly reader?: Reader },
+        options: { readonly scope?: string; readonly snapshot?: Snapshot },
         replicas: ReplicaDecision,
     ): Promise<{
         readonly rows: Filtered[];
@@ -307,7 +280,7 @@ export class Authorization extends access.Authorization {
         readonly refused: FilterRefusals;
     }> {
         // decide in the call's scope
-        const { scope = this.access.scope, reader } = options;
+        const { scope = this.access.scope, snapshot } = options;
 
         // place each row in its scope, published rows in the target they publish to
         const table = object.table;
@@ -346,7 +319,7 @@ export class Authorization extends access.Authorization {
         const under = left.filter((entry) => !ancestors.has(entry.scope));
         if (object.storage === "durable" && object.propagated === undefined && under.length > 0) {
             const scopes = [...new Set(under.map((entry) => entry.scope))];
-            below = await this.descend(scope, scopes, reader?.snapshot);
+            below = await this.descend(scope, scopes, snapshot);
         }
 
         // check the permission on each row's scope
@@ -359,7 +332,7 @@ export class Authorization extends access.Authorization {
             permission,
             scope,
             local.map((entry) => entry.row),
-            reader,
+            snapshot,
             below,
         );
 
@@ -390,7 +363,7 @@ export class Authorization extends access.Authorization {
         const decided = local.length + outside.length + passed.size;
         const refused = {
             scope: rows.length - decided,
-            ...checked.refused,
+            permission: local.length - checked.permitted.size,
             replica: decisions.filter(({ decision }) => !decision.isAllowed).length,
         };
 
@@ -1141,13 +1114,11 @@ export class Authorization extends access.Authorization {
             row === undefined || row["scope"] !== context.scope ? [] : [row];
 
         // decide the row read by its key in the call's scope
-        const reader = this.authorizer.reader(this.snapshot, evaluated.scopes);
         const { permitted } = await this.authorizer.checkRows(
             this.snapshot,
             permission,
             evaluated,
             rows,
-            reader,
         );
 
         return rows.filter((_, position) => permitted.has(position));
@@ -1170,7 +1141,7 @@ export class Authorization extends access.Authorization {
     async concealed(
         object: ObjectType,
         rows: readonly Row[],
-        reader?: Reader,
+        snapshot?: Snapshot,
     ): Promise<{ readonly hidden: string[][]; readonly until?: number }> {
         // group the guarded fields by read permission
         const hidden = rows.map((): string[] => []);
@@ -1197,7 +1168,7 @@ export class Authorization extends access.Authorization {
         const below =
             permissions.size === 0 || others.length === 0
                 ? undefined
-                : await this.descend(scope, [...new Set(others)], reader?.snapshot);
+                : await this.descend(scope, [...new Set(others)], snapshot);
 
         // check each distinct read permission once over every decided row read by its key
         const moments: (number | undefined)[] = [];
@@ -1206,7 +1177,7 @@ export class Authorization extends access.Authorization {
                 object.permission(permission),
                 scope,
                 decided.map(({ row }) => row),
-                reader,
+                snapshot,
                 below,
             );
             moments.push(readable.until);

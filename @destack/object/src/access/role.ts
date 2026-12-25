@@ -77,6 +77,7 @@ export const role = defineObject(
         ],
         access: {
             represents: access.role,
+            attributes: access.role.definition.attributes,
             permissions: access.role.definition.permissions,
         },
     },
