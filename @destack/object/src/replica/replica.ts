@@ -63,6 +63,8 @@ export const QueryFields = {
     archived: schema.enum(["exclude", "include", "only"]).exactOptional(),
     /** Which template rows of a templated type to select, none by default. */
     templates: schema.enum(["exclude", "include", "only"]).exactOptional(),
+    /** The enums whose every value has the limit for its rows, one limit for all by default. */
+    limitBy: schema.array(schema.string().min(1)).min(1).exactOptional(),
     /** Aggregates of the rows, replicated instead of the rows. */
     aggregate: Aggregate.exactOptional(),
     /** The permission the caller also has on each row, by its name on the type. */
@@ -220,6 +222,8 @@ export interface ObjectQueryInput extends FindOptions {
     readonly archived?: "exclude" | "include" | "only";
     /** Which template rows of a templated type to select, none by default. */
     readonly templates?: "exclude" | "include" | "only";
+    /** The enums whose every value has the limit for its rows, one limit for all by default. */
+    readonly limitBy?: readonly string[];
     /** Aggregates of the rows, replicated instead of the rows. */
     readonly aggregate?: Aggregate;
     /** The permission the caller also has on each row, by its name on the type. */
@@ -243,6 +247,7 @@ export const ObjectQueryInput = Object.assign(objectQueryInput, {
             where: _where,
             orderBy: _orderBy,
             limit: _limit,
+            limitBy: _limitBy,
             with: _with,
             aggregate: _aggregate,
             ...kind
@@ -251,6 +256,7 @@ export const ObjectQueryInput = Object.assign(objectQueryInput, {
             where: _followedWhere,
             orderBy: _followedOrder,
             limit: _followedLimit,
+            limitBy: _followedLimitBy,
             with: _followedWith,
             aggregate: followedAggregate,
             ...followedKind

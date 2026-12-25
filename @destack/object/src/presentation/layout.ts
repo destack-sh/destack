@@ -212,6 +212,11 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
         return [this, ...this.groups.flatMap((group) => group.walk())];
     }
 
+    /** List the innermost groups inside it, itself where it has none inside. */
+    leaves(): readonly ObjectGroup<Row>[] {
+        return this.walk().filter((group) => group.groups.length === 0);
+    }
+
     /** Find the group inside it with a lane's value, an empty one where it has none. */
     cell(lane: ObjectGroup<Row>): ObjectGroup<Row> {
         const found = this.groups.find((group) => group.value === lane.value);

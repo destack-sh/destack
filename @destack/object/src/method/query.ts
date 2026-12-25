@@ -145,6 +145,13 @@ export class ViewSource implements ObjectSource {
                 "method read is invalid: aggregates unsupported in method reads",
             );
         }
+        // refuse a limit by columns, which recorded reads take for all rows
+        else if (query.limitBy !== undefined) {
+            throw ObjectError.of(
+                "READ_INVALID",
+                "method read is invalid: limits by columns unsupported in method reads",
+            );
+        }
 
         // meet stored conditions in the view, and conditions on computed values in memory after
         const formulas = Object.entries(query.extras ?? {});
