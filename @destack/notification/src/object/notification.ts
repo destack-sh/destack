@@ -69,6 +69,7 @@ export const notification = defineObject(
         /** Defer it until a time in the future. */
         snooze: method.mutation({
             title: t.context("action")`Snooze`,
+            icon: "alarm-clock",
             permission: "read",
             input: schema.object({
                 /** When the snooze ends, in UTC epoch milliseconds. */
@@ -79,12 +80,14 @@ export const notification = defineObject(
         /** Move it out of the inbox until the notice occurs again. */
         archive: method.mutation({
             title: t.context("action")`Archive`,
+            icon: "archive",
             permission: "read",
             inverse: "unarchive",
         }),
         /** Move it back into the inbox. */
         unarchive: method.mutation({
             title: t.context("action")`Unarchive`,
+            icon: "archive-arrow-up",
             permission: "read",
             inverse: "archive",
         }),
