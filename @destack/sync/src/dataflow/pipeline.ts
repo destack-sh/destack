@@ -118,13 +118,14 @@ export abstract class Pipeline {
 
         // place each row in its open partitions
         const isRoot = this.node.parent === undefined;
-        const hasRoot = isRoot && this.partitions.has("");
+        const isWhole = isRoot && this.node.limitBy.length === 0;
+        const hasRoot = isWhole && this.partitions.has("");
         for (const [key, row] of rows) {
             const values = row === null ? undefined : partitions.get(row);
             // skip partition set allocation when the row is excluded or on a root node
             if (row === null || values === undefined || values.length === 0) {
                 this.place(key, null, NOWHERE, run);
-            } else if (isRoot) {
+            } else if (isWhole) {
                 this.place(
                     key,
                     this.filter.resolve(row, run),

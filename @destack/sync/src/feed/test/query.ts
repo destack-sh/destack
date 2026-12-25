@@ -36,6 +36,13 @@ export const WINDOWS: Readonly<Record<string, Query>> = {
         orderBy: { state: "asc", points: "desc", rank: "asc" },
         limit: 5,
     },
+    perState: {
+        table: task,
+        scopes: ROUTES,
+        orderBy: { rank: "asc" },
+        limit: 2,
+        limitBy: ["state"],
+    },
 };
 
 /** Queries of a tree of projects, tasks and comments with tallies. */
@@ -131,6 +138,19 @@ export const PATHS: Readonly<Record<string, Query>> = {
                     values: { pages: { function: "count" } },
                 },
             },
+        },
+    },
+    branches: {
+        table: page,
+        scopes: ROUTES,
+        relations,
+        where: { rank: { ne: 3 } },
+        orderBy: { rank: "asc" },
+        limit: 2,
+        limitBy: ["kind"],
+        with: {
+            above: { where: { rank: { ne: 3 } }, orderBy: { rank: "asc" } },
+            below: { where: { rank: { ne: 3 } }, orderBy: { rank: "asc" } },
         },
     },
     crumbs: {

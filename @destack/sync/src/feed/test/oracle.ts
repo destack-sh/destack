@@ -25,7 +25,7 @@ import { canonicalize, nth } from "@destack/schema";
 import type { ConditionAudience } from "./audience.ts";
 
 /** A level of a query the oracle evaluates: the root's rows, or a relation's rows under options. */
-interface Level extends QuerySelection {
+interface Level extends QuerySelection, Pick<Query, "limitBy"> {
     /** The level's table. */
     readonly table: Table;
     /** How the level's rows join the rows above, absent for a root. */
@@ -128,9 +128,13 @@ function select(
 
     // select the first rows with hidden columns concealed, measure their relations and select their includes
     const order = Order.complete(Order.of(query.orderBy ?? {}), table);
-    const selected = rows
-        .toSorted((left, right) => Order.compare(order, table, left, right))
-        .slice(0, query.limit);
+    const sorted = rows.toSorted((left, right) => Order.compare(order, table, left, right));
+    const { limit, limitBy = [] } = query;
+    const groups = Map.groupBy(sorted, (row) =>
+        JSON.stringify(limitBy.map((column) => row[column])),
+    );
+    const first = new Set([...groups.values()].flatMap((group) => group.slice(0, limit)));
+    const selected = sorted.filter((row) => first.has(row));
     for (const row of selected) {
         retain(table, row, evaluation);
     }

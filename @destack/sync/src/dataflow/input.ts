@@ -82,18 +82,28 @@ export abstract class Input {
     }
 }
 
-/** A root's one partition: every row of its scopes. */
+/** A root's rows: every row of its scopes, by the columns its limit counts by. */
 class Scan extends Input {
-    /** Read every row of the scopes. */
+    /** Read every row of the scopes, or those of each partition. */
     async members(values: readonly ColumnValue[], run: Run): Promise<Row[][]> {
-        const rows = await run.matching(this.node.table, Node.scoped(this.node.scopes));
+        // read the rows once for all partitions
+        const { node } = this;
+        const rows = await run.matching(node.table, Node.scoped(node.scopes));
+        if (node.limitBy.length === 0) {
+            return values.map(() => rows);
+        }
 
-        return values.map(() => rows);
+        // group them by partition
+        const groups = Map.groupBy(rows, (row): ColumnValue => node.limitGroup(row));
+
+        return values.map((value) => (value === null ? rows : (groups.get(value) ?? [])));
     }
 
-    /** Place every row in the one partition. */
+    /** Place every row in the one partition, or in that of its values. */
     async locate(rows: readonly Row[]): Promise<ColumnValue[][]> {
-        return rows.map(() => [null]);
+        const { node } = this;
+
+        return rows.map((row) => [node.limitBy.length === 0 ? null : node.limitGroup(row)]);
     }
 }
 

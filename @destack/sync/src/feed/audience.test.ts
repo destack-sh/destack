@@ -30,7 +30,7 @@ const TASK = {
     id: "t1",
     scope: "inbox",
     projectId: "p1",
-    state: "open",
+    state: "open" as const,
     rank: 1,
     points: 2,
     title: "write",

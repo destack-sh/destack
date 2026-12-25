@@ -119,8 +119,21 @@ export class Selection extends Pipeline {
         await this.#rechain(run);
     }
 
-    /** Read the keys of a partition's selected rows. */
+    /** Open the partition of each group a root's limit counts by. */
+    openGroups(run: Run): void {
+        for (const group of this.node.limitGroups()) {
+            this.retain(group, 1, run);
+        }
+    }
+
+    /** Read the keys of a partition's selected rows, of every partition for a root. */
     keys(name: string): readonly string[] {
+        // read a root's rows from all its partitions
+        if (this.node.limitBy.length > 0) {
+            return [...this.members.keys()];
+        }
+
+        // read the partition's window, or all its rows
         const partition = this.partitions.get(name);
 
         return partition?.window?.keys() ?? [...(partition?.members ?? [])];

@@ -179,7 +179,7 @@ test.each(["sqlite", "postgresql"] as const)(
         const stored = {
             scope: "inbox",
             projectId: null,
-            state: "open",
+            state: "open" as const,
             rank: 1,
             points: null,
             title: null,
@@ -239,7 +239,7 @@ test("count a revoked task", async () => {
     const opened = {
         scope: "inbox",
         projectId: null,
-        state: "open",
+        state: "open" as const,
         rank: 1,
         points: null,
         title: null,
@@ -318,7 +318,7 @@ test("count a granted task", async () => {
     const opened = {
         scope: "inbox",
         projectId: null,
-        state: "open",
+        state: "open" as const,
         rank: 1,
         points: null,
         title: null,

@@ -67,7 +67,7 @@ export class Workload {
                             id: `s${index}`,
                             scope: random.pick(FOLDERS),
                             projectId: random.pick(this.#projects),
-                            state: random.pick(["open", "doing", "done"]),
+                            state: random.pick(["open", "doing", "done"] as const),
                             rank: random.integer(10),
                             points: random.chance(0.2) ? null : random.integer(5),
                             title: null,
@@ -178,7 +178,7 @@ export class Workload {
             id,
             scope: folder,
             projectId: random.chance(0.9) ? random.pick(this.#projects) : null,
-            state: random.pick(["open", "doing", "done"]),
+            state: random.pick(["open", "doing", "done"] as const),
             rank: random.integer(10),
             points: random.chance(0.2) ? null : random.integer(5),
             title: random.chance(0.3) ? null : random.pick(["write", "ship", "fix"]),
@@ -269,6 +269,7 @@ export class Workload {
             .from(page)
             .where(and(eq(page.scope, home), inArray(page.id, this.#pages.slice(0, index))));
         const parentId = parents.length > 0 && random.chance(0.8) ? random.pick(parents).id : null;
+        const kind = random.pick(["note", "list", null] as const);
         if (isDeleted) {
             const [child] = await database
                 .select({ id: page.id })
@@ -285,7 +286,7 @@ export class Workload {
                 async (transaction) =>
                     await transaction
                         .update(page)
-                        .set({ parentId, rank: random.integer(10) })
+                        .set({ parentId, kind, rank: random.integer(10) })
                         .where(eq(page.id, id)),
             );
         } else {
@@ -293,7 +294,7 @@ export class Workload {
                 async (transaction) =>
                     await transaction
                         .insert(page)
-                        .values({ id, scope: home, parentId, rank: random.integer(10) }),
+                        .values({ id, scope: home, parentId, kind, rank: random.integer(10) }),
             );
         }
     }
