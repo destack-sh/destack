@@ -401,7 +401,7 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
                 >
                     <For each={next()}>
                         {(at) => (
-                            <li {...style.attrs(text.xs, styles.occurrence)}>
+                            <li {...style.attrs(text.sm, styles.occurrence)}>
                                 <span {...style.attrs(styles.day)}>{dayOf(at)}</span>
                                 <span {...style.attrs(valueStyles.label)}>
                                     {locale().date(at, { timeStyle: "short" })}

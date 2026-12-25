@@ -3,7 +3,7 @@ import { field } from "@destack/object";
 import type { Clock } from "@destack/environment";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import * as typography from "@destack/theme/text";
 import {
     color,
     motion,
@@ -12,6 +12,7 @@ import {
     size,
     space,
     stroke,
+    text,
     weight,
 } from "@destack/theme/tokens.stylex";
 import {
@@ -119,6 +120,8 @@ const styles = style.create({
         },
         gap: space[2],
         minWidth: 0,
+        // set its text as rows are, larger under a finger
+        [text.baseFontSize]: { default: null, [media.hover]: text.smFontSize },
     },
     contentEnd: {
         alignItems: "flex-end",
@@ -425,7 +428,7 @@ export const Message = defineComponent({
                     rest,
                     () => [
                         messageMarker,
-                        text.sm,
+                        typography.text.sm,
                         styles.message,
                         properties.align === "end" && styles.end,
                         state.hasActions() && styles.actionable,
@@ -474,7 +477,7 @@ export const MessageAvatar = defineComponent({
         const rest = omit(properties, "position");
 
         return renderElement("div", "message-avatar", rest, () => [
-            text.xs,
+            typography.text.xs,
             styles.avatar,
             styles[properties.position],
         ]);
@@ -497,7 +500,7 @@ export function MessageContent(properties: MessageElementProperties): JSX.Elemen
 /** Render what stands above a message, such as who wrote it and when. */
 export function MessageHeader(properties: MessageElementProperties): JSX.Element {
     return renderElement("div", "message-header", properties, [
-        text.xs,
+        typography.text.sm,
         styles.header,
         styles.besideBubble,
     ]);
@@ -505,7 +508,7 @@ export function MessageHeader(properties: MessageElementProperties): JSX.Element
 
 /** Render the name of who wrote a message, in its header. */
 export function MessageAuthor(properties: MessageElementProperties<HTMLSpanElement>): JSX.Element {
-    return renderElement("span", "message-author", properties, [text.sm, styles.author]);
+    return renderElement("span", "message-author", properties, [typography.text.sm, styles.author]);
 }
 
 /** Render when a message was written, at the end of its author's line. */
@@ -523,7 +526,7 @@ export function MessageFooter(properties: MessageElementProperties): JSX.Element
     const align = useMessageAlign();
 
     return renderElement("div", "message-footer", properties, () => [
-        text.xs,
+        typography.text.xs,
         styles.footer,
         styles.besideBubble,
         align() === "end" && styles.footerEnd,

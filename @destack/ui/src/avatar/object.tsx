@@ -2,7 +2,6 @@ import { principal } from "@destack/access";
 import { ObjectAppearance, PresentableField } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import { text } from "@destack/theme/text";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
@@ -263,7 +262,7 @@ function Titled(properties: {
 
             {/* Address of a named contact */}
             <Show when={address()}>
-                {(value) => <span {...style.attrs(text.xs, styles.address)}>{value()}</span>}
+                {(value) => <span {...style.attrs(styles.address)}>{value()}</span>}
             </Show>
         </span>
     );

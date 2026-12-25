@@ -710,9 +710,15 @@ export function ObjectList<Row extends ObjectRow>(
 
     return (
         <GridListProvider state={properties.state.grid}>
-            {renderElement("div", "object-list", omit(properties, "state"), styles.list, {
-                ref: place(starting),
-            })}
+            {renderElement(
+                "div",
+                "object-list",
+                omit(properties, "state"),
+                [text.sm, styles.list],
+                {
+                    ref: place(starting),
+                },
+            )}
         </GridListProvider>
     );
 }
@@ -956,7 +962,7 @@ export function ObjectListItemMeta(properties: ObjectListItemMetaProperties): JS
         "span",
         "object-list-item-meta",
         omit(properties, "widest", "children"),
-        () => [text.xs, styles.itemMeta, properties.widest !== undefined && styles.column],
+        () => [text.sm, styles.itemMeta, properties.widest !== undefined && styles.column],
         {
             get children() {
                 return (

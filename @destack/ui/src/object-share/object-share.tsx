@@ -615,7 +615,7 @@ export function ObjectAccess(properties: {
 
                 {/* Who has access */}
                 <Stack space="1">
-                    <h3 {...style.attrs(text.sm, styles.heading)}>
+                    <h3 {...style.attrs(text.xs, styles.heading)}>
                         {locale().render(t.context("title")`Who has access`)}
                     </h3>
                     <div {...style.attrs(styles.rows)}>
@@ -653,7 +653,7 @@ export function ObjectAccess(properties: {
                 <Show when={accessField()}>
                     {(field) => (
                         <Stack space="1">
-                            <h3 {...style.attrs(text.sm, styles.heading)}>
+                            <h3 {...style.attrs(text.xs, styles.heading)}>
                                 {locale().render(t.context("title")`Inherited access`)}
                             </h3>
                             <div {...style.attrs(styles.rows)}>
@@ -676,7 +676,7 @@ export function ObjectAccess(properties: {
                 {/* General access, where the type lets anyone in */}
                 <Show when={properties.object.roles?.isPublic === true}>
                     <Stack space="1">
-                        <h3 {...style.attrs(text.sm, styles.heading)}>
+                        <h3 {...style.attrs(text.xs, styles.heading)}>
                             {locale().render(t.context("title")`General access`)}
                         </h3>
                         <div {...style.attrs(styles.rows)}>

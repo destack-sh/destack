@@ -493,7 +493,7 @@ export function FieldDescription(
     const id = createUniqueId();
     useFieldState()?.describe(id, () => true);
 
-    return renderElement("p", "field-description", properties, [text.xs, styles.description], {
+    return renderElement("p", "field-description", properties, [text.sm, styles.description], {
         id,
     });
 }
@@ -520,7 +520,7 @@ export function FieldError(properties: FieldErrorProperties): JSX.Element {
                 "div",
                 "field-error",
                 rest,
-                () => [text.xs, styles.error, fieldState?.isAcross === true && styles.below],
+                () => [text.sm, styles.error, fieldState?.isAcross === true && styles.below],
                 {
                     id: id,
                     role: "alert" as const,
@@ -571,7 +571,7 @@ export function FieldConflict(properties: FieldConflictProperties): JSX.Element 
     return (
         <Show when={value?.conflict()}>
             {(conflict) =>
-                renderElement("div", "field-conflict", rest, [text.xs, styles.conflict], {
+                renderElement("div", "field-conflict", rest, [text.sm, styles.conflict], {
                     id: id,
                     role: "status" as const,
                     get children() {

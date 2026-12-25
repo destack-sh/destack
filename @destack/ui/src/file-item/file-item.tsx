@@ -572,7 +572,7 @@ export function FileItemDescription(
         "span",
         "file-item-description",
         properties,
-        () => [text.xs, styles.description, item.isFailed && styles.error],
+        () => [text.sm, styles.description, item.isFailed && styles.error],
         {
             get role() {
                 return item.isFailed ? "alert" : undefined;

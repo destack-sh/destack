@@ -70,8 +70,8 @@ const FOURTH_ICON = "@container object-list (28rem < width <= 30rem)";
 /** The list width at which the fifth value hides. */
 const FIFTH_ICON = "@container object-list (28rem < width <= 32rem)";
 
-/** The width of a small date with its year, such as "12 Sept 2025", its 12 characters 6 pixels. */
-const DATE = "4.5rem";
+/** The width of a small date with its year, such as "12 Sept 2025", its 12 characters 7 pixels. */
+const DATE = "5.25rem";
 
 /** The width of an unread dot, a quarter of the avatar beside it. */
 const DOT = "0.375rem";
@@ -352,7 +352,7 @@ export function ObjectListItemLast(properties: ObjectListItemValueProperties): J
     return (
         <span
             data-slot="object-list-item-last"
-            {...style.attrs(text.xs, styles.last, isTime() && styles.time)}
+            {...style.attrs(styles.last, isTime() && styles.time)}
         >
             <PresentValue {...properties} />
         </span>
@@ -392,7 +392,7 @@ export function ObjectListItemEnd(
 ): JSX.Element {
     return renderElement("span", "object-list-item-end", properties, [
         endMarker,
-        text.xs,
+        text.sm,
         styles.end,
     ]);
 }

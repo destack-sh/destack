@@ -2504,7 +2504,7 @@ export function BoardItemValues(
         "div",
         "board-item-values",
         mergeProperties({ "data-edge": "both" as const }, properties),
-        [text.xs, styles.itemValues],
+        [text.sm, styles.itemValues],
     );
 }
 

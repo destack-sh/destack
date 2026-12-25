@@ -1010,7 +1010,7 @@ export function CommandItemDescription(
         <ListBoxItemDescription
             data-slot="command-item-description"
             {...properties}
-            xstyle={[typography.text.xs, styles.description, properties.xstyle]}
+            xstyle={[typography.text.sm, styles.description, properties.xstyle]}
         />
     );
 }
@@ -1023,7 +1023,7 @@ export function CommandItemMeta(
         <ListBoxItemDescription
             data-slot="command-item-meta"
             {...properties}
-            xstyle={[typography.text.xs, styles.meta, properties.xstyle]}
+            xstyle={[typography.text.sm, styles.meta, properties.xstyle]}
         />
     );
 }
@@ -1112,7 +1112,7 @@ export function CommandDetailMetadata(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDListElement>>,
 ): JSX.Element {
     return renderElement("dl", "command-detail-metadata", properties, [
-        typography.text.xs,
+        typography.text.sm,
         styles.fields,
     ]);
 }

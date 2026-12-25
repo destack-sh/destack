@@ -593,7 +593,7 @@ export function DropzoneHint(properties: DropzoneElementProperties<HTMLSpanEleme
     const zone = useDropzone();
     const locale = useLocale();
 
-    return renderElement("span", "dropzone-hint", properties, [text.xs, styles.hint], {
+    return renderElement("span", "dropzone-hint", properties, [text.sm, styles.hint], {
         get children() {
             return contentOr(properties, () => describeLimits(zone.limits, locale()));
         },
@@ -619,7 +619,7 @@ export function DropzoneRefusal(properties: DropzoneRefusalProperties): JSX.Elem
         "span",
         "dropzone-refusal",
         omit(properties, "children"),
-        [text.xs, styles.refusal],
+        [text.sm, styles.refusal],
         {
             role: "alert",
             get children() {

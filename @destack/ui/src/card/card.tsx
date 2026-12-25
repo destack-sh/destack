@@ -158,7 +158,7 @@ export function CardTitle(properties: CardElementProperties): JSX.Element {
 
 /** Render the description under a card's title. */
 export function CardDescription(properties: CardElementProperties): JSX.Element {
-    return renderElement("div", "card-description", properties, [text.xs, styles.description]);
+    return renderElement("div", "card-description", properties, [text.sm, styles.description]);
 }
 
 /** Render an action in the top corner of a card's header. */

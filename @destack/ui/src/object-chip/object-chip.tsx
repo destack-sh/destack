@@ -315,7 +315,7 @@ export function ObjectChipTitle(): JSX.Element {
             {/* Address of a named contact */}
             <Show when={address()}>
                 {(value) => (
-                    <span data-slot="object-chip-address" {...style.attrs(text.xs, styles.address)}>
+                    <span data-slot="object-chip-address" {...style.attrs(text.sm, styles.address)}>
                         {value()}
                     </span>
                 )}

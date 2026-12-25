@@ -25,6 +25,7 @@ const styles = style.create({
         justifyContent: "space-between",
         minHeight: size[1],
         margin: 0,
+        color: color.mutedForeground,
         fontWeight: weight.medium,
     },
     // set two values side by side
@@ -78,7 +79,7 @@ export function InspectorGroup(properties: InspectorGroupElementProperties): JSX
 export function InspectorGroupTitle(
     properties: InspectorGroupElementProperties<HTMLHeadingElement>,
 ): JSX.Element {
-    return renderElement("h3", "inspector-group-title", properties, styles.title);
+    return renderElement("h3", "inspector-group-title", properties, [text.xs, styles.title]);
 }
 
 /** The properties of a value of a row under its label. */
@@ -98,7 +99,7 @@ export function InspectorField(properties: InspectorFieldProperties): JSX.Elemen
             data-slot="inspector-field"
             {...style.attrs(styles.field, properties.isPair === true && styles.wide)}
         >
-            <span {...style.attrs(text.xs, styles.label)}>{properties.label}</span>
+            <span {...style.attrs(styles.label)}>{properties.label}</span>
             <div {...style.attrs(properties.isPair === true && styles.pair)}>
                 {properties.children}
             </div>

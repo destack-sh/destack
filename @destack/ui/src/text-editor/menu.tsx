@@ -288,7 +288,7 @@ export function TextEditorMenuItemDescription(
         <ListBoxItemDescription
             data-slot="text-editor-menu-item-description"
             {...properties}
-            xstyle={[typography.text.xs, styles.description, properties.xstyle]}
+            xstyle={[typography.text.sm, styles.description, properties.xstyle]}
         />
     );
 }

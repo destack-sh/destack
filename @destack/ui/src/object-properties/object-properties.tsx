@@ -360,7 +360,7 @@ export function ObjectPropertiesHeader(
 export function ObjectPropertiesTitle(
     properties: ObjectPropertiesElementProperties<HTMLHeadingElement>,
 ): JSX.Element {
-    return renderElement("h3", "object-properties-title", properties, styles.title, {
+    return renderElement("h3", "object-properties-title", properties, [text.xs, styles.title], {
         id: useContext(TitleContext),
     });
 }
@@ -1329,7 +1329,7 @@ function PropertyRow(properties: {
             {...style.attrs(styles.property)}
         >
             {/* Label */}
-            <span {...style.attrs(text.xs, styles.label)}>{properties.label}</span>
+            <span {...style.attrs(styles.label)}>{properties.label}</span>
 
             {/* Value */}
             {properties.children}

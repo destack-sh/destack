@@ -182,7 +182,7 @@ export function ObjectRequests(properties: {
     return (
         <Show when={requests().length > 0}>
             <Stack space="1">
-                <h3 {...style.attrs(text.sm, styles.heading)}>
+                <h3 {...style.attrs(text.xs, styles.heading)}>
                     {locale().render(t.context("title")`Requests`)}
                 </h3>
                 <ItemGroup xstyle={styles.rows}>

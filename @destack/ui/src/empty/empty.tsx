@@ -189,10 +189,10 @@ export function EmptyTitle(properties: EmptyElementProperties): JSX.Element {
 
 /** Render the description under an empty state's title. */
 export function EmptyDescription(properties: EmptyElementProperties): JSX.Element {
-    return renderElement("div", "empty-description", properties, [text.xs, styles.description]);
+    return renderElement("div", "empty-description", properties, [text.sm, styles.description]);
 }
 
 /** Render the actions and links under an empty state's header. */
 export function EmptyContent(properties: EmptyElementProperties): JSX.Element {
-    return renderElement("div", "empty-content", properties, [text.xs, styles.content]);
+    return renderElement("div", "empty-content", properties, [text.sm, styles.content]);
 }

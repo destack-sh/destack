@@ -598,7 +598,7 @@ export function ItemEnd(properties: ItemElementProperties): JSX.Element {
 
 /** Render a quiet note at the end of an item, such as when it changed. */
 export function ItemNote(properties: ItemElementProperties): JSX.Element {
-    return renderElement("div", "item-note", properties, [text.xs, styles.note]);
+    return renderElement("div", "item-note", properties, [text.sm, styles.note]);
 }
 
 /** Render the buttons at the end of an item, over its note inside an end. */

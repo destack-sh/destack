@@ -187,7 +187,7 @@ function DifferenceObjects(properties: {
                                 <span {...style.attrs(styles.name)}>
                                     <LineText text={title(side)} />
                                 </span>
-                                <span {...style.attrs(text.xs, styles.muted)}>
+                                <span {...style.attrs(text.sm, styles.muted)}>
                                     {locale().render(
                                         side === "kept"
                                             ? t.context("label")`Stays`
