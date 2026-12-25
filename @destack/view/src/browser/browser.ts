@@ -16,6 +16,7 @@ import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/cont
 import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
 import { ViewState } from "../declare/state.ts";
+import { ViewError } from "../error/error.ts";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
@@ -341,7 +342,9 @@ async function attach(
     // load the view's module beside its catalogs
     const { context, root, host } = page;
     PageLocalization.preload(context, root, catalogs);
-    const imported: unknown = await import(/* @vite-ignore */ url);
+    const imported: unknown = await import(/* @vite-ignore */ url).catch((cause: unknown) => {
+        throw ViewError.of("MODULE_UNREACHABLE", "could not load page module", { cause });
+    });
     const module =
         typeof imported === "object" && imported !== null && "view" in imported
             ? imported.view
