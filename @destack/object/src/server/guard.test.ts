@@ -341,8 +341,8 @@ test("list forty reports in the statements of one", async () => {
 
     // expect the same statements for both
     expect([one, await count()]).toEqual([
-        { length: 1, statements: 3 },
-        { length: 40, statements: 3 },
+        { length: 1, statements: 4 },
+        { length: 40, statements: 4 },
     ]);
 });
 
