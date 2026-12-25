@@ -1350,6 +1350,36 @@ test("offer no setter for a hidden field", () => {
     expect(guest.setters().map((action) => action.name)).toEqual(["guest.setName"]);
 });
 
+test("offer the setters of plain values alone", () => {
+    // declare a hall with a choice and a structure, each always with a value
+    const hall = defineObject(
+        {
+            name: "hall",
+            plural: "halls",
+            title: t`${plural(argument("count"), { one: "hall", other: "halls" })}`,
+            scope: device,
+            fields: {
+                size: field
+                    .enum(["small", "large"])
+                    .default("small")
+                    .labeled(t`size`),
+                doors: field
+                    .json(schema.array(schema.string()))
+                    .default([])
+                    .labeled(t`doors`),
+            },
+            access: { permissions: { write: none(), create: none() } },
+        },
+        (method) => ({ edit: method.update() }),
+    );
+
+    // expect a menu to offer the choice, and both to need a value once they run
+    expect({
+        offered: hall.actions([{ id: "hall-1" }], [], PERSON).map(({ name }) => name),
+        asked: ["size", "doors"].map((name) => hall.setterInput(name)?.isAsked),
+    }).toEqual({ offered: ["hall.setSize"], asked: [true, true] });
+});
+
 test("read where actions come from", () => {
     // set a field to a picked value, and to a value of its own
     const pick = defineAction({

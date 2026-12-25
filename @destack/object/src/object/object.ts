@@ -3483,9 +3483,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const set = [...setters].flatMap(([input, action]) => {
             // take each setter no declared action replaces, and whose value a menu asks for
             const method = updates.get(input);
+            const kind = this.setterInput(input, rows)?.type.kind;
             const isOffered =
                 !named.has(action.name) &&
-                this.setterInput(input, rows)?.isAsked === true &&
+                kind !== undefined &&
+                kind !== "json" &&
                 (method === undefined ||
                     rows.every((row) => this.#runsOn(method, row, context.moment.now)));
 
