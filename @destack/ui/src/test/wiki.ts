@@ -14,6 +14,7 @@ import {
     template,
     templated,
 } from "@destack/object";
+import { letter } from "./letter.ts";
 import { person } from "./person.ts";
 import { session } from "./session.ts";
 import { term } from "./term.ts";
@@ -86,6 +87,7 @@ export const wiki = defineView({
         term,
         session,
         person,
+        letter,
         link,
         template,
         layout,
@@ -104,6 +106,10 @@ export const wiki = defineView({
         defineRoute("/people", {
             collection: person,
             component: () => import("./people.tsx"),
+        }),
+        defineRoute("/letters", {
+            collection: letter,
+            component: () => import("./letters.tsx"),
         }),
         definePhaseRoute(() => import("./phases.tsx")),
     ],

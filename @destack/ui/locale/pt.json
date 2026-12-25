@@ -834,6 +834,12 @@
             "locations": ["src/switch/switch.tsx"],
             "translation": "Mostra o estado, que ninguém pode mudar."
         },
+        "1cfsj98qx7kd8": {
+            "source": "Unread",
+            "context": "label",
+            "locations": ["src/object-list/end.tsx"],
+            "translation": "Não lido"
+        },
         "1ckmjwcra00l": {
             "source": "Cloud",
             "context": "option",

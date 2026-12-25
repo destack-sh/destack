@@ -67,15 +67,17 @@ import { Icon } from "../icon/index.ts";
 import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
-import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
+import { Value } from "../value-field/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
-import { ObjectListItemEnd } from "./end.tsx";
-import { bandMarker } from "./marker.stylex.ts";
+import { bandMarker, contentMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
 
 /** The height a row is estimated at before it is measured: size 3 at regular density, in pixels. */
 const ROW_HEIGHT = 40;
+
+/** A row with a subtitle after its title. */
+const SUBTITLE = ":has(> [data-slot=object-list-item-subtitle])";
 
 /** The list width at which values move below the title. */
 const STACKED = "@container object-list (width <= 28rem)";
@@ -124,11 +126,19 @@ const styles = style.create({
     },
     // shrink before the values do, down to a least width
     itemTitle: {
-        flexGrow: 1,
+        flexGrow: {
+            default: 1,
+            // leave the rest of the line to the subtitle
+            [style.when.ancestor(SUBTITLE, contentMarker)]: { default: 0, [STACKED]: 1 },
+        },
         flexShrink: 999,
         // fill the first line
         flexBasis: { default: "auto", [STACKED]: "100%" },
-        minWidth: "min(12rem, 30%)",
+        minWidth: {
+            default: "min(12rem, 30%)",
+            // put the subtitle right after a short title
+            [style.when.ancestor(SUBTITLE, contentMarker)]: 0,
+        },
         overflow: "hidden",
         textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
@@ -966,27 +976,6 @@ export function ObjectListItemMeta(properties: ObjectListItemMetaProperties): JS
                 );
             },
         },
-    );
-}
-
-/** The properties of a value at a row's end. */
-export type ObjectListItemValueProperties = ObjectFieldValueProperties;
-
-/** Render an object's value for a field or a property at its row's end, nothing while absent. */
-export function ObjectListItemValue(properties: ObjectListItemValueProperties): JSX.Element {
-    // check for a value
-    const isSet = () => {
-        const value = properties.object.value(properties.row, properties.name);
-
-        return value !== undefined && !(Array.isArray(value) && value.length === 0);
-    };
-
-    return (
-        <Show when={isSet()}>
-            <ObjectListItemEnd>
-                <ObjectFieldValue {...properties} />
-            </ObjectListItemEnd>
-        </Show>
     );
 }
 

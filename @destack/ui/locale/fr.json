@@ -834,6 +834,12 @@
             "locations": ["src/switch/switch.tsx"],
             "translation": "Affiche l'état, qu'on ne peut pas modifier."
         },
+        "1cfsj98qx7kd8": {
+            "source": "Unread",
+            "context": "label",
+            "locations": ["src/object-list/end.tsx"],
+            "translation": "Non lu"
+        },
         "1ckmjwcra00l": {
             "source": "Cloud",
             "context": "option",

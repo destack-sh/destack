@@ -469,6 +469,7 @@ export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.El
                     row={properties.row}
                     name={properties.name}
                     properties={{}}
+                    time="timestamp"
                 />
             }
         >

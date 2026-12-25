@@ -165,7 +165,12 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     // read how the type presents its objects, which stays for the header's lifetime
     const object = untrack(() => properties.object);
     const appearance = useAppearance(object);
-    const { subtitle, icon: glyph, cover } = object.presentation;
+    const { icon: glyph, cover } = object.presentation;
+
+    // leave a related object's text, such as a thread's newest email, to lists
+    const name = object.presentation.subtitle;
+    const isRelated = name !== undefined && object.fields[name]?.valueRollup !== undefined;
+    const subtitle = isRelated ? undefined : name;
     const locale = useLocale();
 
     // ask for the description by its field's label, such as Goal

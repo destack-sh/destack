@@ -9,6 +9,7 @@ import {
     ValueType,
 } from "@destack/object";
 import { RelativeTime } from "../relative-time/index.ts";
+import { Timestamp } from "../timestamp/index.ts";
 import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
@@ -76,19 +77,24 @@ const styles = style.create({
     },
 });
 
+/** How a time is written: relative to now, or as a timestamp beside others in a list. */
+export type TimeFormat = "relative" | "timestamp";
+
 /** The properties of a field's value. */
 export interface ValueProperties {
     /** What the value is. */
     readonly type: ValueType;
     /** The value, absent for none. */
     readonly value: JsonValue | undefined;
+    /** How a time is written, relative to now by default. */
+    readonly time?: TimeFormat;
 }
 
 /** Render one field's value by its kind: a choice or an object by its icon and title. */
 export function Value(properties: ValueProperties): JSX.Element {
     const locale = useLocale();
 
-    return <>{draw(properties.type, properties.value, locale())}</>;
+    return <>{draw(properties.type, properties.value, locale(), properties.time)}</>;
 }
 
 /** The properties of an object's field value. */
@@ -101,6 +107,8 @@ export interface ObjectFieldValueProperties {
     readonly name: string;
     /** The fields of the properties people add to the type, by name. */
     readonly properties: Readonly<Record<string, Field>>;
+    /** How a time is written, relative to now by default. */
+    readonly time?: TimeFormat;
 }
 
 /** An object's taggings as its row holds them, each with its tag where the person reads it. */
@@ -164,15 +172,24 @@ function TonedValue(properties: ObjectFieldValueProperties): JSX.Element {
     );
 }
 
-/** Render a field's value. */
-function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
+/** Read the type of an object's field value, a value rollup's from the field it reads. */
+export function useValueType(
+    properties: Pick<ObjectFieldValueProperties, "object" | "name" | "properties">,
+): () => ValueType {
     // read the page's relations for a value rollup alone
     const rollup = untrack(() => properties.object.fields[properties.name]?.valueRollup);
     const relations = rollup === undefined ? undefined : useRelations();
-    const type = () =>
+
+    return () =>
         relations === undefined
             ? properties.object.valueType(properties.name, properties.properties)
             : relations().valueType(properties.object, properties.name, properties.properties);
+}
+
+/** Render a field's value. */
+function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
+    // read the field's type
+    const type = useValueType(properties);
 
     // write a period as its time
     const period = usePeriod(() => properties);
@@ -183,7 +200,9 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
         properties.name === "number" && properties.object.isIdentified && value() !== undefined;
 
     return (
-        <Switch fallback={<Value type={type()} value={value()} />}>
+        <Switch
+            fallback={<Value type={type()} value={value()} time={properties.time ?? "relative"} />}
+        >
             <Match when={isIdentifier()}>
                 <span {...style.attrs(styles.number)}>
                     {ObjectAppearance.identifier(properties.object, properties.row)}
@@ -215,7 +234,12 @@ export function usePeriod(
 }
 
 /** Draw a value by its type, in a reader's locale. */
-function draw(type: ValueType, value: JsonValue | undefined, locale: Localization): JSX.Element {
+function draw(
+    type: ValueType,
+    value: JsonValue | undefined,
+    locale: Localization,
+    time: TimeFormat = "relative",
+): JSX.Element {
     // write absence muted, text as it reads, and a number in the reader's format
     if (value === undefined) {
         return <span {...style.attrs(styles.absent)}>{ABSENT}</span>;
@@ -246,9 +270,15 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
 
         return <span {...style.attrs(styles.number)}>{number}</span>;
     }
-    // write a time relative to now, a date as its day, a duration in its largest unit
+    // write a time in its format, a date as its day, a duration in its largest unit
     else if (type.kind === "time") {
-        return <RelativeTime value={ValueType.milliseconds(type, value)} />;
+        const moment = ValueType.milliseconds(type, value);
+
+        return time === "timestamp" ? (
+            <Timestamp value={moment} />
+        ) : (
+            <RelativeTime value={moment} />
+        );
     } else if (type.kind === "date") {
         const date = PlainDate.parse(value);
 

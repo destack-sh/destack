@@ -138,6 +138,7 @@ function ObjectItemFields(
                                 row={object.row}
                                 name={name}
                                 properties={{}}
+                                time="timestamp"
                             />
                         </span>
                     )}

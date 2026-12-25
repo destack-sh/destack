@@ -107,11 +107,16 @@ import {
     ObjectListGroupTotal,
     ObjectListItem,
     ObjectListItemCheck,
+    ObjectListItemAvatar,
+    ObjectListItemByline,
     ObjectListItemContent,
+    ObjectListItemLast,
+    ObjectListItemSubtitle,
     ObjectListItemFold,
     ObjectListItemIcon,
     type ObjectListItemProperties,
     ObjectListItemTitle,
+    ObjectListItemUnread,
     ObjectListItemValue,
     ObjectListLetters,
     ObjectListRows,
@@ -512,18 +517,61 @@ export interface ObjectLayoutListItemProperties extends ObjectListItemProperties
 
 /** Render an object's default row: its check, fold, icon and title, then the values shown. */
 export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties): JSX.Element {
+    // place the fields shown by what they say of the object
     const display = useDisplay();
     const appearance = useAppearance(display.object);
+    const context = useActionContext();
+    const { byline, subtitle } = display.object.presentation;
+    const isShown = (name: string | undefined) =>
+        name !== undefined && display.query.fields().includes(name);
+    const last = () => {
+        const [first] = Object.keys(display.query.layout().orderBy ?? {});
+
+        return first !== byline && first !== subtitle && isShown(first) ? first : undefined;
+    };
+    const values = () =>
+        display.query.fields().filter((name) => ![byline, subtitle, last()].includes(name));
+    const value = (name: string) => ({
+        object: display.object,
+        row: properties.item,
+        name,
+        properties: display.query.catalog.properties(),
+    });
+
+    // leave out the line of an empty subtitle
+    const line = () => {
+        const found =
+            subtitle === undefined ? null : display.object.value(properties.item, subtitle);
+        const isEmpty = found === undefined || found === null || found === "";
+
+        return isShown(subtitle) && !isEmpty ? subtitle : undefined;
+    };
 
     return (
         <ObjectListItem {...omit(properties, "item", "depth", "onPick", "children")}>
-            {/* Check, the fold, then the icon and title, indented under the parent */}
+            {/* Check and fold */}
             <ObjectListItemCheck />
             <ObjectListItemFold />
-            <ObjectListItemIcon>
-                <ObjectRowIcon object={display.object} row={properties.item} />
-            </ObjectListItemIcon>
+
+            {/* Icon, indented under the parent, in whose place a flat list shows the byline */}
+            <Show
+                when={isShown(byline) && !properties.isNested ? undefined : display.object}
+                fallback={<ObjectListItemAvatar {...value(byline ?? "")} />}
+            >
+                <ObjectListItemIcon>
+                    <ObjectRowIcon object={display.object} row={properties.item} />
+                </ObjectListItemIcon>
+            </Show>
             <ObjectListItemContent>
+                {/* Unread mark, then who it is from */}
+                <Show when={display.object.isUnread(properties.item, context())}>
+                    <ObjectListItemUnread />
+                </Show>
+                <Show when={isShown(byline) ? byline : undefined}>
+                    {(name) => <ObjectListItemByline {...value(name())} />}
+                </Show>
+
+                {/* Title */}
                 <ObjectListItemTitle>
                     <LineText text={appearance(properties.item).title} />
                 </ObjectListItemTitle>
@@ -531,17 +579,12 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                 {/* The caller's marks */}
                 {properties.children}
 
-                {/* The layout's values */}
-                <For each={display.query.fields()}>
-                    {(name) => (
-                        <ObjectListItemValue
-                            object={display.object}
-                            row={properties.item}
-                            name={name}
-                            properties={display.query.catalog.properties()}
-                        />
-                    )}
-                </For>
+                {/* Subtitle */}
+                <Show when={line()}>{(name) => <ObjectListItemSubtitle {...value(name())} />}</Show>
+
+                {/* The layout's other values, the one it orders by at the end */}
+                <For each={values()}>{(name) => <ObjectListItemValue {...value(name)} />}</For>
+                <Show when={last()}>{(name) => <ObjectListItemLast {...value(name())} />}</Show>
             </ObjectListItemContent>
         </ObjectListItem>
     );
@@ -1009,6 +1052,7 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
                                     row={properties.row}
                                     name={name}
                                     properties={display.query.catalog.properties()}
+                                    time="timestamp"
                                 />
                             )}
                         </For>
@@ -2005,6 +2049,7 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
                         row={properties.row}
                         name={name}
                         properties={display.query.catalog.properties()}
+                        time="timestamp"
                     />
                 )}
             </For>
