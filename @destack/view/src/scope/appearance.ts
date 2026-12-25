@@ -13,6 +13,7 @@ import { useActionContext } from "./query.ts";
 /** Follow how an object appears: through its type or the object titling it, else the shell's. */
 export function useObjectAppearance(
     given: Accessor<ObjectReference>,
+    name: Accessor<string | undefined> = () => undefined,
 ): Accessor<ObjectAppearance | undefined> {
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
@@ -55,7 +56,7 @@ export function useObjectAppearance(
 
         // an email contact
         if (isContact()) {
-            return ObjectAppearance.contact(Contact.read(reference().id));
+            return ObjectAppearance.contact(Contact.read(reference().id), name());
         }
         // the shell's
         else if (shown !== undefined) {
