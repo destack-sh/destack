@@ -336,6 +336,7 @@ test("serve notes' origin by session", async () => {
     const build = await notesBuild(computer.environment.crypto);
     const installation = await install(opened, build, "notes");
     const image = await computer.world.distribution.image(build);
+    const link = await (await computer.machine.space(spaceId)).link(image);
     const port = new URL(await computer.device.origin()).port;
     const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
     const name = new OriginCookie(SESSION_COOKIE, new URL(origin)).name;
@@ -436,6 +437,7 @@ test("serve notes' origin by session", async () => {
                 address: `@${computer.world.owner.handle}`,
                 view: "home",
                 build: image,
+                link,
                 base: "",
                 root: "",
                 universe: computer.world.universe.origin,
