@@ -117,6 +117,7 @@
             "context": "title",
             "locations": [
                 "src/frame/frame.browser.scenario.tsx",
+                "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
@@ -2073,6 +2074,7 @@
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
                 "src/history/history.scenario.tsx",
+                "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-filter/facet.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
@@ -3799,6 +3801,7 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/history/history.scenario.tsx",
+                "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
