@@ -413,6 +413,7 @@ test("move a space's tables", async () => {
             "destack__object__shape_follower",
             "destack__registry__package",
             "destack__sync__replica",
+            "destack__sync__replica_gap",
             "destack__sync__replica_key",
             "destack__sync__replica_page",
             "destack__sync__replica_position",
