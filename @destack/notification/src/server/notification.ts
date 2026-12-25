@@ -56,10 +56,13 @@ async function plan(
     noticeId: Identifier<"notice">,
     reconciliation: ObjectReconciliation<typeof notification>,
 ): Promise<void> {
-    // read the notice, none once it left the home
+    // read the notice, none once it left the home or expired
     const view = reconciliation.database.snapshot();
     const occurred = await view.read(notice.table).findFirst({ where: { id: noticeId } });
-    if (occurred === undefined) {
+    if (
+        occurred === undefined ||
+        notice.lifecycle.phase(occurred, reconciliation.now) === "expired"
+    ) {
         return;
     }
 

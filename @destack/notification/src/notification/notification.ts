@@ -681,6 +681,7 @@ export class NotificationType {
         const locales = await Promise.all(recipients.map((recipient) => localize(recipient)));
 
         // post, update or skip each recipient's notice
+        const isExpired = notice.lifecycle.phase(at, context.now) === "expired";
         const calls = zip(recipients, locales).flatMap(([recipient, locale]) => {
             // read the recipient's notice and occurrence
             const known = existing.get(Subject.key(recipient));
@@ -691,9 +692,9 @@ export class NotificationType {
                 body: input.body(locale),
             };
 
-            // post a first notice
+            // post a first notice, unless it is past its expiry
             if (known === undefined) {
-                return [this.#post(input, recipient, occurrence)];
+                return isExpired ? [] : [this.#post(input, recipient, occurrence)];
             }
             // skip a current notice
             else if (this.#isCurrent(known, input, occurrence)) {

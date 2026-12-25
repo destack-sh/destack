@@ -183,3 +183,37 @@ test("keep the profile of someone who has only a link", async () => {
         .findMany({ where: { id: stranger.id } });
     expect(profiles.map((row) => row.id)).toEqual([stranger.id]);
 });
+
+test("remove a notice for good once it expires", async () => {
+    // notify alice of a rename by bob, in her home as well
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
+            role: Role.EDITOR,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    const parent = { packageId: draft.package.id, type: draft.name, id: plan.id };
+    await fixture.call("alice", subscription.call("create", { ...scope, parent, level: "all" }));
+    await fixture.wait(2);
+    await fixture.call("bob", draft.call("update", { ...scope, id: plan.id, title: "Launch" }));
+    await fixture.simulation.idle();
+    const names = async () => ({
+        notices: (await fixture.notices()).map((row) => row.name).toSorted(),
+        inbox: (await fixture.inbox("alice")).entries.map((entry) => entry.notice.name),
+    });
+    const before = await names();
+
+    // deliver it within two days, then pass the 180 days it stays
+    await fixture.wait(2 * 24 * 60);
+    await fixture.wait(179 * 24 * 60);
+    expect({ before, expired: await names(), refusals: fixture.space.takeRefusals() }).toEqual({
+        before: { notices: ["change", "share"], inbox: ["change"] },
+        expired: { notices: [], inbox: [] },
+        refusals: [],
+    });
+});

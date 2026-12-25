@@ -348,6 +348,7 @@ A later revision of the same thread within `collapse` counts up the person's not
 | the first of a thread          | a new notice                          |
 | a later one within `collapse`  | the same notice, its `count` one more |
 | one a rule no longer holds for | the rule's notices withdrawn          |
+| one past a notice's expiry     | none                                  |
 
 #### Subscriptions
 
