@@ -118,7 +118,7 @@ export async function seedPlatform(
     // seed as the person the device signed in, after the release workflow publishes
     const deployment = Deployment.cloudflare(name, environment);
     await using device = await ComputerDevice.current(environment);
-    await deployment.seed(device);
+    await deployment.seed(device, environment.process.variables);
 }
 
 /** Build the checkout's first-party releases into its store. */

@@ -25,7 +25,12 @@ import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
-import { OAUTH_PATH, UNIVERSE_PAGES, UniverseOrigin } from "@destack/account/address";
+import {
+    CALLBACK_PATH,
+    OAUTH_PATH,
+    UNIVERSE_PAGES,
+    UniverseOrigin,
+} from "@destack/account/address";
 import { HOME_LOCATION_PATH, ProviderId } from "@destack/account/authentication";
 import type { ProviderClients } from "@destack/account/better-auth";
 import type { PlatformDefinition } from "@destack/account/server";
@@ -44,7 +49,7 @@ import { present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import type { Custody } from "./custody.ts";
-import { LOCAL_DOMAIN, type LocalPorts } from "../local/ports.ts";
+import { LOCAL_DOMAIN, type LocalPorts, PROVIDER_HOST } from "../local/ports.ts";
 
 /** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
@@ -97,6 +102,24 @@ const PROVIDER_CLIENT_IDS: Readonly<Record<ProviderId, string>> = {
     google: "969772309074-tqcvgqsuj4mt3u6au8t2vbonmch2f40t.apps.googleusercontent.com",
     microsoft: "13d4b01a-bf0e-4ede-8fa6-1fcced42ad05",
 };
+
+/** The handle that publishes the platform's bridges. */
+const BRIDGE_HANDLE = "bridge";
+
+/** The variables with the Google client of the platform's bridges, which differs from sign-in's. */
+const BRIDGE_CLIENT = {
+    id: "GOOGLE_BRIDGE_CLIENT_ID",
+    secret: "GOOGLE_BRIDGE_CLIENT_SECRET",
+} as const;
+
+/** Google's endpoints, asking for a refresh token at each consent, as it gives one once alone. */
+const GOOGLE_ENDPOINTS = {
+    authorization:
+        "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent",
+    token: "https://oauth2.googleapis.com/token",
+    revocation: "https://oauth2.googleapis.com/revoke",
+    isIssuerReturned: false,
+} as const;
 
 /** The AWS region SES sends Destack's mail from, verified for destack.app by the global root. */
 const MAIL_REGION = "eu-central-2";
@@ -245,7 +268,10 @@ export class Deployment {
     }
 
     /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
-    async seed(device: ComputerDevice<LoopbackCredential>): Promise<void> {
+    async seed(
+        device: ComputerDevice<LoopbackCredential>,
+        variables: Readonly<Record<string, string | undefined>>,
+    ): Promise<void> {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
@@ -298,16 +324,69 @@ export class Deployment {
         const { domain } = this.universe;
         const routes = [
             Deployment.#homeRoute(domain, installed.id),
+            Deployment.#pageRoute(domain, CALLBACK_PATH, "connect", installed.id),
             Deployment.#originRoute(domain, installed.id),
         ];
         for (const route of routes) {
             await Deployment.#route(stack, home, route);
         }
 
+        // let people sign in to Google for the platform's bridges
+        await this.#google(device, session, variables);
+
         // charge through the deployment's payment provider
         await session.client(settingPackage, host).setting.set({
             scope: home,
             ...provider.write(this.payments, {}),
+        });
+    }
+
+    /**
+     * Register the Google client that people sign in through for the platform's bridges.
+     *
+     * It belongs to the publisher of the bridges, as any publisher's client does.
+     * A client that is registered already stays as it is, its secret too.
+     */
+    async #google(
+        device: ComputerDevice<LoopbackCredential>,
+        session: Session<UserIdentity>,
+        variables: Readonly<Record<string, string | undefined>>,
+    ): Promise<void> {
+        // leave a deployment without a client, and refuse half of one
+        const clientId = variables[BRIDGE_CLIENT.id];
+        const secret = variables[BRIDGE_CLIENT.secret];
+        if (clientId === undefined && secret === undefined) {
+            return;
+        } else if (clientId === undefined || secret === undefined) {
+            throw new Error(
+                `client of the bridges is invalid: set both '${BRIDGE_CLIENT.id}' and '${BRIDGE_CLIENT.secret}'`,
+            );
+        }
+
+        // keep the client the publisher's home has
+        const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
+        const scope = Account.home(owner.id);
+        const host = PlacementEndpoint.host(await device.locate(scope));
+        const { integration } = session.client(connectionPackage, host);
+        const known = await integration.findMany({ scope });
+        if (known.some((each) => each.clientId === clientId)) {
+            return;
+        }
+
+        // register it, a local universe's return at the one plain name that Google takes
+        const callback = new URL(CALLBACK_PATH, this.universe.origin);
+        if (callback.hostname === LOCAL_DOMAIN) {
+            callback.hostname = PROVIDER_HOST;
+        }
+        await integration.create({
+            scope,
+            issuer: { kind: "server", url: "https://accounts.google.com" },
+            endpoints: GOOGLE_ENDPOINTS,
+            clientId,
+            authentication: "client_secret_post",
+            secret,
+            redirectUris: [callback.href],
+            isPublic: true,
         });
     }
 
@@ -562,6 +641,22 @@ export class Deployment {
                 },
                 { entry: { kind: "view", view: UNIVERSE_PAGES.start } },
             ],
+        };
+    }
+
+    /** Route one path of a hostname to a page of the universe. */
+    static #pageRoute(
+        hostname: string,
+        path: string,
+        page: keyof typeof UNIVERSE_PAGES,
+        installed: Identifier<"installation">,
+    ): RouteInput {
+        return {
+            hostname,
+            path,
+            match: "exact",
+            installation: { id: installed },
+            rules: [{ entry: { kind: "view", view: UNIVERSE_PAGES[page] } }],
         };
     }
 

@@ -2,6 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Invitation } from "@destack/access";
+import { CALLBACK_PATH } from "@destack/account/address";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
@@ -64,7 +65,7 @@ import {
 import { LocalTransport } from "@destack/mail/local";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
-import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
+import { LocalPorts, LOCAL_DOMAIN, PROVIDER_HOST } from "./ports.ts";
 
 /** The root of this repository checkout. */
 const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -789,7 +790,9 @@ export class LocalUniverse {
     async #seed(device: ComputerDevice<LoopbackCredential>, build: PlatformBuild): Promise<void> {
         // publish to the forges, then seed
         await this.#phase("platform publish", () => this.#release(build));
-        await this.#phase("seed", () => this.deployment.seed(device));
+        await this.#phase("seed", () =>
+            this.deployment.seed(device, this.environment.process.variables),
+        );
     }
 
     /** List the origins of the regions' managed machines. */
@@ -1858,6 +1861,16 @@ export class LocalUniverse {
 
         return {
             fetch: async (request) => {
+                // take a provider's return from the one plain name that providers allow without HTTPS
+                const url = new URL(request.url);
+                if (url.hostname === PROVIDER_HOST && url.pathname === CALLBACK_PATH) {
+                    return Response.redirect(
+                        new URL(`${CALLBACK_PATH}${url.search}`, this.deployment.universe.origin)
+                            .href,
+                        303,
+                    );
+                }
+
                 // send a request at the universe's origin to the universe
                 if (
                     universe !== undefined &&

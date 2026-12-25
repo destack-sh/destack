@@ -4,6 +4,9 @@ import { PLATFORM, REGIONS } from "../platform/index.ts";
 /** The local universe's domain, which resolves to loopback by RFC 6761. */
 export const LOCAL_DOMAIN = "destack.localhost";
 
+/** The one host name that providers return a person to without HTTPS, such as Google. */
+export const PROVIDER_HOST = "localhost";
+
 /** The loopback port each service of a local universe listens on. */
 export interface LocalPorts {
     /** The universe's port, which the platform region's managed machine serves. */
