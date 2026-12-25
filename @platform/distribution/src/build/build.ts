@@ -723,12 +723,26 @@ export class PlatformBuild implements AsyncDisposable {
         return layer;
     }
 
-    /** Write a distribution's layer of every release and the manifest listing them. */
+    /** List the images a computer serves: the builtins', and any app's or host's declaring some. */
+    async #served(): Promise<Digest[]> {
+        const images: Digest[] = [];
+        for (const [name, reader] of this.releases) {
+            const { role } = reader.manifest;
+            const isDeclaring = role !== "library" && (await reader.declarations()).length > 0;
+            if (role === "builtin" || isDeclaring) {
+                images.push(found(this.images, name));
+            }
+        }
+
+        return images;
+    }
+
+    /** Write a distribution's layer of the images it serves, its manifest listing every release. */
     async writeDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
         // write the releases' layer over the last one, then remove what it no longer lists
         await this.store.environment.files.mkdir(directory, { recursive: true });
         const shipped = join(directory, DISTRIBUTION_LAYER);
-        const images = [...this.releases.keys()].map((name) => found(this.images, name));
+        const images = await this.#served();
         await this.store.writeLayer(images, this.#bundled(images), shipped, "computer");
         await this.store.pruneLayer(shipped);
 
@@ -740,7 +754,7 @@ export class PlatformBuild implements AsyncDisposable {
     async linkDistribution(directory: string, platform: DistributionPlatform): Promise<void> {
         // link the store's layer of the releases, rooted while the link exists
         await this.store.environment.files.mkdir(directory, { recursive: true });
-        const images = [...this.releases.keys()].map((name) => found(this.images, name));
+        const images = await this.#served();
         const shipped = join(directory, DISTRIBUTION_LAYER);
         await this.store.linkLayer(images, this.#bundled(images), shipped);
 
