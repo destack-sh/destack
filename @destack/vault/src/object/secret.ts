@@ -153,6 +153,7 @@ export const secret = defineObject(
         /** Make a new version current, the previous one readable until its overlap ends. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
+            icon: "refresh-cw",
             permission: "write",
             input: SecretRotation,
         }),
@@ -226,10 +227,19 @@ export const secretVersion = defineObject(
             permission: "rotate",
             input: schema.object({ expiresAt: schema.number().int() }),
         }),
-        disable: method.mutation({ title: t.context("action")`Disable`, permission: "write" }),
-        enable: method.mutation({ title: t.context("action")`Enable`, permission: "write" }),
+        disable: method.mutation({
+            title: t.context("action")`Disable`,
+            icon: "power-off",
+            permission: "write",
+        }),
+        enable: method.mutation({
+            title: t.context("action")`Enable`,
+            icon: "power",
+            permission: "write",
+        }),
         destroy: method.mutation({
             title: t.context("action")`Destroy`,
+            icon: "trash-x",
             permission: "delete",
             question: t`Destroy ${argument("objects")}?`,
             description: t`Nothing can read its value again.`,
