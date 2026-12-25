@@ -22,6 +22,7 @@ import {
 } from "@destack/schema";
 import { ObjectFile } from "../file/file.ts";
 import { Cover, Icon } from "../trait/presentable.ts";
+import type { Timed } from "../trait/timed.ts";
 import { Glyph } from "./glyph.ts";
 import { SCHEMA_ICONS, VALUE_ICONS } from "./icon.ts";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
@@ -152,6 +153,8 @@ export type ValueType =
           readonly tag: string;
           /** The kinds it takes one of, each a choice with its members. */
           readonly kinds: readonly (FieldChoice & { readonly members: readonly ActionInput[] })[];
+          /** The times of the objects it places, absent where it takes more than a period. */
+          readonly times: Timed | undefined;
       }
     | {
           readonly kind: "fields";

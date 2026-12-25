@@ -1265,7 +1265,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 }),
             );
 
-            return { kind: "variant", tag: VARIANT_TAG, kinds };
+            return { kind: "variant", tag: VARIANT_TAG, kinds, times: undefined };
         }
         // take a stored file by its named schema
         else if (source.builder === "file") {

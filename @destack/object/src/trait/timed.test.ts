@@ -73,6 +73,22 @@ const errand = defineObject({
     traits: [timed({ start: "dueOn" })],
 });
 
+/** Flights of a space, each from a time in one zone to a time in another. */
+const flight = defineObject({
+    name: "flight",
+    plural: "flights",
+    title: t`${plural(argument("count"), { one: "flight", other: "flights" })}`,
+    scope: space,
+    fields: {
+        startsAt: field.time(),
+        endsAt: field.time(),
+        zone: field.string(),
+        endZone: field.string(),
+    },
+    access: { permissions: { read: through("scope", "read") } },
+    traits: [timed({ start: "startsAt", end: "endsAt", zone: "zone", endZone: "endZone" })],
+});
+
 /** Meetings of a space, each at a time or over whole days, once or repeating. */
 const meeting = defineObject(
     {
@@ -491,6 +507,153 @@ test("give an object's days a time, and its time whole days", () => {
                 zone: "Europe/Zurich",
             },
         },
+    ]);
+});
+
+test("give an object's start and end other time zones", () => {
+    // a flight from Zurich to Tokyo, and a meeting in Tokyo
+    const flights = present(flight.timed, "the flight's times");
+    const meetings = present(meeting.timed, "the meeting's times");
+    const zurich = TimeZone.parse("Europe/Zurich");
+    const tokyo = TimeZone.parse("Asia/Tokyo");
+    const london = TimeZone.parse("Europe/London");
+    const departure = Date.UTC(2026, 9, 6, 11);
+    const arrival = Date.UTC(2026, 9, 7, 0);
+    const journey = { startsAt: departure, endsAt: arrival, zone: zurich, endZone: tokyo };
+    const call = { when: { kind: "timed", startsAt: 0, endsAt: HOUR, zone: tokyo } };
+    const days = { when: { kind: "days", startsOn: "2026-10-08", endsOn: "2026-10-09" } };
+
+    expect({
+        zones: [flights.zone(journey, "UTC"), flights.endZone(journey, "UTC")],
+        single: [meetings.zone(call, "UTC"), meetings.endZone(call, "UTC")],
+        hasZone: [meetings.hasZone(call), meetings.hasZone(days)],
+        hasEndZone: [flights.hasEndZone(journey), meetings.hasEndZone(call)],
+        kinds: [
+            meetings.kind(true),
+            meetings.kind(false),
+            present(errand.timed, "days").kind(true),
+        ],
+
+        // the departure is at the same time of day in London, an hour later
+        journey: flights.rezone(journey, london, tokyo, MOMENT),
+        call: meetings.rezone(call, zurich, zurich, MOMENT),
+        days: meetings.rezone(days, zurich, zurich, MOMENT),
+    }).toEqual({
+        zones: [zurich, tokyo],
+        single: [tokyo, tokyo],
+        hasZone: [true, false],
+        hasEndZone: [true, false],
+        kinds: ["days", "timed", undefined],
+        journey: { startsAt: departure + HOUR, endsAt: arrival, zone: london, endZone: tokyo },
+        call: { when: { kind: "timed", startsAt: 8 * HOUR, endsAt: 9 * HOUR, zone: zurich } },
+        days: {},
+    });
+});
+
+test("end after the start in another time zone, and as before once back", () => {
+    // ten to twelve in Zurich
+    const times = present(flight.timed, "the flight's times");
+    const zurich = TimeZone.parse("Europe/Zurich");
+    const tokyo = TimeZone.parse("Asia/Tokyo");
+    const startsAt = Date.UTC(2026, 9, 7, 8);
+    const morning = { startsAt, endsAt: startsAt + 2 * HOUR, zone: zurich, endZone: zurich };
+
+    // noon in Tokyo is before ten in Zurich, so the end is on the next day
+    const away = times.rezone(morning, zurich, tokyo, MOMENT);
+    const back = times.rezone(away, zurich, zurich, MOMENT);
+    expect([away, back]).toEqual([
+        { startsAt, endsAt: Date.UTC(2026, 9, 8, 3), zone: zurich, endZone: tokyo },
+        morning,
+    ]);
+});
+
+test("last a day again once back from another time zone", () => {
+    // from ten to ten the next day in Zurich, which is under a day with the end in Tokyo
+    const times = present(flight.timed, "the flight's times");
+    const zurich = TimeZone.parse("Europe/Zurich");
+    const tokyo = TimeZone.parse("Asia/Tokyo");
+    const startsAt = Date.UTC(2026, 9, 7, 8);
+    const day = { startsAt, endsAt: startsAt + DAY, zone: zurich, endZone: zurich };
+
+    const away = times.rezone(day, zurich, tokyo, MOMENT);
+    const back = times.rezone(away, zurich, zurich, MOMENT);
+    expect([away, back]).toEqual([
+        { startsAt, endsAt: Date.UTC(2026, 9, 8, 1), zone: zurich, endZone: tokyo },
+        day,
+    ]);
+});
+
+test("end at a time of day after the start", () => {
+    // two hours from ten, and two days from ten
+    const times = present(flight.timed, "the flight's times");
+    const zone = TimeZone.parse("UTC");
+    const startsAt = Date.UTC(2026, 9, 7, 10);
+    const short = { startsAt, endsAt: startsAt + 2 * HOUR, zone, endZone: zone };
+    const long = { ...short, endsAt: startsAt + 2 * DAY };
+
+    const ends = [
+        times.endAt(short, "13:00", MOMENT),
+        times.endAt(short, "09:00", MOMENT),
+        times.endAt(long, "09:00", MOMENT),
+    ];
+    expect(ends.map((each) => each["endsAt"])).toEqual([
+        Date.UTC(2026, 9, 7, 13),
+        Date.UTC(2026, 9, 8, 9),
+        Date.UTC(2026, 9, 9, 9),
+    ]);
+});
+
+/** Read the times the variant of a type gives its input, absent for none. */
+function timesOf(type: ObjectType): Timed | undefined {
+    const valueType = type.valueType("when");
+
+    return valueType.kind === "variant" ? valueType.times : undefined;
+}
+
+test("give the times of a variant that takes only a period", () => {
+    // a visit takes a room beside its times, and a shift may stay open
+    const access = { permissions: { read: through("scope", "read") } } as const;
+    const kinds = { timed: { start: "startsAt", end: "endsAt" } } as const;
+    const visit = defineObject({
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+        scope: space,
+        fields: {
+            when: field.variant({
+                timed: {
+                    title: t`At a time`,
+                    members: {
+                        startsAt: field.time(),
+                        endsAt: field.time(),
+                        room: field.string(),
+                    },
+                },
+            }),
+        },
+        access,
+        traits: [timed({ in: "when", kinds })],
+    });
+    const shift = defineObject({
+        name: "shift",
+        plural: "shifts",
+        title: t`${plural(argument("count"), { one: "shift", other: "shifts" })}`,
+        scope: space,
+        fields: {
+            when: field.variant({
+                timed: {
+                    title: t`At a time`,
+                    members: { startsAt: field.time(), endsAt: field.time().optional() },
+                },
+            }),
+        },
+        access,
+        traits: [timed({ in: "when", kinds })],
+    });
+    expect([timesOf(meeting), timesOf(visit), timesOf(shift)]).toEqual([
+        meeting.timed,
+        undefined,
+        undefined,
     ]);
 });
 

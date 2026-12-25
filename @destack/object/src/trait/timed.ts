@@ -5,6 +5,7 @@ import {
     type JsonObject,
     type JsonValue,
     PlainDate,
+    type PlainTime,
     present,
     Repeat,
     schema,
@@ -19,6 +20,7 @@ import { ObjectNesting } from "../display/nesting.ts";
 import { method } from "../method/builder.ts";
 import type { InputOf } from "../method/input.ts";
 import type { Method } from "../method/method.ts";
+import type { ValueType } from "../presentation/value.ts";
 import type { ObjectType } from "../object/object.ts";
 import {
     callableTrait,
@@ -189,6 +191,9 @@ function splitMethod<const Permission extends string>(permission: Permission) {
         });
 }
 
+/** A day in milliseconds, from which on a period has a last day of its own. */
+const DAY = 86_400_000;
+
 /** The period one set of fields gives: its start and its end, each with its clock. */
 class TimedSpan {
     /** The kind of the variant the fields belong to, absent for the object's own. */
@@ -299,6 +304,14 @@ class TimedSpan {
                 ? {}
                 : { [duration]: valueOf(length, this.#endClock, timeZone, false) }),
         };
+    }
+
+    /** Write the values of a value's period elsewhere, an open end staying open. */
+    moved(value: JsonObject, period: TimeScale, timeZone: TimeZone): JsonObject {
+        const { end } = this.fields;
+        const isOpen = end !== undefined && (value[end] ?? null) === null;
+
+        return { ...this.values(period, timeZone), ...(isOpen ? { [end]: null } : {}) };
     }
 
     /** Write the condition of the periods starting before a time. */
@@ -542,6 +555,54 @@ export class Timed {
             : TimeZone.parse(read.value[zone]);
     }
 
+    /** Read the time zone an object ends in, the one it starts in by default. */
+    endZone(row: JsonObject, timeZone: TimeZone): TimeZone {
+        const read = this.#read(row);
+        const zone = read?.span.fields.endZone;
+
+        return read === undefined || zone === undefined
+            ? this.zone(row, timeZone)
+            : TimeZone.parse(read.value[zone]);
+    }
+
+    /** Whether an object stores the time zone it starts in. */
+    hasZone(row: JsonObject): boolean {
+        return this.#read(row)?.span.fields.zone !== undefined;
+    }
+
+    /** Whether an object may end in another time zone than it starts in. */
+    hasEndZone(row: JsonObject): boolean {
+        return this.#read(row)?.span.fields.endZone !== undefined;
+    }
+
+    /** Find the kind of whole days, or of times, absent where objects take only the other. */
+    kind(isWholeDay: boolean): string | undefined {
+        return this.#spans.find(({ startClock }) => (startClock === "day") === isWholeDay)?.kind;
+    }
+
+    /** Whether periods give all a variant takes: each member of its kinds, in days or times. */
+    isWhole(kinds: Extract<ValueType, { readonly kind: "variant" }>["kinds"]): boolean {
+        // take at most one kind of whole days and one of times
+        const days = this.#spans.filter(({ startClock }) => startClock === "day").length;
+        const isDistinct = days <= 1 && this.#spans.length - days <= 1;
+
+        // find each member in the period of its kind, required
+        return (
+            isDistinct &&
+            kinds.every(({ value, members }) => {
+                const span = this.#spans.find(({ kind }) => kind === value);
+                const names: readonly unknown[] = Object.values(span?.fields ?? {});
+
+                return (
+                    span !== undefined &&
+                    members.every(
+                        (each) => each.presence === "required" && names.includes(each.name),
+                    )
+                );
+            })
+        );
+    }
+
     /** Write the values that split an object at a repeat: its series', and the new object's. */
     split(
         row: JsonObject,
@@ -634,15 +695,10 @@ export class Timed {
             return {};
         }
 
-        // keep an open end open, else end as long after as before
-        const { end } = read.span.fields;
-        const isOpen = end !== undefined && (read.value[end] ?? null) === null;
-        const moved = read.span.values(
-            { start: at, end: at + period.end - period.start },
-            moment.timeZone,
-        );
+        // end as long after as before
+        const moved = { start: at, end: at + period.end - period.start };
 
-        return this.#write(row, isOpen ? { ...moved, [end]: null } : moved);
+        return this.#write(row, read.span.moved(read.value, moved, moment.timeZone));
     }
 
     /** Write the field values placing an object over a period in milliseconds. */
@@ -650,6 +706,51 @@ export class Timed {
         const span = this.#read(row)?.span ?? this.#first;
 
         return this.#write(row, span.values(period, moment.timeZone));
+    }
+
+    /** Write an object's end at a time of day, after its start. */
+    endAt(row: JsonObject, time: PlainTime, moment: Moment): JsonObject {
+        // leave an object without a period
+        const period = this.period(row, moment);
+        if (period === undefined) {
+            return {};
+        }
+
+        // end on the last day of a period of days
+        const zone = this.endZone(row, moment.timeZone);
+        const own = isLong(period) ? TimeZone.date(zone, period.end) : undefined;
+        const end = endOf(period.start, time, zone, own);
+
+        return this.values(row, { start: period.start, end }, moment);
+    }
+
+    /** Write an object's time zones, its start and end at the same times of day in them. */
+    rezone(row: JsonObject, start: TimeZone, end: TimeZone, moment: Moment): JsonObject {
+        // leave an object without a period or a time zone
+        const read = this.#read(row);
+        const period = read?.span.period(read.value, moment);
+        const { zone, endZone } = read?.span.fields ?? {};
+        if (read === undefined || period === undefined || zone === undefined) {
+            return {};
+        }
+
+        // start at the same time of day in the new zone
+        const from = this.zone(row, moment.timeZone);
+        const to = this.endZone(row, moment.timeZone);
+        const date = TimeZone.date(from, period.start);
+        const starts = TimeZone.instant(start, date, TimeZone.time(from, period.start));
+
+        // end at the same time of day in the new zone
+        const time = TimeZone.time(to, period.end);
+        const own = isLong(period) ? TimeZone.date(to, period.end) : undefined;
+        const earliest = period.end > period.start ? starts + 1 : starts;
+        const moved = { start: starts, end: endOf(earliest, time, end, own) };
+
+        return this.#write(row, {
+            ...read.span.moved(read.value, moved, moment.timeZone),
+            [zone]: start,
+            ...(endZone === undefined ? {} : { [endZone]: end }),
+        });
     }
 
     /** Write the period of an object as another kind of its variant, on the same days. */
@@ -888,6 +989,31 @@ function clockOf(type: ObjectType, name: string, source: Field | undefined): Tim
     }
 
     throw new TypeError(`${type.name} is timed by '${name}', which is no time or date field`);
+}
+
+/** Whether a period lasts a day or more. */
+function isLong(period: TimeScale): boolean {
+    return period.end - period.start >= DAY;
+}
+
+/** Find the end at a time of day: on its own day, else on the first day from the earliest end. */
+function endOf(
+    earliest: number,
+    time: PlainTime,
+    zone: TimeZone,
+    own: PlainDate | undefined,
+): number {
+    // take its own day, unless that is before the earliest end
+    const last = own === undefined ? undefined : TimeZone.instant(zone, own, time);
+    if (last !== undefined && last >= earliest) {
+        return last;
+    }
+
+    // take the day of the earliest end, else the next one
+    const day = TimeZone.date(zone, earliest);
+    const end = TimeZone.instant(zone, day, time);
+
+    return end >= earliest ? end : TimeZone.instant(zone, PlainDate.add(day, { days: 1 }), time);
 }
 
 /** Report whether a period meets a window, a moment at its start among them. */

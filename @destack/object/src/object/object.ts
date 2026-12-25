@@ -2733,7 +2733,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
         // read a field's own type
         else if (field !== undefined) {
-            return field.valueType;
+            const { valueType } = field;
+            const { timed: times } = this;
+
+            return valueType.kind === "variant" &&
+                times?.field === name &&
+                times.isWhole(valueType.kinds)
+                ? { ...valueType, times }
+                : valueType;
         }
         // read an event's time to the millisecond
         else if (this.storage === "events" && name === "time") {
@@ -3335,7 +3342,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
 
             // give a field's initial value as the default of a creation, except a place input
-            const read = field.actionInput(field.relationAt(name), presence);
+            const isOwn = this.fields[name] === field;
+            const type = isOwn ? this.valueType(name) : field.valueType;
+            const read = field.actionInput(field.relationAt(name), presence, type);
 
             // take only parents the person may add to
             const isPlaced = name === "parent" && (kind === "create" || kind === "move");

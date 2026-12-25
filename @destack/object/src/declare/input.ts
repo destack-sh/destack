@@ -761,6 +761,7 @@ export class ActionInput {
                     ...choice,
                     members: ActionInput.#members(members),
                 })),
+                times: undefined,
             };
         }
         // read a text's form, its spans by the core text schema, and a time's or duration's unit
@@ -1062,7 +1063,7 @@ function variantOf(
         members: membersOf({ ...branch, properties: rest }, around),
     }));
 
-    return { kind: "variant", tag, kinds };
+    return { kind: "variant", tag, kinds, times: undefined };
 }
 
 /** Read an object schema's properties as inputs, with the definitions of the schema around it. */
