@@ -37,6 +37,10 @@ export function integrationServer(tokens: ConnectionCredential): ObjectServer<ty
                         }),
                     ),
             },
+            resolve: {
+                prepare: (context) => tokens.resolve(context, context.input),
+                handle: async (context) => context.prepared,
+            },
             authorizeDevice: {
                 prepare: async (context) => {
                     const { scopes, resource } = context.input.request;
