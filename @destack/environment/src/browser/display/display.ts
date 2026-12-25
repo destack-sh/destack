@@ -13,6 +13,10 @@ export interface Display {
     readonly visibility: () => DocumentVisibilityState;
     /** Wait until the page is visible or hidden, at once when it is. */
     readonly until: (visibility: DocumentVisibilityState, signal?: AbortSignal) => Promise<void>;
+    /** Call a listener as the page leaves, even into the page cache, as `pagehide` does. */
+    readonly onLeave: (listener: () => void) => Disposable;
+    /** Call a listener as the page comes back from the page cache, as `pageshow` does. */
+    readonly onReturn: (listener: () => void) => Disposable;
 }
 
 /** Displays. */
@@ -97,5 +101,24 @@ export const Display: { readonly system: Display } = {
                 signal?.addEventListener("abort", abort, { once: true, signal: listening.signal });
                 check();
             }),
+        onLeave: (listener) => {
+            // listen until disposed
+            const listening = new AbortController();
+            window.addEventListener("pagehide", () => listener(), { signal: listening.signal });
+
+            return { [Symbol.dispose]: () => listening.abort() };
+        },
+        onReturn: (listener) => {
+            // listen until disposed, passing the page's first showing
+            const listening = new AbortController();
+            const show = (event: PageTransitionEvent) => {
+                if (event.persisted) {
+                    listener();
+                }
+            };
+            window.addEventListener("pageshow", show, { signal: listening.signal });
+
+            return { [Symbol.dispose]: () => listening.abort() };
+        },
     },
 };
