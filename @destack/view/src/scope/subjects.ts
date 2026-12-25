@@ -27,10 +27,10 @@ export function useSubjects(
     const scope = () => target()?.scope ?? view().space;
     const client = useClient({ relationship }, { scope });
     const relationships = useQuery(() => {
-        const asked = key();
+        const reference = target();
 
         return client.relationship.findMany({
-            where: { objectKey: { in: asked === null ? [] : [asked] } },
+            where: reference === undefined ? { id: { in: [] } } : { object: reference },
         });
     });
 
@@ -44,9 +44,11 @@ export function useSubjects(
 
     // ask the object's scope, again as the relationships change
     return createMemo(() => {
-        const asked = target();
+        const reference = target();
         void given();
 
-        return asked === undefined ? [] : lookup.host().subjects(asked, permission(), PRINCIPALS);
+        return reference === undefined
+            ? []
+            : lookup.host().subjects(reference, permission(), PRINCIPALS);
     });
 }
