@@ -33,6 +33,8 @@ export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
     readonly trigger?: Element | null;
     /** The values given, the rest from where it runs. */
     readonly given?: Partial<ValuesOf<Inputs>> | undefined;
+    /** The values its input has where the place shows them, those of its objects by default. */
+    readonly values?: readonly JsonValue[];
     /** Whether its choices and values are followed, as they are by default. */
     readonly isFollowed?: boolean;
     /** The text a person searches its choices by, empty for all of them, absent to list none. */
@@ -159,12 +161,14 @@ export function useAction<Inputs extends ActionInputs>(
         { equals: (one, other) => Choice.reuse(one, other) === one },
     );
 
-    // follow what the handler tells, else the rows, anew only when they differ
+    // follow what the place shows, else what the handler tells, else the rows, anew only when they differ
     const handled = createMemo(
         () => {
             const own = followed();
 
-            return own === undefined ? [] : actions.current(own.action, own.input, own.element);
+            return own === undefined
+                ? []
+                : (own.values ?? actions.current(own.action, own.input, own.element));
         },
         { equals: sameJsonValues },
     );
@@ -348,8 +352,8 @@ function followChecks(
     actions: ActionRegistry,
     checks: Accessor<readonly PermissionCheck[] | undefined>,
 ): Accessor<boolean | undefined> {
-    // decide them anew as they change
-    const decided = createMemo((): boolean | undefined | AsyncGenerator<boolean> => {
+    // decide them once something reads them, and anew as they change
+    const decide = (): boolean | undefined | AsyncGenerator<boolean> => {
         // pass no checks at once
         const current = checks();
         if (current === undefined || current.length === 0) {
@@ -361,8 +365,9 @@ function followChecks(
         onCleanup(() => stopping.abort());
 
         return actions.permits(current, stopping.signal);
-    });
+    };
+    const decided = createMemo(decide, { lazy: true });
 
     // show the last decision while the next one loads
-    return createDeferred(decided, { loadingValue: undefined });
+    return createDeferred(decided, { loadingValue: undefined, lazy: true });
 }
