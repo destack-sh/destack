@@ -229,6 +229,11 @@ export class ActionInput {
         return this.#with({ default: undefined });
     }
 
+    /** Copy the input as one a person must give. */
+    required(): ActionInput {
+        return this.#with({ presence: "required" });
+    }
+
     /** Copy the input under another name. */
     as(name: string): ActionInput {
         return this.#with({ name });

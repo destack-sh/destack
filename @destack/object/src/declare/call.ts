@@ -297,11 +297,12 @@ export class ActionCall {
             object,
             method,
             read: () => {
-                // take the one field's input
-                const input = present(
+                // take the one field's input, which only a nullable field leaves empty
+                const found = present(
                     object.inputs(method).find(({ name }) => name === field),
                     `field '${field}' of ${object.name}'s method '${method}'`,
                 );
+                const input = found.isNullable ? found : found.required();
 
                 return {
                     inputs: [target, input],

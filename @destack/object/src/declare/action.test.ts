@@ -1310,15 +1310,15 @@ test("offer field setters", () => {
 
     expect({
         title: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }).render(action.title),
-        inputs: action.inputs.map(({ name, type }) => [name, type.kind]),
+        inputs: action.inputs.map(({ name, type, presence }) => [name, type.kind, presence]),
         icon: action.icon,
         method: action.call?.method,
     }).toEqual({
         // read the label isolated from the title around it, as MessageFormat 2 isolates every value
         title: "Change \u2068status\u2069",
         inputs: [
-            ["id", "object"],
-            ["status", "choice"],
+            ["id", "object", "required"],
+            ["status", "choice", "required"],
         ],
         // show a choice's icon, as the field has none of its own
         icon: "circle-chevron-down",
