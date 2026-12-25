@@ -228,7 +228,13 @@ export const secretVersion = defineObject(
         }),
         disable: method.mutation({ title: t.context("action")`Disable`, permission: "write" }),
         enable: method.mutation({ title: t.context("action")`Enable`, permission: "write" }),
-        destroy: method.mutation({ title: t.context("action")`Destroy`, permission: "delete" }),
+        destroy: method.mutation({
+            title: t.context("action")`Destroy`,
+            permission: "delete",
+            question: t`Destroy ${argument("objects")}?`,
+            description: t`Nothing can read its value again.`,
+            isDestructive: true,
+        }),
         /** Destroy a version's value as its secret's purge does. */
         erase: method.mutation({
             title: t.context("action")`Erase`,
