@@ -9,7 +9,7 @@ import type { ObjectStore } from "../server/store.ts";
 import type { ControllerSet, BlobStore, DatabaseConnection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import type { DatabaseSchema, Table } from "@destack/db";
-import type { Identifier, JsonValue } from "@destack/schema";
+import type { Identifier, JsonObject, JsonValue } from "@destack/schema";
 import type { ObjectRemote } from "../replica/remote.ts";
 import type { Declaration } from "@destack/package/declare";
 import type { Distribution } from "@destack/package";
@@ -117,6 +117,14 @@ export const PackageContext = {
         return context === undefined ? undefined : { ...context, database: blobs.database, blobs };
     },
 };
+
+/**
+ * A function that a run of an export may call by its name.
+ *
+ * The signal aborts once the run ends.
+ * The run waits for its calls to settle.
+ */
+export type RunImport = (input: JsonObject, signal: AbortSignal) => Promise<JsonValue>;
 
 /** The context an installation's server runs in: its build, bindings, keys and egress. */
 export interface ServerContext {
