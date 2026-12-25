@@ -70,8 +70,8 @@ export async function universeLocal(
             const code = await child.exited;
             activeChild = undefined;
 
-            // serve what was published last from here on, as `local publish` ships the checkout
-            isRestored = true;
+            // serve the last publish from here on, unless the worker ended before it published
+            isRestored ||= code === 0 && !restarting.signal.aborted;
 
             // stay up after a failed worker until the next restart
             const resumed = AbortSignal.any([stopping, restarting.signal]);

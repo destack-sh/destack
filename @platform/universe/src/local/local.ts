@@ -40,9 +40,10 @@ import {
     DISTRIBUTION_MANIFEST,
     DistributionManifest,
     DistributionPlatform,
+    type PackageRelease,
 } from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
-import { BuildLayer, LAYER_INDEX } from "@destack/package/manifest";
+import { BuildLayer } from "@destack/package/manifest";
 import { Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
@@ -252,9 +253,6 @@ const PLACEHOLDER_KEY = { accessKeyId: "local", secretAccessKey: "local" };
 
 /** What a local run's roots provision for a Worker, with a local custody envelope of nothing. */
 const PLACEHOLDER_WORKER: WorkerOutputs = { envelope: { kind: "local" }, access: PLACEHOLDER_KEY };
-
-/** Where a local publish goes: the forge only, or also the distribution serve rolls onto. */
-export type PublishTarget = "forge" | "distribution";
 
 /** A universe on this computer: its state, its loopback ports and its device. */
 export class LocalUniverse {
@@ -490,25 +488,13 @@ export class LocalUniverse {
         };
         const mail = LocalTransport.file(this.mail, environment.files);
 
-        // write this checkout's distribution when missing or setting up a fresh universe, built as the first publish releases it
-        const index = join(this.distribution, DISTRIBUTION_LAYER, LAYER_INDEX);
-        let initial: { readonly version: string; readonly build: PlatformBuild } | undefined;
-        if (
-            !(await environment.files.exists(index)) ||
-            !(await environment.files.exists(this.home.directory))
-        ) {
-            const { PlatformBuild } = await import("@platform/distribution");
-            const version = Version.first(environment.clock.now());
-            const build = await this.#phase("build distribution", () =>
-                PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
-            );
-            try {
-                await this.#linkDistribution(build);
-            } catch (error) {
-                await build[Symbol.asyncDispose]();
-                throw error;
-            }
-            initial = { version, build };
+        // ship the checkout's build unless the last one is served again, and publish it once it serves
+        let build: PlatformBuild | undefined;
+        let latest: ReadonlyMap<string, PackageRelease> = new Map();
+        if (!isRestored) {
+            latest = await this.#shipped();
+            build = stack.use(await this.#phase("build distribution", () => this.#build(latest)));
+            await this.#linkDistribution(build);
         }
 
         // watch the distribution before starting
@@ -519,7 +505,6 @@ export class LocalUniverse {
         });
         const changes = watched[Symbol.asyncIterator]();
         let shipped = await this.manifest();
-        let isUpToDate = isRestored;
 
         // restart the universe on each new distribution until a signal
         while (!signal.aborted) {
@@ -530,39 +515,36 @@ export class LocalUniverse {
                     this.#start(definition, custody, mail, signal),
                 );
 
-                // set a fresh universe up, then dispose the initial build and wait until every machine serves
-                try {
-                    isFresh = await this.#setUp(signal, initial);
-                } finally {
-                    await initial?.build[Symbol.asyncDispose]();
-                    initial = undefined;
-                }
+                // set a fresh universe up, then wait until every machine serves
+                isFresh = await this.#setUp(signal, build);
                 await this.#phase("readiness", () =>
                     this.#wait(READINESS, [...this.#regions(), this.#computer()], signal),
                 );
                 if (signal.aborted) {
                     break;
                 }
-                // publish the apps before snapshotting so warm restores skip both publishes
-                if (isFresh) {
+
+                // publish the platform unless its setup did, by the forges' releases once the distribution is lost
+                const isPublishing = build !== undefined;
+                if (build !== undefined) {
+                    const built = build;
+                    if (!isFresh) {
+                        await this.#phase("platform publish", () =>
+                            latest.size === 0 ? this.publish() : this.#release(built),
+                        );
+                    }
+
+                    // publish the apps, and leave the build once both are published
                     await this.#phase("apps publish", () => this.#publishApps());
-                    isUpToDate = true;
+                    await built[Symbol.asyncDispose]();
+                    build = undefined;
                 }
-                // publish the platform and apps unless a fresh setup or matching snapshot already did
-                else {
-                    if (!isUpToDate) {
-                        // ship the checkout's platform, which restarts the universe when it changed
-                        await this.#phase("platform publish", () => this.publish("distribution"));
 
-                        // publish the apps once the machines run that platform
-                        if ((await this.manifest()) === shipped) {
-                            await this.#phase("apps publish", () => this.#publishApps());
-                        }
-
-                        // hand off to a clean supervised worker without the build toolchain in memory
-                        if (isSupervised) {
-                            break;
-                        }
+                // serve a universe that is set up
+                if (!isFresh) {
+                    // hand off to a clean supervised worker without the build toolchain in memory
+                    if (isPublishing && isSupervised) {
+                        break;
                     }
 
                     // record the start while it serves, as publish and restart wait on it
@@ -578,7 +560,6 @@ export class LocalUniverse {
                         break;
                     }
                     shipped = next;
-                    isUpToDate = false;
                     this.scope.log.info("platform.universe.restarted", {
                         "file.path": this.distribution,
                     });
@@ -642,10 +623,7 @@ export class LocalUniverse {
     }
 
     /** Set up a universe without a signed-in device, answering whether it ran fresh setup. */
-    async #setUp(
-        signal: AbortSignal,
-        initial?: { readonly version: string; readonly build: PlatformBuild },
-    ): Promise<boolean> {
+    async #setUp(signal: AbortSignal, build: PlatformBuild | undefined): Promise<boolean> {
         // skip a signed-in universe, else wait for the regions' machines
         if (await this.#isSignedIn()) {
             return false;
@@ -660,7 +638,7 @@ export class LocalUniverse {
             universe: this.home.universe,
         });
         await this.#phase("accept owner", () => this.#acceptOwner(device));
-        await this.#seed(device, initial);
+        await this.#seed(device, present(build, "a fresh universe's build"));
 
         return true;
     }
@@ -808,15 +786,9 @@ export class LocalUniverse {
     }
 
     /** Publish to the forges, then seed what the releases grant as the operator. */
-    async #seed(
-        device: ComputerDevice<LoopbackCredential>,
-        initial?: {
-            readonly version: string;
-            readonly build: PlatformBuild;
-        },
-    ): Promise<void> {
+    async #seed(device: ComputerDevice<LoopbackCredential>, build: PlatformBuild): Promise<void> {
         // publish to the forges, then seed
-        await this.#phase("platform publish", () => this.publish("forge", initial));
+        await this.#phase("platform publish", () => this.#release(build));
         await this.#phase("seed", () => this.deployment.seed(device));
     }
 
@@ -923,7 +895,7 @@ export class LocalUniverse {
     async ship(): Promise<boolean> {
         // publish, then wait until the universe serves the new distribution
         const before = await this.#refusals();
-        const isReleased = await this.publish("distribution");
+        const isReleased = await this.publish();
         const manifest = await this.manifest();
         await this.awaitStart((start) => start.manifest === manifest);
 
@@ -995,48 +967,73 @@ export class LocalUniverse {
     }
 
     /** Publish the checkout's releases as a deploy does, answering whether it released any. */
-    async publish(
-        target: PublishTarget,
-        initial?: { readonly version: string; readonly build: PlatformBuild },
-    ): Promise<boolean> {
-        // sign in as the local release client
+    async publish(): Promise<boolean> {
+        // read the forges' latest releases
+        const { environment } = this;
+        const { PlatformBuild } = await import("@platform/distribution");
+        const packages = await PlatformBuild.releases(CHECKOUT, environment);
+        const latest = await PlatformBuild.latest(await this.#session(), environment, packages);
+
+        // publish the checkout's build, then ship it to the serving universe
+        await using build = await this.#build(latest);
+        const isReleased = await this.#release(build);
+        await this.#linkDistribution(build);
+
+        return isReleased;
+    }
+
+    /** Read each package's release in the distribution on disk, none before the first. */
+    async #shipped(): Promise<ReadonlyMap<string, PackageRelease>> {
+        // read the distribution, if any
+        const { files, host } = this.environment;
+        if (!(await files.exists(join(this.distribution, DISTRIBUTION_MANIFEST)))) {
+            return new Map();
+        }
+        const { releases } = await BunDistribution.read(this.distribution, files);
+
+        // key each release by its package's name
+        const platform = DistributionPlatform.of(host);
+
+        return new Map(
+            releases.map((release) => {
+                const image = present(release.images[platform], "the release's image");
+
+                return [release.package.name, { package: release.package, image }];
+            }),
+        );
+    }
+
+    /** Build the checkout at the next version, reusing the latest releases that did not change. */
+    async #build(latest: ReadonlyMap<string, PackageRelease>): Promise<PlatformBuild> {
+        // read the version changed packages take, then build
+        const { PlatformBuild } = await import("@platform/distribution");
+        const version = PlatformBuild.next(latest, this.environment.clock.now());
+
+        return await PlatformBuild.build(CHECKOUT, this.environment, {
+            ...this.#buildOptions(version),
+            latest,
+        });
+    }
+
+    /** Publish a build's changed releases to the forges, answering whether it released any. */
+    async #release(build: PlatformBuild): Promise<boolean> {
+        const { readCommit } = await import("@platform/distribution");
+        const commit = await readCommit(CHECKOUT, this.environment);
+
+        return await build.publish(await this.#session(), { commit });
+    }
+
+    /** Sign in as the local release client. */
+    async #session(): Promise<Session> {
+        // call the universe as the client its definition trusts
         const { deployment, environment } = this;
         const publisher = await this.#publisher();
         const send = (request: Request) => environment.network.fetch(request);
-        const session = new Session(
+
+        return new Session(
             new IssuerCredential(publisher.signer, deployment.universe.issuer, send, environment),
             { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
         );
-
-        // reuse the initial build on a fresh universe, else build the next version
-        const { PlatformBuild, readCommit } = await import("@platform/distribution");
-        await using owned = new AsyncDisposableStack();
-        let build: PlatformBuild;
-        if (initial !== undefined) {
-            build = initial.build;
-        }
-        // find the next version and already-released packages, then build the checkout
-        else {
-            const packages = await PlatformBuild.releases(CHECKOUT, environment);
-            const latest = await PlatformBuild.latest(session, environment, packages);
-            const version = PlatformBuild.next(latest, environment.clock.now());
-            build = owned.use(
-                await PlatformBuild.build(CHECKOUT, environment, {
-                    ...this.#buildOptions(version),
-                    latest,
-                }),
-            );
-        }
-
-        // publish the changed ones at the checkout's commit, then ship them to the serving universe
-        const isReleased = await build.publish(session, {
-            commit: await readCommit(CHECKOUT, environment),
-        });
-        if (target === "distribution") {
-            await this.#linkDistribution(build);
-        }
-
-        return isReleased;
     }
 
     /** Open the local release client's issuer at its loopback port. */
