@@ -1,12 +1,4 @@
-import {
-    Call,
-    ObjectReference,
-    ReplicaSet,
-    RequestId,
-    Scope,
-    type Page,
-    SyncError,
-} from "@destack/sync";
+import { Call, ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { worldTelemetry } from "../test/world.ts";
 import {
@@ -1344,7 +1336,7 @@ test("share move and sync notes", async () => {
     expect(
         await access(users.alice).relationship.findMany({
             scope: spaceId,
-            where: { objectKey: ObjectReference.key(note.reference(spaceId, loose.id)) },
+            where: { object: note.reference(spaceId, loose.id) },
         }),
     ).toEqual([]);
     await alice.note.restore({
@@ -3049,9 +3041,9 @@ test("show relationships to their granters and subjects", async () => {
     }
 
     // list every relationship for those who may share it, a reader's own, and none for a stranger
-    const objectKey = ObjectReference.key(notebook.reference(spaceId, research.id));
+    const object = notebook.reference(spaceId, research.id);
     const listed = async (user: Identifier<"user">) =>
-        (await access(user).relationship.findMany({ scope: spaceId, where: { objectKey } }))
+        (await access(user).relationship.findMany({ scope: spaceId, where: { object } }))
             .map(
                 (item) =>
                     `${item.roleId === null ? item.relation : Role.predefined(item.roleId)?.name}:${userName(item.subject.id)}`,

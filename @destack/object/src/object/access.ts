@@ -202,7 +202,7 @@ export const ObjectPolicy = {
         const decided = new Set(
             Object.values(type.policy.definition.permissions).flatMap(referencesOf),
         );
-        const fields = Object.entries(type.source.fields ?? {}).filter(
+        const fields = Object.entries(type.fields).filter(
             ([name, field]) => decided.has(Casing.kebab(name)) && field.reference === "object",
         );
 

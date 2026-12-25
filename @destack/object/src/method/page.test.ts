@@ -10,7 +10,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
-import { ObjectReference, RequestId, Scope } from "@destack/sync";
+import { type ObjectReference, RequestId, Scope } from "@destack/sync";
 import { anyone, Contact, principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
@@ -586,7 +586,7 @@ test("add a role on sharing again, and change one in place", async () => {
         (
             await alice.relationship.findMany({
                 scope: spaceId,
-                where: { objectKey: ObjectReference.key(object) },
+                where: { object },
             })
         )
             .flatMap((row) =>

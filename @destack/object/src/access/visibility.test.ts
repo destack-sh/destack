@@ -1,0 +1,319 @@
+import { Contact, principal, Role } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { argument, plural, t } from "@destack/locale";
+import { PackageVersion } from "@destack/package";
+import { Identifier, schema } from "@destack/schema";
+import { Scope, type Subject } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
+import { TestDatabase } from "@destack/db/test";
+import { branch } from "../branch/object.ts";
+import { revision } from "../history/revision.ts";
+import { defineObject, definePackage, field, shareable, tracked } from "../index.ts";
+import objectPackage from "../package.ts";
+import { testIdentity, TestObjectStore } from "../test/index.ts";
+import { accessRequest } from "./ask.ts";
+import { grant } from "./grant.ts";
+import { invitation } from "./invitation.ts";
+import { relationship } from "./relationship.ts";
+
+/** The package declaring the plans. */
+const PLANS = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000b7",
+    name: "@example/plans",
+    version: "2026.9.0",
+});
+
+/** Shareable plans with history. */
+const plan = defineObject(
+    {
+        name: "plan",
+        plural: "plans",
+        title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        traits: [shareable({}), tracked({ by: "write" })],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+    { package: PLANS },
+);
+
+/** The plans as a package. */
+const plansPackage = definePackage({ ...testIdentity, objects: [plan] }, { package: PLANS });
+
+/** The space of the plans. */
+const SPACE = principal.space.reference(
+    Scope.universe.id,
+    "space-01996ab0-0000-7000-8000-000000000330",
+);
+
+/** The people, by role. */
+const PEOPLE = {
+    owner: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000100"),
+    viewer: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000101"),
+    commenter: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000102"),
+    editor: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000103"),
+    listed: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000104"),
+    guest: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000106"),
+    stranger: schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000105"),
+} as const;
+
+/** The guest's email address. */
+const ADDRESS = Contact.email("guest@example.test");
+
+/** The approved app. */
+const APP = principal.installation.reference(
+    SPACE.id,
+    "installation-01996ab0-0000-7000-8000-000000000201",
+);
+
+/** The types with access details. */
+const TYPES = { relationship, invitation, accessRequest, branch, revision, grant };
+
+/** Reference a person as a subject. */
+const subject = (person: keyof typeof PEOPLE) =>
+    principal.user.reference(Scope.universe.id, PEOPLE[person]);
+
+/** Open a space with an open and a private shared plan. */
+async function openPlans() {
+    // open a space with four members
+    const objects = await TestObjectStore.open({
+        packages: [objectPackage, plansPackage],
+        scope: SPACE,
+        visibility: "private",
+        owners: [subject("owner")],
+        contacts: new Map([[PEOPLE.guest, [ADDRESS]]]),
+    });
+    const access = new TestAccess(objects.database, objects.environment);
+    const members = {
+        viewer: Role.VIEWER,
+        commenter: Role.COMMENTER,
+        editor: Role.EDITOR,
+        guest: Role.VIEWER,
+    };
+    for (const person of ["viewer", "commenter", "editor", "guest"] as const) {
+        await access.relate({
+            id: Identifier.create("relationship", objects.environment),
+            object: SPACE,
+            role: members[person].id,
+            subject: subject(person),
+            createdAt: 0,
+            expiresAt: null,
+        });
+    }
+
+    // share both plans with a person and a guest
+    const { scope } = objects;
+    const client = (person: keyof typeof PEOPLE) =>
+        objects.as(PEOPLE[person]).client(objectPackage);
+    const owner = objects.as(PEOPLE.owner).client(plansPackage);
+    const share = async (kind: "open" | "private") => {
+        const { id } = await owner.plan.create({ scope, title: kind, access: kind });
+        const object = plan.reference(scope, id);
+        const role = Role.VIEWER;
+        await client("owner").relationship.create({ object, role, subject: subject("listed") });
+        await client("owner").invitation.create({
+            object,
+            role,
+            subject: Contact.subject(ADDRESS),
+        });
+
+        return object;
+    };
+    const plans = { open: await share("open"), private: await share("private") };
+
+    // create a branch, an access request and a grant
+    await client("editor").branch.create({ scope, title: "draft" });
+    await client("editor").accessRequest.create({
+        scope,
+        object: plans.private,
+        role: Role.VIEWER,
+    });
+    await access.approve(APP);
+
+    return { objects, scope, client, plans };
+}
+
+/** The reads of a type. */
+interface Reads<Id extends string> {
+    /** List a scope's objects. */
+    readonly findMany: (input: {
+        readonly scope: string;
+    }) => PromiseLike<readonly { readonly id: Id }[]>;
+    /** Get an object. */
+    readonly get: (input: { readonly scope: string; readonly id: Id }) => PromiseLike<unknown>;
+}
+
+test("show who has access to those who may share", async () => {
+    // list every type as every person
+    const { objects, scope, client, plans } = await openPlans();
+    await using _objects = objects;
+    const about = ({ id }: { readonly id: string }) =>
+        id === plans.open.id ? "open" : id === plans.private.id ? "private" : "space";
+    const seen = async (reader: Pick<ReturnType<typeof client>, keyof typeof TYPES>) => ({
+        shares: (await reader.relationship.findMany({ scope }))
+            .map(({ object }) => about(object))
+            .filter((name) => name !== "space")
+            .toSorted(),
+        invitations: (await reader.invitation.findMany({ scope }))
+            .map(({ object }) => about(object))
+            .toSorted(),
+        requests: (await reader.accessRequest.findMany({ scope })).length,
+        branches: (await reader.branch.findMany({ scope })).length,
+        grants: (await reader.grant.findMany({ scope })).length,
+        history: (await reader.revision.findMany({ scope }))
+            .map(({ parent, kind }) => `${about(parent)} ${kind}`)
+            .toSorted(),
+    });
+    const read = {
+        owner: await seen(client("owner")),
+        viewer: await seen(client("viewer")),
+        commenter: await seen(client("commenter")),
+        editor: await seen(client("editor")),
+        listed: await seen(client("listed")),
+        guest: await seen(client("guest")),
+    };
+
+    // read the rows of a viewer's device
+    const device = await objects.replicate(TYPES, { scope, caller: subject("viewer") });
+    await objects.simulation.idle();
+    const replicated = await seen(device);
+
+    // expect all for the owner, their own for the others
+    const none = { shares: [], invitations: [], requests: 0, branches: 0, grants: 0 };
+    const open = { ...none, history: ["open create"] };
+    expect({ ...read, replicated }).toEqual({
+        owner: {
+            shares: ["open", "private"],
+            invitations: ["open", "private"],
+            requests: 1,
+            branches: 1,
+            grants: 1,
+            history: ["open create", "open grant", "private create", "private grant"],
+        },
+        viewer: open,
+        commenter: open,
+        editor: { ...open, requests: 1, branches: 1 },
+        listed: {
+            ...none,
+            shares: ["open", "private"],
+            history: ["open create", "private create"],
+        },
+        guest: { ...open, invitations: ["open", "private"] },
+        replicated: open,
+    });
+
+    // expect a refusal for the stranger
+    await expect(refusal(client("stranger").relationship.findMany({ scope }))).resolves.toEqual([
+        "NOT_FOUND",
+        "SCOPE_NOT_FOUND",
+        `scope '${scope}' not found`,
+    ]);
+    expect(Object.values(TYPES).filter((type) => type.isSearchable)).toEqual([]);
+});
+
+test("show which apps a space approved to its owner and the app", async () => {
+    // approve an app in a public space
+    await using objects = await TestObjectStore.open({
+        packages: [objectPackage],
+        scope: SPACE,
+        owners: [subject("owner")],
+    });
+    const { scope } = objects;
+    const access = new TestAccess(objects.database, objects.environment);
+    await access.approve(APP);
+    await access.relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: SPACE,
+        role: Role.EDITOR.id,
+        subject: subject("editor"),
+        createdAt: 0,
+        expiresAt: null,
+    });
+
+    // read the approvals as four callers
+    const delegates = async (caller: string | Subject) =>
+        (await objects.as(caller).client(objectPackage).grant.findMany({ scope })).map(
+            ({ delegate }) => delegate.id,
+        );
+    expect({
+        owner: await delegates(PEOPLE.owner),
+        app: await delegates(APP),
+        editor: await delegates(PEOPLE.editor),
+        stranger: await delegates(PEOPLE.stranger),
+    }).toEqual({ owner: [APP.id], app: [APP.id], editor: [], stranger: [] });
+});
+
+test("get by identifier what a list shows", async () => {
+    // get every listed object of a type as every person
+    const { objects, scope, client } = await openPlans();
+    await using _objects = objects;
+    const compare = async <Id extends string>(
+        pick: (reader: ReturnType<typeof client>) => Reads<Id>,
+    ) => {
+        const list = async (person: keyof typeof PEOPLE) =>
+            (await pick(client(person)).findMany({ scope })).map(({ id }) => id).toSorted();
+        const ids = [...new Set([...(await list("owner")), ...(await list("editor"))])];
+        for (const person of [
+            "owner",
+            "viewer",
+            "commenter",
+            "editor",
+            "listed",
+            "guest",
+        ] as const) {
+            const { get } = pick(client(person));
+            const got = await Promise.all(
+                ids.map((id) =>
+                    get({ scope, id }).then(
+                        () => [id],
+                        () => [],
+                    ),
+                ),
+            );
+
+            // expect equal objects from both
+            expect([person, got.flat().toSorted()]).toEqual([person, await list(person)]);
+        }
+    };
+
+    // compare the types with access details
+    await compare((reader) => reader.relationship);
+    await compare((reader) => reader.invitation);
+    await compare((reader) => reader.accessRequest);
+    await compare((reader) => reader.branch);
+    await compare((reader) => reader.revision);
+    await compare((reader) => reader.grant);
+});
+
+test("list forty shares in the statements of one", async () => {
+    // count the statements of a warm list
+    const { objects, scope, client, plans } = await openPlans();
+    await using _objects = objects;
+    const count = async (person: keyof typeof PEOPLE) => {
+        await objects.store.idle();
+        await client(person).relationship.findMany({ scope });
+        const before = await Recording.read(objects.simulation.telemetry);
+        await client(person).relationship.findMany({ scope });
+
+        return (await Recording.read(objects.simulation.telemetry))
+            .since(before)
+            .count(TestDatabase.statements(objects.database));
+    };
+    const one = [await count("owner"), await count("viewer")];
+
+    // add forty shares
+    for (let index = 0; index < 40; index += 1) {
+        await client("owner").relationship.create({
+            object: plans.private,
+            role: Role.VIEWER,
+            subject: principal.user.reference(
+                Scope.universe.id,
+                Identifier.create("user", objects.environment),
+            ),
+        });
+    }
+
+    // expect equal statement counts
+    expect([await count("owner"), await count("viewer")]).toEqual(one);
+});

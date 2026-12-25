@@ -1,7 +1,7 @@
 import { Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
-import { through } from "@destack/access";
+import { intersection, readersOf, resource, through, union } from "@destack/access";
 import type { RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
@@ -37,6 +37,9 @@ const revisionFields = {
     changes: field.integer(),
 };
 
+/** The revisions of an object's relationships. */
+const SHARING = { kind: { in: ["grant", "revoke"] } } as const;
+
 /** The table of revisions, nested under the objects whose changes they record. */
 export type RevisionTable = ObjectTable<
     "revision",
@@ -58,7 +61,14 @@ export const revision = defineObject({
         },
     },
     access: {
-        permissions: { read: through("parent", "read") },
+        attributes: { kind: "string" },
+        permissions: {
+            read: union(
+                through("parent", "read"),
+                intersection(resource(SHARING), readersOf("parent")),
+            ),
+        },
+        private: SHARING,
     },
     on: [{ trait: "tracked" }],
     traits: [nested({ in: "any", add: "revision" })],

@@ -2,8 +2,8 @@ import { accessRelationship, anyone, principal, Role, through } from "@destack/a
 import { TestAccess } from "@destack/access/test";
 import { and, eq, Expression } from "@destack/db";
 import { t } from "@destack/locale";
-import { Identifier, schema } from "@destack/schema";
-import { type ObjectReference, Scope } from "@destack/sync";
+import { Identifier, type JsonObject, present, schema } from "@destack/schema";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test, vi } from "@destack/test";
 import {
     authored,
@@ -11,13 +11,19 @@ import {
     defineObject,
     definePackage,
     field,
+    file,
     link,
     ListPage,
     nested,
+    type ObjectType,
+    presence,
+    preview,
     reaction,
     RICH_TEXT,
     searchable,
     shareable,
+    tag,
+    tagging,
 } from "../index.ts";
 import { role } from "../access/index.ts";
 import { ObjectFileClient } from "../file/index.ts";
@@ -36,8 +42,17 @@ const page = defineObject(
         fields: {
             title: field.string().labeled(t.context("label")`title`),
             body: field.text(RICH_TEXT).labeled(t.context("label")`body`),
+            canvasCount: field.rollup("count", "canvases"),
         },
-        attachments: [comment.attach({ by: "comment" }), link.attach({ by: "write" })],
+        attachments: [
+            comment.attach({ by: "comment" }),
+            link.attach({ by: "write" }),
+            presence.attach({ by: "read" }),
+            preview.attach({ by: "write" }),
+            tag.attach({ by: "write" }),
+            tagging.attach({ by: "write" }),
+            file.attach({ by: "write" }),
+        ],
         traits: [
             nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" }),
             authored({ by: "write" }),
@@ -234,7 +249,7 @@ test("take a space's roles only through what an object is in", async () => {
         // everything, as its owner
         alice: { page: 4, canvas: 2, shape: 2, comment: 6, link: 2, revision: 16 },
         // the private page and canvas shared with bob, with what is in them
-        bob: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 9 },
+        bob: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
         // the open ones, by the space's roles
         carol: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
         dave: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
@@ -489,7 +504,7 @@ test("drop what is in a private object from a device", async () => {
     const { objects, scope, open } = await openInside();
     await using _objects = objects;
     const device = await objects.replicate(
-        { page, comment, reaction },
+        { page, canvas, comment, reaction },
         { scope, caller: principal.user.reference(Scope.universe.id, users.dave) },
     );
     const pages = device.page.findMany({});
@@ -736,4 +751,228 @@ test("list and count a space's calls only as its owner", async () => {
         carol: { calls: 0, series: uncounted(users.carol, scope) },
         dave: { calls: 0, series: uncounted(users.dave, scope) },
     });
+});
+
+/** A day in milliseconds. */
+const DAY = 86_400_000;
+
+/** The most objects of a type to query. */
+const MAX_OBJECTS = 4;
+
+/** A page of a list, by its identifiers. */
+const LISTED = ListPage.schema(schema.looseObject({ id: schema.string() }));
+
+/** The inputs of the queries about a scope, for a person and a page. */
+const SCOPE_INPUTS: Readonly<
+    Record<string, (subject: Subject, object: ObjectReference) => JsonObject>
+> = {
+    "call.series": () => ({
+        fold: "count",
+        group: ["target"],
+        from: 0,
+        before: Number.MAX_SAFE_INTEGER,
+    }),
+    "relationship.check": (subject, object) => ({ subject, permission: "read", object }),
+    "relationship.checkLookup": (_subject, object) => ({ object }),
+    "relationship.lookup": ({ packageId, type }, object) => ({
+        object,
+        permission: "read",
+        type: { packageId, type },
+    }),
+};
+
+/** One answer of a query, absent when refused. */
+interface Reply {
+    /** The type and the query, such as page.get. */
+    readonly name: string;
+    /** The answer as JSON. */
+    readonly answer: string | undefined;
+}
+
+/** Send every query of every type as a person, for a page and some objects of each type. */
+async function queryAll(
+    objects: TestObjectStore,
+    user: Identifier<"user">,
+    at: ObjectReference,
+    ids: ReadonlyMap<string, readonly string[]>,
+): Promise<readonly Reply[]> {
+    // write the inputs of each query beside the identifier
+    const from = objects.environment.clock.now() - DAY;
+    const inputs: Readonly<Record<string, JsonObject>> = {
+        contains: { field: "body", elements: [{ run: "a", offset: 0 }] },
+        series: { measure: "canvasCount", from, before: from + 2 * DAY, step: DAY },
+    };
+    const types: readonly ObjectType[] = Object.values(insidePackage.objects);
+    const queries = types.flatMap((type) =>
+        Object.entries(type.methods)
+            .filter(([, method]) => !method.mutates)
+            .flatMap(([method, { kind, target }]) => {
+                // ask a list once
+                const name = `${type.name}.${method}`;
+                const query = (input: JsonObject) => ({ type, method, name, input });
+                if (kind === "list") {
+                    return [query({})];
+                }
+                // ask about the page
+                else if (target === "scope") {
+                    const build = present(SCOPE_INPUTS[name], `the input of '${name}'`);
+
+                    return [query(build(person(user), at))];
+                }
+                // ask about each object
+                else {
+                    const targets = type.name === page.name ? [at.id] : (ids.get(type.name) ?? []);
+
+                    return targets.map((id) => query({ id, ...inputs[kind] }));
+                }
+            }),
+    );
+
+    return await Promise.all(
+        queries.map(async ({ type, method, name, input }) => {
+            const { environment } = objects;
+            const sent = type.callFrom(method, input, objects.scope, environment);
+            const query = sent.kind === "query" ? sent.call : undefined;
+            const answer = await objects
+                .as(user)
+                .call(present(query, `the query '${name}'`))
+                .then(
+                    (value) => JSON.stringify(value),
+                    () => undefined,
+                );
+
+            return { name, answer };
+        }),
+    );
+}
+
+/** List the names of some replies once. */
+function namesOf(replies: readonly Reply[]): readonly string[] {
+    return [...new Set(replies.map(({ name }) => name))];
+}
+
+test("answer every query as if a private page did not exist", async () => {
+    // write a page with every kind of content
+    const { objects, scope, open } = await openInside();
+    await using _objects = objects;
+    const alice = objects.as(users.alice).client(insidePackage);
+    const files = new ObjectFileClient({
+        url: TEST_ORIGIN,
+        fetch: objects.as(users.alice).endpoint(insidePackage).fetch,
+        environment: objects.environment,
+    });
+    const fill = async (
+        at: ObjectReference,
+        access: "open" | "private",
+        reader: Identifier<"user">,
+    ) => {
+        // write what is in it, and a canvas on the open page
+        const named = await alice.tag.create({ scope, name: access, parent: at });
+        await alice.tagging.create({ scope, parent: at, tag: { id: named.id } });
+        const said = await alice.comment.create({ scope, parent: at, body: [{ text: access }] });
+        const parent = comment.reference(scope, said.id);
+        await alice.reaction.create({ scope, parent, emoji: "👍" });
+        const picture = { name: "page.webp", type: "image/webp" };
+        const light = await files.upload(new Blob([access]), picture).done;
+        await alice.preview.create({ scope, parent: at, light, dark: light });
+        await alice.file.create({ scope, parent: at, name: access, content: light });
+        await alice.receipt.create({ scope, object: at });
+        await alice.presence.create({ scope, parent: at, status: "viewing" });
+        await alice.canvas.create({ scope, title: access, page: { id: open.page.id }, access });
+
+        // share it, and ask for it
+        const given = { object: at, role: Role.VIEWER };
+        await alice.relationship.create({ ...given, subject: person(reader) });
+        await alice.invitation.create({ ...given, subject: person(users.ivan) });
+        const judy = objects.as(users.judy).client(insidePackage);
+        await judy.accessRequest.create({ scope, ...given });
+    };
+    await fill(open.page, "open", users.heidi);
+
+    // find the newest objects of each type as the owner
+    const find = async () =>
+        new Map(
+            (await queryAll(objects, users.alice, open.page, new Map()))
+                .filter(({ name, answer }) => name.endsWith(".list") && answer !== undefined)
+                .map(({ name, answer }) => [
+                    name.replace(".list", ""),
+                    LISTED.parse(JSON.parse(answer ?? ""))
+                        .items.map(({ id }) => id)
+                        .toSorted()
+                        .toReversed(),
+                ]),
+        );
+    const known = await find();
+    const newest = new Map([...known].map(([type, ids]) => [type, ids.slice(0, 1)]));
+
+    // ask as a viewer, a guest, a visitor and the owner
+    const people = { dave: users.dave, heidi: users.heidi, frank: users.frank, alice: users.alice };
+    const ask = async (at: ObjectReference, ids: ReadonlyMap<string, readonly string[]>) => ({
+        dave: await queryAll(objects, people.dave, at, ids),
+        heidi: await queryAll(objects, people.heidi, at, ids),
+        frank: await queryAll(objects, people.frank, at, ids),
+        alice: await queryAll(objects, people.alice, at, ids),
+    });
+    const before = await ask(open.page, newest);
+
+    // write a private page with the same content
+    const { id } = await alice.page.create({ scope, title: "private", access: "private" });
+    const hidden = page.reference(scope, id);
+    await fill(hidden, "private", users.grace);
+    await alice.link.create({ scope, parent: open.page, target: hidden });
+    await alice.link.create({ scope, parent: hidden, target: open.page });
+    const after = await ask(open.page, newest);
+
+    // ask about it directly
+    const fresh = new Map(
+        [...(await find())].map(([type, ids]) => [
+            type,
+            ids.filter((each) => known.get(type)?.includes(each) !== true).slice(0, MAX_OBJECTS),
+        ]),
+    );
+    const direct = await ask(hidden, fresh);
+    const see = (who: keyof typeof people) => ({
+        changed: namesOf(
+            after[who].filter(({ answer }, index) => answer !== before[who][index]?.answer),
+        ),
+        answered: direct[who]
+            .filter(({ name, answer }) => !name.endsWith(".list") && answer !== undefined)
+            .map(({ name, answer }) => `${name} ${answer}`),
+    });
+
+    // expect nothing new but for the owner, whose names show what the queries reach
+    const nothing = {
+        changed: [],
+        answered: [
+            'relationship.check {"isAllowed":false}',
+            'relationship.checkLookup {"isAllowed":false}',
+        ],
+    };
+    expect({ dave: see("dave"), heidi: see("heidi"), frank: see("frank") }).toEqual({
+        dave: nothing,
+        heidi: nothing,
+        frank: nothing,
+    });
+    expect(see("alice").changed).toEqual([
+        "call.list",
+        "call.series",
+        "relationship.list",
+        "invitation.list",
+        "access-request.list",
+        "revision.list",
+        "tag.list",
+        "tagging.list",
+        "receipt.list",
+        "preview.list",
+        "comment.list",
+        "reaction.list",
+        "file.list",
+        "presence.list",
+        "link.list",
+        "text-chunk.list",
+        "page.get",
+        "page.list",
+        "page.series",
+        "canvas.list",
+    ]);
 });

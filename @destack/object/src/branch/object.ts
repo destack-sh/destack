@@ -51,6 +51,7 @@ export const branch = defineObject(
                 rebuild: none(),
             },
             reserved: ["discard", "manage"],
+            private: {},
         },
         traits: [shareable({ by: "manage" })],
     },

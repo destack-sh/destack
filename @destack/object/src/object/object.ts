@@ -738,7 +738,7 @@ export interface ObjectDefinition<
     readonly permissions?: ObjectPermissions<Permissions>;
     /** The permission a caller sees the relationships with, the one to share by default. */
     readonly relationships?: { readonly read: NoInfer<Granted> };
-    /** Permissions only their expressions grant, never roles. */
+    /** Permissions excluded from role wildcards. */
     readonly reserved?: readonly NoInfer<Granted>[];
     /** The objects that take only the roles bound on themselves, not their containers'. */
     readonly private?: Condition;
@@ -7114,7 +7114,7 @@ type Checked<Definition extends ObjectDefinition> = ObjectTraits<
     >;
     /** The permission a caller sees the relationships with, the one to share by default. */
     readonly relationships?: { readonly read: DefinedPermissions<Definition> };
-    /** Permissions only their expressions grant, never roles. */
+    /** Permissions excluded from role wildcards. */
     readonly reserved?: readonly DefinedPermissions<Definition>[];
     /** The objects that take only the roles bound on themselves, not their containers'. */
     readonly private?: Condition;
@@ -7404,7 +7404,7 @@ export interface ObjectAccess {
     readonly relations?: NonNullable<ObjectDefinition["relations"]>;
     /** The permission a caller sees the relationships with, the one to share by default. */
     readonly relationships?: NonNullable<ObjectDefinition["relationships"]>;
-    /** Permissions only their expressions grant, never roles. */
+    /** Permissions excluded from role wildcards. */
     readonly reserved?: NonNullable<ObjectDefinition["reserved"]>;
     /** The objects that take only the roles bound on themselves, not their containers'. */
     readonly private?: NonNullable<ObjectDefinition["private"]>;

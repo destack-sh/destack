@@ -313,7 +313,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         readonly permission: string;
     }): ObjectQuery<boolean, boolean> {
         const { object, permission } = input;
-        const options = { where: { objectKey: ObjectReference.key(object) }, permission };
+        const options = { where: { object }, permission };
 
         return ObjectQuery.of(this.object, options, this.#source.connection, () =>
             this.#source.check(this.object, { ...object, permission }),

@@ -7,7 +7,7 @@ import { ObjectAppearance } from "../presentation/appearance.ts";
 import { role } from "./role.ts";
 import { Empty } from "../method/procedure.ts";
 import { AccessName, ObjectReference, Subject } from "@destack/sync";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
@@ -34,6 +34,10 @@ export const invitation = defineObject(
         access: {
             represents: access.invitation,
             permissions: access.invitation.definition.permissions,
+            reserved: present(
+                access.invitation.definition.reserved,
+                "the reserved invitation permissions",
+            ),
         },
     },
     (method: MethodBuilder<typeof accessInvitation>) => ({

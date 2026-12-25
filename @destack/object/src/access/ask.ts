@@ -95,7 +95,7 @@ export const accessRequest = defineObject(
                 withdraw: relation("requester"),
                 settle: none(),
             },
-            reserved: ["open", "withdraw"],
+            reserved: ["read", "open", "decide", "withdraw"],
         },
         traits: [presentable({ title: "object", icon: "lock" })],
     },

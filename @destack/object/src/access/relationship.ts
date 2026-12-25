@@ -6,7 +6,7 @@ import { Shareable } from "../trait/shareable.ts";
 import { ObjectError } from "../error/error.ts";
 import { ObjectReference, Subject } from "@destack/sync";
 import { StackTarget } from "../stack/reference.ts";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { Empty } from "../method/procedure.ts";
 import { type MethodBuilder } from "../method/builder.ts";
@@ -68,6 +68,10 @@ export const relationship = defineObject(
         access: {
             represents: access.relationship,
             permissions: access.relationship.definition.permissions,
+            reserved: present(
+                access.relationship.definition.reserved,
+                "the reserved relationship permissions",
+            ),
         },
     },
     (method: MethodBuilder<typeof accessRelationship>) => ({

@@ -1,4 +1,4 @@
-import { permission, principal, relation } from "@destack/access";
+import { none, permission, principal, relation } from "@destack/access";
 import { defineAction } from "../declare/action.ts";
 import { currentObject } from "../declare/variable.ts";
 import { defineObject } from "../object/object.ts";
@@ -25,8 +25,12 @@ export const favorite = defineObject(
             owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            permissions: { write: relation("owner"), list: permission("write") },
-            reserved: ["write"],
+            permissions: {
+                write: relation("owner"),
+                list: permission("write"),
+                manage: none(),
+            },
+            reserved: ["write", "manage"],
         },
         traits: [
             orderable({ within: "owner", move: "write" }),

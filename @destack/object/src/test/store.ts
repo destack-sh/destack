@@ -1,7 +1,15 @@
 import { testSimulation, worldTelemetry } from "./world.ts";
 import type { Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { anyone, type Authentication, Caller, Grant, principal, universe } from "@destack/access";
+import {
+    anyone,
+    type Authentication,
+    Caller,
+    type Contact,
+    Grant,
+    principal,
+    universe,
+} from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { TestAccess } from "@destack/access/test";
 import { connectBunSqlite } from "@destack/db/bun";
@@ -106,6 +114,8 @@ export interface TestObjectStoreOptions {
     readonly owners?: readonly Subject[];
     /** The groups each user's credential vouches for, by user. */
     readonly groups?: ReadonlyMap<string, readonly Subject[]>;
+    /** The verified contacts, by user. */
+    readonly contacts?: ReadonlyMap<string, readonly Contact[]>;
     /** Open the publisher toward a followed scope's home, none by default. */
     readonly publisher?: (scope: string) => Publisher;
     /** Open the release of a package a scope runs, none by default. */
@@ -381,7 +391,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         return TestObjectStore.#serve(
             store,
             store.packages,
-            TestObjectStore.#bearers(store, options.groups ?? new Map()),
+            TestObjectStore.#bearers(store, options),
             { disposables },
         );
     }
@@ -400,12 +410,10 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             readonly scopes?: readonly string[];
         } = {},
     ): TestObjectStore {
-        const groups = options.groups ?? new Map();
-
         return TestObjectStore.#serve(
             store,
             options.packages ?? store.packages,
-            options.credential ?? TestObjectStore.#bearers(store, groups),
+            options.credential ?? TestObjectStore.#bearers(store, options),
             {
                 disposables: new AsyncDisposableStack(),
                 ...(options.scopes === undefined ? {} : { scopes: options.scopes }),
@@ -435,10 +443,13 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         return served;
     }
 
-    /** Sign callers with test bearers, authenticated toward a store's packages in their groups. */
+    /** Sign and authenticate test callers for a store's packages. */
     static #bearers(
         store: ObjectStore,
-        groups: ReadonlyMap<string, readonly Subject[]>,
+        {
+            groups = new Map(),
+            contacts = new Map(),
+        }: Pick<TestObjectStoreOptions, "groups" | "contacts">,
     ): TestCredential {
         return {
             sign: async (request, { subject, actors, isSteppedUp, audience }) => {
@@ -458,6 +469,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
                     audience: TestBearer.audience(request, audience),
                     scope: store.scope,
                     groups,
+                    contacts,
                     now,
                 });
                 const actors = TestBearer.actors(request);
@@ -624,13 +636,14 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         await this.simulation.wait(this.#disposables.disposeAsync());
     }
 
-    /** Authenticate a bearer's subject: a user in the scope with their groups, else by its kind. */
+    /** Authenticate the subject of a test bearer. */
     static #authenticate(
         request: Request,
         served: {
             readonly audience: PackageId;
             readonly scope: string;
             readonly groups: ReadonlyMap<string, readonly Subject[]>;
+            readonly contacts: ReadonlyMap<string, readonly Contact[]>;
             readonly now: number;
         },
     ): Authentication | undefined {
@@ -646,9 +659,13 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             return TestBearer.authenticate(subject, served.audience, served.now, assurance);
         }
 
-        // sign a user in, bound to a space store's scope and unbound at the universe, in their groups
+        // bind the user's session to a space
         return {
-            caller: { ...Caller.of(subject), groups: served.groups.get(subject.id) ?? [] },
+            caller: {
+                ...Caller.of(subject),
+                groups: served.groups.get(subject.id) ?? [],
+                contacts: served.contacts.get(subject.id) ?? [],
+            },
             credential: {
                 kind: "session",
                 id: subject.id,
