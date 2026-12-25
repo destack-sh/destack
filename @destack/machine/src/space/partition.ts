@@ -1201,6 +1201,15 @@ export class SpacePartition {
         });
     }
 
+    /** Read the digest of an image linked to the machine's platform, which its pages run. */
+    link(image: Digest): Promise<Digest> {
+        return this.machine.cache.image(image).link(async () => {
+            const hosted = await this.builds.host(await this.builds.image(image));
+
+            return await BuildImage.digest(hosted, this.machine.environment.crypto);
+        });
+    }
+
     /** Report whether this partition has no active calls or open sockets and can be evicted. */
     isIdle(): boolean {
         return this.#inFlight === 0 && !this.volume.sockets.hasOpen(this.id);

@@ -60,6 +60,7 @@ test("launch a view", async () => {
     const build = await notesBuild(computer.environment.crypto);
     const installation = await install(opened, build, "notes");
     const image = await world.distribution.image(build);
+    const link = await (await computer.machine.space(spaceId)).link(image);
     const login = await device.session(opened.login);
 
     // choose the owner's language and time zone
@@ -198,6 +199,7 @@ test("launch a view", async () => {
             home: owner.home,
             view: "home",
             build: image,
+            link,
             base: "",
             root: "",
             universe: computer.world.universe.origin,
@@ -240,7 +242,7 @@ test("mount a trusted app in Home's page, framing the rest", async () => {
     const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
 
     // read Home's build and the board's session
-    const { build } = ViewContext.parse(await contextOf(await home.fetch("/")));
+    const { link } = ViewContext.parse(await contextOf(await home.fetch("/")));
     const session = await home.exchange("tasks", "/board");
 
     // ask the board's head for Home's build
@@ -264,25 +266,31 @@ test("mount a trusted app in Home's page, framing the rest", async () => {
             trust: value,
         });
     };
-    const before = await page(build);
+    const before = await page(link);
     await trust("trusted");
-    const mounting = await page(build);
+    const mounting = await page(link);
     const { script: module, context } = PageHead.parse(await mounting.json());
     const mounted = await served(module);
     const stale = await page(STALE_BUILD);
+    const inline = await home.mount("tasks", "/board", link);
+    const staleInline = await home.mount("tasks", "/board", STALE_BUILD);
     await trust("untrusted");
-    const revoked = await page(build);
+    const revoked = await page(link);
 
     // mount only a trusted app at Home's build
     expect({
         before: [before.status, (await Failure.read(before)).reason],
         mounted: [mounting.status, context?.view, CHUNK_PATH.test(module), ...mounted],
         stale: [stale.status, (await Failure.read(stale)).reason],
+        inline: inline === "blocked" ? inline : [inline.context?.view, inline.script === module],
+        staleInline,
         revoked: [revoked.status, (await Failure.read(revoked)).reason, ...(await served(module))],
     }).toEqual({
         before: [412, "MOUNT_BLOCKED"],
         mounted: [200, "board", true, 200, 200],
         stale: [412, "MOUNT_BLOCKED"],
+        inline: ["board", true],
+        staleInline: "blocked",
         revoked: [412, "MOUNT_BLOCKED", 404, 404],
     });
 });
@@ -458,7 +466,7 @@ test("serve a mounting page the view's context and module", async () => {
         trust: "trusted",
     });
     const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
-    const { build } = ViewContext.parse(await contextOf(await home.fetch("/")));
+    const { link } = ViewContext.parse(await contextOf(await home.fetch("/")));
     const session = await home.exchange("notes");
 
     // read the view's entry from its document under the bearer, then ask the document as JSON
@@ -473,7 +481,7 @@ test("serve a mounting page the view's context and module", async () => {
     );
     const authorized = { ...bearer, accept: "application/json" };
     const described = await listener.fetch(
-        new Request(`${origin}/?${BUILD_PARAMETER}=${build}`, { headers: authorized }),
+        new Request(`${origin}/?${BUILD_PARAMETER}=${link}`, { headers: authorized }),
     );
     const { context, script: module, stylesheets } = PageHead.parse(await described.json());
     const loaded = await listener.fetch(new Request(`${origin}${module}`, { headers: authorized }));

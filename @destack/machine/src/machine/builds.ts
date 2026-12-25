@@ -90,6 +90,8 @@ class BuildImageEntry {
     #root: Promise<BuildReader> | undefined;
     /** The image's opened dependency build readers, loaded once. */
     #readers: Promise<readonly BuildReader[]> | undefined;
+    /** The digest of the image linked to the machine's platform, computed once. */
+    #link: Promise<Digest> | undefined;
     /** The image's import maps by runtime and base URL, computed once. */
     readonly #maps = new Map<string, Promise<ImportMap>>();
 
@@ -161,6 +163,16 @@ class BuildImageEntry {
         });
 
         return this.#readers;
+    }
+
+    /** Read the digest of the image linked to the machine's platform once. */
+    link(read: () => Promise<Digest>): Promise<Digest> {
+        this.#link ??= read().catch((error: unknown) => {
+            this.#link = undefined;
+            throw error;
+        });
+
+        return this.#link;
     }
 
     /** Build an import map for a runtime and base URL once. */

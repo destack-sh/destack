@@ -48,7 +48,9 @@ import {
     spaceOriginOf,
     notesLabel,
     launch,
+    TestHome,
 } from "./test/origin.ts";
+import { OWNER_EMAIL } from "../computer/test/index.ts";
 
 /** A sign-in's state in its cookie name. */
 const STATE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
@@ -67,7 +69,7 @@ test("reload pages on a new build", async () => {
     );
 
     // follow the page's reload stream while notes moves to its next release, then load the page again
-    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.build}`;
+    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.link}`;
     const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
     const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
     await opened.cloud.publish(await world.distribution.image(next, []), world.owner);
@@ -83,6 +85,22 @@ test("reload pages on a new build", async () => {
         await world.distribution.image(next),
     ]);
 });
+
+test("reload pages on a new platform", async () => {
+    // load Home's page, whose build requires builtins of the platform
+    const opened = await openHome();
+    const { universe } = opened.computer.world;
+    const home = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
+    const { build, link } = ViewContext.parse(await contextOf(await home.fetch("/")));
+
+    // follow the same build linked to another platform
+    const reload = `${OriginPath.reload}?${BUILD_PARAMETER}=${"0".repeat(64)}`;
+    const event = await (await home.fetch(reload)).text();
+
+    // expect a change at once, and a link of its own for the build
+    expect([eventsOf(event), link === build]).toEqual([[RELOAD_EVENT], false]);
+});
+
 test("refuse a frame's stale session", async () => {
     // install notes in the owner's home and launch its view onto a session cookie
     const opened = await openHome();
@@ -106,7 +124,7 @@ test("refuse a frame's stale session", async () => {
 
     // move notes to its next release, whose package may ask for more, and load the page once it serves it
     const origin = new URL(page).origin;
-    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.build}`;
+    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.link}`;
     const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
     const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
     await opened.cloud.publish(await world.distribution.image(next, []), world.owner);

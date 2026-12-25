@@ -1,3 +1,4 @@
+import { BUILD_PARAMETER, PageHead } from "@destack/view/declare";
 import { Failure } from "@destack/error";
 import { describedBuild, testIdentity } from "@destack/object/test";
 import { type Crypto, WebSocketUpgrade } from "@destack/environment";
@@ -904,6 +905,22 @@ export class TestHome {
 
         return schema.looseObject({ access_token: schema.string() }).parse(await response.json())
             .access_token;
+    }
+
+    /** Exchange the person's session for an app's mount head, from a page of a link. */
+    async mount(name: string, path: string, link: string): Promise<PageHead | "blocked"> {
+        // ask for the view's URL beside the page's link
+        const form = new URLSearchParams({
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+            resource: `${await originOf(this.served, name)}${path}`,
+            [BUILD_PARAMETER]: link,
+        });
+        const response = await this.fetch(OriginPath.token, { method: "POST", body: form });
+        const token: unknown = await response.json();
+
+        return "mount_blocked" in schema.looseObject({}).parse(token)
+            ? "blocked"
+            : schema.looseObject({ head: PageHead }).parse(token).head;
     }
 
     /** Load an app's page in a frame of the shell. */
