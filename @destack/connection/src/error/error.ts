@@ -74,6 +74,7 @@ export const ConnectionError = defineErrorFamily({
         CLIENT_SECRET_REQUIRED: {},
         INTEGRATION_REQUIRED: {},
         REDIRECT_URI_REQUIRED: {},
+        SCOPES_REQUIRED: { data: schema.object({ scopes: schema.array(schema.string().min(1)) }) },
 
         // denied
         AUTHORIZATION_DENIED: {
@@ -81,6 +82,9 @@ export const ConnectionError = defineErrorFamily({
             description: t`The service did not allow the connection. Connect the account again.`,
         },
         EXCHANGE_SOURCE_DENIED: {},
+        LOAN_DENIED: {
+            description: t`You can only lend your own accounts, to apps of spaces you are in.`,
+        },
         PRIMARY_DENIED: {},
         SESSION_DENIED: {
             description: t`Finish in the browser where you started. Connect the account again.`,

@@ -1,0 +1,85 @@
+import { permission, principal, relation, through, union } from "@destack/access";
+import type { SelectRecord } from "@destack/db";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, nested, propagated } from "@destack/object";
+import { schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
+import { connection, ConnectionLease } from "./connection.ts";
+
+/** What a connection lends to one installation, for one person and one object. */
+export const loan = defineObject(
+    {
+        name: "loan",
+        plural: "loans",
+        title: t`${plural(argument("count"), { one: "loan", other: "loans" })}`,
+        fields: {
+            /** The installation that borrows it, in any space. */
+            borrower: field
+                .subject(principal.installation)
+                .immutable()
+                .relate("borrower")
+                .labeled(t.context("label")`app`),
+            /** The person it borrows for. */
+            person: field
+                .reference(principal.user)
+                .caller()
+                .immutable()
+                .relate("person")
+                .labeled(t.context("label")`person`),
+            /** The object it is for, such as a followed calendar. */
+            object: field.json(ObjectReference).immutable().hidden(),
+            /** The scopes it needs of the connection. */
+            scopes: field
+                .json(schema.array(schema.string().min(1)))
+                .immutable()
+                .hidden(),
+            /** The account as people know it, such as ada@example.com. */
+            title: field.string(schema.string().min(1)).immutable(),
+            /** When its person was last found in the borrower's space. */
+            checkedAt: field.time().hidden(),
+        },
+        access: {
+            permissions: {
+                read: union(relation("person"), relation("borrower"), through("parent", "manage")),
+                write: relation("person"),
+                lease: relation("borrower"),
+                end: union(
+                    relation("person"),
+                    relation("borrower"),
+                    through("parent", "manage"),
+                    permission("control"),
+                ),
+                control: through("parent", "control"),
+            },
+            reserved: ["lease"],
+        },
+        traits: [nested({ in: connection, add: "manage", delete: "cascade" }), propagated({})],
+    },
+    (method) => ({
+        list: method.list(),
+        /** Lend a connection to an installation for the caller. */
+        create: method.create({
+            permission: "write",
+            fields: ["borrower", "object", "scopes"],
+            isPredicted: false,
+        }),
+        /** Record that its person was found in the borrower's space, as the connection package. */
+        update: method.update({
+            permission: "control",
+            visibility: "package",
+            fields: ["checkedAt"],
+        }),
+        /** Lease the connection's protocol and current credential to the borrower. */
+        lease: method.query({
+            title: t.context("action")`Lease`,
+            permission: "lease",
+            output: schema.sensitive(ConnectionLease),
+            prepared: schema.sensitive(ConnectionLease),
+            isAudited: true,
+        }),
+        /** End the loan. */
+        delete: method.delete({ permission: "end" }),
+    }),
+);
+/** A loan as its table stores it. */
+export type Loan = SelectRecord<typeof loan.table>;

@@ -19,7 +19,6 @@ import {
     type ConnectionProtocolKind,
     connection,
     AUTHORIZED,
-    type ConnectionLease,
     DISCONNECTED,
     AUTHORIZED_CONDITION,
     REFRESH_CONTROLLER,
@@ -114,7 +113,7 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                     }),
             },
             lease: {
-                prepare: (context) => lease(context.target, tokens, context),
+                prepare: (context) => tokens.lease(context, context.target),
                 handle: async (context) => context.prepared,
             },
             authorize: {
@@ -155,24 +154,6 @@ function requireMaterial(protocol: ConnectionProtocol, material: Material): void
                 : `a ${protocol.kind} connection is authorized, never supplied material`,
         );
     }
-}
-
-/** Lease an authorized connection's protocol and current credential. */
-async function lease(
-    row: Connection,
-    tokens: ConnectionCredential,
-    runner: Runner,
-): Promise<ConnectionLease> {
-    // require an authorized connection, or one whose live token fails to refresh
-    if (!Connection.isLeasable(row, runner.now)) {
-        throw ConnectionError.of(
-            "CONNECTION_BLOCKED",
-            `cannot use connection '${row.id}': not authorized`,
-        );
-    }
-    const credential = await tokens.current(runner, row, runner.now);
-
-    return { protocol: row.protocol, credential, resource: row.spec.resource };
 }
 
 /** Mark a connection disconnected and due now, for its controller to withdraw its credential. */

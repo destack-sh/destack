@@ -10,7 +10,8 @@ You declare the APIs a package calls, connect external accounts once, and call t
 1. **Connections**: declare an API and the scopes its calls need with `defineConnection`, and call it through the bound `ExternalClient`.
 2. **Protocols**: set how a `connection` authenticates with a `ConnectionProtocol`, such as an API key or an OAuth grant.
 3. **Credentials**: authorize, complete and rotate a `connection`'s credential.
-4. **Signatures**: sign HTTP messages by RFC 9421 with `MessageSignature`.
+4. **Loans**: lend a person's `connection` to an app of another space with a `loan`.
+5. **Signatures**: sign HTTP messages by RFC 9421 with `MessageSignature`.
 
 For example, this is how you declare GitHub's API, then call it from your package's server.
 
@@ -164,6 +165,42 @@ export async function rotateStripeKey(
     await client.connection.rotate({ scope, id, material: { kind: "key", key } });
 }
 ```
+
+### Loans
+
+A person connects an account once in their own home, and a `loan` lets one app of another space use it for one object.
+A company's connection cannot be lent, as a loan is for a person's own account.
+
+```ts
+import type connectionPackage from "@destack/connection/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { ObjectReference, Subject } from "@destack/sync";
+
+/** Lend an account to an app that follows a calendar. */
+export async function lend(
+    client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
+    account: ObjectReference,
+    app: Subject,
+    calendar: ObjectReference,
+) {
+    return await client.loan.create({
+        scope: account.scope,
+        parent: account,
+        borrower: app,
+        object: calendar,
+        scopes: ["calendar.events"],
+    });
+}
+```
+
+The app calls `loan.lease` for the current credential, and each lease requires that the person is in the app's space and that the account has the `scopes`.
+
+| What happens                      | What the loan does                   |
+| --------------------------------- | ------------------------------------ |
+| the person leaves the app's space | refuses at once, ends within an hour |
+| the person or the app ends it     | ends                                 |
+| the connection is removed         | ends                                 |
+| the connection is disconnected    | refuses                              |
 
 ### Signatures
 

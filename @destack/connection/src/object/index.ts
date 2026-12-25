@@ -2,3 +2,4 @@ export * from "./integration.ts";
 export * from "./connection.ts";
 export * from "./authorization-request.ts";
 export * from "./issuer.ts";
+export * from "./loan.ts";

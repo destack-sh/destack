@@ -27,6 +27,22 @@
             "locations": ["src/error/error.ts"],
             "translation": "Vous ne pouvez prêter que vos propres comptes, à des apps d’espaces où vous êtes."
         },
+        "1t8lalii62dgi": {
+            "source": [".input {$count :number}", ".match $count", "one {{loan}}", "* {{loans}}"],
+            "locations": ["src/object/loan.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{prêt}}",
+                "* {{prêts}}"
+            ]
+        },
+        "1xtu0pasq4lsa": {
+            "source": "person",
+            "context": "label",
+            "locations": ["src/object/loan.ts"],
+            "translation": "personne"
+        },
         "21bkrl7qbxjur": {
             "source": "Remove {$objects} from Destack?",
             "locations": ["src/object/connection.ts"],
@@ -35,7 +51,7 @@
         "279r74o66f6sh": {
             "source": "Lease",
             "context": "action",
-            "locations": ["src/object/connection.ts"],
+            "locations": ["src/object/connection.ts", "src/object/loan.ts"],
             "translation": "Louer"
         },
         "2bbqb31tsgp3e": {
@@ -77,6 +93,12 @@
             "context": "action",
             "locations": ["src/object/issuer.ts"],
             "translation": "Émettre"
+        },
+        "32tzkibm3lcgy": {
+            "source": "app",
+            "context": "label",
+            "locations": ["src/object/loan.ts"],
+            "translation": "app"
         },
         "34cfrt7pjk58f": {
             "source": "Apps keep what they have, and no longer read or change it.",
