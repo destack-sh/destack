@@ -226,12 +226,13 @@ export class Authorizer {
         target: ObjectReference,
         access: Access,
     ): Promise<Explanation>;
-    /** Match a superset of a table's rows a caller has some permissions on, for `checkRows`. */
+    /** Match the rows that may have some permissions, or that have them for sure. */
     candidates(
         snapshot: Snapshot,
         permissions: readonly PermissionReference[],
         access: Access,
-        options?: Parameters<Lookup["where"]>[1],
+        extent: "some" | "all",
+        options?: Parameters<Lookup["candidates"]>[2],
     ): Promise<SQL>;
     /** Show a permission's rows to a caller: candidates in SQL, decided by `checkRows`. */
     async visibility(

@@ -467,16 +467,18 @@ test.each(
             const lists: string[] = [];
             const access = await authorizer.resolve(snapshot, "personal", context);
 
-            // read each permission's candidates over the rows in one query, every other caller's in the scope alone
+            // read each permission's candidates, and those for sure, in one query, every other caller's in the scope alone
             const linked = new Set(access.scopes.map((scope) => scope.id));
             const chained = items.filter((row) => linked.has(row.scope));
             const isHome = contexts.indexOf(context) % 2 === 1;
+            const options = { source: item, isHome };
             const conditions = await Promise.all(
-                permissions.map((permission) =>
-                    authorizer.candidates(snapshot, [permission], access, {
-                        source: item,
-                        isHome,
-                    }),
+                (["some", "all"] as const).map((extent) =>
+                    Promise.all(
+                        permissions.map((permission) =>
+                            authorizer.candidates(snapshot, [permission], access, extent, options),
+                        ),
+                    ),
                 ),
             );
 
@@ -484,20 +486,14 @@ test.each(
                 .select({
                     id: item.id,
                     scope: item.scope,
-                    candidates: flags(conditions),
+                    some: flags(nth(conditions, 0)),
+                    all: flags(nth(conditions, 1)),
                 })
                 .from(item)
                 .orderBy(asc(item.id));
 
-            // list the rows every permission allows: its candidates, each decided
+            // compare the rows that each permission allows with its candidates
             for (const [index, permission] of permissions.entries()) {
-                const candidates = items.filter(
-                    (_row, position) => nth(flagged, position).candidates[index] === "1",
-                );
-                const queried = candidates
-                    .filter((row) => row.scope === "personal")
-                    .map((row) => row.id);
-
                 // decide the rows of the chain, and explain them for one permission of each model
                 const { permitted: inHand } = await new Check(authorizer, snapshot, access).decide(
                     permission,
@@ -507,14 +503,17 @@ test.each(
                     permission === permissions[model % permissions.length]
                         ? await explained(authorizer, snapshot, permission, access, chained)
                         : { permitted: inHand };
-                const allowed = chained
+                const names = chained
                     .filter((row, position) => inHand.has(position) && row.scope === "personal")
                     .map((row) => row.id);
                 for (const [position, row] of chained.entries()) {
                     const isMatched = inHand.has(position);
-                    const isFound = candidates.includes(row);
-                    if ((!isHome || row.scope === "personal") && isMatched !== isFound) {
-                        differing.set(`in hand ${permission.type}.${permission.name}`, 1);
+                    const listed = nth(flagged, items.indexOf(row));
+                    const isWrong = isMatched
+                        ? listed.some[index] !== "1"
+                        : listed.all[index] === "1";
+                    if ((!isHome || row.scope === "personal") && isWrong) {
+                        differing.set(`listed ${permission.type}.${permission.name}`, 1);
                     }
                     const isPermitted = permitted.has(position);
                     if (isMatched !== isPermitted) {
@@ -524,14 +523,7 @@ test.each(
                     }
                 }
 
-                lists.push(allowed.join(""));
-                expect({ model, context, permission, allowed }).toEqual({
-                    model,
-                    context,
-                    permission,
-                    allowed: queried,
-                });
-
+                lists.push(names.join(""));
                 // decide each object by key in memory as the listing query allows it, one node permission per model
                 if (TestDatabase.target() === "sqlite" && permission === permissions[model % 4]) {
                     const decided = [];
@@ -578,7 +570,7 @@ test.each(
                         model,
                         context,
                         permission,
-                        decided: queried,
+                        decided: names,
                     });
                 }
             }
@@ -692,7 +684,9 @@ test("match the chain's rows exactly", async () => {
     const snapshot = database.snapshot();
     const access = await authorizer.resolve(snapshot, "personal", context);
     const permission = node.permission("read");
-    const matching = await authorizer.candidates(snapshot, [permission], access, { source: item });
+    const matching = await authorizer.candidates(snapshot, [permission], access, "some", {
+        source: item,
+    });
     const matched = await database
         .select({ id: item.id })
         .from(item)

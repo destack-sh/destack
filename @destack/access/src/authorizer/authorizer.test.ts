@@ -71,6 +71,7 @@ import {
     fixtureTables,
     homeMappings,
 } from "../test/fixture.ts";
+import { OWNER_ROLE, Role } from "../role/index.ts";
 import { openFixture, sessionCredential, userSubject } from "../test/database.ts";
 import { TestAccess } from "../test/access.ts";
 import { listRows, isListed } from "../test/listing.ts";
@@ -1716,6 +1717,64 @@ test("skip permissions another store declares", () => {
     }).toEqual({ isDeclared: false, path: [[]], chain: [] });
 });
 
+test("refuse an undeclared permission", async () => {
+    // store an article in alice's space, which bob views
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "undeclared",
+            tables: [...accessTables, articles, photos, remarks],
+        }),
+        { environment, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const authorizer = new Authorizer([space, article, photo, remark], typeMappings);
+    const personal = space.reference(Scope.universe.id, "personal");
+    const recorded = new TestAccess(database, environment);
+    await recorded.replicateScope(personal, space);
+    await database.insert(articles).values([{ id: "a1", scope: "personal", owner: "carol" }]);
+    const roles = { alice: OWNER_ROLE.id, bob: Role.VIEWER.id };
+    for (const person of ["alice", "bob"] as const) {
+        await recorded.relate({
+            id: Identifier.create("relationship", environment),
+            object: personal,
+            role: roles[person],
+            subject: user(person),
+            createdAt: 0,
+            expiresAt: null,
+        });
+    }
+
+    // ask for reactions, which articles do not have
+    const react = { ...article.typeReference, name: "react" };
+    const snapshot = database.snapshot();
+    const stored = await database.select().from(articles);
+    const reference = article.reference("personal", "a1");
+    const failures: Record<string, unknown> = {};
+    for (const person of ["alice", "bob"] as const) {
+        const context = AccessContext.of(Caller.of(user(person)), 1000);
+        const access = await authorizer.resolve(snapshot, "personal", context);
+        failures[person] = [
+            await refusal(authorizer.check(snapshot, react, reference, access)),
+            await refusal(authorizer.checkRows(snapshot, react, access, stored)),
+            await refusal(authorizer.candidates(snapshot, [react], access, "some")),
+            await refusal(authorizer.candidates(snapshot, [react], access, "all")),
+        ];
+    }
+
+    // expect one refusal from each, with both names
+    const { id, version } = module1.package;
+    const refused = [
+        "INTERNAL_SERVER_ERROR",
+        "DECLARATION_BROKEN",
+        `unknown permission: 'article.react' of package '${id}' at '${version}'`,
+    ];
+    const all = [refused, refused, refused, refused];
+    expect(failures).toEqual({ alice: all, bob: all });
+});
+
 databaseTest("remove a space's delegated grants when the space goes", async ({ fixture }) => {
     const { database, authorizer, alice, environment } = fixture;
 
@@ -1977,25 +2036,26 @@ databaseTest("list the rows a role gives a permission on", async ({ fixture }) =
                 ),
     );
 
-    // read the rows each permission's lookup reaches, before deciding each row
+    // read the candidates of each permission, before deciding each row
     const snapshot = database.snapshot();
     const access = await authorizer.resolve(
         snapshot,
         "personal",
         AccessContext.of(Caller.of(carol), TEST_START),
     );
-    const reached = async (name: "read" | "write") => {
-        const where = await new Lookup(authorizer, snapshot, access).where(
+    const candidates = async (name: "read" | "write") => {
+        const where = await new Lookup(authorizer, snapshot, access).candidates(
             [node.permission(name)],
+            "some",
             { source: item },
         );
-        const candidates = await database
+        const found = await database
             .select({ id: item.id })
             .from(item)
             .where(where)
             .orderBy(asc(item.id));
 
-        return candidates.map((each) => each.id);
+        return found.map((each) => each.id);
     };
 
     // decide each row of the space apart
@@ -2009,12 +2069,12 @@ databaseTest("list the rows a role gives a permission on", async ({ fixture }) =
     );
     const decided = local.filter((_row, position) => permitted.has(position)).map(({ id }) => id);
 
-    // reach the root alone for reading, as its descendants take no roles from it here
+    // allow the root alone, its descendants taking no role from it here
     expect({
-        read: await reached("read"),
+        read: await candidates("read"),
         decided,
-        write: await reached("write"),
-    }).toEqual({ read: ["a"], decided: ["a"], write: [] });
+        write: await candidates("write"),
+    }).toEqual({ read: ["a", "b", "c"], decided: ["a"], write: ["a", "b", "c"] });
 });
 
 databaseTest(
@@ -3205,6 +3265,13 @@ test("contain global scope principals", async () => {
 
     // allow the home itself, and refuse another home
     expect([await permits("own"), await permits("other")]).toEqual([true, false]);
+
+    // list the home itself
+    const caller = AccessContext.of(Caller.of(home.reference("universe", "own")), 1000);
+    const resolved = await authorizer.resolve(snapshot, "near", caller);
+    const reside = home.permission("reside");
+    const listed = await listRows(authorizer, snapshot, reside, resolved, placeTable);
+    expect(listed.map((row) => row["id"])).toEqual(["own"]);
 });
 
 test("belong to a global scope's permission set under its universe reference", async () => {

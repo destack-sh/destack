@@ -1,4 +1,4 @@
-import { AccessError } from "../error/index.ts";
+import { ObjectTypeReference } from "@destack/sync";
 import type { AccessExpression } from "../declare/expression.ts";
 import { PermissionReference } from "../declare/permission.ts";
 import type { Policy } from "../declare/policy.ts";
@@ -33,6 +33,18 @@ export interface Arrow {
     };
 }
 
+/** A type that the rule of a permission reads. */
+export interface RuleType {
+    /** The mapping of the type. */
+    readonly mapping: TableMapping;
+    /** The arrows from its objects, by key. */
+    readonly arrows: ReadonlyMap<string, Arrow>;
+    /** The permissions on its objects. */
+    readonly permissions: readonly PermissionReference[];
+    /** The relations and conditions of its objects. */
+    readonly leaves: readonly AccessExpression[];
+}
+
 /** A permission with those of the same object that its unions take. */
 export interface PermissionUnion {
     /** The permissions, any of which allows it. */
@@ -41,24 +53,14 @@ export interface PermissionUnion {
     readonly branches: readonly AccessExpression[];
 }
 
-/** The permissions that lead to each other, by key. */
-export type PermissionCycle = ReadonlyMap<
-    string,
-    { readonly permission: PermissionReference; readonly mapping: TableMapping }
->;
-
 /** How the permissions of a schema lead to each other, by arrows between their types. */
 export class Graph {
     /** The schema whose rules the arrows follow. */
     readonly #schema: AccessSchema;
-    /** Whether each permission is decided step by step, by key. */
-    readonly #stepped = new Map<string, boolean>();
-    /** The permissions known to lead back to themselves through unions alone, by key. */
-    readonly #followable = new Set<string>();
     /** The unions flattened so far, by permission. */
     readonly #unions = new Map<string, PermissionUnion>();
-    /** The cycles found so far, by permission. */
-    readonly #cycles = new Map<string, PermissionCycle>();
+    /** The types listed so far, by permission. */
+    readonly #types = new Map<string, readonly RuleType[]>();
 
     /** Follow the rules of a schema. */
     constructor(schema: AccessSchema) {
@@ -177,65 +179,77 @@ export class Graph {
             });
     }
 
-    /** List a type and every type its objects may be in, at any depth. */
-    enclosing(mapping: TableMapping): readonly TableMapping[] {
-        const found = new Set([mapping]);
-        for (const each of found) {
-            for (const { target, type } of this.containers(each)) {
-                if (type === undefined) {
-                    found.add(target);
-                }
-            }
-        }
-
-        return [...found];
-    }
-
-    /**
-     * Report whether a permission is decided step by step, on rows in hand alone.
-     *
-     * It is where it leads to an object of any type, whose type only a row says.
-     */
-    isStepped(permission: PermissionReference): boolean {
-        // reuse the answer found before
+    /** List the types that the rule of a permission reads, its own first. */
+    types(permission: PermissionReference): readonly RuleType[] {
+        // reuse the types listed before
         const start = PermissionReference.key(permission);
-        const known = this.#stepped.get(start);
+        const known = this.#types.get(start);
         if (known !== undefined) {
             return known;
         }
 
-        // walk every permission it leads to, and what their objects are in
+        // take each permission once
+        const types = new Map<
+            TableMapping,
+            {
+                arrows: Map<string, Arrow>;
+                permissions: PermissionReference[];
+                leaves: AccessExpression[];
+            }
+        >();
         const seen = new Set<string>();
         const pending = [permission];
-        let isStepped = false;
-        for (let next = pending.pop(); next !== undefined && !isStepped; next = pending.pop()) {
-            const key = PermissionReference.key(next);
+        const isStored = ({ target }: Arrow) => this.#schema.hasTable(target);
+        const add = (mapping: TableMapping) => {
+            const type = types.get(mapping) ?? {
+                arrows: new Map<string, Arrow>(),
+                permissions: [],
+                leaves: [],
+            };
+            if (!types.has(mapping)) {
+                types.set(mapping, type);
+                for (const arrow of this.owners(mapping).filter(isStored)) {
+                    type.arrows.set(Graph.arrowKey(arrow), arrow);
+                    add(arrow.target);
+                }
+            }
+
+            return type;
+        };
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
             const mapping = this.#schema.mapping(next);
-            if (seen.has(key) || mapping === undefined) {
+            const key = PermissionReference.key(next);
+            if (mapping === undefined || seen.has(key)) {
                 continue;
             }
             seen.add(key);
-            const leaves = Graph.leaves(this.#schema.expression(next));
-            const arrows = leaves.flatMap((leaf) => this.arrows(mapping, leaf));
-            isStepped =
-                arrows.some(({ type }) => type !== undefined) || this.isSteppedOpen(mapping);
-            pending.push(
-                ...arrows.map(({ target, permission: name }) => target.policy.permission(name)),
-                ...leaves.flatMap((leaf) =>
-                    leaf.kind === "permission" ? [mapping.policy.permission(leaf.name)] : [],
-                ),
-            );
-        }
-        this.#stepped.set(start, isStepped);
 
-        return isStepped;
+            // take its leaves and arrows
+            const type = add(mapping);
+            type.permissions.push(next);
+            for (const leaf of Graph.leaves(this.#schema.expression(next))) {
+                if (leaf.kind === "permission") {
+                    pending.push({ ...next, name: leaf.name });
+                } else if (leaf.kind === "relation" || leaf.kind === "resource") {
+                    type.leaves.push(leaf);
+                }
+                for (const arrow of this.leading(mapping, leaf).filter(isStored)) {
+                    type.arrows.set(Graph.arrowKey(arrow), arrow);
+                    pending.push(arrow.target.policy.permission(arrow.permission));
+                }
+            }
+        }
+        const listed = [...types].map(([mapping, type]) => ({ mapping, ...type }));
+        this.#types.set(start, listed);
+
+        return listed;
     }
 
-    /** Report whether an object of any type decides if a type's objects are in a private one. */
-    isSteppedOpen(mapping: TableMapping): boolean {
-        return this.enclosing(mapping).some((each) =>
-            this.containers(each).some(({ type }) => type !== undefined),
-        );
+    /** Key the columns that an arrow follows. */
+    static arrowKey({ target, id, key, scope, type, link }: Arrow): string {
+        const only = type === undefined ? ObjectTypeReference.key(target.policy.typeReference) : "";
+
+        return JSON.stringify([only, id, key === target.id ? "" : key, scope, link]);
     }
 
     /** Report whether an expression excludes something at any depth. */
@@ -261,11 +275,6 @@ export class Graph {
         } else {
             return [expression];
         }
-    }
-
-    /** Report whether a type is another, or its objects may be in that type's at any depth. */
-    isInside(mapping: TableMapping, other: TableMapping): boolean {
-        return this.enclosing(mapping).includes(other);
     }
 
     /** List the arrows of a reference to each type stored here by some of its permissions. */
@@ -368,125 +377,6 @@ export class Graph {
                 this.#united(wider).some(({ name }) => name === other.permission)
             );
         });
-    }
-
-    /** List the permissions that lead to a permission and back, none when it is on no cycle. */
-    cycle(permission: PermissionReference): PermissionCycle {
-        // reuse the cycle found before
-        const start = PermissionReference.key(permission);
-        const known = this.#cycles.get(start);
-        if (known !== undefined) {
-            return known;
-        }
-
-        // walk every permission this one leads to, noting what leads to each
-        const nodes = new Map<string, { permission: PermissionReference; mapping: TableMapping }>();
-        const origins = new Map<string, Set<string>>();
-        const pending = [permission];
-        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-            const key = PermissionReference.key(next);
-            const mapping = this.#schema.mapping(next);
-            if (nodes.has(key) || mapping === undefined) {
-                continue;
-            }
-            nodes.set(key, { permission: next, mapping });
-            for (const target of this.#leads(next, mapping)) {
-                const to = PermissionReference.key(target);
-                origins.set(to, (origins.get(to) ?? new Set()).add(key));
-                pending.push(target);
-            }
-        }
-
-        // keep those that lead back
-        const back = new Set<string>(origins.get(start));
-        for (const key of back) {
-            for (const origin of origins.get(key) ?? []) {
-                back.add(origin);
-            }
-        }
-        const cycle = new Map([...nodes].filter(([key]) => back.has(key)));
-        this.#cycles.set(start, cycle);
-
-        return cycle;
-    }
-
-    /** Refuse a permission that leads back to itself through a rule that is no union. */
-    requireFollowable(permission: PermissionReference): void {
-        // pass one checked before
-        const start = PermissionReference.key(permission);
-        if (this.#followable.has(start)) {
-            return;
-        }
-
-        // walk every permission it leads to, noting the steps that no union takes
-        const leads = new Map<string, ReadonlySet<string>>();
-        const single: { readonly from: PermissionReference; readonly to: string }[] = [];
-        const pending = [permission];
-        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-            const key = PermissionReference.key(next);
-            const mapping = this.#schema.mapping(next);
-            if (leads.has(key) || mapping === undefined) {
-                continue;
-            }
-            const from = next;
-            const united = new Set(
-                this.#leads(next, mapping).map((each) => PermissionReference.key(each)),
-            );
-            const all = Graph.leaves(this.#schema.expression(next)).flatMap((leaf) =>
-                this.#leadsBy(leaf, from, mapping),
-            );
-            leads.set(key, new Set(all.map((each) => PermissionReference.key(each))));
-            single.push(
-                ...all
-                    .map((target) => PermissionReference.key(target))
-                    .filter((to) => !united.has(to))
-                    .map((to) => ({ from, to })),
-            );
-            pending.push(...all);
-        }
-
-        // refuse a step that no union takes and that leads back
-        for (const { from, to } of single) {
-            const reached = new Set([to]);
-            for (const each of reached) {
-                for (const target of leads.get(each) ?? []) {
-                    reached.add(target);
-                }
-            }
-            if (reached.has(PermissionReference.key(from))) {
-                throw AccessError.of(
-                    "DECLARATION_BROKEN",
-                    `permission '${from.type}.${from.name}' is invalid: it leads back to itself through a rule that is no union`,
-                );
-            }
-        }
-        this.#followable.add(start);
-    }
-
-    /** List the permissions that a leaf of a permission's rule leads to in one statement. */
-    #leadsBy(
-        leaf: AccessExpression,
-        permission: PermissionReference,
-        mapping: TableMapping,
-    ): readonly PermissionReference[] {
-        if (leaf.kind === "permission") {
-            return [{ ...permission, name: leaf.name }];
-        }
-
-        return this.leading(mapping, leaf)
-            .filter(({ type }) => type === undefined)
-            .map((arrow) => arrow.target.policy.permission(arrow.permission));
-    }
-
-    /** List the permissions that a permission's union branches lead to. */
-    #leads(permission: PermissionReference, mapping: TableMapping): PermissionReference[] {
-        return Graph.branches(this.#schema.expression(permission)).flatMap((branch) =>
-            branch.kind === "permission"
-                ? [{ ...permission, name: branch.name }]
-                : this.arrows(mapping, branch)
-                      .filter(({ type }) => type === undefined)
-                      .map((arrow) => arrow.target.policy.permission(arrow.permission)),
-        );
     }
 
     /** Flatten an expression's nested unions into their branches. */

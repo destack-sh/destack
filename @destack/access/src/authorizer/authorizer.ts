@@ -748,25 +748,15 @@ export class Authorizer {
         return scope;
     }
 
-    /** Report whether `candidates` over the live tables matches exactly a caller's rows. */
-    isExact(permission: PermissionReference, access: Access): boolean {
-        // step where the caller's grant gives single objects up a loop of its sources
-        const isSingle = access.permissions?.some(({ objectId }) => objectId !== undefined);
-
-        return (
-            !this.schema.graph.isStepped(permission) &&
-            (isSingle !== true || this.schema.graph.cycle(permission).size === 0)
-        );
-    }
-
-    /** Match a superset of a table's rows a caller has some permissions on, for `checkRows`. */
+    /** Match the rows that may have some permissions, or that have them for sure. */
     candidates(
         snapshot: Snapshot,
         permissions: readonly PermissionReference[],
         access: Access,
-        options?: Parameters<Lookup["where"]>[1],
+        extent: "some" | "all",
+        options?: Parameters<Lookup["candidates"]>[2],
     ): Promise<SQL> {
-        return new Lookup(this, snapshot, access).where(permissions, options);
+        return new Lookup(this, snapshot, access).candidates(permissions, extent, options);
     }
 
     /** Show a permission's rows to a caller: candidates in SQL, decided by `checkRows`. */
@@ -781,6 +771,7 @@ export class Authorizer {
                 snapshot,
                 [permission],
                 access,
+                "some",
                 source === undefined ? {} : { source },
             ),
             decide: async (rows) =>

@@ -1,8 +1,6 @@
 import {
     alias,
-    listed,
     type RecordImage,
-    ROW_POSITION,
     type Row,
     rowsInHand,
     sql,
@@ -11,7 +9,7 @@ import {
     TABLE,
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { nth, present, schema } from "@destack/schema";
+import { nth, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { type AccessExpression, CONTAINED } from "../declare/expression.ts";
 import { PermissionReference } from "../declare/permission.ts";
@@ -22,61 +20,10 @@ import type { Authorizer } from "./authorizer.ts";
 import { TupleCondition } from "./condition.ts";
 import type { ExplainedGrant, GrantFailure } from "./decision.ts";
 import { type Arrow, Graph } from "./graph.ts";
-import { ANY_SCOPE, TableMapping } from "./mapping.ts";
-import { type ArrowExpression, type Asked, Reach, type Related, Rule } from "./rule.ts";
+import { TableMapping } from "./mapping.ts";
+import { Question, type QuestionKind, Step, type StepOutcome } from "./question.ts";
+import { type Asked, Rule } from "./rule.ts";
 import type { RowAccess } from "./schema.ts";
-
-/** What a check asks of some objects for one permission. */
-export type QuestionKind =
-    /** Whether the caller has a permission on a row in hand, its gates and grant included. */
-    | "row"
-    /** Whether a permission's rule or a role allows it. */
-    | "permission"
-    /** Whether the caller's grant gives a permission. */
-    | "grant"
-    /** Whether the object, and all it is in, is not private. */
-    | "open"
-    /** Whether a permission is allowed on the object or on one above it. */
-    | "above";
-
-/** A question about the objects of one type. */
-export type Question = {
-    /** The mapping of the objects' type. */
-    readonly mapping: TableMapping;
-    /** The arrow that led to the objects, absent for the rows in hand. */
-    readonly arrow?: Arrow;
-} & (
-    | {
-          /** What it asks. */
-          readonly kind: QuestionKind;
-          /** The permission it asks for, any one of the type for `open`. */
-          readonly permission: PermissionReference;
-      }
-    | {
-          /** Whether a role on the object, or above it, gives any of some permissions. */
-          readonly kind: "role";
-          /** The permissions. */
-          readonly permissions: readonly Asked[];
-      }
-);
-
-/** An arrow from some objects, and what it asks of the ones it leads to. */
-export interface Step {
-    /** The key of the step among those of its question. */
-    readonly key: string;
-    /** The arrow. */
-    readonly arrow: Arrow;
-    /** The question. */
-    readonly question: Question;
-}
-
-/** What a step found for some objects, by their positions. */
-export interface StepOutcome {
-    /** The objects it leads somewhere from. */
-    readonly leading: ReadonlySet<number>;
-    /** The objects it leads from to one that its question allows. */
-    readonly allowed: ReadonlySet<number>;
-}
 
 /** One question about one object. */
 interface Entry {
@@ -136,6 +83,9 @@ export class Check {
         rows: readonly Row[],
         mapping = this.#authorizer.schema.requireMapping(permission),
     ): Promise<RowAccess> {
+        // refuse an undeclared permission
+        this.#authorizer.schema.expression(permission);
+
         // allow the rows of the scope at once where the caller has the permission on all of them
         const isEverywhere = this.#access.hasEverywhere(permission);
         const open = [...rows.keys()].filter(
@@ -744,7 +694,7 @@ export class Check {
         entries: readonly Entry[],
         assumed: ReadonlyMap<Entry, boolean> = new Map(),
     ): Promise<Map<Entry, boolean>> {
-        const groups = Map.groupBy(entries, ({ question }) => Check.#questionKey(question));
+        const groups = Map.groupBy(entries, ({ question }) => Question.key(question));
         const answered = await Promise.all(
             [...groups.values()].map(async (group) => {
                 // find what each step of the question found
@@ -782,7 +732,7 @@ export class Check {
     /** List a question's steps, read once. */
     #stepsOf(question: Question): readonly Step[] {
         // reuse the steps listed before
-        const key = Check.#questionKey(question);
+        const key = Question.key(question);
         const steps = this.#steps.get(key) ?? this.#stepsFor(question);
         this.#steps.set(key, steps);
 
@@ -792,7 +742,7 @@ export class Check {
     /** Read the entries of a question. */
     #entriesOf(question: Question): Map<string, Entry> {
         // start without entries
-        const key = Check.#questionKey(question);
+        const key = Question.key(question);
         const entries = this.#entries.get(key) ?? new Map<string, Entry>();
         this.#entries.set(key, entries);
 
@@ -843,24 +793,6 @@ export class Check {
         return JSON.stringify([type, column, scope, key]);
     }
 
-    /** Key a question by what its answer depends on beside the object. */
-    static #questionKey(question: Question): string {
-        // tell trees and grants to any scope apart
-        const { kind, mapping, arrow } = question;
-        const type = ObjectTypeReference.key(mapping.policy.typeReference);
-        const column = kind === "above" ? arrow?.id : undefined;
-        const isAnywhere = kind === "grant" && arrow?.scope === ANY_SCOPE;
-        const permissions = question.kind === "role" ? question.permissions : [question.permission];
-
-        return JSON.stringify([
-            kind,
-            permissions.map((permission) => askedKey(permission)),
-            type,
-            column,
-            isAnywhere,
-        ]);
-    }
-
     /** Answer a question for some rows by what its steps found. */
     async #matched(
         question: Question,
@@ -880,17 +812,15 @@ export class Check {
         const hand = Check.#hand(mapping, rows);
         const matched = await this.#snapshot.query(
             async (source) => {
-                const answer = new Answer(
-                    this.#authorizer,
-                    this.#snapshot,
-                    this.#access,
-                    outcomes,
+                const rule = new Rule(this.#authorizer, this.#snapshot, this.#access, {
                     source,
-                );
-                const condition = await answer.where(question, row);
+                    isRecorded: false,
+                    outcomes,
+                });
+                const condition = await Question.where(question, row, rule);
 
-                return await answer.rule.with(sql`SELECT ${Answer.position(row)} AS position
-                    FROM (${hand}) AS ${sql.identifier(row[TABLE].name)} WHERE ${condition}`);
+                return sql`SELECT ${Rule.position(row)} AS position
+                    FROM (${hand}) AS ${sql.identifier(row[TABLE].name)} WHERE ${condition}`;
             },
             schema.object({ position: schema.number() }),
         );
@@ -954,7 +884,7 @@ export class Check {
     /** Ask for the roles above a type's objects that give any of some permissions. */
     #roleSteps(permissions: readonly Asked[], mapping: TableMapping): Step[] {
         return this.#authorizer.schema.graph.owners(mapping).map((arrow) => ({
-            key: Answer.key("role", arrow, permissions),
+            key: Step.key("role", arrow, permissions),
             arrow,
             question: { kind: "role", permissions, mapping: arrow.target, arrow },
         }));
@@ -966,7 +896,7 @@ export class Check {
         const permission = mapping.policy.permission(arrow.permission);
 
         return {
-            key: Answer.key(kind, arrow),
+            key: Step.key(kind, arrow),
             arrow,
             question: { kind, permission, mapping, arrow },
         };
@@ -978,7 +908,7 @@ export class Check {
         const permission = { ...mapping.policy.typeReference, name: "" };
 
         return {
-            key: Answer.key("open", arrow),
+            key: Step.key("open", arrow),
             arrow,
             question: { kind: "open", permission, mapping, arrow },
         };
@@ -1014,180 +944,5 @@ export class Check {
         ]);
 
         return rowsInHand(mapping.table, [...columns], rows);
-    }
-}
-
-/** Key a permission asked of a role. */
-function askedKey(asked: Asked): string {
-    return asked === null ? "*" : PermissionReference.key(asked);
-}
-
-/** One question about rows in hand, answered in one statement by what its steps found. */
-class Answer implements Related {
-    /** The rules of the statement. */
-    readonly rule: Rule;
-    /** How the permissions lead to each other. */
-    readonly #graph: Graph;
-    /** What each step found, by its key. */
-    readonly #outcomes: ReadonlyMap<string, StepOutcome>;
-
-    /** Answer for a caller, over the tables as a snapshot has them. */
-    constructor(
-        authorizer: Authorizer,
-        snapshot: Snapshot,
-        access: Access,
-        outcomes: ReadonlyMap<string, StepOutcome>,
-        source: (table: Table) => SQL,
-    ) {
-        this.rule = new Rule(authorizer, snapshot, access, this, { source, isRecorded: false });
-        this.#graph = authorizer.schema.graph;
-        this.#outcomes = outcomes;
-    }
-
-    /** Match the rows for which a question is answered with yes. */
-    async where(question: Question, row: Table): Promise<SQL> {
-        const reach = await this.#reach(question, row);
-
-        return reach === "all" ? sql`true` : this.rule.withOpen(row, reach);
-    }
-
-    /** Reach the rows for which a question is answered with yes. */
-    async #reach(question: Question, row: Table): Promise<Reach> {
-        // match the roles that give any of the permissions
-        const { rule } = this;
-        const { mapping, arrow } = question;
-        if (question.kind === "role") {
-            return await rule.grants(question.permissions, mapping, row);
-        }
-
-        // match the permission by the kind of question
-        const { kind, permission } = question;
-        switch (kind) {
-            case "row":
-                return await rule.condition(permission, mapping, row);
-            case "permission":
-                return await this.permission(permission, mapping, row, new Set());
-            case "open":
-                return rule.open(mapping, row);
-            case "grant":
-                return rule.granted(permission, {
-                    mapping,
-                    row,
-                    scope:
-                        arrow?.scope === ANY_SCOPE
-                            ? ANY_SCOPE
-                            : TableMapping.scopeColumn(row, mapping),
-                    id: TableMapping.column(row, mapping.id),
-                    isRelated: true,
-                });
-            case "above": {
-                // take the permission on the object, or on one above an open object
-                const own = await this.permission(permission, mapping, row, new Set());
-                const isPrivate = rule.isPrivate(mapping, row);
-                const above = this.#allowed("above", arrow === undefined ? [] : [arrow], row);
-
-                return Reach.union([
-                    own,
-                    isPrivate === undefined
-                        ? above
-                        : Reach.intersection([sql`NOT ${isPrivate}`, above]),
-                ]);
-            }
-        }
-    }
-
-    /** Reach the rows a permission allows, adding nothing for one met again. */
-    async permission(
-        permission: PermissionReference,
-        mapping: TableMapping,
-        row: Table,
-        seen: ReadonlySet<string>,
-    ): Promise<Reach> {
-        const key = PermissionReference.key(permission);
-
-        return seen.has(key)
-            ? sql`false`
-            : await this.rule.rooted(permission, mapping, row, new Set([...seen, key]));
-    }
-
-    /** Reach the rows that an expression leads from to an object it allows. */
-    async through(expression: ArrowExpression, mapping: TableMapping, row: Table): Promise<Reach> {
-        const isTree = expression.kind === "through" && expression.transitive;
-        const arrows = this.#graph.leading(mapping, expression);
-
-        return this.#allowed(isTree ? "above" : "permission", arrows, row);
-    }
-
-    /** Reach the rows that arrows lead from to an object the caller's grant gives. */
-    granted(arrows: readonly Arrow[], _mapping: TableMapping, row: Table): Reach {
-        return this.#allowed("grant", arrows, row);
-    }
-
-    /** Reach the rows whose parent or owner a role gives any of some permissions on. */
-    async roles(permissions: readonly Asked[], mapping: TableMapping, row: Table): Promise<Reach> {
-        return this.#allowed("role", this.#graph.owners(mapping), row, permissions);
-    }
-
-    /** Reach the rows of which every object they are in is there and open. */
-    open(mapping: TableMapping, row: Table): Reach {
-        const refused = this.#graph.containers(mapping).flatMap((arrow) => {
-            const { leading, allowed } = this.#outcome("open", arrow);
-
-            return [...leading.difference(allowed)];
-        });
-
-        return sql`NOT ${Answer.#isAt(row, refused)}`;
-    }
-
-    /** Match the rows that some arrows lead from to an object allowed for a question. */
-    #allowed(
-        kind: Question["kind"],
-        arrows: readonly Arrow[],
-        row: Table,
-        roles: readonly Asked[] = [],
-    ): SQL {
-        return Answer.#isAt(
-            row,
-            arrows.flatMap((arrow) => [...this.#outcome(kind, arrow, roles).allowed]),
-        );
-    }
-
-    /** Read what a step found. */
-    #outcome(kind: Question["kind"], arrow: Arrow, roles: readonly Asked[] = []): StepOutcome {
-        const key = Answer.key(kind, arrow, roles);
-
-        return present(this.#outcomes.get(key), `the outcome of step '${key}'`);
-    }
-
-    /** Read the position of a row in hand, whose own table may live outside the database. */
-    static position(row: Table): SQL {
-        return sql`${sql.identifier(row[TABLE].name)}.${sql.identifier(ROW_POSITION)}`;
-    }
-
-    /** Match the rows at some positions. */
-    static #isAt(row: Table, positions: readonly number[]): SQL {
-        const names = JSON.stringify([...new Set(positions)].map(String));
-
-        return sql`(${listed(sql`CAST(${Answer.position(row)} AS TEXT)`, sql`${names}`)})`;
-    }
-
-    /** Key a step by its question and where its arrow starts. */
-    static key(kind: Question["kind"], arrow: Arrow, asked: readonly Asked[] = []): string {
-        // tell a role's permissions, which the arrow does not have, apart too
-        const { permission, id, key, relation, scope, link } = arrow;
-        const { typeReference } = arrow.target.policy;
-        const roles = asked.map((each) => askedKey(each));
-
-        return JSON.stringify([
-            kind,
-            ObjectTypeReference.key(typeReference),
-            permission,
-            roles,
-            id,
-            key,
-            relation,
-            scope,
-            link,
-        ]);
     }
 }

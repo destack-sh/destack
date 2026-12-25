@@ -1,628 +1,662 @@
-import { Scope } from "@destack/sync";
-import { sql, type SQL, type SQLWrapper, type Table, textElements } from "@destack/db";
+import {
+    combine,
+    jsonElements,
+    listed,
+    sql,
+    type SQL,
+    type SQLWrapper,
+    TABLE,
+    type Table,
+} from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { nth, present } from "@destack/schema";
-import { AccessError } from "../error/index.ts";
+import { nth } from "@destack/schema";
+import { Scope } from "@destack/sync";
 import { PermissionReference } from "../declare/permission.ts";
-import type { Arrow, PermissionCycle } from "./graph.ts";
-import { accessRelationship } from "../relationship/table.ts";
+import type { Policy } from "../declare/policy.ts";
+import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
+import { GrantPermission } from "../grant/permission.ts";
+import { accessRelationship, type RelationshipColumnMap } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
 import type { Authorizer } from "./authorizer.ts";
+import { Extent } from "./extent.ts";
+import { type Arrow, Graph, type RuleType } from "./graph.ts";
 import { ANY_SCOPE, TableMapping } from "./mapping.ts";
-import { TupleCondition } from "./condition.ts";
-import { type ArrowExpression, type Asked, Reach, type Related, Rule } from "./rule.ts";
+import { Rule } from "./rule.ts";
 
-/** The rows of a table a caller has a permission on, matched in one statement. */
-export class Lookup implements Related {
+/** The columns of a reference: package, type, scope and identifier. */
+const REFERENCE_COLUMNS = 4;
+
+/** The search for the rows of a table that a caller has a permission on. */
+export class Lookup {
     /** The authorizer whose policies and mappings the lookup follows. */
     readonly #authorizer: Authorizer;
     /** The snapshot the statement reads. */
     readonly #snapshot: Snapshot;
     /** The resolved caller. */
     readonly #access: Access;
-    /** The rules of the statement. */
+    /** The rules of the caller. */
     readonly #rule: Rule;
+    /** The caller's own objects and the objects of its roles, as reference tuples. */
+    readonly #objects: readonly (readonly string[])[];
+    /** The subjects that stand for the caller, as reference tuples. */
+    readonly #subjects: readonly (readonly string[])[];
 
     /** Look up rows for a caller resolved in a scope. */
     constructor(authorizer: Authorizer, snapshot: Snapshot, access: Access) {
-        // take the caller, and write the rules of one statement
+        // take the schema, the caller and its rules
         this.#authorizer = authorizer;
         this.#snapshot = snapshot;
         this.#access = access;
-        this.#rule = new Rule(authorizer, snapshot, access, this, { isRecorded: true });
+        this.#rule = new Rule(authorizer, snapshot, access, { isRecorded: true });
+
+        // list the caller's own objects and the objects of its roles
+        const { authority, bindings, scopes } = access;
+        const objects = [...authority.subjects, ...bindings.map(({ object }) => object)];
+        this.#objects = objects.map(({ packageId, type, scope, id }) => [
+            packageId,
+            type,
+            scope,
+            id,
+        ]);
+
+        // list its subjects with their wildcards
+        const places = scopes.map(({ id }) => id);
+        this.#subjects = [
+            ...authority.subjects.flatMap(({ packageId, type, scope, id, relation }) =>
+                relation === undefined
+                    ? [scope, "*"].flatMap((at) =>
+                          [id, "*"].map((each) => [packageId, type, at, each]),
+                      )
+                    : [[packageId, type, scope, id]],
+            ),
+            ...["*", ...places].map((at) => [ACCESS_PACKAGE_ID, anyone.name, at, "*"]),
+        ];
     }
 
-    /** Match a table's rows the caller may have some permissions on, by default the mapped one. */
-    async where(
+    /** Match the rows that may have some permissions, or that have them for sure. */
+    async candidates(
         permissions: readonly PermissionReference[],
-        {
-            source,
-            isHome = false,
-        }: {
-            /** The table, under an alias where a query reads it twice. */
-            readonly source?: Table;
-            /** Whether the condition is for the rows of the caller's scope alone. */
-            readonly isHome?: boolean;
-        } = {},
+        extent: "some" | "all",
+        { source, isHome = false }: { readonly source?: Table; readonly isHome?: boolean } = {},
     ): Promise<SQL> {
-        // match every row of the scope for what the caller has on all of them
+        // refuse an undeclared permission
+        for (const permission of permissions) {
+            this.#authorizer.schema.expression(permission);
+        }
+
+        // leave out the permissions on every row
         const mapping = this.#authorizer.schema.requireMapping(nth(permissions, 0));
-        const table = source ?? mapping.table;
-        const asked = isHome
+        const row = source ?? mapping.table;
+        const open = isHome
             ? permissions.filter((permission) => !this.#access.hasEverywhere(permission))
             : permissions;
-        if (asked.length === 0) {
-            return Rule.typed(mapping, table);
+        if (open.length === 0) {
+            return Rule.typed(mapping, row);
         }
 
-        // match every row of a past or layered snapshot, whose hops the live database does not have
+        // leave a past or layered snapshot to the check
         const { decidingTables } = this.#authorizer.schema;
         if (!(await this.#snapshot.isCurrentIn(decidingTables))) {
-            return sql`true`;
+            return extent === "all" ? sql`false` : sql`true`;
         }
-
-        // match every row of the chain where only rows in hand decide
-        const exact = asked.filter((permission) =>
-            this.#authorizer.isExact(permission, this.#access),
-        );
-        if (exact.length === 0) {
-            const chained = this.#rule.chained(mapping, table);
-
-            return sql`(${Rule.typed(mapping, table)} AND ${chained === "all" ? sql`true` : chained})`;
-        }
-
-        // write each set of objects that the condition goes through once, and refer to it by name
         const conditions = await Promise.all(
-            exact.map(async (permission) => {
-                this.#authorizer.schema.graph.requireFollowable(permission);
-
-                return await this.#rule.condition(permission, mapping, table);
-            }),
+            open.map((permission) => this.#condition(permission, mapping, row, extent, isHome)),
         );
-        const condition = this.#rule.withOpen(table, sql.join(conditions, sql` AND `));
 
-        return sql`EXISTS (${await this.#rule.with(sql`SELECT 1 WHERE ${condition}`)})`;
+        return sql`(${sql.join([Rule.typed(mapping, row), ...conditions], sql` AND `)})`;
     }
 
-    /** Reach the rows a permission allows, refusing one that leads back to itself but by unions. */
-    async permission(
+    /** Match the rows with one permission, for sure or perhaps. */
+    async #condition(
         permission: PermissionReference,
         mapping: TableMapping,
         row: Table,
-        seen: ReadonlySet<string>,
-    ): Promise<Reach> {
-        // refuse a permission met again, which one statement cannot decide
-        const key = PermissionReference.key(permission);
-        if (seen.has(key)) {
-            throw AccessError.of(
-                "DECLARATION_BROKEN",
-                `permission '${permission.type}.${permission.name}' is invalid: it leads back to itself through a rule that is no union`,
-            );
-        }
-
-        // walk up from the row where the permission leads back to itself, else reach it at once
-        const cycle: PermissionCycle = this.#rule.isOwn(permission, mapping)
-            ? this.#authorizer.schema.graph.cycle(permission)
-            : new Map();
-        const within = new Set([...seen, key, ...cycle.keys()]);
-
-        return cycle.size === 0
-            ? await this.#rule.rooted(permission, mapping, row, within, cycle)
-            : await this.#cycled(permission, mapping, row, within, cycle);
-    }
-
-    /** Reach the rows that an expression leads from to an object it allows. */
-    async through(
-        expression: ArrowExpression,
-        mapping: TableMapping,
-        row: Table,
-        seen: ReadonlySet<string>,
-        cycle?: PermissionCycle,
-    ): Promise<Reach> {
-        // reach through the row's columns
-        const field =
-            expression.kind === "through" ? mapping.relations[expression.relation] : undefined;
-        if (expression.kind !== "through" || (field !== undefined && !expression.transitive)) {
-            return this.#along(expression, mapping, row, cycle);
-        }
-
-        // select the related objects of each type with the permission
-        const { relation, permission } = expression;
-        const { schema: declared } = this.#authorizer;
-        const subjects = declared
-            .relation(mapping.policy, relation)
-            .subjects.filter((subject) => subject.relation === undefined);
-        const targets = subjects.flatMap((subject) => declared.mapping(subject) ?? []);
-
-        return Reach.union(
-            targets.map((target) => {
-                // follow the row's relationships
-                const asked = target.policy.permission(permission);
-                const related = (isPropagated = false) =>
-                    this.#related({ permission: asked }, target, target.id, isPropagated);
-                if (field === undefined) {
-                    return this.#relationships(relation, target, mapping, row, related);
-                }
-
-                // follow the row's ancestors
-                const ids = related();
-
-                return this.#descending(
-                    relation,
-                    mapping,
-                    row,
-                    PermissionReference.key(asked),
-                    (scope, id) => sql`(${scope}, ${id}) IN (${ids})`,
-                );
-            }),
-        );
-    }
-
-    /** Reach the rows that arrows lead from to an object the caller's grant gives. */
-    granted(
-        arrows: readonly Arrow[],
-        mapping: TableMapping,
-        row: Table,
-        seen: ReadonlySet<string>,
-    ): Reach {
-        return Reach.union(arrows.map((arrow) => this.#isGiven(arrow, mapping, row, seen)));
-    }
-
-    /** Reach the rows of which every object they are in is open. */
-    open(mapping: TableMapping, row: Table): Reach {
-        // walk up where a type may be in itself, else match each object
-        const { graph } = this.#authorizer.schema;
-        const containers = graph.containers(mapping);
-
-        return containers.some(({ target }) => graph.isInside(target, mapping))
-            ? this.#openAbove(mapping, row)
-            : Reach.intersection(containers.map((arrow) => this.#openIn(arrow, mapping, row)));
-    }
-
-    /** Reach the rows whose parent or owner a role gives any of some permissions on. */
-    async roles(permissions: readonly Asked[], mapping: TableMapping, row: Table): Promise<Reach> {
-        // walk down a tree from the objects with a role
-        const { parent } = mapping;
-        const isTree = parent !== undefined && TableMapping.selfRelations(mapping).includes(parent);
-        const tree = isTree
-            ? [
-                  this.#descending(
-                      parent,
-                      mapping,
-                      row,
-                      `role ${this.#rule.roleKey(permissions)}`,
-                      (scope, id) => this.#rule.role(permissions, mapping, scope, id),
-                  ),
-              ]
-            : [];
-
-        // match any other parent or owner among those a role reaches
-        const reached = this.#authorizer.schema.graph
-            .owners(mapping)
-            .filter(({ target }) => !isTree || target !== mapping)
-            .map((arrow) =>
-                this.#isAmong(
-                    arrow,
-                    mapping,
-                    row,
-                    this.#related({ roles: permissions }, arrow.target, arrow.key),
-                ),
-            );
-
-        return Reach.union([...tree, ...reached]);
-    }
-
-    /** Reach the rows from which a cycle's arrows lead up to an allowed object. */
-    async #cycled(
-        permission: PermissionReference,
-        mapping: TableMapping,
-        row: Table,
-        seen: ReadonlySet<string>,
-        cycle: PermissionCycle,
-    ): Promise<Reach> {
-        // reach the row by its own rule
-        const { schema: declared } = this.#authorizer;
-        const reached = await this.#rule.rooted(permission, mapping, row, seen, cycle);
-
-        // list the arrows of the cycle from the row, and from each object they lead to
-        const within = (at: PermissionReference, source: TableMapping) =>
-            declared.graph
-                .union(at)
-                .branches.flatMap((branch) => declared.graph.arrows(source, branch))
-                .map((arrow) => {
-                    const target = arrow.target.policy.permission(arrow.permission);
-
-                    return { arrow, to: PermissionReference.key(target) };
-                })
-                .filter(({ to }) => cycle.has(to));
-        const first = within(permission, mapping);
-        const nodes = new Set(first.map(({ to }) => to));
-        const onward: { readonly from: string; readonly arrow: Arrow; readonly to: string }[] = [];
-        for (const from of nodes) {
-            const at = present(cycle.get(from), "a node of the cycle");
-            for (const { arrow, to } of within(at.permission, at.mapping)) {
-                onward.push({ from, arrow, to });
-                nodes.add(to);
-            }
-        }
-
-        // reach the row alone where the cycle stays on it
-        if (nodes.size === 0) {
-            return reached;
-        }
-
-        // step along each arrow, first from the row
-        const up = this.#rule.walk();
-        const starts = first.map(({ arrow, to }) => this.#start(arrow, mapping, row, to));
-        const steps = onward.map(({ from, arrow, to }) =>
-            this.#step(
-                up,
-                from,
-                present(cycle.get(from), "a node of the cycle").mapping,
-                arrow,
-                to,
-            ),
-        );
-
-        // match an object on the way that its permission allows apart from the cycle
-        const roots = await Promise.all(
-            [...nodes].map(async (key) => {
-                // match the object a walk is at
-                const node = present(cycle.get(key), "a node of the cycle");
-                const { permission: at, mapping: source } = node;
-                this.#rule.record(source.table);
-                const root = this.#rule.alias(source.table, "access_candidate_root");
-                const allowed = await this.#rule.rooted(at, source, root, seen, cycle);
-
-                return sql`(${up}.node = ${key} AND EXISTS (
-                    SELECT 1 FROM ${this.#rule.from(root)}
-                    WHERE ${TableMapping.scopeColumn(root, source)} = ${up}.scope
-                        AND ${TableMapping.column(root, source.id)} = ${up}.id
-                        AND ${Rule.typed(source, root)}
-                        AND ${allowed === "all" ? sql`true` : this.#rule.withOpen(root, allowed)}
-                ))`;
-            }),
-        );
-
-        return Reach.union([reached, this.#walked(up, starts, steps, roots)]);
-    }
-
-    /** Reach the rows whose object along an arrow exists and is open, or that have none. */
-    #openIn(arrow: Arrow, mapping: TableMapping, row: Table): SQL {
-        // match the object among the open ones
-        const { target } = arrow;
-        const isNone = sql`NOT coalesce(${Rule.follows(arrow, row)}, false)`;
-        this.#rule.record(target.table);
-        const container = this.#rule.alias(target.table, "access_candidate_container");
-        const open = this.#rule.openAt(target, container);
-
-        return sql`(${isNone} OR EXISTS (
-            SELECT 1 FROM ${this.#rule.from(container)}
-            WHERE ${TableMapping.column(container, arrow.key)} = ${TableMapping.column(row, arrow.id)}
-                AND ${TableMapping.scopeColumn(container, target)} = ${this.#rule.place(arrow, mapping, row)}
-                AND ${Rule.typed(target, container)}
-                AND ${open === "all" ? sql`true` : open}
-        ))`;
-    }
-
-    /** Reach the rows with no private or missing object on the way up through what they are in. */
-    #openAbove(mapping: TableMapping, row: Table): SQL {
-        // step from the row, then from each object, to what it is in
-        const { schema: declared } = this.#authorizer;
-        const up = this.#rule.walk();
-        const types = declared.graph.enclosing(mapping);
-        const starts = declared.graph
-            .containers(mapping)
-            .map((arrow) => this.#start(arrow, mapping, row, Rule.typeKey(arrow.target)));
-        const steps = types.flatMap((source) =>
-            declared.graph
-                .containers(source)
-                .map((arrow) =>
-                    this.#step(up, Rule.typeKey(source), source, arrow, Rule.typeKey(arrow.target)),
-                ),
-        );
-
-        // find an object on the way that is private or gone
-        const closed = types.map((source) => {
-            // match an object of the type that is gone or private
-            this.#rule.record(source.table);
-            const object = this.#rule.alias(source.table, "access_candidate_container");
-            const isPrivate = this.#rule.isPrivate(source, object);
-
-            return sql`(${up}.node = ${Rule.typeKey(source)} AND NOT EXISTS (
-                SELECT 1 FROM ${this.#rule.from(object)}
-                WHERE ${TableMapping.scopeColumn(object, source)} = ${up}.scope
-                    AND ${TableMapping.column(object, source.id)} = ${up}.id
-                    AND ${Rule.typed(source, object)}
-                    AND ${isPrivate === undefined ? sql`true` : sql`NOT ${isPrivate}`}
-            ))`;
-        });
-
-        return sql`NOT ${this.#walked(up, starts, steps, closed)}`;
-    }
-
-    /** Reach the rows of which an arrow leads to an object that the grant gives a permission on. */
-    #isGiven(arrow: Arrow, mapping: TableMapping, row: Table, seen: ReadonlySet<string>): Reach {
-        // match the reference itself while its row decides nothing
-        const { target } = arrow;
-        const derived = target.policy.permission(arrow.permission);
-        const place = this.#rule.place(arrow, mapping, row);
-        const scope = arrow.scope === ANY_SCOPE ? ANY_SCOPE : place;
-        const column = TableMapping.column(row, arrow.id);
-        const isDerived = this.#authorizer.schema.sources(derived).length > 0;
-        if (arrow.key === target.id && !isDerived) {
-            const related = {
-                mapping: target,
-                row: undefined,
-                scope,
-                id: column,
-                isRelated: true,
-            };
-
-            return Reach.intersection([
-                Rule.follows(arrow, row),
-                this.#rule.granted(derived, related, seen),
-            ]);
-        }
-
-        // match the related row
-        this.#rule.record(target.table);
-        const other = this.#rule.alias(target.table, "access_grant_related");
-        const given = this.#rule.granted(
-            derived,
-            {
-                mapping: target,
-                row: other,
-                scope,
-                id: TableMapping.column(other, target.id),
-                isRelated: true,
-            },
-            seen,
-        );
-
-        return sql`(${Rule.follows(arrow, row)} AND EXISTS (
-            SELECT 1 FROM ${this.#rule.from(other)}
-            WHERE ${TableMapping.column(other, arrow.key)} = ${column}
-                AND ${TableMapping.scopeColumn(other, target)} = ${place}
-                AND ${Rule.typed(target, other)}
-                AND ${given === "all" ? sql`true` : given}
-        ))`;
-    }
-
-    /** Reach the rows of which an arrow of a branch leads to an object with its permission. */
-    #along(
-        branch: ArrowExpression,
-        mapping: TableMapping,
-        row: Table,
-        cycle?: PermissionCycle,
-    ): Reach {
-        return Reach.union(
-            this.#authorizer.schema.graph.arrows(mapping, branch).map((arrow): Reach => {
-                // leave an arrow of the cycle to its walk
-                const permission = arrow.target.policy.permission(arrow.permission);
-                if (cycle?.has(PermissionReference.key(permission)) === true) {
-                    return sql`false`;
-                }
-
-                // match the object among those with the permission
-                const objects = this.#related({ permission }, arrow.target, arrow.key);
-
-                return this.#isAmong(arrow, mapping, row, objects);
-            }),
-        );
-    }
-
-    /** Reach the rows of which an arrow leads to one of some selected objects. */
-    #isAmong(arrow: Arrow, mapping: TableMapping, row: Table, objects: SQL): SQL {
-        const place = this.#rule.place(arrow, mapping, row);
-
-        return sql`(${Rule.follows(arrow, row)}
-            AND (${place}, ${TableMapping.column(row, arrow.id)}) IN (${objects}))`;
-    }
-
-    /** Select the scope and a column of a type's rows that a question reaches, by name. */
-    #related(
-        asked: { readonly permission: PermissionReference } | { readonly roles: readonly Asked[] },
-        target: TableMapping,
-        column: string,
-        isPropagated = false,
-    ): SQL {
-        // key the roles that give some permissions, which others share, or the permission
-        const [kind, by] =
-            "roles" in asked
-                ? ["role", this.#rule.roleKey(asked.roles)]
-                : ["permission", PermissionReference.key(asked.permission)];
-        const of = [by, Rule.typeKey(target), column, isPropagated];
-        const name = this.#rule.set(kind, of, () =>
-            this.#select(
-                target,
-                column,
-                async (row) =>
-                    "roles" in asked
-                        ? await this.#rule.grants(asked.roles, target, row)
-                        : await this.permission(asked.permission, target, row, new Set()),
-                isPropagated,
-            ),
-        );
-
-        return sql`SELECT scope, id FROM ${name}`;
-    }
-
-    /** Select the scope and a column of a type's rows a condition reaches. */
-    async #select(
-        target: TableMapping,
-        column: string,
-        reach: (row: Table) => Promise<Reach>,
-        isPropagated: boolean,
+        extent: "some" | "all",
+        isHome: boolean,
     ): Promise<SQL> {
-        // reach the rows, those published below their scope alone where asked
-        this.#rule.record(target.table);
-        const row = this.#rule.alias(target.table, "access_candidate_hop");
-        const reached = await reach(row);
-        const propagated = isPropagated ? TableMapping.propagated(target, row) : sql`true`;
-
-        return sql`SELECT ${TableMapping.scopeColumn(row, target)}, ${TableMapping.column(row, column)}
-            FROM ${this.#rule.from(row)}
-            WHERE ${Rule.typed(target, row)} AND ${propagated}
-                AND ${reached === "all" ? sql`true` : this.#rule.withOpen(row, reached)}`;
-    }
-
-    /** Reach the rows related through relationships to an object they may reach. */
-    #relationships(
-        relation: string,
-        target: TableMapping,
-        mapping: TableMapping,
-        row: Table,
-        reached: (isPropagated?: boolean) => SQL,
-    ): SQL {
-        // match the objects living in the row's scope, or in none
-        const relationship = this.#rule.alias(accessRelationship, "access_candidate_arrow");
-        const scope = TableMapping.scopeColumn(row, mapping);
-        const subject = sql`(${relationship.subjectScope}, ${relationship.subjectId})`;
-        const isHere =
-            target.scope === undefined
-                ? sql`${subject} IN (${reached()})`
-                : sql`(${relationship.subjectScope} = ${scope} AND ${subject} IN (${reached()}))`;
-
-        // match the propagated objects of the scopes above
-        const canPropagate =
-            target.scope !== undefined &&
-            (target.propagated !== undefined || target.policy.definition.scope === true);
-        const here = this.#rule.alias(Scope.table, "access_candidate_scope");
-        const above = sql.identifier("access_candidate_ancestor");
-        const isAbove = canPropagate
-            ? sql`(${subject} IN (${reached(true)}) AND EXISTS (
-                SELECT 1 FROM ${this.#rule.from(here)}
-                WHERE ${here.scope} = ${scope} AND EXISTS (
-                    SELECT 1 FROM ${textElements(here.ancestors, "access_candidate_ancestor")}
-                    WHERE ${above}.value = ${relationship.subjectScope}
-                )
-            ))`
-            : sql`false`;
-
-        // match a relationship from the row to one of them
-        this.#rule.record(accessRelationship);
-        const { definition } = mapping.policy;
-        const type = target.policy.definition;
-
-        return sql`EXISTS (
-            SELECT 1 FROM ${this.#rule.from(relationship)}
-            WHERE ${relationship.objectScope} = ${scope}
-                AND ${relationship.objectPackageId} = ${definition.packageId}
-                AND ${relationship.objectType} = ${definition.name}
-                AND ${relationship.objectId} = ${TableMapping.column(row, mapping.id)}
-                AND ${relationship.relation} = ${relation}
-                AND ${relationship.subjectPackageId} = ${type.packageId}
-                AND ${relationship.subjectType} = ${type.name}
-                AND ${relationship.subjectRelation} IS NULL
-                AND ${TupleCondition.where(relationship, TupleCondition.values(this.#access.context))}
-                AND (${isHere} OR ${isAbove})
-        )`;
-    }
-
-    /** Reach the rows below the rows a start matches, walking the relation's column down. */
-    #descending(
-        relation: string,
-        mapping: TableMapping,
-        row: Table,
-        started: string,
-        start: (scope: SQLWrapper, id: SQLWrapper) => SQL,
-    ): SQL {
-        // walk down from the start's rows through the relation's column, a cycle ending the walk
-        const { column } = TableMapping.field(mapping, relation);
-        this.#rule.record(mapping.table);
-        const step = this.#rule.alias(mapping.table, "access_candidate_step");
-        const below = sql.identifier("access_candidate_below");
-        const reached = sql`SELECT ${TableMapping.scopeColumn(step, mapping)} AS scope, ${TableMapping.column(step, mapping.id)} AS id FROM ${this.#rule.from(step)}`;
-        const parent = TableMapping.column(step, column);
-
-        // stop the walk at private rows
-        const isPrivate = this.#rule.isPrivate(mapping, step);
-        const open = isPrivate === undefined ? sql`true` : sql`NOT ${isPrivate}`;
-
-        // match a row in a start, or in a row the walk reached, one walk for all rows
-        const scope = TableMapping.scopeColumn(row, mapping);
-        const above = TableMapping.column(row, column);
-        const walked = this.#rule.set(
-            "below",
-            [started, Rule.typeKey(mapping), relation],
-            async () => sql`WITH RECURSIVE ${below}(scope, id) AS (
-                    ${reached} WHERE ${start(TableMapping.scopeColumn(step, mapping), parent)} AND ${open}
-                    UNION ${reached} INNER JOIN ${below} ON ${parent} = ${below}.id
-                        AND ${TableMapping.scopeColumn(step, mapping)} = ${below}.scope
-                        WHERE ${open}
-                )
-                SELECT ${below}.scope, ${below}.id FROM ${below}`,
-        );
-
-        return sql`(${start(scope, above)} OR (${scope}, ${above}) IN (SELECT scope, id FROM ${walked}))`;
-    }
-
-    /** Select the object an arrow leads to from a row, as the start of a walk. */
-    #start(arrow: Arrow, mapping: TableMapping, row: Table, to: string): SQL {
-        // place the arrow's object
-        const place = this.#rule.place(arrow, mapping, row);
-        const id = this.#identified(arrow, place, TableMapping.column(row, arrow.id));
-
-        return sql`SELECT CAST(${to} AS TEXT) AS node, CAST(${place} AS TEXT) AS scope, CAST(${id} AS TEXT) AS id
-            WHERE ${Rule.follows(arrow, row)}`;
-    }
-
-    /** Select the object an arrow leads to from the object a walk is at. */
-    #step(up: SQL, node: string, source: TableMapping, arrow: Arrow, to: string): SQL {
-        // place the arrow's object
-        this.#rule.record(source.table);
-        const step = this.#rule.alias(source.table, "access_candidate_step");
-        const place = this.#rule.place(arrow, source, step);
-        const id = this.#identified(arrow, place, TableMapping.column(step, arrow.id));
-        const { dialect } = this.#snapshot.database;
-        const tables =
-            dialect === "sqlite" ? sql`${up}, ${this.#rule.from(step)}` : this.#rule.from(step);
-
-        return sql`SELECT ${to} AS node, ${place} AS scope, ${id} AS id
-            FROM ${tables}
-            WHERE ${up}.node = ${node}
-                AND ${TableMapping.scopeColumn(step, source)} = ${up}.scope
-                AND ${TableMapping.column(step, source.id)} = ${up}.id
-                AND ${Rule.typed(source, step)}
-                AND ${Rule.follows(arrow, step)}`;
-    }
-
-    /** Match the rows from which a walk along some steps meets an object. */
-    #walked(up: SQL, starts: readonly SQL[], steps: readonly SQL[], met: readonly SQL[]): Reach {
-        // meet nothing without a start
-        if (starts.length === 0) {
+        // match none at a gate
+        if (this.#access.blocked(permission) !== undefined) {
             return sql`false`;
         }
 
-        return sql`EXISTS (
-            WITH RECURSIVE ${up}(node, scope, id) AS (
-                ${sql.join(starts, sql` UNION `)} UNION ${this.#recursion(up, steps)}
-            )
-            SELECT 1 FROM ${up} WHERE ${sql.join(met, sql` OR `)}
-        )`;
-    }
-
-    /** Take every step of a walk from the objects it is at. */
-    #recursion(up: SQL, steps: readonly SQL[]): SQL {
-        // follow each step on its own in SQLite, and all in one lateral join in PostgreSQL
-        return this.#snapshot.database.dialect === "sqlite"
-            ? sql.join(steps, sql` UNION `)
-            : sql`SELECT step.node, step.scope, step.id FROM ${up}
-                CROSS JOIN LATERAL (${sql.join(steps, sql` UNION ALL `)}) AS step`;
-    }
-
-    /** Read the identifier of an arrow's object from the identifier or key in a row. */
-    #identified({ target, key }: Arrow, place: SQL, column: SQLWrapper): SQL {
-        if (key === target.id) {
-            return sql`${column}`;
+        // find the scopes with all rows allowed, and those with the open rows allowed
+        const { schema } = this.#authorizer;
+        const types = schema.graph.types(permission);
+        const isAnywhere = mapping.scope === undefined || mapping.policy.publishesTo(this.#access);
+        const chain = this.#access.scopes.flatMap(({ id, scope }) => [id, scope]);
+        const scopes = isAnywhere ? [undefined] : isHome ? [this.#access.scope] : new Set(chain);
+        const allScopes: (string | undefined)[] = [];
+        const openScopes: (string | undefined)[] = [];
+        for (const scope of scopes) {
+            const closed = await Extent.of(
+                permission,
+                { mapping, scope, isOpen: false },
+                this.#rule,
+            );
+            const open = await Extent.of(permission, { mapping, scope, isOpen: true }, this.#rule);
+            if (closed === "all" || closed === extent) {
+                allScopes.push(scope);
+            } else if (open === "all" || open === extent) {
+                openScopes.push(scope);
+            }
         }
-        this.#rule.record(target.table);
-        const keyed = this.#rule.alias(target.table, "access_candidate_key");
+        const inScopes = (among: readonly (string | undefined)[]) =>
+            isAnywhere
+                ? sql`true`
+                : listed(TableMapping.scopeColumn(row, mapping), sql`${JSON.stringify(among)}`);
+        const conditions = [
+            ...(allScopes.length === 0 ? [] : [inScopes(allScopes)]),
+            ...(openScopes.length === 0
+                ? []
+                : [sql`(${inScopes(openScopes)} AND ${this.#open(mapping, row, extent)})`]),
+        ];
 
-        return sql`(SELECT ${TableMapping.column(keyed, target.id)} FROM ${this.#rule.from(keyed)}
-            WHERE ${TableMapping.column(keyed, key)} = ${column}
-                AND ${TableMapping.scopeColumn(keyed, target)} = ${place}
-                AND ${Rule.typed(target, keyed)})`;
+        // add the rows below the caller's shares
+        if (extent === "some") {
+            const own =
+                conditions.length > 0
+                    ? this.#isBelow(types, mapping, row)
+                    : this.#isAmong(types, mapping, row);
+            conditions.push(sql`(${inScopes([...scopes])} AND ${own})`);
+        }
+        const grant = this.#grant(permission, types, mapping, row, extent, isHome);
+
+        return sql`((${conditions.length === 0 ? sql`false` : sql.join(conditions, sql` OR `)}) AND ${grant})`;
+    }
+
+    /** Match the open rows, for sure or perhaps. */
+    #open(mapping: TableMapping, row: Table, extent: "some" | "all"): SQL {
+        // require the row itself to be open
+        const { schema: declared } = this.#authorizer;
+        const isPrivate = this.#rule.isPrivate(mapping, row);
+        const own = isPrivate === undefined ? sql`true` : sql`NOT ${isPrivate}`;
+        const starts = this.#containers(mapping);
+        if (starts.length === 0) {
+            return own;
+        }
+
+        // list the types above it
+        const above = new Set<TableMapping>();
+        const pending = [...starts];
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+            const targets =
+                next.type === undefined
+                    ? [next.target]
+                    : [...declared.tableMappings.values()].filter(
+                          (each) =>
+                              each.policy.definition.scope !== true &&
+                              declared.hasPrivateRows(each),
+                      );
+            for (const target of targets) {
+                if (!above.has(target) && declared.hasTable(target)) {
+                    above.add(target);
+                    pending.push(...this.#containers(target));
+                }
+            }
+        }
+
+        // find a private or missing object above it
+        const up = sql.identifier("up");
+        const steps = [...above].flatMap((type) =>
+            this.#containers(type).map((arrow) => this.#step(up, type, arrow)),
+        );
+        const leads = starts.map((arrow) => this.#lead(arrow, mapping, row));
+        const closed = [...above].map((type) => this.#closed(up, type));
+
+        // refuse an object of another type for a sure answer
+        const arrows = [...starts, ...[...above].flatMap((type) => this.#containers(type))];
+        const isOther = arrows.some(
+            ({ type, target }) => type !== undefined || !declared.hasTable(target),
+        );
+        if (extent === "all" && isOther) {
+            const names = JSON.stringify([...above].map(({ policy }) => Lookup.#name(policy)));
+            closed.push(
+                sql`NOT (${listed(sql`${up}.package || ':' || ${up}.type`, sql`${names}`)})`,
+            );
+        }
+
+        return sql`(${own} AND NOT EXISTS (${this.#walk(up, leads, steps)}
+            SELECT 1 FROM ${up} WHERE ${sql.join(closed, sql` OR `)}))`;
+    }
+
+    /** Match a walk at a private or missing object of a type. */
+    #closed(at: SQLWrapper, type: TableMapping): SQL {
+        // find the object's open row
+        const object = this.#alias(type.table);
+        const isPrivate = this.#rule.isPrivate(type, object);
+        const open = isPrivate === undefined ? sql`` : sql` AND NOT ${isPrivate}`;
+
+        return sql`(${Lookup.#isOf(at, type)} AND ${at}.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${this.#from(object)}
+            WHERE ${Lookup.#isAt(at, type, object)}${open}))`;
+    }
+
+    /** List the arrows to the containers of a type, one per key. */
+    #containers(mapping: TableMapping): readonly Arrow[] {
+        const arrows = this.#authorizer.schema.graph.containers(mapping);
+
+        return [...new Map(arrows.map((arrow) => [Graph.arrowKey(arrow), arrow])).values()];
+    }
+
+    /** Match the rows below the caller's shares, from each row up. */
+    #isBelow(types: readonly RuleType[], mapping: TableMapping, row: Table): SQL {
+        // walk up from the row itself
+        const up = sql.identifier("up");
+        const { packageId, name } = mapping.policy.definition;
+        const start = sql`SELECT CAST(${packageId} AS TEXT) AS package, CAST(${name} AS TEXT) AS type,
+            CAST(${TableMapping.scopeColumn(row, mapping)} AS TEXT) AS scope, CAST(${TableMapping.column(row, mapping.id)} AS TEXT) AS id`;
+        const steps = types.flatMap(({ mapping: type, arrows }) =>
+            [...arrows.values()].map((arrow) => this.#step(up, type, arrow)),
+        );
+
+        // match the caller's objects, shares and fields
+        const relationship = this.#alias(accessRelationship);
+        const matches = [
+            sql`(${up}.package, ${up}.type, ${up}.scope, ${up}.id) IN (${Lookup.#tuples(this.#objects, REFERENCE_COLUMNS)})`,
+            sql`EXISTS (SELECT 1 FROM ${this.#from(relationship)}
+                WHERE ${relationship.objectPackageId} = ${up}.package AND ${relationship.objectType} = ${up}.type
+                    AND ${relationship.objectScope} = ${up}.scope AND ${relationship.objectId} = ${up}.id
+                    AND ${Lookup.#isAny(Lookup.#subject(relationship), this.#subjects)})`,
+            ...types.flatMap((type) => {
+                const object = this.#alias(type.mapping.table);
+                const conditions = [
+                    ...this.#fields(type, object).map(({ columns, values }) =>
+                        Lookup.#isAny(columns, values),
+                    ),
+                    ...this.#conditions(type, types, object),
+                ];
+
+                return conditions.length === 0
+                    ? []
+                    : [
+                          sql`(${Lookup.#isOf(up, type.mapping)} AND EXISTS (SELECT 1 FROM ${this.#from(object)}
+                              WHERE ${Lookup.#isAt(up, type.mapping, object)} AND ${combine(conditions, "OR")}))`,
+                      ];
+            }),
+        ];
+
+        return sql`EXISTS (${this.#walk(up, [start], steps)} SELECT 1 FROM ${up} WHERE ${sql.join(matches, sql` OR `)})`;
+    }
+
+    /** Match the rows below the caller's shares, from the shares down. */
+    #isAmong(types: readonly RuleType[], mapping: TableMapping, row: Table): SQL {
+        // start at the caller's objects, shares and fields
+        const relationship = this.#alias(accessRelationship);
+        const starts = [
+            Lookup.#tuples(this.#objects, REFERENCE_COLUMNS),
+            sql`SELECT ${relationship.objectPackageId}, ${relationship.objectType}, ${relationship.objectScope}, ${relationship.objectId}
+                FROM ${this.#by(Lookup.#subject(relationship), this.#subjects, relationship)}`,
+            ...types.flatMap((type) => {
+                // read the objects by each field, and by the conditions
+                const object = this.#alias(type.mapping.table);
+                const reference = Lookup.#reference(type.mapping, object);
+                const conditions = this.#conditions(type, types, object);
+
+                return [
+                    ...this.#fields(type, object).map(
+                        ({ columns, values }) =>
+                            sql`${reference} FROM ${this.#by(columns, values, object)} AND ${Rule.typed(type.mapping, object)}`,
+                    ),
+                    ...(conditions.length === 0
+                        ? []
+                        : [
+                              sql`${reference} FROM ${this.#from(object)}
+                                  WHERE ${Rule.typed(type.mapping, object)} AND ${combine(conditions, "OR")}`,
+                          ]),
+                ];
+            }),
+        ];
+
+        return this.#descend(types, starts, mapping, row);
+    }
+
+    /** Match the rows among some objects or below them. */
+    #descend(
+        types: readonly RuleType[],
+        starts: readonly SQL[],
+        mapping: TableMapping,
+        row: Table,
+    ): SQL {
+        // walk down to the rows' type
+        const down = sql.identifier("down");
+        const steps = types.flatMap(({ mapping: type, arrows }) =>
+            [...arrows.values()].map((arrow) => this.#stepDown(down, type, arrow)),
+        );
+        const walk = this.#walk(down, starts, steps);
+        const found = sql`${walk} SELECT ${down}.id FROM ${down} WHERE ${Lookup.#isOf(down, mapping)}`;
+
+        // read the identifiers before the rows in PostgreSQL
+        const ids =
+            this.#snapshot.database.dialect === "sqlite"
+                ? found
+                : sql`SELECT unnest(ARRAY(${found}))`;
+
+        return sql`${TableMapping.column(row, mapping.id)} IN (${ids})`;
+    }
+
+    /** List the fields of a type that may name the caller. */
+    #fields(
+        { mapping, leaves }: RuleType,
+        object: Table,
+    ): readonly {
+        readonly columns: readonly SQLWrapper[];
+        readonly values: readonly (readonly string[])[];
+    }[] {
+        // take the field of each relation once
+        const fields = new Map(
+            leaves.flatMap((leaf) => {
+                const field = leaf.kind === "relation" ? mapping.relations[leaf.name] : undefined;
+
+                return field === undefined ? [] : [[field.column, field]];
+            }),
+        );
+
+        const ids = new Set(["*", ...this.#access.authority.subjects.map(({ id }) => id)]);
+
+        return [...fields.values()].map(({ column, subject }) => {
+            // match the identifier of a reference to one type, and the tuple of one to any
+            const id = TableMapping.column(object, column);
+            if (subject === undefined) {
+                return { columns: [id], values: [...ids].map((each) => [each]) };
+            }
+            const names = [subject.packageId, subject.type, subject.scope];
+
+            return {
+                columns: [...names.map((name) => TableMapping.column(object, name)), id],
+                values: this.#subjects,
+            };
+        });
+    }
+
+    /** List the conditions of a type's rules that no share decides. */
+    #conditions(
+        { mapping, leaves }: RuleType,
+        types: readonly RuleType[],
+        object: Table,
+    ): readonly SQL[] {
+        // match each condition over attributes
+        const conditions = [...new Set(leaves)].flatMap((leaf) => {
+            if (leaf.kind !== "resource") {
+                return [];
+            }
+            const reach = this.#rule.resource(leaf, mapping, object, false);
+
+            return [reach === "all" ? sql`true` : reach];
+        });
+
+        // match a parent or owner scope with a role
+        const scopes = this.#rule.scopes(types.flatMap(({ permissions }) => permissions));
+        const columns = scopes.length === 0 ? [] : this.#authorizer.schema.scopeColumns(mapping);
+
+        return [
+            ...conditions,
+            ...columns.map((column) =>
+                this.#rule.within(TableMapping.column(object, column), scopes),
+            ),
+        ];
+    }
+
+    /** Match the rows that the caller's grant covers. */
+    #grant(
+        permission: PermissionReference,
+        types: readonly RuleType[],
+        mapping: TableMapping,
+        row: Table,
+        extent: "some" | "all",
+        isHome: boolean,
+    ): SQL {
+        // cover every row without a grant
+        const entries = this.#access.permissions?.filter(
+            (entry) => !GrantPermission.isOnApproval(entry),
+        );
+        if (entries === undefined) {
+            return sql`true`;
+        }
+        const { scope } = this.#access;
+        const isCovering = entries.some(
+            (entry) =>
+                GrantPermission.implies(entry.permission, permission) &&
+                entry.objectId === undefined &&
+                entry.where === undefined &&
+                (entry.scope === undefined || (isHome && entry.scope === scope)),
+        );
+        if (isCovering || extent === "all") {
+            return isCovering ? sql`true` : sql`false`;
+        }
+
+        // leave an entry for several objects to the check
+        const permissions = types.flatMap((type) => type.permissions);
+        const relevant = entries.filter((entry) =>
+            permissions.some((each) => GrantPermission.implies(entry.permission, each)),
+        );
+        const isWide = relevant.some(
+            ({ permission: target, objectId }) =>
+                typeof target === "string" || objectId === undefined,
+        );
+        const isElsewhere = types.some(({ arrows }) =>
+            [...arrows.values()].some((arrow) => arrow.scope === ANY_SCOPE),
+        );
+        if (isWide || isElsewhere) {
+            return sql`true`;
+        }
+
+        // match the rows below its objects
+        const scopes = [Scope.universe.id, ...this.#access.scopes.map(({ id }) => id)];
+        const objects = relevant.flatMap(({ permission: target, objectId, scope: only }) =>
+            typeof target === "string" || objectId === undefined
+                ? []
+                : (only === undefined ? scopes : [only]).map((at) => [
+                      target.packageId,
+                      target.type,
+                      at,
+                      objectId,
+                  ]),
+        );
+
+        return this.#descend(types, [Lookup.#tuples(objects, REFERENCE_COLUMNS)], mapping, row);
+    }
+
+    /** Walk along some steps from some starts. */
+    #walk(at: SQLWrapper, starts: readonly SQL[], steps: readonly SQL[]): SQL {
+        // join the steps laterally in PostgreSQL
+        const next =
+            steps.length === 0
+                ? []
+                : this.#snapshot.database.dialect === "sqlite"
+                  ? steps
+                  : [
+                        sql`SELECT step.* FROM ${at} CROSS JOIN LATERAL (${sql.join(steps, sql` UNION ALL `)}) AS step`,
+                    ];
+
+        return sql`WITH RECURSIVE ${at}(package, type, scope, id) AS (${sql.join([...starts, ...next], sql` UNION `)})`;
+    }
+
+    /** Select the object that an arrow leads to from a row. */
+    #lead(arrow: Arrow, mapping: TableMapping, row: Table): SQL {
+        const { packageId, type, scope, id } = this.#target(arrow, mapping, row);
+
+        return sql`SELECT CAST(${packageId} AS TEXT) AS package, CAST(${type} AS TEXT) AS type, CAST(${scope} AS TEXT) AS scope, CAST(${id} AS TEXT) AS id
+            WHERE ${TableMapping.column(row, arrow.id)} IS NOT NULL`;
+    }
+
+    /** Select the object that an arrow leads to from the one a walk is at. */
+    #step(up: SQLWrapper, mapping: TableMapping, arrow: Arrow): SQL {
+        // follow the relationships of the object
+        if (arrow.link !== undefined) {
+            const { packageId, name } = mapping.policy.definition;
+            const link = this.#alias(accessRelationship);
+
+            return sql`SELECT ${link.subjectPackageId}, ${link.subjectType}, ${link.subjectScope}, ${link.subjectId}
+                FROM ${this.#beside(up, link)}
+                WHERE ${Lookup.#isOf(up, mapping)} AND ${link.objectPackageId} = ${packageId} AND ${link.objectType} = ${name}
+                    AND ${link.objectScope} = ${up}.scope AND ${link.objectId} = ${up}.id AND ${link.relation} = ${arrow.link}`;
+        }
+
+        // follow its columns
+        const object = this.#alias(mapping.table);
+        const { packageId, type, scope, id } = this.#target(arrow, mapping, object);
+
+        return sql`SELECT ${packageId}, ${type}, ${scope}, ${id} FROM ${this.#beside(up, object)}
+            WHERE ${Lookup.#isOf(up, mapping)} AND ${Lookup.#isAt(up, mapping, object)}`;
+    }
+
+    /** Select the objects that an arrow leads from to the one a walk is at. */
+    #stepDown(down: SQLWrapper, mapping: TableMapping, arrow: Arrow): SQL {
+        // follow the relationships to the object
+        const { packageId, name } = mapping.policy.definition;
+        if (arrow.link !== undefined) {
+            const link = this.#alias(accessRelationship);
+
+            return sql`SELECT ${link.objectPackageId}, ${link.objectType}, ${link.objectScope}, ${link.objectId}
+                FROM ${this.#beside(down, link)}
+                WHERE ${Lookup.#isOf(down, arrow.target)} AND ${link.objectPackageId} = ${packageId} AND ${link.objectType} = ${name}
+                    AND ${link.relation} = ${arrow.link} AND ${link.subjectPackageId} = ${down}.package AND ${link.subjectType} = ${down}.type
+                    AND ${link.subjectScope} = ${down}.scope AND ${link.subjectId} = ${down}.id`;
+        }
+
+        // follow the columns that refer to it
+        const object = this.#alias(mapping.table);
+        const { target, type, key, scope } = arrow;
+        const hasKey = key !== target.id;
+        const source = this.#alias(target.table);
+        const id = hasKey
+            ? sql`(SELECT ${TableMapping.column(source, key)} FROM ${this.#from(source)} WHERE ${Lookup.#isAt(down, target, source)})`
+            : sql`${down}.id`;
+        const refers =
+            type !== undefined
+                ? sql`${TableMapping.column(object, type.packageId)} = ${down}.package AND ${TableMapping.column(object, type.type)} = ${down}.type
+                    AND ${TableMapping.column(object, type.scope)} = ${down}.scope`
+                : sql`${Lookup.#isOf(down, target)}${
+                      target.scope === undefined || scope !== undefined
+                          ? sql``
+                          : sql` AND ${TableMapping.scopeColumn(object, mapping)} = ${down}.scope`
+                  }`;
+
+        return sql`${Lookup.#reference(mapping, object)} FROM ${this.#beside(down, object)}
+            WHERE ${refers} AND ${TableMapping.column(object, arrow.id)} = ${id} AND ${Rule.typed(mapping, object)}`;
+    }
+
+    /** Read the object that an arrow's columns refer to. */
+    #target(
+        { target, id, key, scope, type }: Arrow,
+        mapping: TableMapping,
+        row: Table,
+    ): Record<"packageId" | "type" | "scope" | "id", SQLWrapper> {
+        // read a reference to any type from its columns
+        const column = TableMapping.column(row, id);
+        if (type !== undefined) {
+            return {
+                packageId: TableMapping.column(row, type.packageId),
+                type: TableMapping.column(row, type.type),
+                scope: TableMapping.column(row, type.scope),
+                id: column,
+            };
+        }
+
+        // read the scope and identifier of the target
+        const { packageId, name } = target.policy.definition;
+        const object = this.#alias(target.table);
+        const own = TableMapping.scopeColumn(object, target);
+        const read = (value: SQLWrapper, condition: SQL) =>
+            sql`(SELECT ${value} FROM ${this.#from(object)} WHERE ${TableMapping.column(object, key)} = ${column} AND ${Rule.typed(target, object)}${condition})`;
+        const at =
+            target.scope === undefined
+                ? sql`${Scope.universe.id}`
+                : scope === ANY_SCOPE
+                  ? read(own, sql``)
+                  : sql`${scope ?? TableMapping.scopeColumn(row, mapping)}`;
+
+        return {
+            packageId: sql`${packageId}`,
+            type: sql`${name}`,
+            scope: at,
+            id:
+                key === target.id
+                    ? column
+                    : read(
+                          TableMapping.column(object, target.id),
+                          scope === ANY_SCOPE ? sql`` : sql` AND ${own} = ${at}`,
+                      ),
+        };
+    }
+
+    /** Select an object's reference. */
+    static #reference(mapping: TableMapping, object: Table): SQL {
+        const { packageId, name } = mapping.policy.definition;
+
+        return sql`SELECT CAST(${packageId} AS TEXT), CAST(${name} AS TEXT), CAST(${TableMapping.scopeColumn(object, mapping)} AS TEXT), CAST(${TableMapping.column(object, mapping.id)} AS TEXT)`;
+    }
+
+    /** Write a type as one text, as a walk's columns joined. */
+    static #name({ definition }: Policy): string {
+        return `${definition.packageId}:${definition.name}`;
+    }
+
+    /** Match a walk at an object of a type. */
+    static #isOf(at: SQLWrapper, { policy }: TableMapping): SQL {
+        return sql`${at}.type = ${policy.name} AND ${at}.package = ${policy.definition.packageId}`;
+    }
+
+    /** Match the row of the object a walk is at. */
+    static #isAt(at: SQLWrapper, mapping: TableMapping, object: Table): SQL {
+        const scope =
+            mapping.scope === undefined
+                ? sql``
+                : sql`${TableMapping.column(object, mapping.scope)} = ${at}.scope AND `;
+        const type = mapping.isShared === true ? sql` AND ${Rule.typed(mapping, object)}` : sql``;
+
+        return sql`${scope}${TableMapping.column(object, mapping.id)} = ${at}.id${type}`;
+    }
+
+    /** List the columns of a relationship's subject. */
+    static #subject(relationship: RelationshipColumnMap): readonly SQLWrapper[] {
+        const { subjectPackageId, subjectType, subjectScope, subjectId } = relationship;
+
+        return [subjectPackageId, subjectType, subjectScope, subjectId];
+    }
+
+    /** Match the rows with any of some values. */
+    static #isAny(columns: readonly SQLWrapper[], values: readonly (readonly string[])[]): SQL {
+        return sql`(${sql.join([...columns], sql`, `)}) IN (${Lookup.#tuples(values, columns.length)})`;
+    }
+
+    /** Read the rows with any of some values, from the values to the rows. */
+    #by(columns: readonly SQLWrapper[], values: readonly (readonly string[])[], table: Table): SQL {
+        const each = sql.identifier("each");
+        const matches = columns.map(
+            (column, position) => sql`${column} = ${each}.value ->> ${sql.raw(String(position))}`,
+        );
+
+        return sql`${jsonElements(sql`${JSON.stringify(values)}`, "each")} CROSS JOIN ${this.#from(table)}
+            WHERE ${sql.join(matches, sql` AND `)}`;
+    }
+
+    /** Select some tuples as rows. */
+    static #tuples(tuples: readonly (readonly string[])[], width: number): SQL {
+        const each = sql.identifier("each");
+        const values = Array.from(
+            { length: width },
+            (_, position) => sql`${each}.value ->> ${sql.raw(String(position))}`,
+        );
+
+        return sql`SELECT ${sql.join(values, sql`, `)} FROM ${jsonElements(sql`${JSON.stringify(tuples)}`, "each")}`;
+    }
+
+    /** Name a table for one place of the statement. */
+    #alias<Definition extends Table>(table: Definition) {
+        return this.#rule.alias(table, "a");
+    }
+
+    /** Read a named table after a walk. */
+    #beside(at: SQLWrapper, table: Table): SQL {
+        const from = this.#from(table);
+
+        return this.#snapshot.database.dialect === "sqlite" ? sql`${at} CROSS JOIN ${from}` : from;
+    }
+
+    /** Read a named table and record it for commit conflicts. */
+    #from(table: Table): SQL {
+        this.#rule.record(table[TABLE].source ?? table);
+
+        return this.#rule.from(table);
     }
 }

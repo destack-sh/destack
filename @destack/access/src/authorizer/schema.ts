@@ -1590,6 +1590,16 @@ export class AccessSchema {
         );
     }
 
+    /** List a type's columns to a parent or owner that is a scope. */
+    scopeColumns(mapping: TableMapping): readonly string[] {
+        return [...new Set([mapping.parent, mapping.owner])].flatMap((relation) =>
+            relation !== undefined &&
+            this.policy(this.onlySubject(mapping.policy, relation)).definition.scope === true
+                ? [TableMapping.field(mapping, relation).column]
+                : [],
+        );
+    }
+
     /** Read the one subject type a relation accepts, refusing a relation accepting several. */
     onlySubject(type: Policy, name: string): SubjectType {
         const [only, ...others] = this.relation(type, name).subjects;
