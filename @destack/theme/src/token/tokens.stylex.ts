@@ -496,18 +496,6 @@ export const text = defineConsts({
     heading3LetterSpacing: "var(--destack-text-heading3-letter-spacing)",
     /** A document's third heading level. */
     heading3FontSizeAdjust: "var(--destack-text-heading3-font-size-adjust)",
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chromeFontFamily: "var(--destack-text-chrome-font-family)",
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chromeFontSize: "var(--destack-text-chrome-font-size)",
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chromeFontWeight: "var(--destack-text-chrome-font-weight)",
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chromeLineHeight: "var(--destack-text-chrome-line-height)",
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chromeLetterSpacing: "var(--destack-text-chrome-letter-spacing)",
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chromeFontSizeAdjust: "var(--destack-text-chrome-font-size-adjust)",
 });
 
 /** Font weights after the CSS font-weight keywords and their common names. */

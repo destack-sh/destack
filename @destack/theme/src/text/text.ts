@@ -157,13 +157,4 @@ export const text = style.create({
         letterSpacing: "var(--destack-text-heading3-letter-spacing)",
         fontSizeAdjust: "var(--destack-text-heading3-font-size-adjust)",
     },
-    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
-    chrome: {
-        fontFamily: "var(--destack-text-chrome-font-family)",
-        fontSize: "var(--destack-text-chrome-font-size)",
-        fontWeight: "var(--destack-text-chrome-font-weight)",
-        lineHeight: "var(--destack-text-chrome-line-height)",
-        letterSpacing: "var(--destack-text-chrome-letter-spacing)",
-        fontSizeAdjust: "var(--destack-text-chrome-font-size-adjust)",
-    },
 });

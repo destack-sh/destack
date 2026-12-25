@@ -162,7 +162,6 @@ export const TextStyleName = schema.enum([
     "heading1",
     "heading2",
     "heading3",
-    "chrome",
 ]);
 /** A text style: a size of the type scale, or a role such as a title or a heading. */
 export type TextStyleName = schema.Infer<typeof TextStyleName>;
