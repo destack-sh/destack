@@ -253,6 +253,7 @@ export const connection = defineObject(
         /** Replace a supplied credential's material, storing it in the vault first. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
+            icon: "refresh-cw",
             permission: "manage",
             input: schema.object({
                 /** The material the connection's kind sends, such as a new API key. */
@@ -271,6 +272,7 @@ export const connection = defineObject(
         /** Connect an account with a key, or start its authorization. */
         connect: method.mutation({
             title: t.context("action")`Connect`,
+            icon: "plug",
             permission: "connect",
             target: "scope",
             input: ConnectionInput,
@@ -285,6 +287,7 @@ export const connection = defineObject(
         /** Authorize the account again, or for more scopes. */
         authorize: method.mutation({
             title: t.context("action")`Sign in again`,
+            icon: "log-in",
             permission: "manage",
             input: schema.object({
                 /** The URI the authorization server redirects the person back to. */

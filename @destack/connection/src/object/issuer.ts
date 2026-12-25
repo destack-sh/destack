@@ -107,6 +107,7 @@ export const Issuer = {
         /** Remove the app from the external account of an installation. */
         uninstall: method.mutation({
             title: t.context("action")`Uninstall`,
+            icon: "trash",
             permission: "issue",
             input: schema.object({
                 /** The app's installation on an external account. */
