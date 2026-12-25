@@ -1782,7 +1782,10 @@ test("check a nested object by its parent, any possible one until it is chosen",
     const create = step.action("create");
 
     // choose no card, then one
-    const possible = present(actions.checks(create, null), "the checks without a card");
+    const possible = actions.checks(create, null);
+    if (possible === undefined || possible === false) {
+        throw new Error("a step has no checks without a card");
+    }
     expect([possible, actions.checks(create, null, { parent: JsonValue.object(apples) })]).toEqual([
         [
             {
@@ -2547,6 +2550,56 @@ test("check sharing an object by the permission its type shares by", async () =>
     const share = relationship.action("create", client.$type(memo.typeReference));
 
     expect(actions.checks(share, part)).toEqual([{ ...groceries, permission: "share" }]);
+});
+
+test("refuse an attachment on a type without it", async () => {
+    // open a board of memos and remarks, where memos take no remarks
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            traits: [shareable({})],
+        },
+        (method) => ({ list: method.list(), create: method.create() }),
+    );
+    const remark = defineObject(
+        {
+            name: "remark",
+            plural: "remarks",
+            title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+            scope: board,
+            fields: { text: field.string().labeled(t.context("label")`text`) },
+            access: {
+                permissions: {
+                    read: through("parent", "read"),
+                    write: through("parent", "remark"),
+                },
+            },
+            traits: [nested({ in: "any", add: "remark" })],
+        },
+        (method) => ({ list: method.list(), create: method.create() }),
+    );
+    const [client] = await openBoards({ memo, remark, relationship });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const { id } = await client.memo.create({ title: "Groceries" }).predicted;
+    const parent = JsonValue.object(memo.policy.reference(client.$scope, id));
+
+    expect(actions.checks(remark.action("create"), null, { parent })).toBe(false);
 });
 
 test("write a command for each target or parent", async () => {

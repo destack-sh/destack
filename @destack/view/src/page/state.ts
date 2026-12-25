@@ -350,14 +350,16 @@ export function useReadable(
 /** Follow whether the person passes every check, undefined until decided. */
 function followChecks(
     actions: ActionRegistry,
-    checks: Accessor<readonly PermissionCheck[] | undefined>,
+    checks: Accessor<readonly PermissionCheck[] | false | undefined>,
 ): Accessor<boolean | undefined> {
     // decide them once something reads them, and anew as they change
     const decide = (): boolean | undefined | AsyncGenerator<boolean> => {
-        // pass no checks at once
+        // answer at once without checks
         const current = checks();
-        if (current === undefined || current.length === 0) {
-            return current === undefined ? undefined : true;
+        if (current === undefined || current === false) {
+            return current;
+        } else if (current.length === 0) {
+            return true;
         }
 
         // follow the others until the checks change

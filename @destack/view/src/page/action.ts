@@ -879,11 +879,16 @@ export class ActionRegistry {
             checks: this.checks(action, element, given),
         }));
 
+        // refuse without checks
+        if (checks === undefined || checks === false) {
+            return false;
+        }
+
         // take the first answer
         const deciding = new AbortController();
         try {
-            for await (const isPermitted of this.permits(checks ?? [], deciding.signal)) {
-                return checks !== undefined && isPermitted;
+            for await (const isPermitted of this.permits(checks, deciding.signal)) {
+                return isPermitted;
             }
 
             return false;
@@ -1903,12 +1908,12 @@ export class ActionRegistry {
         return () => closing.abort();
     }
 
-    /** List what an action's call takes, undefined before the page has a host. */
+    /** List an action's checks, false for a refusal, undefined before the page has a host. */
     checks(
         action: Action,
         element: Element | null,
         given: JsonObject = {},
-    ): readonly PermissionCheck[] | undefined {
+    ): readonly PermissionCheck[] | false | undefined {
         // check nothing for a page's own action, or a type without access rows
         const { call } = action;
         this.#revision();
@@ -1940,6 +1945,11 @@ export class ActionRegistry {
         const parents = parent === undefined ? [] : this.#opened(values[parent]);
         const isAdding = call.parent !== undefined || call.isCreation;
         if (isAdding && parents.length > 0) {
+            // refuse a parent without the attachment
+            if (object.isAttachment && !parents.every((each) => this.#attaches(each, object))) {
+                return false;
+            }
+
             return parents.map((each) =>
                 object.parent === undefined
                     ? this.#hostCheck(object, each)
@@ -1970,6 +1980,13 @@ export class ActionRegistry {
                       child: object.typeReference,
                   },
               ];
+    }
+
+    /** Report whether the type of an object takes an attachment. */
+    #attaches(parent: ObjectReference, attachment: ObjectType): boolean {
+        const client = present(this.#host?.clients.get(parent.scope), "the parent's client");
+
+        return client.$type(parent).attaches(attachment);
     }
 
     /** Read what a method of an attachment without a parent takes: the host's permission for it. */
