@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { none, principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { comment, defineObject, field, reaction, revision, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -29,11 +29,37 @@ const note = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** A memo that takes comments, whose readers nobody may list. */
+const memo = defineObject(
+    {
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: [principal.space],
+        fields: {
+            /** What the memo is about. */
+            title: field.string(schema.string().max(200)).labeled(t.context("label")`title`),
+        },
+        attachments: [comment.attach({ by: "write" })],
+        access: {
+            permissions: {
+                read: through("scope", "read"),
+                write: through("scope", "write"),
+                audit: none(),
+            },
+            relationships: { read: "audit" },
+            reserved: ["audit"],
+        },
+        traits: [tracked({ by: "write" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** A view of notes to mention people in their comments. */
 const notes = defineView({
     name: "notes",
     title: t.context("title")`Notes`,
-    objects: [note, comment, reaction, revision],
+    objects: [note, memo, comment, reaction, revision],
     component: () => import("../test/root.tsx"),
 });
 
@@ -54,6 +80,38 @@ export const objectMentionMenu = defineScenario({
         { press: "@", target: { role: "textbox", name: "Comment" } },
     ],
     then: [{ count: { role: "listbox", name: "Mentions" }, is: 1 }],
+});
+
+/** Mention the person themselves on a memo, whose readers they may not see. */
+export const objectMentionHidden = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "hidden",
+    parameters: {},
+    render: () => <FirstMemo />,
+    when: [
+        {
+            call: "memo.create",
+            as: "owner",
+            input: { title: "Offsite" },
+            then: [{ count: { role: "textbox", name: "Comment" }, is: 1 }],
+        },
+        {
+            press: "@",
+            target: { role: "textbox", name: "Comment" },
+            then: [
+                { count: { role: "option", within: { role: "listbox", name: "Mentions" } }, is: 1 },
+                { count: { text: "No access" }, is: 0 },
+            ],
+        },
+        {
+            press: "Enter",
+            then: [
+                { count: { role: "listbox", name: "Mentions" }, is: 0 },
+                { count: { role: "button", name: "Share" }, is: 0 },
+            ],
+        },
+    ],
 });
 
 /** Type a colon and a name in a note's comment field, and take the first emoji. */
@@ -163,6 +221,19 @@ function FirstNote(): JSX.Element {
     return (
         <Toaster>
             <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>
+        </Toaster>
+    );
+}
+
+/** Render the first memo's activity, once it exists. */
+function FirstMemo(): JSX.Element {
+    // read the memos
+    const client = useClient({ memo });
+    const rows = useQuery(() => client.memo.findMany({}));
+
+    return (
+        <Toaster>
+            <Show when={rows()[0]}>{(row) => <ObjectActivity object={memo} row={row()} />}</Show>
         </Toaster>
     );
 }

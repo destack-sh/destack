@@ -79,7 +79,7 @@ function ObjectMentionChoices(properties: {
     const principals = usePrincipals();
     const members = createMemo(principals);
 
-    // read who reads this object
+    // read who reads this object, absent where the person may not see it
     const readers = useSubjects(
         () => properties.object.reference(properties.scope, properties.id),
         () => "read",
@@ -92,7 +92,7 @@ function ObjectMentionChoices(properties: {
         );
         const kinds = new Set<string>([principal.user.name, principal.agent.name]);
 
-        return readers().filter(
+        return (readers() ?? []).filter(
             (reader) => kinds.has(reader.type) && !keys.has(ObjectReference.key(reader)),
         );
     });
@@ -112,13 +112,17 @@ function ObjectMentionChoices(properties: {
         }),
     ]);
     const readerKeys = createMemo(
-        () => new Set(readers().map((each) => ObjectReference.key(each))),
+        () => new Set((readers() ?? []).map((each) => ObjectReference.key(each))),
     );
     const isReader = (choice: Choice) => {
-        // count groups as readers
+        // count groups as readers, and everyone where the person may not see who is one
         const subject = Subject.parse(choice.value);
 
-        return subject.relation !== undefined || readerKeys().has(ObjectReference.key(subject));
+        return (
+            readers() === undefined ||
+            subject.relation !== undefined ||
+            readerKeys().has(ObjectReference.key(subject))
+        );
     };
 
     // offer to share it with who cannot see it

@@ -8873,6 +8873,16 @@
             "locations": ["src/value-field/box.tsx"],
             "translation": "Alle Ecken"
         },
+        "orc9nwoqg64i": {
+            "source": [".input {$count :number}", ".match $count", "one {{memo}}", "* {{memos}}"],
+            "locations": ["src/object-mention/object-mention.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Memo}}",
+                "* {{Memos}}"
+            ]
+        },
         "otnz70tnq4n1": {
             "source": "A toggle among other controls, clear until it is on.",
             "locations": ["src/toggle/toggle.tsx"],

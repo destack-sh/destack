@@ -414,12 +414,17 @@ export function ObjectAccess(properties: {
         return entries;
     });
 
-    // find the shares of people who left the scope, which give them nothing until given again
-    const readers = createMemo(
-        () => new Set((subjects["read"]?.() ?? []).map((each) => Subject.key(each))),
-    );
+    // find the shares of people who left the scope, which give them nothing until given again,
+    //  none where the person may not see who reads the object
+    const readers = createMemo(() => {
+        const reading = subjects["read"]?.();
+
+        return reading === undefined
+            ? undefined
+            : new Set(reading.map((each) => Subject.key(each)));
+    });
     const isEnded = (share: Share) =>
-        share.isMemberOnly && !readers().has(Subject.key(share.subject));
+        share.isMemberOnly && readers()?.has(Subject.key(share.subject)) === false;
 
     // address the object at the shell's origin, else the page's
     const mount = useMount();
