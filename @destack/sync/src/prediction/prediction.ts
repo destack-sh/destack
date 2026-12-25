@@ -87,6 +87,9 @@ const ROUTINE_REBASES: ReadonlySet<RebaseReason> = new Set(["snapshot", "stage",
 /** Why a page fails to confirm predictions in place: it diverged, or they read its tables. */
 export type ConfirmReason = "divergence" | "read";
 
+/** How a page differs from the predicted rows: another row, none, one's existence or its values. */
+type Difference = "unpredicted" | "absent" | "existence" | "values";
+
 /** Why predictions rebase. */
 export type RebaseReason =
     | ConfirmReason
@@ -680,27 +683,33 @@ export class Prediction {
             remainingByLayer.set(entry.key, elsewhere);
         }
 
-        // require the page to match the prefix
-        if (incoming.size !== expected.size) {
+        // report a page that leaves out a predicted row, or one a higher layer read
+        const diverged = (table: string, difference: Difference): Confirmation => {
+            Prediction.#scope(transaction).log.info("destack.prediction.diverged", {
+                "db.collection.name": table,
+                "destack.prediction.difference": difference,
+            });
+
             return { kind: "rebase", reason: "divergence", origins };
-        }
-        let isExact = true;
+        };
+
+        // find a row the home alone wrote, such as an object's history
+        const unpredicted = [...incoming].find(([key]) => !expected.has(key));
+        let changed: { readonly table: string; readonly difference: Difference } | undefined =
+            unpredicted && {
+                table: unpredicted[1].table[TABLE].sqlName,
+                difference: "unpredicted",
+            };
+
+        // compare each predicted row with the arrived one
         for (const [key, change] of expected) {
             const arrived = incoming.get(key);
             if (arrived === undefined) {
-                return { kind: "rebase", reason: "divergence", origins };
-            }
-            if (change.after === null) {
-                if (arrived.operation !== "delete") {
-                    return { kind: "rebase", reason: "divergence", origins };
-                }
-            } else {
-                if (arrived.operation === "delete") {
-                    return { kind: "rebase", reason: "divergence", origins };
-                }
-                if (!JsonValue.equals(change.after, arrived.encoded)) {
-                    isExact = false;
-                }
+                return diverged(change.table, "absent");
+            } else if ((change.after === null) !== (arrived.operation === "delete")) {
+                return diverged(change.table, "existence");
+            } else if (change.after !== null && !JsonValue.equals(change.after, arrived.encoded)) {
+                changed ??= { table: change.table, difference: "values" };
             }
         }
 
@@ -712,8 +721,8 @@ export class Prediction {
                 if (!entryTables.some((name) => touchedTables.has(name))) {
                     continue;
                 }
-                if (!isExact) {
-                    return { kind: "rebase", reason: "divergence", origins };
+                if (changed !== undefined) {
+                    return diverged(changed.table, changed.difference);
                 }
                 if (Prediction.#touchesIncoming(entry.changes, tableByName, incomingKeys)) {
                     return { kind: "rebase", reason: "read", origins };
@@ -779,7 +788,7 @@ export class Prediction {
             });
         }
 
-        return { kind: "confirmed", ids: dropped, isExact, origins };
+        return { kind: "confirmed", ids: dropped, isExact: changed === undefined, origins };
     }
 
     /** Parse encoded changes written by this prediction without full schema decoding. */
