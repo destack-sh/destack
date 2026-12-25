@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import { BrowserContext } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { testSimulation } from "@destack/test/world";
@@ -105,6 +105,37 @@ test("span a slow statement with its text, and count the rest on the enclosing s
         texts: [["WITH", slow]],
         statements: 3,
         tables: "1 SELECT destack__db__telemetry_note, 1 WITH, 1 SCRIPT",
+    });
+});
+
+test("span a broken statement with its text, and refuse it by the driver's reason", async () => {
+    // open a database on a recorded telemetry, then read a table it does not have
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const telemetry = new SimulatedTelemetry(world);
+    const storage = await TestDatabase.create([note], {
+        environment: { ...world, telemetry },
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const opened = telemetry.spans.length;
+    const broken = "SELECT id FROM absent";
+    const [, reason, message] = await refusal(database.all(sql.raw(broken)));
+    const spans = telemetry.spans
+        .slice(opened)
+        .filter((span) => span.attributes["db.query.text"] === broken)
+        .map((span) => [span.name, span.attributes["error.type"]]);
+
+    // leave the text out of the message, which goes to the caller and the audit journal
+    const missing =
+        database.dialect === "sqlite"
+            ? "no such table: absent"
+            : 'relation "absent" does not exist';
+    expect({ reason, message, spans }).toEqual({
+        reason: "QUERY_BROKEN",
+        message: `query failed on '${database.state.name}' with '${missing}'`,
+        spans: [["SELECT", "INTERNAL_SERVER_ERROR"]],
     });
 });
 

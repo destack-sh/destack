@@ -167,12 +167,11 @@ export class DatabaseDriver {
                     const seconds =
                         (state.environment.telemetry.monotonic.now() - startedMonotonic) /
                         MILLISECONDS_PER_SECOND;
-                    state.durations.record(
-                        seconds,
+                    const ended =
                         failure === undefined
                             ? attributes
-                            : { ...attributes, "error.type": Failure.of(failure).code },
-                    );
+                            : { ...attributes, "error.type": Failure.of(failure).code };
+                    state.durations.record(seconds, ended);
 
                     // split a transaction's time into its statements' and the time between them
                     StatementTime.of(entered)?.add(seconds);
@@ -198,12 +197,13 @@ export class DatabaseDriver {
                         state.rows.add(rows, attributes);
                     }
 
-                    // span a slow statement over its time, showing its text except for scripts
-                    if (!isTransaction && seconds >= SLOW_STATEMENT_SECONDS) {
+                    // span a slow or broken statement over its time, showing its text except for scripts
+                    const isBroken = DatabaseError.is(failure, "QUERY_BROKEN");
+                    if (!isTransaction && (isBroken || seconds >= SLOW_STATEMENT_SECONDS)) {
                         const spanned =
                             statement.operation === "SCRIPT"
-                                ? attributes
-                                : { ...attributes, "db.query.text": statement.text };
+                                ? ended
+                                : { ...ended, "db.query.text": statement.text };
                         state.scope.span.record(operation ?? "QUERY", spanned, {
                             start: started,
                             end: clock.now(),
@@ -382,7 +382,7 @@ export class DatabaseDriver {
         // run a read
         this.transaction?.assertActive();
         const run = (session: Session) =>
-            failing(statement, session.run(statement.text, statement.parameters), this.state);
+            failing(session.run(statement.text, statement.parameters), this.state);
         if (statement.isRead) {
             this.#record(statement);
             await this.run(run, statement);
@@ -403,9 +403,9 @@ export class DatabaseDriver {
 
         // read, or announce every write
         return statement.isRead
-            ? this.run((session) => failing(statement, query(session), this.state), statement)
+            ? this.run((session) => failing(query(session), this.state), statement)
             : this.write(
-                  (session) => failing(statement, query(session), this.state),
+                  (session) => failing(query(session), this.state),
                   statement,
                   () => 1,
               );
@@ -468,16 +468,15 @@ class StatementTime {
     }
 }
 
-/** Report a driver failure with its statement. */
+/** Report a driver failure, whose span has the statement's text. */
 async function failing<Value>(
-    statement: DriverStatement,
     pending: Promise<Value>,
     state: DatabaseConnectionState,
 ): Promise<Value> {
     try {
         return await pending;
     } catch (error) {
-        // rethrow a classified failure, else report it with the driver's reason and the statement
+        // rethrow a classified failure, else report it with the driver's reason
         const classified = classifyError(error, state.declared);
         if (DatabaseError.is(classified)) {
             throw classified;
@@ -485,7 +484,7 @@ async function failing<Value>(
 
         throw DatabaseError.of(
             "QUERY_BROKEN",
-            `query failed on '${state.name}' with '${Failure.message(error)}': '${statement.text}'`,
+            `query failed on '${state.name}' with '${Failure.message(error)}'`,
             { cause: error },
         );
     }
