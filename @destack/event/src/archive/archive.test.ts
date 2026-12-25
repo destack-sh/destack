@@ -1114,6 +1114,34 @@ test("refuse data in conditions, groups and measures", async () => {
     ]);
 });
 
+test("fold flushed events alone", async () => {
+    // flush every reading as the first turns an hour old
+    const { store, simulation } = await open();
+    await store.append(
+        reading,
+        [1, 2, 3].map((minute) => measured(`r${String(minute)}`, minute, "db.bytes", minute + 4)),
+    );
+    await simulation.run(TEST_START + 61 * MINUTE);
+    expect(await store.database.select().from(reading.table)).toEqual([]);
+
+    // fold them, and a meter without readings
+    const fold = async (name: "min" | "count", meter: string) =>
+        await store.series(
+            reading,
+            { scopes: ["space-1"], where: { meter } },
+            { fold: name, measure: "value" },
+        );
+    expect([
+        await fold("min", "db.bytes"),
+        await fold("min", "cpu"),
+        await fold("count", "cpu"),
+    ]).toEqual([
+        [{ group: {}, steps: [{ start: 0, value: 5, events: 3 }] }],
+        [{ group: {}, steps: [] }],
+        [{ group: {}, steps: [{ start: 0, value: 0, events: 0 }] }],
+    ]);
+});
+
 test("refuse to fold text", async () => {
     // fold a text key by each fold that reads numbers
     const { store } = await open();
@@ -1336,7 +1364,7 @@ test("group map entries", async () => {
         ...(first.cursor === undefined ? {} : { after: first.cursor }),
     });
 
-    // count requests per route and the distinct users per route, and refuse a kind listed twice
+    // count requests and distinct users per route, skip text entries, and refuse a kind listed twice
     const routes = await store.series(
         request,
         { scopes: ["space-1"] },
@@ -1354,6 +1382,11 @@ test("group map entries", async () => {
             group: ["attributes.http.route"],
         },
     );
+    const largest = await store.series(
+        request,
+        { scopes: ["space-1"] },
+        { measure: "attributes.user", fold: "max" },
+    );
     const failed = await store.query(request, {
         scopes: ["space-1"],
         where: Filter.parse('attributes.http.route = "/notes" AND status >= 500', {
@@ -1369,6 +1402,7 @@ test("group map entries", async () => {
         pages: [first.events.map((event) => event.id), second.events.map((event) => event.id)],
         routes: byRoute(routes),
         users: byRoute(users),
+        largest,
         failed: failed.events.map((event) => event.id),
         found: store.kind(request.key) === request,
         twice,
@@ -1379,6 +1413,7 @@ test("group map entries", async () => {
         ],
         routes: { "/notes": 4, "/tasks": 1 },
         users: { "/notes": 3, "/tasks": 1 },
+        largest: [{ group: {}, steps: [] }],
         failed: ["c"],
         found: true,
         twice: `TypeError: event kind '${request.key}' is registered twice`,

@@ -101,6 +101,17 @@ export interface StepFold {
     readonly distribution: Histogram | undefined;
 }
 
+/** The fold of no events. */
+const EMPTY: StepFold = {
+    events: 0,
+    sum: 0,
+    min: Infinity,
+    max: -Infinity,
+    last: undefined,
+    distinct: new Set(),
+    distribution: undefined,
+};
+
 /** The series of a request while its events and partial folds come in, by group and step. */
 export class SeriesFold<Fields extends EventKeyFields> {
     /** The measured key, absent for a count. */
@@ -142,6 +153,11 @@ export class SeriesFold<Fields extends EventKeyFields> {
         this.width = request.step === undefined ? undefined : EventTime.of(request.step);
         this.#fold = request.fold;
         this.#from = from ?? 0;
+
+        // start the single step of a series without groups
+        if (this.group.length === 0 && this.width === undefined) {
+            this.add({}, this.#from, EMPTY);
+        }
     }
 
     /** Read the start of the step a time falls in. */
@@ -245,11 +261,11 @@ function folded(fold: Fold, step: StepFold): number | undefined {
         case "count":
             return step.events;
         case "min":
-            return step.min;
+            return step.events === 0 ? undefined : step.min;
         case "max":
-            return step.max;
+            return step.events === 0 ? undefined : step.max;
         case "average":
-            return step.sum / step.events;
+            return step.events === 0 ? undefined : step.sum / step.events;
         case "last":
             return step.last?.value;
         case "unique":

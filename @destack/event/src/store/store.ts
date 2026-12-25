@@ -915,7 +915,8 @@ export class EventStore {
             .groupBy(
                 ...(width === undefined ? [] : [start]),
                 ...columns.map((_, index) => sql.identifier(`key${String(index)}`)),
-            );
+            )
+            .having(sql`${count()} > 0`);
 
         // read each row's group and partial fold
         return rows.map((row) => {
