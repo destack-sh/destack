@@ -8,7 +8,7 @@ import {
     Table,
     TABLE,
 } from "@destack/db";
-import type { Controller, ControllerSet } from "@destack/db/database";
+import type { Controller } from "@destack/db/database";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import {
     accessRequest,
@@ -16,6 +16,7 @@ import {
     type MethodCall,
     type MethodCallOf,
     ObjectController,
+    type ObjectControllerSet,
     ObjectDescription,
     type ObjectType,
     type ResultOf,
@@ -258,7 +259,7 @@ function toldKey(person: Subject, thread: string): string {
 export function controlState(
     store: ObjectStore,
     declared: NotificationType,
-): Pick<ControllerSet, "controllers" | "projections"> {
+): Pick<ObjectControllerSet, "controllers" | "projections"> {
     // run none for a notification of revisions
     const { while: state } = declared.description;
     if (state === undefined) {

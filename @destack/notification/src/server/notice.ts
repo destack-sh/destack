@@ -73,6 +73,7 @@ export function noticeServer(server: NotificationServer): ObjectServer<typeof no
                 reads: [{ table: revision.table, fields: ["changes"] }],
                 by: ["revisionId"],
                 for: { table: revision.table, column: "id" },
+                keys: "changed",
                 reconcile: async (reconciliation) => {
                     // skip a key without a revision
                     const key = schema.identifier("revision").safeParse(reconciliation.key);
