@@ -32,6 +32,7 @@ import {
 } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import {
+    Busy,
     COLLECTION_KIND,
     CollectionDescription,
     type Entry,
@@ -466,14 +467,22 @@ async function run(
     };
 
     // run the bridge's code, and find whose failure it is
+    let answer: JsonValue;
     try {
         const exported = { subpath: `./collection/${collection.name}.handler`, name: method };
 
-        return await environment.run(collection.packageId, exported, [input], { [FETCH]: fetch });
+        answer = await environment.run(collection.packageId, exported, [input], { [FETCH]: fetch });
     } catch (error) {
         const own = Failure.of(error).code === "NOT_FOUND" ? "Uninstalled" : "Invalid";
         throw unavailable(problem ?? own, error);
     }
+
+    // come back later where the provider takes no more requests now
+    if (Busy.safeParse(answer).success) {
+        throw unavailable("Unreachable");
+    }
+
+    return answer;
 }
 
 /** A source's record without its values. */

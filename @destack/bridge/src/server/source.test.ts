@@ -36,6 +36,7 @@ import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
+    type Busy,
     COLLECTION_KIND,
     defineCollection,
     defineSource,
@@ -355,8 +356,10 @@ const entryOf = ({ key, values, version, isLocked }: ApiItem) =>
     });
 
 /** Read what the API answers to a write. */
-const writeOf = ({ status, body }: ProviderResponse): Write => {
-    if (status === 409 || status === 412) {
+const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
+    if (status === 403) {
+        return { kind: "busy" };
+    } else if (status === 409 || status === 412) {
         return { kind: "changed" };
     } else if (status === 422) {
         return { kind: "refused", message: body };
@@ -372,7 +375,10 @@ const writeOf = ({ status, body }: ProviderResponse): Write => {
 /** The code of the items. */
 const itemHandler = items.handle({
     list: async (_input, { fetch }) => {
-        const { body } = await fetch(`${API}/items`);
+        const { status, body } = await fetch(`${API}/items`);
+        if (status === 403) {
+            return { kind: "busy" };
+        }
 
         return {
             root: null,
@@ -496,9 +502,11 @@ async function open() {
         writes: number;
         /** Whether the loan is taken back. */
         isTaken: boolean;
+        /** What is over the limit of the provider. */
+        limited: "nothing" | "writes" | "all";
         /** What happens as a write arrives. */
         onWrite: (() => Promise<void>) | undefined;
-    } = { answers: 0, writes: 0, isTaken: false, onWrite: undefined };
+    } = { answers: 0, writes: 0, isTaken: false, limited: "nothing", onWrite: undefined };
     simulation.network.server("api.example.org").http({
         hostname: "api.example.org",
         port: 443,
@@ -506,6 +514,8 @@ async function open() {
             const key = new URL(request.url).pathname.split("/")[3];
             if (request.headers.get("authorization") !== "key-of-ada") {
                 return new Response(null, { status: 401 });
+            } else if (lost.limited === "all" || (lost.limited === "writes" && key !== undefined)) {
+                return new Response(null, { status: 403 });
             } else if (key === undefined) {
                 return Response.json([...api.values()]);
             }
@@ -1674,6 +1684,39 @@ test("leave what is the space's own, and stop as a person decides", async () => 
         writes: 1,
         dueAt: null,
         isEnded: true,
+    });
+});
+
+test("send a change once the provider takes requests again", async () => {
+    // change an item while the provider takes no writes, then no requests at all
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    const values = { title: "One", notes: "" };
+    api.set("a", { key: "a", values, version: 1, isLocked: false });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const { id, revision } = nth(await entries.findMany({ scope }), 0);
+    const state = async () => {
+        const { conditions, refused } = nth(await sources.findMany({ scope }), 0);
+
+        return [api.get("a")?.values.title, conditions["synced"]?.reason, refused];
+    };
+    const states: Record<string, unknown> = {};
+    lost.limited = "writes";
+    await entries.update({ spaceId: scope, id, revision, title: "Two" });
+    await settle();
+    states["writes"] = await state();
+    for (const limited of ["all", "nothing"] as const) {
+        lost.limited = limited;
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        states[limited] = await state();
+    }
+    expect(states).toEqual({
+        writes: ["One", "Unreachable", []],
+        all: ["One", "Unreachable", []],
+        nothing: ["Two", "Synced", []],
     });
 });
 

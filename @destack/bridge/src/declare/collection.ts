@@ -59,6 +59,11 @@ export const Listing = schema.object({
 /** The result of a collection's list. */
 export type Listing = schema.Infer<typeof Listing>;
 
+/** What a provider answers to any request while it takes no more of them. */
+export const Busy = schema.object({ kind: schema.literal("busy") });
+/** What a provider answers while it takes no more requests. */
+export type Busy = schema.Infer<typeof Busy>;
+
 /** The input of a collection's list. */
 export const ListInput = schema.object({
     /** The address of the followed thing. */
@@ -183,16 +188,16 @@ export interface CollectionContext {
     ) => Promise<ProviderResponse>;
 }
 
-/** The code of a collection's methods. */
+/** The code of a collection's methods, each answering "busy" where the provider has a limit. */
 export interface CollectionHandler {
     /** List what changed since a cursor. */
-    readonly list: (input: ListInput, context: CollectionContext) => Promise<Listing>;
+    readonly list: (input: ListInput, context: CollectionContext) => Promise<Listing | Busy>;
     /** Create an entry, answering "changed" where the provider has one of that key. */
-    readonly create?: (input: CreateInput, context: CollectionContext) => Promise<Write>;
+    readonly create?: (input: CreateInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Change values of an entry, answering "changed" where the provider has another version. */
-    readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write>;
+    readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Remove an entry, one that is gone already included. */
-    readonly remove?: (input: RemoveInput, context: CollectionContext) => Promise<Write>;
+    readonly remove?: (input: RemoveInput, context: CollectionContext) => Promise<Write | Busy>;
 }
 
 /** A method of a collection as its module exports it. */
@@ -314,15 +319,17 @@ function exported<Input extends schema.Schema, Output extends schema.Schema>(
     method: (
         input: schema.Infer<Input>,
         context: CollectionContext,
-    ) => Promise<schema.Infer<Output>>,
+    ) => Promise<schema.Infer<Output> | Busy>,
 ): CollectionExport {
+    const answered = schema.union([output, Busy]);
+
     return async (given, call) => {
         const answer = await method(input.parse(given), {
             fetch: async (url, request = {}) =>
                 ProviderResponse.parse(await call(FETCH, { url, ...request })),
         });
 
-        return JsonValue.of(output.parse(answer));
+        return JsonValue.of(answered.parse(answer));
     };
 }
 

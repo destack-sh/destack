@@ -150,6 +150,7 @@ Where both sides changed a value, the server sends the one of the space, and the
 | `"written"` | the provider has `entry` now, or removed it       | notes it                      |
 | `"changed"` | it has another version, or an entry of that `key` | reads first, then sends again |
 | `"refused"` | it does not take the values, and says why         | keeps the value, notes why    |
+| `"busy"`    | it takes no more requests now                     | sends it later                |
 
 ### Sources
 
