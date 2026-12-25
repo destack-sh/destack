@@ -418,6 +418,15 @@ export const Expression = {
         return found;
     },
 
+    /** List the related columns a rollup reads, none for a count. */
+    rollupColumns(rollup: RollupExpression | RelationRollup): readonly string[] {
+        if (rollup.function === "first" || rollup.function === "last") {
+            return [rollup.column, rollup.by];
+        }
+
+        return rollup.function === "count" || rollup.column === undefined ? [] : [rollup.column];
+    },
+
     /** List the columns an expression reads. */
     columns(expression: Expression): Set<string> {
         const names = new Set<string>();

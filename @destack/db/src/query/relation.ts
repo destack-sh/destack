@@ -7,7 +7,12 @@ import { Condition } from "./condition.ts";
 import { Order } from "./order.ts";
 import type { Extras, Namespace } from "./namespace.ts";
 import type { ColumnDefinition, Column } from "../table/column.ts";
-import type { Rollup, RollupEnd, RollupExpression } from "../expression/expression.ts";
+import {
+    Expression,
+    type Rollup,
+    type RollupEnd,
+    type RollupExpression,
+} from "../expression/expression.ts";
 
 /** How related rows join a row of a relation's table. */
 export type Path =
@@ -75,8 +80,19 @@ export interface RelationColumn {
 /** A relation joining its rows by a key or through a join table. */
 type RelationJoin = Relation & { readonly on: KeyPath | JunctionPath };
 
-/** The rows a relational read includes of a table along a path, every row when absent. */
-export type Filter = (table: Table, path: Path) => SQL | undefined;
+/** The rows a relational read includes of a relation, by the columns it reads. */
+export interface RelationFilter {
+    /** The condition on the related rows. */
+    readonly rows: SQL;
+    /** The condition on a junction path's join rows. */
+    readonly joins: SQL;
+    /** Find the filter of a relation of the related rows. */
+    readonly relation: (
+        via: string,
+        where: Condition,
+        columns: readonly string[],
+    ) => RelationFilter | undefined;
+}
 
 /** A database's relations by table, and the tables relational reads use. */
 export class Relations<
@@ -117,7 +133,11 @@ export class Relations<
     }
 
     /** List what a table's conditions and computed values read through relations, as subqueries. */
-    namespace(table: Table, extras: Extras = {}, filter: Filter = () => undefined): Namespace {
+    namespace(
+        table: Table,
+        extras: Extras = {},
+        filter: RelationFilter["relation"] = () => undefined,
+    ): Namespace {
         const subquery = new Subquery(this, table, filter);
 
         return {
@@ -168,11 +188,11 @@ class Subquery {
     readonly #relations: Relations;
     /** The table whose rows the subqueries correlate to. */
     readonly #table: Table;
-    /** The rows the read includes of each table along a path. */
-    readonly #filter: Filter;
+    /** The rows the read includes of each relation. */
+    readonly #filter: RelationFilter["relation"];
 
     /** Read a table's related rows through the relations, within the filter's rows. */
-    constructor(relations: Relations, table: Table, filter: Filter) {
+    constructor(relations: Relations, table: Table, filter: RelationFilter["relation"]) {
         this.#relations = relations;
         this.#table = table;
         this.#filter = filter;
@@ -182,10 +202,11 @@ class Subquery {
     exists(via: string, where: Condition): SQL {
         // name the related rows' values the row's column takes
         const relation = this.#joined(via);
+        const filter = this.#filter(via, where, []);
         const target = relation.table[TABLE];
         const related = (column: string) =>
             sql`SELECT ${target.column(column)} FROM ${relation.table} WHERE ${target.column(column)} IS NOT NULL
-                AND ${this.#related(relation, where)}`;
+                AND ${this.#related(relation, where, filter)}`;
         const on = relation.on;
 
         // test the row's key among the related values
@@ -200,7 +221,7 @@ class Subquery {
             const parent = this.#table[TABLE].column(on.from.key);
 
             return sql`(${parent} IS NOT NULL AND ${parent} IN (SELECT ${through.column(on.from.column)} FROM ${on.table}
-                WHERE ${through.column(on.from.column)} IS NOT NULL AND ${this.#through(on)}
+                WHERE ${through.column(on.from.column)} IS NOT NULL AND ${filter?.joins ?? sql`true`}
                 AND ${through.column(on.to.column)} IN (${related(on.to.key)})))`;
         }
     }
@@ -234,9 +255,13 @@ class Subquery {
             );
         }
 
+        // read it of the row the filter includes
+        const where = {};
+        const filter = this.#filter(via, where, [column]);
+
         return {
             definition: read.definition,
-            value: sql`(SELECT ${read} FROM ${relation.table} WHERE ${this.#join(relation)} AND ${this.#related(relation, {})})`,
+            value: sql`(SELECT ${read} FROM ${relation.table} WHERE ${this.#join(relation, filter)} AND ${this.#related(relation, where, filter)})`,
         };
     }
 
@@ -266,7 +291,8 @@ class Subquery {
         }
 
         // take the value of the first or last row
-        const related = sql`FROM ${relation.table} WHERE ${this.#join(relation)} AND ${this.#related(relation, where)}`;
+        const filter = this.#filter(via, where, Expression.rollupColumns(rollup));
+        const related = sql`FROM ${relation.table} WHERE ${this.#join(relation, filter)} AND ${this.#related(relation, where, filter)}`;
         if (rollup.function === "first" || rollup.function === "last") {
             const end = present(read, `a ${rollup.function} rollup's column`);
             const order = this.#endOrder(rollup, relation.table);
@@ -323,7 +349,7 @@ class Subquery {
     }
 
     /** Render the join of a related row to the table's row. */
-    #join(relation: RelationJoin): SQL {
+    #join(relation: RelationJoin, filter: RelationFilter | undefined): SQL {
         // match the row's key
         const target = relation.table[TABLE];
         const on = relation.on;
@@ -335,24 +361,19 @@ class Subquery {
             const through = on.table[TABLE];
 
             return sql`${target.column(on.to.key)} IN (SELECT ${through.column(on.to.column)} FROM ${on.table}
-                WHERE ${through.column(on.from.column)} = ${this.#table[TABLE].column(on.from.key)} AND ${this.#through(on)})`;
+                WHERE ${through.column(on.from.column)} = ${this.#table[TABLE].column(on.from.key)} AND ${filter?.joins ?? sql`true`})`;
         }
     }
 
     /** Render the filter's related rows, meeting the relation's and another condition. */
-    #related(relation: Relation, where: Condition): SQL {
+    #related(relation: Relation, where: Condition, filter: RelationFilter | undefined): SQL {
         // meet both conditions in the related table's namespace, on the rows the filter includes
         const joined = relation.where === undefined ? where : { AND: [relation.where, where] };
         const condition = relation.table[TABLE].condition(joined);
-        const namespace = this.#relations.namespace(relation.table, {}, this.#filter);
+        const namespace = this.#relations.namespace(relation.table, {}, filter?.relation);
         const rendered = Condition.render(condition, relation.table, namespace);
 
-        return sql`${rendered} AND ${this.#filter(relation.table, relation.on) ?? sql`true`}`;
-    }
-
-    /** Render the join rows the filter includes. */
-    #through(path: JunctionPath): SQL {
-        return this.#filter(path.table, path) ?? sql`true`;
+        return sql`${rendered} AND ${filter?.rows ?? sql`true`}`;
     }
 }
 
