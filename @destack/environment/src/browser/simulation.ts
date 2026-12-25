@@ -290,6 +290,10 @@ export class SimulatedDisplay implements Display {
     #visibility: DocumentVisibilityState = "visible";
     /** What waits for the page to be visible or hidden. */
     readonly #waiting = new Map<() => void, DocumentVisibilityState>();
+    /** The listeners to call as the page leaves. */
+    readonly #leaving = new Set<() => void>();
+    /** The listeners to call as the page comes back. */
+    readonly #returning = new Set<() => void>();
 
     /** Show frames on a clock, matching the given media queries. */
     constructor(clock: SimulatedClock, media: Readonly<Record<string, boolean>>) {
@@ -346,6 +350,34 @@ export class SimulatedDisplay implements Display {
             await (signal === undefined ? promise : abortable(promise, signal));
         } finally {
             this.#waiting.delete(resolve);
+        }
+    }
+
+    /** Call a listener each time the page leaves, until disposed. */
+    onLeave(listener: () => void): Disposable {
+        this.#leaving.add(listener);
+
+        return { [Symbol.dispose]: () => void this.#leaving.delete(listener) };
+    }
+
+    /** Call a listener each time the page comes back, until disposed. */
+    onReturn(listener: () => void): Disposable {
+        this.#returning.add(listener);
+
+        return { [Symbol.dispose]: () => void this.#returning.delete(listener) };
+    }
+
+    /** Take the page away, as a person does who opens another address. */
+    leave(): void {
+        for (const listener of this.#leaving) {
+            listener();
+        }
+    }
+
+    /** Bring the page back from the page cache, as a person does who goes back. */
+    return(): void {
+        for (const listener of this.#returning) {
+            listener();
         }
     }
 

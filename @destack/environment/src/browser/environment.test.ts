@@ -123,6 +123,32 @@ test("wait until a page is hidden or visible", async () => {
     expect(seen).toEqual(["visible", "hidden"]);
 });
 
+test("follow a page leaving and returning", () => {
+    // follow a page twice, then leave and return with one listener of each disposed
+    const { display } = new BrowserSimulation(testSimulation()).environment("tab");
+    const told: string[] = [];
+    const first = [
+        display.onLeave(() => told.push("first leaves")),
+        display.onReturn(() => told.push("first returns")),
+    ];
+    display.onLeave(() => told.push("second leaves"));
+    display.onReturn(() => told.push("second returns"));
+    display.leave();
+    display.return();
+    first.forEach((each) => each[Symbol.dispose]());
+    display.leave();
+    display.return();
+
+    expect(told).toEqual([
+        "first leaves",
+        "second leaves",
+        "first returns",
+        "second returns",
+        "second leaves",
+        "second returns",
+    ]);
+});
+
 test("grant locks across tabs", async () => {
     // hold an exclusive lock on one tab while the others ask for it
     const simulation = testSimulation({ seed: 1, start: START });
