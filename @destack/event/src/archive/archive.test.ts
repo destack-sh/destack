@@ -1114,6 +1114,29 @@ test("refuse data in conditions, groups and measures", async () => {
     ]);
 });
 
+test("refuse to fold text", async () => {
+    // fold a text key by each fold that reads numbers
+    const { store } = await open();
+    const filter = { scopes: ["space-1"] } as const;
+    const folds = ["sum", "count", "min", "max", "average", "last"] as const;
+    const refused = await Promise.all(
+        folds.map((fold) => refusal(store.series(reading, filter, { fold, measure: "meter" }))),
+    );
+
+    // refuse each, and count the distinct values
+    expect(refused).toEqual(
+        folds.map((fold) => [
+            "BAD_REQUEST",
+            "SERIES_INVALID",
+            `series '${fold}' is invalid: cannot fold text key 'meter'`,
+        ]),
+    );
+    await store.append(reading, [measured("a", 1, "db.bytes", 10), measured("b", 2, "cpu", 5)]);
+    expect(await store.series(reading, filter, { fold: "unique", measure: "meter" })).toEqual([
+        { group: {}, steps: [{ start: 0, value: 2, events: 2 }] },
+    ]);
+});
+
 test("read rows as events", () => {
     const event = {
         scope: "space-1",

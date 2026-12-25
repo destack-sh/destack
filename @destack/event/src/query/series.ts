@@ -1,4 +1,4 @@
-import { type EventKeyFields, EventTime } from "../kind/kind.ts";
+import { type EventKeyFields, type EventKind, EventTime } from "../kind/kind.ts";
 import { Histogram } from "../kind/histogram.ts";
 import { EventError } from "../error/index.ts";
 
@@ -30,6 +30,20 @@ export const Fold = {
     /** Report whether a fold reads a quantile of the kind's distributions. */
     isQuantile(fold: Fold): fold is QuantileFold {
         return Object.hasOwn(QUANTILES, fold);
+    },
+
+    /** Refuse to fold a text key, except to count its distinct values. */
+    check(fold: Fold, kind: EventKind, measure: string | undefined): void {
+        const isText =
+            measure === "scope" ||
+            measure === "id" ||
+            (measure !== undefined && kind.keyTypes[measure] === "text");
+        if (isText && fold !== "unique") {
+            throw EventError.of(
+                "SERIES_INVALID",
+                `series '${fold}' is invalid: cannot fold text key '${measure}'`,
+            );
+        }
     },
 };
 

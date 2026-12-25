@@ -493,6 +493,9 @@ export class EventStore {
             );
         }
 
+        // refuse a fold of text
+        Fold.check(fold, kind, measure);
+
         // fold the hot events in SQL and the flushed ones in turn
         if (fold !== "last" && fold !== "unique" && !isQuantile) {
             const { hot, flushed } = await this.#snapshot(
