@@ -22,7 +22,7 @@ import { account, accountTable, homeMappings, mappings, node, policies } from ".
 import { openDatabase, openFixture, sessionCredential } from "../test/database.ts";
 import { listRows } from "../test/listing.ts";
 
-test("show relationships to readers", async () => {
+test("show relationships to their granters and subjects", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
@@ -95,11 +95,11 @@ test("show relationships to readers", async () => {
         groups: [],
     };
 
-    // show every relationship to the reader, the auditor to its granter and itself only
-    expect(await visible(carol)).toEqual(["b:bob", "b:carol"]);
-    expect(await visible(fixture.bob)).toEqual(["b:bob", "b:carol"]);
+    // show every relationship to the granter, and each reader their own
     expect(await visible(fixture.alice)).toEqual(["b:bob", "b:carol", "b:dave"]);
-    expect(await visible(dave)).toEqual(["b:bob", "b:carol", "b:dave"]);
+    expect(await visible(carol)).toEqual(["b:carol"]);
+    expect(await visible(fixture.bob)).toEqual(["b:bob"]);
+    expect(await visible(dave)).toEqual(["b:dave"]);
 });
 
 test("show invitations", async () => {

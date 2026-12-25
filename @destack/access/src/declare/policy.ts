@@ -71,11 +71,11 @@ export class Policy<
         PolicyDescription.parse(this.definition);
     }
 
-    /** The permission to see relationships: the declared one, else `read` if the type has it. */
+    /** The permission to see everyone's relationships: the declared one, else the one to grant. */
     get visibility(): string | undefined {
-        const { relationships, permissions } = this.definition;
+        const { relationships, grantedBy } = this.definition;
 
-        return relationships?.read ?? (Object.hasOwn(permissions, "read") ? "read" : undefined);
+        return relationships?.read ?? grantedBy;
     }
 
     /** Qualify the declared subject types by package and freeze a copy of the rules. */

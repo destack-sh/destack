@@ -30,7 +30,14 @@ export const accessTables: readonly Table[] = [
 
 /** The mappings of access's tables. */
 export const ACCESS_MAPPINGS: readonly TableMapping[] = [
-    { policy: role, table: accessRole, id: "id", scope: "scope", attributes: {}, relations: {} },
+    {
+        policy: role,
+        table: accessRole,
+        id: "id",
+        scope: "scope",
+        attributes: { scope: "scope" },
+        relations: {},
+    },
     {
         policy: rolePermission,
         table: accessRolePermission,

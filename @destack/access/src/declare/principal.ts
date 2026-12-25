@@ -1,7 +1,16 @@
 import { DeclarationName } from "@destack/package";
 import { type DigestCrypto, Identifier, type JsonObject, schema, type Uuid } from "@destack/schema";
 import { type ObjectReference, Scope, SYNC_PACKAGE, type Subject } from "@destack/sync";
-import { grantersOf, none, relation, readersOf, through, union } from "./expression.ts";
+import {
+    grantersOf,
+    member,
+    none,
+    readersOf,
+    relation,
+    resource,
+    through,
+    union,
+} from "./expression.ts";
 import { Policy } from "./policy.ts";
 
 /** Destack's installation namespace: the DNS namespace's UUIDv8 of installation.destack.app. */
@@ -107,10 +116,12 @@ export const anyone = new Policy(OWNER, { name: "anyone", permissions: {} });
 /** A named set of permissions, including the permissions of the roles it includes. */
 export const role = new Policy(OWNER, {
     name: "role",
+    attributes: { scope: "string" },
     relations: { includes: { subjects: ["role"] } },
     permissions: {
         create: none(),
-        read: none(),
+        // show the universe's roles to anyone, and a scope's own to its members
+        read: union(resource({ scope: Scope.universe.id }), member()),
         write: none(),
         delete: none(),
         manage: none(),
