@@ -166,7 +166,8 @@ postgres action:
     #!/usr/bin/env bash
     set -euo pipefail
     bin="$(brew --prefix postgresql@18)/bin"
-    data=target/postgres
+    # keep the data beside the universes, as every checkout shares one server
+    data="$HOME/.destack-postgres"
     # reuse a running server, else start the local one
     if [ "{{action}}" = up ]; then
         pg_isready --host 127.0.0.1 --port 55432 >/dev/null 2>&1 || "$bin/pg_ctl" --pgdata "$data" status >/dev/null 2>&1 || just postgres start
