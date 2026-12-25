@@ -807,10 +807,10 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 title,
             });
 
-    // render a cell's cards: a column's, or a lane's under a column
-    const cards = (group: ObjectGroup<Row>) => (
+    // render the cards of a column, or of a lane under it
+    const cards = (group: Accessor<ObjectGroup<Row>>) => (
         <board.BoardColumnContent
-            each={group.rows}
+            each={group().rows}
             itemKey={(row) => row.id}
             estimateSize={() => CARD_HEIGHT}
             textOf={textOf}
@@ -869,7 +869,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                                     <Show when={create !== undefined}>
                                         <board.BoardComposer position="start" />
                                     </Show>
-                                    {cards(group())}
+                                    {cards(group)}
                                     <Show when={create !== undefined}>
                                         <board.BoardComposer />
                                     </Show>
@@ -903,7 +903,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                                 <For each={groups()} keyed={(group) => group.key}>
                                     {(group) => (
                                         <board.BoardLaneCell column={group().key}>
-                                            {cards(group().cell(lane()))}
+                                            {cards(() => group().cell(lane()))}
                                             <Show when={create !== undefined}>
                                                 <board.BoardComposer />
                                             </Show>

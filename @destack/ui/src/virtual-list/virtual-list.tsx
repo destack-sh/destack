@@ -1,4 +1,4 @@
-import { nth, present } from "@destack/schema";
+import { isSameList, nth, present } from "@destack/schema";
 import { stroke } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import {
@@ -457,18 +457,21 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
     };
 
     // read every item's key for the list around
-    const keys = createMemo(() => {
-        // read none without a list around or items
-        const collection = items();
-        if (host === null || collection === undefined) {
-            return [];
-        }
+    const keys = createMemo(
+        () => {
+            // read none without a list around or items
+            const collection = items();
+            if (host === null || collection === undefined) {
+                return [];
+            }
 
-        // key each item as the items stand now
-        const key = collection.key();
+            // key each item as the items stand now
+            const key = collection.key();
 
-        return Array.from({ length: collection.count() }, (_, index) => String(key(index)));
-    });
+            return Array.from({ length: collection.count() }, (_, index) => String(key(index)));
+        },
+        { equals: isSameList },
+    );
     const positions = createMemo(() => new Map(keys().map((key, index) => [key, index] as const)));
     const persisted = createMemo((previous: readonly number[] | undefined) => {
         // find the index of each key a list around asks for
