@@ -125,7 +125,7 @@ export const PolicyDescription = schema.object({
         })
         .exactOptional(),
     /** The objects that take only the roles bound on themselves, not their containers'. */
-    limit: Condition.schema.exactOptional(),
+    private: Condition.schema.exactOptional(),
     /** The permissions that apply only after the authentication each requires. */
     elevated: schema.record(AccessName, Elevation.schema).exactOptional(),
     /** Permissions that stay available while the scope is suspended. */

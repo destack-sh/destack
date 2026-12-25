@@ -299,16 +299,16 @@ export const Shareable = {
     },
 
     /** Read the objects of a type that take only the roles on themselves, absent for none. */
-    limit(definition: ObjectDefinition): Condition | undefined {
-        // limit the declared objects, and on a role-shared type but a scope, the limited ones
+    private(definition: ObjectDefinition): Condition | undefined {
+        // take the declared ones, and on a role-shared type but a scope, those with a limit
         const isLimiting = Shareable.of(definition) !== undefined && definition.isScope !== true;
-        const limits = [
-            ...(definition.limit === undefined ? [] : [definition.limit]),
+        const conditions = [
+            ...(definition.private === undefined ? [] : [definition.private]),
             ...(isLimiting ? [LIMITED] : []),
         ];
-        const [only] = limits;
+        const [only] = conditions;
 
-        return limits.length > 1 ? { OR: limits } : only;
+        return conditions.length > 1 ? { OR: conditions } : only;
     },
 
     /** Permit an object's owner while they are a member of its scope, and a scope's always. */

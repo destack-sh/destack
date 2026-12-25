@@ -133,7 +133,7 @@ export class Graph {
         return [];
     }
 
-    /** List the arrows from a type to what its objects are in, where that can be limited. */
+    /** List the arrows from a type to what its objects are in, where that can be private. */
     containers(mapping: TableMapping): readonly Arrow[] {
         return this.#schema.containerRelations(mapping).flatMap((name) => {
             // take each type of the relation stored here but the scopes, any type of an open one
@@ -225,7 +225,7 @@ export class Graph {
         return isStepped;
     }
 
-    /** Report whether an object of any type decides if a type's objects are in a limited one. */
+    /** Report whether an object of any type decides if a type's objects are in a private one. */
     isSteppedOpen(mapping: TableMapping): boolean {
         return this.enclosing(mapping).some((each) =>
             this.containers(each).some(({ type }) => type !== undefined),

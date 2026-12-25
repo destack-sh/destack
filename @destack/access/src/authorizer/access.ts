@@ -966,13 +966,14 @@ export class Access {
             return false;
         }
 
-        // check the gates, then the chain, whose roles leave out what is limited
+        // check the gates, then the chain, whose roles leave out what is private
         const mapping = this.#authorizer.schema.mapping(permission);
-        const isLimitable = mapping !== undefined && this.#authorizer.schema.isLimitable(mapping);
+        const hasPrivateRows =
+            mapping !== undefined && this.#authorizer.schema.hasPrivateRows(mapping);
 
         return (
             this.blocked(permission) === undefined &&
-            (isLimitable ? this.owns(permission) : this.has(permission))
+            (hasPrivateRows ? this.owns(permission) : this.has(permission))
         );
     }
 

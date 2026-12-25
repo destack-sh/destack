@@ -519,7 +519,7 @@ export const ObjectPolicy = {
         const { relations, permissions, derived, policies } = rules;
         const gate = Shareable.gate(definition);
         const roles = Shareable.of(definition);
-        const limit = Shareable.limit(definition);
+        const condition = Shareable.private(definition);
 
         return new Policy(represented?.package ?? owner, {
             name: definition.name,
@@ -554,7 +554,7 @@ export const ObjectPolicy = {
                 : { relationships: definition.relationships }),
             ...(definition.reserved === undefined ? {} : { reserved: definition.reserved }),
             ...(roles === undefined ? {} : { roles: { isPublic: roles.isPublic === true } }),
-            ...(limit === undefined ? {} : { limit }),
+            ...(condition === undefined ? {} : { private: condition }),
             ...(definition.elevated === undefined ? {} : { elevated: definition.elevated }),
             ...(definition.suspended === undefined ? {} : { suspended: definition.suspended }),
             ...(definition.moving === undefined ? {} : { moving: definition.moving }),

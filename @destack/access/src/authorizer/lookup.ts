@@ -305,7 +305,7 @@ export class Lookup implements Related {
         ))`;
     }
 
-    /** Reach the rows with no limited or missing object on the way up through what they are in. */
+    /** Reach the rows with no private or missing object on the way up through what they are in. */
     #openAbove(mapping: TableMapping, row: Table): SQL {
         // step from the row, then from each object, to what it is in
         const { schema: declared } = this.#authorizer;
@@ -322,19 +322,19 @@ export class Lookup implements Related {
                 ),
         );
 
-        // find an object on the way that is limited or gone
+        // find an object on the way that is private or gone
         const closed = types.map((source) => {
-            // match an object of the type that is gone or limited
+            // match an object of the type that is gone or private
             this.#rule.record(source.table);
             const object = this.#rule.alias(source.table, "access_candidate_container");
-            const limit = this.#rule.limit(source, object);
+            const isPrivate = this.#rule.isPrivate(source, object);
 
             return sql`(${up}.node = ${Rule.typeKey(source)} AND NOT EXISTS (
                 SELECT 1 FROM ${this.#rule.from(object)}
                 WHERE ${TableMapping.scopeColumn(object, source)} = ${up}.scope
                     AND ${TableMapping.column(object, source.id)} = ${up}.id
                     AND ${Rule.typed(source, object)}
-                    AND ${limit === undefined ? sql`true` : sql`NOT coalesce(${limit}, false)`}
+                    AND ${isPrivate === undefined ? sql`true` : sql`NOT coalesce(${isPrivate}, false)`}
             ))`;
         });
 
@@ -536,9 +536,9 @@ export class Lookup implements Related {
         const reached = sql`SELECT ${TableMapping.scopeColumn(step, mapping)} AS scope, ${TableMapping.column(step, mapping.id)} AS id FROM ${this.#rule.from(step)}`;
         const parent = TableMapping.column(step, column);
 
-        // stop the walk at limited rows
-        const limit = this.#rule.limit(mapping, step);
-        const open = limit === undefined ? sql`true` : sql`NOT ${limit}`;
+        // stop the walk at private rows
+        const isPrivate = this.#rule.isPrivate(mapping, step);
+        const open = isPrivate === undefined ? sql`true` : sql`NOT ${isPrivate}`;
 
         // match a row in a start, or in a row the walk reached, one walk for all rows
         const scope = TableMapping.scopeColumn(row, mapping);

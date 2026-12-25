@@ -24,7 +24,7 @@ export const GrantFailure = schema.enum([
     "expired",
     "linkDigest",
     "member",
-    "limited",
+    "private",
     "rule",
 ]);
 /** Why a relation or role of the caller does not give a permission. */

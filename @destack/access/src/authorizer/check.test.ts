@@ -23,7 +23,7 @@ import {
     cell,
     entity,
     group,
-    limitedNode,
+    privateNode,
     item,
     mappings,
     node,
@@ -127,7 +127,7 @@ async function explained(
     };
 }
 
-test.each(["rows", "a tree", "a limited tree"] as const)(
+test.each(["rows", "a tree", "a private tree"] as const)(
     "decide like permission queries over %s",
     async (over) => {
         const fixture = await openFixture();
@@ -135,13 +135,13 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
         const { database, environment } = fixture;
         const snapshot = database.snapshot();
 
-        // read roles on ancestors from the rows, through the tree, or through a tree with limits
+        // read roles on ancestors from the rows, through the tree, or through a tree with private nodes
         const inTree = mappings.map((mapping) =>
             mapping.policy === node ? { ...mapping, parent: "parent" } : mapping,
         );
-        const inLimitedTree = inTree.map((mapping) =>
+        const inPrivateTree = inTree.map((mapping) =>
             mapping.policy === node
-                ? { ...mapping, policy: limitedNode, attributes: { protected: "protected" } }
+                ? { ...mapping, policy: privateNode, attributes: { protected: "protected" } }
                 : mapping,
         );
         const authorizer =
@@ -150,8 +150,8 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                 : over === "a tree"
                   ? new Authorizer(policies, inTree)
                   : new Authorizer(
-                        policies.map((policy) => (policy === node ? limitedNode : policy)),
-                        inLimitedTree,
+                        policies.map((policy) => (policy === node ? privateNode : policy)),
+                        inPrivateTree,
                     );
 
         // define a role that reads and edits nodes and reads cells across types

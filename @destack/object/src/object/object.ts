@@ -742,7 +742,7 @@ export interface ObjectDefinition<
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly NoInfer<Granted>[];
     /** The objects that take only the roles bound on themselves, not their containers'. */
-    readonly limit?: Condition;
+    readonly private?: Condition;
     /** Sensitive permissions that apply only after the authentication each requires. */
     readonly elevated?: Readonly<Partial<Record<NoInfer<Granted>, Elevation>>>;
     /** The permission every column but the identity and the shown columns needs. */
@@ -7120,7 +7120,7 @@ type Checked<Definition extends ObjectDefinition> = ObjectTraits<
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly DefinedPermissions<Definition>[];
     /** The objects that take only the roles bound on themselves, not their containers'. */
-    readonly limit?: Condition;
+    readonly private?: Condition;
     /** Sensitive permissions that apply only after the authentication each requires. */
     readonly elevated?: Readonly<Partial<Record<DefinedPermissions<Definition>, Elevation>>>;
     /** Permissions available while the object's scope is suspended. */
@@ -7408,7 +7408,7 @@ export interface ObjectAccess {
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: NonNullable<ObjectDefinition["reserved"]>;
     /** The objects that take only the roles bound on themselves, not their containers'. */
-    readonly limit?: NonNullable<ObjectDefinition["limit"]>;
+    readonly private?: NonNullable<ObjectDefinition["private"]>;
     /** An access type whose identity the objects take. */
     readonly represents?: NonNullable<ObjectDefinition["represents"]>;
     /** Sensitive permissions that apply only after the authentication each requires. */

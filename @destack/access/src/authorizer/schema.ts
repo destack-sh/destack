@@ -162,11 +162,11 @@ export class AccessSchema {
     /** The permissions accepted as sets on enclosed scopes, by enclosing type and permission. */
     readonly #enclosed: Map<string, PermissionReference[]>;
 
-    /** The role limit checks built so far, by type. */
-    readonly #limits = new Map<string, (row: Row) => boolean>();
+    /** The checks for private rows built so far, by type. */
+    readonly #privateChecks = new Map<string, (row: Row) => boolean>();
     /** How the permissions lead to each other. */
     readonly graph: Graph;
-    /** The relations to what each type's objects are in, where that can be limited. */
+    /** The relations to what each type's objects are in, where that can be private. */
     readonly #containerRelations = new Map<string, readonly string[]>();
 
     /** The scope types that take subject sets from the scopes enclosing them. */
@@ -872,25 +872,25 @@ export class AccessSchema {
     }
 
     /** Decide whether a row takes only the roles on itself, building one check per type. */
-    isLimited(mapping: TableMapping, row: Row): boolean {
+    isPrivate(mapping: TableMapping, row: Row): boolean {
         // reuse the check built before
         const { packageId, name } = mapping.policy.definition;
         const key = ObjectTypeReference.key({ packageId, type: name });
-        const check = this.#limits.get(key) ?? AccessSchema.#limit(mapping);
-        this.#limits.set(key, check);
+        const check = this.#privateChecks.get(key) ?? AccessSchema.#privateCheck(mapping);
+        this.#privateChecks.set(key, check);
 
         return check(row);
     }
 
-    /** Report whether a type's objects, or anything they are in, can be limited. */
-    isLimitable(mapping: TableMapping): boolean {
+    /** Report whether a type's objects, or anything they are in, can be private. */
+    hasPrivateRows(mapping: TableMapping): boolean {
         return (
-            mapping.policy.definition.limit !== undefined ||
+            mapping.policy.definition.private !== undefined ||
             this.containerRelations(mapping).length > 0
         );
     }
 
-    /** List a type's field relations to what its objects are in, where that can be limited. */
+    /** List a type's field relations to what its objects are in, where that can be private. */
     containerRelations(mapping: TableMapping): readonly string[] {
         // reuse the relations found before
         const { packageId, name } = mapping.policy.definition;
@@ -900,7 +900,7 @@ export class AccessSchema {
             return known;
         }
 
-        // keep the relations that lead to a type with a limit
+        // keep the relations that lead to a type with private objects
         const relations = AccessSchema.#within(mapping).filter((relation) =>
             this.#leadsToLimit(mapping, relation, new Set()),
         );
@@ -919,7 +919,7 @@ export class AccessSchema {
         );
     }
 
-    /** Report whether a relation leads to a type with a limit, however many steps away. */
+    /** Report whether a relation leads to a type with private objects, however many steps away. */
     #leadsToLimit(mapping: TableMapping, relation: string, seen: Set<TableMapping>): boolean {
         // take a relation to objects of any type
         if (mapping.relations[relation]?.subject !== undefined) {
@@ -940,22 +940,22 @@ export class AccessSchema {
             seen.add(target);
 
             return (
-                target.policy.definition.limit !== undefined ||
+                target.policy.definition.private !== undefined ||
                 AccessSchema.#within(target).some((next) => this.#leadsToLimit(target, next, seen))
             );
         });
     }
 
-    /** Build whether a row takes only the roles bound on itself, by its type's `limit`. */
-    static #limit(mapping: TableMapping): (row: Row) => boolean {
-        // limit nothing without a condition
-        const limit = mapping.policy.definition.limit;
-        if (limit === undefined) {
+    /** Build whether a row takes only the roles bound on itself, by its type's `private`. */
+    static #privateCheck(mapping: TableMapping): (row: Row) => boolean {
+        // leave every row open without a condition
+        const condition = mapping.policy.definition.private;
+        if (condition === undefined) {
             return () => false;
         }
 
         // match the condition on the row's columns
-        const predicate = mapping.policy.resolve({ kind: "resource", condition: limit });
+        const predicate = mapping.policy.resolve({ kind: "resource", condition });
         const columns = Predicate.rename(predicate, (name) =>
             TableMapping.attribute(mapping, name),
         );

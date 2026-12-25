@@ -143,10 +143,10 @@ const NODE = {
 export const node = new Policy(module1.package, { ...NODE, attributes: {} });
 
 /** Nodes of which the protected ones take only the roles on themselves. */
-export const limitedNode = new Policy(module1.package, {
+export const privateNode = new Policy(module1.package, {
     ...NODE,
     attributes: { protected: "number" },
-    limit: { protected: 1 },
+    private: { protected: 1 },
 });
 
 /** Teams whose single member is in a field. */

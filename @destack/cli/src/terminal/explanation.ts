@@ -20,7 +20,7 @@ const FAILURES: Readonly<Record<GrantFailure, string>> = {
     expired: "expired",
     linkDigest: "needs the link",
     member: "no longer a member of the space",
-    limited: "only people listed there have access",
+    private: "only people listed there have access",
     rule: "a rule keeps it from counting",
 };
 

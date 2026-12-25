@@ -409,7 +409,7 @@ export class Rule {
         return Reach.union([...reached, grants, chained]);
     }
 
-    /** Reach the rows that are neither limited nor in a limited object, decided once for a row. */
+    /** Reach the rows that are neither private nor in a private object, decided once for a row. */
     open(mapping: TableMapping, row: Table): Reach {
         // decide the row on the first question
         const reach = this.#opened.has(row) ? "all" : this.openAt(mapping, row);
@@ -433,20 +433,21 @@ export class Rule {
             : sql`EXISTS (SELECT 1 FROM (SELECT ${open.reach} AS is_open) AS ${open.name} WHERE ${condition})`;
     }
 
-    /** Match a row that is neither limited nor in a limited object, at any depth. */
+    /** Match a row that is neither private nor in a private object, at any depth. */
     openAt(mapping: TableMapping, row: Table): Reach {
         // require the row itself to be open
-        const limit = this.limit(mapping, row);
-        const conditions: Reach[] = limit === undefined ? [] : [sql`NOT coalesce(${limit}, false)`];
+        const isPrivate = this.isPrivate(mapping, row);
+        const conditions: Reach[] =
+            isPrivate === undefined ? [] : [sql`NOT coalesce(${isPrivate}, false)`];
 
         // require each object the row is in to be open
         return Reach.intersection([...conditions, this.related.open(mapping, row)]);
     }
 
-    /** Match the rows that take only the roles on themselves, absent for a type without a limit. */
-    limit(mapping: TableMapping, row: Table): SQL | undefined {
-        // match the type's limit, every row where the table lacks its attributes
-        const condition = mapping.policy.definition.limit;
+    /** Match the rows that take only the roles on themselves, absent for a type without any. */
+    isPrivate(mapping: TableMapping, row: Table): SQL | undefined {
+        // match the type's private rows, every row where the table lacks its attributes
+        const condition = mapping.policy.definition.private;
         if (condition === undefined) {
             return undefined;
         }
@@ -751,11 +752,13 @@ export class Rule {
             return this.#enclosing(expression, mapping, row);
         }
 
-        // reach no limited row through a tree
+        // reach no private row through a tree
         const reached = await this.related.through(expression, mapping, row, seen, cycle);
-        const limit = expression.transitive ? this.limit(mapping, row) : undefined;
+        const isPrivate = expression.transitive ? this.isPrivate(mapping, row) : undefined;
 
-        return limit === undefined ? reached : Reach.intersection([sql`NOT ${limit}`, reached]);
+        return isPrivate === undefined
+            ? reached
+            : Reach.intersection([sql`NOT ${isPrivate}`, reached]);
     }
 
     /** Reach the rows that are the caller's own principal. */
@@ -884,13 +887,13 @@ export class Rule {
             }
         }
 
-        // keep the inherited roles off limited rows
-        const limit = this.limit(mapping, row);
+        // keep the inherited roles off private rows
+        const isPrivate = this.isPrivate(mapping, row);
         const above = Reach.union(inherited);
 
         return Reach.union([
             own,
-            limit === undefined ? above : Reach.intersection([sql`NOT ${limit}`, above]),
+            isPrivate === undefined ? above : Reach.intersection([sql`NOT ${isPrivate}`, above]),
         ]);
     }
 

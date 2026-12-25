@@ -34,7 +34,7 @@ export type QuestionKind =
     | "permission"
     /** Whether the caller's grant gives a permission. */
     | "grant"
-    /** Whether the object, and all it is in, is not limited. */
+    /** Whether the object, and all it is in, is not private. */
     | "open"
     /** Whether a permission is allowed on the object or on one above it. */
     | "above";
@@ -261,12 +261,12 @@ export class Check {
                 }
             }
 
-            // go on to what it leads to, which a limited object takes nothing from
-            const isLimited = this.#authorizer.schema.isLimited(entry.question.mapping, entry.row);
+            // go on to what it leads to, which a private object takes nothing from
+            const isPrivate = this.#authorizer.schema.isPrivate(entry.question.mapping, entry.row);
             for (const leads of entry.leads.values()) {
                 for (const lead of leads) {
-                    const failure = isLimited
-                        ? ("limited" as const)
+                    const failure = isPrivate
+                        ? ("private" as const)
                         : (blocked ?? (lead.isAllowed === true ? undefined : ("rule" as const)));
                     pending.push({
                         entry: lead,
@@ -331,8 +331,8 @@ export class Check {
                 : [];
         });
 
-        // take the caller's relationships on it, and the roles on the scopes unless it is limited
-        const isLimited = declared.isLimited(mapping, row) || !Check.#isOpen(entry);
+        // take the caller's relationships on it, and the roles on the scopes unless it is private
+        const isPrivate = declared.isPrivate(mapping, row) || !Check.#isOpen(entry);
         const related = [object, ...scopes].flatMap((each) =>
             (relationships.get(ObjectReference.key(each)) ?? []).flatMap((relationship) => {
                 // leave out another subject's, and a relation that the question does not ask for
@@ -350,7 +350,7 @@ export class Check {
                 } else if (!authority.matches(relationship.subject)) {
                     return [];
                 }
-                const isCut = isLimited && each !== object;
+                const isCut = isPrivate && each !== object;
                 const failure = isRole
                     ? this.#roleFailure(relationship, permissions, isCut)
                     : new TupleCondition(relationship).failure(this.#access.context);
@@ -405,7 +405,7 @@ export class Check {
 
         return (
             new TupleCondition(binding).failure(context) ??
-            (isCut && !isOwner ? "limited" : undefined)
+            (isCut && !isOwner ? "private" : undefined)
         );
     }
 
@@ -723,7 +723,7 @@ export class Check {
         }
     }
 
-    /** Answer entries that lead back to themselves: open until one is limited, else refused. */
+    /** Answer entries that lead back to themselves: open until one is private, else refused. */
     async #settle(entries: readonly Entry[]): Promise<void> {
         // ask again until the answers stay the same, at most once for each entry
         let assumed = new Map(entries.map((entry) => [entry, entry.question.kind === "open"]));
@@ -1081,14 +1081,16 @@ class Answer implements Related {
                     isRelated: true,
                 });
             case "above": {
-                // take the permission on the object, or on one above an unlimited object
+                // take the permission on the object, or on one above an open object
                 const own = await this.permission(permission, mapping, row, new Set());
-                const limit = rule.limit(mapping, row);
+                const isPrivate = rule.isPrivate(mapping, row);
                 const above = this.#allowed("above", arrow === undefined ? [] : [arrow], row);
 
                 return Reach.union([
                     own,
-                    limit === undefined ? above : Reach.intersection([sql`NOT ${limit}`, above]),
+                    isPrivate === undefined
+                        ? above
+                        : Reach.intersection([sql`NOT ${isPrivate}`, above]),
                 ]);
             }
         }
