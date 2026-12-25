@@ -67,7 +67,7 @@
     "test": {
         "databases": ["sqlite"],
         "overrides": [
-            { "files": ["src/computer/storage.test.ts"], "databases": ["sqlite", "postgresql"] }
+            { "files": ["src/bun/storage.test.ts"], "databases": ["sqlite", "postgresql"] }
         ]
     },
     "check": {
