@@ -154,7 +154,7 @@ import { Method } from "../method/method.ts";
 import { LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
-import { ObjectController } from "../object/controller.ts";
+import { ObjectController, type ObjectControllerSet } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
 import { Merge } from "../trait/mergeable.ts";
 import { type SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
@@ -197,7 +197,7 @@ import { RelationName } from "../query/name.ts";
 const PROCESS_SYSTEM = "destack.process";
 
 /** The prefix of the positions of the store loop's sets in the log. */
-const POSITION_PREFIX = "control:";
+const POSITION_PREFIX = "controller:";
 
 /** A row read by its identifier alone. */
 const Identified = schema.looseObject({ id: schema.string() });
@@ -4504,7 +4504,7 @@ export class ObjectStore {
     }
 
     /** List the store's job sets: the replicas' sync, then the store's and each package's. */
-    control(): readonly ControllerSet[] {
+    control(): readonly ObjectControllerSet[] {
         // sync the replicas at once
         const { subscriber } = this;
         const syncing = this.syncing();
@@ -4535,26 +4535,28 @@ export class ObjectStore {
                 .filter((object) => !servedIds.has(object.package.id))
                 .map((object) => [object.package.id, object.package]),
         );
-        const own = [...unserved.values()].map((each): ControllerSet => ({
-            ...this.#objectControl((packageId) => packageId === each.id),
-            activation: synced,
-            position: `${POSITION_PREFIX}${each.id}@${each.version}`,
-        }));
+        const own = [...unserved.values()].flatMap((each) =>
+            ObjectStore.#setsOf(
+                this.#objectControl(each.id),
+                { release: `${each.id}@${each.version}`, changes: each.id },
+                synced,
+            ),
+        );
 
         // run each package's jobs once synced and its installation activated
-        const packages = served.map((entry): ControllerSet => {
+        const packages = served.flatMap((entry) => {
             // read the package's types' jobs
-            const objects = this.#objectControl((packageId) => packageId === entry.package.id);
+            const { id, version } = entry.package;
             const activation = entry.server?.activation;
 
-            return {
-                ...objects,
-                activation: async (signal) => {
+            return ObjectStore.#setsOf(
+                this.#objectControl(id),
+                { release: `${id}@${version}`, changes: id },
+                async (signal) => {
                     await synced(signal);
                     await activation?.(signal);
                 },
-                position: `${POSITION_PREFIX}${entry.package.id}@${entry.package.version}`,
-            };
+            );
         });
 
         // push each target's published types in one stream, again once a package's version changes
@@ -4663,10 +4665,11 @@ export class ObjectStore {
         digest: string,
         process: (() => readonly ControllerSet[]) | undefined,
     ): ControllerSet[] {
-        // complete the store's positions by the digest, and wait for replicas in the process's sets
+        // complete the positions of the sets that list by the digest, and wait for replicas in the process's sets
         return [
             ...this.control().map((set) =>
-                set.position === undefined
+                set.position === undefined ||
+                set.projections.some((each) => each.keys === "changed")
                     ? set
                     : { ...set, position: `${set.position}:${digest}` },
             ),
@@ -4713,37 +4716,36 @@ export class ObjectStore {
 
                     // keep the running ones of the same packages
                     const entries = [...new Set([entry, ...declared.map((each) => each.owner)])];
-                    const known = this.#kindSets.find(
+                    const known = this.#kindSets.filter(
                         (each) =>
                             each.entries.length === entries.length &&
                             each.entries.every((other, index) => other === entries[index]),
                     );
-                    if (known !== undefined) {
-                        return [known];
+                    if (known.length > 0) {
+                        return known;
                     }
 
                     // run them once synced and the installations of both packages activated
                     const version = build.manifest.lists.declarations.digest;
-
-                    return [
+                    const position = `${entry.package.id}/declared@${version}`;
+                    const jobSets = ObjectStore.#setsOf(
                         {
-                            entries,
-                            set: {
-                                controllers: declared.flatMap((each) => each.controllers),
-                                projections: declared.flatMap((each) => each.projections),
-                                cursors: [],
-                                activation: async (signal: AbortSignal) => {
-                                    if (this.subscriber !== undefined) {
-                                        await this.#waitReady(signal);
-                                    }
-                                    for (const { server } of entries) {
-                                        await server?.activation?.(signal);
-                                    }
-                                },
-                                position: `${POSITION_PREFIX}${entry.package.id}/declared@${version}:${digest}`,
-                            },
+                            controllers: declared.flatMap((each) => each.controllers),
+                            projections: declared.flatMap((each) => each.projections),
+                            cursors: [],
                         },
-                    ];
+                        { release: `${position}:${digest}`, changes: position },
+                        async (signal) => {
+                            if (this.subscriber !== undefined) {
+                                await this.#waitReady(signal);
+                            }
+                            for (const { server } of entries) {
+                                await server?.activation?.(signal);
+                            }
+                        },
+                    );
+
+                    return jobSets.map((set) => ({ entries, set }));
                 } catch (error) {
                     // report the package whose declarations fail, running the others' jobs
                     this.instruments.captureException(error, {
@@ -4861,11 +4863,42 @@ export class ObjectStore {
               };
     }
 
-    /** List the jobs of the types a filter selects by their package's id. */
-    #objectControl(isSelected: (packageId: PackageId) => boolean): ControllerSet {
+    /** Split jobs into the set of a release, and one set for each that continues past it. */
+    static #setsOf(
+        jobs: ObjectControllerSet,
+        position: {
+            /** The position of the jobs that list every key at a release. */
+            readonly release: string;
+            /** The prefix of the positions of the jobs that follow changes. */
+            readonly changes: string;
+        },
+        activation: NonNullable<ControllerSet["activation"]>,
+    ): ObjectControllerSet[] {
+        const following = jobs.projections.filter((each) => each.keys === "changed");
+        const listing = jobs.projections.filter((each) => each.keys !== "changed");
+
+        return [
+            {
+                ...jobs,
+                projections: listing,
+                activation,
+                position: `${POSITION_PREFIX}${position.release}`,
+            },
+            ...following.map((each) => ({
+                controllers: [],
+                projections: [each],
+                cursors: [],
+                activation,
+                position: `${POSITION_PREFIX}${position.changes}/${each.name}`,
+            })),
+        ];
+    }
+
+    /** List the jobs of a package's types. */
+    #objectControl(packageId: PackageId): ObjectControllerSet {
         // select the types
-        const selected = [...this.objects, ...this.#catalog.provisioned].filter((object) =>
-            isSelected(object.package.id),
+        const selected = [...this.objects, ...this.#catalog.provisioned].filter(
+            (object) => object.package.id === packageId,
         );
 
         // work the controllers with a condition by their rows, the ones without by key

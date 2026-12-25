@@ -11,7 +11,7 @@ import type { ResourceControllerOptions } from "./provisioned.ts";
 import type { ObjectStore } from "./store.ts";
 import type { BindingKind } from "../installation/bindable.ts";
 import type { Crypto } from "@destack/environment";
-import type { ControllerSet } from "@destack/db/database";
+import type { ObjectControllerSet } from "../object/controller.ts";
 import { type Kind, PackageVersion } from "@destack/package";
 import { type BuildReader, MemoryBuild, type MemoryDeclaration } from "@destack/package/manifest";
 import { ACTION_KIND } from "../declare/description.ts";
@@ -73,7 +73,7 @@ export type PackageImplementation<Handle extends ObjectPackage = ObjectPackage> 
         readonly controllers: (
             store: ObjectStore,
             description: unknown,
-        ) => Pick<ControllerSet, "controllers" | "projections">;
+        ) => Pick<ObjectControllerSet, "controllers" | "projections">;
     }[];
     /** The kinds of objects the package lets installations bind, such as secrets. */
     readonly bindingKinds?: readonly BindingKind[];

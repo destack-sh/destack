@@ -45,6 +45,7 @@ export {
 export {
     type KeyFields,
     ObjectController,
+    type ObjectControllerSet,
     type ObjectWatch,
     type ObjectReport,
     type ObjectFollowing,

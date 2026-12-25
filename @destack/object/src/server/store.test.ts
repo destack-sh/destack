@@ -1697,14 +1697,14 @@ test("drop positions of removed jobs", async () => {
     });
     const { log } = objects.store.database;
     await objects.store.idle();
-    const running = await log.checkpoints("control:");
-    await log.advance({ name: "control:replaced", tables: [] }, 0, Number.MAX_SAFE_INTEGER);
+    const running = await log.checkpoints("controller:");
+    await log.advance({ name: "controller:replaced", tables: [] }, 0, Number.MAX_SAFE_INTEGER);
 
     // apply labels, which restarts the loop over the changed jobs, dropping the replaced position alone
     objects.apply([...objects.store.servers, testLocal(defineServer(labelsPackage, {}))]);
     await objects.store.idle();
-    const kept = await log.checkpoints("control:");
-    expect(kept.filter((name) => running.includes(name) || name === "control:replaced")).toEqual(
+    const kept = await log.checkpoints("controller:");
+    expect(kept.filter((name) => running.includes(name) || name === "controller:replaced")).toEqual(
         running,
     );
 });
@@ -2427,6 +2427,7 @@ test("run the jobs of each served build's declarations", async () => {
                     }
                     const projection = ObjectController.project(store, note, {
                         name: `hear.${word}`,
+                        keys: word === "changed" ? "changed" : "all",
                         reconcile: async () => {
                             heard.push(word);
                         },
@@ -2487,10 +2488,15 @@ test("run the jobs of each served build's declarations", async () => {
     fixture.apply([await serve(implementation, "changed"), broken]);
     const changed = await hear("Tickets");
     fixture.telemetry.take();
-    expect([both, failures, changed]).toEqual([
+
+    // position the job that follows changes by its name, past any release of the store
+    const positions = await fixture.store.database.log.checkpoints("controller:");
+    const named = positions.filter((name) => name.endsWith("/example.note.hear.changed"));
+    expect([both, failures, changed, named.length]).toEqual([
         ["notes", "pages"],
         ["word 'broken' is invalid"],
         ["changed"],
+        1,
     ]);
 });
 
