@@ -146,10 +146,10 @@ export class Lookup {
         );
         const condition = this.#withOpen(table, sql.join(conditions, sql` AND `));
 
-        // take the sets in the order they were met, as selecting one may add others
+        // take the sets in the order they were met, each computed once however often it is read
         const sets: SQL[] = [];
         for (const { name, select } of this.#sets.values()) {
-            sets.push(sql`${name}(scope, id) AS (${await select})`);
+            sets.push(sql`${name}(scope, id) AS MATERIALIZED (${await select})`);
         }
 
         return sets.length === 0
