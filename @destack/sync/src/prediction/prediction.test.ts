@@ -955,8 +955,8 @@ test("drop committed pending mutations carried on a snapshot without re-predicti
     });
 });
 
-test("confirm a diverged update in place when no higher layer reads its tables", async () => {
-    // predict an update the server changes
+test("confirm in place a page whose rows differ when no higher layer reads its tables", async () => {
+    // predict an update the server changes, adding a note of its own
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
         simulation,
@@ -980,22 +980,37 @@ test("confirm a diverged update in place when no higher layer reads its tables",
         return { kind: "add", calls: [noteCall("a", "client-ts")], result: undefined };
     });
 
-    // deliver the server's row with a different column value on the same key
+    // deliver the server's row with another title on the same key, beside its own note
     await replicate(
         notes,
         client,
-        [page(2, [{ id: "a", title: "server-ts" }], { mutations: [IDS[0]] })],
+        [
+            page(
+                2,
+                [
+                    { id: "a", title: "server-ts" },
+                    { id: "b", title: "server" },
+                ],
+                { mutations: [IDS[0]] },
+            ),
+        ],
         prediction,
     );
 
-    // converge to the server's row in place
+    // converge to the server's rows in place
     expect({
-        notes: await client.select({ id: note.id, title: note.title }).from(note),
+        notes: await client
+            .select({ id: note.id, title: note.title })
+            .from(note)
+            .orderBy(asc(note.id)),
         pending: await prediction.pending(client),
         layers: await prediction.layers(client),
         repredicted,
     }).toEqual({
-        notes: [{ id: "a", title: "server-ts" }],
+        notes: [
+            { id: "a", title: "server-ts" },
+            { id: "b", title: "server" },
+        ],
         pending: [],
         layers: [],
         repredicted: 0,
