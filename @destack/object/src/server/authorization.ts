@@ -134,12 +134,10 @@ export class Authorization extends access.Authorization {
 
         // match the caller's candidates, and the rows of other scopes, which `filter` decides as replicas
         const named = required === undefined ? [permission] : [permission, required];
-        const permitted = await this.authorizer.candidates(
-            this.snapshot,
-            named,
-            this.access,
-            table,
-        );
+        const permitted = await this.authorizer.candidates(this.snapshot, named, this.access, {
+            source: table,
+            isHome: true,
+        });
         const isReplica = sql<boolean>`${table[TABLE].column("scope")} <> ${this.access.scope}`;
 
         return or(isReplica, permitted);
@@ -170,7 +168,9 @@ export class Authorization extends access.Authorization {
         const table = object.table;
         const named = required === undefined ? [permission] : [permission, required];
         if (this.isExact(object, named)) {
-            return await this.authorizer.candidates(this.snapshot, named, this.access, table);
+            return await this.authorizer.candidates(this.snapshot, named, this.access, {
+                source: table,
+            });
         }
 
         // decide the candidates as a list does
