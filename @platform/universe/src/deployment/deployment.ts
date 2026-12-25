@@ -355,14 +355,17 @@ export class Deployment {
             return;
         }
 
-        // keep an existing client
+        // create the client, or set the title of an existing one
         const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
         const scope = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(scope));
         const { integration } = session.client(connectionPackage, host);
         const known = await integration.findMany({ scope });
-        if (!known.some((each) => each.clientId === client.clientId)) {
+        const existing = known.find((each) => each.clientId === client.clientId);
+        if (existing === undefined) {
             await integration.create({ scope, ...client });
+        } else if (existing.title !== client.title) {
+            await integration.update({ scope, id: existing.id, title: client.title });
         }
     }
 
@@ -380,6 +383,7 @@ export class Deployment {
         }
 
         return {
+            title: "Google",
             issuer: { kind: "server" as const, url: "https://accounts.google.com" },
             endpoints: GOOGLE_ENDPOINTS,
             clientId,
@@ -467,7 +471,7 @@ export class Deployment {
         const vaults = session.client(vaultPackage, host);
         const parent = await Deployment.#connectionVault(device, session, host, space);
 
-        // keep the connection of finance's declaration, else create it sending its key as a bearer token
+        // keep the connection of finance's declaration, else create it
         const connections = session.client(connectionPackage, host);
         const [connected] = await connections.connection.findMany({
             scope: space,
@@ -480,7 +484,6 @@ export class Deployment {
                 scope: space,
                 name: stripe.name,
                 ...stripe.provision(),
-                protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
             }));
 
         // keep the webhook secret, else create it in the connections' vault
