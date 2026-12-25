@@ -457,12 +457,8 @@ export class LocalUniverse {
         this.environment.process.stdout.writeSync(`${name.padEnd(15)}| ${line}\n`);
     }
 
-    /** Serve the universe until a signal, exiting on distribution changes when supervised. */
-    async *serve(
-        signal: AbortSignal,
-        isSupervised = false,
-        isRestored = false,
-    ): AsyncGenerator<void, void, undefined> {
+    /** Serve the universe until a signal or another distribution, which the next worker serves. */
+    async *serve(signal: AbortSignal, isRestored: boolean): AsyncGenerator<void, void, undefined> {
         // create the database once, and record the universe's cli variables
         const { deployment, environment } = this;
         await this.#administer((pool) => pool.create(this.database, environment));
@@ -505,80 +501,47 @@ export class LocalUniverse {
             signal: AbortSignal.any([signal, watching.signal]),
         });
         const changes = watched[Symbol.asyncIterator]();
-        let shipped = await this.manifest();
+        const shipped = await this.manifest();
 
-        // restart the universe on each new distribution until a signal
-        while (!signal.aborted) {
-            // start the universe on the distribution
-            let isFresh = false;
-            {
-                await using started = await this.#phase("start", () =>
-                    this.#start(definition, custody, mail, signal),
-                );
+        // start the universe on the distribution
+        let isFresh = false;
+        {
+            await using _started = await this.#phase("start", () =>
+                this.#start(definition, custody, mail, signal),
+            );
 
-                // set a fresh universe up, then wait until every machine serves
-                isFresh = await this.#setUp(signal, build);
-                await this.#phase("readiness", () =>
-                    this.#wait(READINESS, [...this.#regions(), this.#computer()], signal),
-                );
-                if (signal.aborted) {
-                    break;
-                }
+            // set a fresh universe up, then wait until every machine serves
+            isFresh = await this.#setUp(signal, build);
+            await this.#phase("readiness", () =>
+                this.#wait(READINESS, [...this.#regions(), this.#computer()], signal),
+            );
 
-                // publish the platform unless its setup did, by the forges' releases once the distribution is lost
-                const isPublishing = build !== undefined;
-                if (build !== undefined) {
-                    const built = build;
-                    if (!isFresh) {
-                        await this.#phase("platform publish", () =>
-                            latest.size === 0 ? this.publish() : this.#release(built),
-                        );
-                    }
-
-                    // publish the apps, and leave the build once both are published
-                    await this.#phase("apps publish", () => this.#publishApps());
-                    await built[Symbol.asyncDispose]();
-                    build = undefined;
-                }
-
-                // serve a universe that is set up
+            // publish the platform unless its setup did, by the forges' releases once the distribution is lost
+            if (build !== undefined && !signal.aborted) {
+                const built = build;
                 if (!isFresh) {
-                    // hand off to a clean supervised worker without the build toolchain in memory
-                    if (isPublishing && isSupervised) {
-                        break;
-                    }
-
-                    // record the start while it serves, as publish and restart wait on it
-                    await using _start = await this.recordStart({
-                        manifest: shipped,
-                        startedAt: this.environment.clock.now(),
-                    });
-                    yield;
-
-                    // wait for a manifest that ships other releases
-                    const next = await this.#nextManifest(changes, shipped);
-                    if (next === undefined) {
-                        break;
-                    }
-                    shipped = next;
-                    this.scope.log.info("platform.universe.restarted", {
-                        "file.path": this.distribution,
-                    });
-                    if (isSupervised) {
-                        break;
-                    }
+                    await this.#phase("platform publish", () =>
+                        latest.size === 0 ? this.publish() : this.#release(built),
+                    );
                 }
-            }
 
-            // snapshot the seeded state once before serving
-            if (isFresh && !signal.aborted) {
-                await this.#phase("snapshot", () => this.#saveSnapshot());
-
-                // hand off to a clean supervised worker without the build toolchain in memory
-                if (isSupervised) {
-                    break;
-                }
+                // publish the apps, and leave the serving to a worker without the build toolchain
+                await this.#phase("apps publish", () => this.#publishApps());
             }
+            // serve until a manifest ships other releases, recording the start for publish and restart
+            else if (!isFresh && !signal.aborted) {
+                await using _start = await this.recordStart({
+                    manifest: shipped,
+                    startedAt: this.environment.clock.now(),
+                });
+                yield;
+                await this.#waitManifest(changes, shipped);
+            }
+        }
+
+        // snapshot the seeded state of a fresh universe
+        if (isFresh && !signal.aborted) {
+            await this.#phase("snapshot", () => this.#saveSnapshot());
         }
         this.scope.log.info("platform.universe.signaled", {
             "platform.signal": String(signal.reason),
@@ -837,25 +800,20 @@ export class LocalUniverse {
         );
     }
 
-    /** Wait for a manifest other than the one shipped, absent once the watch ends. */
-    async #nextManifest(
-        changes: AsyncIterator<FileEvent>,
-        shipped: string,
-    ): Promise<string | undefined> {
+    /** Wait until the distribution ships other releases or its watch ends. */
+    async #waitManifest(changes: AsyncIterator<FileEvent>, shipped: string): Promise<void> {
         // read the manifest on each change of it until it differs, stepping by hand so the watch stays open
-        for (
-            let change = await changes.next();
-            change.done !== true;
-            change = await changes.next()
-        ) {
-            const manifest =
-                change.value.path === DISTRIBUTION_MANIFEST ? await this.manifest() : shipped;
-            if (manifest !== shipped) {
-                return manifest;
+        let manifest = shipped;
+        while (manifest === shipped) {
+            const change = await changes.next();
+            if (change.done === true) {
+                return;
+            }
+            if (change.value.path === DISTRIBUTION_MANIFEST) {
+                manifest = await this.manifest();
             }
         }
-
-        return undefined;
+        this.scope.log.info("platform.universe.restarted", { "file.path": this.distribution });
     }
 
     /** Build for release in a release universe, else in development for its machines. */
@@ -896,11 +854,23 @@ export class LocalUniverse {
 
     /** Publish the checkout's releases and wait until the spaces that served before serve them. */
     async ship(): Promise<boolean> {
-        // publish, then wait until the universe serves the new distribution
+        // publish the checkout's releases
         const before = await this.#refusals();
         const isReleased = await this.publish();
         const manifest = await this.manifest();
-        await this.awaitStart((start) => start.manifest === manifest);
+
+        // skip the wait for a universe nobody serves
+        const isServed = await this.environment.files.exists(
+            join(this.directory, SUPERVISOR_PID_FILE),
+        );
+        if (!isServed) {
+            this.print("served", "no local universe runs");
+
+            return isReleased;
+        }
+
+        // wait until the universe serves the new distribution
+        await this.requireStart((start) => start.manifest === manifest);
 
         // fail for a space that served before and refuses now
         const refusals = [...(await this.#refusals())].filter(([space]) => !before.has(space));
@@ -1060,6 +1030,12 @@ export class LocalUniverse {
         return stack;
     }
 
+    /** Remove the last start, for a wait to read the next alone. */
+    async clearStart(): Promise<void> {
+        const path = join(this.directory, START_FILE);
+        await this.environment.files.remove(path, { force: true });
+    }
+
     /** Read the last start, none while one begins or stops. */
     async startMaybe(): Promise<Start | undefined> {
         // read the file once, as a restart may remove it at any moment
@@ -1069,21 +1045,32 @@ export class LocalUniverse {
         return text === undefined ? undefined : Start.parse(JSON.parse(text));
     }
 
-    /** Wait until a universe serves a matching start, refusing a failure or a passed deadline. */
-    async awaitStart(
+    /** Wait until another process serves a matching start, refusing one that takes too long. */
+    async requireStart(
         matches: (start: Extract<Start, { readonly manifest: string }>) => boolean,
     ): Promise<void> {
-        // skip a universe nobody serves
-        const { environment } = this;
-        if (!(await environment.files.exists(join(this.directory, SUPERVISOR_PID_FILE)))) {
-            this.print("served", "no local universe runs");
+        // wait until the deadline
+        const deadline = this.environment.clock.timeout(SERVE_MILLISECONDS);
+        await this.awaitStart(matches, deadline).catch((error: unknown) => {
+            if (!deadline.aborted) {
+                throw error;
+            }
+            const seconds = SERVE_MILLISECONDS / 1000;
+            throw new Error(
+                `cannot wait for local universe '${this.deployment.name}': it did not serve within ${seconds} seconds`,
+                { cause: error },
+            );
+        });
+    }
 
-            return;
-        }
-
+    /** Wait until a universe serves a matching start or the signal aborts, refusing a failure. */
+    async awaitStart(
+        matches: (start: Extract<Start, { readonly manifest: string }>) => boolean,
+        signal: AbortSignal,
+    ): Promise<void> {
         // read the start on a short interval until it matches
-        const deadline = environment.clock.now() + SERVE_MILLISECONDS;
-        while (environment.clock.now() < deadline) {
+        const { environment } = this;
+        while (!signal.aborted) {
             const start = await this.startMaybe();
             if (start !== undefined && "message" in start) {
                 throw new Error(
@@ -1094,12 +1081,9 @@ export class LocalUniverse {
 
                 return;
             }
-            await environment.clock.sleep(LOOPBACK_POLL_MILLISECONDS);
+            await environment.clock.sleep(LOOPBACK_POLL_MILLISECONDS, signal);
         }
-        const seconds = SERVE_MILLISECONDS / 1000;
-        throw new Error(
-            `cannot wait for local universe '${this.deployment.name}': it did not serve within ${seconds} seconds`,
-        );
+        signal.throwIfAborted();
     }
 
     /** Signal a running local universe supervisor to respawn its worker on fresh engine code. */
@@ -1114,8 +1098,8 @@ export class LocalUniverse {
         }
         const pid = (await environment.files.readTextFile(pidPath)).trim();
 
-        // remove the last start before the signal, for a wait to read the next alone
-        await environment.files.remove(join(this.directory, START_FILE), { force: true });
+        // remove the last start before the signal
+        await this.clearStart();
         await Command.run(environment, ["kill", "-USR1", pid], {});
         this.print("restart", `signaled supervisor ${pid}`);
     }

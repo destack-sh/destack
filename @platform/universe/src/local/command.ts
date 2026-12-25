@@ -19,7 +19,7 @@ export async function universeLocal(
         );
         const local = await LocalUniverse.of(flags, environment);
         using listening = new DisposableStack();
-        const served = local.serve(interruption(environment, listening), true, isRestored);
+        const served = local.serve(interruption(environment, listening), isRestored);
         while ((await served.next()).done !== true) {
             local.printReady();
         }
@@ -28,7 +28,18 @@ export async function universeLocal(
         return;
     }
 
-    // supervise a Bun worker process so `local publish` and `local restart` reload fresh engine code
+    // supervise workers until an interrupt
+    using listening = new DisposableStack();
+    await superviseLocal(environment, arguments_, interruption(environment, listening));
+}
+
+/** Run a universe's workers one after another until a signal, each on the checkout's code. */
+async function superviseLocal(
+    environment: Environment<HostCapability>,
+    arguments_: readonly string[],
+    stopping: AbortSignal,
+): Promise<void> {
+    // record the supervisor for `local publish` and `local restart`
     let isRestored = arguments_.includes("--restored");
     const flags = arguments_.filter((argument) => argument !== "--restored");
     const local = await LocalUniverse.of(flags, environment);
@@ -36,7 +47,6 @@ export async function universeLocal(
     await environment.files.mkdir(local.directory, { recursive: true });
     await environment.files.writeTextFile(pidPath, `${String(environment.process.id)}\n`);
     using listening = new DisposableStack();
-    const stopping = interruption(environment, listening);
     let activeChild: ReturnType<typeof environment.process.spawn> | undefined;
     let restarting = new AbortController();
     listening.use(
@@ -98,7 +108,7 @@ export async function restartLocal(
     await local.restart();
 
     // wait for a start after the signal
-    await local.awaitStart((start) => start.startedAt > signaledAt);
+    await local.requireStart((start) => start.startedAt > signaledAt);
 }
 
 /** Serve a local universe and run the desktop app on its device: `local desktop [<flags>]`. */
@@ -106,28 +116,32 @@ export async function desktopLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // serve until the first interrupt or termination, or until the desktop app exits
+    // remove the start an earlier supervisor left
     const local = await LocalUniverse.of(arguments_, environment);
+    await local.clearStart();
+
+    // supervise the universe until an interrupt, or until the desktop app exits
     using listening = new DisposableStack();
+    const interrupted = interruption(environment, listening);
     const exited = new AbortController();
-    const served = local.serve(
-        AbortSignal.any([interruption(environment, listening), exited.signal]),
+    const stopping = AbortSignal.any([interrupted, exited.signal]);
+    const supervising = superviseLocal(environment, arguments_, stopping).finally(() =>
+        exited.abort("universe stopped"),
     );
 
-    // run the desktop app once every machine first serves, as the operator the setup signed in
-    if ((await served.next()).done === true) {
-        return;
-    }
-    const { developDistribution } = await import("@platform/distribution");
-    const desktop = developDistribution(environment, local.variables).finally(() =>
-        exited.abort("desktop exited"),
-    );
+    // run the desktop app from the first start on, as the operator the setup signed in
+    const desktop = async () => {
+        await local.awaitStart(() => true, stopping);
+        const { developDistribution } = await import("@platform/distribution");
+        await developDistribution(environment, local.variables, stopping);
+    };
+    const running = desktop().finally(() => exited.abort("desktop exited"));
 
-    // stop the universe in full before answering the desktop app's failure
-    const [ran] = await Promise.allSettled([desktop, Array.fromAsync(served)]);
-    local.scope.log.info("platform.universe.stopped");
-    if (ran.status === "rejected") {
-        throw ran.reason;
+    // stop both in full, then answer a failure of either unless an interrupt ended them
+    const ended = await Promise.allSettled([supervising, running]);
+    const failure = ended.find((each) => each.status === "rejected");
+    if (failure !== undefined && !interrupted.aborted) {
+        throw failure.reason;
     }
 }
 
