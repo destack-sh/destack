@@ -264,13 +264,6 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         );
         Driver.report(scenario, "page", opened);
 
-        // wait for the page to settle before pausing its clock
-        await screen.settle();
-        if (host.kind === "memory" && tab.time === "paused") {
-            await tab.page.clock.pauseAt(simulation.clock.now() + LOAD_TIME);
-        }
-        await screen.requireClean();
-
         // bind the steps to the memory space, else to the run's space
         const address = host.kind === "memory" ? SCENARIO_ADDRESS : host.space;
         const mode = scenario.globals?.action ?? "control";
@@ -285,13 +278,16 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             mode,
             profiler,
         );
-        tab.page.on("load", driver.#reloaded);
 
-        // take the start's steps with real input, except properties and opening calls
-        for (const step of Scenario.start(scenario)) {
-            if (!("set" in Object(step))) {
-                await driver.#act(step);
-            }
+        // reach the start, closing a page that fails before a later scenario gets it
+        try {
+            await driver.#start(
+                Scenario.start(scenario),
+                host.kind === "memory" && tab.time === "paused",
+            );
+        } catch (error) {
+            await tab.page.context().close();
+            throw error;
         }
 
         // capture the initial frame when building a strip or HTML report
@@ -300,6 +296,27 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
 
         return driver;
+    }
+
+    /** Settle the page, pause its clock if asked, and take the start's steps. */
+    async #start(
+        steps: Iterable<SetStep | Step | SimulationStep>,
+        isPaused: boolean,
+    ): Promise<void> {
+        // wait for the page to settle before pausing its clock
+        await this.#limit(this.#screen.settle(), "page");
+        if (isPaused) {
+            await this.#tab.page.clock.pauseAt(this.simulation.clock.now() + LOAD_TIME);
+        }
+        await this.#screen.requireClean();
+        this.#tab.page.on("load", this.#reloaded);
+
+        // take the start's steps with real input, except properties and opening calls
+        for (const step of steps) {
+            if (!("set" in Object(step))) {
+                await this.#limit(this.#act(step), `start step '${JSON.stringify(step)}'`);
+            }
+        }
     }
 
     /** Give the tab back for the next scenario, saving its heaps when the run profiles. */
@@ -318,12 +335,26 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await this.#tab.release(this.#scenario, this.#frames);
     }
 
+    /** Wait for some of the start within a step's limit, stopping the page past it. */
+    async #limit(work: Promise<void>, name: string): Promise<void> {
+        const deadline = Deadline.after(STEP_LIMIT, testHost().clock);
+        const message = `${name} did not finish within ${String(STEP_LIMIT)} ms`;
+        try {
+            await deadline.race(work, message);
+        } catch (error) {
+            // tell what the page waited on past the limit, else fail with the work
+            throw deadline.signal.aborted
+                ? new Error(`${message}\n${await this.halt()}`, { cause: error })
+                : error;
+        }
+    }
+
     /** Stop a step past its limit. */
     async halt(): Promise<string> {
         // sample the page's stacks and unsettled tasks, and save the halted step's trace when the run profiles
         const stacks = await this.#tab.debugger.stacks();
-        const pending = await this.#screen
-            .call("synthetic", "pending")
+        const pending = await Deadline.after(STEP_LIMIT, testHost().clock)
+            .race(this.#screen.call("synthetic", "pending"), "the page did not answer")
             .catch((error: unknown) => `(${Failure.of(error).message})`);
         if (this.#profiler !== undefined) {
             await this.#trace();
