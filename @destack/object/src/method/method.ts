@@ -233,6 +233,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly failure?: Message;
     /** What a person did to `objects`, after their name in activity, its kind's by default. */
     readonly event?: Message;
+    /** Whether it removes for good, which people confirm first, its kind's by default. */
+    readonly isDestructive?: boolean;
     /** The permission the caller needs on the target. */
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */

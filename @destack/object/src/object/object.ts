@@ -4097,12 +4097,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Report whether a method removes its target for good, which people confirm first. */
     isDestructive(method: string): boolean {
         // count a purge and a delete as final, but not a move to the trash or out of a set
-        const { kind } = this.method(method);
+        const { kind, isDestructive } = this.method(method);
         const read = this.messageKind(method);
+        const isFinal =
+            kind === "purge" || (DELETING_KINDS.has(kind) && read !== "trash" && read !== "remove");
 
-        return (
-            kind === "purge" || (DELETING_KINDS.has(kind) && read !== "trash" && read !== "remove")
-        );
+        return isDestructive ?? isFinal;
     }
 
     /** Report whether creating from a deletion's key restores its row, with every field keyed. */

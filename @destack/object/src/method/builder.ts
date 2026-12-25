@@ -327,6 +327,8 @@ export interface CustomDefinition<
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */
     readonly limits?: MethodLimits;
+    /** Whether it removes for good, which people confirm first. */
+    readonly isDestructive?: boolean;
     /** Whether clients predict the method once handled. */
     readonly isPredicted?: boolean;
     /** Whether undo takes the method back through its inverse, true by default. */

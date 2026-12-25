@@ -30,6 +30,11 @@ const card = defineObject(
             success: t`${argument("objects")} verified`,
         }),
         ping: method.mutation({ title: t`Ping`, permission: "write" }),
+        wipe: method.mutation({
+            title: t`Wipe`,
+            permission: "write",
+            isDestructive: true,
+        }),
         remove: method.delete({ title: t`Remove` }),
         add: method.create({ title: t`New card` }),
     }),
@@ -117,6 +122,10 @@ test("read a method's message kind, a deletion with a trash as moving to it", ()
     expect(
         ["archive", "delete", "remove", "add", "verify"].map((name) => card.messageKind(name)),
     ).toEqual(["archive", "trash", "trash", "create", "custom"]);
+});
+
+test("read a destructive mutation as one that removes for good", () => {
+    expect(["verify", "wipe"].map((name) => card.isDestructive(name))).toEqual([false, true]);
 });
 
 test("read a keyed deletion as a removal", () => {
