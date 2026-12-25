@@ -22,6 +22,7 @@ import {
     nested,
     shareable,
 } from "../index.ts";
+import { ConnectionClosure } from "./connection.ts";
 import { defineServer, EphemeralStorage } from "./index.ts";
 import { Subscription, type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
@@ -33,7 +34,7 @@ import { ChannelReplica } from "../client/browser.ts";
 import { DeviceElection } from "../client/election.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
-import { Environment, TaskGroup } from "@destack/environment";
+import { Environment, TaskGroup, WebSocketClosure } from "@destack/environment";
 import objectPackage from "../package.ts";
 import { relationship } from "../access/relationship.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -334,6 +335,37 @@ test("end the presence of a crashed tab alone", async () => {
     expect((await seen.read()).map((row) => [row.id, row["activity"]])).toEqual([[id, "viewing"]]);
     await first.$close();
     await until(simulation, seen, (rows) => rows.length === 0);
+});
+
+test("end the presence of a left page at once, a lost one's after the linger", async () => {
+    // share a board whose owner streams from one page
+    const simulation = testSimulation();
+    const { east, west } = await serveBoards(simulation.environment("test"));
+    const { id } = await east.call(users.alice, board, "create", {});
+    const parent = { packageId: board.policy.definition.packageId, type: "board", id };
+    const { database } = present(west.store.ephemeral, "the west ephemeral storage");
+    const count = async () => (await database.select().from(presence.table)).length;
+
+    // count the presences right after a page's socket closes with a code, and past the linger
+    const close = async (code: number) => {
+        const writerId = `page ${code}`;
+        const page = east.stream(users.alice, writerId);
+        await simulation.sleep(10);
+        await east.call(users.alice, presence, "create", { writerId, parent, activity: "viewing" });
+        await simulation.sleep(10);
+        const before = await count();
+        page.close(new ConnectionClosure(code));
+        await simulation.sleep(10);
+        const closed = await count();
+        await simulation.sleep(100);
+
+        return [before, closed, await count()];
+    };
+    expect({
+        left: await close(WebSocketClosure.goingAway),
+        reopened: await close(WebSocketClosure.normal),
+        lost: await close(WebSocketClosure.abnormal),
+    }).toEqual({ left: [1, 0, 0], reopened: [1, 1, 0], lost: [1, 1, 0] });
 });
 
 test("change many presences", async () => {
@@ -745,7 +777,7 @@ async function serveBoards(world: Environment) {
                     await reading;
                 });
 
-                return { close: () => controller.abort() };
+                return { close: (reason?: ConnectionClosure) => controller.abort(reason) };
             },
         };
     };

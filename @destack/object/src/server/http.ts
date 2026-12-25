@@ -143,7 +143,11 @@ export class Server implements AsyncDisposable {
         // end the connections of a handler that serves no store any more
         if (options.connections === undefined) {
             for (const id of this.#connections.keys()) {
-                this.#end(id, "the package serves no store any more").catch((error: unknown) =>
+                this.#end(
+                    id,
+                    WebSocketClosure.restart,
+                    "the package serves no store any more",
+                ).catch((error: unknown) =>
                     CallError.report(error, this.#options.environment.telemetry),
                 );
             }
@@ -318,11 +322,15 @@ export class Server implements AsyncDisposable {
                 connection.message(message);
             }
         },
-        close: (socket) => this.#end(socket.id, "its client closed it"),
+        close: (socket, code) => this.#end(socket.id, code, "its client closed it"),
     };
 
-    /** End a connection once: close its socket, wait for its calls, then release its request. */
-    async #end(id: string, reason: string): Promise<void> {
+    /**
+     * End a connection once: close its socket, wait for its calls, then release its request.
+     *
+     * The code tells the calls why they end, as the client's own close or the server's stop.
+     */
+    async #end(id: string, code: number, reason: string): Promise<void> {
         // end a connection still open
         const open = this.#connections.get(id);
         if (open === undefined) {
@@ -332,7 +340,7 @@ export class Server implements AsyncDisposable {
 
         // close its socket, let its calls and follows finish, then release the upgrade's request from the drain
         open.connection.socket.close(WebSocketClosure.goingAway, reason);
-        await open.connection.close();
+        await open.connection.close(code);
         this.#finish(open.controller);
     }
 
@@ -395,9 +403,13 @@ export class Server implements AsyncDisposable {
         this.#connections.set(id, { connection, controller });
 
         // end the connection as the server drains, its follows ending at their sessions' lapses
-        this.#drain.signal.addEventListener("abort", () => void this.#end(id, "the server stops"), {
-            once: true,
-        });
+        this.#drain.signal.addEventListener(
+            "abort",
+            () => void this.#end(id, WebSocketClosure.restart, "the server stops"),
+            {
+                once: true,
+            },
+        );
 
         // answer the client's liveness pings at the host, without waking the server
         return hibernation.accept({

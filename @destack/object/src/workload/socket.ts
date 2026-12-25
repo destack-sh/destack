@@ -90,8 +90,8 @@ export interface SocketHandler {
     readonly open?: (socket: Socket) => Promise<void>;
     /** Take one text or binary message a hibernated socket received. */
     readonly message: (socket: Socket, message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
-    /** Take the close of a hibernated socket. */
-    readonly close: (socket: Socket) => Promise<void>;
+    /** Take the close of a hibernated socket with its code. */
+    readonly close: (socket: Socket, code: number) => Promise<void>;
 }
 
 /** Where an instance connects to the sockets its host hibernates. */
@@ -255,7 +255,8 @@ export class Hibernation {
         if (request.method === "PUT") {
             await handler.open?.(socket);
         } else if (request.method === "DELETE") {
-            await handler.close(socket);
+            const closed = await SocketMessage.closed(request);
+            await handler.close(socket, closed?.code ?? WebSocketClosure.noStatus);
         } else {
             await handler.message(socket, await SocketMessage.read(request));
         }
@@ -850,7 +851,7 @@ export class HibernationHost {
         if (typeof this.#deliver !== "function") {
             const hibernation = this.instance(instance);
             const target = hibernation.socket(HibernationHost.#describe(acceptance));
-            await this.#deliver.close(target);
+            await this.#deliver.close(target, code);
             await hibernation.settled(acceptance.id);
 
             return;
