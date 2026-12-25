@@ -46,6 +46,9 @@ const PeerManifest = schema
     })
     .strip();
 
+/** The commands of Bun that checkouts run: installs, checks, lints, tests and scripts. */
+const BUN_COMMANDS = ["cli", "install", "lint", "check", "run", "test", "bundler"] as const;
+
 /** A distribution executable's sources and target. */
 export interface ExecutableOptions {
     /** The checkout. */
@@ -99,6 +102,7 @@ export async function buildExecutable(
             autoloadBunfig: false,
             autoloadTsconfig: false,
             autoloadPackageJson: true,
+            trim: { allow: [...BUN_COMMANDS], remove: ["aot"] },
         },
         ...(options.profile !== undefined && { banner: profileBanner(options.profile) }),
         plugins: [
