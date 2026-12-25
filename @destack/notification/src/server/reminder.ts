@@ -57,6 +57,7 @@ export const reminderServer: ObjectServer<typeof reminder> = {
             ],
             by: ["parent"],
             for: { table: revision.table, column: "parentId" },
+            keys: "changed",
             reconcile: async ({ key, database, store, mutate }) => {
                 // find the changed object
                 const session = await database
