@@ -82,7 +82,7 @@ const hostPackage = definePackage({
 const PEOPLE = ["alice", "carol", "dave", "bob"] as const;
 
 /** Open a space whose owner lists carol and dave on one page. */
-async function openLimited() {
+async function openPrivate() {
     // serve the pages as an app installed in the space, beside the platform's types
     const simulation = testSimulation();
     const environment = simulation.environment("store");
@@ -131,7 +131,7 @@ async function openLimited() {
         });
     }
 
-    // limit a page with a sub-page to carol, who edits it, and dave, who views it
+    // make a page with a sub-page private to carol, who edits it, and dave, who views it
     const as = (user: keyof typeof users) => {
         const caller = objects.as(users[user]);
         const { relationship, template } = caller.client(hostPackage);
@@ -139,7 +139,7 @@ async function openLimited() {
         return { page: caller.client(wikiPackage).page, relationship, template };
     };
     const alice = as("alice");
-    const { id } = await alice.page.create({ scope, title: "secret", inheritance: "limit" });
+    const { id } = await alice.page.create({ scope, title: "secret", access: "private" });
     const parent = page.reference(scope, id);
     const child = await alice.page.create({ scope, parent, title: "secret child" });
     for (const [user, given] of [
@@ -198,7 +198,7 @@ const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", "page not found"];
 const seen = (...titles: readonly string[]) => ({ titles, found: titles.length });
 
 test("create a page only where the space or the parent page allows it", async () => {
-    const { objects, scope, id, as, see } = await openLimited();
+    const { objects, scope, id, as, see } = await openPrivate();
     await using _objects = objects;
     const parent = page.reference(scope, id);
 
@@ -218,14 +218,14 @@ test("create a page only where the space or the parent page allows it", async ()
         subject: principal.user.reference(Scope.universe.id, users.grace),
     });
 
-    // create an open page, a limited one and a sub-page as each person, frank a stranger to the space
+    // create an open page, a private one and a sub-page as each person, frank a stranger to the space
     const create = async (user: keyof typeof users) => {
         const { page: pages } = as(user);
 
         return [
             await refusal(pages.create({ scope, title: `secret of ${user}` })),
             await refusal(
-                pages.create({ scope, title: `secret of ${user} alone`, inheritance: "limit" }),
+                pages.create({ scope, title: `secret of ${user} alone`, access: "private" }),
             ),
             await refusal(pages.create({ scope, parent, title: `secret below by ${user}` })),
         ];
@@ -288,7 +288,7 @@ test("create a page only where the space or the parent page allows it", async ()
 });
 
 test("check on a device whether its person may create a page", async () => {
-    const { objects, scope } = await openLimited();
+    const { objects, scope } = await openPrivate();
     await using _objects = objects;
 
     // follow the pages on a device of an editor, a viewer and a stranger
@@ -387,7 +387,7 @@ test("check on a device whether its person may create a page", async () => {
 });
 
 test("move a sub-page to the top only for a person who may create there", async () => {
-    const { objects, scope, id, as, see } = await openLimited();
+    const { objects, scope, id, as, see } = await openPrivate();
     await using _objects = objects;
 
     // let grace edit an open page of the space and write a sub-page as its guest
@@ -421,15 +421,15 @@ test("move a sub-page to the top only for a person who may create there", async 
     });
 });
 
-test("copy a limited page for the person who copies it alone", async () => {
-    const { objects, scope, id, as, see } = await openLimited();
+test("copy a private page for the person who copies it alone", async () => {
+    const { objects, scope, id, as, see } = await openPrivate();
     await using _objects = objects;
 
     // copy the page as an editor of the space who sees it, and manage the copy
     const { page: pages } = as("carol");
     const copy = await pages.copy({ scope, id, title: "secret of carol" });
-    await pages.update({ scope, id: copy.id, inheritance: "inherit" });
-    await pages.update({ scope, id: copy.id, inheritance: "limit" });
+    await pages.update({ scope, id: copy.id, access: "open" });
+    await pages.update({ scope, id: copy.id, access: "private" });
 
     // copy it as a viewer of the space, and as an editor who cannot see it
     const viewer = await refusal(as("dave").page.copy({ scope, id, title: "secret of dave" }));
@@ -453,19 +453,19 @@ test("copy a limited page for the person who copies it alone", async () => {
     });
 });
 
-test("copy a page without the limited sub-page the person cannot see", async () => {
-    const { objects, scope, as, see } = await openLimited();
+test("copy a page without the private sub-page the person cannot see", async () => {
+    const { objects, scope, as, see } = await openPrivate();
     await using _objects = objects;
     const { page: pages } = as("alice");
 
-    // copy an open page with a limited sub-page, as its owner and as another editor
+    // copy an open page with a private sub-page, as its owner and as another editor
     const { id } = await pages.create({ scope, title: "secret plan" });
     const parent = page.reference(scope, id);
-    await pages.create({ scope, parent, title: "secret pay", inheritance: "limit" });
+    await pages.create({ scope, parent, title: "secret pay", access: "private" });
     await pages.copy({ scope, id, title: "secret copy" });
     await as("bob").page.copy({ scope, id, title: "secret other" });
 
-    // expect both limited sub-pages to show to the space's owner alone
+    // expect both private sub-pages to show to the space's owner alone
     const open = ["secret copy", "secret other", "secret plan"];
     const own = ["secret", "secret child"];
     expect(await see()).toEqual({
@@ -483,8 +483,8 @@ test("copy a page without the limited sub-page the person cannot see", async () 
     });
 });
 
-test("limit a template saved in a limited page", async () => {
-    const { objects, scope, childId, as, see } = await openLimited();
+test("save a private template in a private page", async () => {
+    const { objects, scope, childId, as, see } = await openPrivate();
     await using _objects = objects;
 
     // save the sub-page as a template, and create from it as its owner and as others
@@ -525,8 +525,8 @@ test("limit a template saved in a limited page", async () => {
     });
 });
 
-test("repeat a limited page for the person who repeats it", async () => {
-    const { objects, scope, id, as, see } = await openLimited();
+test("repeat a private page for the person who repeats it", async () => {
+    const { objects, scope, id, as, see } = await openPrivate();
     await using _objects = objects;
 
     // repeat the page every day from tomorrow, and reach the first day
@@ -558,11 +558,11 @@ test("repeat a limited page for the person who repeats it", async () => {
 });
 
 test("revert and restore a page without opening it", async () => {
-    const { objects, scope, as, see } = await openLimited();
+    const { objects, scope, as, see } = await openPrivate();
     await using _objects = objects;
     const { page: pages, relationship } = as("alice");
 
-    // limit a page carol edits after it was open
+    // make a page carol edits private after it was open
     const { id } = await pages.create({ scope, title: "secret plan" });
     await relationship.create({
         object: page.reference(scope, id),
@@ -570,7 +570,7 @@ test("revert and restore a page without opening it", async () => {
         subject: principal.user.reference(Scope.universe.id, users.carol),
     });
     const at = await objects.database.log.position();
-    await pages.update({ scope, id, title: "secret pay", inheritance: "limit" });
+    await pages.update({ scope, id, title: "secret pay", access: "private" });
 
     // revert it as its editor, then delete and restore it
     await as("carol").page.revert({ scope, id, at });
@@ -580,17 +580,17 @@ test("revert and restore a page without opening it", async () => {
 
     // expect the earlier title, still for the listed people alone
     const listed = ["secret", "secret child"];
-    const limited = {
+    const expected = {
         alice: seen(...listed, "secret plan"),
         carol: seen(...listed, "secret plan"),
         dave: seen(...listed),
         bob: seen(),
     };
-    expect({ reverted, restored: await see() }).toEqual({ reverted: limited, restored: limited });
+    expect({ reverted, restored: await see() }).toEqual({ reverted: expected, restored: expected });
 });
 
 test("refuse a page created in another person's name", async () => {
-    const { objects, scope, id, as } = await openLimited();
+    const { objects, scope, id, as } = await openPrivate();
     await using _objects = objects;
 
     // give an owner to a creation and a copy, as a client past its types would

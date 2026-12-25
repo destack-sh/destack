@@ -10,7 +10,7 @@ import { type Actor, article, TestActivity } from "../test/index.ts";
 /** Read each link of a text as its words. */
 const words = (text: string | null) => text?.replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1");
 
-test("tell a space's reader nothing from a limited article", async () => {
+test("tell a space's reader nothing from a private article", async () => {
     // let dave read every article of the space by a role
     await using fixture = await TestActivity.open();
     const { scope, actors, space } = fixture;
@@ -20,11 +20,11 @@ test("tell a space's reader nothing from a limited article", async () => {
         [actors.dave],
     );
 
-    // mention dave and bob on an open article and a limited one that bob is shared on
-    for (const inheritance of ["inherit", "limit"] as const) {
+    // mention dave and bob on an open article and a private one that bob is shared on
+    for (const access of ["open", "private"] as const) {
         const { id } = await fixture.call(
             "alice",
-            article.call("create", { ...scope, title: `${inheritance} plan`, inheritance }),
+            article.call("create", { ...scope, title: `${access} plan`, access }),
         );
         const object = article.reference(scope.spaceId, id);
         await fixture.call(
@@ -37,7 +37,7 @@ test("tell a space's reader nothing from a limited article", async () => {
                 scope: scope.spaceId,
                 ...TestActivity.host(article, id),
                 body: [
-                    { text: `${inheritance} words ` },
+                    { text: `${access} words ` },
                     { node: { type: "mention", value: actors.bob } },
                     { node: { type: "mention", value: actors.dave } },
                 ],
@@ -55,7 +55,7 @@ test("tell a space's reader nothing from a limited article", async () => {
         ]);
 
     expect({ bob: await told("bob"), dave: await told("dave") }).toEqual({
-        bob: ["inherit", "limit"].flatMap((name) => [
+        bob: ["open", "private"].flatMap((name) => [
             ["share", `alice@example.test shared ${name} plan with you`, "You can view"],
             [
                 "mention",
@@ -66,20 +66,20 @@ test("tell a space's reader nothing from a limited article", async () => {
         dave: [
             [
                 "mention",
-                "alice@example.test mentioned you in inherit plan",
-                "inherit words @bob@example.test@dave@example.test",
+                "alice@example.test mentioned you in open plan",
+                "open words @bob@example.test@dave@example.test",
             ],
         ],
     });
 });
 
 test("take a member's notices of a shared article back as they leave the space", async () => {
-    // share a limited article with bob and carol, who read the space by a role
+    // share a private article with bob and carol, who read the space by a role
     await using fixture = await TestActivity.open();
     const { scope, actors, space, callers } = fixture;
     const { id } = await fixture.call(
         "alice",
-        article.call("create", { ...scope, title: "Plan", inheritance: "limit" }),
+        article.call("create", { ...scope, title: "Plan", access: "private" }),
     );
     const object = article.reference(scope.spaceId, id);
     for (const subject of [actors.bob, actors.carol]) {

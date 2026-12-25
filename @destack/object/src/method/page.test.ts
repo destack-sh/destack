@@ -337,7 +337,7 @@ test("share page trees", async () => {
     ]);
 });
 
-test("limit a page and the pages below it", async () => {
+test("make a page and the pages below it private", async () => {
     // build a tree of three pages and share it
     const world = testSimulation().environment("test");
     const { as, store } = await servePages(world);
@@ -384,21 +384,21 @@ test("limit a page and the pages below it", async () => {
     };
     const inherited = await reads();
 
-    // limit the middle page, which an editor of the tree cannot do
+    // make the middle page private, which an editor of the tree cannot do
     const current = await alice.page.get({ scope: spaceId, id: onboarding.id });
     const refused = await refusal(
         bob.page.update({
             spaceId,
             id: onboarding.id,
             revision: current.revision,
-            inheritance: "limit",
+            access: "private",
         }),
     );
-    const limited = await alice.page.update({
+    const middle = await alice.page.update({
         spaceId,
         id: onboarding.id,
         revision: current.revision,
-        inheritance: "limit",
+        access: "private",
     });
     const cut = await reads();
     const listed = (await bob.page.findMany({ scope: spaceId }))
@@ -409,12 +409,12 @@ test("limit a page and the pages below it", async () => {
     await alice.page.update({
         spaceId,
         id: onboarding.id,
-        revision: limited.revision,
-        inheritance: "inherit",
+        revision: middle.revision,
+        access: "open",
     });
     const reopened = await reads();
 
-    // expect the limited page to keep its own sharing and pass it down, and nothing from above
+    // expect the private page to keep its own sharing and pass it down, and nothing from above
     const all = { bob: true, carol: false };
     expect({ inherited, refused, cut, listed, reopened }).toEqual({
         inherited: {
@@ -422,7 +422,7 @@ test("limit a page and the pages below it", async () => {
             onboarding: { bob: true, carol: true },
             week: { bob: true, carol: true },
         },
-        refused: ["FORBIDDEN", "FIELD_DENIED", "field 'inheritance' is forbidden: not writable"],
+        refused: ["FORBIDDEN", "FIELD_DENIED", "field 'access' is forbidden: not writable"],
         cut: {
             handbook: all,
             onboarding: { bob: false, carol: true },
@@ -462,7 +462,7 @@ test("share a page through a role giving only sharing", async () => {
         subject: principal.user.reference("universe", users.bob),
     });
 
-    // share it on as bob: as a viewer, as an editor, and limit it
+    // share it on as bob: as a viewer, as an editor, and make it private
     const viewer = await bob.relationship.create({
         object: page.reference(spaceId, plan.id),
         role: Role.VIEWER,
@@ -475,8 +475,8 @@ test("share a page through a role giving only sharing", async () => {
             subject: carol,
         }),
     );
-    const limit = await refusal(
-        bob.page.update({ spaceId, id: plan.id, revision: plan.revision, inheritance: "limit" }),
+    const access = await refusal(
+        bob.page.update({ spaceId, id: plan.id, revision: plan.revision, access: "private" }),
     );
     const reads = await store.check(
         userContext(users.alice, spaceId, { environment: world }).access(),
@@ -494,10 +494,10 @@ test("share a page through a role giving only sharing", async () => {
         "PERMISSION_DENIED",
         `permission 'page.${permission}' is forbidden: user 'universe/${users.bob}' cannot ${permission} page '${spaceId}/${plan.id}'`,
     ];
-    expect({ viewer: viewer.id.length > 0, editor, limit, reads: reads.isAllowed }).toEqual({
+    expect({ viewer: viewer.id.length > 0, editor, access, reads: reads.isAllowed }).toEqual({
         viewer: true,
         editor: denied("comment"),
-        limit: denied("write"),
+        access: denied("write"),
         reads: true,
     });
 });

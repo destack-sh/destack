@@ -109,7 +109,7 @@ const insidePackage = definePackage({
     objects: [...Object.values(objectPackage.objects), page, canvas, shape],
 });
 
-/** Open alice's space with two objects of each type, one of each open and one limited. */
+/** Open alice's space with two objects of each type, one of each open and one private. */
 async function openInside() {
     // serve the space, then bind dave to view and carol to edit all of it
     const objects = await TestObjectStore.open({
@@ -143,16 +143,16 @@ async function openInside() {
     await access.replicateRole(opened, VISITOR_ROLE, anyone.reference("*", "*"), 0);
 
     // write a page, its sub-page, a canvas and its shape, each with a comment
-    const write = async (inheritance: "inherit" | "limit") => {
-        const body = [{ text: inheritance }];
-        const top = await alice.page.create({ scope, title: inheritance, body, inheritance });
+    const write = async (kind: "open" | "private") => {
+        const body = [{ text: kind }];
+        const top = await alice.page.create({ scope, title: kind, body, access: kind });
         const at = page.reference(scope, top.id);
-        const sub = await alice.page.create({ scope, parent: at, title: inheritance, body });
-        const board = await alice.canvas.create({ scope, title: inheritance, inheritance });
+        const sub = await alice.page.create({ scope, parent: at, title: kind, body });
+        const board = await alice.canvas.create({ scope, title: kind, access: kind });
         const drawn = await alice.shape.create({
             scope,
             canvas: { id: board.id },
-            title: inheritance,
+            title: kind,
         });
         const parents = {
             page: at,
@@ -166,14 +166,14 @@ async function openInside() {
 
         return { ...parents, canvas: canvas.reference(scope, board.id) };
     };
-    const open = await write("inherit");
-    const limited = await write("limit");
+    const open = await write("open");
+    const secret = await write("private");
 
-    // share the limited page and canvas with bob alone
-    await share(limited.page, Role.VIEWER, users.bob);
-    await share(limited.canvas, Role.VIEWER, users.bob);
+    // share the private page and canvas with bob alone
+    await share(secret.page, Role.VIEWER, users.bob);
+    await share(secret.canvas, Role.VIEWER, users.bob);
 
-    return { objects, scope, open, limited };
+    return { objects, scope, open, secret };
 }
 
 /** Write the refusal of a person opening a page they cannot read, which says that it exists. */
@@ -224,7 +224,7 @@ test("take a space's roles only through what an object is in", async () => {
     }).toEqual({
         // everything, as its owner
         alice: { page: 4, canvas: 2, shape: 2, comment: 6, link: 2, revision: 16 },
-        // the limited page and canvas shared with bob, with what is in them
+        // the private page and canvas shared with bob, with what is in them
         bob: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 9 },
         // the open ones, by the space's roles
         carol: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
@@ -232,9 +232,9 @@ test("take a space's roles only through what an object is in", async () => {
     });
 });
 
-test("refuse a space's editor what is in a limited object", async () => {
-    // change and comment on what is in the open page and canvas, then in the limited ones
-    const { objects, scope, open, limited } = await openInside();
+test("refuse a space's editor what is in a private object", async () => {
+    // change and comment on what is in the open page and canvas, then in the private ones
+    const { objects, scope, open, secret } = await openInside();
     await using _objects = objects;
     const carol = objects.as(users.carol).client(insidePackage);
     const body = [{ text: "carol" }];
@@ -250,9 +250,9 @@ test("refuse a space's editor what is in a limited object", async () => {
         link: await refusal(carol.link.create({ scope, parent: subPage, target: drawn })),
     });
 
-    // expect the limited ones to look missing, but a page opened by its identifier to exist
+    // expect the private ones to look missing, but a page opened by its identifier to exist
     const done = "done";
-    expect({ open: await attempt(open), limited: await attempt(limited) }).toEqual({
+    expect({ open: await attempt(open), secret: await attempt(secret) }).toEqual({
         open: {
             get: done,
             rename: done,
@@ -262,14 +262,14 @@ test("refuse a space's editor what is in a limited object", async () => {
             comment: done,
             link: done,
         },
-        limited: {
-            get: unreadable(users.carol, scope, limited.subPage.id),
-            rename: missing(`page '${limited.subPage.id}'`),
-            nest: missing(`page '${limited.page.id}'`),
+        secret: {
+            get: unreadable(users.carol, scope, secret.subPage.id),
+            rename: missing(`page '${secret.subPage.id}'`),
+            nest: missing(`page '${secret.page.id}'`),
             draw: missing("shape"),
-            move: missing(`shape '${limited.shape.id}'`),
-            comment: missing(`shape '${limited.shape.id}'`),
-            link: missing(`page '${limited.subPage.id}'`),
+            move: missing(`shape '${secret.shape.id}'`),
+            comment: missing(`shape '${secret.shape.id}'`),
+            link: missing(`page '${secret.subPage.id}'`),
         },
     });
 });
@@ -290,14 +290,14 @@ test("end an owner's access to their pages with their role on the space", async 
         signedIn,
     );
 
-    // create an open, a nested and a limited page as carol, an editor of the space
+    // create an open, a nested and a private page as carol, an editor of the space
     const alice = objects.as(users.alice).client(insidePackage);
     const carol = objects.as(users.carol).client(insidePackage);
     const body = [{ text: "carol" }];
     const own = {
         open: await carol.page.create({ scope, title: "open", body }),
         nested: await carol.page.create({ scope, parent: open.page, title: "nested", body }),
-        limited: await carol.page.create({ scope, title: "limited", body, inheritance: "limit" }),
+        secret: await carol.page.create({ scope, title: "private", body, access: "private" }),
     };
     const access = async (client: typeof carol) => {
         const listed = new Set((await client.page.findMany({ scope })).map(({ id }) => id));
@@ -377,12 +377,12 @@ test("end an owner's access to their pages with their role on the space", async 
     const whole = {
         open: [true, true, true],
         nested: [true, true, true],
-        limited: [true, true, true],
+        secret: [true, true, true],
     };
     const none = {
         open: [false, false, false],
         nested: [false, false, false],
-        limited: [false, false, false],
+        secret: [false, false, false],
     };
     expect({ before, without, narrow, grouped, left, open: await access(carol) }).toEqual({
         before: whole,
@@ -390,7 +390,7 @@ test("end an owner's access to their pages with their role on the space", async 
         narrow: whole,
         grouped: whole,
         left: none,
-        open: { open: read, nested: read, limited: [false, false, false] },
+        open: { open: read, nested: read, secret: [false, false, false] },
     });
 });
 
@@ -400,27 +400,26 @@ function person(user: string) {
 }
 
 test("end a member's shares with their role on the space, and a guest's never", async () => {
-    // share a limited page with carol, an editor of the space, and with bob, who has no role
-    const { objects, scope, limited } = await openInside();
+    // share a private page with carol, an editor of the space, and with bob, who has no role
+    const { objects, scope, secret } = await openInside();
     await using _objects = objects;
     const alice = objects.as(users.alice).client(insidePackage);
     const carol = objects.as(users.carol).client(insidePackage);
     const bob = objects.as(users.bob).client(insidePackage);
-    const given = { object: limited.page, role: Role.EDITOR };
+    const given = { object: secret.page, role: Role.EDITOR };
     await alice.relationship.create({ ...given, subject: person(users.carol) });
     const search = async (user: Identifier<"user">) => {
         const caller = userContext(user, scope, { environment: objects.environment }).access();
-        const { hits } = await objects.store.search(caller, scope, "limit", { limit: 10 });
+        const { hits } = await objects.store.search(caller, scope, "private", { limit: 10 });
 
         return hits.length;
     };
     const reads = async (client: typeof carol, user: Identifier<"user">) => ({
         search: await search(user),
-        get: (await refusal(client.page.get({ scope, id: limited.page.id }))) === "done",
-        list: (await client.page.findMany({ scope })).some(({ id }) => id === limited.page.id),
-        nested: (await refusal(client.page.get({ scope, id: limited.subPage.id }))) === "done",
-        comments: (await client.comment.findMany({ scope, where: { parent: limited.page } }))
-            .length,
+        get: (await refusal(client.page.get({ scope, id: secret.page.id }))) === "done",
+        list: (await client.page.findMany({ scope })).some(({ id }) => id === secret.page.id),
+        nested: (await refusal(client.page.get({ scope, id: secret.subPage.id }))) === "done",
+        comments: (await client.comment.findMany({ scope, where: { parent: secret.page } })).length,
     });
     const every = async () => ({
         bob: await reads(bob, users.bob),
@@ -454,8 +453,8 @@ test("end a member's shares with their role on the space, and a guest's never", 
     });
 });
 
-test("take what is in an object along when it is limited", async () => {
-    // read as dave what the open page has, then limit it
+test("take what is in an object along when it becomes private", async () => {
+    // read as dave what the open page has, then make it private
     const { objects, scope, open } = await openInside();
     await using _objects = objects;
     const alice = objects.as(users.alice).client(insidePackage);
@@ -465,18 +464,18 @@ test("take what is in an object along when it is limited", async () => {
         comments: (await dave.comment.findMany({ scope })).map(({ parent }) => parent.type),
     });
     const before = await see();
-    await alice.page.update({ scope, id: open.page.id, inheritance: "limit" });
+    await alice.page.update({ scope, id: open.page.id, access: "private" });
     const during = await see();
-    await alice.page.update({ scope, id: open.page.id, inheritance: "inherit" });
+    await alice.page.update({ scope, id: open.page.id, access: "open" });
 
     expect({ before, during, after: await see() }).toEqual({
-        before: { pages: ["inherit", "inherit"], comments: ["page", "page", "shape"] },
+        before: { pages: ["open", "open"], comments: ["page", "page", "shape"] },
         during: { pages: [], comments: ["shape"] },
-        after: { pages: ["inherit", "inherit"], comments: ["page", "page", "shape"] },
+        after: { pages: ["open", "open"], comments: ["page", "page", "shape"] },
     });
 });
 
-test("drop what is in a limited object from a device", async () => {
+test("drop what is in a private object from a device", async () => {
     // copy the open page with its comments to dave's device
     const { objects, scope, open } = await openInside();
     await using _objects = objects;
@@ -494,14 +493,14 @@ test("drop what is in a limited object from a device", async () => {
     });
     await vi.waitFor(async () => expect(await see()).toEqual({ pages: 2, comments: 3 }));
 
-    // limit the page, which leaves the shape's comment alone
+    // make the page private, which leaves the shape's comment alone
     const alice = objects.as(users.alice).client(insidePackage);
-    await alice.page.update({ scope, id: open.page.id, inheritance: "limit" });
+    await alice.page.update({ scope, id: open.page.id, access: "private" });
     await vi.waitFor(async () => expect(await see()).toEqual({ pages: 0, comments: 1 }));
 });
 
 test("search only what a person may read", async () => {
-    // find the open and the limited pages by a word of their text, as each person
+    // find the open and the private pages by a word of their text, as each person
     const { objects, scope } = await openInside();
     await using _objects = objects;
     await settleControl(objects.store);
@@ -515,9 +514,9 @@ test("search only what a person may read", async () => {
     };
 
     expect({
-        alice: [await search("alice", "inherit"), await search("alice", "limit")],
-        bob: [await search("bob", "inherit"), await search("bob", "limit")],
-        dave: [await search("dave", "inherit"), await search("dave", "limit")],
+        alice: [await search("alice", "open"), await search("alice", "private")],
+        bob: [await search("bob", "open"), await search("bob", "private")],
+        dave: [await search("dave", "open"), await search("dave", "private")],
     }).toEqual({ alice: [4, 4], bob: [0, 4], dave: [4, 0] });
 });
 
@@ -583,16 +582,16 @@ test("count only what a person may read", async () => {
     });
 });
 
-test("hide a limited page that an open one links to and mentions", async () => {
-    // link and mention the limited page from the open one
-    const { objects, scope, open, limited } = await openInside();
+test("hide a private page that an open one links to and mentions", async () => {
+    // link and mention the private page from the open one
+    const { objects, scope, open, secret } = await openInside();
     await using _objects = objects;
     const alice = objects.as(users.alice).client(insidePackage);
-    await alice.link.create({ scope, parent: open.page, target: limited.page });
+    await alice.link.create({ scope, parent: open.page, target: secret.page });
     await alice.comment.create({
         scope,
         parent: open.page,
-        body: [{ text: "see " }, { node: { type: "mention", value: limited.page } }],
+        body: [{ text: "see " }, { node: { type: "mention", value: secret.page } }],
     });
 
     // read as each person the links of the open page and what the page it leads to tells
@@ -609,8 +608,8 @@ test("hide a limited page that an open one links to and mentions", async () => {
 
         return {
             links: links.map(({ target }) => target.type),
-            page: await refusal(client.page.get({ scope, id: limited.page.id })),
-            isTold: JSON.stringify([links, comments]).includes('"limit"'),
+            page: await refusal(client.page.get({ scope, id: secret.page.id })),
+            isTold: JSON.stringify([links, comments]).includes('"private"'),
         };
     };
 
@@ -618,20 +617,20 @@ test("hide a limited page that an open one links to and mentions", async () => {
         alice: { links: ["shape", "page"], page: "done", isTold: false },
         dave: {
             links: ["shape"],
-            page: unreadable(users.dave, scope, limited.page.id),
+            page: unreadable(users.dave, scope, secret.page.id),
             isTold: false,
         },
     });
 });
 
 test("read related objects only as a person may", async () => {
-    // give the open page an open canvas and a limited one
+    // give the open page an open canvas and a private one
     const { objects, scope, open } = await openInside();
     await using _objects = objects;
     const alice = objects.as(users.alice).client(insidePackage);
-    for (const inheritance of ["inherit", "limit"] as const) {
+    for (const kind of ["open", "private"] as const) {
         const on = { page: { id: open.page.id } };
-        await alice.canvas.create({ scope, title: `${inheritance} plan`, inheritance, ...on });
+        await alice.canvas.create({ scope, title: `${kind} plan`, access: kind, ...on });
     }
 
     // read the page with its canvases, by their count and by whether one has a title
@@ -646,7 +645,7 @@ test("read related objects only as a person may", async () => {
         });
         const matched = await client.page.findMany({
             scope,
-            where: { ...where, canvases: { title: "limit plan" } },
+            where: { ...where, canvases: { title: "private plan" } },
         });
 
         return {
@@ -657,14 +656,14 @@ test("read related objects only as a person may", async () => {
     };
 
     expect({ alice: await see("alice"), dave: await see("dave") }).toEqual({
-        alice: { canvases: ["inherit plan", "limit plan"], size: 2, matched: 1 },
-        dave: { canvases: ["inherit plan"], size: 1, matched: 0 },
+        alice: { canvases: ["open plan", "private plan"], size: 2, matched: 1 },
+        dave: { canvases: ["open plan"], size: 1, matched: 0 },
     });
 });
 
 test("open files only of what a person may read", async () => {
     // put an image on the shape of each canvas
-    const { objects, scope, open, limited } = await openInside();
+    const { objects, scope, open, secret } = await openInside();
     await using _objects = objects;
     const files = (user: keyof typeof users) =>
         new ObjectFileClient({
@@ -675,7 +674,7 @@ test("open files only of what a person may read", async () => {
     const input = { name: "plan.png", type: "image/png" };
     const image = await files("alice").upload(new Blob(["image"]), input).done;
     const alice = objects.as(users.alice).client(insidePackage);
-    for (const { shape: drawn } of [open, limited]) {
+    for (const { shape: drawn } of [open, secret]) {
         await alice.shape.update({ scope, id: drawn.id, image });
     }
 
@@ -684,12 +683,12 @@ test("open files only of what a person may read", async () => {
         await new Response(await files(user).open(object, "image")).text();
     const read = async (user: keyof typeof users) => ({
         open: await refusal(text(user, open.shape)),
-        limited: await refusal(text(user, limited.shape)),
+        secret: await refusal(text(user, secret.shape)),
     });
 
     expect({ bob: await read("bob"), dave: await read("dave") }).toEqual({
-        bob: { open: missing(`shape '${open.shape.id}'`), limited: "done" },
-        dave: { open: "done", limited: missing(`shape '${limited.shape.id}'`) },
+        bob: { open: missing(`shape '${open.shape.id}'`), secret: "done" },
+        dave: { open: "done", secret: missing(`shape '${secret.shape.id}'`) },
     });
 });
 

@@ -545,17 +545,17 @@ export function ObjectAccess(properties: {
         startOn("update", current, { role: roleOf(next) });
     };
 
-    // limit access to the people listed here, or take it from above again, where updates take it
-    const isLimitable = () =>
+    // make the object private to the people listed here, or open again, where updates take it
+    const accessField = () =>
         Object.hasOwn(properties.object.methods, "update") &&
-        properties.object.hasInput("update", "inheritance");
-    const inheritance = () =>
-        isLimitable() ? properties.object.fields?.["inheritance"] : undefined;
-    const inherit = (value: string) => {
-        // update the object's inheritance
+        properties.object.hasInput("update", "access")
+            ? properties.object.fields?.["access"]
+            : undefined;
+    const changeAccess = (value: string) => {
+        // update the object's access
         const action = properties.object.action("update");
         const target = action.on([reference()]);
-        actions.start(action, anchor(), { ...target, inheritance: value });
+        actions.start(action, anchor(), { ...target, access: value });
     };
 
     return (
@@ -644,24 +644,24 @@ export function ObjectAccess(properties: {
                     </div>
                 </Stack>
 
-                {/* Limited access, where the object can stop taking access from above */}
-                <Show when={inheritance()}>
+                {/* Open or private, where updates take it */}
+                <Show when={accessField()}>
                     {(field) => (
                         <Stack space="1">
                             <h3 {...style.attrs(text.sm, styles.heading)}>
                                 {locale().render(t.context("title")`Inherited access`)}
                             </h3>
                             <div {...style.attrs(styles.rows)}>
-                                <ObjectShareInheritance
+                                <AccessItem
                                     choices={(field().choices ?? []).map((choice) =>
                                         field().choice(choice.value, locale()),
                                     )}
                                     current={field().choice(
-                                        ChoiceValue.parse(properties.row["inheritance"]),
+                                        ChoiceValue.parse(properties.row["access"]),
                                         locale(),
                                     )}
                                     isEditable={isManager()}
-                                    onChange={inherit}
+                                    onChange={changeAccess}
                                 />
                             </div>
                         </Stack>
@@ -723,15 +723,15 @@ export function ObjectAccess(properties: {
     );
 }
 
-/** Render whether an object takes access from above, or only from the people listed on it. */
-function ObjectShareInheritance(properties: {
-    /** The choices of the object's inheritance field. */
+/** Render whether an object is open to those with access above or private, with its menu. */
+function AccessItem(properties: {
+    /** The choices of the object's access field. */
     readonly choices: readonly Choice[];
     /** The current choice. */
     readonly current: Choice;
-    /** Whether the person may limit the object. */
+    /** Whether the person may change it. */
     readonly isEditable: boolean;
-    /** Choose where the object takes access from. */
+    /** Choose open or private. */
     readonly onChange: (value: string) => void;
 }): JSX.Element {
     const locale = useLocale();

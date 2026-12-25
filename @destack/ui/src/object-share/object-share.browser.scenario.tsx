@@ -160,11 +160,11 @@ export const objectShareChange = defineScenario({
     ],
 });
 
-/** Limit the article to the people listed on it. */
-export const objectShareLimit = defineScenario({
+/** Make the article private to the people listed on it. */
+export const objectSharePrivate = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "limit",
+    name: "private",
     from: objectShareRoles,
     parameters: {},
     when: [

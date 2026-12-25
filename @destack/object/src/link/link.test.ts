@@ -728,7 +728,7 @@ test("read backlinks and live presentations through PRESENT", async () => {
             body: [],
             summary: [],
             owner: null,
-            inheritance: "inherit",
+            access: "open",
             labels: null,
             revision: null,
             createdAt: null,

@@ -66,7 +66,7 @@ export const article = defineObject(
     },
     (method) => ({
         create: method.create({ title: t.context("action")`New article` }),
-        update: method.update({ fields: ["title", "inheritance"] }),
+        update: method.update({ fields: ["title", "access"] }),
     }),
 );
 

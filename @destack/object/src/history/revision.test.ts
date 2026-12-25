@@ -226,7 +226,7 @@ test("group and revert revisions", async () => {
                 owner: { before: null, after: principal.user.reference("universe", users.alice) },
                 title: { before: null, after: "Plan" },
                 body: { before: null, after: "draft" },
-                inheritance: { before: null, after: "inherit" },
+                access: { before: null, after: "open" },
             },
             changes: 1,
         },

@@ -120,7 +120,7 @@ test("write tasks by titles, a handle, tags and Markdown", async () => {
             place: { city: "Zurich" },
             notes: `Ship in **May** with @alice for @${launch.id}`,
             owner: "@alice",
-            inheritance: "inherit",
+            access: "open",
             tags: ["Urgent"],
         },
         // leave out what has no value, and write a person without a handle by identifier
@@ -130,7 +130,7 @@ test("write tasks by titles, a handle, tags and Markdown", async () => {
             assignee: users.bob,
             isPinned: false,
             owner: "@alice",
-            inheritance: "inherit",
+            access: "open",
         },
     ]);
 });

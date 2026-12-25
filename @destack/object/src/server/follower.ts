@@ -630,7 +630,7 @@ export class Follower implements Audience {
             return { objects, keys: [], scopes };
         }
 
-        // find a row whose access changed, as by a move or a limit, and what reads through it
+        // find a row whose access changed, as by a move or a private access, and what reads through it
         const mapping = this.#store.index.get(change.table)?.mapping;
         const isAccess =
             mapping !== undefined &&

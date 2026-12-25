@@ -5576,7 +5576,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /**
-     * Let a new object inherit its access, without the owner and the limit its creator gives it.
+     * Let a new object inherit its access, without the owner and the access its creator gives it.
      *
      * The parent or the scope of an object shared through roles decides who creates it there.
      */
@@ -5595,13 +5595,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return values;
         }
 
-        // leave out the owner the call fills in, and the switch between inherited and limited access
+        // leave out the owner the call fills in, and the access, open at first
         return Object.fromEntries(
             Object.entries(values).filter(([name]) => {
                 const own = this.fields[name];
                 const isOwner = own?.fill === "caller" && own.relationAt(name) === "owner";
 
-                return !isOwner && name !== "inheritance";
+                return !isOwner && name !== "access";
             }),
         );
     }

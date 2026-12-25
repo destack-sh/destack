@@ -23,7 +23,7 @@ test("count the tasks a person sees", async () => {
         return [name, groups.map(({ group, values }) => [group.status, values.count])] as const;
     });
 
-    // expect the member to miss the 9 limited projects that do not list them
+    // expect the member to miss the 9 private projects that do not list them
     const states = ["backlog", "done", "started", "todo"];
     const part = states.map((status) => [status, 310]);
     expect(Object.fromEntries(await Promise.all(counted))).toEqual({

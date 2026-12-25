@@ -360,7 +360,7 @@ test("order live folders without their deletion time", () => {
     const sorts = folder.sorts({}, new RelationGraph([])).map(({ name }) => name);
 
     expect({ sorts, times: folder.recordTimes().map(({ name }) => name) }).toEqual({
-        sorts: ["inheritance", "createdAt", "updatedAt"],
+        sorts: ["access", "createdAt", "updatedAt"],
         times: ["createdAt", "updatedAt", "deletedAt"],
     });
 });

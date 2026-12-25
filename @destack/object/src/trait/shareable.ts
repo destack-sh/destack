@@ -34,24 +34,24 @@ const IMPLIED: Readonly<Partial<Record<SharePermission, readonly SharePermission
     share: ["manage"],
 };
 
-/** Whether an object takes the access of its parent and scopes, or only its own. */
-const INHERITANCE = field
+/** Whether an object is open to those with access to its parent and scopes, or private. */
+const ACCESS = field
     .enum({
-        inherit: { title: t.context("option")`Everyone with access above`, icon: "users" },
-        limit: { title: t.context("option")`Only people listed here`, icon: "lock" },
+        open: { title: t.context("option")`Everyone with access above`, icon: "users" },
+        private: { title: t.context("option")`Only people listed here`, icon: "lock" },
     })
-    .default("inherit")
+    .default("open")
     .guardWrite("manage")
     .labeled(t.context("label")`access`, "lock");
 
 /** The objects that take only their own access. */
-const LIMITED = { inheritance: { eq: "limit" } } as const;
+const PRIVATE = { access: { eq: "private" } } as const;
 
 /** The objects that take the access of their parent and scopes. */
-const INHERITING = { inheritance: { eq: "inherit" } } as const;
+const OPEN = { access: { eq: "open" } } as const;
 
 /** The tree roots that take the access of their scopes. */
-const ROOTED = { "parent-id": { isNull: true }, inheritance: { eq: "inherit" } } as const;
+const ROOTED = { "parent-id": { isNull: true }, access: { eq: "open" } } as const;
 
 /** Sharing through the share roles: owners, editors, commenters and viewers. */
 export interface ShareRoles {
@@ -81,14 +81,14 @@ export type SharePermissionsOf<Sharing> = [Sharing] extends [TraitPermission]
       ? SharePermission
       : never;
 
-/** The fields the roles add to objects that are not scopes: an owner and the inheritance switch. */
+/** The fields the roles add to objects that are not scopes: an owner and the access. */
 export type ShareFieldsOf<Sharing, IsScope> = [SharePermissionsOf<Sharing>] extends [never]
     ? {}
     : IsScope extends true
       ? {}
       : {
             readonly owner: ReturnType<ReturnType<typeof field.subject>["caller"]>;
-            readonly inheritance: typeof INHERITANCE;
+            readonly access: typeof ACCESS;
         };
 
 /** Objects callers share through relationships and invitations. */
@@ -193,27 +193,32 @@ export const Shareable = {
         const relations: Record<string, ObjectRelationInput> =
             definition.isScope === true ? { owner: { subjects } } : {};
 
-        // add the switch between inherited and limited access, except on scopes, which always inherit
+        // add the access field, which no type declares itself, except on a scope
         const isTree = definition.nested?.in === "self";
         const isScope = definition.isScope === true;
-        const inheritance = isScope ? {} : { inheritance: INHERITANCE };
+        if (!isScope && Object.hasOwn(definition.fields ?? {}, "access")) {
+            throw new TypeError(
+                `object '${definition.name}' cannot declare field 'access': its sharing adds it`,
+            );
+        }
+        const own = isScope ? {} : { access: ACCESS };
 
         return {
             ...definition,
             fields:
                 definition.isScope === true || owner !== undefined
-                    ? { ...inheritance, ...definition.fields }
+                    ? { ...own, ...definition.fields }
                     : {
                           owner: field
                               .subject()
                               .caller()
                               .labeled(t.context("label")`owner`),
-                          ...inheritance,
+                          ...own,
                           ...definition.fields,
                       },
             attributes: {
                 ...definition.attributes,
-                ...(isScope ? {} : { inheritance: "string" }),
+                ...(isScope ? {} : { access: "string" }),
                 ...(isTree ? { "parent-id": "string" } : {}),
             },
             relations: { ...definition.relations, ...relations },
@@ -251,7 +256,7 @@ export const Shareable = {
                   ? []
                   : [intersection(resource(where), union(...inherited))];
 
-        // inherit the roles of every ancestor of a tree up to a limited one, and the scopes at a root
+        // inherit the roles of every ancestor of a tree up to a private one, and the scopes at a root
         const parent = definition.nested?.in;
         if (parent === "self") {
             return Object.fromEntries(
@@ -277,7 +282,7 @@ export const Shareable = {
             );
         }
 
-        // inherit from the parent, or else from the scopes, unless limited
+        // inherit from the parent, or else from the scopes, unless private
         const inherited = (name: SharePermission) =>
             parent !== undefined && parent !== "any" ? [through("parent", name)] : enclosing(name);
 
@@ -289,7 +294,7 @@ export const Shareable = {
                 name,
                 union(
                     Shareable.owner(definition),
-                    ...gated(INHERITING, inherited(name)),
+                    ...gated(OPEN, inherited(name)),
                     ...added(name),
                     ...(IMPLIED[name] ?? []).map((each) => permission(each)),
                     ...(isManaged ? Shareable.managers(name) : []),
@@ -300,11 +305,11 @@ export const Shareable = {
 
     /** Read the objects of a type that take only the roles on themselves, absent for none. */
     private(definition: ObjectDefinition): Condition | undefined {
-        // take the declared ones, and on a role-shared type but a scope, those with a limit
-        const isLimiting = Shareable.of(definition) !== undefined && definition.isScope !== true;
+        // take the declared ones, and on a role-shared type but a scope, those with private access
+        const hasAccess = Shareable.of(definition) !== undefined && definition.isScope !== true;
         const conditions = [
             ...(definition.private === undefined ? [] : [definition.private]),
-            ...(isLimiting ? [LIMITED] : []),
+            ...(hasAccess ? [PRIVATE] : []),
         ];
         const [only] = conditions;
 

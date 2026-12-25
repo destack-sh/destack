@@ -54,7 +54,7 @@ const STATES = ["backlog", "todo", "started", "done"] as const;
 /** The store's database in the world's image. */
 const MOUNT = "backlog";
 
-/** A project, readable by the space unless it is limited to the people listed on it. */
+/** A project, readable by the space unless it is private. */
 export const project = defineObject(
     {
         name: "project",
@@ -121,9 +121,9 @@ export const backlogPackage = definePackage(
 );
 
 /**
- * Open a space with tasks in projects, of which every fourth is limited.
+ * Open a space with tasks in projects, of which every fourth is private.
  *
- * Alice owns the space, and carol edits it and is listed on the first limited project.
+ * Alice owns the space, and carol edits it and is listed on the first private project.
  */
 export async function openBacklog(count: number) {
     // write the tasks once per run, then copy their database
@@ -182,14 +182,14 @@ async function write(objects: TestObjectStore, count: number): Promise<void> {
     );
     await access.approve(APP);
 
-    // create the projects, every fourth limited
+    // create the projects, every fourth private
     const alice = objects.as(users.alice);
     const projects: Identifier<"project">[] = [];
     for (let index = 0; index < PROJECTS; index += 1) {
         const created = await alice.client(backlogPackage).project.create({
             scope,
             name: `Project ${index + 1}`,
-            inheritance: index % 4 === 0 ? "limit" : "inherit",
+            access: index % 4 === 0 ? "private" : "open",
         });
         projects.push(created.id);
     }

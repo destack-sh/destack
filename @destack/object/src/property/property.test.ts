@@ -295,8 +295,8 @@ test("define, set and query properties", async () => {
                 "Updated",
                 "Text",
             ],
-            sorts: ["inheritance", "properties.renews", "createdAt", "updatedAt"],
-            groupings: ["owner", "inheritance", "properties.priority"],
+            sorts: ["access", "properties.renews", "createdAt", "updatedAt"],
+            groupings: ["owner", "access", "properties.priority"],
         },
         shown: {
             label: "Priority",

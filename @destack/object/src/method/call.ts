@@ -2245,7 +2245,7 @@ export class MethodCall<
         const isDetached = parent?.optional === true && parent.object !== "any";
         const marks = { ...this.#titled(title), templateId, isTemplateRoot: true };
         const overrides = isDetached
-            ? { ...marks, parent: null, ...(await this.#inheritance(target)) }
+            ? { ...marks, parent: null, ...(await this.#access(target)) }
             : marks;
         const root = await this.copy(this.object, target, overrides, id);
 
@@ -2255,23 +2255,23 @@ export class MethodCall<
         return await this.#template(templateId, title, reference, values);
     }
 
-    /** Read the inheritance of a copy that leaves its parent: a limit inside a limited object. */
-    async #inheritance(this: MethodCall, source: Row): Promise<JsonObject> {
-        // leave a type without a limit of its own
-        if (this.object.fields["inheritance"] === undefined) {
+    /** Read the access of a copy that leaves its parent: private inside a private object. */
+    async #access(this: MethodCall, source: Row): Promise<JsonObject> {
+        // leave a type that does not share through roles, and a scope
+        if (this.object.roles === undefined || this.object.fields["access"] === undefined) {
             return {};
         }
 
-        // look for the nearest limited object, from the source outward
+        // look for the nearest private object, from the source outward
         const own = Table.json(this.object.table, source);
-        if (own["inheritance"] === "limit") {
-            return { inheritance: "limit" };
+        if (own["access"] === "private") {
+            return { access: "private" };
         }
-        for await (const { values } of this.lineage(
+        for await (const { reference, values } of this.lineage(
             ObjectReference.safeParse(own["parent"]).data,
         )) {
-            if (values["inheritance"] === "limit") {
-                return { inheritance: "limit" };
+            if (this.type(reference)?.roles !== undefined && values["access"] === "private") {
+                return { access: "private" };
             }
         }
 

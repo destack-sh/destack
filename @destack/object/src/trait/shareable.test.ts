@@ -10,9 +10,9 @@ import {
     through,
     union,
 } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, nested, shareable } from "../index.ts";
 import { space } from "../test/space.ts";
-import { argument, plural, t } from "@destack/locale";
 
 /** A board shared through the roles, containing cards. */
 const board = defineObject(
@@ -36,7 +36,7 @@ function derived(
     const gated = (name: string) =>
         inherit(name).length === 0
             ? []
-            : [intersection(resource({ inheritance: { eq: "inherit" } }), union(...inherit(name)))];
+            : [intersection(resource({ access: { eq: "open" } }), union(...inherit(name)))];
     const managers = through("scope", "manage");
 
     return {
@@ -110,6 +110,19 @@ test("derive inherited role permissions", () => {
             read: union(relation("owner"), relation("auditor"), permission("write")),
         },
         ["auditor", "owner", "scope"],
-        ["createdBy", "updatedBy", "parent", "owner", "inheritance", "starred"],
+        ["createdBy", "updatedBy", "parent", "owner", "access", "starred"],
     ]);
+});
+
+test("refuse a field that the sharing adds", () => {
+    expect(() =>
+        defineObject({
+            name: "folder",
+            plural: "folders",
+            title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+            scope: space,
+            fields: { access: field.string() },
+            traits: [shareable({})],
+        }),
+    ).toThrow(new TypeError("object 'folder' cannot declare field 'access': its sharing adds it"));
 });
