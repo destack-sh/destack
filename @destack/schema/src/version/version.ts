@@ -63,11 +63,16 @@ export const Version = Object.assign(versionSchema, {
         return write(year, month, release);
     },
 
+    /** Write a release of the UTC month a time lies in, by its number. */
+    at(time: number, release: number): string {
+        const date = new Date(time);
+
+        return write(date.getUTCFullYear(), date.getUTCMonth() + 1, release);
+    },
+
     /** Write the first release of the UTC month a time lies in. */
     first(at: number): string {
-        const time = new Date(at);
-
-        return `${time.getUTCFullYear()}.${time.getUTCMonth() + 1}.0`;
+        return Version.at(at, 0);
     },
 
     /** Read the next release after a release, in its year and month. */

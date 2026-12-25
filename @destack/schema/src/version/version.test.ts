@@ -48,6 +48,10 @@ test("read the target release", () => {
     ]);
 });
 
+test("write a month's release by its number", () => {
+    expect(Version.at(Date.UTC(2026, 11, 31, 23, 59), 185)).toBe("2026.12.185");
+});
+
 test("write a month's first release", () => {
     expect([
         Version.first(Date.UTC(2026, 10, 17, 3)),
