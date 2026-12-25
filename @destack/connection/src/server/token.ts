@@ -74,6 +74,8 @@ export const PERSON_KINDS: ReadonlySet<ConnectionProtocolKind> = new Set([
 export interface ConnectionCredentialOptions {
     /** Connection's own installation, the consumer of its vault. */
     readonly consumer: Subject;
+    /** The space that connections run in, which observes them. */
+    readonly space: Subject;
     /** The vault bound as the installation's credentials, keeping every credential and secret. */
     readonly vault: ObjectReference;
     /** Send requests to authorization servers. */
@@ -204,6 +206,11 @@ export class ConnectionCredential {
         const { scope, id } = this.options.vault;
 
         return vault.target({ scope, id: vault.identifier(id) });
+    }
+
+    /** Act as the space connections run in. */
+    self(now: number): AccessContext {
+        return AccessContext.of(Caller.of(this.options.space), now);
     }
 
     /** Read a connection's credential, refusing one without a token or with a lapsed one. */
