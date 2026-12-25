@@ -15,6 +15,7 @@ import {
     type TextWriter,
 } from "../sequence/index.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
+import { ListPage } from "../method/page.ts";
 import { textChunk } from "../text/object.ts";
 import type { textChunkTable } from "../text/table.ts";
 import { Submission } from "./submission.ts";
@@ -25,20 +26,15 @@ import { Observable } from "./observable.ts";
 /** A chunk row of the replica. */
 type TextRow = Pick<typeof textChunkTable.$inferSelect, "runs" | "marks">;
 
-/** A page of a text's chunks from a list call; the cursor is null on the last. */
-const CHUNK_PAGE = schema.object({
-    /** The chunks. */
-    items: schema.array(
-        schema.looseObject({
-            /** The chunk's pieces. */
-            runs: schema.array(TextRun),
-            /** The chunk's marks. */
-            marks: schema.array(TextMark),
-        }),
-    ),
-    /** Where the next page starts, null after the last. */
-    cursor: schema.jsonObject().nullable(),
-});
+/** A page of a text's chunks from a list call. */
+const CHUNK_PAGE = ListPage.schema(
+    schema.looseObject({
+        /** The chunk's pieces. */
+        runs: schema.array(TextRun),
+        /** The chunk's marks. */
+        marks: schema.array(TextMark),
+    }),
+);
 
 /** One text field of an object as an editor edits it. */
 export class TextDocument implements TextBuffer {
@@ -288,20 +284,15 @@ export class TextDocument implements TextBuffer {
         view: { readonly at?: LogPosition; readonly branch?: string },
     ): Promise<TextRope> {
         // page through the field's chunks in position order
-        const rows: TextRow[] = [];
-        let cursor: JsonObject | null = null;
-        do {
-            const page = CHUNK_PAGE.parse(
-                await client.$ask(textChunk, "list", {
-                    where: { parent: { type: object.name, id }, field },
-                    orderBy: { position: "asc" },
-                    ...view,
-                    ...(cursor === null ? {} : { cursor }),
-                }),
-            );
-            rows.push(...page.items);
-            cursor = page.cursor;
-        } while (cursor !== null);
+        const list = async (input: JsonObject) =>
+            CHUNK_PAGE.parse(await client.$ask(textChunk, "list", input));
+        const rows = await Array.fromAsync(
+            ListPage.all(list, {
+                where: { parent: { type: object.name, id }, field },
+                orderBy: { position: "asc" },
+                ...view,
+            }),
+        );
 
         return new TextRope(rows.map((row) => TextDocument.sequence(row)));
     }
