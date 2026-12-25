@@ -174,6 +174,18 @@ export const Key = {
         return split !== undefined && split.rest.length === 0 ? split.key : undefined;
     },
 
+    /** Read a row's key from the row's JSON form. */
+    decode(table: Table, row: Readonly<Record<string, unknown>>): Key {
+        const definition = table[TABLE];
+
+        return Object.fromEntries(
+            definition.key.map((name) => [
+                name,
+                definition.column(name).definition.fromJson(row[name]),
+            ]),
+        );
+    },
+
     /** Report whether a row is one of its table's predefined rows, by key. */
     isPredefined(table: Table, row: Key): boolean {
         // skip keying a table without predefined rows
