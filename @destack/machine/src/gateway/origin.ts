@@ -650,12 +650,12 @@ export class Origin {
         );
         const session = await this.#sign(claims);
 
-        // resolve the mounted view's head inline when the caller passes Home's build
-        const build = asked.get(BUILD_PARAMETER);
+        // resolve the mounted view's head inline when the caller passes the link of Home's build
+        const link = asked.get(BUILD_PARAMETER);
         const inline =
-            build === null
+            link === null
                 ? undefined
-                : await this.#inlineMountHead(name, resource, build, visitor, page.image);
+                : await this.#inlineMountHead(name, resource, link, visitor, page.image);
 
         return Response.json(
             {
@@ -677,7 +677,7 @@ export class Origin {
     async #inlineMountHead(
         installationName: string,
         resource: URL,
-        build: string,
+        link: string,
         visitor: Extract<Page["visitor"], { readonly kind: "person" }>,
         homeImage: Digest,
     ): Promise<PageHead | "blocked" | undefined> {
@@ -691,7 +691,8 @@ export class Origin {
         if (target === undefined || target.source.kind === "checkout") {
             return undefined;
         }
-        if (build !== homeImage || target.trust === "untrusted") {
+        const current = await this.#space.link(homeImage);
+        if (link !== current || target.trust === "untrusted") {
             return "blocked";
         }
         const snapshot = this.#space.database.snapshot();
@@ -805,6 +806,7 @@ export class Origin {
             address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
             view: name,
             build: image,
+            link: await this.#space.link(image),
             base,
             root: `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
@@ -1292,7 +1294,7 @@ export class Origin {
         });
     }
 
-    /** Stream a change once the origin serves another build than the page's. */
+    /** Stream a change once the origin serves another build or platform than the page's. */
     async #reload(request: Request, url: URL, page: Page): Promise<Response> {
         // compare the build the origin serves with the page's, at once and after each change of its installation
         const loaded = Digest.parse(url.searchParams.get(BUILD_PARAMETER));
@@ -1301,8 +1303,9 @@ export class Origin {
         const target = { spaceId: this.#space.id, installation: page.installation.id };
         const isLoaded = async () => {
             const current = await Installation.requireServed(database, target);
+            const { image } = await this.#image(current);
 
-            return (await this.#image(current)).image === loaded;
+            return (await this.#space.link(image)) === loaded;
         };
 
         // send one change event once the served build differs, ending with the page's request
@@ -1311,14 +1314,13 @@ export class Origin {
             request.signal,
         );
         const encoder = new TextEncoder();
+        const { clock } = this.#space.machine;
+        let keeping: number | undefined;
         const body = new ReadableStream<Uint8Array>({
             start: async (controller) => {
                 // keep the idle stream open until it ends
-                const ended = new AbortController();
-                const keeping = this.#keepAlive(
-                    () => controller.enqueue(encoder.encode(KEEPALIVE_FRAME)),
-                    AbortSignal.any([ended.signal, request.signal]),
-                );
+                const keep = () => controller.enqueue(encoder.encode(KEEPALIVE_FRAME));
+                keeping = clock.setInterval(keep, KEEPALIVE_MILLISECONDS);
                 try {
                     // wait while the page's build is still the served one
                     if (await isLoaded()) {
@@ -1338,24 +1340,15 @@ export class Origin {
                         controller.error(error);
                     }
                 } finally {
-                    ended.abort();
-                    await keeping;
+                    clock.clearInterval(keeping);
                 }
             },
+            cancel: () => clock.clearInterval(keeping),
         });
 
         return new Response(body, {
             headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
         });
-    }
-
-    /** Send a stream's keep-alive at each period on the machine's clock until a signal aborts. */
-    async #keepAlive(send: () => void, signal: AbortSignal): Promise<void> {
-        const { clock } = this.#space.machine;
-        for (;;) {
-            await clock.sleep(KEEPALIVE_MILLISECONDS, signal);
-            send();
-        }
     }
 
     /** Read the person of the origin's session, anonymous on a page load without a valid one. */
@@ -2200,6 +2193,7 @@ export class Origin {
             address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
             view: name,
             build: page.image,
+            link: await this.#space.link(page.image),
             base,
             root: isShell ? base : `${base}${ViewDescription.root(name, shown)}`,
             universe: this.#space.universe.origin,
@@ -2242,12 +2236,13 @@ export class Origin {
                 spaceId: this.#space.id,
                 installation: accountObject.HOME_INSTALLATION,
             });
-            const build = url.searchParams.get(BUILD_PARAMETER);
-            const homeImage = (await this.#image(home)).image;
-            if (build !== homeImage || found.trust === "untrusted") {
+            const link = url.searchParams.get(BUILD_PARAMETER);
+            const { image: homeImage } = await this.#image(home);
+            const current = await this.#space.link(homeImage);
+            if (link !== current || found.trust === "untrusted") {
                 throw MachineError.of(
                     "MOUNT_BLOCKED",
-                    `cannot mount view '${name}' of '${found.name}': the space does not trust it, or Home's build '${build ?? "none"}' is not current`,
+                    `cannot mount view '${name}' of '${found.name}': the space does not trust it, or Home's link '${link ?? "none"}' to the platform is not current`,
                 );
             }
 
