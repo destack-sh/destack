@@ -2,6 +2,7 @@ import { account, space, user } from "@destack/account/object";
 import { type LogPosition, Moment } from "@destack/db";
 import {
     type ActionContext,
+    DEFAULT_PAGE_LIMIT,
     type MethodMessage,
     ObjectAppearance,
     type ObjectRow,
@@ -211,6 +212,57 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const ready = () => present(untrack(follow), "the follow of the query").ready;
 
     return Object.assign(value, { status, ready });
+}
+
+/** A followed list's first rows, and whether and how to read more of them. */
+export type InfiniteQueryAccessor<Row> = QueryAccessor<readonly Row[]> & {
+    /** Whether the list has more rows, or may have until they are read. */
+    readonly hasNext: Accessor<boolean>;
+    /** Whether the replica still reads the rows, false without a connection. */
+    readonly isFetching: Accessor<boolean>;
+    /** Read twice as many rows. */
+    readonly fetchNext: () => void;
+};
+
+/** Follow a list's first rows live, as many as asked for so far. */
+export function useInfiniteQuery<Row>(
+    query: (limit: number) => ObjectQuery<readonly Row[]>,
+): InfiniteQueryAccessor<Row> {
+    // start over once the query asks another question
+    const question = createMemo(() => ({ query: query(DEFAULT_PAGE_LIMIT) }), {
+        equals: (one, other) => one.query.isSame(other.query),
+    });
+    const [limit, setLimit] = createSignal(() => {
+        question();
+
+        return DEFAULT_PAGE_LIMIT;
+    });
+
+    // read one row more, which tells whether others follow once the read is complete
+    const read = useQuery(() => query(limit() + 1));
+    const isFull = () => read().length > limit();
+    const hasNext = createMemo(() => isFull() || read.status() !== "complete");
+    const isFetching = () => read.status() === "pending";
+
+    // reuse the rows of the smaller read
+    const rows = createMemo((previous?: readonly Row[]): readonly Row[] =>
+        reuse(previous, read().slice(0, limit())),
+    );
+
+    // double the rows, so reading a whole list costs twice its rows at most
+    const fetchNext = () => {
+        if (untrack(isFull)) {
+            setLimit(2 * untrack(limit));
+        }
+    };
+
+    return Object.assign(rows, {
+        status: read.status,
+        ready: read.ready,
+        hasNext,
+        isFetching,
+        fetchNext,
+    });
 }
 
 /** Read where the page's conditions and appearances run: for its person, in its space, now. */
@@ -508,8 +560,7 @@ export class QueryState<Value> {
         // take a new value as the latest, reusing the parts equal to the latest's
         const take = (next: Value) => {
             const latest = state.#latest;
-            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- sharing reuses the shape of the new value, its equal parts from the previous one
-            const value = latest === undefined ? next : (share(latest.value, next) as Value);
+            const value = latest === undefined ? next : reuse(latest.value, next);
             if (latest === undefined || latest.value !== value) {
                 state.#latest = { value };
                 state.#isShown = true;
@@ -595,6 +646,12 @@ function sharing(object: ObjectType, types: readonly ObjectType[]): ObjectType[]
 }
 
 /** Reuse the parts of a new value equal to the previous one's, plain objects and arrays deeply. */
+function reuse<Value>(previous: unknown, next: Value): Value {
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the shared value has the shape of the new one
+    return share(previous, next) as Value;
+}
+
+/** Read a new value with the parts equal to the previous one's reused. */
 function share(previous: unknown, next: unknown): unknown {
     // reuse the same value
     if (Object.is(previous, next)) {
