@@ -598,10 +598,11 @@ export class FormControl<Values extends object> {
         // show the refusals at their values, and the rest as the form's error
         if (ObjectError.is(error, "INPUT_INVALID")) {
             for (const issue of error.data.issues) {
-                this.#refused.set(
-                    jsonPointer(issue.path),
-                    this.#locale().render(t`Enter a valid value`),
-                );
+                // leave what the owner already refused in its own words
+                const pointer = jsonPointer(issue.path);
+                if (!this.#refused.has(pointer)) {
+                    this.#refused.set(pointer, this.#locale().render(t`Enter a valid value`));
+                }
             }
         }
         this.#check();

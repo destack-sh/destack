@@ -212,11 +212,19 @@ test("report failed submissions", async () => {
     const edited = title.problem();
     form.refuse({ title: "That title is taken." });
     flush();
+    const refused = title.problem();
 
-    expect([failed, edited, title.problem()]).toEqual([
+    // refuse in the owner's words first
+    title.set("Bazaar");
+    form.submit();
+    form.refuse({ title: "Choose a free title." });
+    await settle((answer) => answer.reject(refusal));
+
+    expect([failed, edited, refused, title.problem()]).toEqual([
         ["failed", true, "Enter a valid value", true],
         undefined,
         "That title is taken.",
+        "Choose a free title.",
     ]);
 });
 
