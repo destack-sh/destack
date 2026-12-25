@@ -122,10 +122,11 @@ import { ObjectFieldLabel } from "../object-properties/index.ts";
 import {
     ObjectTable,
     ObjectTableRow,
+    ObjectTableRows,
     ObjectTableTitle,
     ObjectTableValue,
 } from "../object-table/index.ts";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "../table/index.ts";
+import { TableCell, TableHead, TableHeader, TableRow } from "../table/index.ts";
 import {
     Timeline,
     TimelineAxis,
@@ -202,11 +203,6 @@ const styles = style.create({
     // shrink the columns to scroll their cards, which lanes take instead
     columns: {
         minHeight: 0,
-    },
-    table: {
-        flexGrow: 1,
-        minHeight: 0,
-        overflow: "auto",
     },
     calendar: {
         display: "flex",
@@ -628,57 +624,63 @@ function ObjectLayoutColumns(properties: {
     /** The columns after those of the layout. */
     readonly children?: JSX.Element;
 }): JSX.Element {
+    // read the layout around
     const display = useDisplay();
     const locale = useLocale();
 
-    return (
-        <div {...style.attrs(styles.table)}>
-            <ObjectTable object={display.object}>
-                {/* Columns */}
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>
-                            {locale().capitalize(
-                                locale().render(display.object.declared.title, { count: 1 }),
-                            )}
-                        </TableHead>
-                        <For each={display.query.fields()}>
-                            {(name) => (
-                                <TableHead>
-                                    <ObjectFieldLabel object={display.object} name={name} />
-                                </TableHead>
-                            )}
-                        </For>
-                        {properties.children}
-                    </TableRow>
-                </TableHeader>
+    // count the rows with the heading's, -1 while a group has more to read
+    const count = () => {
+        const groups = [...display.ends().values()];
+        const hasMore = groups.some((group) => display.query.more(group).hasNext());
 
-                {/* Objects */}
-                <TableBody>
-                    <For each={display.rows()} keyed={(row) => row.id}>
-                        {(row) => (
-                            <ObjectTableRow object={display.object} row={row()}>
-                                <TableCell>
-                                    <ObjectTableTitle object={display.object} row={row()} />
-                                </TableCell>
-                                <For each={display.query.fields()}>
-                                    {(name) => (
-                                        <TableCell>
-                                            <ObjectTableValue
-                                                object={display.object}
-                                                row={row()}
-                                                name={name}
-                                            />
-                                        </TableCell>
-                                    )}
-                                </For>
-                                <TableRowContext value={row}>{properties.children}</TableRowContext>
-                            </ObjectTableRow>
+        return hasMore ? -1 : display.rows().length + 1;
+    };
+
+    return (
+        <ObjectTable object={display.object} scroll={display.scroll} aria-rowcount={count()}>
+            {/* Columns */}
+            <TableHeader>
+                <TableRow>
+                    <TableHead>
+                        {locale().capitalize(
+                            locale().render(display.object.declared.title, { count: 1 }),
+                        )}
+                    </TableHead>
+                    <For each={display.query.fields()}>
+                        {(name) => (
+                            <TableHead>
+                                <ObjectFieldLabel object={display.object} name={name} />
+                            </TableHead>
                         )}
                     </For>
-                </TableBody>
-            </ObjectTable>
-        </div>
+                    {properties.children}
+                </TableRow>
+            </TableHeader>
+
+            {/* Objects */}
+            <ObjectTableRows each={display.rows()}>
+                {(row) => (
+                    <ObjectTableRow object={display.object} row={row()}>
+                        <TableCell>
+                            <ObjectTableTitle object={display.object} row={row()} />
+                            <ObjectLayoutMore group={display.ends().get(row().id)} />
+                        </TableCell>
+                        <For each={display.query.fields()}>
+                            {(name) => (
+                                <TableCell>
+                                    <ObjectTableValue
+                                        object={display.object}
+                                        row={row()}
+                                        name={name}
+                                    />
+                                </TableCell>
+                            )}
+                        </For>
+                        <TableRowContext value={row}>{properties.children}</TableRowContext>
+                    </ObjectTableRow>
+                )}
+            </ObjectTableRows>
+        </ObjectTable>
     );
 }
 

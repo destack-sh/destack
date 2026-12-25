@@ -3,10 +3,12 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { Repeat, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { ActionRegistry, flush, For } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
-import { ObjectTableRow, ObjectTableValue } from "./object-table.tsx";
+import { TableHead, TableHeader, TableRow } from "../table/index.ts";
+import { ObjectTable, ObjectTableRow, ObjectTableRows, ObjectTableValue } from "./object-table.tsx";
+import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
 
 /** A class of a gym, with fields a menu asks for and structures it does not. */
 const lesson = defineObject(
@@ -78,4 +80,88 @@ test("show a structure as it is, beside the selects of other fields", async () =
         selects: [true, false, false],
         structures: ["Every week until Apr 28, 2027", "HallYard"],
     });
+});
+
+test("render the rows in view and some after them", () => {
+    // render a thousand lessons in a table with room for ten
+    const height = 41;
+    layOutElements({ client: 10 * height, scroll: 1000 * height });
+    layOutItems(() => height);
+    const rows = Array.from({ length: 1000 }, (_, index) => ({ ...ROW, id: String(index) }));
+    const { container } = render(
+        () => (
+            <ObjectTable object={lesson}>
+                <ObjectTableRows each={rows}>
+                    {(row) => (
+                        <ObjectTableRow object={lesson} row={row()}>
+                            <td>{row().level}</td>
+                        </ObjectTableRow>
+                    )}
+                </ObjectTableRows>
+            </ObjectTable>
+        ),
+        { actions: new ActionRegistry() },
+    );
+    flush();
+
+    // expect the ten and eight more
+    const shown = [...container.querySelectorAll("tr[data-anchor]")].map((row) =>
+        Number(row.getAttribute("data-anchor")),
+    );
+    expect(shown).toEqual(Array.from({ length: 18 }, (_, index) => index));
+});
+
+test("fix the column widths as a person scrolls, until the room across changes", () => {
+    // resize the elements by hand
+    const resizes = new Set<() => void>();
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            /** Tell of a resize by hand. */
+            constructor(callback: () => void) {
+                resizes.add(callback);
+            }
+            /** Watch nothing. */
+            observe(): void {}
+            /** Watch nothing. */
+            unobserve(): void {}
+            /** Watch nothing. */
+            disconnect(): void {}
+        },
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const size = { client: 800, scroll: 800 };
+    layOutElements(size);
+    const { container } = render(
+        () => (
+            <ObjectTable object={lesson}>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Level</TableHead>
+                        <TableHead>Room</TableHead>
+                    </TableRow>
+                </TableHeader>
+            </ObjectTable>
+        ),
+        { actions: new ActionRegistry() },
+    );
+    flush();
+    const count = () => container.querySelectorAll("col").length;
+    const resize = () => {
+        resizes.forEach((each) => each());
+        flush();
+    };
+    const counts = [count()];
+
+    // scroll, report a resize with the same width, then a narrower one
+    container.querySelector("thead")?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    flush();
+    counts.push(count());
+    resize();
+    counts.push(count());
+    size.client = 400;
+    resize();
+    counts.push(count());
+
+    expect(counts).toEqual([0, 2, 2, 0]);
 });
