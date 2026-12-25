@@ -9,11 +9,13 @@ import {
     type RowShape,
     Shape,
 } from "@destack/object";
+import { RedirectUri } from "../oauth/server.ts";
 import { integration } from "./integration.ts";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Credential, Material } from "../credential/credential.ts";
 import { ConnectionKind } from "../declare/connection.ts";
+import { AccountHandle } from "@destack/account/address";
 import { account, space } from "@destack/account/object";
 import {
     bindable,
@@ -117,7 +119,7 @@ export const AuthorizationStart = schema.discriminatedUnion("kind", [
         /** The state the authorization server returns. */
         state: schema.string().min(1),
         /** The redirect URI the authorization server returns to. */
-        redirectUri: schema.httpUrl(),
+        redirectUri: RedirectUri,
         /** The PKCE code verifier. */
         verifier: schema.string().min(1),
         /** The client of a dynamic registration, then used by the connection, if any. */
@@ -131,7 +133,7 @@ export const AuthorizationStart = schema.discriminatedUnion("kind", [
         /** The state the installation page returns. */
         state: schema.string().min(1),
         /** The redirect URI the installation page returns to. */
-        redirectUri: schema.httpUrl(),
+        redirectUri: RedirectUri,
     }),
     schema.object({
         /** The device authorization grant (RFC 8628). */
@@ -155,6 +157,8 @@ export const AuthorizationGrant = schema.object({
     request: schema.identifier("authorization-request"),
     /** The external account's identifier, where the server gives it. */
     subject: schema.string().min(1).exactOptional(),
+    /** The external account as people know it, where the server gives it. */
+    title: schema.string().min(1).exactOptional(),
     /** The scopes granted. */
     scopes: schema.array(schema.string().min(1)),
     /** The access token's expiry, absent for a token that does not expire. */
@@ -179,6 +183,12 @@ export const AUTHORIZED_CONDITION = "authorized";
 /** The controller refreshing a connection's token. */
 export const REFRESH_CONTROLLER = "refresh";
 
+/** The integration that a handle's account has at an authorization server. */
+const ResolvedIntegration = schema.object({
+    /** The integration, null where the account has none. */
+    integration: ObjectReference.nullable(),
+});
+
 /** One external account's credential, the resource of the connection kind, leased to calls. */
 export const connection = defineObject(
     {
@@ -196,6 +206,8 @@ export const connection = defineObject(
 
             /** The external account's identifier, such as a user or installation identifier. */
             subject: field.string(schema.string().min(1)).optional(),
+            /** The external account as people know it, such as ada@example.com. */
+            title: field.string(schema.string().min(1)).optional(),
             /** The current access token's expiry, absent for credentials that do not expire. */
             expiresAt: field.time().optional(),
             /** When the vault last stored the credential, absent while it stores none. */
@@ -209,6 +221,8 @@ export const connection = defineObject(
             permissions: {
                 read: union(relation(CONSUMER), through("scope", "serve")),
                 manage: through("scope", "manage"),
+                /** Ask what a new connection of the scope can use. */
+                resolve: through("scope", "manage"),
                 declare: union(permission("manage"), through("scope", "provision")),
                 use: union(relation(CONSUMER), permission("manage")),
                 control: through("scope", "provision"),
@@ -240,6 +254,20 @@ export const connection = defineObject(
                 "integration",
             ],
         }),
+        /** Find the public integration that a handle's account has at an authorization server. */
+        resolveIntegration: method.query({
+            title: t.context("action")`Find integration`,
+            permission: "resolve",
+            target: "scope",
+            input: schema.object({
+                /** The handle, such as the publisher of a bridge. */
+                handle: AccountHandle,
+                /** The authorization server's issuer identifier. */
+                issuer: schema.url({ protocol: /^https$/u }),
+            }),
+            output: ResolvedIntegration,
+            prepared: ResolvedIntegration,
+        }),
         /** Replace a supplied credential's material, storing it in the vault first. */
         rotate: method.mutation({
             title: t.context("action")`Rotate`,
@@ -265,7 +293,7 @@ export const connection = defineObject(
             permission: "manage",
             input: schema.object({
                 /** The URI the authorization server redirects the person back to. */
-                redirectUri: schema.httpUrl().exactOptional(),
+                redirectUri: RedirectUri.exactOptional(),
             }),
             output: schema.object({
                 /** The page the person approves the authorization on. */

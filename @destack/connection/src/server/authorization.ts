@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { Credential, principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import {
     type Decision,
@@ -13,6 +13,7 @@ import type { FamilyFailure } from "@destack/error";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
 import { type Integration, integration, IntegrationIssuer } from "../object/integration.ts";
 import {
+    AuthorizationState,
     type AuthorizationRequest,
     authorizationRequest,
 } from "../object/authorization-request.ts";
@@ -27,9 +28,6 @@ import {
 import { Pkce } from "@destack/access/token";
 import { DEVICE_CODE } from "../oauth/server.ts";
 import { PERSON_KINDS, Runner, ConnectionCredential } from "./token.ts";
-
-/** The random bytes of a state, 256 bits. */
-const STATE_BYTES = 32;
 
 /** The seconds a device poll's interval grows by on each slow_down (RFC 8628 3.5). */
 const SLOW_DOWN_SECONDS = 5;
@@ -134,19 +132,23 @@ export class ConnectionAuthorization {
             );
         }
 
-        // exchange the code with the verifier and store the token in the vault
-        const token = await client.server.token({
+        // exchange the code with the verifier
+        const issued = await client.server.token({
             grant_type: "authorization_code",
             code,
             redirect_uri: present(request.redirectUri, "the request's redirect URI"),
             code_verifier: present(request.verifier, "the request's code verifier"),
             resource: target.spec.resource,
         });
+
+        // store it, once nobody else has the account it is for
+        const { token, account } = await this.#tokens.identify(context, target, issued);
         await this.#tokens.write(context, target, { token });
 
         return {
             request: request.id,
             scopes: token.scopes ?? target.spec.scopes,
+            ...account,
             ...(token.expiresAt === undefined ? {} : { expiresAt: token.expiresAt }),
         };
     }
@@ -163,14 +165,16 @@ export class ConnectionAuthorization {
         ]);
 
         // record the grant and when its token is renewed, an installation's first token being due now
-        const { subject, expiresAt } = grant;
+        const { subject, title, expiresAt } = grant;
         const fields = {
-            ...(subject === undefined
-                ? {
+            ...(target.protocol.kind === "installation"
+                ? { renewAt: context.now }
+                : {
                       storedAt: context.now,
                       renewAt: ConnectionCredential.renewal(expiresAt, context.now),
-                  }
-                : { subject, renewAt: context.now }),
+                  }),
+            ...(subject === undefined ? {} : { subject }),
+            ...(title === undefined ? {} : { title }),
             failures: 0,
             granted: grant.scopes,
             expiresAt: expiresAt ?? null,
@@ -247,7 +251,7 @@ export class ConnectionAuthorization {
 
         // send the person to an installation page with the state
         const { crypto, random } = context.environment;
-        const state = random.bytes(STATE_BYTES).toHex();
+        const state = AuthorizationState.create(target, random);
         if (target.protocol.kind === "installation") {
             const installed = await ConnectionCredential.find(context, target.integration);
             requireRedirect(installed, redirectUri);
@@ -360,12 +364,30 @@ export class ConnectionAuthorization {
             );
             await this.#tokens.observe(runner, row, refused, {});
         }
-        // store the token and mark the connection authorized
+        // store the token and mark the connection authorized, or say why the account is refused
         else {
-            await this.#tokens.write(runner, row, { token: answer });
+            let identified: Awaited<ReturnType<ConnectionCredential["identify"]>>;
+            try {
+                identified = await this.#tokens.identify(runner, row, answer);
+            } catch (error) {
+                if (
+                    !ConnectionError.is(error, "ACCOUNT_EXISTS") &&
+                    !ConnectionError.is(error, "ACCOUNT_INVALID")
+                ) {
+                    throw error;
+                }
+                const { message } = error;
+                const refused = { status: "false", reason: "Failing", message } as const;
+                await this.#tokens.observe(runner, row, refused, {});
+
+                return;
+            }
+            const { token, account } = identified;
+            await this.#tokens.write(runner, row, { token });
             await this.#tokens.observe(runner, row, AUTHORIZED, {
-                expiresAt: answer.expiresAt ?? null,
-                granted: answer.scopes ?? row.spec.scopes,
+                ...account,
+                expiresAt: token.expiresAt ?? null,
+                granted: token.scopes ?? row.spec.scopes,
                 storedAt: runner.now,
                 failures: 0,
             });
@@ -458,23 +480,22 @@ function installationPage(installed: Integration, state: string): URL {
     return url;
 }
 
-/** Read the person and session calling, refusing any other caller. */
+/** Read the person calling and the credential they call with, refusing any other caller. */
 function requirePerson(
     context: MethodCallOf<typeof connection, "authorize" | "complete", unknown>,
 ): {
     readonly userId: string;
     readonly session: string;
 } {
-    // require a person calling in a signed-in session
     const { subject, credential } = context.caller;
-    if (!principal.user.is(subject) || credential?.kind !== "session") {
+    if (!principal.user.is(subject) || credential === undefined) {
         throw ConnectionError.of(
             "SESSION_DENIED",
-            "connection authorization is forbidden: a person must authorize it in a signed-in session",
+            "connection authorization is forbidden: a person must authorize it while signed in",
         );
     }
 
-    return { userId: subject.id, session: credential.id };
+    return { userId: subject.id, session: Credential.key(credential) };
 }
 
 /** Find a connection's pending browser authorization by its state. */

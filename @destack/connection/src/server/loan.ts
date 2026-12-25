@@ -18,10 +18,10 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
             create: async (context, next) => {
                 // refuse to lend what is not the person's own
                 const person = present(context.caller.subject, "the person who lends");
-                if (context.scope !== Account.personal(person.id)) {
+                if (context.scope !== Account.home(Account.personal(person.id))) {
                     throw ConnectionError.of(
                         "LOAN_DENIED",
-                        "loan is forbidden: its connection is not in the person's own account",
+                        "loan is forbidden: its connection is not in the person's own home",
                     );
                 }
 
@@ -29,8 +29,17 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                 const call = membership(person.id, context.input.borrower.scope);
                 requireInside(await context.query(await context.delegated(), call));
 
+                // call it as the person knows the account
+                const lent = present(
+                    await context.read(connection.table).findFirst({
+                        where: { id: connection.identifier(context.input.parent.id) },
+                    }),
+                    "the connection of a new loan",
+                );
+                const title = lent.title ?? lent.name;
+
                 return await next(
-                    context.with({ input: { ...context.input, checkedAt: context.now } }),
+                    context.with({ input: { ...context.input, title, checkedAt: context.now } }),
                 );
             },
             lease: {

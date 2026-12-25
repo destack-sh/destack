@@ -6,27 +6,30 @@ import {
     type Subject,
 } from "@destack/sync";
 import type { Environment } from "@destack/environment";
-import {
-    type ObjectClient,
-    type ObjectsOf,
-    ObjectRemote,
-    ObjectCollection,
-} from "@destack/object/client";
+import { ObjectRemote } from "@destack/object/client";
 import {
     type Decision,
     Egress,
     Report,
-    PackageMount,
     type MethodCall,
     type ResultsOf,
     type Fetch,
+    ListPage,
 } from "@destack/object";
 import type { ServerContext } from "@destack/object/workload";
-import { Account, account } from "@destack/account/object";
+import { Account, account, claim, space } from "@destack/account/object";
 import connectionPackage, { CONNECTION_INSTALLATION } from "../package.ts";
+import { Row, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { Identifier, type JsonObject, type JsonValue, present, schema } from "@destack/schema";
-import { Credential, Token } from "../credential/credential.ts";
+import {
+    canonicalize,
+    Identifier,
+    type JsonObject,
+    type JsonValue,
+    present,
+    schema,
+} from "@destack/schema";
+import { Credential, Token, type TokenIdentity } from "../credential/credential.ts";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
 import {
     type AuthorizationClient,
@@ -81,8 +84,6 @@ export interface ConnectionCredentialOptions {
     readonly vault: ObjectReference;
     /** Send requests to authorization servers. */
     readonly fetch: Fetch;
-    /** Call the packages at an address through the host's egress as the installation. */
-    readonly at: ServerContext["at"];
     /** Connect to the store of a package at an address through the host's egress. */
     readonly connect: ServerContext["connect"];
     /** The environment the installation runs in. */
@@ -135,6 +136,14 @@ const SecretOwner = schema.union([
     schema.identifier("connection"),
     schema.identifier("integration"),
 ]);
+
+/** A page of an account's integrations. */
+const IntegrationPage = ListPage.schema(schema.json());
+
+/** Read an integration as another home answers it. */
+function readIntegration(answer: JsonValue): Integration {
+    return Table.record(integration.table, Row.parse(answer));
+}
 
 /** Connections' tokens: refreshed by the controller, kept in the vault, read by leases. */
 export class ConnectionCredential {
@@ -261,16 +270,37 @@ export class ConnectionCredential {
         runner: Runner,
         reference: ObjectReference | null,
     ): Promise<IntegrationClient> {
-        // request a replica's tokens through its primary, which alone reads its secret
-        const row = await ConnectionCredential.find(runner, reference);
-        if (await ReplicaSet.isReplicated(runner, row.scope, integration.table)) {
-            const primary = await this.#primary(runner, row.scope);
+        // read it here, or at its home until this space has its replica
+        const isHere = await ConnectionCredential.isStored(runner, reference);
+        const isForeign =
+            !isHere &&
+            reference !== null &&
+            space.identifies(reference.scope) &&
+            reference.scope !== this.options.consumer.scope;
+        const row = isForeign
+            ? readIntegration(
+                  await this.#home(reference.scope).call(
+                      reference.scope,
+                      integration.call("get", {
+                          scope: reference.scope,
+                          id: integration.identifier(reference.id),
+                      }),
+                  ),
+              )
+            : await ConnectionCredential.find(runner, reference);
+
+        // request the tokens of an integration at its home, which has its secret
+        if (isForeign || (await ReplicaSet.isReplicated(runner, row.scope, integration.table))) {
+            const home = space.identifies(row.scope)
+                ? row.scope
+                : await Account.homeOf(runner, row.scope);
+
             return {
                 integration: row,
                 server: new AuthorizationProxy(
                     row,
                     integration.reference(row.scope, row.id),
-                    present(primary, `the primary of ${row.scope}`),
+                    this.#home(home),
                     this.options.fetch,
                     runner.now,
                     this.options.environment,
@@ -327,6 +357,19 @@ export class ConnectionCredential {
         };
     }
 
+    /** Report whether this space has an integration, its own or a replica. */
+    static async isStored(
+        runner: Pick<Runner, "read">,
+        reference: ObjectReference | null,
+    ): Promise<boolean> {
+        return (
+            reference !== null &&
+            (await runner.read(integration.table).findFirst({
+                where: { id: integration.identifier(reference.id) },
+            })) !== undefined
+        );
+    }
+
     /** Find a connection's integration, refusing a connection without one. */
     static async find(
         runner: Pick<Runner, "read">,
@@ -351,6 +394,40 @@ export class ConnectionCredential {
         return row;
     }
 
+    /** Find the latest integration at an authorization server that a handle's account shares. */
+    async resolve(
+        runner: Runner,
+        { handle, issuer }: { readonly handle: string; readonly issuer: string },
+    ): Promise<ObjectReference | null> {
+        // find the account, then list its integrations at its home
+        const holder = await runner.query(runner.self, claim.call("holder", { handle }));
+        if (holder === null) {
+            return null;
+        }
+        const scope = Account.home(holder.account);
+        const home = this.#home(scope);
+        const listed = await Array.fromAsync(
+            ListPage.all(async (input: { readonly cursor?: string }) => {
+                const call = integration.call("list", { scope, ...input });
+
+                return IntegrationPage.parse(await home.call(scope, call));
+            }, {}),
+        );
+
+        // take the latest one of the server that it registered itself
+        const found = listed
+            .map(readIntegration)
+            .toSorted((one, other) => other.createdAt - one.createdAt)
+            .find(
+                (row) =>
+                    row.registration === "static" &&
+                    row.issuer.kind === "server" &&
+                    row.issuer.url === issuer,
+            );
+
+        return found === undefined ? null : integration.reference(scope, found.id);
+    }
+
     /** Address a stored integration's server as its client, with its vault's secret. */
     async local(runner: Runner, row: Integration): Promise<AuthorizationServer> {
         return this.server(row, await this.#secret(runner, row), runner.now);
@@ -365,13 +442,19 @@ export class ConnectionCredential {
         },
         runner: Runner,
     ): Promise<Integration> {
-        // register at the scope's primary, else here
-        const primary = await this.#primary(runner, scope);
-        if (primary !== undefined) {
-            return primary.integration.register({
+        // register at the home of the scope's account, else here
+        const home = await Account.homeOf(runner, scope);
+        if (home !== this.options.consumer.scope) {
+            const registered = await ObjectRemote.run(
+                this.#home(home),
+                integration,
+                "register",
+                { scope, ...request },
                 scope,
-                ...request,
-            });
+                this.options.environment,
+            );
+
+            return readIntegration(registered);
         }
 
         // register here as the system of the scope
@@ -392,6 +475,55 @@ export class ConnectionCredential {
         credential: Credential,
     ): Promise<void> {
         await this.put(runner, row.id, Credential.write(credential));
+    }
+
+    /**
+     * Take who a token is for out of it, refusing an account that is not the connection's to have.
+     *
+     * A connection has the same account for as long as it exists, as others may have lent it.
+     * An account has one connection of an integration, as revoking a token may end them all.
+     */
+    async identify(
+        runner: Runner,
+        row: Connection,
+        issued: Token,
+    ): Promise<{ readonly token: Token; readonly account: Partial<TokenIdentity> }> {
+        // take a token that does not say
+        const { identity, ...token } = issued;
+        if (identity === undefined) {
+            return { token, account: {} };
+        }
+
+        // refuse another account than the first one
+        const { subject } = identity;
+        if (row.subject !== null && row.subject !== subject) {
+            throw ConnectionError.of(
+                "ACCOUNT_INVALID",
+                `account is invalid: connection '${row.id}' has another one`,
+            );
+        }
+
+        // take a new token for the same account
+        if (row.storedAt !== null) {
+            return { token, account: identity };
+        }
+
+        // refuse an account that another connection still has a credential of
+        const same = await runner
+            .read(connection.table)
+            .findMany({ where: { scope: row.scope, subject, id: { ne: row.id } } });
+        const used = canonicalize(row.integration);
+        const other = same.find(
+            (each) => canonicalize(each.integration) === used && each.storedAt !== null,
+        );
+        if (other !== undefined) {
+            throw ConnectionError.of(
+                "ACCOUNT_EXISTS",
+                `account already exists: connection '${other.id}' has it`,
+            );
+        }
+
+        return { token, account: identity };
     }
 
     /** Record a connection's authorization and fields, refusing a deleted connection. */
@@ -444,27 +576,11 @@ export class ConnectionCredential {
         return accountId !== undefined && Account.home(accountId) === this.options.consumer.scope;
     }
 
-    /** Connect to the connections at a scope's primary, absent where this space is the primary. */
-    async #primary(
-        view: Pick<Snapshot, "read">,
-        scope: string,
-    ): Promise<ObjectClient<ObjectsOf<typeof connectionPackage>> | undefined> {
-        // store this space's own integrations here
-        const primary = await Account.homeOf(view, scope);
-        if (primary === this.options.consumer.scope) {
-            return undefined;
-        }
-
-        // call the connection installation at the primary through the egress
-        const at = this.options.at(Egress.address(CONNECTION_INSTALLATION, primary));
-
-        return ObjectCollection.http(
-            connectionPackage,
-            {
-                url: `${at.url}${PackageMount.path(connectionPackage.id)}`,
-                fetch: (request) => at.fetch(request),
-            },
-            this.options.environment,
+    /** Connect to the connections of another home, whose store any installation may reach. */
+    #home(home: string): ObjectRemote {
+        return this.options.connect(
+            Egress.address(CONNECTION_INSTALLATION, home),
+            connectionPackage.id,
         );
     }
 
@@ -487,7 +603,8 @@ export class ConnectionCredential {
         const credential = row.storedAt === null ? {} : await this.read(runner, row);
         let token: Token;
         try {
-            token = await this.#obtain(runner, row, credential, now);
+            const obtained = await this.#obtain(runner, row, credential, now);
+            ({ token } = await this.identify(runner, row, obtained));
         } catch (error) {
             if (ConnectionCredential.isGrantExpired(error)) {
                 const message = "the authorization server refused the grant; authorize again";

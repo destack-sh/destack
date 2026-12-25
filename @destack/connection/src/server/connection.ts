@@ -9,7 +9,8 @@ import {
     type ResultOf,
 } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
-import { nth } from "@destack/schema";
+import { space } from "@destack/account/object";
+import { nth, present } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
 import { authorizationRequest } from "../object/authorization-request.ts";
 import {
@@ -54,17 +55,34 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                     await Connection.requireSource(context);
                 },
                 // address it below the egress, due now
-                handle: (context, next) => {
+                handle: async (context, next) => {
                     // take the identifier the call gives, else a new one
-                    const given = context.input["id"];
-                    const id =
-                        typeof given === "string"
-                            ? connection.identifier(given)
-                            : connection.generateId(context.environment);
-                    const reference = { id, provider: EGRESS_PROVIDER, reference: id };
-                    const input = { ...context.input, ...reference, renewAt: context.now };
+                    const id = connection.identifier(
+                        context.id ?? connection.generateId(context.environment),
+                    );
 
-                    return next(context.with({ input }));
+                    // take the approval that the space asks for, none in an account
+                    const { scope } = context;
+                    const approval = space.identifies(scope)
+                        ? (present(
+                              await context.read(space).findFirst({
+                                  where: { id: space.identifier(scope) },
+                              }),
+                              `the space '${scope}'`,
+                          ).approval ?? null)
+                        : null;
+
+                    // create it complete
+                    const input = {
+                        ...context.input,
+                        id,
+                        provider: EGRESS_PROVIDER,
+                        reference: id,
+                        approval,
+                        renewAt: context.now,
+                    };
+
+                    return await next(context.with({ input }));
                 },
             },
             // refresh a changed connection now
@@ -96,6 +114,12 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
             },
             lease: {
                 prepare: (context) => tokens.lease(context, context.target),
+                handle: async (context) => context.prepared,
+            },
+            resolveIntegration: {
+                prepare: async (context) => ({
+                    integration: await tokens.resolve(context, context.input),
+                }),
                 handle: async (context) => context.prepared,
             },
             authorize: {

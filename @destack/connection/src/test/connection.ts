@@ -59,7 +59,6 @@ import {
 } from "../server/index.ts";
 import connectionPackage, { CONNECTION_INSTALLATION } from "../package.ts";
 import { ConnectionRequest } from "../credential/request.ts";
-import type { ServerContext } from "@destack/object/workload";
 import { integrationTables, connectionTables } from "../stack/index.ts";
 import { type Environment, WebSocketUpgrade, TaskGroup } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
@@ -186,6 +185,8 @@ export class TestAuthorizationServer {
     readonly #refreshTokens = new Set<string>();
     /** The device codes, with how the server answers their next poll (RFC 8628 3.5). */
     readonly #devices = new Map<string, { readonly userCode: string; answer: DeviceAnswer }>();
+    /** The account that people sign in with, absent while the server does not say. */
+    account?: { readonly sub: string; readonly email: string };
     /** The statuses the token endpoint fails its next requests with, in turn. */
     readonly #failures: number[] = [];
     /** The tokens issued so far, numbering the next. */
@@ -367,7 +368,20 @@ export class TestAuthorizationServer {
             token_type: "bearer",
             expires_in: TOKEN_SECONDS,
             ...(refreshToken === undefined ? {} : { refresh_token: refreshToken }),
+            ...(this.account === undefined
+                ? {}
+                : { id_token: TestAuthorizationServer.#identify(this.account) }),
         });
+    }
+
+    /** Write an ID token for the static test client, which nobody checks the signature of. */
+    static #identify(person: { readonly sub: string; readonly email: string }): string {
+        const claims = JSON.stringify({ iss: ISSUER, aud: "static-client", ...person });
+        const payload = new TextEncoder()
+            .encode(claims)
+            .toBase64({ alphabet: "base64url", omitPadding: true });
+
+        return `header.${payload}.signature`;
     }
 
     /** Answer an OAuth error (RFC 6749 5.2). */
@@ -386,8 +400,6 @@ export interface ConnectionFixtureOptions {
     readonly primary?: {
         /** Connect to the primary of a scope's integrations, signed as a subject. */
         readonly connect: (scope: string, signer?: Subject) => ObjectConnection;
-        /** Call the primary's connections as the space's connection installation. */
-        readonly at: ServerContext["at"];
         /** The space replicating the primary's integrations. */
         readonly space: string;
         /** The account enclosing the space, where its primary placed it. */
@@ -519,23 +531,19 @@ export class TestConnection {
             space: TestConnection.#principal(scope),
             vault: vaultReference,
             fetch: server.fetch,
-            at: (address) =>
-                address === issuer && options.issuer !== undefined
-                    ? {
-                          url: ORIGIN,
-                          fetch: (request) =>
-                              TestConnection.#sent(
-                                  present(issuing, "the issuing package's server"),
-                                  request,
-                                  consumer,
-                                  ISSUING.id,
-                              ),
-                      }
-                    : primary === undefined
-                      ? TestConnection.#unreached(address)
-                      : primary.at(address),
             connect: (address, packageId) => {
-                // connect to the served issuer alone, as the connection installation
+                // connect to the primary, as the connection installation
+                const enclosing = primary?.enclosing.id;
+                const home = enclosing === undefined ? undefined : Account.home(enclosing);
+                if (
+                    primary !== undefined &&
+                    home !== undefined &&
+                    address === Egress.address(CONNECTION_INSTALLATION, home)
+                ) {
+                    return primary.connect(primary.enclosing.id, consumer);
+                }
+
+                // connect to the served issuer
                 if (address !== issuer || packageId !== ISSUING.id) {
                     return TestConnection.#unreached(address);
                 }
@@ -938,34 +946,13 @@ export class TestConnection {
     }
 
     /** Connect to these connections as the primary of every scope's integrations. */
-    primary(
-        spaceId: string,
-    ): Pick<NonNullable<ConnectionFixtureOptions["primary"]>, "connect" | "at"> {
-        // reach the primary's connections as the space's connection installation, at the primary's address
-        const connections = principal.installation.reference(spaceId, INSTALLATION);
-        const address = Egress.address(
-            CONNECTION_INSTALLATION,
-            TestConnection.#principal(this.scope).id,
-        );
-
+    primary(spaceId: string): Pick<NonNullable<ConnectionFixtureOptions["primary"]>, "connect"> {
         return {
             connect: (scope, signer) =>
                 this.connect(
                     signer ?? principal.space.reference(Scope.universe.id, spaceId),
                     scope,
                 ),
-            at: (called) => {
-                if (called !== address) {
-                    throw new TypeError(
-                        `connections at '${called}' not found: expected '${address}'`,
-                    );
-                }
-
-                return {
-                    url: ORIGIN,
-                    fetch: (request) => TestConnection.#sent(this.http, request, connections),
-                };
-            },
         };
     }
 
@@ -1174,7 +1161,10 @@ export class TestConnection {
                         },
                         clientId: "static-client",
                         authentication: "client_secret_basic",
-                        redirectUris: ["https://app.test/callback"],
+                        redirectUris: [
+                            "https://app.test/callback",
+                            "http://localhost:4100/connections/callback",
+                        ],
                         secret: this.server.clientSecret,
                         isPublic: options.isPublic ?? false,
                     }),

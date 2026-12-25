@@ -1,6 +1,5 @@
 import { anyone, principal, Role } from "@destack/access";
-import { Account, account, space } from "@destack/account/object";
-import { eq } from "@destack/db";
+import { Account, space } from "@destack/account/object";
 import {
     CONNECTION,
     JOTTER,
@@ -10,7 +9,6 @@ import {
     VAULT,
 } from "@destack/machine/test";
 import objectPackage from "@destack/object/package";
-import { present } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { connection, loan } from "../object/index.ts";
@@ -32,15 +30,11 @@ async function open() {
         await relationship.create({ object, role: Role.VIEWER, subject });
 
     // connect the account by a key
-    const { database } = company.universe.storage;
-    const [personal] = await database
-        .select()
-        .from(account.table)
-        .where(eq(account.table.scope, ada.subject.id));
-    const scope = present(personal, "ada's account").id;
-    const home = await company.home(scope, ada);
+    const personal = Account.personal(ada.id);
+    const scope = Account.home(personal);
+    const home = await company.home(personal, ada);
     await home.install(CONNECTION.build);
-    const own = home.person(ada, scope).client(connectionPackage);
+    const own = home.person(ada).client(connectionPackage);
     const { id } = await own.connection.create({
         scope,
         definitionPackageId: JOTTER.id,
@@ -59,7 +53,7 @@ async function open() {
         const session = served.session(served.identityOf(caller));
 
         return session.client(connectionPackage, {
-            partition: Account.home(scope),
+            partition: scope,
             url: served.machine.directory,
         });
     };
@@ -90,7 +84,7 @@ test("lend an account to an app until its person leaves the space", async () => 
     // show nothing of it to the owner of the space, nor the account to any app
     const jotter = await TestRelease.of(JOTTER, company.environment.crypto);
     const beside = principal.installation.reference(home.scope, await home.install(jotter));
-    const owner = home.person(company.owner, Account.home(scope)).client(connectionPackage);
+    const owner = home.person(company.owner).client(connectionPackage);
     const neighbor = await as(home, beside);
     const borrower = await as(company, app);
     const hidden = [
@@ -114,11 +108,6 @@ test("lend an account to an app until its person leaves the space", async () => 
     const after = await loans();
     await enter();
     const returned = await lease(lent.id);
-    const unseen = [
-        "NOT_FOUND",
-        "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
-        `scope '${scope}' in the request's scope not found`,
-    ];
     const denied = [
         "FORBIDDEN",
         "LOAN_DENIED",
@@ -130,8 +119,8 @@ test("lend an account to an app until its person leaves the space", async () => 
             ["NOT_FOUND", "OBJECT_NOT_FOUND", `loan '${lent.id}' not found`],
             ["NOT_FOUND", "OBJECT_NOT_FOUND", `loan '${lent.id}' not found`],
             ["NOT_FOUND", "OBJECT_NOT_FOUND", `connection '${id}' not found`],
-            unseen,
-            unseen,
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `connection '${id}' not found`],
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `connection '${id}' not found`],
         ],
         left: denied,
         again: denied,
@@ -186,7 +175,7 @@ test("refuse to lend an account of a company", async () => {
     expect(await refusal(lending)).toEqual([
         "FORBIDDEN",
         "LOAN_DENIED",
-        "loan is forbidden: its connection is not in the person's own account",
+        "loan is forbidden: its connection is not in the person's own home",
     ]);
 });
 

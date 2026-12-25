@@ -33,6 +33,8 @@ export const loan = defineObject(
                 .json(schema.array(schema.string().min(1)))
                 .immutable()
                 .hidden(),
+            /** The account as people know it, such as ada@example.com. */
+            title: field.string(schema.string().min(1)).immutable(),
             /** When its person was last found in the borrower's space. */
             checkedAt: field.time().hidden(),
         },
@@ -59,6 +61,7 @@ export const loan = defineObject(
         create: method.create({
             permission: "write",
             fields: ["borrower", "object", "scopes"],
+            isPredicted: false,
         }),
         /** Record that its person was found in the borrower's space, as the connection package. */
         update: method.update({

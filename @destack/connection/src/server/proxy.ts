@@ -1,21 +1,20 @@
 import type { Environment } from "@destack/environment";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type { Token } from "../credential/credential.ts";
+import { Token } from "../credential/credential.ts";
 import { ConnectionError } from "../error/error.ts";
-import { type Integration, IntegrationIssuer } from "../object/integration.ts";
+import { type Integration, integration, IntegrationIssuer } from "../object/integration.ts";
 import { AuthorizationGrant } from "../oauth/grant.ts";
 import {
     type AuthorizationClient,
     type AuthorizationPage,
     AuthorizationServer,
-    type DeviceAuthorization,
+    DeviceAuthorization,
 } from "../oauth/server.ts";
-import type connectionPackage from "../package.ts";
 import { schema } from "@destack/schema";
 import type { Fetch } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
+import type { ObjectRemote } from "@destack/object/client";
 
-/** The authorization server of a replicated integration, reached through its primary. */
+/** The authorization server of an integration that another home stores, reached through it. */
 export class AuthorizationProxy implements AuthorizationClient {
     /** The issuer identifier. */
     readonly issuer: string;
@@ -23,8 +22,8 @@ export class AuthorizationProxy implements AuthorizationClient {
     readonly endpoints: Integration["endpoints"];
     /** The integration. */
     readonly #reference: ObjectReference;
-    /** The connections of the space storing the integration. */
-    readonly #primary: ObjectClient<ObjectsOf<typeof connectionPackage>>;
+    /** The connections of the integration's home. */
+    readonly #home: ObjectRemote;
     /** The server as the public client writes its pages. */
     readonly #pages: AuthorizationServer;
 
@@ -32,7 +31,7 @@ export class AuthorizationProxy implements AuthorizationClient {
     constructor(
         row: Integration,
         reference: ObjectReference,
-        primary: ObjectClient<ObjectsOf<typeof connectionPackage>>,
+        home: ObjectRemote,
         fetch: Fetch,
         now: number,
         environment: Pick<Environment, "crypto" | "random">,
@@ -41,7 +40,7 @@ export class AuthorizationProxy implements AuthorizationClient {
         this.issuer = IntegrationIssuer.url(row.issuer);
         this.endpoints = row.endpoints;
         this.#reference = reference;
-        this.#primary = primary;
+        this.#home = home;
 
         // write pages as the public client, which needs no secret
         this.#pages = new AuthorizationServer({
@@ -61,6 +60,7 @@ export class AuthorizationProxy implements AuthorizationClient {
 
     /** Request a token through the primary, refusing grants without possession. */
     async token(grant: Readonly<Record<string, string>>): Promise<Token> {
+        // refuse a grant that only the home may present
         const parsed = AuthorizationGrant.safeParse(grant);
         if (!parsed.success) {
             throw ConnectionError.of(
@@ -69,26 +69,36 @@ export class AuthorizationProxy implements AuthorizationClient {
             );
         }
 
-        return this.#primary.integration.requestToken({ ...this.#target(), grant: parsed.data });
+        // ask the home, which authenticates as the client
+        const { scope } = this.#reference;
+        const call = integration.call("requestToken", { ...this.#target(), grant: parsed.data });
+
+        return Token.parse(await this.#home.call(scope, call));
     }
 
     /** Start a device authorization through the primary. */
-    authorizeDevice(
+    async authorizeDevice(
         scopes: readonly string[],
         resource: string | undefined,
     ): Promise<DeviceAuthorization> {
-        return this.#primary.integration.authorizeDevice({
+        // ask the home, which authenticates as the client
+        const { scope } = this.#reference;
+        const call = integration.call("authorizeDevice", {
             ...this.#target(),
             request: { scopes: [...scopes], ...(resource === undefined ? {} : { resource }) },
         });
+
+        return DeviceAuthorization.parse(await this.#home.call(scope, call));
     }
 
     /** Revoke a token through the primary. */
     async revoke(token: string, hint: "refresh_token" | "access_token"): Promise<void> {
-        await this.#primary.integration.revokeToken({
-            ...this.#target(),
-            revocation: { token, hint },
-        });
+        // ask the home, which authenticates as the client
+        const { scope } = this.#reference;
+        await this.#home.call(
+            scope,
+            integration.call("revokeToken", { ...this.#target(), revocation: { token, hint } }),
+        );
     }
 
     /** Select the integration as the connection package's procedures take it. */

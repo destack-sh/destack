@@ -1,7 +1,10 @@
 import { principal, through } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
+import type { Random } from "@destack/environment";
 import { Duration, schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
+import { RedirectUri } from "../oauth/server.ts";
 import { connection } from "./connection.ts";
 import { expiring, nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -11,6 +14,27 @@ const AUTHORIZATION_WINDOW: Duration = { minutes: 10 };
 
 /** How a person authorizes a connection: on an authorization, installation or device page. */
 export const AUTHORIZATION_KINDS = ["page", "installation", "device"] as const;
+
+/** The random bytes of a state, 256 bits. */
+const STATE_BYTES = 32;
+
+/** The state of a sign-in: its connection, and what nobody else can guess. */
+export const AuthorizationState = {
+    /** Write a new state of a connection. */
+    create({ scope, id }: { readonly scope: string; readonly id: string }, random: Random): string {
+        return `${scope}.${id}.${random.bytes(STATE_BYTES).toHex()}`;
+    },
+
+    /** Read the connection of a state, undefined for text that is no state. */
+    connection(state: string): ObjectReference | undefined {
+        const [scope = "", id, secret] = state.split(".");
+        const found = schema.identifier("connection").safeParse(id);
+
+        return found.success && secret !== undefined
+            ? connection.reference(scope, found.data)
+            : undefined;
+    },
+};
 
 /** A pending authorization of a connection's external account, used once (RFC 9700 4.7). */
 export const authorizationRequest = defineObject(
@@ -23,13 +47,13 @@ export const authorizationRequest = defineObject(
             kind: field.enum(AUTHORIZATION_KINDS),
             /** The person authorizing the external account. */
             user: field.reference(principal.user),
-            /** The session the person started the authorization in, which completes it. */
+            /** The credential the person started with, which completes it. */
             session: field.string(schema.string().min(1)).sensitive(),
 
             /** The state the authorization server returns for the request. */
             state: field.string(schema.string().min(1)).optional(),
             /** The URI the server redirects the person back to, for a page or installation. */
-            redirectUri: field.string(schema.httpUrl()).optional(),
+            redirectUri: field.string(RedirectUri).optional(),
             /** The PKCE code verifier of the code exchange (RFC 7636), for a page authorization. */
             verifier: field.string(schema.string().min(1)).sensitive().optional(),
 

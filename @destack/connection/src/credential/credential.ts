@@ -1,5 +1,15 @@
 import { schema } from "@destack/schema";
 
+/** Who a token was issued for, as the authorization server knows them (OIDC Core 2). */
+export const TokenIdentity = schema.object({
+    /** The identifier, which the server never gives to anybody else. */
+    subject: schema.string().min(1),
+    /** The account as people know it, such as an email address. */
+    title: schema.string().min(1),
+});
+/** Who a token was issued for. */
+export type TokenIdentity = schema.Infer<typeof TokenIdentity>;
+
 /** A token an authorization server issued (RFC 6749 5.1), as its connection's vault stores it. */
 export const Token = schema.object({
     /** The access token. */
@@ -12,6 +22,8 @@ export const Token = schema.object({
     expiresAt: schema.number().int().exactOptional(),
     /** The scopes the server granted, absent where they equal the requested ones. */
     scopes: schema.array(schema.string()).exactOptional(),
+    /** Who it was issued for, absent where the server does not say. */
+    identity: TokenIdentity.exactOptional(),
 });
 /** A token an authorization server issued. */
 export type Token = schema.Infer<typeof Token>;
