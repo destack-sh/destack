@@ -14,7 +14,7 @@ import {
     Shareable,
 } from "@destack/object";
 import { JsonValue, present, schema } from "@destack/schema";
-import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { type ObjectReference, Scope, Subject } from "@destack/sync";
 import {
     Loading,
     createMemo,
@@ -301,7 +301,7 @@ export function ObjectAccess(properties: {
     );
 
     // read the relationships in its scope and inside it
-    const where = () => ({ objectKey: ObjectReference.key(reference()) });
+    const where = () => ({ object: reference() });
     const isScope = () => properties.object.isPartition;
     const outside = useQuery(() => client.relationship.findMany({ where: where() }));
     const inside = useQuery(() => inner.relationship.findMany({ where: where() }));
