@@ -76,6 +76,7 @@ export const computer = defineObject(
         }),
         revoke: method.mutation({
             title: t.context("action")`Revoke`,
+            icon: "ban",
             permission: "write",
             prepared: MachineEnrollment,
         }),
@@ -106,6 +107,10 @@ export const computer = defineObject(
             output: schema.identifier("space"),
         }),
         /** Stop the machine process once the answer is sent. */
-        stop: method.mutation({ title: t.context("action")`Stop`, permission: "stop" }),
+        stop: method.mutation({
+            title: t.context("action")`Stop`,
+            icon: "circle-stop",
+            permission: "stop",
+        }),
     }),
 );
