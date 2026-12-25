@@ -16,7 +16,6 @@ import {
     TABLE,
     alias,
     sql,
-    type SQLWrapper,
 } from "@destack/db";
 import { ReadSet, type Snapshot } from "@destack/db/database";
 import { schema } from "@destack/schema";
@@ -474,32 +473,26 @@ export class Access {
     /** Read the next time a relationship to anyone starts or stops applying, absent if never. */
     static async #untilOpen(
         snapshot: Snapshot,
-        { now }: Pick<ConditionContext, "now">,
+        context: Pick<ConditionContext, "now">,
     ): Promise<number | undefined> {
-        // read the earliest start and end after now
+        // record the relationships read
         const { definition } = anyone;
         const given = alias(accessRelationship, "access_open");
-        const at = sql`CAST(${now} AS BIGINT)`;
-        const later = (column: SQLWrapper) =>
-            sql`CAST(MIN(CASE WHEN ${column} > ${at} THEN ${column} END) AS DOUBLE PRECISION)`;
         snapshot.reads?.images(accessRelationship, {
             subjectPackageId: definition.packageId,
             subjectType: definition.name,
         });
+
+        // read the earliest start or end after now
         const [read] = await snapshot.query(
-            async (
-                source,
-            ) => sql`SELECT ${later(given.createdAt)} AS "start", ${later(given.expiresAt)} AS "end"
+            async (source) => sql`SELECT ${TupleCondition.next(given, context)} AS "next"
                 FROM ${source(accessRelationship)} AS ${given}
                 WHERE ${given.subjectPackageId} = ${definition.packageId}
                     AND ${given.subjectType} = ${definition.name}`,
-            schema.object({
-                start: schema.number().nullable(),
-                end: schema.number().nullable(),
-            }),
+            schema.object({ next: schema.number().nullable() }),
         );
 
-        return earliest([read?.start ?? undefined, read?.end ?? undefined]);
+        return read?.next ?? undefined;
     }
 
     /** Add the subject sets of some subjects breadth first. */

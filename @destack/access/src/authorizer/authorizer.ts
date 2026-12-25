@@ -85,14 +85,6 @@ export interface ResolveOptions {
     readonly within?: (snapshot: Snapshot) => Promise<readonly Subject[]>;
 }
 
-/** An object that a call creates, as the access rules read it before it is stored. */
-export interface NewObject {
-    /** The object's row. */
-    readonly row: Row;
-    /** The relationships it starts with. */
-    readonly relationships: readonly RecordImage<typeof accessRelationship>[];
-}
-
 /** Decide policies over their objects' tables. */
 export class Authorizer {
     /** The policies, their mappings and the state compiled from them, read-only once built. */
@@ -784,25 +776,6 @@ export class Authorizer {
         };
     }
 
-    /** Show a snapshot with objects that a call creates, and their first relationships. */
-    withObjects(
-        snapshot: Snapshot,
-        type: ObjectTypeReference,
-        objects: readonly NewObject[],
-    ): Snapshot {
-        const relationships = objects.flatMap((each) => each.relationships);
-
-        return snapshot.with(
-            new Map<Table, readonly Row[]>([
-                [this.schema.requireMapping(type).table, objects.map(({ row }) => row)],
-                [
-                    accessRelationship,
-                    relationships.map((each) => Table.values(accessRelationship, each)),
-                ],
-            ]),
-        );
-    }
-
     /** Start reading the grants of rows in a scope chain from a snapshot. */
     reader(snapshot: Snapshot, scopes: readonly ObjectReference[]): Reader {
         return new Reader(this, snapshot, scopes);
@@ -883,10 +856,10 @@ export class Authorizer {
         }
 
         // decide it by the permission's query
-        const { until } = access;
-        const matched = await new Lookup(this, snapshot, access).decide(permission, [row], mapping);
+        const lookup = new Lookup(this, snapshot, access);
+        const { permitted, until } = await lookup.decide(permission, [row], mapping);
 
-        return { isAllowed: matched.has(0), ...(until === undefined ? {} : { until }) };
+        return { isAllowed: permitted.has(0), ...(until === undefined ? {} : { until }) };
     }
 
     /** Require the caller to have every permission on one object, reporting the first it lacks. */
@@ -1260,13 +1233,16 @@ export class Authorizer {
                 // match the group's rows
                 const lookup = new Lookup(this, snapshot, evaluated);
                 const own = positions.map((position) => nth(rows, position));
-                const matched = await lookup.decide(permission, own);
+                const { permitted, until } = await lookup.decide(permission, own);
 
-                return positions.filter((_position, index) => matched.has(index));
+                return {
+                    rows: positions.filter((_position, index) => permitted.has(index)),
+                    until,
+                };
             }),
         );
-        const permitted = new Set(decided.flat());
-        const until = earliest([access.until, ...[...groups.keys()].map((each) => each.until)]);
+        const permitted = new Set(decided.flatMap((group) => group.rows));
+        const until = earliest([access.until, ...decided.map((group) => group.until)]);
 
         return { permitted, ...(until === undefined ? {} : { until }) };
     }

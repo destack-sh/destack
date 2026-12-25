@@ -489,10 +489,11 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                             .map((row) => row.id);
 
                         // count the rows of the chain the query matches and the judge refuses, or the reverse
-                        const inHand = await new Lookup(authorizer, snapshot, access).decide(
-                            permission,
-                            chained,
-                        );
+                        const { permitted: inHand } = await new Lookup(
+                            authorizer,
+                            snapshot,
+                            access,
+                        ).decide(permission, chained);
                         for (const [position, row] of chained.entries()) {
                             const isMatched = inHand.has(position);
                             if (isMatched !== candidates.includes(row)) {
@@ -580,10 +581,11 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                     const readable = await explained(authorizer, snapshot, read, access, stored);
 
                     // count the relationships its query matches and the checks refuse, or the reverse
-                    const matched = await new Lookup(authorizer, snapshot, access).decide(
-                        read,
-                        stored,
-                    );
+                    const { permitted: matched } = await new Lookup(
+                        authorizer,
+                        snapshot,
+                        access,
+                    ).decide(read, stored);
                     for (const position of stored.keys()) {
                         const isMatched = matched.has(position);
                         if (isMatched !== readable.permitted.has(position)) {

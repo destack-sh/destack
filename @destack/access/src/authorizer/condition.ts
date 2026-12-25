@@ -73,6 +73,16 @@ export class TupleCondition {
         return moments.length === 0 ? undefined : Math.min(...moments);
     }
 
+    /** Select the next time a query's relationships start or stop applying, null for never. */
+    static next(relationship: RelationshipColumnMap, { now }: Pick<ConditionContext, "now">): SQL {
+        // take a start or end after now
+        const at = sql`CAST(${now} AS BIGINT)`;
+        const later = (column: SQLWrapper) => sql`CASE WHEN ${column} > ${at} THEN ${column} END`;
+        const { createdAt, expiresAt } = relationship;
+
+        return sql`CAST(MIN(COALESCE(${later(createdAt)}, ${later(expiresAt)})) AS DOUBLE PRECISION)`;
+    }
+
     /** Require a relationship to apply to a request, as `failure` decides. */
     static where(relationship: RelationshipColumnMap, values: ConditionValues): SQL {
         // require a started, unexpired relationship, and a share link's secret
