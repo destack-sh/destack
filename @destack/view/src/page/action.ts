@@ -869,7 +869,7 @@ export class ActionRegistry {
     }
 
     /** Decide an action's checks once, none passing before the page has a host. */
-    async #isPermitted(
+    async isPermitted(
         action: Action,
         element: Element | null,
         given: JsonObject = {},
@@ -983,7 +983,7 @@ export class ActionRegistry {
             allowed.map(
                 async (action) =>
                     (action.call?.isCreation !== true && action.call?.parent === undefined) ||
-                    (await this.#isPermitted(action, element)),
+                    (await this.isPermitted(action, element)),
             ),
         );
 
@@ -1935,21 +1935,22 @@ export class ActionRegistry {
                 ...(call.field === undefined ? {} : { field: call.field }),
             };
 
-            return this.#opened(values[call.target])
+            return this.#opened(ActionRegistry.#referencesOf(values[call.target]))
                 .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
                 .map((target) => ({ ...target, permission, ...change }));
         }
 
         // check adding to each parent an attachment or a nested object goes under
         const parent = call.parent ?? (object.parent === undefined ? undefined : "parent");
-        const parents = parent === undefined ? [] : this.#opened(values[parent]);
+        const references = parent === undefined ? [] : ActionRegistry.#referencesOf(values[parent]);
         const isAdding = call.parent !== undefined || call.isCreation;
-        if (isAdding && parents.length > 0) {
-            // refuse a parent without the attachment
-            if (object.isAttachment && !parents.every((each) => this.#attaches(each, object))) {
-                return false;
-            }
+        const isAttaching = isAdding && object.isAttachment;
+        const parents = this.#opened(references);
 
+        // refuse a parent without the attachment
+        if (isAttaching && !references.every((each) => this.#attaches(each, object))) {
+            return false;
+        } else if (isAdding && parents.length > 0) {
             return parents.map((each) =>
                 object.parent === undefined
                     ? this.#hostCheck(object, each)
@@ -1984,9 +1985,10 @@ export class ActionRegistry {
 
     /** Report whether the type of an object takes an attachment. */
     #attaches(parent: ObjectReference, attachment: ObjectType): boolean {
-        const client = present(this.#host?.clients.get(parent.scope), "the parent's client");
+        const client = this.#clientOf(parent, parent.scope);
+        const type = client?.$objects.value.find((each) => each.isTypeOf(parent));
 
-        return client.$type(parent).attaches(attachment);
+        return type?.attaches(attachment) === true;
     }
 
     /** Read what a method of an attachment without a parent takes: the host's permission for it. */
@@ -1999,14 +2001,17 @@ export class ActionRegistry {
         return { ...host, permission: present(hosted, "the host's attachment").by };
     }
 
-    /** Read the references in an input's value whose scope the page opens. */
-    #opened(value: JsonValue | undefined): ObjectReference[] {
-        const references = [value].flat().flatMap((each) => {
+    /** Read the references in an input's value. */
+    static #referencesOf(value: JsonValue | undefined): ObjectReference[] {
+        return [value].flat().flatMap((each) => {
             const { data } = ObjectReference.safeParse(each);
 
             return data === undefined ? [] : [data];
         });
+    }
 
+    /** Select the references whose scope the page opens. */
+    #opened(references: readonly ObjectReference[]): ObjectReference[] {
         return references.filter(({ scope }) => this.#host?.clients.has(scope) === true);
     }
 
@@ -2946,7 +2951,7 @@ export class ActionRegistry {
 
         // tell a person who may not create there, before asking them for anything
         const isCreating = handler === undefined && call?.isCreation === true;
-        if (isCreating && !(await this.#isPermitted(action, element, given))) {
+        if (isCreating && !(await this.isPermitted(action, element, given))) {
             const objects: Message = { ...call.object.source.title, values: { count: 2 } };
             this.#reports.at(-1)?.({
                 ...ActionRegistry.change(action, given, null),
@@ -3281,7 +3286,7 @@ export class ActionRegistry {
         const isNone = found.length === 0 && live.latest()?.isComplete === true;
         const isFirst = isNone && (await query).length === 0;
 
-        return isFirst && (await this.#isPermitted(creation, element, started))
+        return isFirst && (await this.isPermitted(creation, element, started))
             ? { input, creation, values: started }
             : undefined;
     }

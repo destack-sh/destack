@@ -2597,9 +2597,14 @@ test("refuse an attachment on a type without it", async () => {
         attaching.signal,
     );
     const { id } = await client.memo.create({ title: "Groceries" }).predicted;
-    const parent = JsonValue.object(memo.policy.reference(client.$scope, id));
+    const reference = memo.policy.reference(client.$scope, id);
 
-    expect(actions.checks(remark.action("create"), null, { parent })).toBe(false);
+    // refuse a memo of the page's scope, and one of a scope the page does not open
+    const parents = [reference, { ...reference, scope: Scope.universe.id }];
+    const checks = parents.map((parent) =>
+        actions.checks(remark.action("create"), null, { parent: JsonValue.object(parent) }),
+    );
+    expect(checks).toEqual([false, false]);
 });
 
 test("write a command for each target or parent", async () => {
