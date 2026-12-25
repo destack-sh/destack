@@ -8,7 +8,7 @@ Follow calendars, contacts and other records of external providers.
 A bridge knows one provider, an app declares which of its fields a record fills, and the space's server does the work between them.
 
 1. **Records**: share the shape of an event or a calendar between every bridge and app with `defineRecord`.
-2. **Collections**: list one kind of record at a provider with `defineCollection`.
+2. **Collections**: list and change one kind of record at a provider with `defineCollection`.
 3. **Sources**: declare which objects the records fill with `defineSource`, and follow a calendar or a list as a `source`.
 
 For example, this is how a calendar app fills its calendars and events from any provider.
@@ -90,6 +90,7 @@ export const { list } = holiday.handle({
             root: null,
             changed: holidays.map(([key, values]) => holiday.entry(key, values)),
             gone: "unseen",
+            refused: [],
             cursor: null,
             hasMore: false,
             interval: null,
@@ -98,17 +99,18 @@ export const { list } = holiday.handle({
 });
 ```
 
-The code runs in a sandbox without a network, once for each read.
-`fetch` reaches the host of the followed address through the server.
+The code runs in a sandbox, where `fetch` reaches only the host of the followed address or the API of the declared `account`.
+The server adds the credential of an account, which the code does not see.
 
-| Field      | What it is                                                         |
-| ---------- | ------------------------------------------------------------------ |
-| `root`     | the values of the followed thing itself, such as a calendar's name |
-| `changed`  | the new and changed entries                                        |
-| `gone`     | the keys of deleted entries, or what the listing says about them   |
-| `cursor`   | where the next listing goes on, or `null` to list everything again |
-| `hasMore`  | whether another page follows now                                   |
-| `interval` | the milliseconds the provider asks to wait, or `null`              |
+| Field      | What it is                                                            |
+| ---------- | --------------------------------------------------------------------- |
+| `root`     | the values of the followed thing itself, such as a calendar's name    |
+| `changed`  | the new and changed entries, each with the `fields` people may change |
+| `gone`     | the keys of deleted entries, or what the listing says about them      |
+| `refused`  | the entries it left out, by title, with the reason                    |
+| `cursor`   | where the next listing goes on, or `null` to list everything again    |
+| `hasMore`  | whether another page follows now                                      |
+| `interval` | the milliseconds the provider asks to wait, or `null`                 |
 
 Providers tell of deletions in different ways, and `gone` says which one the listing has.
 
@@ -117,6 +119,37 @@ Providers tell of deletions in different ways, and `gone` says which one the lis
 | the keys    | lists what was deleted        | the named ones go to the trash                               |
 | `"unseen"`  | lists everything it has       | they go to the trash                                         |
 | `"unknown"` | does not tell of deleted ones | they stay until a person deletes them                        |
+
+#### Writes
+
+A collection that people can change declares what its provider takes beside `list`, and the server decides what to send and when.
+
+| Method   | What the declaration means                        |
+| -------- | ------------------------------------------------- |
+| `create` | a new object in the followed one is created there |
+| `update` | the values in `fields` are changed there          |
+| `remove` | an object that a person deletes is removed there  |
+
+For example, this is a collection whose title and time people change.
+
+```ts
+// declare what people can change
+export const shift = defineCollection({ name: "shift", record: EventRecord }, (method) => ({
+    list: method.list(),
+    create: method.create(),
+    update: method.update({ fields: ["title", "when"] }),
+    remove: method.remove(),
+}));
+```
+
+Each write has the `version` that the entry had when it was listed, and answers one of these.
+Where both sides changed a value, the server sends the one of the space, and the other stays in the history.
+
+| `kind`      | What happened                                     | What the server does          |
+| ----------- | ------------------------------------------------- | ----------------------------- |
+| `"written"` | the provider has `entry` now, or removed it       | notes it                      |
+| `"changed"` | it has another version, or an entry of that `key` | reads first, then sends again |
+| `"refused"` | it does not take the values, and says why         | keeps the value, notes why    |
 
 ### Sources
 
@@ -193,6 +226,7 @@ Describe what the provider has, and leave the comparison to the server.
 | List an entry with the one that it is in or refers to     | it waits for that one, and is refused where a listing of everything lacks it |
 | Return `"unseen"` only after a complete listing           | what a page or a period lacks may still exist                                |
 | Return `"unknown"` where the provider does not say        | an empty list says that nothing was deleted                                  |
+| Create an entry under the given `key`                     | a creation whose answer was lost is not repeated                             |
 | Throw for an answer of another shape                      | an empty listing would look like a deletion                                  |
 | Ask for changes since the `cursor` where the provider can | a whole listing costs the provider and space                                 |
 

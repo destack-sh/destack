@@ -32,9 +32,18 @@ const event = defineObject(
 
 test("describe a collection and a source that meet at a record", () => {
     // declare what a provider has, and what fills an app's objects
-    const events = defineCollection({ name: "event", record: EventRecord }, (method) => ({
+    const calendars = defineCollection({ name: "calendar", record: CalendarRecord }, (method) => ({
         list: method.list(),
     }));
+    const account = {
+        issuer: "https://auth.test",
+        resource: "https://api.test/v1",
+        scopes: ["events"],
+    };
+    const events = defineCollection(
+        { name: "event", record: EventRecord, of: calendars, account },
+        (method) => ({ list: method.list() }),
+    );
     const source = defineSource({
         name: "calendar",
         object: calendar,
@@ -57,6 +66,9 @@ test("describe a collection and a source that meet at a record", () => {
             package: event.package,
             name: "event",
             record: EventRecord.reference,
+            interval: null,
+            account,
+            of: "calendar",
             methods: { list: {} },
         },
         filled: {
@@ -98,7 +110,15 @@ test("refuse an entry of another shape", () => {
     const damaged: unknown = JSON.parse('{ "name": 7 }');
 
     expect([entry, CalendarRecord.values.safeParse(damaged).success]).toEqual([
-        { record: CalendarRecord.reference, key: "work", parent: null, values: { name: "Work" } },
+        {
+            record: CalendarRecord.reference,
+            key: "work",
+            parent: null,
+            values: { name: "Work" },
+            version: null,
+            fields: null,
+            isRemovable: true,
+        },
         false,
     ]);
 });

@@ -14,6 +14,12 @@
             "locations": ["src/object/source-record.ts", "src/object/source.ts"],
             "translation": "source"
         },
+        "1oowtgrqulo5t": {
+            "source": "Open",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Ouvrir"
+        },
         "1tyje86ppcx66": {
             "source": [
                 ".input {$count :number}",
@@ -88,6 +94,12 @@
             "locations": ["src/object/source.ts"],
             "translation": "Mettre à jour maintenant"
         },
+        "3jth1cqu991m3": {
+            "source": "List providers",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Lister les fournisseurs"
+        },
         "3l4djwseknfr8": {
             "source": "follows for",
             "context": "label",
@@ -115,6 +127,12 @@
             "source": "Read the calendars and lists you follow",
             "locations": ["src/package.ts"],
             "translation": "Lire les calendriers et les listes que vous suivez"
+        },
+        "ymdbh1sgyj51": {
+            "source": "Note",
+            "context": "action",
+            "locations": ["src/object/source-record.ts"],
+            "translation": "Noter"
         }
     }
 }

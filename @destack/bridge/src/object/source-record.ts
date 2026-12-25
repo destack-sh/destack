@@ -7,6 +7,14 @@ import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { source } from "./source.ts";
 
+/** A change that a provider does not take. */
+const WriteRefusal = schema.object({
+    /** Why, as the provider says itself, absent where the bridge failed on it. */
+    message: schema.string().min(1).exactOptional(),
+    /** The values it does not take, absent for a removal. */
+    values: schema.jsonObject().exactOptional(),
+});
+
 /** The provider's record that an object is kept equal to. */
 export const sourceRecord = defineObject(
     {
@@ -30,13 +38,24 @@ export const sourceRecord = defineObject(
                 .immutable()
                 .guard({ read: "inspect" })
                 .hidden(),
-            /** The whole record as the provider last had it, unlisted fields included. */
-            values: field.json(schema.jsonObject()).guard({ read: "inspect" }).hidden(),
+            /**
+             * The whole record as the provider last had it, unlisted fields included.
+             *
+             * It is absent while the provider does not have an object that was made here.
+             */
+            values: field.json(schema.jsonObject()).optional().guard({ read: "inspect" }).hidden(),
+            /** The provider's version of it, absent without one. */
+            version: field.string().optional().hidden(),
+            /** When the object here changed first since, absent with nothing to send. */
+            changedAt: field.time().optional().hidden(),
+            /** Why the provider does not take the change, absent while it may. */
+            refusal: field.json(WriteRefusal).optional().guard({ read: "inspect" }).hidden(),
             /** When the provider no longer had it, absent while it has. */
             goneAt: field.time().optional().hidden(),
         },
         constraints: {
             record: { kind: "index", on: ["source", "key"], unique: true },
+            changed: { kind: "index", on: ["source", "changedAt"] },
         },
         access: {
             permissions: {
@@ -56,12 +75,25 @@ export const sourceRecord = defineObject(
         create: method.create({
             permission: "control",
             visibility: "package",
-            fields: ["source", "record", "key", "values"],
+            fields: ["source", "record", "key", "values", "version", "changedAt"],
         }),
-        update: method.update({
+        /** Note what the provider has, each value whole, as an update merges the values of JSON. */
+        note: method.mutation({
+            title: t.context("action")`Note`,
             permission: "control",
             visibility: "package",
-            fields: ["values", "goneAt"],
+            input: schema.object({
+                /** The whole record. */
+                values: schema.jsonObject().exactOptional(),
+                /** The provider's version of it. */
+                version: schema.string().nullable().exactOptional(),
+                /** When the object here changed first since. */
+                changedAt: schema.number().nullable().exactOptional(),
+                /** Why the provider does not take the change. */
+                refusal: WriteRefusal.nullable().exactOptional(),
+                /** When the provider no longer had it. */
+                goneAt: schema.number().nullable().exactOptional(),
+            }),
         }),
         delete: method.delete({ permission: "control", visibility: "package" }),
     }),

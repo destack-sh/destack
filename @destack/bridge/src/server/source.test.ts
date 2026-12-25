@@ -1,7 +1,8 @@
-import type { RunFunction } from "@destack/object/workload";
+import type { PackageExport, RunFunction } from "@destack/object/workload";
 import { accessRelationship, principal, Role, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { space } from "@destack/account/object";
+import { loan } from "@destack/connection/object";
 import { eq, sql, Table } from "@destack/db";
 import { TaskGroup } from "@destack/environment";
 import { InstallationError } from "@destack/installation/error";
@@ -16,6 +17,7 @@ import {
     Package,
     RICH_TEXT,
     shareable,
+    trashable,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { defineServer } from "@destack/object/server";
@@ -29,14 +31,26 @@ import {
 } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
-import { Identifier, JsonValue, present, schema } from "@destack/schema";
+import { Identifier, JsonValue, nth, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
-import { COLLECTION_KIND, defineCollection, defineSource, SOURCE_KIND } from "../declare/index.ts";
+import {
+    COLLECTION_KIND,
+    defineCollection,
+    defineSource,
+    type ProviderResponse,
+    SOURCE_KIND,
+    SourceDescription,
+    type Write,
+} from "../declare/index.ts";
 import { source, sourceRecord } from "../object/index.ts";
 import bridgePackage from "../package.ts";
 import { defineRecord } from "../record/index.ts";
+import { BridgeError } from "../error/error.ts";
+import { SourceAccount } from "./account.ts";
+import { SourceMapping } from "./mapping.ts";
+import { controlSource, sourceRecordServer } from "./record.ts";
 import { sourceServer } from "./source.ts";
 
 /** The person who follows a file. */
@@ -98,7 +112,11 @@ const agenda = defineObject(
         fields: { name: field.string().labeled(t.context("label")`name`) },
         attachments: [comment.attach({ by: "comment" })],
         access: { permissions: {} },
-        traits: [shareable({}), authored({ by: "write" })],
+        traits: [
+            shareable({}),
+            authored({ by: "write" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+        ],
     },
     (method) => ({
         create: method.create({ permission: "write" }),
@@ -121,12 +139,20 @@ const entry = defineObject(
         title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
         scope: space,
         fields: {
-            title: field.string().labeled(t.context("label")`title`),
+            // guard it, which leaves it out of the history
+            title: field
+                .string()
+                .guard({ read: "write" })
+                .labeled(t.context("label")`title`),
             notes: field.text(RICH_TEXT).labeled(t.context("label")`notes`),
             place: field
                 .string()
                 .optional()
                 .labeled(t.context("label")`place`),
+            topic: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`topic`),
         },
         access: BELOW,
         traits: [nested({ in: agenda, add: "write", delete: "trash" }), authored({ by: "write" })],
@@ -172,6 +198,7 @@ const EventRecord = defineRecord(
             title: schema.string(),
             notes: schema.string(),
             place: schema.string().exactOptional(),
+            topic: schema.string().exactOptional(),
         }),
     },
     FILES,
@@ -194,7 +221,7 @@ const agendaSource = defineSource(
             {
                 object: entry,
                 record: EventRecord,
-                fields: ["title", { name: "notes", format: "markdown" }],
+                fields: ["title", "topic", { name: "notes", format: "markdown" }],
             },
             { object: guest, record: GuestRecord, fields: ["address"] },
         ],
@@ -240,7 +267,15 @@ const { list } = events.handle({
             headers: cursor === null ? {} : { "if-none-match": cursor },
         });
         if (status === 304) {
-            return { root: null, changed: [], gone: [], cursor, hasMore: false, interval: null };
+            return {
+                root: null,
+                changed: [],
+                gone: [],
+                refused: [],
+                cursor,
+                hasMore: false,
+                interval: null,
+            };
         } else if (status !== 200) {
             throw new Error(`the file answered ${status}`);
         }
@@ -255,6 +290,9 @@ const { list } = events.handle({
                         key: `${key}/${guestAddress}`,
                         parent: EventRecord.key(key),
                         values: { address: guestAddress },
+                        version: null,
+                        fields: null,
+                        isRemovable: true,
                     }));
                     const own = events.entry(key, values);
 
@@ -266,6 +304,7 @@ const { list } = events.handle({
                 },
             ),
             gone: headers["etag"]?.startsWith('"unknown') === true ? "unknown" : "unseen",
+            refused: [],
             cursor: headers["etag"] ?? null,
             hasMore: /^"(stuck|endless)/u.test(headers["etag"] ?? ""),
             interval: null,
@@ -273,8 +312,108 @@ const { list } = events.handle({
     },
 });
 
+/** The API of a person's account. */
+const API = "https://api.example.org/v1";
+
+/** The account that ada lent. */
+const LOAN = loan.reference(
+    "space-01996ab0-0000-7000-8000-000000000440",
+    "loan-01996ab0-0000-7000-8000-000000000441",
+);
+
+/** The items of an account, which people change on both sides. */
+const items = defineCollection(
+    {
+        name: "item",
+        record: EventRecord,
+        account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+    },
+    (method) => ({
+        list: method.list(),
+        create: method.create(),
+        update: method.update({ fields: ["title", "notes"] }),
+        remove: method.remove(),
+    }),
+    FILES,
+);
+
+/** An item as the API has it. */
+const ApiItem = schema.object({
+    key: schema.string(),
+    values: EventRecord.values,
+    version: schema.number(),
+    isLocked: schema.boolean(),
+});
+/** An item as the API has it. */
+type ApiItem = schema.Infer<typeof ApiItem>;
+
+/** Describe an item of the API as an entry. */
+const entryOf = ({ key, values, version, isLocked }: ApiItem) =>
+    items.entry(key, values, {
+        version: String(version),
+        ...(isLocked ? { fields: [], isRemovable: false } : {}),
+    });
+
+/** Read what the API answers to a write. */
+const writeOf = ({ status, body }: ProviderResponse): Write => {
+    if (status === 409 || status === 412) {
+        return { kind: "changed" };
+    } else if (status === 422) {
+        return { kind: "refused", message: body };
+    } else if (status === 204) {
+        return { kind: "written", entry: null };
+    } else if (status === 200) {
+        return { kind: "written", entry: entryOf(ApiItem.parse(JSON.parse(body))) };
+    } else {
+        throw new TypeError(`answer is invalid: status ${status}`);
+    }
+};
+
+/** The code of the items. */
+const itemHandler = items.handle({
+    list: async (_input, { fetch }) => {
+        const { body } = await fetch(`${API}/items`);
+
+        return {
+            root: null,
+            changed: schema.array(ApiItem).parse(JSON.parse(body)).map(entryOf),
+            gone: "unseen",
+            refused: [],
+            cursor: null,
+            hasMore: false,
+            interval: null,
+        };
+    },
+    create: async ({ key, values }, { fetch }) =>
+        writeOf(
+            await fetch(`${API}/items/${key}`, { method: "POST", body: JSON.stringify(values) }),
+        ),
+    update: async ({ key, values, version }, { fetch }) =>
+        writeOf(
+            await fetch(`${API}/items/${key}`, {
+                method: "PATCH",
+                headers: { "if-match": version ?? "" },
+                body: JSON.stringify(values),
+            }),
+        ),
+    remove: async ({ key, version }, { fetch }) =>
+        writeOf(
+            await fetch(`${API}/items/${key}`, {
+                method: "DELETE",
+                headers: { "if-match": version ?? "" },
+            }),
+        ),
+});
+
 /** The app. */
 const agendaPackage = Package.of(agenda.package, { objects: [agenda, entry, guest] });
+
+/** The account, leased for each pass. */
+const ACCOUNT = new SourceAccount({
+    protocol: { kind: "key", header: "authorization" },
+    credential: { material: { kind: "key", key: "key-of-ada" } },
+    resource: API,
+});
 
 /** Describe an item of a file. */
 const item = (key: string, title: string, given: Partial<Item & { notes: string }> = {}): Item => ({
@@ -285,13 +424,22 @@ const item = (key: string, title: string, given: Partial<Item & { notes: string 
 
 /** Run a bridge's code as a space does, its input and results as JSON. */
 async function run(
+    exported: PackageExport,
     input: readonly JsonValue[],
     functions: Readonly<Record<string, RunFunction>>,
 ): Promise<JsonValue> {
     const { signal } = new AbortController();
     const [asked = null] = input;
 
-    return await list(
+    // take the code of the file, or a method of the items
+    const { subpath, name: method } = exported;
+    const isItem = subpath.includes("item");
+    const code = isItem ? new Map(Object.entries(itemHandler)).get(method) : list;
+    if (code === undefined) {
+        throw new TypeError(`method '${method}' does not exist`);
+    }
+
+    return await code(
         asked,
         async (name, given) =>
             await present(functions[name], `the function ${name}`)(given, signal),
@@ -339,6 +487,86 @@ async function open() {
         },
     });
 
+    // serve an API whose items have versions, refusing titles that shout, and losing some answers
+    const api = new Map<string, ApiItem>();
+    const lost: {
+        /** The answers still to lose. */
+        answers: number;
+        /** The writes that arrived. */
+        writes: number;
+        /** Whether the loan is taken back. */
+        isTaken: boolean;
+        /** What happens as a write arrives. */
+        onWrite: (() => Promise<void>) | undefined;
+    } = { answers: 0, writes: 0, isTaken: false, onWrite: undefined };
+    simulation.network.server("api.example.org").http({
+        hostname: "api.example.org",
+        port: 443,
+        fetch: async (request) => {
+            const key = new URL(request.url).pathname.split("/")[3];
+            if (request.headers.get("authorization") !== "key-of-ada") {
+                return new Response(null, { status: 401 });
+            } else if (key === undefined) {
+                return Response.json([...api.values()]);
+            }
+
+            // compare the version, one that is gone being removed already
+            const known = api.get(key);
+            const { method } = request;
+            lost.writes += 1;
+            await lost.onWrite?.();
+            if (method === "DELETE" && known === undefined) {
+                return new Response(null, { status: 204 });
+            } else if (method === "POST" ? known !== undefined : known === undefined) {
+                return new Response(null, { status: 409 });
+            } else if (
+                known !== undefined &&
+                request.headers.get("if-match") !== String(known.version)
+            ) {
+                return new Response(null, { status: 412 });
+            }
+
+            // write it, a title without the spaces around it
+            if (method === "DELETE") {
+                api.delete(key);
+            } else {
+                const given = EventRecord.values.partial().parse(await request.json());
+                if (
+                    given.title === given.title?.toUpperCase() &&
+                    /[A-Z]/u.test(given.title ?? "")
+                ) {
+                    return new Response("Titles must not shout.", { status: 422 });
+                }
+                if (given.title === "Teapot") {
+                    return new Response(null, { status: 418 });
+                }
+                const values = EventRecord.values.parse({
+                    title: "",
+                    notes: "",
+                    ...known?.values,
+                    ...given,
+                });
+                api.set(key, {
+                    key,
+                    values: { ...values, title: values.title.trim() },
+                    version: (known?.version ?? 0) + 1,
+                    isLocked: false,
+                });
+            }
+
+            // lose the answer of a write that was done
+            if (lost.answers > 0) {
+                lost.answers -= 1;
+
+                return new Response(null, { status: 503 });
+            }
+
+            return method === "DELETE"
+                ? new Response(null, { status: 204 })
+                : Response.json(api.get(key));
+        },
+    });
+
     // serve the app and the sources, each as an installation of its own
     const environment = simulation.environment("store");
     const app = await testServerContext(PackageVersion.of(agendaPackage), SPACE.id, environment);
@@ -356,6 +584,12 @@ async function open() {
             kind: COLLECTION_KIND.name,
             name: "event",
             description: events.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND.name,
+            name: "item",
+            description: items.description,
         },
         {
             owner: FILES.package,
@@ -386,7 +620,8 @@ async function open() {
             ),
         ),
     );
-    const { network, clock } = environment;
+    const appBuild = present(builds.get(agendaPackage.id), "the build of the app");
+    const { network, clock, crypto } = environment;
     const objects = await TestObjectStore.open({
         simulation,
         release: async (_view, _scope, packageId) => builds.get(packageId),
@@ -395,7 +630,7 @@ async function open() {
             Package.of(PackageVersion.of(objectPackage), {
                 objects: [...Object.values(objectPackage.objects), installation],
             }),
-            ...testInstalled({ ...app, installation: APP }, [
+            ...testInstalled({ ...app, installation: APP, build: appBuild }, [
                 testLocal(defineServer(agendaPackage, {})),
             ]),
             ...testInstalled(host, [
@@ -405,7 +640,21 @@ async function open() {
                             source: sourceServer({
                                 network,
                                 clock,
-                                run: async (_packageId, _exported, input, functions) => {
+                                crypto,
+                                lease: async () => {
+                                    if (lost.isTaken) {
+                                        throw BridgeError.of(
+                                            "SOURCE_UNAVAILABLE",
+                                            "source is unavailable: 'Unauthorized'",
+                                            {
+                                                data: { problem: "Unauthorized" },
+                                            },
+                                        );
+                                    }
+
+                                    return { account: ACCOUNT, title: "ada@example.org" };
+                                },
+                                run: async (_packageId, exported, input, functions) => {
                                     if (!served.isInstalled) {
                                         throw InstallationError.of(
                                             "INSTALLATION_NOT_FOUND",
@@ -413,10 +662,18 @@ async function open() {
                                         );
                                     }
 
-                                    return await run(input, functions);
+                                    return await run(exported, input, functions);
                                 },
                             }),
+                            sourceRecord: sourceRecordServer,
                         },
+                        kinds: [
+                            {
+                                kind: SOURCE_KIND,
+                                controllers: (store, description) =>
+                                    controlSource(store, SourceDescription.parse(description)),
+                            },
+                        ],
                     }),
                 ),
             ]),
@@ -481,6 +738,22 @@ async function open() {
         return followed;
     };
 
+    // follow the items of the account for the agenda as ada
+    const connect = async (person: string = ADA) => {
+        await objects
+            .as(person)
+            .client(bridgePackage)
+            .source.follow({
+                spaceId: scope,
+                parent: agenda.reference(scope, parent.id),
+                definition: agendaSource.reference,
+                collection: { packageId: FILES.package.id, name: "item" },
+                address: "mine",
+                loan: LOAN,
+            });
+        await settle();
+    };
+
     // read what a person sees of the entries and of the source
     const read = async () => {
         const client = ada.client(agendaPackage);
@@ -491,7 +764,7 @@ async function open() {
 
         return {
             entries: entries
-                .toSorted((one, other) => one.title.localeCompare(other.title))
+                .toSorted((one, other) => (one.title ?? "").localeCompare(other.title ?? ""))
                 .map(({ title, notes }) => [title, notes]),
             guests: guests.map(({ address }) => address).toSorted(),
             synced: [status, reason],
@@ -506,7 +779,23 @@ async function open() {
         await settle();
     };
 
-    return { running, settle, objects, access, served, ada, scope, parent, follow, read, serve };
+    return {
+        running,
+        settle,
+        simulation,
+        objects,
+        access,
+        served,
+        api,
+        lost,
+        ada,
+        scope,
+        parent,
+        follow,
+        connect,
+        read,
+        serve,
+    };
 }
 
 /** The start of a paragraph. */
@@ -535,10 +824,9 @@ test("write only what changed in a file", async () => {
     const client = ada.client(agendaPackage);
     const revisions = async () =>
         Object.fromEntries(
-            (await client.entry.findMany({ scope })).map(({ title, revision }) => [
-                title,
-                revision,
-            ]),
+            (await client.entry.findMany({ scope })).map(
+                ({ title = "", revision }) => [title, revision] as const,
+            ),
         );
     const first = await read();
     const before = await revisions();
@@ -632,20 +920,20 @@ test("say why a source is not up to date, and keep its objects", async () => {
 });
 
 test("ask before removing most of what a file had", async () => {
-    // follow forty items, then lose twenty, and most of the rest
+    // follow forty days, then lose twenty, and most of the rest
     const { running, objects, served, ada, scope, follow, read, serve, settle } = await open();
     await using _ = running;
-    const items = Array.from({ length: 40 }, (_each, index) => item(`${index}`, `Day ${index}`));
-    served.items = items;
+    const days = Array.from({ length: 40 }, (_each, index) => item(`${index}`, `Day ${index}`));
+    served.items = days;
     const { id } = await follow();
     const seen = async () => {
         const { entries, synced } = await read();
 
         return [entries.length, synced[1]];
     };
-    await serve({ items: items.slice(0, 20) });
+    await serve({ items: days.slice(0, 20) });
     const half = await seen();
-    await serve({ items: items.slice(0, 9) });
+    await serve({ items: days.slice(0, 9) });
     const most = await seen();
 
     // let it remove them, which counts for this time alone
@@ -655,7 +943,7 @@ test("ask before removing most of what a file had", async () => {
     const row = await objects.database.snapshot().read(source.table).findFirst({ where: { id } });
 
     // lose most of a few without a question
-    await serve({ items: items.slice(0, 1) });
+    await serve({ items: days.slice(0, 1) });
     expect({ half, most, accepted, acceptedAt: row?.acceptedAt, few: await seen() }).toEqual({
         half: [20, "Synced"],
         most: [20, "Emptied"],
@@ -1102,4 +1390,477 @@ test("preview an address without keeping it", async () => {
         isRead: true,
         captured: 0,
     });
+});
+
+test("send what people change here, and take what they change there", async () => {
+    // follow two items, one of them locked
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent, read } =
+        await open();
+    await using _ = running;
+    const given = { version: 1, isLocked: false };
+    api.set("a", { key: "a", values: { title: "One", notes: "" }, ...given });
+    api.set("b", { key: "b", values: { title: "Two", notes: "" }, ...given, isLocked: true });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const find = async (title: string) =>
+        present(
+            (await entries.findMany({ scope })).find((each) => each.title === title),
+            `the entry '${title}'`,
+        );
+    const titles = () => [...api.values()].map(({ values }) => values.title).toSorted();
+    const spaces = { spaceId: scope };
+
+    // change one, create one with spaces around its title, and lose the answer of the creation
+    const one = await find("One");
+    await entries.update({ ...spaces, id: one.id, revision: one.revision, title: "First" });
+    await settle();
+    lost.answers = 1;
+    await entries.create({ ...spaces, parent: { id: parent.id }, title: " Three ", notes: NOTES });
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const sent = { here: (await read()).entries.map(([title]) => title), there: titles() };
+
+    // refuse a change of the locked one, and a title that the provider does not take
+    const two = await find("Two");
+    const locked = await refusal(
+        entries.update({ ...spaces, id: two.id, revision: two.revision, title: "Second" }),
+    );
+    const first = await find("First");
+    await entries.update({ ...spaces, id: first.id, revision: first.revision, title: "LOUD" });
+    await settle();
+    expect({ sent, locked: locked[1], there: titles() }).toEqual({
+        sent: { here: ["First", "Three", "Two"], there: ["First", "Three", "Two"] },
+        locked: "DECLARATION_BLOCKED",
+        there: ["First", "Three", "Two"],
+    });
+});
+
+test("remove nothing there that a person did not delete by itself", async () => {
+    // follow five items
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    for (const key of ["a", "b", "c", "d", "e"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+    const { entry: entries, agenda: agendas } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const target = { spaceId: scope, id: parent.id };
+    const pass = async () => {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const [followed] = await sources.findMany({ scope });
+
+        return {
+            there: api.size,
+            writes: lost.writes,
+            synced: followed?.conditions["synced"]?.reason,
+        };
+    };
+
+    // put the agenda in the trash, and take it back
+    await agendas.delete(target);
+    await settle();
+    const trashed = await pass();
+    await agendas.restore(target);
+    await settle();
+    const restored = await pass();
+    const back = (await entries.findMany({ scope })).length;
+
+    // put it in the trash while the first of two deletions is sent
+    const two = await entries.findMany({ scope, limit: 2 });
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await agendas.delete(target);
+    };
+    for (const { id } of two) {
+        await entries.delete({ spaceId: scope, id });
+    }
+    await settle();
+    const during = await pass();
+
+    // go on with the second one once it is back, and purge the agenda
+    await agendas.restore(target);
+    await settle();
+    const after = await pass();
+    await agendas.delete(target);
+    await agendas.purge(target);
+    await settle();
+    expect({ trashed, restored, back, during, after, purged: await pass() }).toEqual({
+        trashed: { there: 5, writes: 0, synced: "Synced" },
+        restored: { there: 5, writes: 0, synced: "Synced" },
+        back: 5,
+        during: { there: 4, writes: 1, synced: "Synced" },
+        after: { there: 3, writes: 2, synced: "Synced" },
+        purged: { there: 3, writes: 2, synced: undefined },
+    });
+});
+
+test("write nothing once the person lost the access or took the loan back", async () => {
+    // let bob edit the agenda, and follow two items as bob
+    const { running, connect, settle, simulation, api, lost, ada, scope, objects, access, parent } =
+        await open();
+    await using _ = running;
+    for (const key of ["a", "b"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    const id = Identifier.create("relationship", objects.environment);
+    await access.relate({
+        id,
+        object: agenda.reference(scope, parent.id),
+        role: Role.EDITOR.id,
+        subject: principal.user.reference(Scope.universe.id, BOB),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    await connect(BOB);
+    const { entry: entries } = ada.client(agendaPackage);
+    const change = async (title: string) => {
+        for (const { id: entryId, revision } of await entries.findMany({ scope })) {
+            await entries.update({
+                spaceId: scope,
+                id: entryId,
+                revision,
+                title: `${title} ${entryId.slice(-1)}`,
+            });
+        }
+        await settle();
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+
+        return lost.writes;
+    };
+
+    // take the loan back as the first of two changes arrives
+    lost.onWrite = async () => {
+        lost.isTaken = true;
+    };
+    const taken = await change("Taken");
+    lost.onWrite = undefined;
+    lost.isTaken = false;
+    const lent = await change("Lent");
+
+    // take the access away as one more change arrives, then change both as ada
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await objects.database.transaction(
+            async (transaction) =>
+                await transaction.delete(accessRelationship).where(eq(accessRelationship.id, id)),
+        );
+    };
+    const denied = await change("Denied");
+    const later = await change("Later");
+    expect({ taken, lent, denied, later }).toEqual({ taken: 1, lent: 3, denied: 4, later: 4 });
+});
+
+test("send what a person changes while a request runs", async () => {
+    // follow an item, and do something as each of the next writes arrives
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    const values = { title: "One", notes: "" };
+    api.set("a", { key: "a", values, version: 1, isLocked: false });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const during = async (act: () => Promise<unknown>, meanwhile: () => Promise<unknown>) => {
+        lost.onWrite = async () => {
+            lost.onWrite = undefined;
+            await meanwhile();
+        };
+        await act();
+        await settle();
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const here = (await entries.findMany({ scope })).map(({ title = "" }) => title);
+
+        return [here.toSorted(), [...api.values()].map((each) => each.values.title).toSorted()];
+    };
+    const { id } = nth(await entries.findMany({ scope }), 0);
+    const rename = async (title: string) => {
+        const { revision } = present(
+            await entries.findFirst({ scope, where: { id } }),
+            "the entry",
+        );
+        await entries.update({ spaceId: scope, id, revision, title });
+    };
+
+    // correct a title that is refused, take back one while it is removed, delete one while it is made
+    const refused = await during(
+        async () => await rename("LOUD"),
+        async () => await rename("Quiet"),
+    );
+    const restored = await during(
+        async () => await entries.delete({ spaceId: scope, id }),
+        async () => await entries.restore({ spaceId: scope, id }),
+    );
+    let made = "";
+    const deleted = await during(
+        async () => {
+            const { id: madeId } = await entries.create({
+                spaceId: scope,
+                parent: { id: parent.id },
+                title: "Made",
+                notes: [],
+            });
+            made = madeId;
+        },
+        async () => await entries.delete({ spaceId: scope, id: entry.identifier(made) }),
+    );
+    expect({ refused, restored, deleted }).toEqual({
+        refused: [["Quiet"], ["Quiet"]],
+        restored: [["Quiet"], ["Quiet"]],
+        deleted: [["Quiet"], ["Quiet"]],
+    });
+});
+
+test("leave what is the space's own, and stop as a person decides", async () => {
+    // follow three items, change one of them after the source ended, and follow again
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    for (const key of ["a", "b", "c"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const { id: sourceId } = nth(await sources.findMany({ scope }), 0);
+    const target = { spaceId: scope, id: sourceId };
+    const find = async (title: string) =>
+        present(
+            (await entries.findMany({ scope })).find((each) => each.title === title),
+            title,
+        );
+    const rename = async (from: string, title: string) => {
+        const { id, revision } = await find(from);
+        await entries.update({ spaceId: scope, id, revision, title });
+    };
+    const titles = () => [...api.values()].map(({ values }) => values.title).toSorted();
+    await sources.unfollow(target);
+    await settle();
+    await rename("Item a", "Mine");
+    await sources.wake(target);
+    await settle();
+
+    // change and delete the one that is the space's own now
+    await rename("Mine", "Still mine");
+    await settle();
+    await entries.delete({ spaceId: scope, id: (await find("Still mine")).id });
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const own = { there: titles(), writes: lost.writes };
+
+    // stop following as the first of two changes arrives
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await sources.unfollow(target);
+    };
+    await rename("Item b", "Item b2");
+    await rename("Item c", "Item c2");
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const [ended] = await sources.findMany({ scope });
+    expect({
+        own,
+        writes: lost.writes,
+        dueAt: ended?.dueAt,
+        isEnded: ended?.endedAt !== null,
+    }).toEqual({
+        own: { there: ["Item a", "Item b", "Item c"], writes: 0 },
+        writes: 1,
+        dueAt: null,
+        isEnded: true,
+    });
+});
+
+test("read again as somebody opens it", async () => {
+    // follow an item that changes there
+    const { running, connect, settle, simulation, api, ada, scope, read } = await open();
+    await using _ = running;
+    const given = { key: "a", isLocked: false };
+    api.set("a", { ...given, values: { title: "One", notes: "" }, version: 1 });
+    await connect();
+    api.set("a", { ...given, values: { title: "Two", notes: "" }, version: 2 });
+    const { source: sources } = ada.client(bridgePackage);
+    const opened = async () => {
+        const [followed] = await sources.findMany({ scope });
+        await sources.open({ spaceId: scope, id: present(followed, "the source").id });
+        await settle();
+
+        return (await read()).entries.map(([title]) => title);
+    };
+
+    // leave it just after a read, and read it two minutes later
+    const early = await opened();
+    await simulation.jump(simulation.clock.now() + 2 * 60_000);
+    expect([early, await opened()]).toEqual([["One"], ["Two"]]);
+});
+
+test("send again what a person takes back or corrects", async () => {
+    // make one that the code of the bridge fails on, one that is refused, and one more
+    const { running, connect, settle, simulation, objects, api, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const add = async (title: string) =>
+        await entries.create({ spaceId: scope, parent: { id: parent.id }, title, notes: [] });
+    const titles = () => [...api.values()].map(({ values }) => values.title).toSorted();
+    const loud = await add("LOUD");
+    await add("Teapot");
+    const plain = await add("Plain");
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const added = titles();
+    const records = await objects.database.snapshot().read(sourceRecord.table).findMany({});
+    const refusals = records.map(({ refusal: refused }) => refused?.message ?? null);
+    const captured = worldTelemetry(objects.store.environment).take();
+
+    const { source: sources } = ada.client(bridgePackage);
+    const seen = async () =>
+        (await sources.findMany({ scope })).flatMap(({ refused }) =>
+            refused.map((each) => [
+                "object" in each ? each.object.id === loud.id : each.title,
+                each.reason ?? null,
+            ]),
+        );
+    const shown = await seen();
+
+    // correct the refused one, and delete the plain one
+    const target = { spaceId: scope, id: loud.id, revision: loud.revision };
+    await entries.update({ ...target, title: "Quiet" });
+    await entries.delete({ spaceId: scope, id: plain.id });
+    await settle();
+    const corrected = titles();
+
+    // take it back
+    await entries.restore({ spaceId: scope, id: plain.id });
+    await settle();
+    expect({
+        added,
+        shown,
+        shownAfter: await seen(),
+        refusals: sorted(refusals.map((each) => [each ?? "none"])),
+        captured: captured.map(({ message }) => message),
+        corrected,
+        restored: titles(),
+    }).toEqual({
+        added: ["Plain"],
+        shown: [
+            [true, "Titles must not shout."],
+            [false, null],
+        ],
+        shownAfter: [[false, null]],
+        refusals: ["Titles must not shout.", "none", "none"],
+        captured: ["source is unavailable: 'Invalid'"],
+        corrected: ["Quiet"],
+        restored: ["Plain", "Quiet"],
+    });
+});
+
+/** Order entries by their title and notes. */
+function sorted(all: readonly (readonly string[])[]): string[] {
+    return all.map((each) => each.join(": ")).toSorted();
+}
+
+test("make both sides equal after random changes on each", async () => {
+    // follow five items
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent, objects } =
+        await open();
+    await using _ = running;
+    const { random } = simulation.environment("changes");
+    const chance = () => new DataView(random.bytes(4).buffer).getUint32(0) / 2 ** 32;
+    const pick = <Each>(all: readonly Each[]): Each | undefined =>
+        all[Math.floor(chance() * all.length)];
+    for (const key of ["a", "b", "c", "d", "e"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+
+    // change, create, remove and take back at random, losing answers, and let both sides meet now and then
+    const { entry: entries } = ada.client(agendaPackage);
+    const spaces = { spaceId: scope };
+    const here = async () =>
+        (await entries.findMany({ scope })).filter(({ deletedAt }) => deletedAt === null);
+    for (let step = 0; step < 60; step += 1) {
+        const own = pick(await here());
+        const theirs = pick([...api.values()]);
+        const title = `Title ${step}`;
+        const change = pick([
+            "create",
+            "add",
+            "add",
+            "update",
+            "update",
+            "edit",
+            "edit",
+            "remove",
+            "restore",
+            "drop",
+        ]);
+        if (change === "create") {
+            const notes = [PARAGRAPH, { text: `Notes ${step}.` }];
+            await entries.create({ ...spaces, parent: { id: parent.id }, title, notes });
+        } else if (change === "update" && own !== undefined) {
+            await entries.update({ ...spaces, id: own.id, revision: own.revision, title });
+        } else if (change === "remove" && own !== undefined) {
+            await entries.delete({ ...spaces, id: own.id });
+        } else if (change === "restore") {
+            const trashed = pick(await entries.findMany({ scope, phase: "trashed" }));
+            if (trashed !== undefined) {
+                await entries.restore({ ...spaces, id: trashed.id });
+            }
+        } else if (change === "add") {
+            const values = { title, notes: `Notes ${step}.` };
+            api.set(`there-${step}`, { key: `there-${step}`, values, version: 1, isLocked: false });
+        } else if (change === "edit" && theirs !== undefined) {
+            const { version, values } = theirs;
+            const edited = chance() < 0.5 ? { title } : { notes: `Edited ${step}.` };
+            api.set(theirs.key, {
+                ...theirs,
+                version: version + 1,
+                values: { ...values, ...edited },
+            });
+        } else if (change === "drop" && theirs !== undefined && api.size > 2) {
+            api.delete(theirs.key);
+        }
+        lost.answers = chance() < 0.1 ? 1 : 0;
+        if (chance() < 0.5) {
+            await settle();
+        }
+        if (chance() < 0.3) {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        }
+    }
+
+    // let both meet without further changes
+    lost.answers = 0;
+    for (let hour = 0; hour < 3; hour += 1) {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+    }
+
+    // compare what each side has, leaving out what is the space's own since they removed it
+    const records = await objects.database.snapshot().read(sourceRecord.table).findMany({});
+    const followed = (await here()).filter((each) => each.managerObject !== null);
+    const written = followed.map(({ title = "", notes }) => [
+        title,
+        SourceMapping.markdown(entry, "notes", JsonValue.of(notes)).trim(),
+    ]);
+    expect({
+        here: sorted(written),
+        waiting: records.filter(({ changedAt }) => changedAt !== null).length,
+    }).toEqual({
+        here: sorted(
+            [...api.values()].map(({ values }) => [values.title, values.notes.trim()] as const),
+        ),
+        waiting: 0,
+    });
+    expect(api.size).toBeGreaterThan(2);
 });
