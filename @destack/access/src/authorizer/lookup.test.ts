@@ -125,7 +125,7 @@ test("record only the objects that a decision reads", async () => {
         await database.select().from(item).where(eq(item.id, "b")),
     );
 
-    // touch each note, and a relationship on each
+    // touch each note, of which the caller read b itself, and a relationship on each
     const notes = await database.select().from(item).orderBy(asc(item.id));
     const touched = notes.map((note) => {
         const relationship = Table.completeRow(
@@ -151,7 +151,7 @@ test("record only the objects that a decision reads", async () => {
     });
     expect(touched).toEqual([
         ["a", true, true],
-        ["b", true, true],
+        ["b", false, true],
         ["c", false, false],
         ["d", false, false],
     ]);

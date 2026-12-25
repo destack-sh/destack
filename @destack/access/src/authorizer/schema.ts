@@ -102,6 +102,8 @@ export interface Arrow {
         readonly type: string;
         readonly scope: string;
     };
+    /** The relation whose relationships lead to the objects, absent for the row's columns. */
+    readonly link?: string;
     /** The relations in a column of the row that the arrow holds for, or does not. */
     readonly relation?: {
         readonly column: string;
@@ -1518,49 +1520,15 @@ export class AccessSchema {
         });
     }
 
-    /** List the arrows along each column of a type's rows that leads to objects of one type. */
-    references(mapping: TableMapping): readonly Arrow[] {
-        return Object.entries(mapping.relations).flatMap(([name, field]) => {
-            // leave out a column with objects of any type
-            const { subjects } = this.relation(mapping.policy, name);
-            const targets =
-                field.subject === undefined
-                    ? subjects.flatMap((subject) => this.mapping(subject) ?? [])
-                    : [];
+    /** List the arrows of a relation without a column, along its relationships, one per type. */
+    links(mapping: TableMapping, relation: string, permission: string): readonly Arrow[] {
+        return this.relation(mapping.policy, relation).subjects.flatMap((subject): Arrow[] => {
+            const target = subject.relation === undefined ? this.mapping(subject) : undefined;
 
-            return targets.map((target) => ({
-                target,
-                permission: name,
-                id: field.column,
-                key: field.key ?? target.id,
-                ...(field.scope === undefined ? {} : { scope: field.scope }),
-            }));
+            return target === undefined
+                ? []
+                : [{ target, permission, id: mapping.id, key: target.id, link: relation }];
         });
-    }
-
-    /** List the types that a type's permissions reach through relationships. */
-    linked(mapping: TableMapping): readonly TableMapping[] {
-        // take each relation without a column that a permission goes through
-        const { permissions, relations } = mapping.policy.definition;
-        const names = Object.values(permissions)
-            .flatMap((expression) => AccessSchema.leaves(expression))
-            .flatMap((leaf) =>
-                leaf.kind === "through" &&
-                Object.hasOwn(relations, leaf.relation) &&
-                relations[leaf.relation]?.isScope !== true &&
-                mapping.relations[leaf.relation] === undefined
-                    ? [leaf.relation]
-                    : [],
-            );
-
-        // take the types of their objects
-        const targets = names.flatMap((name) =>
-            this.relation(mapping.policy, name).subjects.flatMap((subject) =>
-                subject.relation === undefined ? (this.mapping(subject) ?? []) : [],
-            ),
-        );
-
-        return [...new Set(targets)];
     }
 
     /** List a type and every type its objects may be in, at any depth. */

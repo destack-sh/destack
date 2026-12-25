@@ -14,6 +14,7 @@ import {
     type RecordImage,
     type SelectRecord,
     TABLE,
+    Table,
     alias,
     sql,
 } from "@destack/db";
@@ -225,7 +226,7 @@ export class Access {
         Caller.requireChain(context);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
-        const [replicas, represented, chained, open] = await Promise.all([
+        const [replicas, represented, chained, open, until] = await Promise.all([
             snapshot.position === undefined
                 ? authorizer.requireLive(snapshot.database, chain, context.subject)
                 : [],
@@ -233,6 +234,7 @@ export class Access {
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
             Access.#readRoleRows(snapshot, chain, "scope", authorizer.cache(snapshot.database)),
+            Access.#openBindings(snapshot, chain, context, authorizer.schema),
             Access.#untilOpen(snapshot, context),
         ]);
 
@@ -241,15 +243,15 @@ export class Access {
             ? await Grant.narrow(snapshot, context, chain)
             : Grant.permissions(context);
 
-        // add the roles bound to the caller outside the chain
-        const bindings = represented.bindings;
+        // add the roles bound to the caller anywhere, and to anyone on the chain
+        const bindings = [...represented.bindings, ...open];
         const roles = await Access.#readRoles(snapshot, chained, bindings, context);
 
         // take the earliest time a subject set, inclusion, granted permission or elevation changes
-        const until = earliest([
+        const next = earliest([
             roles.until,
             represented.until,
-            open,
+            until,
             ...(permissions ?? []).map((permission) => permission.until),
             ...[...authorizer.schema.elevated.values()].map((elevation) =>
                 Elevation.until(elevation, context.credential?.assurance, context.now),
@@ -267,7 +269,7 @@ export class Access {
             isApproved,
             bindings,
             replicas,
-            until,
+            until: next,
         });
     }
 
@@ -435,7 +437,16 @@ export class Access {
             : undefined;
         const authority =
             expanded === undefined ? this.authority : new Authority(expanded.subjects);
-        const bindings = expanded === undefined ? this.bindings : expanded.bindings;
+        const open = await Access.#openBindings(
+            snapshot,
+            chain.map((link) => link.object.id),
+            this.context,
+            this.#authorizer.schema,
+        );
+        const own = expanded === undefined ? this.bindings : expanded.bindings;
+        const bindings = [
+            ...new Map([...own, ...open].map((binding) => [binding.id, binding])).values(),
+        ];
 
         // read the roles of a chain that defines more, or of new bindings
         const isDefining =
@@ -468,6 +479,31 @@ export class Access {
             replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
         });
+    }
+
+    /** Read the roles bound to anyone on some scopes, as the request's conditions allow. */
+    static async #openBindings(
+        snapshot: Snapshot,
+        scopes: readonly string[],
+        context: ConditionContext,
+        declared: Pick<AccessSchema, "accepts">,
+    ): Promise<RoleBinding[]> {
+        // read anyone's relationships on the scopes
+        const { packageId, name } = anyone.definition;
+        const rows = await snapshot.select(
+            accessRelationship,
+            ["subjectPackageId", "subjectType", "objectId"],
+            scopes.map((scope) => [packageId, name, scope]),
+        );
+
+        // keep the roles that count for the request
+        return rows
+            .map((row) => Table.record(accessRelationship, row))
+            .filter((row) => Relationship.isBinding(row))
+            .filter(
+                (row) =>
+                    declared.accepts(row) && new TupleCondition(row).failure(context) === undefined,
+            );
     }
 
     /** Read the next time a relationship to anyone starts or stops applying, absent if never. */

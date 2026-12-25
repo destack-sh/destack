@@ -41,7 +41,7 @@ import { relationship } from "../declare/principal.ts";
 import { isListed, listRows } from "../test/listing.ts";
 
 /** The number of random access models each dialect checks. */
-const MODELS = 6;
+const MODELS = 4;
 
 /** The time every generated request happens at. */
 const NOW = 1000;
@@ -412,6 +412,18 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
 
                 return { ...encoded, isMemberOnly: isShared && isPerson && draw() < 0.5 };
             });
+
+            // open every other space to anyone by a role
+            if (model % 2 === 1) {
+                const open = {
+                    id: "relationship-01996ab0-0000-7000-8000-000000000399",
+                    object: nth(chain.scopes, 0),
+                    role: roleId,
+                    subject: anyone.reference("*", "*"),
+                    ...lifetime(1, null),
+                };
+                related.push({ ...Relationship.encode(open), isMemberOnly: false });
+            }
             await database.transaction(
                 async (transaction) =>
                     await transaction

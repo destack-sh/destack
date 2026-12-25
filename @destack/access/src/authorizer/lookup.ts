@@ -36,6 +36,7 @@ import { AccessContext } from "../context/context.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship, type RelationshipColumnMap } from "../relationship/table.ts";
 import { type Access, earliest } from "./access.ts";
+import { Climb, type Question, type QuestionKind, type Step, type StepOutcome } from "./climb.ts";
 import type { Authorizer } from "./authorizer.ts";
 import { ANY_SCOPE, TableMapping } from "./mapping.ts";
 import { TupleCondition } from "./condition.ts";
@@ -61,17 +62,6 @@ interface GrantedObject {
 /** An expression following a relation to a related object's permission. */
 type ThroughExpression = Extract<AccessExpression, { kind: "through" }>;
 
-/** What a step decides of some objects: a permission, a role, a grant, or no limit. */
-type StepKind = "permission" | "role" | "grant" | "open";
-
-/** An arrow to objects that an earlier step decided. */
-interface Step {
-    /** What the step decides. */
-    readonly kind: StepKind;
-    /** The arrow. */
-    readonly arrow: Arrow;
-}
-
 /** The rows a caller has a permission on, walked back from the caller. */
 export class Lookup {
     /** The authorizer whose policies and mappings the walk follows. */
@@ -80,12 +70,10 @@ export class Lookup {
     readonly #snapshot: Snapshot;
     /** The resolved caller. */
     readonly #access: Access;
-    /** The objects each step allowed, by its kind and permission, as their scope and key. */
-    readonly #allowed: ReadonlyMap<string, readonly string[]>;
+    /** What each step found for the rows in hand, by its key. */
+    readonly #outcomes: ReadonlyMap<string, StepOutcome>;
     /** Whether the rows decided are in hand, whose reads are recorded by object. */
     readonly #isInHand: boolean;
-    /** When a relationship that the steps went through next starts or ends, absent for never. */
-    readonly #until: number | undefined;
     /** Read a table as the snapshot has it. */
     readonly #stored: (table: Table) => SQL;
     /** The number of tables named so far. */
@@ -99,22 +87,19 @@ export class Lookup {
         snapshot: Snapshot,
         access: Access,
         options: {
-            /** The objects each step allowed. */
-            readonly allowed?: ReadonlyMap<string, readonly string[]>;
+            /** What each step found for the rows in hand. */
+            readonly outcomes?: ReadonlyMap<string, StepOutcome>;
             /** Whether the rows decided are in hand. */
             readonly isInHand?: boolean;
-            /** When a relationship that the steps went through next starts or ends. */
-            readonly until?: number | undefined;
             /** Read a table as the snapshot has it, the live table by default. */
             readonly source?: (table: Table) => SQL;
         } = {},
     ) {
-        // take the caller, and what earlier steps allowed
-        const { allowed = new Map(), isInHand = false } = options;
+        // take the caller, and what the steps before found
+        const { outcomes = new Map(), isInHand = false } = options;
         const { source = (table) => sql`${table}` } = options;
-        this.#allowed = allowed;
+        this.#outcomes = outcomes;
         this.#isInHand = isInHand;
-        this.#until = options.until;
         this.#stored = source;
         this.#authorizer = authorizer;
         this.#snapshot = snapshot;
@@ -187,112 +172,156 @@ export class Lookup {
         rows: readonly Row[],
         mapping = this.#authorizer.schema.requireMapping(permission),
     ): Promise<RowAccess> {
-        // decide what the rows lead to, then the rows
-        const steps = [
-            ...this.#steps("permission", permission, mapping),
-            ...this.#steps("grant", permission, mapping),
-        ];
-        const lookup = await this.#after(steps, mapping, rows, new Set());
-
-        const { permitted, until } = await lookup.#match(mapping, rows, (over, row) =>
-            over.#condition(permission, mapping, row),
-        );
+        // answer every object the rows lead to once
+        const climb = new Climb(this, this.#snapshot, this.#access.context);
+        const { permitted, until } = await climb.decide({ kind: "row", permission, mapping }, rows);
 
         // hold until the caller's access, or a relationship on the way, changes
-        const next = earliest([this.#access.until, lookup.#until, until]);
+        const next = earliest([this.#access.until, until]);
 
         return { permitted, ...(next === undefined ? {} : { until: next }) };
     }
 
-    /** Look up with what some steps from rows in hand allow. */
-    async #after(
-        steps: readonly Step[],
-        mapping: TableMapping,
-        rows: readonly Row[],
-        path: ReadonlySet<string>,
-    ): Promise<Lookup> {
-        // decide each step's objects at once
-        const allowed = new Map<string, readonly string[]>();
-        const moments: (number | undefined)[] = [];
-        const unique = new Map(steps.map((step) => [Lookup.#stepKey(step), step] as const));
-        await Promise.all(
-            [...unique].map(async ([key, step]) => {
-                const decided = await this.#decideStep(step, mapping, rows, path);
-                allowed.set(key, decided.allowed);
-                moments.push(decided.until);
+    /** List the steps that answering a question about rows in hand takes first. */
+    steps({ kind, permission, mapping, arrow }: Question): readonly Step[] {
+        // ask a question of what an arrow leads to
+        const { schema: declared } = this.#authorizer;
+        const step = (asked: Step["question"]["kind"], along: Arrow): Step => ({
+            key: Lookup.#stepKey(asked, along),
+            arrow: along,
+            question: {
+                kind: asked,
+                permission: along.target.policy.permission(along.permission),
+                mapping: along.target,
+                arrow: along,
+            },
+        });
+        const isOwn = this.#isOwn(permission, mapping);
+
+        // follow the sources of a grant
+        const isGranting = kind === "grant" || kind === "row";
+        const isLimited = this.#access.permissions !== undefined && isGranting && isOwn;
+        const granting = (isLimited ? this.#same(permission) : []).flatMap((name) =>
+            declared
+                .sources({ ...permission, name })
+                .flatMap((source) => this.#sourceArrows(source, mapping))
+                .map((along) => step("grant", along)),
+        );
+        if (kind === "grant") {
+            return granting;
+        }
+
+        // follow what the objects are in
+        const containing = declared.containers(mapping).map((along): Step => {
+            const question = { ...along.target.policy.typeReference, name: "" };
+
+            return {
+                key: Lookup.#stepKey("open", along),
+                arrow: along,
+                question: {
+                    kind: "open",
+                    permission: question,
+                    mapping: along.target,
+                    arrow: along,
+                },
+            };
+        });
+        if (kind === "open") {
+            return containing;
+        }
+
+        // follow the roles above the objects, for each permission of the same objects
+        const isRule = kind !== "role" && isOwn;
+        const names = isRule ? this.#same(permission) : [permission.name];
+        const bound = names.flatMap((name) =>
+            this.#ownerArrows(mapping).map((along): Step => {
+                const asked = { ...permission, name };
+
+                return {
+                    key: Lookup.#stepKey("role", along, asked),
+                    arrow: along,
+                    question: {
+                        kind: "role",
+                        permission: asked,
+                        mapping: along.target,
+                        arrow: along,
+                    },
+                };
             }),
         );
 
-        return new Lookup(this.#authorizer, this.#snapshot, this.#access, {
-            allowed,
-            isInHand: true,
-            until: earliest(moments),
-        });
-    }
-
-    /** Decide the objects that an arrow leads to from some rows, answering the allowed ones. */
-    async #decideStep(
-        { kind, arrow }: Step,
-        mapping: TableMapping,
-        rows: readonly Row[],
-        path: ReadonlySet<string>,
-    ): Promise<{ readonly allowed: readonly string[]; readonly until?: number | undefined }> {
-        // collect the objects by scope
-        const { target, permission, key } = arrow;
-        const { packageId, name: type } = target.policy.definition;
-        const reference = { packageId, type, name: permission };
-        const name = `${kind} ${PermissionReference.key(reference)}`;
-        const scopes = new Map<string, Set<string>>();
-        for (const row of rows) {
-            const object = Lookup.#objectOf(arrow, mapping, row);
-            if (object !== undefined) {
-                scopes.set(object.scope, (scopes.get(object.scope) ?? new Set()).add(object.key));
-            }
-        }
-        const found = await Promise.all(
-            [...scopes].map(([scope, keys]) =>
-                TableMapping.read(this.#snapshot, target, scope, [...keys], key),
+        // follow the rule of each permission
+        const leaves = isRule
+            ? names.flatMap((name) =>
+                  AccessSchema.leaves(declared.expression({ ...permission, name })),
+              )
+            : [];
+        const ruled = leaves.flatMap((leaf) =>
+            this.#arrows(leaf, mapping).map((along) =>
+                step(leaf.kind === "through" && leaf.transitive ? "above" : "permission", along),
             ),
         );
 
-        // leave out those the walk came from
-        const nameOf = (row: Row) =>
-            `${TableMapping.scope(target, row)} ${TableMapping.text(row, key)}`;
-        const objects = found.flat().filter((row) => !path.has(`${name} ${nameOf(row)}`));
-        if (objects.length === 0) {
-            return { allowed: [] };
-        }
+        // follow the tree that a transitive rule climbs
+        const above = kind === "above" && arrow !== undefined ? [step("above", arrow)] : [];
 
-        // decide what they lead to, then the objects
-        const within = new Set([...path, ...objects.map((row) => `${name} ${nameOf(row)}`)]);
-        const steps = this.#steps(kind, reference, target);
-        const lookup = await this.#after(steps, target, objects, within);
-        const { permitted, until } = await lookup.#match(target, objects, async (over, row) => {
-            const reach = await over.#stepped({ kind, arrow }, reference, row);
-
-            return reach === "all" ? sql`true` : reach;
-        });
-
-        return {
-            allowed: objects.flatMap((row, position) =>
-                permitted.has(position) ? [nameOf(row)] : [],
-            ),
-            until: earliest([lookup.#until, until]),
-        };
+        return [...granting, ...containing, ...bound, ...ruled, ...above];
     }
 
-    /** Reach the objects a step allows. */
-    #stepped(
-        { kind, arrow }: Step,
-        permission: PermissionReference,
+    /** Answer a question for some rows in hand by what its steps found. */
+    async answer(
+        { kind, permission, mapping, arrow }: Question,
+        rows: readonly Row[],
+        outcomes: ReadonlyMap<string, StepOutcome>,
+    ): Promise<ReadonlySet<number>> {
+        // record the relationships on the rows and the scopes they live in
+        const { reads } = this.#snapshot;
+        const ids = rows.map((row) => TableMapping.text(row, mapping.id));
+        const scopes = rows.map((row) => TableMapping.scope(mapping, row));
+        reads?.imagesOf(accessRelationship, "objectId", [...new Set(ids)]);
+        reads?.imagesOf(Scope.table, "scope", [...new Set(scopes)]);
+
+        // match them over the tables as the snapshot has them
+        const lookup = new Lookup(this.#authorizer, this.#snapshot, this.#access, {
+            outcomes,
+            isInHand: true,
+        });
+        const row = lookup.#alias(mapping.table, "access_decided");
+        const hand = Lookup.#hand(mapping, rows);
+        const position = sql`${Lookup.#named(row)}.${sql.identifier(ROW_POSITION)}`;
+        const matched = await this.#snapshot.query(
+            async (source) => {
+                const over = lookup.#over(source);
+                const reach = await over.#answer({ kind, permission, mapping, arrow }, row);
+
+                return sql`SELECT ${position} AS position FROM (${hand}) AS ${Lookup.#named(row)}
+                    WHERE ${reach === "all" ? sql`true` : reach}`;
+            },
+            schema.object({ position: schema.number() }),
+        );
+
+        return new Set(matched.map((each) => each.position));
+    }
+
+    /** Reach the rows in hand for which a question is answered with yes. */
+    async #answer(
+        {
+            kind,
+            permission,
+            mapping,
+            arrow,
+        }: Pick<Question, "kind" | "permission" | "mapping"> & {
+            readonly arrow: Arrow | undefined;
+        },
         row: Table,
-    ): Reach | Promise<Reach> {
-        const { target: mapping } = arrow;
+    ): Promise<Reach> {
         switch (kind) {
+            case "row":
+                return await this.#condition(permission, mapping, row);
             case "permission":
-                return this.#permission(permission, mapping, row, new Set());
+                return await this.#permission(permission, mapping, row, new Set());
             case "role":
-                return this.#grants(permission, mapping, row, new Set());
+                return await this.#grants(permission, mapping, row, new Set());
             case "open":
                 return this.#open(mapping, row);
             case "grant":
@@ -300,62 +329,37 @@ export class Lookup {
                     mapping,
                     row,
                     scope:
-                        arrow.scope === ANY_SCOPE
+                        arrow?.scope === ANY_SCOPE
                             ? ANY_SCOPE
                             : TableMapping.scopeColumn(row, mapping),
                     id: TableMapping.column(row, mapping.id),
                     isRelated: true,
                 });
+            case "above": {
+                // take the permission on the object, or on one above an unlimited object
+                const own = await this.#permission(permission, mapping, row, new Set());
+                const above = arrow === undefined ? sql`false` : this.#above(arrow, mapping, row);
+
+                return Lookup.#union([own, above]);
+            }
         }
     }
 
-    /** List the steps that deciding a type's rows takes first. */
-    #steps(
-        kind: StepKind,
-        permission: PermissionReference,
-        mapping: TableMapping,
-    ): readonly Step[] {
-        // follow the sources of a grant
+    /** List the arrows of a rule's leaf from rows in hand. */
+    #arrows(leaf: AccessExpression, mapping: TableMapping): readonly Arrow[] {
+        // follow a relation by its column or its relationships, and not that of a scope
         const { schema: declared } = this.#authorizer;
-        const isOwn = this.#isOwn(permission, mapping);
-        if (kind === "grant") {
-            const isLimited = this.#access.permissions !== undefined && isOwn;
-            const names = isLimited ? this.#same(permission) : [];
-
-            return names.flatMap((name) =>
-                declared
-                    .sources({ ...permission, name })
-                    .flatMap((source) => this.#sourceArrows(source, mapping))
-                    .map((arrow): Step => ({ kind, arrow })),
-            );
+        if (leaf.kind !== "through") {
+            return declared.arrows(mapping, leaf);
         }
+        const isScope = mapping.policy.definition.relations[leaf.relation]?.isScope === true;
+        const isColumn = mapping.relations[leaf.relation] !== undefined;
 
-        // follow what the rows are in
-        const steps: Step[] = declared
-            .containers(mapping)
-            .filter((arrow) => this.#isStep("open", arrow))
-            .map((arrow) => ({ kind: "open", arrow }));
-        if (kind === "open") {
-            return steps;
-        }
-
-        // follow the arrows of the permission, and of the others on the same rows
-        const isRule = kind === "permission" && isOwn;
-        const names = isRule ? this.#same(permission) : [permission.name];
-        for (const name of names) {
-            const leaves = AccessSchema.leaves(declared.expression({ ...permission, name }));
-            const arrows = isRule ? leaves.flatMap((leaf) => declared.arrows(mapping, leaf)) : [];
-            steps.push(
-                ...arrows
-                    .filter((arrow) => this.#isStep("permission", arrow))
-                    .map((arrow): Step => ({ kind: "permission", arrow })),
-                ...this.#ownerArrows(name, mapping)
-                    .filter((arrow) => this.#isStep("role", arrow))
-                    .map((arrow): Step => ({ kind: "role", arrow })),
-            );
-        }
-
-        return steps;
+        return isScope
+            ? []
+            : isColumn
+              ? declared.arrows(mapping, { ...leaf, transitive: false })
+              : declared.links(mapping, leaf.relation, leaf.permission);
     }
 
     /** Report whether a permission is of a type itself, else it is about the objects in one. */
@@ -393,60 +397,70 @@ export class Lookup {
         return [...names].map((name) => ({ ...permission, name }));
     }
 
-    /** Report whether an arrow's objects are decided by an earlier step. */
-    #isStep(kind: StepKind, { target, permission, type }: Arrow): boolean {
-        const { schema: declared } = this.#authorizer;
-
-        return (
-            type !== undefined ||
-            (kind === "permission"
-                ? declared.isStepped(target.policy.permission(permission))
-                : declared.isSteppedOpen(target))
+    /** Match the rows in hand that some steps lead from to an allowed object. */
+    #isAllowed(keys: readonly string[], row: Table): SQL {
+        return Lookup.#isAt(
+            row,
+            keys.flatMap((key) => [...this.#outcome(key).allowed]),
         );
     }
 
-    /** Match the rows an arrow leads from to an object that an earlier step allowed. */
-    #isAllowed(kind: StepKind, arrow: Arrow, mapping: TableMapping, row: Table): SQL {
-        // match the object among the allowed ones
-        const allowed = this.#allowed.get(Lookup.#stepKey({ kind, arrow }));
-        const names = JSON.stringify(present(allowed, `the step of '${arrow.permission}'`));
-        const object = sql`(${this.#place(arrow, mapping, row)} || ' ' || ${TableMapping.column(row, arrow.id)})`;
+    /** Match the rows in hand that no step leads from to an object that is refused or gone. */
+    #isUnrefused(keys: readonly string[], row: Table): SQL {
+        const refused = keys.flatMap((key) => {
+            const { leading, allowed } = this.#outcome(key);
 
-        return sql`(${Lookup.#follows(arrow, row)} AND ${listed(object, sql`${names}`)})`;
+            return [...leading.difference(allowed)];
+        });
+
+        return sql`NOT ${Lookup.#isAt(row, refused)}`;
     }
 
-    /** Key a step by what it decides and where its arrow starts. */
-    static #stepKey({ kind, arrow }: Step): string {
-        const { packageId, name } = arrow.target.policy.definition;
-        const { permission, id, key, relation, scope } = arrow;
+    /** Match the unlimited rows in hand that a transitive arrow leads from to an allowed object. */
+    #above(arrow: Arrow, mapping: TableMapping, row: Table): Reach {
+        const limit = this.#limit(mapping, row);
 
-        return JSON.stringify([kind, packageId, name, permission, id, key, relation, scope]);
+        return Lookup.#intersection([
+            limit === undefined ? "all" : sql`NOT ${limit}`,
+            this.#isAllowed([Lookup.#stepKey("above", arrow)], row),
+        ]);
     }
 
-    /** Read the object an arrow leads to from a row, absent for another type or none. */
-    static #objectOf(
-        { target, id, type, scope }: Arrow,
-        mapping: TableMapping,
-        row: Row,
-    ): { readonly scope: string; readonly key: string } | undefined {
-        // take none for an empty field, or an object of another type
-        const { packageId, name } = target.policy.definition;
-        const key = row[id];
-        const isTyped =
-            type === undefined || (row[type.packageId] === packageId && row[type.type] === name);
-        if (typeof key !== "string" || !isTyped) {
-            return undefined;
-        }
+    /** Read what a step found. */
+    #outcome(key: string): StepOutcome {
+        return present(this.#outcomes.get(key), `the outcome of step '${key}'`);
+    }
 
-        // place it as the query does
-        const place =
-            target.scope === undefined
-                ? Scope.universe.id
-                : type !== undefined
-                  ? TableMapping.text(row, type.scope)
-                  : (scope ?? TableMapping.scope(mapping, row));
+    /** Name a table of rows in hand, whose own table may live outside the database. */
+    static #named(row: Table): SQL {
+        return sql`${sql.identifier(row[TABLE].name)}`;
+    }
 
-        return { scope: place, key };
+    /** Match the rows in hand at some positions. */
+    static #isAt(row: Table, positions: readonly number[]): SQL {
+        const names = JSON.stringify([...new Set(positions)].map(String));
+        const position = sql`${Lookup.#named(row)}.${sql.identifier(ROW_POSITION)}`;
+
+        return sql`(${listed(sql`CAST(${position} AS TEXT)`, sql`${names}`)})`;
+    }
+
+    /** Key a step by its question and where its arrow starts. */
+    static #stepKey(kind: QuestionKind, arrow: Arrow, asked?: PermissionReference): string {
+        // tell a role's permission, which the arrow does not have, apart too
+        const { permission, id, key, relation, scope, link } = arrow;
+        const { typeReference } = arrow.target.policy;
+        const name = asked === undefined ? permission : PermissionReference.key(asked);
+
+        return JSON.stringify([
+            kind,
+            ObjectTypeReference.key(typeReference),
+            name,
+            id,
+            key,
+            relation,
+            scope,
+            link,
+        ]);
     }
 
     /** Select the columns that the access rules read of some rows in hand. */
@@ -462,33 +476,6 @@ export class Lookup {
         ]);
 
         return rowsInHand(mapping.table, [...columns], rows);
-    }
-
-    /** Match some rows in hand by a condition, answering the positions of the matching ones. */
-    async #match(
-        mapping: TableMapping,
-        rows: readonly Row[],
-        condition: (lookup: Lookup, row: Table) => Promise<SQL>,
-    ): Promise<{ readonly permitted: ReadonlySet<number>; readonly until: number | undefined }> {
-        // select the rows as a table of their type
-        const row = this.#alias(mapping.table, "access_decided");
-        const source = Lookup.#hand(mapping, rows);
-
-        // record what the decision reads
-        const until = await this.#readRows(mapping, rows);
-
-        // match them over the tables as the snapshot has them
-        const position = sql`${sql.identifier(row[TABLE].name)}.${sql.identifier(ROW_POSITION)}`;
-        const matched = await this.#snapshot.query(
-            async (read) => {
-                const where = await condition(this.#over(read), row);
-
-                return sql`SELECT ${position} AS position FROM (${source}) AS ${row} WHERE ${where}`;
-            },
-            schema.object({ position: schema.number() }),
-        );
-
-        return { permitted: new Set(matched.map((each) => each.position)), until };
     }
 
     /** Reach the objects the caller's grant gives a permission on, directly or by a source. */
@@ -603,11 +590,14 @@ export class Lookup {
 
         // follow a source on the related object of each type, which an earlier step decided
         const arrows = this.#isOwn(permission, mapping) ? this.#sourceArrows(source, mapping) : [];
-        const reached = arrows.map((arrow) =>
-            this.#allowed.has(Lookup.#stepKey({ kind: "grant", arrow }))
-                ? this.#isAllowed("grant", arrow, mapping, row)
-                : this.#isGivenThrough(arrow, mapping, row, seen),
-        );
+        const reached = this.#isInHand
+            ? [
+                  this.#isAllowed(
+                      arrows.map((arrow) => Lookup.#stepKey("grant", arrow)),
+                      row,
+                  ),
+              ]
+            : arrows.map((arrow) => this.#isGivenThrough(arrow, mapping, row, seen));
 
         return Lookup.#intersection([limited, Lookup.#union(reached)]);
     }
@@ -684,9 +674,11 @@ export class Lookup {
         row: Table,
         seen: ReadonlySet<string>,
     ): Promise<Reach> {
-        // refuse a permission met again, which one statement cannot follow
+        // add nothing for a permission met again on rows in hand, and refuse it in one statement
         const key = PermissionReference.key(permission);
-        if (seen.has(key)) {
+        if (seen.has(key) && this.#isInHand) {
+            return sql`false`;
+        } else if (seen.has(key)) {
             throw AccessError.of(
                 "DECLARATION_BROKEN",
                 `permission '${permission.type}.${permission.name}' is invalid: it leads back to itself through a rule that is no union`,
@@ -694,9 +686,10 @@ export class Lookup {
         }
 
         // climb from the row where the permission leads back to itself, else reach it at once
-        const cycle: PermissionCycle = this.#isOwn(permission, mapping)
-            ? this.#authorizer.schema.cycle(permission)
-            : new Map();
+        const cycle: PermissionCycle =
+            this.#isOwn(permission, mapping) && !this.#isInHand
+                ? this.#authorizer.schema.cycle(permission)
+                : new Map();
         const within = new Set([...seen, key, ...cycle.keys()]);
 
         return cycle.size === 0
@@ -840,7 +833,10 @@ export class Lookup {
         // require each object the row is in to be open, walking up where a type may be in itself
         const { schema: declared } = this.#authorizer;
         const containers = declared.containers(mapping);
-        if (containers.some(({ target }) => declared.isInside(target, mapping))) {
+        if (this.#isInHand) {
+            const keys = containers.map((arrow) => Lookup.#stepKey("open", arrow));
+            conditions.push(this.#isUnrefused(keys, row));
+        } else if (containers.some(({ target }) => declared.isInside(target, mapping))) {
             conditions.push(this.#openAbove(mapping, row));
         } else {
             conditions.push(...containers.map((arrow) => this.#openIn(arrow, mapping, row)));
@@ -851,14 +847,9 @@ export class Lookup {
 
     /** Reach the rows whose object along an arrow exists and is open, or that have none. */
     #openIn(arrow: Arrow, mapping: TableMapping, row: Table): SQL {
-        // match the object among those an earlier step found open
+        // match the object among the open ones
         const { target } = arrow;
         const isNone = sql`NOT coalesce(${Lookup.#follows(arrow, row)}, false)`;
-        if (this.#isStep("open", arrow)) {
-            return sql`(${isNone} OR ${this.#isAllowed("open", arrow, mapping, row)})`;
-        }
-
-        // match the object among the open ones
         this.#record(target.table);
         const container = this.#alias(target.table, "access_candidate_container");
         const open = this.#open(target, container);
@@ -927,13 +918,13 @@ export class Lookup {
     }
 
     /** Select the object an arrow leads to from a row, as the start of a walk. */
-    #start(arrow: Arrow, mapping: TableMapping, row: Table, to: string, from = sql``): SQL {
+    #start(arrow: Arrow, mapping: TableMapping, row: Table, to: string): SQL {
         // place the arrow's object
         const place = this.#place(arrow, mapping, row);
         const id = this.#identified(arrow, place, TableMapping.column(row, arrow.id));
 
         return sql`SELECT CAST(${to} AS TEXT) AS node, CAST(${place} AS TEXT) AS scope, CAST(${id} AS TEXT) AS id
-            ${from} WHERE ${Lookup.#follows(arrow, row)}`;
+            WHERE ${Lookup.#follows(arrow, row)}`;
     }
 
     /** Select the object an arrow leads to from the object a walk is at. */
@@ -1302,6 +1293,19 @@ export class Lookup {
             return this.#enclosing(expression, mapping, row);
         }
 
+        // reach the rows in hand by what their steps found
+        if (this.#isInHand) {
+            const kind = expression.transitive ? "above" : "permission";
+            const arrows = this.#arrows(expression, mapping);
+
+            return expression.transitive
+                ? Lookup.#union(arrows.map((arrow) => this.#above(arrow, mapping, row)))
+                : this.#isAllowed(
+                      arrows.map((arrow) => Lookup.#stepKey(kind, arrow)),
+                      row,
+                  );
+        }
+
         // reach through the row's columns
         const field = mapping.relations[relation];
         if (field !== undefined && !expression.transitive) {
@@ -1359,18 +1363,22 @@ export class Lookup {
         seen: ReadonlySet<string>,
         cycle?: PermissionCycle,
     ): Promise<Reach> {
+        // reach the rows in hand by what their steps found
         const arrows = this.#authorizer.schema.arrows(mapping, branch);
+        if (this.#isInHand) {
+            return this.#isAllowed(
+                arrows.map((arrow) => Lookup.#stepKey("permission", arrow)),
+                row,
+            );
+        }
+
+        // match the object of each arrow
         const reached = await Promise.all(
             arrows.map(async (arrow): Promise<Reach> => {
                 // leave an arrow of the cycle to the climb
                 const permission = arrow.target.policy.permission(arrow.permission);
                 if (cycle?.has(PermissionReference.key(permission)) === true) {
                     return sql`false`;
-                }
-
-                // match the object among those an earlier step allowed
-                if (this.#isStep("permission", arrow)) {
-                    return this.#isAllowed("permission", arrow, mapping, row);
                 }
 
                 // match the object among those with the permission
@@ -1657,7 +1665,14 @@ export class Lookup {
         );
         const { parent } = mapping;
         const isTree = parent !== undefined && TableMapping.selfRelations(mapping).includes(parent);
-        const arrows: Reach[] = isTree ? [this.#descending(parent, mapping, row, grant)] : [];
+        const arrows: Reach[] =
+            isTree && !this.#isInHand ? [this.#descending(parent, mapping, row, grant)] : [];
+        if (this.#isInHand) {
+            const keys = this.#ownerArrows(mapping).map((arrow) =>
+                Lookup.#stepKey("role", arrow, permission),
+            );
+            arrows.push(this.#isAllowed(keys, row));
+        }
 
         // reach the rows of a scope with a grant, or below one
         const scopes = this.#scopes(permission);
@@ -1759,12 +1774,8 @@ export class Lookup {
 
         // reach another owner through its hop, nothing through a type this database stores none of
         const target = this.#authorizer.schema.mapping(subject);
-        if (target === undefined) {
+        if (target === undefined || this.#isInHand) {
             return sql`false`;
-        }
-        const [arrow] = this.#ownerArrows(permission.name, mapping, [relation]);
-        if (arrow !== undefined && this.#isStep("role", arrow)) {
-            return this.#isAllowed("role", arrow, mapping, row);
         }
         const ids = await this.#related(target, field.key ?? target.id, (other) =>
             this.#grants(permission, target, other, seen),
@@ -1785,17 +1796,11 @@ export class Lookup {
         return sql`(${place}, ${owner}) IN (${ids})`;
     }
 
-    /** List the arrows from a type's rows to their owner parent and owner, but a scope. */
-    #ownerArrows(
-        permission: string,
-        mapping: TableMapping,
-        relations: readonly (string | undefined)[] = [mapping.parent, mapping.owner],
-    ): readonly Arrow[] {
-        const own = new Set(TableMapping.selfRelations(mapping));
-
-        return relations.flatMap((relation) => {
-            // leave out a tree of the type itself, a scope and a type stored elsewhere
-            if (relation === undefined || own.has(relation)) {
+    /** List the arrows from a type's rows to their parent and owner, but a scope. */
+    #ownerArrows(mapping: TableMapping): readonly Arrow[] {
+        return [...new Set([mapping.parent, mapping.owner])].flatMap((relation) => {
+            // leave out a scope and a type stored elsewhere
+            if (relation === undefined) {
                 return [];
             }
             const subject = this.#authorizer.schema.onlySubject(mapping.policy, relation);
@@ -1808,7 +1813,7 @@ export class Lookup {
             return [
                 {
                     target,
-                    permission,
+                    permission: "",
                     id: column,
                     key: key ?? target.id,
                     ...(scope === undefined ? {} : { scope }),
@@ -1842,7 +1847,7 @@ export class Lookup {
     /** Look up with each table read through a source. */
     #over(source: (table: Table) => SQL): Lookup {
         return new Lookup(this.#authorizer, this.#snapshot, this.#access, {
-            allowed: this.#allowed,
+            outcomes: this.#outcomes,
             isInHand: this.#isInHand,
             source,
         });
@@ -1860,140 +1865,6 @@ export class Lookup {
         if (!this.#isInHand) {
             this.#snapshot.reads?.rows(table, {});
         }
-    }
-
-    /** Record the objects that some rows in hand lead to, answering when a link next changes. */
-    async #readRows(mapping: TableMapping, rows: readonly Row[]): Promise<number | undefined> {
-        // list the types that columns or relationships lead to
-        const { schema: declared } = this.#authorizer;
-        const targets = (type: TableMapping) => [
-            ...declared.references(type).map(({ target }) => target),
-            ...declared.linked(type),
-        ];
-        const types = new Set(targets(mapping));
-        for (const type of types) {
-            for (const target of targets(type)) {
-                types.add(target);
-            }
-        }
-
-        // read nothing where nothing is recorded, and no relationship leads to an object
-        const { reads } = this.#snapshot;
-        const read = new Set([mapping, ...types]);
-        const isLinked = [...read].some((type) => declared.linked(type).length > 0);
-        if (reads === undefined && !isLinked) {
-            return undefined;
-        }
-
-        // walk from the rows, by their columns in hand, to every object
-        const start = this.#alias(mapping.table, "access_read");
-        const up = this.#walk();
-        const objects = await this.#snapshot.query(
-            async (source) => {
-                // take the rows and what their columns lead to
-                const over = this.#over(source);
-                const from = sql`FROM (${Lookup.#hand(mapping, rows)}) AS ${start}`;
-                const place = TableMapping.scopeColumn(start, mapping);
-                const id = TableMapping.column(start, mapping.id);
-                const first = [
-                    sql`SELECT CAST(${Lookup.#typeKey(mapping)} AS TEXT), CAST(${place} AS TEXT), CAST(${id} AS TEXT) ${from}`,
-                    ...declared
-                        .references(mapping)
-                        .map((arrow) =>
-                            over.#start(arrow, mapping, start, Lookup.#typeKey(arrow.target), from),
-                        ),
-                ];
-
-                // step along each column of the types, and each relationship
-                const steps = [
-                    ...[...types].flatMap((type) =>
-                        declared
-                            .references(type)
-                            .map((arrow) =>
-                                over.#step(
-                                    up,
-                                    Lookup.#typeKey(type),
-                                    type,
-                                    arrow,
-                                    Lookup.#typeKey(arrow.target),
-                                ),
-                            ),
-                    ),
-                    ...[...read].flatMap((type) =>
-                        declared.linked(type).map((target) => over.#link(up, type, target)),
-                    ),
-                ];
-
-                // read when a link on the way next starts or ends
-                const link = over.#alias(accessRelationship, "access_read_next");
-                const next = isLinked
-                    ? sql`(SELECT ${TupleCondition.next(link, this.#access.context)} FROM ${over.#from(link)}
-                        WHERE ${link.objectId} IN (SELECT id FROM ${up}) AND ${link.relation} IS NOT NULL
-                            AND ${link.subjectRelation} IS NULL)`
-                    : sql`CAST(NULL AS DOUBLE PRECISION)`;
-
-                return sql`WITH RECURSIVE ${up}(node, scope, id) AS (
-                    ${sql.join(first, sql` UNION `)}
-                    ${steps.length === 0 ? sql`` : sql`UNION ${this.#recursion(up, steps)}`}
-                ) SELECT node, scope, id, ${next} AS "next" FROM ${up}`;
-            },
-            schema.object({
-                node: schema.string(),
-                scope: schema.string().nullable(),
-                id: schema.string().nullable(),
-                next: schema.number().nullable(),
-            }),
-        );
-        const until = objects[0]?.next ?? undefined;
-        if (reads === undefined) {
-            return until;
-        }
-
-        // record each type's objects, any object where a key leads to one that may not exist yet
-        for (const type of read) {
-            const isKeyed = [...read].some((each) =>
-                declared
-                    .references(each)
-                    .some(({ target, key }) => target === type && key !== target.id),
-            );
-            const node = Lookup.#typeKey(type);
-            const ids = objects.flatMap((each) => (each.node === node ? (each.id ?? []) : []));
-            if (isKeyed) {
-                reads.images(type.table, {});
-            } else {
-                reads.imagesOf(type.table, type.id, ids);
-            }
-        }
-
-        // record their relationships and scopes
-        const ids = objects.flatMap(({ id }) => id ?? []);
-        const scopes = objects.flatMap(({ scope }) => scope ?? []);
-        reads.imagesOf(accessRelationship, "objectId", [...new Set(ids)]);
-        reads.imagesOf(Scope.table, "scope", [...new Set(scopes)]);
-
-        return until;
-    }
-
-    /** Select the objects of a type that relationships lead to from the object a walk is at. */
-    #link(up: SQL, source: TableMapping, target: TableMapping): SQL {
-        // match the relationships of the object to one of the type
-        const relationship = this.#alias(accessRelationship, "access_read_link");
-        const from = this.#from(relationship);
-        const { dialect } = this.#snapshot.database;
-        const tables = dialect === "sqlite" ? sql`${up}, ${from}` : from;
-        const { definition: object } = source.policy;
-        const { definition: subject } = target.policy;
-
-        return sql`SELECT ${Lookup.#typeKey(target)} AS node, ${relationship.subjectScope} AS scope, ${relationship.subjectId} AS id
-            FROM ${tables}
-            WHERE ${up}.node = ${Lookup.#typeKey(source)}
-                AND ${relationship.objectPackageId} = ${object.packageId}
-                AND ${relationship.objectType} = ${object.name}
-                AND ${relationship.objectScope} = ${up}.scope
-                AND ${relationship.objectId} = ${up}.id
-                AND ${relationship.subjectPackageId} = ${subject.packageId}
-                AND ${relationship.subjectType} = ${subject.name}
-                AND ${relationship.subjectRelation} IS NULL`;
     }
 
     /** Match a scope that is one of some scopes, or lies below one by its scope row's ancestors. */
