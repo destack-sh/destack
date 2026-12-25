@@ -13,6 +13,7 @@ import {
     type Decision,
     Manager,
     isPrincipal,
+    accessRelationship,
 } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
 import {
@@ -34,6 +35,7 @@ import {
     type RelationalQueryBuilder,
     type InsertRecord,
     type SelectRecord,
+    type RecordImage,
 } from "@destack/db";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import type { Audience } from "@destack/sync/dataflow";
@@ -86,7 +88,7 @@ import { Numbered } from "../trait/numbered.ts";
 import { Presentable } from "../trait/presentable.ts";
 import { Replay } from "../audit/replay.ts";
 import { TextSpan } from "../sequence/index.ts";
-import type { Access, NewObject } from "@destack/access/authorizer";
+import type { Access } from "@destack/access/authorizer";
 import { CallError } from "../error/index.ts";
 import { Chunk } from "../text/chunk.ts";
 import { Method, type MethodConflict } from "./method.ts";
@@ -120,6 +122,14 @@ const ATTACHED = schema.array(schema.looseObject({ id: schema.string() }));
 
 /** The phases of a template's children that a copy includes. */
 const TEMPLATE_PHASES: readonly ObjectPhase[] = ["template"];
+
+/** An object that a call creates, before it is stored. */
+interface NewObject {
+    /** The object's row. */
+    readonly row: Row;
+    /** The relationships it starts with. */
+    readonly relationships: readonly RecordImage<typeof accessRelationship>[];
+}
 
 /** One object of a copy: its type, its source, and its own and its parent's identifiers. */
 interface Copy {
@@ -1727,8 +1737,7 @@ export class MethodCall<
         });
 
         // decide the items at once
-        const { authorizer, snapshot } = this.authorization;
-        const added = authorizer.withObjects(snapshot, this.object.typeReference, created);
+        const added = this.#withRelationships(created);
         const { permitted } = await this.authorization.checkRows(
             this.permission(),
             this.scope,
@@ -2876,11 +2885,18 @@ export class MethodCall<
 
     /** Require the create permission on the object as its input gives it. */
     async #requireCreatable(this: MethodCall): Promise<void> {
-        // check it on the object as if it were stored
+        // check it on the object with its first relationships
         const created = await this.#newObject();
-        const { authorizer, snapshot } = this.authorization;
-        const added = authorizer.withObjects(snapshot, this.object.typeReference, [created]);
+        const added = this.#withRelationships([created]);
         await this.#requirePermitted(created.row, "new", added, "concealed");
+    }
+
+    /** Show the call's snapshot with the first relationships of some new objects. */
+    #withRelationships(created: readonly NewObject[]): Snapshot {
+        const relationships = created.flatMap((each) => each.relationships);
+        const rows = relationships.map((each) => Table.values(accessRelationship, each));
+
+        return this.authorization.snapshot.with(new Map([[accessRelationship, rows]]));
     }
 
     /** Build the row and first relationships of the object that the input creates. */
@@ -2938,11 +2954,7 @@ export class MethodCall<
         // check the permission on a new object with those columns and no relationships, reading none
         const id = this.object.generateId(this.environment);
         const row = definition.defaults({ ...named, id, scope: this.scope });
-        const { authorizer, snapshot } = this.authorization;
-        const added = authorizer.withObjects(snapshot, this.object.typeReference, [
-            { row, relationships: [] },
-        ]);
-        await this.#requirePermitted(row, "scope", added, "open");
+        await this.#requirePermitted(row, "scope", this.authorization.snapshot, "open");
     }
 
     /** Read the columns of a call candidate from its input. */

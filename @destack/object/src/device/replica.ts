@@ -1872,9 +1872,7 @@ export class DeviceReplica<
             if (row === undefined) {
                 return false;
             }
-            const { authorizer, snapshot } = authorization;
-            const added = authorizer.withObjects(snapshot, reference, [{ row, relationships: [] }]);
-            const { permitted } = await authorization.checkRows(permission, scope, [row], added);
+            const { permitted } = await authorization.checkRows(permission, scope, [row]);
 
             return permitted.has(0);
         };
