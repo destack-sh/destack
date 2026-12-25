@@ -8,6 +8,7 @@ export const EventError = defineErrorFamily({
 
         // invalid
         CURSOR_INVALID: {},
+        FIELD_INVALID: {},
         SERIES_INVALID: {},
 
         // blocked

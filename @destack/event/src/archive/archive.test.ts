@@ -113,6 +113,11 @@ const MISSING_LINE_TABLE = {
     },
 };
 
+/** Write the refusal of a missing field. */
+function missing(name: string) {
+    return ["BAD_REQUEST", "FIELD_INVALID", `field '${name}' is invalid: missing in 'reading'`];
+}
+
 /** Open events of some kinds, closed as the test finishes. */
 async function open(kinds: readonly EventKind[] = [reading]) {
     const fixture = await TestEventStore.open(kinds);
@@ -1077,6 +1082,36 @@ test("refuse unknown keys", async () => {
     await expect(
         store.query(reading, { scopes: ["space-1"], where: Filter.parse('owner = "x"') }),
     ).rejects.toThrow("condition is invalid: missing field 'owner'");
+});
+
+test("refuse data in conditions, groups and measures", async () => {
+    // ask for the data itself and for an entry of it
+    const { store } = await open();
+    const kind: EventKind = reading;
+    const scopes = ["space-1"] as const;
+    const entry = { "data.note": "x" };
+    const requests = [
+        store.query(reading, { scopes, where: entry }),
+        store.query(reading, { scopes, where: { data: { isNotNull: true } } }),
+        store.query(reading, { scopes, where: { NOT: { OR: [entry] } } }),
+        store.query(reading, { scopes, where: { meter: { field: "data.note" } } }),
+        store.changes(reading, { scopes, where: entry }, 0),
+        store.series(kind, { scopes, where: entry }, { fold: "count" }),
+        store.series(kind, { scopes }, { fold: "count", group: ["meter", "data.note"] }),
+        store.series(kind, { scopes }, { fold: "max", measure: "data.note" }),
+    ];
+
+    // refuse each by the name
+    expect(await Promise.all(requests.map((request) => refusal(request)))).toEqual([
+        missing("data.note"),
+        missing("data"),
+        missing("data.note"),
+        missing("data.note"),
+        missing("data.note"),
+        missing("data.note"),
+        missing("data.note"),
+        missing("data.note"),
+    ]);
 });
 
 test("read rows as events", () => {

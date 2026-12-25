@@ -479,10 +479,12 @@ export class EventStore {
         filter: EventFilter,
         request: SeriesRequest<Fields>,
     ): Promise<Series[]> {
+        // refuse fields the kind lacks
+        const { fold, group = [], measure } = request;
+        EventFilter.check(kind, filter, [...group, ...(measure === undefined ? [] : [measure])]);
+
         // refuse a quantile of a kind recording no distributions
-        EventFilter.check(kind, filter);
         const series = new SeriesFold(request, EventFilter.range(filter).from);
-        const { fold } = request;
         const isQuantile = Fold.isQuantile(fold);
         if (isQuantile && kind.distribution === undefined) {
             throw EventError.of(

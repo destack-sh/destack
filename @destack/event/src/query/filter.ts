@@ -106,21 +106,24 @@ export const EventFilter = {
             : Condition.schema.parse(kind.table[TABLE].condition(filter.where));
     },
 
-    /** List the fields a filter's condition may compare. */
-    fields(kind: EventKind, filter: EventFilter): ReadonlySet<string> {
+    /** Resolve a filter's condition against the kind's fields. */
+    predicate(kind: EventKind, filter: EventFilter): Predicate {
+        return Condition.resolve(EventFilter.where(kind, filter) ?? {}, EventFilter.fields(kind));
+    },
+
+    /** List a kind's fields without its maps. */
+    fields(kind: EventKind): ReadonlySet<string> {
         const maps = new Set(kind.mapKeys);
         const scalars = kind.keys.filter((name) => !maps.has(name));
 
-        return new Set(["scope", "id", "time", ...scalars, ...EventFilter.entries(kind, filter)]);
+        return new Set(["scope", "id", "time", ...scalars]);
     },
 
-    /** List the map key entries a filter's condition references, as `<key>.<entry>`. */
-    entries(kind: EventKind, filter: EventFilter): readonly string[] {
+    /** List the map entries among some names, as `<key>.<entry>`. */
+    entries(kind: EventKind, names: readonly string[]): readonly string[] {
         const maps = kind.mapKeys;
 
-        return named(filter.where ?? {}).filter((name) =>
-            maps.some((key) => name.startsWith(`${key}.`)),
-        );
+        return names.filter((name) => maps.some((key) => name.startsWith(`${key}.`)));
     },
 
     /** Render the map entries a condition and a series reference as SQL values. */
@@ -133,20 +136,10 @@ export const EventFilter = {
         },
     ): Namespace {
         // read the entries compared with numbers or measured, and every referenced entry
-        const where = EventFilter.where(kind, filter);
-        const numeric = new Set([
-            ...series.numeric,
-            ...(where === undefined
-                ? []
-                : numericFields(Condition.resolve(where, EventFilter.fields(kind, filter)))),
-        ]);
-        const maps = kind.mapKeys;
-        const entries = [
-            ...EventFilter.entries(kind, filter),
-            ...[...series.text, ...series.numeric].filter((name) =>
-                maps.some((key) => name.startsWith(`${key}.`)),
-            ),
-        ];
+        const predicate = EventFilter.predicate(kind, filter);
+        const names = Predicate.fields(predicate);
+        const numeric = new Set([...series.numeric, ...numericFields(predicate)]);
+        const entries = EventFilter.entries(kind, [...names, ...series.text, ...series.numeric]);
 
         // render each as a scalar read from its key's JSON
         return {
@@ -187,13 +180,23 @@ export const EventFilter = {
         return flat;
     },
 
-    /** Refuse a filter with a condition on a field the kind's events lack. */
-    check(kind: EventKind, filter: EventFilter): void {
-        const where = EventFilter.where(kind, filter);
-        if (where === undefined) {
-            return;
+    /** Refuse a filter and series keys on fields the kind's events lack. */
+    check(kind: EventKind, filter: EventFilter, keys: readonly string[] = []): void {
+        // list the names it compares, follows as relations and takes as keys
+        const predicate = EventFilter.predicate(kind, filter);
+        const relations = Predicate.relations(predicate).map(({ via }) => via);
+        const names = [...Predicate.fields(predicate), ...relations, ...keys];
+
+        // require every name among the kind's fields
+        const fields = EventFilter.fields(kind);
+        const entries = EventFilter.entries(kind, names);
+        const missing = names.find((name) => !fields.has(name) && !entries.includes(name));
+        if (missing !== undefined) {
+            throw EventError.of(
+                "FIELD_INVALID",
+                `field '${missing}' is invalid: missing in '${kind.name}'`,
+            );
         }
-        Condition.resolve(where, EventFilter.fields(kind, filter));
     },
 
     /** Read the keys a condition fixes to one value, which prune segments. */
@@ -215,11 +218,10 @@ export const EventFilter = {
         filter: EventFilter,
     ): (event: Pick<Event, "scope" | "id" | "time" | "keys">) => boolean {
         // compile the condition over the event's fields and keys
-        const where = EventFilter.where(kind, filter);
-        if (where === undefined) {
+        if (filter.where === undefined) {
             return () => true;
         }
-        const match = Predicate.compile(Condition.resolve(where, EventFilter.fields(kind, filter)));
+        const match = Predicate.compile(EventFilter.predicate(kind, filter));
 
         // decide the fields and keys, and the searched keys' words
         return (event) => {
@@ -288,18 +290,6 @@ function readBounds(entry: unknown): readonly EventRange[] {
         ...(typeof lt === "number" ? [{ before: lt }] : []),
         ...(typeof lte === "number" ? [{ before: lte + 1 }] : []),
     ];
-}
-
-/** List the field names a condition compares, its combinations and negations walked. */
-function named(condition: JsonCondition): string[] {
-    return Object.entries(condition).flatMap(([name, entry]) => {
-        // walk combinations and negations, else take the compared field
-        if (name === "AND" || name === "OR" || name === "NOT") {
-            return (Array.isArray(entry) ? entry : [entry]).filter(Condition.is).flatMap(named);
-        }
-
-        return [name];
-    });
 }
 
 /** List the fields a resolved condition compares with numbers. */
