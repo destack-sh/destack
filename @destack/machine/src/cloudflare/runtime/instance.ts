@@ -20,6 +20,7 @@ import {
     SocketMessage,
 } from "@destack/object/workload";
 import { CallError } from "@destack/object";
+import { TelemetryScope } from "@destack/telemetry";
 import { Attribution } from "../attribution.ts";
 import { MachineError } from "../../error/index.ts";
 
@@ -446,17 +447,41 @@ export class InstallationFacet {
 
     /** Read the stored start, absent before a start and after a stop. */
     #started(): Promise<DurableObjectInstanceStart | undefined> {
-        this.#start ??= this.#state.storage.get(`${START_PREFIX}${this.installation}`).then(
-            (stored) =>
-                stored === undefined ? undefined : DurableObjectInstanceStart.parse(stored),
-            (error: unknown) => {
-                // read storage again after a failed read
-                this.#start = undefined;
-                throw error;
-            },
-        );
+        this.#start ??= this.#read().catch((error: unknown) => {
+            // read storage again after a failed read
+            this.#start = undefined;
+            throw error;
+        });
 
         return this.#start;
+    }
+
+    /** Read the start from storage, ending one this engine cannot read. */
+    async #read(): Promise<DurableObjectInstanceStart | undefined> {
+        // read a stored start
+        const key = `${START_PREFIX}${this.installation}`;
+        const stored = await this.#state.storage.get(key);
+        if (stored === undefined) {
+            return undefined;
+        }
+
+        // delete an unreadable start and its wake-up
+        const started = DurableObjectInstanceStart.safeParse(stored);
+        if (!started.success) {
+            await this.#state.storage.delete(key);
+            await this.#alarm.deleteAlarm();
+            TelemetryScope.of(import.meta.destack.package, this.#environment.telemetry).log.warn(
+                "destack.workload.start.unreadable",
+                {
+                    "destack.installation.id": this.installation,
+                    "destack.workload.start.paths": started.error.issues.map(({ path }) =>
+                        path.join("."),
+                    ),
+                },
+            );
+        }
+
+        return started.data;
     }
 
     /** Drain the running workload and stop its facet, leaving its databases. */

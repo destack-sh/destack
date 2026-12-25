@@ -41,6 +41,8 @@ export class Partition {
     readonly #name: string;
     /** The Worker's bindings. */
     readonly #bindings: ScenarioBindings;
+    /** The object's storage. */
+    readonly #storage: PartitionState["storage"];
     /** The object's one alarm. */
     readonly #alarms: AlarmClock;
     /** The facets the object hosts. */
@@ -56,6 +58,7 @@ export class Partition {
         // keep the object's name and bindings, and host its facets on its alarm
         this.#name = state.id.name ?? "";
         this.#bindings = bindings;
+        this.#storage = state.storage;
         this.#alarms = new AlarmClock(state.storage, state.storage);
         this.#facets = new FacetHost(state, bindings, WorkerdEnvironment.system, this.#alarms);
         const { PARTITION, LOADER } = bindings;
@@ -109,6 +112,12 @@ export class Partition {
         // run an export of the module in the body
         else if (url.pathname === "/run") {
             return Response.json(await this.#run(url, await request.text()));
+        }
+        // store a record in the object
+        else if (url.pathname === "/store") {
+            await this.#storage.put(url.searchParams.get("key") ?? "", await request.json());
+
+            return new Response(null, { status: 204 });
         }
         // accept the space's calls out
         else if (url.pathname.startsWith(Egress.path)) {

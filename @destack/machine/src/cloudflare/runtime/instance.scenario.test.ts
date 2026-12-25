@@ -427,3 +427,31 @@ test("end a stored start on wake-up", async () => {
     };
     await expect.poll(stored).toBe("workload is unavailable: no workload runs here");
 });
+
+test("replace an unreadable stored start", async () => {
+    // store a start of another format
+    const worker = await start();
+    const path = `${SPACE}/${INSTALLATION}`;
+    const url = `https://partition/${SPACE}/store?key=start:${INSTALLATION}`;
+    const body = JSON.stringify({ workload: { start: { format: "destack.object.workload/0" } } });
+    const stored = await worker.dispatchFetch(url, { method: "POST", body });
+
+    // call the workload, then start it anew
+    const refused = await worker.dispatchFetch(
+        `https://partition/${path}${PackageMount.path(ECHO_PACKAGE.id)}/open?id=socket-0`,
+    );
+    const { message } = schema
+        .looseObject({ message: schema.string() })
+        .parse(await refused.json());
+    const secret = `${SECRET}:${INSTALLATION}`;
+    const status = await startEcho(worker, path, { installation: INSTALLATION, secret });
+    const conversed = await converse(worker, path, "socket-0", ["ping"]);
+
+    expect({ stored: stored.status, refused: refused.status, message, status, conversed }).toEqual({
+        stored: 204,
+        refused: 503,
+        message: "workload is unavailable: no workload runs here",
+        status: 200,
+        conversed: { protocol: "echo", answers: ["pong"] },
+    });
+});
