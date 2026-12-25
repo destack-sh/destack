@@ -80,8 +80,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly name: string;
     /** The title in menus, the command palette and the command line. */
     readonly title: Message;
-    /** The icon beside the title in menus, toolbars and the command palette. */
-    readonly icon: IconName;
+    /** The icon beside the title in menus, toolbars and the command palette, if any. */
+    readonly icon: IconName | undefined;
     /** One sentence on what the action does, absent for none. */
     readonly description: Message | undefined;
     /** The sentence for an action with its inputs, absent to use the title. */
@@ -106,7 +106,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** Create an action of a package, refusing a name or keys editors do not write. */
     constructor(
         owner: PackageVersion,
-        definition: Omit<ActionDefinition<Inputs>, "call" | "input">,
+        definition: Omit<ActionDefinition<Inputs>, "call" | "input" | "icon"> & {
+            readonly icon?: IconName | undefined;
+        },
         call: ActionCall | undefined,
         inputs?: readonly ActionInput[],
     ) {
@@ -307,7 +309,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
             package: this.package,
             name: this.name,
             title: this.title,
-            icon: this.icon,
+            ...(this.icon === undefined ? {} : { icon: this.icon }),
             ...(this.description === undefined ? {} : { description: this.description }),
             ...(this.summary === undefined ? {} : { summary: this.summary }),
             ...(this.category === undefined ? {} : { category: this.category }),

@@ -372,9 +372,9 @@ type LocateOf<Locates> = Locates extends true
 
 /** What every method can report about itself. */
 export const Method = {
-    /** Read the icon of a method's action: its own, else its kind's. */
-    icon(method: Method): IconName {
-        return method.icon ?? KIND_ICONS[method.kind];
+    /** Read the icon of a method's action: its own, else its kind's, none for a custom method. */
+    icon(method: Method): IconName | undefined {
+        return method.icon ?? (method.kind === "custom" ? undefined : KIND_ICONS[method.kind]);
     },
 
     /** Run a method's handler on a call, returning its promise or stream. */

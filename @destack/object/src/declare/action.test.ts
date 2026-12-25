@@ -1484,7 +1484,7 @@ test("give a method's action its own icon, else its kind's", () => {
     );
     const icons = ["create", "delete", "stick", "flag"].map((name) => pin.action(name).icon);
 
-    expect(icons).toEqual(["plus", "trash", "zap", "flag"]);
+    expect(icons).toEqual(["plus", "trash", undefined, "flag"]);
 });
 
 test("offer icon and cover setters", () => {

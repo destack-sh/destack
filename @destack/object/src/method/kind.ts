@@ -57,8 +57,8 @@ export type TargetKind =
     | "revert"
     | "undo";
 
-/** The icon of each kind's action, which a method's own icon replaces. */
-export const KIND_ICONS: Readonly<Record<MethodKind, IconName>> = {
+/** The icon of each kind's action but a custom one, which a method's own icon replaces. */
+export const KIND_ICONS: Readonly<Record<Exclude<MethodKind, "custom">, IconName>> = {
     get: "eye",
     list: "list",
     create: "plus",
@@ -67,7 +67,6 @@ export const KIND_ICONS: Readonly<Record<MethodKind, IconName>> = {
     updateMany: "pencil",
     delete: "trash",
     deleteMany: "trash",
-    custom: "zap",
     restore: "undo-2",
     purge: "trash-x",
     archive: "archive",
