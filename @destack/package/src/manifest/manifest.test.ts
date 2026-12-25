@@ -72,6 +72,37 @@ test("read Destack package builds", async () => {
     ]);
 });
 
+test("read manifests in the format's range", async () => {
+    // write the manifest at a number of its format
+    const { current, oldest, stem, tag } = MANIFEST_FORMAT;
+    const read = (number: number) => {
+        const written = { ...FIELDS, format: `${stem}/${number}` };
+
+        return BuildManifest.deserialize(new TextEncoder().encode(JSON.stringify(written))).format;
+    };
+
+    // read the range's ends, and refuse the numbers beside it
+    expect([
+        read(oldest),
+        read(current),
+        await refusal(() => read(oldest - 1)),
+        await refusal(() => read(current + 1)),
+    ]).toEqual([
+        `${stem}/${oldest}`,
+        tag,
+        [
+            "BAD_REQUEST",
+            "BUILD_INVALID",
+            `manifest is invalid: its format is '${stem}/${oldest - 1}', not '${tag}'`,
+        ],
+        [
+            "BAD_REQUEST",
+            "BUILD_INVALID",
+            `manifest is invalid: its format is '${stem}/${current + 1}', not '${tag}'`,
+        ],
+    ]);
+});
+
 test("digest the manifest beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");

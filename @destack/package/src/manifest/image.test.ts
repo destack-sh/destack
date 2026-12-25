@@ -1,5 +1,5 @@
 import { testSimulation } from "@destack/test/world";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import type { Crypto } from "@destack/environment";
 import { Digest, present, toJsonShape, Version } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
@@ -65,6 +65,42 @@ test("refuse unlisted builds", () => {
 
     expect(parsed.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
         [["builds", TOKENS_4], `build '${TOKENS_4}' is missing: the image resolves to it`],
+    ]);
+});
+
+test("read images in the format's range", async () => {
+    // write the image at a number of its format
+    const { current, oldest, stem, tag } = IMAGE_FORMAT;
+    const read = (number: number) => {
+        const document = {
+            root: APP,
+            builds: { [APP]: {} },
+            builtins: [],
+            format: `${stem}/${number}`,
+        };
+
+        return BuildImage.deserialize(new TextEncoder().encode(JSON.stringify(document))).format;
+    };
+
+    // read the range's ends, and refuse the numbers beside it
+    expect([
+        read(oldest),
+        read(current),
+        await refusal(() => read(oldest - 1)),
+        await refusal(() => read(current + 1)),
+    ]).toEqual([
+        `${stem}/${oldest}`,
+        tag,
+        [
+            "BAD_REQUEST",
+            "BUILD_INVALID",
+            `image is invalid: its format is '${stem}/${oldest - 1}', not '${tag}'`,
+        ],
+        [
+            "BAD_REQUEST",
+            "BUILD_INVALID",
+            `image is invalid: its format is '${stem}/${current + 1}', not '${tag}'`,
+        ],
     ]);
 });
 

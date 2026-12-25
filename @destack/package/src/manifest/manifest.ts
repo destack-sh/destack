@@ -131,11 +131,11 @@ export const BuildManifest = Object.assign(manifest, {
 
     /** Read a manifest's bytes from a store that verified their digest. */
     deserialize(bytes: Uint8Array<ArrayBuffer>): BuildManifest {
-        // refuse a manifest of another format, whose fields differ
+        // refuse a manifest outside the format's range
         const text = MANIFEST_DECODER.decode(bytes);
         const parsed: unknown = JSON.parse(text);
         const { format } = MANIFEST_HEADER.parse(parsed);
-        if (format !== MANIFEST_FORMAT.tag) {
+        if (MANIFEST_FORMAT.compare(format) !== "readable") {
             throw PackageError.of(
                 "BUILD_INVALID",
                 `manifest is invalid: its format is '${format}', not '${MANIFEST_FORMAT.tag}'`,

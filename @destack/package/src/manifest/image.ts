@@ -118,10 +118,10 @@ export const BuildImage = Object.assign(image, {
 
     /** Read an image's bytes from a store that verified their digest, as its writer wrote them. */
     deserialize(bytes: Uint8Array<ArrayBuffer>): BuildImage {
-        // refuse an image of another format, whose fields differ
+        // refuse an image outside the format's range
         const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
         const { format } = ImageFormat.parse(parsed);
-        if (format !== IMAGE_FORMAT.tag) {
+        if (IMAGE_FORMAT.compare(format) !== "readable") {
             throw PackageError.of(
                 "BUILD_INVALID",
                 `image is invalid: its format is '${format}', not '${IMAGE_FORMAT.tag}'`,
