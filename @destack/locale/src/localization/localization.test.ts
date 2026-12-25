@@ -298,20 +298,20 @@ function write(tag: string, time: string, now: string, timeZone = "UTC"): string
 }
 
 test("write a timestamp by its day", () => {
-    const now = "2026-10-01T12:00:00Z";
+    const now = "2026-11-05T12:00:00Z";
 
     expect([
-        write("en-GB", "2026-10-01T09:05:00Z", now),
-        write("en-US", "2026-10-01T18:05:00Z", now).replace("\u202f", " "),
+        write("en-GB", "2026-11-05T09:05:00Z", now),
+        write("en-US", "2026-11-05T18:05:00Z", now).replace("\u202f", " "),
         // read the day in the reader's time zone
-        write("en-GB", "2026-09-30T23:30:00Z", now, "Europe/Zurich"),
+        write("en-GB", "2026-11-04T23:30:00Z", now, "Europe/Zurich"),
         // start the week where the locale does
-        write("en-GB", "2026-09-28T09:00:00Z", now),
-        write("en-GB", "2026-09-27T09:00:00Z", now),
-        write("en-US", "2026-09-27T09:00:00Z", now),
+        write("en-GB", "2026-11-02T09:00:00Z", now),
+        write("en-GB", "2026-11-01T09:00:00Z", now),
+        write("en-US", "2026-11-01T09:00:00Z", now),
         // write a time ahead alike
-        write("en-GB", "2026-10-04T09:00:00Z", now),
-        write("en-GB", "2026-10-05T09:00:00Z", now),
+        write("en-GB", "2026-11-08T09:00:00Z", now),
+        write("en-GB", "2026-11-09T09:00:00Z", now),
         // write the weekday across the new year
         write("en-GB", "2025-12-30T09:00:00Z", "2026-01-01T12:00:00Z"),
         write("en-GB", "2025-12-20T09:00:00Z", "2026-01-01T12:00:00Z"),
@@ -319,12 +319,12 @@ test("write a timestamp by its day", () => {
     ]).toEqual([
         "09:05",
         "6:05 PM",
-        "01:30",
+        "00:30",
         "Mon",
-        "27 Sep",
+        "1 Nov",
         "Sun",
         "Sun",
-        "5 Oct",
+        "9 Nov",
         "Tue",
         "20 Dec 2025",
         "12. Sept.",
