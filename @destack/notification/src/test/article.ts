@@ -66,7 +66,7 @@ export const articlesServer = defineServer(articlesPackage, {
                     const row = await next();
                     const host = call.reference();
                     await call.mutate(call.caller, [
-                        Subscription.subscribe(host, call.caller.subject, "author"),
+                        Subscription.subscribe(host, call.caller.subject, "author", call.now),
                     ]);
 
                     return row;

@@ -163,6 +163,7 @@ async function notify(
                 parent: session.parent,
                 owner: author,
                 reason,
+                since: session.startedAt,
             }),
         ]);
     }
@@ -345,6 +346,7 @@ async function notify(
                         parent,
                         owner: author,
                         reason: "participating",
+                        since: session.startedAt,
                     }),
                 ),
             ...(rule.isSubscribing
@@ -354,6 +356,7 @@ async function notify(
                           parent: session.parent,
                           owner: Subject.object(owner),
                           reason,
+                          since: session.startedAt,
                       }),
                   )
                 : []),

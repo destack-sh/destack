@@ -32,9 +32,9 @@ export const subscriptionServer: ObjectServer<typeof subscription> = {
                 mutedUntil: call.input.mutedUntil ?? null,
             };
 
-            // subscribe the caller
+            // subscribe the caller from now on
             if (existing === undefined) {
-                return next();
+                return next(call.with({ input: { ...call.input, since: call.now } }));
             }
             // answer a subscription with the settings already
             else if (
@@ -44,12 +44,13 @@ export const subscriptionServer: ObjectServer<typeof subscription> = {
             ) {
                 return existing;
             }
-            // else change it to the settings
+            // else change it to the settings, hearing from now on after ignoring
             else {
                 const [changed] = await call.mutate(call.caller, [
                     subscription.call("update", {
                         ...subscription.target(existing),
                         ...settings,
+                        ...(existing.level === "ignored" ? { since: call.now } : {}),
                     }),
                 ]);
 

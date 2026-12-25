@@ -353,6 +353,7 @@ A later revision of the same thread within `collapse` counts up the person's not
 #### Subscriptions
 
 A subscription sets how much of an object its owner hears, and the caller sets their own with `subscription.create`.
+Its owner hears what occurred from `since` on: the change that subscribed them, their own `create`, or the end of `ignored`.
 
 | Level           | What the owner hears                                                         |
 | --------------- | ---------------------------------------------------------------------------- |

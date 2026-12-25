@@ -1,6 +1,6 @@
 import { space } from "@destack/account/object";
 import { intersection, relation, through, permission } from "@destack/access";
-import { type SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -58,7 +58,11 @@ export const subscription = defineObject(
             notifications: field.json(schema.array(schema.string().min(1))).default([]),
             /** When a mute ends, absent while not muted. */
             mutedUntil: field.time().optional(),
+            /** The time from which the principal hears the object. */
+            since: field.time().hidden(),
         },
+        // hear from its creation for the second edition
+        convert: { 2: { since: Expression.column("createdAt") } },
         constraints: {
             owner: { kind: "unique", on: ["parent", "owner"] },
         },
@@ -75,11 +79,14 @@ export const subscription = defineObject(
     },
     (method) => ({
         /** Set the caller's subscription to the parent, creating it once. */
-        create: method.create({ fields: ["level", "notifications", "mutedUntil"] }),
+        create: method.create({
+            fields: ["level", "notifications", "mutedUntil"],
+            isPredicted: false,
+        }),
         /** Change the caller's subscription. */
         update: method.update({
             visibility: "package",
-            fields: ["level", "notifications", "mutedUntil"],
+            fields: ["level", "notifications", "mutedUntil", "since"],
         }),
         /** Find a principal's subscription to the parent, or subscribe it. */
         findOrCreate: method.create({ permission: "subscribe", visibility: "installation" }),
@@ -105,12 +112,13 @@ export const Subscription = {
 
     /** Check whether a subscription hears a notification. */
     hears(
-        entry: Pick<Subscription, "level" | "notifications" | "mutedUntil">,
+        entry: Pick<Subscription, "level" | "notifications" | "mutedUntil" | "since">,
         occurred: { readonly name: string; readonly occurredAt: number },
         level: "participating" | "all",
     ): boolean {
-        // skip a subscription muted when it occurred
-        if (entry.mutedUntil !== null && entry.mutedUntil > occurred.occurredAt) {
+        // skip what occurred before the subscription, or while it was muted
+        const from = Math.max(entry.since, entry.mutedUntil ?? 0);
+        if (from > occurred.occurredAt) {
             return false;
         }
 
@@ -127,12 +135,13 @@ export const Subscription = {
         }
     },
 
-    /** Build the call subscribing a principal to an object for a reason, once. */
-    subscribe(host: ObjectReference, owner: Subject, reason: Reason) {
+    /** Build the call subscribing a principal to an object for a reason since a time, once. */
+    subscribe(host: ObjectReference, owner: Subject, reason: Reason, since: number) {
         return subscription.call("findOrCreate", {
             parent: host,
             owner: Subject.object(owner),
             reason,
+            since,
         });
     },
 };
