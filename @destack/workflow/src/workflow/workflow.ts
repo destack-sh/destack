@@ -379,6 +379,7 @@ function declareRun(
             /** Run a run again from a step, forgetting that step and every later one. */
             reset: method.mutation({
                 title: t.context("action")`Reset`,
+                icon: "rotate-ccw",
                 permission: "control",
                 input: schema.object({ step: schema.string().min(1) }),
                 output: schema.object({ forgotten: schema.number().int() }),

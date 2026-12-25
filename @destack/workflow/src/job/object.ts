@@ -73,6 +73,7 @@ export const job = defineObject(
         /** Cancel an open job, stopping its runner's work. */
         cancel: method.mutation({
             title: t.context("action")`Cancel`,
+            icon: "x",
             permission: "write",
             input: schema.object({}),
             output: schema.object({}),
