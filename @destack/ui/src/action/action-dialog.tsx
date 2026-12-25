@@ -14,6 +14,7 @@ import {
     type Presentation,
     Property,
     PropertyValues,
+    refuseInput,
     ValueType,
 } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
@@ -31,6 +32,7 @@ import {
     For,
     type JSX,
     onCleanup,
+    resolve,
     Show,
     untrack,
     useAction,
@@ -65,6 +67,7 @@ import {
     AlertDialogTitle,
 } from "../alert-dialog/index.ts";
 import { Badge } from "../badge/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import type { Render, RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -117,6 +120,7 @@ import { Field, FieldError, FieldSizeContext, FieldGroup, useFieldSize } from ".
 import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
+import { OverlayBoundary } from "../overlay-failure/index.ts";
 import {
     Popover,
     PopoverClose,
@@ -361,20 +365,16 @@ const styles = style.create({
     },
 });
 
-/** A question on screen, the choices of its inputs, and its answer. */
+/** A question on screen, and its answer. */
 interface Prompt {
     /** The question. */
     readonly question: ActionQuestion;
-    /** The choices of each input a person picks. */
-    readonly choices: ReadonlyMap<string, readonly Choice[]>;
-    /** The first parent a new object can go in, absent once the person has a possible one. */
-    readonly parent: ActionParent | undefined;
-    /** What the action runs on, where something says so. */
-    readonly target: string | undefined;
     /** The unanswered prompt it opens within, shown again once it is answered. */
     readonly outer: Prompt | undefined;
     /** Whether the question is on screen, closing once answered. */
     readonly isOpen: Accessor<boolean>;
+    /** Whether the person answered or cancelled it. */
+    readonly isAnswered: Accessor<boolean>;
     /** Answer the question, cancelled without values. */
     readonly answer: (answer: ActionAnswer | undefined) => void;
 }
@@ -384,9 +384,8 @@ export function ActionDialog(properties: {
     /** The questions it answers, all by default. */
     readonly questions?: ActionQuestions;
 }): JSX.Element {
-    // show one question at a time, with the choices of its inputs, over the ones it asks within
+    // show one question at a time, over the ones it asks within
     const actions = useActions();
-    const locale = useLocale();
     const [prompt, setPrompt] = createSignal<Prompt | undefined>(undefined, { ownedWrite: true });
     onCleanup(() => {
         // cancel each question on screen, inner ones first
@@ -394,49 +393,20 @@ export function ActionDialog(properties: {
             current.answer(undefined);
         }
     });
-    const ask: ActionPrompt = async (question) => {
-        // read the choices of each input but objects, which their picker follows once opened
-        const { action, element } = question;
-        const choices = new Map(
-            await Promise.all(
-                inputsOf(question)
-                    .filter((input) => input.type.kind !== "object")
-                    .map(
-                        async (input) =>
-                            [
-                                input.name,
-                                await actions.choices(
-                                    action,
-                                    input,
-                                    element,
-                                    question.values,
-                                    "",
-                                    locale(),
-                                ),
-                            ] as const,
-                    ),
-            ),
-        );
-
-        // find the first parent of a new object, which its creation makes too
-        const parent = await actions.firstParent(question, locale());
-
-        // read what it runs on, and the question on screen it asks within, such as a pick creating
-        const target = await actions.targetTitle(action, element, locale());
+    const ask: ActionPrompt = (question) => {
+        // read the question on screen it asks within, such as a pick creating
         const last = untrack(prompt);
         const outer = last !== undefined && untrack(last.isOpen) ? last : undefined;
 
         // answer once the person gives the values or cancels, then show the outer question again,
         //  so a question shows while on top and unanswered, closing in place when it is the last
-        return new Promise<ActionAnswer | undefined>((resolve) => {
+        return new Promise<ActionAnswer | undefined>((settle) => {
             const [isAnswered, setAnswered] = createSignal(false, { ownedWrite: true });
             const shown: Prompt = {
                 question,
-                choices,
-                parent,
-                target,
                 outer,
                 isOpen: () => !isAnswered() && prompt() === shown,
+                isAnswered,
                 answer: (answer) => {
                     // answer once
                     if (!untrack(isAnswered)) {
@@ -444,7 +414,7 @@ export function ActionDialog(properties: {
                         if (outer !== undefined) {
                             setPrompt(outer);
                         }
-                        resolve(answer);
+                        settle(answer);
                     }
                 },
             };
@@ -468,16 +438,15 @@ export function ActionDialog(properties: {
         isShown ? untrack(() => actions.prompt(ask, questions)) : undefined,
     );
 
-    // pick the one input left from a list, or where it has choices
-    const picked = (current: Prompt): ActionInput | undefined => {
-        const [single, ...others] = current.question.asked;
-        const isListed =
-            single !== undefined && (current.choices.get(single.name) ?? []).length > 0;
+    // pick the one input left from a list
+    const picked = ({ question }: Prompt): ActionInput | undefined => {
+        const [single, ...others] = question.asked;
+        const isPicked =
+            single !== undefined &&
+            others.length === 0 &&
+            actions.isListed(question.action, single, question.element);
 
-        return (
-            ActionQuestion.pick(current.question) ??
-            (others.length === 0 && isListed ? single : undefined)
-        );
+        return isPicked ? single : undefined;
     };
 
     return (
@@ -532,7 +501,6 @@ function ActionPick(properties: {
             prompt={properties.prompt}
             input={properties.input}
             chosen={chosen()}
-            listed={properties.prompt.choices.get(properties.input.name) ?? []}
             values={question.values}
             onPick={(choice) => pick(choice.value)}
         />
@@ -567,17 +535,41 @@ function ActionPick(properties: {
             onOpenChange={close}
             {...start}
         >
-            <Show when={properties.prompt.target}>
-                {(target) => (
-                    <div data-slot="action-target" {...style.attrs(styles.target)}>
-                        <Badge variant="soft" color="gray" xstyle={styles.targetText}>
-                            {target()}
-                        </Badge>
-                    </div>
-                )}
-            </Show>
+            <AsyncBoundary fallback={null}>
+                <ActionTarget question={question} />
+            </AsyncBoundary>
             {list()}
         </CommandDialog>
+    );
+}
+
+/** Render the title of what an action runs on, where something says so. */
+function ActionTarget(properties: {
+    /** The question. */
+    readonly question: ActionQuestion;
+}): JSX.Element {
+    // read the title from the page or its replica
+    const actions = useActions();
+    const locale = useLocale();
+    const target = createMemo(
+        async () =>
+            await actions.targetTitle(
+                properties.question.action,
+                properties.question.element,
+                locale(),
+            ),
+    );
+
+    return (
+        <Show when={target()}>
+            {(title) => (
+                <div data-slot="action-target" {...style.attrs(styles.target)}>
+                    <Badge variant="soft" color="gray" xstyle={styles.targetText}>
+                        {title()}
+                    </Badge>
+                </div>
+            )}
+        </Show>
     );
 }
 
@@ -589,8 +581,6 @@ interface ActionChoicesProperties {
     readonly input: ActionInput;
     /** The values it has, as JSON. */
     readonly chosen: readonly string[];
-    /** The choices listed without a search. */
-    readonly listed: readonly Choice[];
     /** The values the inputs have, whose objects the list leaves out. */
     readonly values: JsonObject;
     /** Take the choice a person picks. */
@@ -610,7 +600,7 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
             : undefined,
     );
 
-    // pick an object where a client serves the input's type, else a value from those listed
+    // pick an object where a client serves the input's type, else a listed value
     return (
         <Show
             when={type.kind === "object" ? client() : undefined}
@@ -663,7 +653,7 @@ function typesIn(
 function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     // number the objects found while few
     const picker = useObjectPicker();
-    const digits = numbered(() => picker.found.choices() ?? [], properties.onPick);
+    const isNumbered = () => isShort(picker.found.choices() ?? []);
 
     // offer to create an object of the input's one type by its titled creation
     const actions = useActions();
@@ -688,7 +678,6 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
         <>
             <ObjectPickerInput
                 placeholder={searchTitle(properties.prompt, properties.input, locale())}
-                onKeyDown={digits.pick}
             />
             <ObjectPickerList>
                 <ObjectPickerItems>
@@ -700,7 +689,8 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
                         >
                             <ObjectPickerValues choice={choice} />
                             <ActionChoiceDigit
-                                digit={digits.isNumbered() ? index() + 1 : undefined}
+                                digit={isNumbered() ? index() + 1 : undefined}
+                                onPick={() => properties.onPick(choice)}
                             />
                             <ActionChoiceCheck choice={choice} chosen={properties.chosen} />
                         </ObjectPickerItem>
@@ -726,49 +716,53 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
 
 /** Render the values listed for an input, numbered while short. */
 function ActionValues(properties: ActionChoicesProperties): JSX.Element {
-    // number the listed values while few
+    // list the values, numbered while few
     const locale = useLocale();
     const input = untrack(() => properties.input);
-    const listed = untrack(() => properties.listed);
-    const digits = numbered(() => listed, properties.onPick);
+    const actions = useActions();
+    const { action, element, values } = untrack(() => properties.prompt.question);
+    const choices = createMemo(
+        async () => await actions.choices(action, input, element, values, "", locale()),
+    );
+    const isNumbered = () => isShort(choices());
 
     return (
         <>
-            <CommandInput
-                placeholder={searchTitle(properties.prompt, input, locale())}
-                onKeyDown={digits.pick}
-            />
+            <CommandInput placeholder={searchTitle(properties.prompt, input, locale())} />
             <CommandList>
-                <CommandEmpty status="complete">
-                    {locale().render(t.context("title")`No results`)}
-                </CommandEmpty>
-                <CommandGroup>
-                    <For each={listed}>
-                        {(choice, index) => (
-                            <CommandItem
-                                value={JSON.stringify(choice.value)}
-                                keywords={[choice.title]}
-                                aria-checked={
-                                    isChosen(choice, properties.chosen) ? "true" : "false"
-                                }
-                                onSelect={() => properties.onPick(choice)}
-                            >
-                                <CommandItemIcon>
-                                    <ChoiceIcon choice={choice} />
-                                </CommandItemIcon>
-                                <CommandItemTitle>
-                                    <Highlight text={choice.title} />
-                                </CommandItemTitle>
-                                <CommandItemMeta>
-                                    <ActionChoiceDigit
-                                        digit={digits.isNumbered() ? index() + 1 : undefined}
-                                    />
-                                </CommandItemMeta>
-                                <ActionChoiceCheck choice={choice} chosen={properties.chosen} />
-                            </CommandItem>
-                        )}
-                    </For>
-                </CommandGroup>
+                <OverlayBoundary>
+                    <CommandEmpty status="complete">
+                        {locale().render(t.context("title")`No results`)}
+                    </CommandEmpty>
+                    <CommandGroup>
+                        <For each={choices()}>
+                            {(choice, index) => (
+                                <CommandItem
+                                    value={JSON.stringify(choice.value)}
+                                    keywords={[choice.title]}
+                                    aria-checked={
+                                        isChosen(choice, properties.chosen) ? "true" : "false"
+                                    }
+                                    onSelect={() => properties.onPick(choice)}
+                                >
+                                    <CommandItemIcon>
+                                        <ChoiceIcon choice={choice} />
+                                    </CommandItemIcon>
+                                    <CommandItemTitle>
+                                        <Highlight text={choice.title} />
+                                    </CommandItemTitle>
+                                    <CommandItemMeta>
+                                        <ActionChoiceDigit
+                                            digit={isNumbered() ? index() + 1 : undefined}
+                                            onPick={() => properties.onPick(choice)}
+                                        />
+                                    </CommandItemMeta>
+                                    <ActionChoiceCheck choice={choice} chosen={properties.chosen} />
+                                </CommandItem>
+                            )}
+                        </For>
+                    </CommandGroup>
+                </OverlayBoundary>
             </CommandList>
         </>
     );
@@ -792,10 +786,44 @@ function ActionChoiceCheck(properties: {
 function ActionChoiceDigit(properties: {
     /** The digit that picks it, none in a long list. */
     readonly digit: number | undefined;
+    /** Pick the choice. */
+    readonly onPick: () => void;
 }): JSX.Element {
     return (
         <Show when={properties.digit}>
-            {(digit) => <CommandShortcut keys={String(digit())} xstyle={styles.digit} />}
+            {(digit) => {
+                // pick the choice as a person types its digit into the empty search
+                const [element, setElement] = createSignal<HTMLElement>();
+                const pick = (event: KeyboardEvent) => {
+                    // read whether the digit is typed alone into an empty search
+                    const isPlain = !event.metaKey && !event.ctrlKey && !event.altKey;
+                    const { target } = event;
+                    const isEmpty = target instanceof HTMLInputElement && target.value === "";
+
+                    // pick the choice in place of typing
+                    if (isPlain && isEmpty && event.key === String(digit())) {
+                        event.preventDefault();
+                        properties.onPick();
+                    }
+                };
+                createEffect(element, (shown) => {
+                    // listen on the command around it while shown
+                    const listening = new AbortController();
+                    const { signal } = listening;
+                    const command = shown?.closest<HTMLElement>("[data-slot=command]");
+                    command?.addEventListener("keydown", pick, { signal });
+
+                    return () => listening.abort();
+                });
+
+                return (
+                    <CommandShortcut
+                        ref={setElement}
+                        keys={String(digit())}
+                        xstyle={styles.digit}
+                    />
+                );
+            }}
         </Show>
     );
 }
@@ -987,7 +1015,7 @@ function ActionForm(properties: {
     // start from the values the place gives
     const locale = useLocale();
     const actions = useActions();
-    const { question, answer, parent } = properties.prompt;
+    const { question, answer } = properties.prompt;
     const { action } = question;
     const isCreation = action.call?.isCreation === true;
     const isRepeatable = isCreation && !action.call?.object.isAttachment;
@@ -1029,24 +1057,44 @@ function ActionForm(properties: {
         );
         answer({ values: given, again: isMore() ? Object.fromEntries(kept) : null });
     };
+
+    // find the first parent of a new object, which its creation makes too
+    const parent = createMemo(async () => await actions.firstParent(question, locale()));
+    const parentInput = inputs.find((input) => ActionRegistry.isParent(action, input));
     const form = useForm<ActionValues>({
         values: () => start,
-        schema: valuesOf(inputs, parent?.input.name, locale),
+        schema: valuesOf(action, inputs, locale),
         submit: (values) => {
-            // create the first parent before what goes in it, where the person picked none
-            if (parent !== undefined && values[parent.input.name] === undefined) {
-                const { input, creation } = parent;
+            // answer with the values unless they miss the parent
+            if (parentInput === undefined || values[parentInput.name] !== undefined) {
+                finish(values);
 
-                return createObject(actions, creation, question.element, parent.values).then(
-                    (made) => {
-                        const { reference } = present(made, "the first parent");
-                        finish({ ...values, [input.name]: reference });
-                    },
-                );
+                return undefined;
             }
-            finish(values);
 
-            return undefined;
+            // wait until the first parent is known
+            return resolve(parent).then(async (first) => {
+                // create nothing for a question the person closed meanwhile
+                if (untrack(properties.prompt.isAnswered)) {
+                    return;
+                }
+                // ask for one of the possible parents
+                else if (first === undefined) {
+                    const message = locale().render(t`Choose an option`);
+                    form.refuse({ [parentInput.name]: message });
+                    throw refuseInput(values, [{ message, path: [parentInput.name] }]);
+                }
+
+                // create the first parent, then answer with it
+                const made = await createObject(
+                    actions,
+                    first.creation,
+                    question.element,
+                    first.values,
+                );
+                const { reference } = present(made, "the first parent");
+                finish({ ...values, [parentInput.name]: reference });
+            });
         },
         draft: FormDraft.memory(KEPT_VALUES),
     });
@@ -1124,6 +1172,7 @@ function ActionForm(properties: {
                             <div {...style.attrs(styles.inputs)}>
                                 <ActionFields
                                     prompt={properties.prompt}
+                                    parent={parent}
                                     inputs={inputs}
                                     values={values}
                                     field={(name) => form.field(name)}
@@ -1136,6 +1185,7 @@ function ActionForm(properties: {
                 >
                     <ActionCreation
                         prompt={properties.prompt}
+                        parent={parent}
                         inputs={inputs}
                         values={values}
                         field={(name) => form.field(name)}
@@ -1188,6 +1238,8 @@ function ActionForm(properties: {
 interface ActionInputsProperties {
     /** The question. */
     readonly prompt: Prompt;
+    /** The first parent a new object can go in, absent once the person has a possible one. */
+    readonly parent: Accessor<ActionParent | undefined>;
     /** The inputs the form shows. */
     readonly inputs: readonly ActionInput[];
     /** The values given so far. */
@@ -1403,6 +1455,7 @@ function ActionCreation(
                             <ActionProblem problem={problem(input)} xstyle={styles.compact}>
                                 <ActionChip
                                     prompt={properties.prompt}
+                                    parent={properties.parent}
                                     input={input}
                                     value={values()[input.name]}
                                     values={values()}
@@ -1660,18 +1713,15 @@ function ActionField(
         >
             {(field) => (
                 <Show
-                    when={input.type.kind === "object"}
+                    when={input.type.kind === "object" || input.type.kind === "person"}
                     fallback={
-                        <ValueInput
-                            {...field}
-                            type={input.type}
-                            choices={properties.prompt.choices.get(input.name) ?? []}
-                        />
+                        <ActionValueInput prompt={properties.prompt} input={input} field={field} />
                     }
                 >
-                    {/* An object, picked from those it offers as they change */}
+                    {/* An object or a person, picked from those its menu lists once open */}
                     <ActionObjectInput
                         prompt={properties.prompt}
+                        parent={properties.parent}
                         input={input}
                         values={properties.values()}
                         field={field}
@@ -1682,10 +1732,41 @@ function ActionField(
     );
 }
 
+/** Render a form's input of a value, on its type's choices until its handler's are read. */
+function ActionValueInput(properties: {
+    /** The question. */
+    readonly prompt: Prompt;
+    /** The input it sets. */
+    readonly input: ActionInput;
+    /** The value, and where changes go, as its field gives them. */
+    readonly field: InputProperties<JsonValue | undefined>;
+}): JSX.Element {
+    // take the values its handler lists over those of its type
+    const actions = useActions();
+    const input = untrack(() => properties.input);
+    const { action, element } = untrack(() => properties.prompt.question);
+    const handled = () => {
+        const choices = actions.handled(action, input, element);
+
+        return choices.length > 0 ? choices : undefined;
+    };
+
+    return (
+        <AsyncBoundary
+            fallback={<ValueInput {...properties.field} type={input.type} />}
+            ungranted="show"
+        >
+            <ValueInput {...properties.field} type={input.type} choices={handled()} />
+        </AsyncBoundary>
+    );
+}
+
 /** Render a form's object input as a button that opens its picker, labelled by its field. */
 function ActionObjectInput(properties: {
     /** The question. */
     readonly prompt: Prompt;
+    /** The first parent a new object can go in, absent once the person has a possible one. */
+    readonly parent: Accessor<ActionParent | undefined>;
     /** The input it sets. */
     readonly input: ActionInput;
     /** The values every input has. */
@@ -1715,6 +1796,7 @@ function ActionObjectInput(properties: {
     return (
         <ActionChip
             prompt={properties.prompt}
+            parent={properties.parent}
             input={properties.input}
             value={properties.field.value}
             values={properties.values}
@@ -1728,6 +1810,8 @@ function ActionObjectInput(properties: {
 function ActionChip(properties: {
     /** The question. */
     readonly prompt: Prompt;
+    /** The first parent a new object can go in, none for a property people add. */
+    readonly parent?: Accessor<ActionParent | undefined>;
     /** The input the chip sets. */
     readonly input: ActionInput;
     /** The value given, none for its default. */
@@ -1749,37 +1833,35 @@ function ActionChip(properties: {
     const locale = useLocale();
     const input = untrack(() => properties.input);
     const isObject = input.type.kind === "object" || input.type.kind === "person";
-    const listed = (): readonly Choice[] => properties.prompt.choices.get(input.name) ?? [];
+    const actions = useActions();
+    const { action, element } = untrack(() => properties.prompt.question);
+    const isParent = ActionRegistry.isParent(action, input);
     const [isOpen, setOpen] = createSignal(untrack(() => properties.isOpen === true));
     const context = useActionContext();
     const starting = () => startingInput(properties.prompt, input, properties.values, context);
     const shown = () => properties.value ?? starting().default;
-    const found = () => {
-        const key = JSON.stringify(shown());
-
-        return listed().find((each) => JSON.stringify(each.value) === key);
-    };
-    const chosen = (): Choice | undefined => {
-        // find the listed choice, or write the value
-        const value = shown();
-        const listedChoice = found();
-        const { parent } = properties.prompt;
-
+    const chosen = createMemo(() => {
         // show the first parent it creates
-        if (value === undefined && parent?.input.name === input.name) {
+        const value = shown();
+        const parent = value === undefined && isParent ? properties.parent?.() : undefined;
+        if (parent !== undefined) {
             return {
                 value: null,
                 title: locale().render(parent.creation.title),
                 icon: { icon: parent.creation.icon },
             };
         }
-        // leave an empty value, an object and a listed choice as they are
-        else if (value === undefined || isObject || listedChoice !== undefined) {
-            return listedChoice;
+        // leave an empty value and an object as they are
+        else if (value === undefined || isObject) {
+            return undefined;
         }
+        // show the value as its handler lists it
+        else {
+            const handled = actions.handled(action, input, element);
 
-        return properties.prompt.question.action.choice(input, value, locale(), context().moment);
-    };
+            return actions.choice(action, input, value, handled, locale(), context().moment);
+        }
+    });
 
     // name the chip by its input, or show only its icon with the name as a hint
     const isIcon = () =>
@@ -1790,9 +1872,14 @@ function ActionChip(properties: {
             <Show when={!isIcon()}>{input.title(locale())}</Show>
         </span>
     );
+    const failure = () => (
+        <>
+            <Icon icon="triangle-exclamation-point" />
+            {input.title(locale())}
+        </>
+    );
     const button = (attributes: RenderAttributes) => properties.render(attributes, isIcon);
     const label = () => (isIcon() ? input.title(locale()) : undefined);
-    const isListed = () => PICKED_KINDS.has(input.type.kind) || listed().length > 0;
 
     // list the values it has, and put a picked one in or take it out
     const isSeveral = input.type.kind === "object" && input.type.isSeveral;
@@ -1822,19 +1909,23 @@ function ActionChip(properties: {
     // show the objects it has, its value as a choice, else its name
     const content = () => (
         <Show
-            when={isObject && found() === undefined ? referencesOf(shown()) : undefined}
+            when={isObject ? referencesOf(shown()) : undefined}
             fallback={
-                <Show when={chosen()} fallback={name()}>
-                    {(choice) => (
-                        <>
-                            <Show when={properties.isNamed}>
-                                <span {...style.attrs(styles.name)}>{input.title(locale())}</span>
-                            </Show>
-                            <ChoiceIcon choice={choice()} />
-                            {choice().title}
-                        </>
-                    )}
-                </Show>
+                <AsyncBoundary fallback={name()} failure={failure} ungranted="show">
+                    <Show when={chosen()} fallback={name()}>
+                        {(choice) => (
+                            <>
+                                <Show when={properties.isNamed}>
+                                    <span {...style.attrs(styles.name)}>
+                                        {input.title(locale())}
+                                    </span>
+                                </Show>
+                                <ChoiceIcon choice={choice()} />
+                                {choice().title}
+                            </>
+                        )}
+                    </Show>
+                </AsyncBoundary>
             }
         >
             {(references) => (
@@ -1847,7 +1938,7 @@ function ActionChip(properties: {
 
     return (
         <Show
-            when={isListed()}
+            when={actions.isListed(action, input, element)}
             fallback={
                 // type the value in a popover
                 <Popover open={isOpen()} onOpenChange={setOpen}>
@@ -2063,27 +2154,9 @@ function richTextOf(type: ActionType): RichTextType | undefined {
     return type.kind === "text" && type.form === "spans" ? type : undefined;
 }
 
-/** Pick the choice of a digit typed into an empty search, while a list is short. */
-function numbered(
-    choices: Accessor<readonly Choice[]>,
-    onPick: (choice: Choice) => void,
-): { readonly isNumbered: Accessor<boolean>; readonly pick: (event: KeyboardEvent) => void } {
-    // number a short list, unless its titles have digits a person searches for
-    const isNumbered = () =>
-        choices().length <= NUMBERED && choices().every((choice) => !/\d/u.test(choice.title));
-    const pick = (event: KeyboardEvent) => {
-        // pick the choice of a digit typed into an empty search
-        const isPlain = !event.metaKey && !event.ctrlKey && !event.altKey;
-        const choice = /^[1-9]$/u.test(event.key) ? choices()[Number(event.key) - 1] : undefined;
-        const { target } = event;
-        const isEmpty = target instanceof HTMLInputElement && target.value === "";
-        if (isNumbered() && isPlain && isEmpty && choice !== undefined) {
-            event.preventDefault();
-            onPick(choice);
-        }
-    };
-
-    return { isNumbered, pick };
+/** Report whether each choice gets a digit: a short list, without titles to search by a digit. */
+function isShort(choices: readonly Choice[]): boolean {
+    return choices.length <= NUMBERED && choices.every((choice) => !/\d/u.test(choice.title));
 }
 
 /** List the inputs a question shows: a creation's required and presented ones, else those asked. */
@@ -2114,17 +2187,18 @@ function fieldOf(piece: Presentation["icon"] | Presentation["color"]): string | 
     return piece !== undefined && "field" in piece ? piece.field : undefined;
 }
 
-/** Refuse the values of inputs that miss a required one, or have one its input does not take. */
+/** Refuse values that miss a required one, or have one its input does not take. */
 function valuesOf(
+    action: Action,
     inputs: readonly ActionInput[],
-    parent: string | undefined,
     locale: Accessor<Localization>,
 ): schema.Schema {
     return KEPT_VALUES.superRefine((values, context) => {
         for (const input of inputs) {
-            // leave an empty optional value, the first parent's and one the input takes
+            // leave an empty optional value, a missing parent and one the input takes
             const value = values[input.name];
-            const isEmptyTaken = input.presence !== "required" || input.name === parent;
+            const isEmptyTaken =
+                input.presence !== "required" || ActionRegistry.isParent(action, input);
             const isTaken = value === undefined ? isEmptyTaken : input.accepts(value);
             if (!isTaken) {
                 // ask to choose a value a list offers, and to enter another
