@@ -1,9 +1,29 @@
+import { Contact } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
-import { ObjectAvatar } from "./object.tsx";
+import { ObjectAvatar, ObjectTitle } from "./object.tsx";
 
 test("draw a dashed outline for no object", () => {
     const { container } = render(() => <ObjectAvatar reference={null} />);
 
     expect(container.querySelector("svg")?.getAttribute("data-slot")).toBe("icon");
+});
+
+test("show a contact by its name and address", () => {
+    const reference = Contact.subject(Contact.email("mira@studio-nord.example"));
+    const { container } = render(() => (
+        <>
+            <ObjectAvatar reference={reference} name="Mira Sander" />
+            <ObjectTitle reference={reference} name="Mira Sander" />
+            <ObjectAvatar reference={reference} />
+            <ObjectTitle reference={reference} />
+        </>
+    ));
+
+    expect(Array.from(container.children, (each) => each.textContent)).toEqual([
+        "MS",
+        "Mira Sandermira@studio-nord.example",
+        "M",
+        "mira@studio-nord.example",
+    ]);
 });

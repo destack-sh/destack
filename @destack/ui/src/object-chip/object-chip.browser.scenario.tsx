@@ -1,9 +1,11 @@
+import { Contact } from "@destack/access";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { note, WIKI_CALLS, wiki } from "../test/wiki.ts";
 import {
     ObjectChip,
+    ObjectChipAvatar,
     ObjectChipIcon,
     ObjectChipPreview,
     ObjectChipTitle,
@@ -60,6 +62,19 @@ export const objectChipMissing = defineScenario({
     ],
 });
 
+/** Contacts by name and address, in a narrow row and with room. */
+export const objectChipContacts = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "contacts",
+    parameters: {},
+    render: () => <Contacts />,
+    then: [
+        { count: { css: "[data-slot=object-chip-title]" }, is: 5 },
+        { count: { css: "[data-slot=object-chip-address]" }, is: 4 },
+    ],
+});
+
 /** A long page of chips, each with its preview, anchoring none of them while all stay closed. */
 export const objectChipMany = defineScenario({
     of: wiki,
@@ -94,6 +109,53 @@ function ManyMentions(): JSX.Element {
                 )}
             </For>
         </p>
+    );
+}
+
+/** Render contacts with short and long names and addresses, first narrow, then with room. */
+function Contacts(): JSX.Element {
+    return (
+        <div>
+            <div style={{ width: "224px" }}>
+                <p>
+                    <ContactChip name="Mara Lind" address="mara@example.org" />
+                </p>
+                <p>
+                    <ContactChip name="Mara Lind" address="mara.lind.studio@post.example.org" />
+                </p>
+                <p>
+                    <ContactChip
+                        name="Maximiliane von Hohenberg"
+                        address="maximiliane.hohenberg@example.org"
+                    />
+                </p>
+                <p>
+                    <ContactChip address="maximiliane.hohenberg@example.org" />
+                </p>
+            </div>
+            <p>
+                Ask <ContactChip name="Al" address="maximiliane.hohenberg@example.org" /> first.
+            </p>
+        </div>
+    );
+}
+
+/** Render a contact's chip. */
+function ContactChip(properties: {
+    /** The contact's name. */
+    readonly name?: string;
+    /** The contact's address. */
+    readonly address: string;
+}): JSX.Element {
+    const reference = () => Contact.subject(Contact.email(properties.address));
+
+    return (
+        <ObjectChip reference={reference()} name={properties.name}>
+            <ObjectChipTrigger variant="plain">
+                <ObjectChipAvatar />
+                <ObjectChipTitle />
+            </ObjectChipTrigger>
+        </ObjectChip>
     );
 }
 

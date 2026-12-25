@@ -1,7 +1,9 @@
+import { principal } from "@destack/access";
 import { ObjectAppearance, PresentableField } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import { color } from "@destack/theme/tokens.stylex";
+import { text } from "@destack/theme/text";
+import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
     Boundary,
@@ -24,7 +26,7 @@ import {
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
-/** The styles of an object's avatar: the outline for none. */
+/** The styles of an object's avatar and title. */
 const styles = style.create({
     none: {
         color: color.mutedForeground,
@@ -33,12 +35,20 @@ const styles = style.create({
     untitled: {
         color: color.mutedForeground,
     },
+    // show the address beside the name
+    address: {
+        marginInlineStart: space[2],
+        fontWeight: weight.regular,
+        color: color.mutedForeground,
+    },
 });
 
 /** The properties of an object's avatar. */
 export interface ObjectAvatarProperties {
     /** The object, null for none, such as nobody a task is assigned to. */
     readonly reference: ObjectReference | null;
+    /** The name a contact's source gives. */
+    readonly name?: string | undefined;
     /** How large it shows. */
     readonly size?: AvatarSize | undefined;
     /** Its shape, round by default. */
@@ -85,6 +95,7 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
                     >
                         <Found
                             reference={reference()}
+                            name={properties.name}
                             size={properties.size}
                             shape={properties.shape}
                             xstyle={properties.xstyle}
@@ -100,6 +111,8 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
 export interface ObjectTitleProperties {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The name a contact's source gives. */
+    readonly name?: string | undefined;
 }
 
 /** Render an object's title as its type presents it, such as a comment's author. */
@@ -116,7 +129,7 @@ export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
             )}
         >
             <Loading fallback={null}>
-                <Titled reference={properties.reference} />
+                <Titled reference={properties.reference} name={properties.name} />
             </Loading>
         </Boundary>
     );
@@ -126,6 +139,8 @@ export function ObjectTitle(properties: ObjectTitleProperties): JSX.Element {
 function Found(properties: {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The name a contact's source gives. */
+    readonly name: string | undefined;
     /** How large it shows. */
     readonly size: AvatarSize | undefined;
     /** Its shape. */
@@ -134,7 +149,10 @@ function Found(properties: {
     readonly xstyle: style.Styles | undefined;
 }): JSX.Element {
     // follow how the object appears
-    const appearance = useObjectAppearance(() => properties.reference);
+    const appearance = useObjectAppearance(
+        () => properties.reference,
+        () => properties.name,
+    );
 
     // draw its icon without its color, which the disc has
     const glyph = () => {
@@ -199,8 +217,15 @@ function Found(properties: {
 function Titled(properties: {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The name a contact's source gives. */
+    readonly name: string | undefined;
 }): JSX.Element {
-    const appearance = useObjectAppearance(() => properties.reference);
+    const appearance = useObjectAppearance(
+        () => properties.reference,
+        () => properties.name,
+    );
+    const address = () =>
+        principal.contact.is(properties.reference) ? appearance()?.description : undefined;
 
     return (
         <span
@@ -208,6 +233,11 @@ function Titled(properties: {
             {...style.attrs(appearance()?.isUntitled === true && styles.untitled)}
         >
             {appearance()?.title}
+
+            {/* Address of a named contact */}
+            <Show when={address()}>
+                {(value) => <span {...style.attrs(text.xs, styles.address)}>{value()}</span>}
+            </Show>
         </span>
     );
 }

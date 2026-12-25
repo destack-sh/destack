@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { ObjectAppearance, type ObjectType } from "@destack/object";
 import type { Localization } from "@destack/locale";
 import * as style from "@destack/style";
@@ -110,6 +111,14 @@ const styles = style.create({
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
     },
+    // shorten the address as far as the name
+    address: {
+        marginInlineStart: space[1],
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        color: color.mutedForeground,
+    },
     // gray a title that reads untitled, as an empty value's placeholder is
     untitled: {
         color: color.mutedForeground,
@@ -164,6 +173,8 @@ const styles = style.create({
 interface ObjectChipState {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The name a contact's source gives. */
+    readonly name: string | undefined;
     /** How it looks, or how its waiting, missing or failed read shows. */
     readonly appearance: Accessor<ObjectAppearance>;
     /** Whether the object is read, which its preview needs. */
@@ -179,6 +190,8 @@ const ObjectChipContext = createContext<ObjectChipState | null>(null);
 export interface ObjectChipProperties {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The name a contact's source gives. */
+    readonly name?: string | undefined;
     /** The trigger, its icon and title, and the preview. */
     readonly children: JSX.Element;
 }
@@ -190,6 +203,9 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
     const unread = (status: "waiting" | "failed"): ObjectChipState => ({
         get reference() {
             return properties.reference;
+        },
+        get name() {
+            return properties.name;
         },
         appearance: () => absent(status, locale()),
         isRead: false,
@@ -213,7 +229,9 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
                         </ObjectChipContext>
                     }
                 >
-                    <Found reference={properties.reference}>{properties.children}</Found>
+                    <Found reference={properties.reference} name={properties.name}>
+                        {properties.children}
+                    </Found>
                 </Loading>
             </Boundary>
         </HoverCard>
@@ -272,23 +290,37 @@ export function ObjectChipAvatar(): JSX.Element {
             aria-hidden="true"
             {...style.attrs(styles.icon, styles.avatar)}
         >
-            <ObjectAvatar reference={chip.reference} size="xs" />
+            <ObjectAvatar reference={chip.reference} name={chip.name} size="xs" />
         </span>
     );
 }
 
-/** Render an object chip's title as its type presents it. */
+/** Render an object chip's title as its type presents it, and a named contact's address. */
 export function ObjectChipTitle(): JSX.Element {
     const chip = useObjectChip();
+    const address = () =>
+        principal.contact.is(chip.reference) ? chip.appearance().description : undefined;
 
     return (
-        <span
-            data-slot="object-chip-title"
-            aria-busy={chip.isWaiting ? "true" : undefined}
-            {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
-        >
-            <LineText text={chip.appearance().title} />
-        </span>
+        <>
+            {/* Title */}
+            <span
+                data-slot="object-chip-title"
+                aria-busy={chip.isWaiting ? "true" : undefined}
+                {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
+            >
+                <LineText text={chip.appearance().title} />
+            </span>
+
+            {/* Address of a named contact */}
+            <Show when={address()}>
+                {(value) => (
+                    <span data-slot="object-chip-address" {...style.attrs(text.xs, styles.address)}>
+                        {value()}
+                    </span>
+                )}
+            </Show>
+        </>
     );
 }
 
@@ -395,15 +427,23 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
 function Found(properties: {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The name a contact's source gives. */
+    readonly name: string | undefined;
     /** The chip's parts. */
     readonly children: JSX.Element;
 }): JSX.Element {
     // follow how it looks, as no access while missing
     const locale = useLocale();
-    const appearance = useObjectAppearance(() => properties.reference);
+    const appearance = useObjectAppearance(
+        () => properties.reference,
+        () => properties.name,
+    );
     const state: ObjectChipState = {
         get reference() {
             return properties.reference;
+        },
+        get name() {
+            return properties.name;
         },
         appearance: () => appearance() ?? absent("missing", locale()),
         isRead: true,
