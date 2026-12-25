@@ -183,7 +183,6 @@ export const target = Release.target("darwin", "arm64");
 | Target                      | System                 |
 | --------------------------- | ---------------------- |
 | `aarch64-apple-darwin`      | macOS on Apple silicon |
-| `x86_64-apple-darwin`       | macOS on Intel         |
 | `x86_64-pc-windows-msvc`    | Windows                |
 | `aarch64-unknown-linux-gnu` | Linux on ARM           |
 | `x86_64-unknown-linux-gnu`  | Linux on x86           |
