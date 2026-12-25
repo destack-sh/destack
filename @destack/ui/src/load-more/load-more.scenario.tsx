@@ -36,12 +36,12 @@ export const loadMoreNotes = defineScenario({
         // add a page a moment after each request, five pages in all
         const { clock } = useEnvironment();
         const [count, setCount] = createSignal(PAGE);
-        const [isLoading, setLoading] = createSignal(false);
-        const load = () => {
-            setLoading(true);
+        const [isFetching, setFetching] = createSignal(false);
+        const fetchNext = () => {
+            setFetching(true);
             clock.setTimeout(() => {
                 setCount((current) => current + PAGE);
-                setLoading(false);
+                setFetching(false);
             }, 600);
         };
 
@@ -56,16 +56,13 @@ export const loadMoreNotes = defineScenario({
                         )}
                     </For>
                 </div>
-                {count() < 5 * PAGE ? (
-                    <LoadMore
-                        scrollOffset={properties.scrollOffset ?? 1}
-                        onLoadMore={load}
-                        isLoading={isLoading()}
-                        xstyle={styles.more}
-                    >
-                        <Spinner aria-label="Loading notes" />
-                    </LoadMore>
-                ) : null}
+                <LoadMore
+                    scrollOffset={properties.scrollOffset ?? 1}
+                    query={{ hasNext: () => count() < 5 * PAGE, isFetching, fetchNext }}
+                    xstyle={styles.more}
+                >
+                    <Spinner aria-label="Loading notes" />
+                </LoadMore>
             </div>
         );
     },
@@ -82,7 +79,7 @@ export const loadMoreNotes = defineScenario({
 export const loadMoreLoading = defineScenario({
     of: LoadMore,
     name: "loading",
-    render: (properties) => (
+    render: () => (
         <div tabindex="0" {...style.attrs(text.sm, styles.list)}>
             <div role="list" aria-label="Notes">
                 <For each={[1, 2, 3]}>
@@ -94,19 +91,11 @@ export const loadMoreLoading = defineScenario({
                 </For>
             </div>
             <LoadMore
-                isLoading={properties.isLoading ?? true}
-                onLoadMore={() => undefined}
+                query={{ hasNext: () => true, isFetching: () => true, fetchNext: () => undefined }}
                 xstyle={styles.more}
             >
                 <Spinner aria-label="Loading notes" />
             </LoadMore>
         </div>
     ),
-    when: [
-        {
-            set: {
-                isLoading: true,
-            },
-        },
-    ],
 });

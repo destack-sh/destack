@@ -276,10 +276,14 @@ export function Log(properties: { readonly lines: readonly string[] }) {
 
 ### Follow a conversation
 
-Anchor a `Feed` to its end and load older items from its start.
+Anchor a `Feed` to its end and load older items at its start.
 
 ```tsx
-import { Feed } from "@destack/ui/feed";
+import { Feed, FeedItems } from "@destack/ui/feed";
+import { LoadMore } from "@destack/ui/load-more";
+import { Spinner } from "@destack/ui/spinner";
+import { VirtualListLoader } from "@destack/ui/virtual-list";
+import type { InfiniteQueryAccessor } from "@destack/view";
 
 /** A message of a conversation. */
 interface Message {
@@ -291,24 +295,30 @@ interface Message {
 
 /** Show a conversation from its newest message, following new ones. */
 export function Conversation(properties: {
-    readonly messages: readonly Message[];
-    readonly isLoading: boolean;
-    readonly onLoadOlder: () => void;
+    /** The messages, newest first. */
+    readonly query: InfiniteQueryAccessor<Message>;
 }) {
     return (
         <Feed
-            each={properties.messages}
-            label={(message) => message.text}
-            itemKey={(message) => message.id}
-            estimateSize={() => 48}
             anchorTo="end"
             followOnAppend
-            onLoadMore={properties.onLoadOlder}
-            isLoading={properties.isLoading}
+            query={properties.query}
             aria-label="Conversation"
             style={{ height: "24rem" }}
         >
-            {(message) => <p>{message.text}</p>}
+            <VirtualListLoader>
+                <LoadMore query={properties.query}>
+                    <Spinner />
+                </LoadMore>
+            </VirtualListLoader>
+            <FeedItems
+                each={properties.query().toReversed()}
+                label={(message) => message.text}
+                itemKey={(message) => message.id}
+                estimateSize={() => 48}
+            >
+                {(message) => <p>{message.text}</p>}
+            </FeedItems>
         </Feed>
     );
 }
