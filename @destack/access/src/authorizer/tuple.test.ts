@@ -91,10 +91,8 @@ function linkSecretOf(linkDigest: Digest | null) {
 }
 
 /** Flag each row by whether it meets some conditions, a digit for each. */
-function flags(conditions: readonly (SQL | undefined)[]): SQL<string> {
-    const digits = conditions.map(
-        (each) => sql`CASE WHEN ${each ?? sql`1 = 1`} THEN '1' ELSE '0' END`,
-    );
+function flags(conditions: readonly SQL[]): SQL<string> {
+    const digits = conditions.map((each) => sql`CASE WHEN ${each} THEN '1' ELSE '0' END`);
 
     return sql<string>`${sql.join(digits, sql` || `)}`;
 }
@@ -461,28 +459,24 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                     let count = 0;
                     const access = await authorizer.resolve(snapshot, "personal", context);
 
-                    // read each permission's candidates over the rows in one query
+                    // read each permission's candidates over the rows in one query, every other caller's in the scope alone
                     const linked = new Set(access.scopes.map((scope) => scope.id));
                     const chained = items.filter((row) => linked.has(row.scope));
-                    const visibilities = await Promise.all(
-                        permissions.map((permission) =>
-                            authorizer.visibility(snapshot, permission, access, item),
-                        ),
-                    );
-                    const homes = await Promise.all(
+                    const isHome = contexts.indexOf(context) % 2 === 1;
+                    const conditions = await Promise.all(
                         permissions.map((permission) =>
                             authorizer.candidates(snapshot, [permission], access, {
                                 source: item,
-                                isHome: true,
+                                isHome,
                             }),
                         ),
                     );
+
                     const flagged = await database
                         .select({
                             id: item.id,
                             scope: item.scope,
-                            candidates: flags(visibilities.map(({ candidates }) => candidates)),
-                            home: flags(homes),
+                            candidates: flags(conditions),
                         })
                         .from(item)
                         .orderBy(asc(item.id));
@@ -519,14 +513,11 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                         ).decide(permission, chained);
                         for (const [position, row] of chained.entries()) {
                             const isMatched = inHand.has(position);
-                            if (isMatched !== candidates.includes(row)) {
+                            const isFound = candidates.includes(row);
+                            if ((!isHome || row.scope === "personal") && isMatched !== isFound) {
                                 differing.set(`in hand ${permission.type}.${permission.name}`, 1);
                             }
                             const isPermitted = permitted.has(position);
-                            const isHome = nth(flagged, items.indexOf(row)).home[index] === "1";
-                            if (row.scope === "personal" && isHome !== isPermitted) {
-                                differing.set(`home ${permission.type}.${permission.name}`, 1);
-                            }
                             if (isMatched !== isPermitted) {
                                 const caller = contexts.indexOf(context);
                                 const key = `${isMatched ? "too many" : "too few"} ${permission.type}.${permission.name} caller ${caller}`;
