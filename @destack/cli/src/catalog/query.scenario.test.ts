@@ -286,9 +286,11 @@ test("change several objects at once, and undo each change", async () => {
     ];
     const batch = await line(terminal, ["batch", "--input", JSON.stringify(calls), "--json"]);
 
-    // refuse a batch whole for one wrong call
+    // refuse a batch whole for one wrong call, and one that removes an app
     const wrong = [calls[0], { object: "remark", method: "create", input: { body: "Lost" } }];
     const refused = await line(terminal, ["batch", "--input", JSON.stringify(wrong)]);
+    const removal = { object: "installation", method: "delete", id: "archive" };
+    const unasked = await line(terminal, ["batch", "--input", JSON.stringify(removal)]);
     const cards = await line(terminal, ["archive:cards", "--fields", "title"]);
 
     // read what the batch created
@@ -335,6 +337,7 @@ test("change several objects at once, and undo each change", async () => {
         batch: [batch.code, batch.error],
         created,
         refused: [refused.code, refused.error],
+        unasked: [unasked.code, unasked.error],
         cards: cards.output,
         said: [said.output, said.error],
         changed,
@@ -348,6 +351,10 @@ test("change several objects at once, and undo each change", async () => {
         refused: [
             1,
             "error  BAD_REQUEST: calls[1]: invalid input: parent: invalid input: expected object, received undefined\n",
+        ],
+        unasked: [
+            1,
+            "error  cannot run 'delete' in a batch: run 'destack installation archive delete --yes' instead\n",
         ],
         cards: "Launch\n",
         said: [`Created  card 'Costs' CARD-2\nUpdated  remark ${id}\n`, ""],

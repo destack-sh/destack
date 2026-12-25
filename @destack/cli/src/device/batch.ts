@@ -1,5 +1,6 @@
-import { nth, schema } from "@destack/schema";
+import { type JsonObject, nth, schema } from "@destack/schema";
 import { type CommandBody, CommandOption } from "../command/command.ts";
+import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import { McpProxy } from "./mcp.ts";
 
@@ -76,6 +77,7 @@ export const batchCommand: CommandBody = {
         const { result, error } = BATCH_REPLY.parse(JSON.parse(line ?? "{}"));
         const text = result?.content[0].text;
         if (text === undefined || result?.isError === true) {
+            await requireLasting(calls, context);
             throw CliError.of(
                 "BATCH_INVALID",
                 text ?? error?.message ?? "the space did not answer",
@@ -117,3 +119,30 @@ export const batchCommand: CommandBody = {
         }
     },
 };
+
+/** Refuse a call that removes an object for good, by the command that asks before it. */
+async function requireLasting(
+    calls: readonly JsonObject[],
+    context: CommandContext,
+): Promise<void> {
+    const discovery = await context.discovery();
+    for (const each of calls) {
+        // open the type the call names
+        const call = BATCH_CALL.safeParse(each).data;
+        const noun =
+            call === undefined ? undefined : await discovery.find(call.object)?.open(context);
+        if (call === undefined || noun === undefined) {
+            continue;
+        }
+
+        // refuse its destructive method
+        const { object, method, id = "<id>" } = call;
+        if (noun.type.methods[method] !== undefined && noun.type.isDestructive(method)) {
+            const command = `destack ${object} ${id} ${method} --yes`;
+            throw CliError.of(
+                "COMMAND_BLOCKED",
+                `cannot run '${method}' in a batch: run '${command}' instead`,
+            );
+        }
+    }
+}
