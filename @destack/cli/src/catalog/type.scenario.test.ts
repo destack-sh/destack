@@ -313,8 +313,8 @@ Usage: destack card <command>
   <id> repeat         Repeat
   <id> revert         Revert
   <id> series         Read series
-  <id> detach         Detach
-  <id> attach         Attach
+  <id> detach         Stop syncing
+  <id> attach         Sync again
   <id> undo           Undo
   <id> retitle-ideas  Retitle to Ideas
   <id> delete-file    Delete file
