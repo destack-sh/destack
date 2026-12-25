@@ -1,5 +1,5 @@
 import { schema } from "@destack/schema";
-import { DEVICE_CODE, JWT_BEARER, TOKEN_EXCHANGE } from "./server.ts";
+import { DEVICE_CODE, JWT_BEARER, RedirectUri, TOKEN_EXCHANGE } from "./server.ts";
 
 /** The optional token request parameters: scopes (RFC 6749 3.3) and resource (RFC 8707 2). */
 const NARROWING = {
@@ -15,7 +15,7 @@ const grant = schema.discriminatedUnion("grant_type", [
         /** The authorization code. */
         code: schema.string().min(1),
         /** The redirect URI the authorization request named. */
-        redirect_uri: schema.httpUrl(),
+        redirect_uri: RedirectUri,
         /** The PKCE code verifier. */
         code_verifier: schema.string().min(1),
         /** The resource the token is for. */

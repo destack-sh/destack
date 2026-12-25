@@ -1,4 +1,5 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
 /** The OAuth error of a server failing on its own side (RFC 6749 4.1.2.1). */
@@ -46,13 +47,23 @@ export type OAuthRefusal = schema.Infer<typeof oauthRefusal>;
 export const ConnectionError = defineErrorFamily({
     reasons: {
         // not found
-        AUTHORIZATION_NOT_FOUND: {},
+        AUTHORIZATION_NOT_FOUND: {
+            description: t`This sign-in is no longer open. Connect the account again.`,
+        },
         CONNECTION_NOT_FOUND: {},
         INSTALLATION_PAGE_NOT_FOUND: {},
         INTEGRATION_NOT_FOUND: {},
         SERVER_NOT_FOUND: {},
 
+        // exists
+        ACCOUNT_EXISTS: {
+            description: t`This account is connected already. Choose it from your accounts.`,
+        },
+
         // invalid
+        ACCOUNT_INVALID: {
+            description: t`This is another account. Sign in with the one you connected first.`,
+        },
         AUTHORIZATION_INVALID: {},
         MATERIAL_INVALID: {},
         REDIRECT_URI_INVALID: {},
@@ -65,10 +76,15 @@ export const ConnectionError = defineErrorFamily({
         REDIRECT_URI_REQUIRED: {},
 
         // denied
-        AUTHORIZATION_DENIED: { data: OAuthRefusal },
+        AUTHORIZATION_DENIED: {
+            data: OAuthRefusal,
+            description: t`The service did not allow the connection. Connect the account again.`,
+        },
         EXCHANGE_SOURCE_DENIED: {},
         PRIMARY_DENIED: {},
-        SESSION_DENIED: {},
+        SESSION_DENIED: {
+            description: t`Finish in the browser where you started. Connect the account again.`,
+        },
 
         // blocked
         CONNECTION_BLOCKED: {},

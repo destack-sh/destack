@@ -9,6 +9,7 @@ import {
     type RowShape,
     Shape,
 } from "@destack/object";
+import { RedirectUri } from "../oauth/server.ts";
 import { integration } from "./integration.ts";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -117,7 +118,7 @@ export const AuthorizationStart = schema.discriminatedUnion("kind", [
         /** The state the authorization server returns. */
         state: schema.string().min(1),
         /** The redirect URI the authorization server returns to. */
-        redirectUri: schema.httpUrl(),
+        redirectUri: RedirectUri,
         /** The PKCE code verifier. */
         verifier: schema.string().min(1),
         /** The client of a dynamic registration, then used by the connection, if any. */
@@ -131,7 +132,7 @@ export const AuthorizationStart = schema.discriminatedUnion("kind", [
         /** The state the installation page returns. */
         state: schema.string().min(1),
         /** The redirect URI the installation page returns to. */
-        redirectUri: schema.httpUrl(),
+        redirectUri: RedirectUri,
     }),
     schema.object({
         /** The device authorization grant (RFC 8628). */
@@ -155,6 +156,8 @@ export const AuthorizationGrant = schema.object({
     request: schema.identifier("authorization-request"),
     /** The external account's identifier, where the server gives it. */
     subject: schema.string().min(1).exactOptional(),
+    /** The external account as people know it, where the server gives it. */
+    title: schema.string().min(1).exactOptional(),
     /** The scopes granted. */
     scopes: schema.array(schema.string().min(1)),
     /** The access token's expiry, absent for a token that does not expire. */
@@ -196,6 +199,8 @@ export const connection = defineObject(
 
             /** The external account's identifier, such as a user or installation identifier. */
             subject: field.string(schema.string().min(1)).optional(),
+            /** The external account as people know it, such as ada@example.com. */
+            title: field.string(schema.string().min(1)).optional(),
             /** The current access token's expiry, absent for credentials that do not expire. */
             expiresAt: field.time().optional(),
             /** When the vault last stored the credential, absent while it stores none. */
@@ -265,7 +270,7 @@ export const connection = defineObject(
             permission: "manage",
             input: schema.object({
                 /** The URI the authorization server redirects the person back to. */
-                redirectUri: schema.httpUrl().exactOptional(),
+                redirectUri: RedirectUri.exactOptional(),
             }),
             output: schema.object({
                 /** The page the person approves the authorization on. */

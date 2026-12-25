@@ -1,6 +1,7 @@
 import { anyone, contained, none, principal, relation, through, union } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
+import { AccountHandle } from "@destack/account/address";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { PackageVersion } from "@destack/package";
@@ -8,7 +9,7 @@ import { InstallationName } from "@destack/object";
 import { ConnectionError } from "../error/error.ts";
 import { Token } from "../credential/credential.ts";
 import { DeviceRequest, AuthorizationGrant, TokenRevocation } from "../oauth/grant.ts";
-import { DeviceAuthorization } from "../oauth/server.ts";
+import { DeviceAuthorization, RedirectUri } from "../oauth/server.ts";
 import { propagated } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -89,7 +90,7 @@ export const Registration = schema.object({
     /** How the client authenticates at the token endpoint. */
     authentication: schema.enum(CLIENT_AUTHENTICATIONS),
     /** The redirect URIs the client registered. */
-    redirectUris: schema.array(schema.httpUrl()),
+    redirectUris: schema.array(RedirectUri),
 });
 /** A client an authorization server registered dynamically. */
 export type Registration = schema.Infer<typeof Registration>;
@@ -110,7 +111,7 @@ export const integration = defineObject(
             /** How the client authenticates at the token endpoint. */
             authentication: field.enum(CLIENT_AUTHENTICATIONS),
             /** The redirect URIs the client registered. */
-            redirectUris: field.json(schema.array(schema.httpUrl())),
+            redirectUris: field.json(schema.array(RedirectUri)),
             /** Whether the owner registered the client or a connection did (RFC 7591). */
             registration: field.enum(["static", "dynamic"]).default("static"),
         },
@@ -127,6 +128,8 @@ export const integration = defineObject(
                     through("scope", "serve"),
                 ),
                 manage: none(),
+                /** Find what a new connection of the scope can use. */
+                resolve: through("scope", "manage"),
                 request: union(contained(principal.installation), relation("public")),
             },
             reserved: ["request"],
@@ -134,6 +137,21 @@ export const integration = defineObject(
         traits: [propagated({})],
     },
     (method) => ({
+        list: method.list(),
+        /** Find a handle's public integration at an authorization server, null without one. */
+        resolve: method.query({
+            title: t.context("action")`Find integration`,
+            permission: "resolve",
+            target: "scope",
+            input: schema.object({
+                /** The handle, such as the publisher of a bridge. */
+                handle: AccountHandle,
+                /** The authorization server's issuer identifier. */
+                issuer: schema.url({ protocol: /^https$/u }),
+            }),
+            output: ObjectReference.nullable(),
+            prepared: ObjectReference.nullable(),
+        }),
         /** Register an integration, storing the secret its client authenticates with. */
         create: method.create({
             permission: "manage",
@@ -155,7 +173,7 @@ export const integration = defineObject(
                 /** The protected resource whose metadata lists the authorization server. */
                 resource: schema.url({ protocol: /^https$/u }),
                 /** The URI the authorization server redirects the person back to. */
-                redirectUri: schema.httpUrl(),
+                redirectUri: RedirectUri,
             }),
             prepared: Registration,
             isPredicted: false,

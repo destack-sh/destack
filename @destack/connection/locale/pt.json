@@ -17,17 +17,32 @@
             "locations": ["src/object/integration.ts"],
             "translation": ".input {$count :number} .match $count one {{integração}} * {{integrações}}"
         },
+        "1hqol8a4iabgj": {
+            "source": "You can only lend your own accounts, to apps of spaces you are in.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Só pode emprestar as suas próprias contas, a apps de espaços em que está."
+        },
         "279r74o66f6sh": {
             "source": "Lease",
             "context": "action",
             "locations": ["src/object/connection.ts"],
             "translation": "Arrendar"
         },
+        "2bbqb31tsgp3e": {
+            "source": "This sign-in is no longer open. Connect the account again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Este início de sessão já não está aberto. Ligue a conta novamente."
+        },
         "2deiqcpe4hxpd": {
             "source": "Uninstall",
             "context": "action",
             "locations": ["src/object/issuer.ts"],
             "translation": "Desinstalar"
+        },
+        "2mhrmztl2bl7w": {
+            "source": "This is another account. Sign in with the one you connected first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esta é outra conta. Inicie sessão com a que ligou primeiro."
         },
         "2nk9q02dlykd2": {
             "source": "Revoke token",
@@ -57,6 +72,11 @@
             "source": "Connect external accounts once, and call their APIs with credentials in a vault.",
             "locations": ["src/package.ts"],
             "translation": "Conecte contas externas uma vez e chame as APIs delas com credenciais de um cofre."
+        },
+        "3homndh09z1zo": {
+            "source": "This account is connected already. Choose it from your accounts.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esta conta já está ligada. Escolha-a nas suas contas."
         },
         "3lo1lb2yzjjqq": {
             "source": "Authorize device",
@@ -102,6 +122,16 @@
             "locations": ["src/object/connection.ts"],
             "translation": ".input {$count :number} .match $count one {{conexão}} * {{conexões}}"
         },
+        "ckx7f8hcwmi3": {
+            "source": "Finish in the browser where you started. Connect the account again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Termine no navegador onde começou. Ligue a conta novamente."
+        },
+        "g4dshvl3dun3": {
+            "source": "The service did not allow the connection. Connect the account again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "O serviço não permitiu a ligação. Ligue a conta novamente."
+        },
         "kzfdtdzqe26a": {
             "source": "Rotate",
             "context": "action",
@@ -123,6 +153,12 @@
             ],
             "locations": ["src/object/authorization-request.ts"],
             "translation": ".input {$count :number} .match $count one {{pedido de autorização}} * {{pedidos de autorização}}"
+        },
+        "n5izmi7icitk": {
+            "source": "Find integration",
+            "context": "action",
+            "locations": ["src/object/integration.ts"],
+            "translation": "Encontrar integração"
         }
     }
 }

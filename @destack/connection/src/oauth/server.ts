@@ -1,11 +1,14 @@
 import { nth, Duration, schema } from "@destack/schema";
 import type { Fetch } from "@destack/object";
 import { BasicCredential, type Environment } from "@destack/environment";
-import type { Token } from "../credential/credential.ts";
+import type { Token, TokenIdentity } from "../credential/credential.ts";
 import type { FamilyError } from "@destack/error";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
 import type { AuthorizationEndpoints, ClientAuthentication } from "../object/integration.ts";
 import { Assertion } from "./assertion.ts";
+
+/** An address that a server returns a person to, a local one without a domain included. */
+export const RedirectUri = schema.url({ protocol: /^https?$/u });
 
 /** The grant type of a JWT assertion presented for a token (RFC 7523 2.1). */
 export const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
@@ -29,6 +32,17 @@ const TokenResponse = schema.looseObject({
     expires_in: schema.number().exactOptional(),
     refresh_token: schema.string().min(1).exactOptional(),
     scope: schema.string().exactOptional(),
+    id_token: schema.string().min(1).exactOptional(),
+});
+
+/** The claims of an ID token: who signed in, for which client and by whom (OIDC Core 2). */
+const IdentityClaims = schema.looseObject({
+    iss: schema.string(),
+    aud: schema.union([schema.string(), schema.array(schema.string())]),
+    sub: schema.string().min(1),
+    email: schema.string().min(1).exactOptional(),
+    preferred_username: schema.string().min(1).exactOptional(),
+    name: schema.string().min(1).exactOptional(),
 });
 
 /** An error response (RFC 6749 5.2). */
@@ -293,6 +307,37 @@ export class AuthorizationServer implements AuthorizationClient {
                       expiresAt: this.#now + Duration.milliseconds({ seconds: expiresIn }),
                   }),
             ...(answered.scope === undefined ? {} : { scopes: answered.scope.split(" ") }),
+            ...(answered.id_token === undefined
+                ? {}
+                : { identity: this.#identity(answered.id_token) }),
+        };
+    }
+
+    /** Read who signed in from the token endpoint's ID token (OIDC Core 3.1.3.7). */
+    #identity(token: string): TokenIdentity {
+        // read the claims, refusing a token that has none
+        let claims: schema.Infer<typeof IdentityClaims>;
+        try {
+            const [, payload = ""] = token.split(".");
+            const bytes = Uint8Array.fromBase64(payload, { alphabet: "base64url" });
+            claims = IdentityClaims.parse(JSON.parse(new TextDecoder().decode(bytes)));
+        } catch (error) {
+            throw ConnectionError.of("AUTHORIZATION_INVALID", "ID token is invalid: unreadable", {
+                cause: error,
+            });
+        }
+
+        // refuse the token of another server or client
+        if (claims.iss !== this.issuer || ![claims.aud].flat().includes(this.client.clientId)) {
+            throw ConnectionError.of(
+                "AUTHORIZATION_INVALID",
+                `ID token is invalid: from '${claims.iss}' for '${String(claims.aud)}'`,
+            );
+        }
+
+        return {
+            subject: claims.sub,
+            title: claims.email ?? claims.preferred_username ?? claims.name ?? claims.sub,
         };
     }
 

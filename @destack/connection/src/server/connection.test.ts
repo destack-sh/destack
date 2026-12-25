@@ -1,8 +1,15 @@
 import type { CallInput } from "@destack/object";
+import { eq } from "@destack/db";
 import { nth, present, schema } from "@destack/schema";
 import { RequestId, type ObjectReference, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { Connection, integration, authorizationRequest, connection } from "../object/index.ts";
+import {
+    AuthorizationRequest,
+    authorizationRequest,
+    Connection,
+    connection,
+    integration,
+} from "../object/index.ts";
 import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION, testIssuer } from "../test/index.ts";
 import type { Material } from "../credential/credential.ts";
 import { principal } from "@destack/access";
@@ -168,6 +175,10 @@ test("authorize with code and PKCE", async () => {
             page.searchParams.get("code_challenge_method"),
             page.searchParams.get("scope"),
         ],
+        // find the connection by what the provider returns, and by nothing else
+        named: [redirect["state"], "forged", `${fixture.scope.id}.nothing.00`].map((state) =>
+            AuthorizationRequest.connection(present(state, "the state")),
+        ),
         refusals,
         pending,
         completed,
@@ -176,6 +187,7 @@ test("authorize with code and PKCE", async () => {
         leased: await lease(fixture, reference),
     }).toEqual({
         page: ["https://auth.test/authorize", "S256", "items:read"],
+        named: [reference, undefined, undefined],
         refusals: [
             ["FORBIDDEN", "SESSION_DENIED", "authorization is forbidden: starting session only"],
             [
@@ -397,6 +409,7 @@ test("register clients dynamically", async () => {
 
 test("poll device authorization", async () => {
     const fixture = await open();
+    fixture.server.account = { sub: "ada", email: "ada@example.org" };
     const registered = await fixture.staticIntegration();
     const reference = await create(fixture, {
         protocol: { kind: "device-code" },
@@ -420,6 +433,7 @@ test("poll device authorization", async () => {
         userCode,
         waiting,
         authorized: await authorized(fixture, reference),
+        title: (await readConnection(fixture, reference)).title,
         leased: await lease(fixture, reference),
         renewed: await renewed(fixture, reference),
     }).toEqual({
@@ -427,6 +441,7 @@ test("poll device authorization", async () => {
         userCode: "USER-1",
         waiting: [now + 1000],
         authorized: [true, "Synced", true],
+        title: "ada@example.org",
         leased: "Bearer access-1",
         renewed: "Bearer access-2",
     });
@@ -711,6 +726,97 @@ test("send keys without storing them", async () => {
         header: key,
         authorized: [true, "Synced", false],
         leaking: [],
+    });
+});
+
+test("refresh two connections that got one account at once", async () => {
+    // sign in twice before either one is stored, as within the same second
+    const fixture = await open();
+    const registered = await fixture.staticIntegration();
+    const protocol = { kind: "authorization-code" } as const;
+    const first = await create(fixture, { protocol, integration: registered });
+    const second = await create(fixture, { protocol, integration: registered });
+    for (const reference of [first, second]) {
+        const { url } = await authorize(fixture, reference);
+        await completeAuthorization(fixture, reference, await fixture.server.approve(url));
+        await fixture.objects.database.transaction(
+            async (transaction) =>
+                await transaction
+                    .update(connection.table)
+                    .set({ subject: "ada" })
+                    .where(eq(connection.table.id, connection.identifier(reference.id))),
+        );
+    }
+
+    // renew both, now that the server says who they are for
+    fixture.server.account = { sub: "ada", email: "ada@example.org" };
+    expect([await renewed(fixture, first), await renewed(fixture, second)]).toEqual([
+        "Bearer access-3",
+        "Bearer access-6",
+    ]);
+});
+
+test("connect each external account once", async () => {
+    // sign in as ada, and with the same account for another connection
+    const fixture = await open();
+    const registered = await fixture.staticIntegration();
+    const protocol = { kind: "authorization-code" } as const;
+    const connect = async () => {
+        const created = await create(fixture, { protocol, integration: registered });
+        await fixture.control();
+
+        return created;
+    };
+    const signIn = async (reference: ObjectReference, sub: string) => {
+        fixture.server.account = { sub, email: `${sub}@example.org` };
+        const { url } = await authorize(fixture, reference);
+        const refused = await refusal(
+            completeAuthorization(fixture, reference, await fixture.server.approve(url)),
+        );
+        const { subject, title } = await readConnection(fixture, reference);
+
+        return { refused, subject, title };
+    };
+    const first = await connect();
+    const signedIn = await signIn(first, "ada");
+    const second = await connect();
+    const again = await signIn(second, "ada");
+    const other = await signIn(second, "bob");
+
+    // refuse another account for one, and connect the first again once its token is revoked
+    const changed = await signIn(first, "carol");
+    await fixture.objects.mutate(fixture.context().access(), {
+        id: RequestId.create(fixture.environment),
+        calls: [connection.call("disconnect", { scope: fixture.scope.id, id: first.id })],
+    });
+    const third = await create(fixture, { protocol, integration: registered });
+    const early = await signIn(third, "ada");
+    await fixture.control();
+    const returned = await signIn(third, "ada");
+    const ada = { refused: "done", subject: "ada", title: "ada@example.org" };
+    const taken = {
+        refused: [
+            "CONFLICT",
+            "ACCOUNT_EXISTS",
+            `account already exists: connection '${first.id}' has it`,
+        ],
+        subject: null,
+        title: null,
+    };
+    expect({ signedIn, again, other, changed, early, returned }).toEqual({
+        signedIn: ada,
+        again: taken,
+        early: taken,
+        other: { refused: "done", subject: "bob", title: "bob@example.org" },
+        changed: {
+            ...ada,
+            refused: [
+                "BAD_REQUEST",
+                "ACCOUNT_INVALID",
+                `account is invalid: connection '${first.id}' has another one`,
+            ],
+        },
+        returned: ada,
     });
 });
 

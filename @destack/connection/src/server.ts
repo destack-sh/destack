@@ -19,7 +19,6 @@ export default defineServer(connectionPackage, (context) => {
         consumer: principal.installation.reference(context.scope, context.installation),
         vault: context.resources.get(connectionVault).reference,
         fetch: (request) => context.fetch(request),
-        at: (address) => context.at(address),
         connect: (address, packageId) => context.connect(address, packageId),
         environment: context.environment,
     });
