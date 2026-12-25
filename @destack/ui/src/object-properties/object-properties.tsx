@@ -445,9 +445,7 @@ ObjectProperty.lines = (object: ObjectType, names: readonly string[]): string[][
 
 /** Read a field's inline input, for values a pill does not set, such as numbers and structures. */
 ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefined => {
-    const input = object.isSettable(name)
-        ? object.setter(name).inputs.find((each) => each.name === name)
-        : undefined;
+    const input = object.setterInput(name);
 
     // set a boolean in place too where its values have their own titles, as locked and unlocked
     return input !== undefined &&
