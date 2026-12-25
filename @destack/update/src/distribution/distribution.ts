@@ -51,13 +51,15 @@ export const DistributionMethod = schema.enum(["archive", "application", "nsis"]
 /** The installer responsible for a distribution's files and their removal. */
 export type DistributionMethod = schema.Infer<typeof DistributionMethod>;
 
-/** How a distribution was installed: its installer and its application. */
-export const DistributionRecord = schema.object({
-    /** Installer responsible for this application. */
-    method: DistributionMethod,
-    /** Absolute path to the installed application bundle or directory. */
-    application: schema.string(),
-});
+/** How a distribution was installed, read without a later release's fields. */
+export const DistributionRecord = schema
+    .object({
+        /** Installer responsible for this application. */
+        method: DistributionMethod,
+        /** Absolute path to the installed application bundle or directory. */
+        application: schema.string(),
+    })
+    .strip();
 /** How a distribution was installed: its installer and its application. */
 export type DistributionRecord = schema.Infer<typeof DistributionRecord>;
 

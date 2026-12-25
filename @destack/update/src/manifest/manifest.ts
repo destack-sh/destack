@@ -22,31 +22,44 @@ const EXECUTABLE_MODE = 0o755;
 /** The mode of any other file. */
 const FILE_MODE = 0o644;
 
-/** A manifest as the feed signs it: its files by digest and its links. */
-const ManifestDocument = schema.object({
-    /** The files, each by its digest, size and mode. */
-    files: schema.array(
-        schema.object({
-            /** The path inside the manifest's directory. */
-            path: schema.string(),
-            /** The SHA-256 digest of the file's bytes. */
-            digest: Digest,
-            /** The file's size in bytes. */
-            size: schema.number().int().nonnegative(),
-            /** The file's mode: executable or not. */
-            mode: schema.union([schema.literal(EXECUTABLE_MODE), schema.literal(FILE_MODE)]),
-        }),
-    ),
-    /** The symbolic links, each with its relative target. */
-    links: schema.array(
-        schema.object({
-            /** The path inside the manifest's directory. */
-            path: schema.string(),
-            /** The link's target, relative to its directory. */
-            target: schema.string(),
-        }),
-    ),
-});
+/**
+ * A manifest as the feed signs it, read without a later release's fields.
+ *
+ * A field an older updater must act on needs a target of its own, as this reader skips it.
+ */
+const ManifestDocument = schema
+    .object({
+        /** The files, each by its digest, size and mode. */
+        files: schema.array(
+            schema
+                .object({
+                    /** The path inside the manifest's directory. */
+                    path: schema.string(),
+                    /** The SHA-256 digest of the file's bytes. */
+                    digest: Digest,
+                    /** The file's size in bytes. */
+                    size: schema.number().int().nonnegative(),
+                    /** The file's mode: executable or not. */
+                    mode: schema.union([
+                        schema.literal(EXECUTABLE_MODE),
+                        schema.literal(FILE_MODE),
+                    ]),
+                })
+                .strip(),
+        ),
+        /** The symbolic links, each with its relative target. */
+        links: schema.array(
+            schema
+                .object({
+                    /** The path inside the manifest's directory. */
+                    path: schema.string(),
+                    /** The link's target, relative to its directory. */
+                    target: schema.string(),
+                })
+                .strip(),
+        ),
+    })
+    .strip();
 
 /** A file of a manifest. */
 export type ManifestFile = schema.Infer<typeof ManifestDocument>["files"][number];

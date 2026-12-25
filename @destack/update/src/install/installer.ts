@@ -12,15 +12,17 @@ export const PRIVATE_DIRECTORY_MODE = 0o700;
 /** The mode of a device's private files: the owner's alone. */
 const PRIVATE_FILE_MODE = 0o600;
 
-/** The persisted record of the current release. */
-const CurrentRecord = schema.object({
-    /** The calendar version. */
-    version: schema.string(),
-    /** The operating system and architecture. */
-    target: schema.string(),
-    /** The archive digest. */
-    sha256: Digest,
-});
+/** The persisted record of the current release, read without a later release's fields. */
+const CurrentRecord = schema
+    .object({
+        /** The calendar version. */
+        version: schema.string(),
+        /** The operating system and architecture. */
+        target: schema.string(),
+        /** The archive digest. */
+        sha256: Digest,
+    })
+    .strip();
 
 /** The persisted record of a staged release. */
 const StagedRecord = CurrentRecord.extend({
@@ -36,11 +38,13 @@ const ActivationRecord = CurrentRecord.extend({
     applicationIdentifier: schema.string().exactOptional(),
 });
 
-/** The receipt written into a verified distribution directory. */
-const Receipt = schema.object({
-    /** The archive digest the distribution was extracted from. */
-    sha256: Digest,
-});
+/** The receipt in a verified distribution directory, read without a later release's fields. */
+const Receipt = schema
+    .object({
+        /** The archive digest the distribution was extracted from. */
+        sha256: Digest,
+    })
+    .strip();
 
 /** A complete distribution selected by an atomic installation record. */
 export interface InstalledRelease {
@@ -201,7 +205,7 @@ export class Installer {
                 },
             );
             if (isPresent) {
-                if ((await files.readTextFile(join(destination, "receipt.json"))) !== receipt) {
+                if ((await this.#receipt(destination)) !== download.sha256) {
                     throw UpdateError.of(
                         "VERIFICATION_BROKEN",
                         "could not verify the installed release directory: it has different content",
@@ -273,10 +277,7 @@ export class Installer {
         const record = parsed.data;
         const release = new Release(record.version, record.target);
         const directory = this.path(release);
-        const receipt = Receipt.safeParse(
-            JSON.parse(await files.readTextFile(join(directory, "receipt.json"))),
-        );
-        if (!receipt.success || receipt.data.sha256 !== record.sha256) {
+        if ((await this.#receipt(directory)) !== record.sha256) {
             throw UpdateError.of(
                 "VERIFICATION_BROKEN",
                 "could not verify the activation receipt: it does not match the staged release",
@@ -314,6 +315,19 @@ export class Installer {
         await this.#replace("current.json", current);
         await files.remove(join(this.directory, "staged.json"), { force: true });
         await files.remove(join(this.directory, "activate.json"));
+    }
+
+    /** Read the archive digest in a distribution's receipt, absent for a broken receipt. */
+    async #receipt(directory: string): Promise<Digest | undefined> {
+        // read the receipt, which staging wrote
+        const text = await this.environment.files.readTextFile(join(directory, "receipt.json"));
+
+        // take a cut file as a broken receipt
+        try {
+            return Receipt.safeParse(JSON.parse(text)).data?.sha256;
+        } catch {
+            return undefined;
+        }
     }
 
     /** Read a record of the installation directory, absent when none was published. */

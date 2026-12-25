@@ -155,6 +155,18 @@ test("check a toolchain out once", async () => {
     }
 });
 
+test("read registrations with later fields", async () => {
+    // register an archive release with a field beside its own
+    const environment = testSimulation().environment("test");
+    const home = await environment.files.makeTemporaryDirectory("destack-registration-");
+    onTestFinished(() => environment.files.remove(home, { recursive: true, force: true }));
+    const record = { method: "archive", application: join(home, "Destack") };
+    const text = JSON.stringify({ ...record, later: 1 });
+    await environment.files.writeTextFile(join(home, "distribution.json"), text);
+
+    expect(await distributionAt(home, "release", environment).record()).toEqual(record);
+});
+
 test("link desktop entries", async () => {
     // give a Linux person a home with an activated archive release
     const { files } = testSimulation().environment("setup");

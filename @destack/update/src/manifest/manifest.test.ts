@@ -48,6 +48,20 @@ test.each([
     expect(await parsed).toEqual(["INTERNAL_SERVER_ERROR", "MANIFEST_BROKEN", message]);
 });
 
+test("read manifests with later fields", () => {
+    // add a field to the manifest, its file and its link
+    const link = { path: "bin/destack", target: "../Destack/destack" };
+    const read = Manifest.parse(
+        JSON.stringify({
+            files: [{ ...file("a"), later: 1 }],
+            links: [{ ...link, later: 1 }],
+            later: 1,
+        }),
+    );
+
+    expect(read).toEqual(new Manifest([file("a")], [link]));
+});
+
 test("encode manifests canonically", () => {
     // build one manifest from entries in two orders
     const links = [{ path: "bin/destack", target: "../Destack/destack" }];

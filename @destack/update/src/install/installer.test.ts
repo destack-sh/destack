@@ -77,6 +77,56 @@ test("recover interrupted activation", async () => {
     }
 });
 
+test("read records with later fields and refuse cut ones", async () => {
+    const world = testSimulation().environment("test");
+    const directory = await world.files.makeTemporaryDirectory("destack-records-");
+    try {
+        // stage and activate a release
+        const source = join(directory, "source");
+        await world.files.mkdir(source);
+        await world.files.writeTextFile(join(source, "version"), "2026.9.0");
+        const installer = new Installer(join(directory, "installation"), world);
+        const release = new Release("2026.9.0", "x86_64-unknown-linux-gnu");
+        const download = await downloaded(release, source, world);
+        const installed = await installer.stage(download, async () => {});
+        await installer.remember(installed);
+        const { sha256 } = download;
+        const record = { version: release.version, target: release.target, sha256, later: 1 };
+
+        // add a field to each record
+        const text = JSON.stringify(record);
+        await world.files.writeTextFile(join(installed.directory, "receipt.json"), text);
+        await world.files.writeTextFile(join(installer.directory, "staged.json"), text);
+        await world.files.writeTextFile(join(installer.directory, "activate.json"), text);
+
+        // read them, stage the release again and finish its activation
+        const staged = [await installer.staged(), await installer.stage(download, async () => {})];
+        await installer.recover();
+        await world.files.writeTextFile(join(installer.directory, "current.json"), text);
+        expect([...staged, await installer.current()]).toEqual([installed, installed, installed]);
+
+        // refuse to activate and to stage over a cut receipt
+        await world.files.writeTextFile(join(installed.directory, "receipt.json"), "{");
+        await world.files.writeTextFile(join(installer.directory, "activate.json"), text);
+        await world.files.remove(join(installer.directory, "current.json"));
+        const stage = installer.stage(download, async () => {});
+        expect([await refusal(stage), await refusal(installer.recover())]).toEqual([
+            [
+                "INTERNAL_SERVER_ERROR",
+                "VERIFICATION_BROKEN",
+                "could not verify the installed release directory: it has different content",
+            ],
+            [
+                "INTERNAL_SERVER_ERROR",
+                "VERIFICATION_BROKEN",
+                "could not verify the activation receipt: it does not match the staged release",
+            ],
+        ]);
+    } finally {
+        await world.files.remove(directory, { recursive: true });
+    }
+});
+
 test("refuse invalid Mac activations", async () => {
     // stage a Mac release in a world on a Mac
     const world = testSimulation().environment("test");
