@@ -111,6 +111,7 @@ const styles = style.create({
     // fill the frame or the shell's content with the route, as the container its parts measure
     routes: {
         boxSizing: "border-box",
+        containerName: "frame",
         containerType: "inline-size",
         display: "flex",
         flexDirection: "column",

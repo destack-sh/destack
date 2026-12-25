@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import type { Layout, ObjectRow } from "@destack/object";
+import * as style from "@destack/style";
 import {
     createContext,
     handle,
@@ -22,6 +23,15 @@ import {
 } from "../overflow/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
+
+/** A frame as wide as a phone, whose header fits a title and one tab without its icon. */
+const NARROW_QUERY = "@container frame (max-width: 30rem)";
+
+/** The styles of a layout's tab. */
+const styles = style.create({
+    // leave the room to the titles
+    icon: { display: { default: null, [NARROW_QUERY]: "none" } },
+});
 
 /** The listing whose layouts the parts of a choice show, picks and saves. */
 type ObjectLayoutChoice = Pick<LayoutQuery<ObjectRow>, "catalog" | "name" | "pick">;
@@ -85,7 +95,9 @@ export function ObjectLayoutTab(properties: { readonly layout: Layout }): JSX.El
 
     return (
         <TabsTrigger value={properties.layout.name}>
-            <Show when={properties.layout.icon}>{(icon) => <Icon icon={icon()} />}</Show>
+            <Show when={properties.layout.icon}>
+                {(icon) => <Icon icon={icon()} xstyle={styles.icon} />}
+            </Show>
             {locale().render(properties.layout.title)}
         </TabsTrigger>
     );
