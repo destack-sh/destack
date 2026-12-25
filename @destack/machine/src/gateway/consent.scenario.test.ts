@@ -1,6 +1,6 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { accessGrant, anyone, Role } from "@destack/access";
+import { accessGrant, ANONYMOUS, anyone, Role } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     PackageMount,
@@ -15,15 +15,17 @@ import {
     relationship,
 } from "@destack/object";
 import { ObjectCollection, ObjectFileClient } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
 import { eq } from "@destack/db";
-import type { TestDatabase } from "@destack/db/test";
+import { TestDatabase } from "@destack/db/test";
 import { OriginPath, PackageId } from "@destack/package";
 import { Digest, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
-import { expect, refusal, test } from "@destack/test";
+import { TaskGroup } from "@destack/environment";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
 import { OriginCookie } from "./cookie.ts";
 import { LINK_COOKIE } from "./origin.ts";
@@ -153,6 +155,68 @@ test("comment on an article under the articles grant", async () => {
     );
 
     expect({ before, commented }).toEqual({ before: "done", commented: "done" });
+});
+
+test("follow a space as a visitor, leaving out what they may not read", async () => {
+    // create a public and a private article
+    const home = await openHome();
+    await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
+    const address = ViewAddress.of({
+        space: home.address,
+        installation: "articles",
+        path: "/reader",
+    });
+    const page = await openPage(home, address);
+    const owner = page.connect(home.spaceId);
+    const shared = Identified.parse(await owner.run(article, "create", { title: "Roadmap" }));
+    await owner.run(article, "create", { title: "Salaries" });
+    await owner.run(relationship, "create", {
+        object: article.reference(home.spaceId, shared.id),
+        role: Role.VIEWER,
+        subject: anyone.reference("*", "*"),
+    });
+
+    // open a visitor's device in the space
+    const { environment } = home.computer;
+    const objects = { article, relationship };
+    const local = await TestDatabase.create(DeviceReplica.tables(objects), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, home.spaceId, objects);
+    const visitor = await DeviceReplica.open({
+        environment,
+        database: local.database,
+        objects,
+        scope: home.spaceId,
+        caller: ANONYMOUS,
+        remote: page.connect(home.spaceId, {
+            send: (request) => {
+                const headers = new Headers(request.headers);
+                headers.set("origin", page.origin);
+
+                return home.computer.computer.fetch(new Request(request, { headers }));
+            },
+        }),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => visitor.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await visitor.$close();
+    });
+
+    // follow every article of the space
+    const followed = visitor.article.findMany({}).subscribe();
+    await followed.ready;
+    const { table } = article;
+
+    // expect the shared article alone
+    expect({
+        followed: (await followed.read()).map((row) => row.title),
+        stored: (await local.database.select().from(table)).map((row) => row.title),
+    }).toEqual({ followed: ["Roadmap"], stored: ["Roadmap"] });
 });
 
 test("share articles by link and with anyone", async () => {
