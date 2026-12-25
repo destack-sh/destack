@@ -586,7 +586,9 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                         ]}
                         onClick={() => own.isEnabled() && own.start()}
                     >
-                        <Icon icon={properties.icon ?? properties.action.icon} />
+                        <Show when={properties.icon ?? properties.action.icon}>
+                            {(shown) => <Icon icon={shown()} />}
+                        </Show>
                         {properties.children ?? title()}
                         <Show when={keys()}>
                             {(shortcut) => (

@@ -322,7 +322,10 @@ const trip = defineObject(
         },
         traits: [presentable({ title: "title", properties: ["place", "timeZone"] })],
     },
-    (method) => ({ create: method.create({ title: t`New trip` }) }),
+    (method) => ({
+        create: method.create({ title: t`New trip` }),
+        pack: method.mutation({ title: t`Pack`, permission: "read" }),
+    }),
 );
 
 test("return to a form with its values after a question inside it", async () => {
@@ -1284,6 +1287,21 @@ test("label icon-only buttons by action", () => {
             button.getAttribute("aria-label"),
         ),
     ).toEqual(["Archive", "Archive the done tasks"]);
+});
+
+test("show the title of an action without an icon", () => {
+    // ask for the icon alone of an action that has none
+    const { container } = render(() => <ActionButton action={trip.action("pack")} isIconOnly />, {
+        actions: new ActionRegistry(),
+    });
+    flush();
+    const button = container.querySelector("button");
+
+    expect({
+        text: button?.textContent,
+        label: button?.getAttribute("aria-label"),
+        icons: container.querySelectorAll("svg").length,
+    }).toEqual({ text: "Pack", label: null, icons: 0 });
 });
 
 test("follow a link instead of acting", () => {

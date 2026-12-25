@@ -1845,10 +1845,12 @@ function ActionChip(properties: {
         const value = shown();
         const parent = value === undefined && isParent ? properties.parent?.() : undefined;
         if (parent !== undefined) {
+            const { creation } = parent;
+
             return {
                 value: null,
-                title: locale().render(parent.creation.title),
-                icon: { icon: parent.creation.icon },
+                title: locale().render(creation.title),
+                icon: creation.icon === undefined ? undefined : { icon: creation.icon },
             };
         }
         // leave an empty value and an object as they are

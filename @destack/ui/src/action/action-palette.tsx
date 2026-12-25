@@ -120,6 +120,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     // list each action, running it where the person was
     const itemOf = ({ action, target }: Listed): PaletteItem => {
         // show its keys, and what it runs on, else its category
+        const { icon } = action;
         const shortcut = actions.shortcut(action);
         const title = locale().render(action.title);
         const subtitle =
@@ -129,7 +130,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         return {
             id: `${action.package.id}/${action.name}`,
             title,
-            icon: () => <Icon icon={action.icon} />,
+            ...(icon === undefined ? {} : { icon: () => <Icon icon={icon} /> }),
             ...(subtitle === undefined ? {} : { subtitle }),
             ...(shortcut === undefined ? {} : { shortcut }),
             actions: [

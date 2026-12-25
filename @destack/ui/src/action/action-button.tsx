@@ -70,10 +70,12 @@ export function ActionButton<Inputs extends ActionInputs>(
     );
     const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
-    const isAlone = () => properties.isIconOnly === true;
 
-    // show the given icon, else the action's own where the button shows only its icon
-    const icon = () => properties.icon ?? (isAlone() ? properties.action.icon : undefined);
+    // show the icon alone where asked, or the title without one
+    const alone = () =>
+        properties.isIconOnly === true ? (properties.icon ?? properties.action.icon) : undefined;
+    const isAlone = () => alone() !== undefined;
+    const icon = () => properties.icon ?? alone();
     const [button, setButton] = createSignal<Element | undefined>(undefined, { ownedWrite: true });
     const place = () => {
         // find where a press would run it

@@ -3,7 +3,7 @@ import type { Hue } from "@destack/style";
 import type { IconName } from "@destack/icon";
 import { swatches } from "@destack/theme/swatch";
 import { radius } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { type JSX, Show } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 
 /** The styles of a color swatch. */
@@ -26,8 +26,8 @@ const styles = style.create({
 
 /** The properties of a color swatch. */
 export interface TextEditorSwatchProperties {
-    /** The icon of what it colors, such as the text or its background. */
-    readonly icon: IconName;
+    /** The icon of what it colors, such as the text or its background, if any. */
+    readonly icon: IconName | undefined;
     /** The text color, undefined for the default. */
     readonly text: Hue | undefined;
     /** The background tint, undefined for none. */
@@ -44,7 +44,7 @@ export function TextEditorSwatch(properties: TextEditorSwatchProperties): JSX.El
                 properties.tint !== undefined && styles.tint(swatches[properties.tint].tint),
             )}
         >
-            <Icon icon={properties.icon} />
+            <Show when={properties.icon}>{(icon) => <Icon icon={icon()} />}</Show>
         </span>
     );
 }
