@@ -140,3 +140,19 @@ test("leave out concealed columns", () => {
         entry[TABLE].encodeLogged(row, ["data", "note"]),
     ]).toEqual([row, { id: "one" }, { id: "one", email: "ada@example.com" }]);
 });
+
+test("receive the fields of a later release and refuse them in a row to write", () => {
+    // read a row whose columns have fields that this release lacks
+    const later = defineTable("row_later", {
+        id: text("id").primaryKey(),
+        owner: json("owner", schema.object({ name: schema.string() })),
+        places: json("places", schema.array(schema.object({ name: schema.string() }))).notNull(),
+    });
+    const row = { id: "a", owner: { name: "Ada", added: 1 }, places: [{ name: "Bern", added: 1 }] };
+    const known = { id: "a", owner: { name: "Ada" }, places: [{ name: "Bern" }] };
+    expect([Table.receive(later, row), Table.receive(later, known)]).toEqual([known, known]);
+    expect(() => Table.decode(later, row)).toThrow(schema.Error);
+
+    // refuse another type
+    expect(() => Table.receive(later, { ...row, owner: { name: 1 } })).toThrow(schema.Error);
+});

@@ -21,7 +21,15 @@ import {
 import { check, ForeignKey, Index, Unique, type TableConstraint } from "./constraint.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { ModuleMetadata, PACKAGE, type PackageVersion } from "@destack/package";
-import { mapValues, present, schema, Edition, type JsonObject, JsonValue } from "@destack/schema";
+import {
+    mapValues,
+    present,
+    schema,
+    Edition,
+    type JsonObject,
+    JsonValue,
+    skipUnknown,
+} from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
 import {
     COMPARISONS,
@@ -356,6 +364,33 @@ export class Table<
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each present column was decoded through its definition
         return decoded as Partial<Select<Definition>> & Row;
+    }
+
+    /** Read a row that another release sent in JSON form, skipping unknown fields in its JSON. */
+    static receive<Definition extends Table>(
+        table: Definition,
+        row: JsonObject,
+    ): Partial<Select<Definition>> & Row {
+        // decode it as this release writes it
+        try {
+            return Table.decode(table, row);
+        } catch (error) {
+            if (!(error instanceof schema.Error)) {
+                throw error;
+            }
+        }
+
+        // decode it again without the unknown fields
+        const { columns } = table[TABLE];
+        const known = JsonValue.entries(row).map(([name, value]): [string, JsonValue] => {
+            const column = columns[name]?.definition;
+
+            return column?.kind === "json" && value !== null
+                ? [name, JsonValue.of(skipUnknown(column.json, value))]
+                : [name, value];
+        });
+
+        return Table.decode(table, Object.fromEntries(known));
     }
 
     /** Validate a table's selected record, each composite as one value. */
