@@ -44,7 +44,7 @@ import { present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import type { Custody } from "./custody.ts";
-import { LOCAL_DOMAIN, type LocalPorts } from "../local/ports.ts";
+import { LOCAL_DOMAIN, type LocalPorts, PROVIDER_HOST } from "../local/ports.ts";
 
 /** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
@@ -97,6 +97,24 @@ const PROVIDER_CLIENT_IDS: Readonly<Record<ProviderId, string>> = {
     google: "969772309074-tqcvgqsuj4mt3u6au8t2vbonmch2f40t.apps.googleusercontent.com",
     microsoft: "13d4b01a-bf0e-4ede-8fa6-1fcced42ad05",
 };
+
+/** The handle of the bridge publisher. */
+const BRIDGE_HANDLE = "bridge";
+
+/** The variables of the bridges' Google client. */
+const BRIDGE_CLIENT = {
+    id: "GOOGLE_BRIDGE_CLIENT_ID",
+    secret: "GOOGLE_BRIDGE_CLIENT_SECRET",
+} as const;
+
+/** The endpoints of Google, with a consent prompt for a refresh token. */
+const GOOGLE_ENDPOINTS = {
+    authorization:
+        "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent",
+    token: "https://oauth2.googleapis.com/token",
+    revocation: "https://oauth2.googleapis.com/revoke",
+    isIssuerReturned: false,
+} as const;
 
 /** The AWS region SES sends Destack's mail from, verified for destack.app by the global root. */
 const MAIL_REGION = "eu-central-2";
@@ -245,7 +263,10 @@ export class Deployment {
     }
 
     /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
-    async seed(device: ComputerDevice<LoopbackCredential>): Promise<void> {
+    async seed(
+        device: ComputerDevice<LoopbackCredential>,
+        variables: Readonly<Record<string, string | undefined>>,
+    ): Promise<void> {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
@@ -304,11 +325,94 @@ export class Deployment {
             await Deployment.#route(stack, home, route);
         }
 
+        // register the bridges' Google client
+        await this.#google(device, session, variables);
+
         // charge through the deployment's payment provider
         await session.client(settingPackage, host).setting.set({
             scope: home,
             ...provider.write(this.payments, {}),
         });
+    }
+
+    /**
+     * Register the Google client of the platform's bridges.
+     *
+     * An existing client and its secret stay unchanged.
+     */
+    async #google(
+        device: ComputerDevice<LoopbackCredential>,
+        session: Session<UserIdentity>,
+        variables: Readonly<Record<string, string | undefined>>,
+    ): Promise<void> {
+        // warn about a missing client
+        const client = this.googleClient(variables);
+        if (client === undefined) {
+            this.scope.log.info("platform.google.unregistered", {
+                "platform.variables": Object.values(BRIDGE_CLIENT),
+            });
+
+            return;
+        }
+
+        // keep an existing client
+        const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
+        const scope = Account.home(owner.id);
+        const host = PlacementEndpoint.host(await device.locate(scope));
+        const { integration } = session.client(connectionPackage, host);
+        const known = await integration.findMany({ scope });
+        if (!known.some((each) => each.clientId === client.clientId)) {
+            await integration.create({ scope, ...client });
+        }
+    }
+
+    /** Read the bridges' Google client, absent for none. */
+    googleClient(variables: Readonly<Record<string, string | undefined>>) {
+        // require both variables or neither
+        const clientId = variables[BRIDGE_CLIENT.id];
+        const secret = variables[BRIDGE_CLIENT.secret];
+        if (clientId === undefined && secret === undefined) {
+            return undefined;
+        } else if (clientId === undefined || secret === undefined) {
+            throw new Error(
+                `client of the bridges is invalid: set both '${BRIDGE_CLIENT.id}' and '${BRIDGE_CLIENT.secret}'`,
+            );
+        }
+
+        return {
+            issuer: { kind: "server" as const, url: "https://accounts.google.com" },
+            endpoints: GOOGLE_ENDPOINTS,
+            clientId,
+            authentication: "client_secret_post" as const,
+            secret,
+            redirectUris: [this.returnPage.href],
+            isPublic: true,
+        };
+    }
+
+    /** The redirect page of providers, on localhost for a local universe. */
+    get returnPage(): URL {
+        const page = this.universe.page("connect");
+        if (page.hostname === LOCAL_DOMAIN) {
+            page.hostname = PROVIDER_HOST;
+        }
+
+        return page;
+    }
+
+    /** Find the page that a redirect to localhost continues to, absent for none. */
+    forward(url: string): string | undefined {
+        // keep the universe's own pages
+        const { origin, pathname, search } = new URL(url);
+        const page = this.universe.page("connect");
+        const { returnPage } = this;
+        const isReturn = origin === returnPage.origin && pathname === returnPage.pathname;
+        if (!isReturn || returnPage.origin === page.origin) {
+            return undefined;
+        }
+        page.search = search;
+
+        return page.href;
     }
 
     /** Find the account of the platform's organization by its handle. */

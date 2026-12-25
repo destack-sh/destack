@@ -183,3 +183,62 @@ test("configure social sign-in", async () => {
         machine: null,
     });
 });
+
+test("read the Google client of the bridges", () => {
+    // read no client, half a client and a whole client
+    const host = testSimulation().environment("deployment");
+    const local = Deployment.local(PORTS, host);
+    const production = Deployment.cloudflare("production", host);
+    const id = { GOOGLE_BRIDGE_CLIENT_ID: "bridges" };
+    const secret = { GOOGLE_BRIDGE_CLIENT_SECRET: "bridges-secret" };
+    const whole = {
+        issuer: { kind: "server", url: "https://accounts.google.com" },
+        endpoints: {
+            authorization:
+                "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent",
+            token: "https://oauth2.googleapis.com/token",
+            revocation: "https://oauth2.googleapis.com/revoke",
+            isIssuerReturned: false,
+        },
+        clientId: "bridges",
+        authentication: "client_secret_post",
+        secret: "bridges-secret",
+        isPublic: true,
+    };
+    expect([
+        local.googleClient({}),
+        local.googleClient({ ...id, ...secret }),
+        production.googleClient({ ...id, ...secret }),
+    ]).toEqual([
+        undefined,
+        { ...whole, redirectUris: ["http://localhost:4100/connect"] },
+        { ...whole, redirectUris: ["https://destack.app/connect"] },
+    ]);
+    for (const half of [id, secret]) {
+        expect(() => local.googleClient(half)).toThrow(
+            new Error(
+                "client of the bridges is invalid: set both 'GOOGLE_BRIDGE_CLIENT_ID' and 'GOOGLE_BRIDGE_CLIENT_SECRET'",
+            ),
+        );
+    }
+});
+
+test("forward a provider's redirect to the local universe", () => {
+    // forward the connect page with its query
+    const host = testSimulation().environment("deployment");
+    const local = Deployment.local(PORTS, host);
+    const answer = "?state=a.b.c&code=4%2F0A&scope=x%20y";
+    expect([
+        local.forward(`http://localhost:4100/connect${answer}`),
+        local.forward(`http://localhost:4100/connect/more${answer}`),
+        local.forward(`http://localhost:4101/connect${answer}`),
+        local.forward(`http://destack.localhost:4100/connect${answer}`),
+        Deployment.cloudflare("production", host).forward(`https://destack.app/connect${answer}`),
+    ]).toEqual([
+        `http://destack.localhost:4100/connect${answer}`,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+    ]);
+});

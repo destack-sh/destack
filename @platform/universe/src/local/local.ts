@@ -759,7 +759,9 @@ export class LocalUniverse {
     async #seed(device: ComputerDevice<LoopbackCredential>, build: PlatformBuild): Promise<void> {
         // publish to the forges, then seed
         await this.#phase("platform publish", () => this.#release(build));
-        await this.#phase("seed", () => this.deployment.seed(device));
+        await this.#phase("seed", () =>
+            this.deployment.seed(device, this.environment.process.variables),
+        );
     }
 
     /** List the origins of the regions' managed machines. */
@@ -1849,6 +1851,12 @@ export class LocalUniverse {
 
         return {
             fetch: async (request) => {
+                // forward a provider's redirect to the universe
+                const page = this.deployment.forward(request.url);
+                if (page !== undefined) {
+                    return Response.redirect(page, 303);
+                }
+
                 // send a request at the universe's origin to the universe
                 if (
                     universe !== undefined &&

@@ -35,6 +35,8 @@ Each step of a release can run again, and changes only what differs.
 4. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
 
 `platform seed` refuses a changed price, which only archiving replaces.
+It registers the Google client of `@bridge/google` from `GOOGLE_BRIDGE_CLIENT_ID` and `GOOGLE_BRIDGE_CLIENT_SECRET`.
+Google accounts need this client.
 
 ## Local universe
 
