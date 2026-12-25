@@ -387,7 +387,7 @@ async function attach(
     );
 
     // follow the attached view's own build
-    update.follow(`${root}${OriginPath.reload}`, context.build, view.package.version, signal);
+    update.follow(`${root}${OriginPath.reload}`, context.link, view.package.version, signal);
     signal.addEventListener(
         "abort",
         () => {
@@ -566,7 +566,7 @@ export async function mount(
             appendFaces(document, destackFonts);
 
             // follow the build the origin serves
-            update.follow(`${root}${OriginPath.reload}`, context.build, release, stopping.signal);
+            update.follow(`${root}${OriginPath.reload}`, context.link, release, stopping.signal);
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary

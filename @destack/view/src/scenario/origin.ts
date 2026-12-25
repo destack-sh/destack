@@ -634,6 +634,7 @@ export class ScenarioServer {
                 address: SCENARIO_ADDRESS,
                 view: SCENARIO_VIEW,
                 build: imageDigest,
+                link: imageDigest,
                 base: "",
                 root: `/${SCENARIO_VIEW}`,
                 user: Caller.anonymous().subject,

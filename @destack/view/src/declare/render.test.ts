@@ -67,6 +67,7 @@ test("style a page in the theme last seen, before its stylesheets and modules", 
         address: "@example",
         view: "tasks",
         build: Digest.parse("a".repeat(64)),
+        link: Digest.parse("a".repeat(64)),
         base: "",
         root: "/tasks",
         user: principal.user.reference(

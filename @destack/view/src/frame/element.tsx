@@ -274,7 +274,7 @@ function useView(
                     current?.kind === "mount" &&
                     opened.kind === "mount" &&
                     current.location === at.href &&
-                    current.head.context?.build === opened.head.context?.build;
+                    current.head.context?.link === opened.head.context?.link;
 
                 // leave the mounted view until the outdated page reloads
                 const isBlocked = current?.kind === "mount" && opened.kind === "frame";
@@ -396,7 +396,7 @@ async function show(
     const key = `${new URL(pathname, origin).href}\0${installation?.revision ?? ""}`;
     const shown = await frames.mount(
         key,
-        () => exchangeMount(mount, at, context.build, network, signal),
+        () => exchangeMount(mount, at, context.link, network, signal),
         reason === "retry",
     );
 
@@ -407,7 +407,7 @@ async function show(
 async function exchangeMount(
     mount: ViewMount,
     at: string,
-    build: string,
+    link: string,
     network: Environment["network"],
     signal: AbortSignal,
 ): Promise<Shown> {
@@ -419,7 +419,7 @@ async function exchangeMount(
             body: new URLSearchParams({
                 grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
                 resource: at,
-                [BUILD_PARAMETER]: build,
+                [BUILD_PARAMETER]: link,
             }),
             signal,
         }),
@@ -437,7 +437,7 @@ async function exchangeMount(
 
     // fall back to fetching the view's head separately for origins without inline mount heads
     const asked = new URL(at);
-    asked.searchParams.set(BUILD_PARAMETER, build);
+    asked.searchParams.set(BUILD_PARAMETER, link);
     const answered = await network.fetch(
         new Request(asked, {
             headers: { accept: "application/json", authorization: `Bearer ${session}` },

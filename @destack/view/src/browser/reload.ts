@@ -27,28 +27,28 @@ export type ReloadEnd = "change" | "stop";
 
 /** A page's reload stream, ending once its origin serves another build. */
 export class ReloadStream {
-    /** The stream's address, with the page's build. */
+    /** The stream's address, with the link of the page's build. */
     readonly url: string;
-    /** The page's build, which the origin compares with the one it serves. */
-    readonly #build: string;
+    /** The link of the page's build, which the origin compares with the one it serves. */
+    readonly #link: string;
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
         "network" | "navigation" | "clock" | "telemetry" | "locks"
     >;
 
-    /** Address the stream at an origin's reload path for the page's build. */
+    /** Address the stream at an origin's reload path for the link of the page's build. */
     constructor(
         path: string,
-        build: string,
+        link: string,
         environment: Pick<
             Environment<BrowserCapability>,
             "network" | "navigation" | "clock" | "telemetry" | "locks"
         >,
     ) {
-        // add the page's build to the path
-        this.url = `${path}?${new URLSearchParams({ [BUILD_PARAMETER]: build }).toString()}`;
-        this.#build = build;
+        // add the link to the path
+        this.url = `${path}?${new URLSearchParams({ [BUILD_PARAMETER]: link }).toString()}`;
+        this.#link = link;
         this.#environment = environment;
     }
 
@@ -105,7 +105,7 @@ export class ReloadStream {
             if (ReloadStream.isChanged(text)) {
                 TelemetryScope.of(import.meta.destack.package, telemetry).log.info(
                     "destack.view.outdated",
-                    { "url.full": navigation.currentEntry.url, "destack.build": this.#build },
+                    { "url.full": navigation.currentEntry.url, "destack.link": this.#link },
                 );
 
                 return "change";

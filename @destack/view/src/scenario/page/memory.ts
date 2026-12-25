@@ -1740,6 +1740,7 @@ export class MemorySpace {
             home: MemorySpace.#userHome,
             view,
             build: MemorySpace.#build,
+            link: MemorySpace.#build,
             base: "",
             root: `/${view}`,
             universe: MemorySpace.#universe,

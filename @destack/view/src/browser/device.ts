@@ -171,7 +171,7 @@ export class PageDevice {
         // lead the device
         const election = DeviceElection.start(
             name,
-            context.build,
+            context.link,
             DeviceElection.worker(worker, name, request, environment, takePreloaded),
             environment,
         );
