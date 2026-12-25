@@ -429,6 +429,9 @@ const RECORDED_MARKS: Readonly<Record<string, readonly [MessageKind, MessageKind
     archivedAt: ["archive", "unarchive"],
 };
 
+/** The most groups a limit counts for: 2,000 of 50 objects are the 100,000 rows of a feed. */
+const MAX_LIMIT_GROUPS = 2000;
+
 /** The most fields a card shows when its type names none. */
 const CARD_FIELDS = 3;
 
@@ -2351,6 +2354,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         return [...new Set(columns)];
+    }
+
+    /** Report whether a limit can count for each group: a few groups, each of declared values. */
+    isLimitable(groupBy: readonly string[]): boolean {
+        // count the groups of the enums' values, without end for any other field
+        const { columns } = this.table[TABLE];
+        const count = groupBy.reduce((product, name) => {
+            const definition = columns[name]?.definition;
+            const values = definition?.enumValues?.length ?? Infinity;
+
+            return product * (values + (definition?.nullable === true ? 1 : 0));
+        }, 1);
+
+        return count <= MAX_LIMIT_GROUPS;
     }
 
     /** Read a measured group's values as an object stores them, a reference from its columns. */

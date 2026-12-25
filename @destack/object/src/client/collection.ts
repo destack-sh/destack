@@ -1,5 +1,14 @@
 import { ActionContext } from "../declare/template.ts";
-import { Condition, type Extras, type LogPosition, Table } from "@destack/db";
+import {
+    Composite,
+    Condition,
+    type Extras,
+    type LogPosition,
+    Order,
+    Row,
+    TABLE,
+    Table,
+} from "@destack/db";
 import type { Environment } from "@destack/environment";
 import {
     type JsonObject,
@@ -273,8 +282,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     >(
         options?: FindInput<Object, Objects, Options, Computed, ReadOptions> & ReadOptions,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
-        // narrow the read by its layout
-        const opened = this.#narrowed(options ?? {});
+        return this.#found<Options>(this.#narrowed(options ?? {}));
+    }
+
+    /** Find the objects a narrowed read selects, arranged as they are listed. */
+    #found<Options>(
+        opened: Omit<ObjectQueryInput, "object" | "package">,
+        arrange: (items: readonly FindResult[]) => readonly FindResult[] = (items) => items,
+    ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
         const typed = (row: FindResult) => row as FindResult<Object, Objects, Options>;
 
@@ -284,9 +299,9 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             this.#source.connection,
             () =>
                 Subscription.map(this.#source.rows(this.object, opened), (items) =>
-                    items.map(typed),
+                    arrange(items).map(typed),
                 ),
-            async () => (await this.#source.find(this.object, opened)).map(typed),
+            async () => arrange(await this.#source.find(this.object, opened)).map(typed),
         );
     }
 
@@ -420,7 +435,11 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         );
     }
 
-    /** Group the objects a layout shows by its field or a property, empty groups too. */
+    /**
+     * Group the objects a layout shows by its field or a property, empty groups too.
+     *
+     * A limit counts for each group, which enums alone may group.
+     */
     groups<
         const Computed extends Extras = {},
         const Options extends FindOptions<Object, Objects, "many", Computed> & ReadOptions = {},
@@ -429,12 +448,22 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ReadOptions & { readonly layout: Layout },
         properties: Readonly<Record<string, Field>> = {},
     ): ObjectQuery<readonly ObjectGroup<FindResult<Object, Objects, Options>>[]> {
-        // read the layout's rows
+        // read the layout's rows, up to the limit in each group
         const { layout } = options;
         const object: ObjectType = this.object;
-        const rows = this.findMany<Computed, Options>(options);
-        const listed = this.#listings(layout, properties);
         const groupBy = layout.groupBy ?? [];
+        const isEach = options.limit !== undefined && groupBy.length > 0;
+        const narrowed = this.#narrowed(options);
+        const isTree = layout.children === "tree" && object.tree !== undefined;
+        const isBranched = options.limit !== undefined && isTree;
+        const rows = this.#found<Options>(
+            {
+                ...(isBranched ? this.#branched(narrowed) : narrowed),
+                ...(isEach ? { limitBy: groupBy } : {}),
+            },
+            (items) => (isBranched ? this.#flattened(items, narrowed) : items),
+        );
+        const listed = this.#listings(layout, properties);
 
         return ObjectQuery.of(
             this.object,
@@ -449,6 +478,77 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 ? [ObjectGroup.all(value)]
                 : object.groups(layout, value, listings, properties),
         );
+    }
+
+    /** Read each object of a tree with those above and below it. */
+    #branched(
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): Omit<ObjectQueryInput, "object" | "package"> {
+        const { where = {}, orderBy, with: included = {} } = query;
+        const related = {
+            where,
+            ...(orderBy === undefined ? {} : { orderBy }),
+            with: included,
+        };
+
+        return { ...query, with: { ...included, ancestors: related, descendants: related } };
+    }
+
+    /** List the objects of a tree beside those above and below them, each once, in an order. */
+    #flattened(
+        rows: readonly FindResult[],
+        query: Omit<ObjectQueryInput, "object" | "package">,
+    ): readonly FindResult[] {
+        // take each object once
+        const { orderBy = this.object.order ?? {} } = query;
+        const items = new Map<unknown, FindResult>();
+        for (const { ancestors, descendants, ...row } of rows) {
+            // refuse a tree read without those above or below
+            if (!Array.isArray(ancestors) || !Array.isArray(descendants)) {
+                throw new TypeError(`objects of type '${this.object.name}' lack their tree`);
+            }
+            const above: readonly FindResult[] = ancestors;
+            const below: readonly FindResult[] = descendants;
+            for (const item of [row, ...above, ...below]) {
+                items.set(item["id"], item);
+            }
+        }
+
+        // find the values that store the columns to sort by, such as a parent's
+        const { table } = this.object;
+        const order = Order.complete(Order.of(table[TABLE].order(orderBy)), table);
+        const sorted = new Set(order.map(({ column }) => column));
+        const composites = Object.entries(table[TABLE].composites).filter(([, stored]) =>
+            stored.columns.some((column) => sorted.has(column)),
+        );
+        const rowOf = (item: FindResult): Row => {
+            const written = composites.map(([name, stored]) => {
+                // take the parts of the value from an object included in its place
+                const value = schema.looseObject({}).nullable().parse(item[name]);
+                const isWhole = value === null || !(stored instanceof Composite);
+                const parts = isWhole
+                    ? value
+                    : Object.fromEntries(
+                          Object.entries(value).filter(([part]) =>
+                              Object.hasOwn(stored.parts, part),
+                          ),
+                      );
+                const columns = stored.write(name, schema.json().parse(parts), item);
+                stored.requireStored(name, columns);
+
+                return columns;
+            });
+
+            return Row.parse(Object.assign({ ...item }, ...written));
+        };
+
+        // sort them as one list
+        const compare = Order.comparator(order, table);
+
+        return [...items.values()]
+            .map((item) => ({ item, row: rowOf(item) }))
+            .toSorted((left, right) => compare(left.row, right.row))
+            .map(({ item }) => item);
     }
 
     /** Join a read with the values its layout groups by, once they have each row's. */

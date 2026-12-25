@@ -3,7 +3,7 @@ import { connectBunSqlite } from "@destack/db/bun";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { ObjectCollection, ObjectRemote, type ObjectSource } from "./index.ts";
 import { QuerySubject, type Subscription } from "./query.ts";
 import type { FindResult } from "../query/index.ts";
@@ -15,7 +15,7 @@ import { Choice } from "../presentation/choice.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
 import { ObjectGroup, type Layout } from "../presentation/layout.ts";
-import { orderable, trashable } from "../trait/index.ts";
+import { nested, orderable, trashable } from "../trait/index.ts";
 import { testSimulation } from "../test/index.ts";
 
 /** The permissions of a device's own objects. */
@@ -42,6 +42,35 @@ const list = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** A device's steps, each open or done, maybe under another. */
+const step = defineObject(
+    {
+        name: "step",
+        plural: "steps",
+        title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            title: field.string(),
+            status: field.enum(["open", "done"]).default("open"),
+            list: field.reference(list, { delete: "keep" }).optional(),
+            taskCount: field.rollup("count", "tasks"),
+        },
+        access,
+        traits: [
+            nested({
+                in: "self",
+                optional: true,
+                add: "write",
+                move: "write",
+                delete: "cascade",
+            }),
+            orderable(),
+        ],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
 /** A device's tasks, each open or done and maybe on a list. */
 const task = defineObject(
     {
@@ -54,11 +83,12 @@ const task = defineObject(
             title: field.string(),
             status: field.enum(["open", "done"]).default("open"),
             list: field.reference(list, { delete: "keep" }).optional(),
+            step: field.reference(step, { delete: "keep" }).optional(),
             points: field.integer().default(1),
         },
         access,
     },
-    (method) => ({ create: method.create() }),
+    (method) => ({ create: method.create(), update: method.update() }),
 );
 
 test("group by enum", async () => {
@@ -83,6 +113,138 @@ test("group by enum", async () => {
         ["open", ["Ship"]],
         ["done", ["Plan", "Write"]],
     ]);
+});
+
+test("group the first rows of each group", async () => {
+    // create three open tasks and a finished one
+    const client = await openClient();
+    const first = await client.task.create({ title: "A" }).predicted;
+    await client.task.create({ title: "B" }).predicted;
+    await client.task.create({ title: "C" }).predicted;
+    await client.task.create({ title: "D", status: "done" }).predicted;
+
+    // follow the first two of each status
+    const layout = layoutOf(["status"], { title: "asc" });
+    const live = client.task.groups({ layout, limit: 2 }).subscribe();
+    onTestFinished(() => live.close());
+    const before = titled(await live.read());
+
+    // finish the first task, whose place the third takes
+    await client.task.update({ id: first.id, status: "done" }).predicted;
+    const finished = titled(await live.read());
+
+    // create a task before the others
+    await client.task.create({ title: "0" }).predicted;
+    const created = titled(await live.read());
+    expect({ before, finished, created }).toEqual({
+        before: [
+            ["open", ["A", "B"]],
+            ["done", ["D"]],
+        ],
+        finished: [
+            ["open", ["B", "C"]],
+            ["done", ["A", "D"]],
+        ],
+        created: [
+            ["open", ["0", "B"]],
+            ["done", ["A", "D"]],
+        ],
+    });
+});
+
+test("limit groups of a few enums alone", async () => {
+    // refuse the first task of each list, as lists have no end
+    const client = await openClient();
+    const layout = layoutOf(["list"], { title: "asc" });
+    expect({
+        isLimitable: [[], ["status"], ["list"], ["status", "list"]].map((groupBy) =>
+            task.isLimitable(groupBy),
+        ),
+        refused: await refusal(async () => await client.task.groups({ layout, limit: 1 })),
+    }).toEqual({
+        isLimitable: [true, true, false, false],
+        refused: [
+            "BAD_REQUEST",
+            "READ_INVALID",
+            "read of 'task' is invalid: limits by 'list', beyond a few enums",
+        ],
+    });
+});
+
+test("group the first objects of each group with their trees", async () => {
+    // create an open step on a list with steps below, and a finished one whose own step is open
+    const client = await openClient();
+    const create = async (title: string, parent?: string, status: "open" | "done" = "open") => {
+        const above = parent === undefined ? {} : { parent: { id: parent } };
+
+        return (await client.step.create({ title, status, ...above }).predicted).id;
+    };
+    const inbox = await client.list.create({ name: "Inbox" }).predicted;
+    const listed = { list: list.reference(inbox.scope, inbox.id) };
+    const { id: first } = await client.step.create({ title: "B", ...listed }).predicted;
+    const middle = await create("D", first);
+    await create("C", middle, "done");
+    await create("E");
+    await create("F", undefined, "done");
+    const finished = await create("G", undefined, "done");
+    await create("A", finished);
+
+    // follow the first step of each status with the steps above and below it
+    const layout: Layout = {
+        ...layoutOf(["status"], { list: "asc", title: "asc" }),
+        children: "tree",
+    };
+    const live = client.step
+        .groups({ layout, limit: 1, with: { parent: true, list: true } })
+        .subscribe();
+    onTestFinished(() => live.close());
+    const before = titled(await live.read());
+
+    // rename the finished step, which only the open one below it brings
+    await client.step.update({ id: finished, title: "Z" }).predicted;
+    const after = titled(await live.read());
+    expect({ before, after }).toEqual({
+        before: [
+            ["open", ["A", "D", "B"]],
+            ["done", ["C", "G"]],
+        ],
+        after: [
+            ["open", ["A", "D", "B"]],
+            ["done", ["C", "Z"]],
+        ],
+    });
+});
+
+test("order limited trees by the type's order and by a count", async () => {
+    // create a step with two steps below, one of them with its own and a task
+    const client = await openClient();
+    const create = async (title: string, parent?: string) =>
+        (
+            await client.step.create({
+                title,
+                ...(parent === undefined ? {} : { parent: { id: parent } }),
+            }).predicted
+        ).id;
+    const top = await create("B");
+    const middle = await client.step.create({ title: "C", parent: { id: top } }).predicted;
+    await create("D", middle.id);
+    await create("A", top);
+    const chosen = step.reference(middle.scope, middle.id);
+    await client.task.create({ title: "T", step: chosen }).predicted;
+
+    // read the first step of each status with its tree, in both orders
+    const read = async (orderBy: Layout["orderBy"]) => {
+        const { orderBy: _title, ...rest } = layoutOf(["status"], { title: "asc" });
+        const layout: Layout = {
+            ...rest,
+            ...(orderBy === undefined ? {} : { orderBy }),
+            children: "tree",
+        };
+
+        return titled(await client.step.groups({ layout, limit: 1, with: { parent: true } }));
+    };
+    const orders = [await read(undefined), await read({ taskCount: "desc", title: "asc" })];
+    expect(orders).toEqual([[["open", ["B", "C", "A", "D"]]], [["open", ["C", "B", "D"]]]]);
 });
 
 test("tell whether a read holds nothing", async () => {
@@ -238,12 +400,12 @@ test("group inside groups", async () => {
         orderBy: { title: "asc" },
     };
     const groups = await client.task.groups({ layout });
-    const nested = groups.map((group) => [
+    const titles = groups.map((group) => [
         group.key,
         group.groups.map((inner) => [inner.key, inner.rows.map((row) => row.title)]),
     ]);
 
-    expect(nested).toEqual([
+    expect(titles).toEqual([
         [
             '"open"',
             [
@@ -491,11 +653,11 @@ async function openClient() {
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    await DeviceReplica.migrate(database, caller.id, { list, task });
+    await DeviceReplica.migrate(database, caller.id, { list, task, step });
     const client = await DeviceReplica.open({
         environment,
         database,
-        objects: { list, task },
+        objects: { list, task, step },
         scope: caller.id,
         caller,
         device: caller,

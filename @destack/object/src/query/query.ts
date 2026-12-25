@@ -349,11 +349,19 @@ export class RelationGraph {
         options: Omit<ObjectQueryInput, "object" | "package">,
     ): Omit<Query, "scopes"> {
         // refuse a permission the type does not declare
-        const { permission, ...found } = options;
+        const { permission, limitBy, ...found } = options;
         if (permission !== undefined && !object.permissions.includes(permission)) {
             throw ObjectError.of(
                 "PERMISSION_INVALID",
                 `permission '${permission}' is invalid: unknown to object ${object.name}`,
+            );
+        }
+
+        // refuse a limit by more groups than it can count for
+        if (limitBy !== undefined && !object.isLimitable(limitBy)) {
+            throw ObjectError.of(
+                "READ_INVALID",
+                `read of '${object.name}' is invalid: limits by '${limitBy.join(", ")}', beyond a few enums`,
             );
         }
 
@@ -364,7 +372,11 @@ export class RelationGraph {
             ...QueryDerivation.compileOptions(object, found, this, true),
         };
 
-        return { ...compiled, ...(permission === undefined ? {} : { permission }) };
+        return {
+            ...compiled,
+            ...(limitBy === undefined ? {} : { limitBy }),
+            ...(permission === undefined ? {} : { permission }),
+        };
     }
 
     /** Find the first rollup counting over a relation the related types lack, absent for none. */
