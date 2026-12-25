@@ -7,7 +7,6 @@ import { ClientRetryPlugin } from "@orpc/client/plugins";
 import type { ProcedureClient, ProcedureRouter } from "../procedure/index.ts";
 import { ProcedureMetadata } from "../procedure/procedure.ts";
 import { EDITION_HEADER, VERSION_HEADER } from "../procedure/procedure.ts";
-import { Edition } from "@destack/schema";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
 import { Deadline, type Environment, HttpTransport } from "@destack/environment";
@@ -174,7 +173,7 @@ export function procedureHeaders(
         const metadata = ProcedureMetadata.at(router, path);
         const headers = {
             [VERSION_HEADER]: metadata.package.version,
-            [EDITION_HEADER]: String(Edition.of(metadata.convert ?? {})),
+            [EDITION_HEADER]: String(ProcedureMetadata.edition(metadata)),
         };
         known.set(key, headers);
 

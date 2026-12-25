@@ -92,7 +92,6 @@ import {
     canonicalize,
     Digest,
     Duration,
-    Edition,
     Identifier,
     type JsonObject,
     JsonValue,
@@ -4276,7 +4275,7 @@ export class ObjectStore {
             method: name,
             input,
             release: object.package.version,
-            edition: Edition.of(object.conversions(name)),
+            edition: object.inputEdition(name),
         };
         const home = (await this.remoteOf(call))?.remote;
         if (home === undefined) {

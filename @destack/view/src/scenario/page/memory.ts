@@ -71,7 +71,6 @@ import { DeviceElection } from "@destack/object/client/election";
 import { broadcastChannel } from "@destack/db/channel";
 import {
     Digest,
-    Edition,
     Identifier,
     type JsonObject,
     type JsonValue,
@@ -1297,7 +1296,7 @@ export class MemorySpace {
             method,
             input,
             release: object.package.version,
-            edition: Edition.of(object.conversions(method)),
+            edition: object.inputEdition(method),
         };
 
         // run the call in a transaction

@@ -46,6 +46,7 @@ export {
     uuidv6,
     xid,
     xor,
+    ZodArray as Array,
     ZodDiscriminatedUnion as DiscriminatedUnion,
     ZodObject as Object,
     ZodType as Schema,

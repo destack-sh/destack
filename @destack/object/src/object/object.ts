@@ -152,6 +152,7 @@ import {
     TITLE_MESSAGES,
 } from "../method/message.ts";
 import { InputSchema } from "../method/input.ts";
+import { ProcedureMetadata } from "../procedure/procedure.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import {
     callableProcedures,
@@ -3210,18 +3211,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.table === declared.table;
     }
 
-    /** A method's input conversions: the object's and the method's, by edition. */
-    conversions(name: string): Readonly<Record<number, Readonly<Record<string, Expression>>>> {
-        // merge the object's and the method's assignments by edition
-        const editions: Record<number, Record<string, Expression>> = {};
-        const declared = ObjectType.#methodsOf(this)[name];
-        for (const conversions of [this.declared.convert ?? {}, declared?.convert ?? {}]) {
-            for (const [edition, assignments] of Object.entries(conversions)) {
-                editions[Number(edition)] = { ...editions[Number(edition)], ...assignments };
-            }
-        }
+    /** Read the conversions of a method's input: its own, and those of the type's rows in it. */
+    conversions(name: string): Pick<ProcedureMetadata, "convert" | "rows"> {
+        const method = this.method(name);
+        const { convert } = this.declared;
 
-        return editions;
+        return {
+            ...(method.convert === undefined ? {} : { convert: method.convert }),
+            ...(convert === undefined ? {} : { rows: { convert, in: Method.rows(method) } }),
+        };
+    }
+
+    /** Read the edition of a method's input. */
+    inputEdition(name: string): number {
+        return ProcedureMetadata.edition(this.conversions(name));
     }
 
     /** Read a declared method by name, refusing a name the type does not declare. */
@@ -4416,10 +4419,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const { $defs, schemas } = toJsonSchemas(payloads, OBJECT_SCHEMAS);
 
         // describe each method by its procedure's route and its payloads
+        const rows = this.declared.convert ?? {};
         const methods: Record<string, MethodDescription> = {};
         for (const [name, procedure] of procedures) {
             const declared = this.method(name);
             const { route } = procedure["~orpc"];
+            const own = declared.convert ?? {};
             methods[name] = {
                 kind: declared.kind,
                 permission: declared.permission,
@@ -4431,7 +4436,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 },
                 input: JsonValue.object(schemas[`${name}.input`]),
                 output: JsonValue.object(schemas[`${name}.output`]),
-                convert: this.conversions(name),
+                convert: Object.fromEntries(
+                    Object.keys({ ...rows, ...own }).map((edition) => [
+                        edition,
+                        { ...rows[Number(edition)], ...own[Number(edition)] },
+                    ]),
+                ),
             };
         }
 
@@ -4575,10 +4585,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Convert a recorded call's input to the method's edition, dropping undeclared fields. */
-    upgrade(name: string, call: Call, shape?: object): JsonObject {
+    upgrade(name: string, call: Call): JsonObject {
         // refuse a call of a later edition
         const conversions = this.conversions(name);
-        const served = Edition.of(conversions);
+        const served = this.inputEdition(name);
         if (call.edition > served) {
             throw ObjectError.of(
                 "RELEASE_INVALID",
@@ -4587,16 +4597,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // take a call of this edition as it is
-        if (Edition.between(conversions, call.edition, served).length === 0) {
+        if (call.edition === served) {
             return call.input;
         }
 
         // assign each later edition's fields and drop the fields this edition no longer declares
-        const converted = Expression.upgrade(conversions, call.input, call.edition, served);
+        const input = InputSchema.fields(this.input(name));
 
-        return shape === undefined
-            ? converted
-            : Object.fromEntries(Object.entries(converted).filter(([field]) => field in shape));
+        return ProcedureMetadata.convert(conversions, input, call.input, call.edition);
     }
 
     /** Read a method's answer as its result, parsed by the method's output schema. */
@@ -5316,10 +5324,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             );
         }
 
-        // convert the input to the served release
-        const fields = InputSchema.fields(object.input(name)).shape;
-
-        return { object, name, input: object.upgrade(name, entry, fields) };
+        return { object, name, input: object.upgrade(name, entry) };
     }
 
     /** Write a call of a method as data, against the release of the type's package. */
@@ -5334,7 +5339,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a method's typed input is JSON
             input: input as JsonObject,
             release: object.package.version,
-            edition: Edition.of(object.conversions(name)),
+            edition: object.inputEdition(name),
         };
     }
 

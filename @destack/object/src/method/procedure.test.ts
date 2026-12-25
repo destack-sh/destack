@@ -1,5 +1,5 @@
 import { expect, expectTypeOf, test, onTestFinished, refusal } from "@destack/test";
-import { principal, relation } from "@destack/access";
+import { principal, relation, through } from "@destack/access";
 import { defineObject } from "../object/object.ts";
 import { ListPage } from "./page.ts";
 import { type MethodInput, scopeRoute } from "./procedure.ts";
@@ -8,7 +8,7 @@ import { argument, plural, t } from "@destack/locale";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { defineDatabase, Expression } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { tablesOf } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -196,4 +196,50 @@ test("convert earlier edition calls", async () => {
         card.call("get", { spaceId, id: created.id }),
     );
     expect(stored.name).toBe("Roadmap");
+});
+
+test("convert only the given fields of an earlier edition's change", () => {
+    // fill an opacity in the second edition, and a count the resize takes
+    const shape = defineObject(
+        {
+            name: "shape",
+            plural: "shapes",
+            title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
+            scope: space,
+            convert: { 2: { opacity: Expression.literal(1), label: Expression.column("title") } },
+            fields: { label: field.string(), opacity: field.integer() },
+            access: {
+                permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            },
+        },
+        (method) => ({
+            create: method.create(),
+            update: method.update(),
+            resize: method.mutation({
+                title: t`Resize`,
+                permission: "write",
+                input: schema.object({ count: schema.number().int() }),
+                convert: { 2: { count: Expression.literal(2) } },
+            }),
+        }),
+    );
+    const upgrade = (name: string, input: JsonObject) =>
+        shape.upgrade(name, {
+            type: shape.typeReference,
+            method: name,
+            release: "2026.8.0",
+            edition: 1,
+            input,
+        });
+
+    // expect a creation to take the opacity, and a change only its label
+    expect([
+        upgrade("create", { title: "Plan" }),
+        upgrade("update", { id: "shape-1", title: "Plan" }),
+        upgrade("resize", { id: "shape-1" }),
+    ]).toEqual([
+        { label: "Plan", opacity: 1 },
+        { id: "shape-1", label: "Plan" },
+        { id: "shape-1", count: 2 },
+    ]);
 });

@@ -1,4 +1,4 @@
-import { type JsonValue, schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import type { Field, MemberValue } from "../field/field.ts";
 
 /** An input's object of fields, each parsing to a JSON value. */
@@ -46,6 +46,20 @@ export const InputSchema = {
         return input instanceof schema.Object || input instanceof schema.DiscriminatedUnion
             ? {}
             : input;
+    },
+
+    /** Read the fields an object schema declares, absent for another schema. */
+    shape(input: unknown): Readonly<Record<string, unknown>> | undefined {
+        return input instanceof schema.Object ? input.shape : undefined;
+    },
+
+    /** Take the fields of a value that an object schema declares, all for another schema. */
+    take(input: unknown, value: JsonObject): JsonObject {
+        const shape = InputSchema.shape(input);
+
+        return shape === undefined
+            ? value
+            : Object.fromEntries(Object.entries(value).filter(([field]) => field in shape));
     },
 
     /** Read every field an input takes, each variant's included. */

@@ -1,13 +1,19 @@
 import { PackageVersion } from "@destack/package";
-import { AccessError, none, Policy, principal } from "@destack/access";
-import { DatabaseError } from "@destack/db";
+import { AccessError, none, Policy, principal, through } from "@destack/access";
+import { DatabaseError, Expression } from "@destack/db";
+import { argument, plural, t } from "@destack/locale";
 import { nth, schema } from "@destack/schema";
 import { expect, single, test, refusal } from "@destack/test";
 import { createClient } from "../client/index.ts";
+import { RequestId } from "@destack/sync";
 import { CallError } from "../error/index.ts";
 import { Health } from "./health.ts";
-import { Procedure, eventIterator } from "../procedure/index.ts";
+import { field } from "../field/index.ts";
+import { callableProcedures } from "../method/procedure.ts";
+import { defineObject } from "../object/object.ts";
+import { EDITION_HEADER, Procedure, VERSION_HEADER, eventIterator } from "../procedure/index.ts";
 import { fixturePackage } from "../test/fixture.ts";
+import { space } from "../test/space.ts";
 import { testSimulation } from "../test/world.ts";
 import { implement, RequestHandler, type HandlerOptions } from "./handler.ts";
 import { FileSystemError } from "@destack/environment";
@@ -806,5 +812,106 @@ test("hide host failures", async ({ onTestFinished }) => {
         foreign: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
         own: ["NOT_FOUND", "ROLE_NOT_FOUND", "role not found"],
         captured: ["file '/machine/files/secret' not found"],
+    });
+});
+
+/** Shapes whose `title` became `label`, with an opacity, in the second edition. */
+const shape = defineObject(
+    {
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
+        scope: space,
+        convert: { 2: { opacity: Expression.literal(1), label: Expression.column("title") } },
+        fields: { label: field.string(), opacity: field.integer() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        createMany: method.createMany({ fields: ["label", "opacity"] }),
+        updateItems: method.updateItems({ fields: ["label", "opacity"] }),
+        updateMany: method.updateMany({ fields: ["opacity"], match: ["label"] }),
+        deleteMany: method.deleteMany({ match: ["label"] }),
+    }),
+);
+
+test("convert each method's input of an earlier edition", async () => {
+    // serve the shapes' methods, recording the input each takes
+    const world = testSimulation().environment("test");
+    const taken: Record<string, unknown> = {};
+    const implementation = implement(callableProcedures(shape));
+    const router = implementation.router(
+        Object.fromEntries(
+            Object.entries(implementation).flatMap(([name, method]) =>
+                name in shape.methods
+                    ? [
+                          [
+                              name,
+                              method.handler(({ input }) => {
+                                  taken[name] = input;
+                                  throw CallError.http("CONFLICT", { message: "recorded" });
+                              }),
+                          ],
+                      ]
+                    : [],
+            ),
+        ),
+    );
+    const handler = new RequestHandler(router, {
+        package: fixturePackage,
+        environment: world,
+        health: new Health("shapes", world.telemetry),
+        authorize: async () => undefined,
+    });
+
+    // call each as a client of the first edition does
+    const id = "shape-01996ab0-0000-7000-8000-000000000041";
+    const spaceId = "space-01996ab0-0000-7000-8000-000000000001";
+    const requestId = RequestId.create(world);
+    const call = async (name: string, body: object) => {
+        const { route } = shape.procedure(name);
+        const path = `${shape.route.prefix}/shapes${route.path}`
+            .replace("{spaceId}", spaceId)
+            .replace("{id}", id);
+        const request = new Request(`https://test.local${path}`, {
+            method: route.method ?? "POST",
+            headers: {
+                "content-type": "application/json",
+                [VERSION_HEADER]: shape.package.version,
+                [EDITION_HEADER]: "1",
+            },
+            body: JSON.stringify({ requestId, ...body }),
+        });
+        await handler.handle(request, { context: { caller: "alice", request } });
+    };
+    await call("create", { title: "Plan" });
+    await call("update", { title: "Plan" });
+    await call("createMany", { items: [{ title: "Plan" }, { title: "Map" }] });
+    await call("updateItems", { items: [{ id, revision: 1, title: "Plan" }] });
+    await call("updateMany", { where: { title: "Plan" }, opacity: 2 });
+    await call("deleteMany", { where: { title: "Plan" } });
+
+    // expect the opacity in creations alone, and the title as the label everywhere
+    expect(taken).toEqual({
+        create: { requestId, spaceId, label: "Plan", opacity: 1 },
+        update: { requestId, spaceId, id, label: "Plan" },
+        createMany: {
+            requestId,
+            spaceId,
+            items: [
+                { label: "Plan", opacity: 1 },
+                { label: "Map", opacity: 1 },
+            ],
+        },
+        updateItems: {
+            requestId,
+            spaceId,
+            items: [{ id, revision: 1, label: "Plan" }],
+        },
+        updateMany: { requestId, spaceId, where: { label: "Plan" }, opacity: 2 },
+        deleteMany: { requestId, spaceId, where: { label: "Plan" } },
     });
 });

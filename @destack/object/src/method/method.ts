@@ -31,6 +31,7 @@ import type { Step } from "./step.ts";
 import type { BranchEntry } from "../branch/entry.ts";
 import type { SettlementContext } from "./settlement.ts";
 import type { MethodLimits } from "./limits.ts";
+import type { InputRows } from "../procedure/procedure.ts";
 import type { Message } from "@destack/locale";
 
 export { KIND_ICONS, METHOD_KINDS, type MethodKind } from "./kind.ts";
@@ -397,6 +398,32 @@ export const Method = {
         }
 
         return answer;
+    },
+
+    /** Read where a method's input has rows of its type. */
+    rows(method: Method): InputRows {
+        // take the whole row a creation writes
+        if (method.kind === "create") {
+            return { input: "whole" };
+        }
+        // take the whole rows a batch writes
+        else if (method.kind === "createMany") {
+            return { items: "whole" };
+        }
+        // take the changes of each listed object
+        else if (method.kind === "updateMany" && method.isItemized === true) {
+            return { items: "partial" };
+        }
+        // take the changes, and the fields objects match by
+        else if (method.kind === "updateMany") {
+            return { input: "partial", where: "partial" };
+        }
+        // take the fields objects match by
+        else if (method.kind === "deleteMany") {
+            return { where: "partial" };
+        }
+
+        return { input: "partial" };
     },
 
     /** Decide whether a method creates the object it returns. */

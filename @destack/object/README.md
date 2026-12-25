@@ -1476,7 +1476,7 @@ export function ask({ scope, ...object }: ObjectReference) {
 
 ### Convert stored rows
 
-`convert` reads the rows and inputs of an earlier edition into the current fields.
+`convert` reads the rows and inputs of an earlier edition into the current fields, a change only into those whose sources it gives.
 Editions only go forward, and the outputs of a type only gain fields.
 
 ```ts

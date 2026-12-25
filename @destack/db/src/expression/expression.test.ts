@@ -264,3 +264,31 @@ test("upgrade partial records", () => {
         { name: "Plan", limit: 5 },
     ]);
 });
+
+test("leave out a partial record's fields without a given source", () => {
+    // fill a size, read an alignment from a kind and rename a label
+    const conversions = {
+        2: {
+            size: Expression.literal(8),
+            align: Expression.case(
+                Expression.column("kind"),
+                [{ when: "note", then: Expression.literal("start") }],
+                Expression.literal("center"),
+            ),
+            title: Expression.column("label"),
+        },
+    };
+    const convert = (record: Record<string, JsonValue>, extent?: "whole" | "partial") =>
+        Expression.upgrade(conversions, record, 1, 2, extent);
+
+    // convert a whole record, then changes of the label and of the kind
+    expect([
+        convert({ label: "Plan" }),
+        convert({ label: "Plan" }, "partial"),
+        convert({ kind: "box" }, "partial"),
+    ]).toEqual([
+        { label: "Plan", size: 8, align: "center", title: "Plan" },
+        { label: "Plan", title: "Plan" },
+        { kind: "box", align: "center" },
+    ]);
+});

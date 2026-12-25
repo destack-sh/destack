@@ -450,23 +450,26 @@ export const Expression = {
         );
     },
 
-    /** Upgrade a partial record of an earlier edition through later editions' assignments. */
+    /** Upgrade a record to a later edition, a partial one only in fields with a given source. */
     upgrade(
         convert: Readonly<Record<number, Readonly<Record<string, Expression>>>>,
         record: JsonObject,
         from: number,
         to: number,
+        extent: "whole" | "partial" = "whole",
     ): Record<string, JsonValue> {
         const converted: Record<string, JsonValue> = Object.fromEntries(JsonValue.entries(record));
         for (const [, assignments] of Edition.between(convert, from, to)) {
-            // compute each field, skipping nothing computed from absent fields alone
+            // compute each field, skipping nulls and a partial record's without a given source
+            // NOTE #Incomplete: a partial record's field with several sources reads those not given as null
             const fields: Record<string, JsonValue> = {};
             for (const [field, expression] of Object.entries(assignments)) {
                 const value = Expression.evaluate(expression, converted);
                 const isAbsent = [...Expression.columns(expression)].every(
                     (column) => !(column in converted),
                 );
-                if (value !== null || !isAbsent) {
+                const isSkipped = isAbsent && (value === null || extent === "partial");
+                if (!isSkipped) {
                     fields[field] = value;
                 }
             }

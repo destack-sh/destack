@@ -18,12 +18,10 @@ import {
     type JsonSchema,
     mapValues,
     present,
-    Edition,
     schema,
     toJsonSchema,
     Version,
 } from "@destack/schema";
-import { Expression } from "@destack/db";
 import type { PackageVersion } from "@destack/package";
 import type { Package } from "../declare/package.ts";
 
@@ -356,13 +354,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         caller: number,
     ): unknown {
         // take an input of this edition as it is
-        const convert = entry.meta.convert;
-        const served = entry.servedEdition;
-        if (
-            convert === undefined ||
-            caller === served ||
-            Edition.between(convert, caller, served).length === 0
-        ) {
+        if (caller === entry.servedEdition) {
             return input;
         }
 
@@ -374,22 +366,11 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                 "converted input is invalid: must be a JSON object",
             );
         }
-        const converted = Expression.upgrade(convert, decoded.data, caller, served);
 
-        // take only the fields this release declares and the earlier ones the conversions read
+        // convert it to the fields this release declares
         const inputSchema: unknown = procedure["~orpc"].inputSchema;
-        const shape =
-            typeof inputSchema === "object" &&
-            inputSchema !== null &&
-            "shape" in inputSchema &&
-            typeof inputSchema.shape === "object" &&
-            inputSchema.shape !== null
-                ? inputSchema.shape
-                : undefined;
 
-        return shape === undefined
-            ? converted
-            : Object.fromEntries(Object.entries(converted).filter(([field]) => field in shape));
+        return ProcedureMetadata.convert(entry.meta, inputSchema, decoded.data, caller);
     }
 
     /** Read the requirements the handler recorded for the procedure at a path of its router. */
@@ -424,11 +405,11 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         // require the callbacks each procedure needs
         if (isProcedure(router)) {
             const meta = ProcedureMetadata.of(router);
-            const { convert: _convert, package: _package, ...access } = meta;
+            const { convert: _convert, rows: _rows, package: _package, ...access } = meta;
             metas.set(path.join("."), {
                 meta,
                 access,
-                servedEdition: Edition.of(meta.convert ?? {}),
+                servedEdition: ProcedureMetadata.edition(meta),
             });
             if (
                 (meta.authentication !== "public" || meta.permission !== "anyone") &&

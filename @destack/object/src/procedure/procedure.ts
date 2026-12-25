@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { DECLARED_ERRORS } from "../error/call.ts";
-import { present, schema } from "@destack/schema";
+import { InputSchema } from "../method/input.ts";
+import { Edition, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { Expression } from "@destack/db";
 import { PermissionReference, type Permission, type Policy } from "@destack/access/declare";
@@ -45,17 +46,35 @@ export const ProcedureAccess = schema.object({
 /** The access and audit requirements of a procedure. */
 export type ProcedureAccess = schema.Infer<typeof ProcedureAccess>;
 
+/** The fields each edition computes from an earlier edition's fields. */
+const Conversions = schema.record(
+    schema.string().regex(/^[1-9]\d*$/u),
+    schema.record(schema.string().min(1), Expression.schema),
+);
+
+/** Whether a row in an input has every field, as a creation's does, or some of them. */
+const RowExtent = schema.enum(["whole", "partial"]);
+
+/** Where a method's input has rows of its type. */
+export const InputRows = schema.object({
+    /** The row whose fields are the input's own. */
+    input: RowExtent.exactOptional(),
+    /** The rows of a batch. */
+    items: RowExtent.exactOptional(),
+    /** The fields a bulk method matches objects by. */
+    where: RowExtent.exactOptional(),
+});
+/** Where a method's input has rows of its type. */
+export type InputRows = schema.Infer<typeof InputRows>;
+
 /** A procedure's declared requirements and the conversions of inputs from earlier releases. */
 const procedureMeta = ProcedureAccess.extend({
     /** The package defining the procedure, whose releases its callers speak. */
     package: PackageVersion,
     /** The input fields each edition computes from an earlier input's fields. */
-    convert: schema
-        .record(
-            schema.string().regex(/^[1-9]\d*$/u),
-            schema.record(schema.string().min(1), Expression.schema),
-        )
-        .exactOptional(),
+    convert: Conversions.exactOptional(),
+    /** The conversions of a type's rows, and where the input has them. */
+    rows: schema.object({ convert: Conversions, in: InputRows }).exactOptional(),
 });
 
 /** A procedure's declared requirements and the conversions of inputs from earlier releases. */
@@ -63,6 +82,48 @@ export const ProcedureMetadata = Object.assign(procedureMeta, {
     /** Read a procedure's declared requirements and conversions. */
     of(procedure: { readonly "~orpc": { readonly meta: unknown } }): ProcedureMetadata {
         return procedureMeta.parse(procedure["~orpc"].meta);
+    },
+
+    /** Read the edition of a procedure's input. */
+    edition({ convert = {}, rows }: Pick<ProcedureMetadata, "convert" | "rows">): number {
+        return Edition.of(convert, rows?.convert ?? {});
+    },
+
+    /** Convert an earlier edition's input to the fields the schema `input` takes. */
+    convert(
+        meta: Pick<ProcedureMetadata, "convert" | "rows">,
+        input: unknown,
+        given: JsonObject,
+        edition: number,
+    ): JsonObject {
+        // convert the rows in the batch and in the match
+        const { convert = {}, rows } = meta;
+        const served = ProcedureMetadata.edition(meta);
+        const converted = { ...given };
+        for (const name of ["items", "where"] as const) {
+            const extent = rows?.in[name];
+            const value = given[name];
+            if (rows !== undefined && extent !== undefined && value !== undefined) {
+                const taken: unknown = InputSchema.shape(input)?.[name];
+                const row: unknown = taken instanceof schema.Array ? taken.element : taken;
+                const upgrade = (item: JsonValue): JsonValue =>
+                    JsonValue.isObject(item)
+                        ? InputSchema.take(
+                              row,
+                              Expression.upgrade(rows.convert, item, edition, served, extent),
+                          )
+                        : item;
+                converted[name] = Array.isArray(value) ? value.map(upgrade) : upgrade(value);
+            }
+        }
+
+        // convert the row the input itself is, then the fields the method converts
+        const row =
+            rows?.in.input === undefined
+                ? converted
+                : Expression.upgrade(rows.convert, converted, edition, served, rows.in.input);
+
+        return InputSchema.take(input, Expression.upgrade(convert, row, edition, served));
     },
 
     /** Read the requirements of the procedure at a path of a router. */

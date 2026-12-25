@@ -195,7 +195,7 @@ export function callableProcedures(
                 authentication: method.mutates ? "identity" : "public",
                 permission: { rows: object.policy.permission(method.permission) },
                 audit: false,
-                convert: object.conversions(name),
+                ...object.conversions(name),
             }),
             { method: route.method, path: `${collection}${route.path}` },
             input,
