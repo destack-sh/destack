@@ -69,7 +69,7 @@ export class ObjectTotals {
 
     /** Count the objects of a group, absent for one it did not measure. */
     groupCount(group: ObjectGroup): number | undefined {
-        return group.by === null
+        return group.field === null
             ? this.count()
             : this.#sum(group, (each) => each.key === group.key);
     }
@@ -98,7 +98,7 @@ export class ObjectTotals {
     #isMeasured(group: ObjectGroup): boolean {
         const values = Layout.values(this.layout);
 
-        return group.chain.every(({ by }, level) => by === values[level]);
+        return group.chain.every(({ field }, level) => field === values[level]);
     }
 
     /** Read the totals of a group, or of the whole layout, absent for one it did not measure. */
@@ -118,7 +118,7 @@ export class ObjectTotals {
                 (each) =>
                     this.object.grouped(
                         this.layout,
-                        present(each.by, "a group's field"),
+                        present(each.field, "a group's field"),
                         measured.group,
                     ) === (each.value ?? null),
             ),

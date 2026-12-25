@@ -182,7 +182,7 @@ export type ObjectGroupListing = readonly ChoiceValue[] | readonly JsonObject[] 
 /** One group of a layout's objects: a value of a field, its objects, and the groups inside it. */
 export class ObjectGroup<Row extends JsonObject = ObjectRow> {
     /** The field it groups by, null for the one group of a layout grouping none. */
-    readonly by: string | null;
+    readonly field: string | null;
     /** The value, null for the objects without one of the listed values. */
     readonly value: ChoiceValue | null;
     /** The objects with the value. */
@@ -196,11 +196,11 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
 
     /** Create a group inside an outer one or none, grouping its objects further as given. */
     constructor(
-        group: Pick<ObjectGroup<Row>, "by" | "value" | "rows" | "object" | "outer">,
+        group: Pick<ObjectGroup<Row>, "field" | "value" | "rows" | "object" | "outer">,
         inner: (group: ObjectGroup<Row>) => readonly ObjectGroup<Row>[] = () => [],
     ) {
         // take the group's value and objects, then group its objects further
-        this.by = group.by;
+        this.field = group.field;
         this.value = group.value;
         this.rows = group.rows;
         this.object = group.object;
@@ -211,7 +211,7 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
     /** Create the one group of a layout grouping none. */
     static all<Row extends JsonObject>(rows: readonly Row[]): ObjectGroup<Row> {
         return new ObjectGroup({
-            by: null,
+            field: null,
             value: null,
             rows,
             object: undefined,
@@ -240,7 +240,7 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
     get chain(): readonly ObjectGroup<Row>[] {
         const outer = this.outer?.chain ?? [];
 
-        return this.by === null ? [] : [...outer, this];
+        return this.field === null ? [] : [...outer, this];
     }
 
     /** List itself and the groups inside it, each before its inner ones. */
@@ -260,7 +260,7 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
         return (
             found ??
             new ObjectGroup({
-                by: lane.by,
+                field: lane.field,
                 value: lane.value,
                 rows: [],
                 object: lane.object,
@@ -392,7 +392,7 @@ export const Layout = Object.assign(layoutSchema, {
         return [...groups].map(
             ([value, members]) =>
                 new ObjectGroup({
-                    by: field,
+                    field,
                     value,
                     rows: members,
                     object: undefined,

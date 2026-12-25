@@ -149,17 +149,17 @@ export const Choice = {
     group(
         type: ObjectType,
         layout: Layout,
-        group: Pick<ObjectGroup, "by" | "value" | "object">,
+        group: Pick<ObjectGroup, "field" | "value" | "object">,
         context: ActionContext,
         localization: Localization,
     ): Choice {
         // every object
-        if (group.by === null) {
+        if (group.field === null) {
             return Choice.none(localization, undefined);
         }
 
         // read the field the group groups by, and the type it refers to
-        const { field, by } = type.grouping(layout, group.by);
+        const { field, by } = type.grouping(layout, group.field);
         const target = field.target?.();
         const none = Choice.none(localization, field);
 

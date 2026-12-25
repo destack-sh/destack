@@ -12,8 +12,13 @@ test("key groups apart by value", () => {
     const values = [null, "null", "1", 1];
     const keys = values.map(
         (value) =>
-            new ObjectGroup({ by: "status", value, rows: [], object: undefined, outer: undefined })
-                .key,
+            new ObjectGroup({
+                field: "status",
+                value,
+                rows: [],
+                object: undefined,
+                outer: undefined,
+            }).key,
     );
 
     expect(keys).toEqual(["null", '"null"', '"1"', "1"]);
@@ -22,10 +27,10 @@ test("key groups apart by value", () => {
 test("key an inner group after its outer group", () => {
     // key the assignee's group inside the started group by both values
     const outer = new ObjectGroup(
-        { by: "status", value: "started", rows: [], object: undefined, outer: undefined },
+        { field: "status", value: "started", rows: [], object: undefined, outer: undefined },
         (group) => [
             new ObjectGroup({
-                by: "assignee",
+                field: "assignee",
                 value: "ada",
                 rows: [],
                 object: undefined,
@@ -35,7 +40,7 @@ test("key an inner group after its outer group", () => {
     );
     const [inner] = outer.groups;
 
-    expect([inner?.key, inner?.chain.map((each) => each.by)]).toEqual([
+    expect([inner?.key, inner?.chain.map((each) => each.field)]).toEqual([
         '"started"/"ada"',
         ["status", "assignee"],
     ]);

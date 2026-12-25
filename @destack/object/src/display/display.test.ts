@@ -461,8 +461,8 @@ function periodic(name: string, by: Period): Layout {
 }
 
 /** Build a group of a field's value. */
-function groupAt(by: string, value: string | null): ObjectGroup {
-    return new ObjectGroup({ by, value, rows: [], object: undefined, outer: undefined });
+function groupAt(name: string, value: string | null): ObjectGroup {
+    return new ObjectGroup({ field: name, value, rows: [], object: undefined, outer: undefined });
 }
 
 /** Title the groups of a period of the due date. */

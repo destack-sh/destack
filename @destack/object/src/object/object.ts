@@ -2200,14 +2200,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): ObjectGroup<Item>[] {
         // read the field of the level, none past the layout's last one
         const level = outer?.chain.length ?? 0;
-        const by = Layout.values(layout)[level];
-        if (by === undefined) {
+        const field = Layout.values(layout)[level];
+        if (field === undefined) {
             return [];
         }
         const values = listings[level];
 
         // bucket the rows by their value in one pass, a reference's by its identifier
-        const grouping = this.grouping(layout, by, properties);
+        const grouping = this.grouping(layout, field, properties);
         const isPlain = !grouping.name.includes(".");
         const buckets = new Map<unknown, Item[]>();
         for (const row of rows) {
@@ -2267,7 +2267,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ({ value, rows: members }) =>
                 new ObjectGroup(
                     {
-                        by,
+                        field,
                         value,
                         rows: members,
                         object: value === null ? undefined : objects.get(String(value)),
@@ -2339,7 +2339,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): [string, JsonValue][] {
         return group.chain.flatMap((each): [string, JsonValue][] => {
             // read the grouping
-            const name = present(each.by, "the field the group groups by");
+            const name = present(each.field, "the field the group groups by");
             const { field, by } = this.grouping(layout, name, properties);
 
             // take a group's value
@@ -2455,7 +2455,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // read the grouping field, an object of the group, and the key a property path names
         const { field, name } = this.grouping(
             layout,
-            present(group.by, "the field the group groups by"),
+            present(group.field, "the field the group groups by"),
             properties,
         );
         const [member] = group.rows;
