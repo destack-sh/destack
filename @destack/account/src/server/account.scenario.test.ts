@@ -23,8 +23,17 @@ import {
     STRANGER_EMAIL,
 } from "../test/index.ts";
 import { Identifier, present } from "@destack/schema";
-import { space } from "../object/space.ts";
-import { AccessContext, Caller, type Permission, principal, Role } from "@destack/access";
+import { COLLABORATOR, space } from "../object/space.ts";
+import {
+    accessRelationship,
+    AccessContext,
+    anyone,
+    Caller,
+    type Permission,
+    principal,
+    Role,
+} from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import objectPackage from "@destack/object/package";
 import { grant } from "@destack/object";
 
@@ -703,6 +712,95 @@ test("refuse recipients to other homes", async () => {
             `permission 'user.contact' is forbidden: user 'universe/${other.id}' cannot contact user 'universe/${owner.id}'`,
         ],
     });
+});
+
+test("read a person's membership from their own home alone", async () => {
+    // give a company a space, and act as the home of somebody else
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const member = await fixture.signIn("member@example.com");
+    const stranger = await fixture.signIn(STRANGER_EMAIL);
+    const { spaceId, accountId } = await fixture.createSpace(owner);
+    const homeOf = async (person: TestPerson) => {
+        const home = await fixture.personalHome(person);
+        await fixture.startIdentity(home.spaceId, home.machine);
+
+        return { ...home, client: fixture.as(home.spaceId).client(accountPackage) };
+    };
+    const [home, other] = [await homeOf(member), await homeOf(stranger)];
+    const membership = async (asked = spaceId) =>
+        await home.client.user.membership({ id: member.id, space: asked });
+
+    // let them in by a role, then by a share the space reports, and as anyone
+    const company = space.reference(accountId, spaceId);
+    const access = new TestAccess(fixture.database, fixture.environment);
+    const { relationship } = owner.client(objectPackage);
+    const found: Record<string, string | null> = { before: await membership() };
+    const role = await relationship.create({
+        object: company,
+        role: Role.VIEWER,
+        subject: member.subject,
+    });
+    found["with a role"] = await membership();
+    await relationship.delete({ scope: accountId, id: role.id });
+    found["without it"] = await membership();
+    const share = await access.replicateRelationship(company, COLLABORATOR, member.subject);
+    found["with a share"] = await membership();
+    await fixture.database.transaction(
+        async (transaction) =>
+            await transaction.delete(accessRelationship).where(eq(accessRelationship.id, share)),
+    );
+    await relationship.create({
+        object: company,
+        role: Role.VIEWER,
+        subject: anyone.reference("*", "*"),
+    });
+    found["as anyone"] = await membership();
+    found["in a home open to anyone"] = await membership(other.spaceId);
+    found["in their own home"] = await membership(home.spaceId);
+    found["in no space"] = await membership(Identifier.create("space", fixture.environment));
+
+    // delete the company's space, which they are in by a role again
+    await relationship.create({ object: company, role: Role.VIEWER, subject: member.subject });
+    found["with a role again"] = await membership();
+    await fixture.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(space.table)
+                .set({ deletedAt: 1 })
+                .where(eq(space.table.id, spaceId)),
+    );
+    found["in a deleted space"] = await membership();
+
+    // suspend them in their own home
+    await fixture.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(user.table)
+                .set({ suspendedAt: 1 })
+                .where(eq(user.table.id, member.id)),
+    );
+    found["suspended"] = await membership(home.spaceId);
+    expect(found).toEqual({
+        before: null,
+        "with a role": "member",
+        "without it": null,
+        "with a share": COLLABORATOR,
+        "as anyone": null,
+        "in a home open to anyone": null,
+        "in their own home": "member",
+        "in no space": null,
+        "with a role again": "member",
+        "in a deleted space": null,
+        suspended: null,
+    });
+
+    // refuse everybody else
+    const asked = { id: member.id, space: spaceId };
+    expect([
+        (await refusal(other.client.user.membership(asked)))[1],
+        (await refusal(owner.client(accountPackage).user.membership(asked)))[1],
+    ]).toEqual(["PERMISSION_DENIED", "PERMISSION_DENIED"]);
 });
 
 test("decide account access", async () => {

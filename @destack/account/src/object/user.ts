@@ -142,6 +142,17 @@ export const user = defineObject(
             permission: "contact",
             output: Recipient,
         }),
+        /** Read how the person is in a space, null where they are not, or only as anyone may be. */
+        membership: method.query({
+            title: t.context("action")`Read membership`,
+            permission: "contact",
+            input: schema.object({
+                /** The space. */
+                space: schema.identifier("space"),
+            }),
+            // a member has a role on the space, and a collaborator a share of something in it alone
+            output: schema.enum(["member", "collaborator"]).nullable(),
+        }),
         checkHandle: method.query({
             title: t.context("action")`Check handle`,
             permission: "read",

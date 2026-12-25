@@ -1,4 +1,6 @@
+import { accessRelationship, principal } from "@destack/access";
 import { nth, present, TimeZone, zip } from "@destack/schema";
+import { Scope } from "@destack/sync";
 import {
     Claim,
     claimTable,
@@ -9,6 +11,7 @@ import {
 } from "@destack/object";
 import { Account, account } from "../object/account.ts";
 import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
+import { COLLABORATOR, space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import { Recipient } from "../object/recipient.ts";
@@ -36,6 +39,7 @@ export const userServer: ObjectServer<typeof user> = {
 
             return Recipient.of(present(person, `the profile of ${id}`), clients);
         },
+        membership,
     },
 };
 
@@ -51,6 +55,41 @@ async function update(
     }
 
     return next();
+}
+
+/** Read how a person is in a space, null where they are not. */
+async function membership(
+    context: MethodCallOf<typeof user, "membership">,
+): Promise<ResultOf<typeof user, "membership">> {
+    // leave out a suspended or deleted person, and a deleted space
+    const { target, input, now } = context;
+    const found = await context
+        .read(space)
+        .findFirst({ where: { id: input.space, deletedAt: { isNull: true } } });
+    if (target.suspendedAt !== null || target.deletedAt !== null || found === undefined) {
+        return null;
+    }
+
+    // find a member, none while they are suspended
+    const subject = principal.user.reference(Scope.universe.id, target.id);
+    const { authorizer, snapshot } = context.authorization;
+    const access = await authorizer.resolveAssured(snapshot, found.id, subject, now);
+    if (access.isSuspended) {
+        return null;
+    } else if (access.isMember()) {
+        return "member";
+    }
+
+    // find a collaborator that the space reports
+    const shared = await context.read(accessRelationship).findFirst({
+        where: {
+            object: space.reference(found.scope, found.id),
+            relation: COLLABORATOR,
+            subject,
+        },
+    });
+
+    return shared === undefined ? null : COLLABORATOR;
 }
 
 /** Suggest a free handle to a user, past the ones accounts claim. */

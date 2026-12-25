@@ -99,6 +99,9 @@ export type SpaceResource = (typeof SPACE_RESOURCES)[number];
 /** The longest space title, in characters: a line of a sidebar with room to spare. */
 const TITLE_LENGTH = 128;
 
+/** The relation of a person with a share of something in the space. */
+export const COLLABORATOR = "collaborator";
+
 /** An isolated place for installations and their data. */
 export const space = defineObject(
     {
@@ -155,7 +158,7 @@ export const space = defineObject(
             contributes: [{ object: () => approval, relation: "approver", members: "manage" }],
             relations: {
                 guest: { subjects: [principal.user, anyone.all()], grantedBy: "manage" },
-                collaborator: { subjects: [principal.user], grantedBy: "control" },
+                [COLLABORATOR]: { subjects: [principal.user], grantedBy: "control" },
                 receiver: { subjects: [principal.machine], grantedBy: "receive" },
                 machine: { subjects: [principal.machine], grantedBy: "receive" },
                 home: { subjects: [principal.space], grantedBy: "receive" },
@@ -165,7 +168,7 @@ export const space = defineObject(
                 list: union(
                     permission("read"),
                     relation("guest"),
-                    relation("collaborator"),
+                    relation(COLLABORATOR),
                     contained(),
                 ),
                 locate: union(permission("read"), through("account", "publish")),
