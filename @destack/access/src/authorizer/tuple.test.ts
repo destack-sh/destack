@@ -2,7 +2,7 @@ import { TestDatabase } from "@destack/db/test";
 import { Digest, found, nth, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
-import { asc, type Row, sql, Table } from "@destack/db";
+import { asc, type Row, sql, Table, type SQL } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import {
     anyone,
@@ -88,6 +88,15 @@ function scopeRow(scope: string, parent: string, ancestors: string[], suspendedA
 /** Share a relationship through a link with this secret's digest, or directly. */
 function linkSecretOf(linkDigest: Digest | null) {
     return linkDigest === null ? {} : { linkDigest };
+}
+
+/** Flag each row by whether it meets some conditions, a digit for each. */
+function flags(conditions: readonly (SQL | undefined)[]): SQL<string> {
+    const digits = conditions.map(
+        (each) => sql`CASE WHEN ${each ?? sql`1 = 1`} THEN '1' ELSE '0' END`,
+    );
+
+    return sql<string>`${sql.join(digits, sql` || `)}`;
 }
 
 /** Decide some rows by their explained grants, apart from the query that decides them otherwise. */
@@ -460,18 +469,20 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                             authorizer.visibility(snapshot, permission, access, item),
                         ),
                     );
-
+                    const homes = await Promise.all(
+                        permissions.map((permission) =>
+                            authorizer.candidates(snapshot, [permission], access, {
+                                source: item,
+                                isHome: true,
+                            }),
+                        ),
+                    );
                     const flagged = await database
                         .select({
                             id: item.id,
                             scope: item.scope,
-                            candidates: sql<string>`${sql.join(
-                                visibilities.map(
-                                    ({ candidates }) =>
-                                        sql`CASE WHEN ${candidates ?? sql`1 = 1`} THEN '1' ELSE '0' END`,
-                                ),
-                                sql` || `,
-                            )}`,
+                            candidates: flags(visibilities.map(({ candidates }) => candidates)),
+                            home: flags(homes),
                         })
                         .from(item)
                         .orderBy(asc(item.id));
@@ -512,6 +523,10 @@ test.each(["rows", "a tree", "a limited tree"] as const)(
                                 differing.set(`in hand ${permission.type}.${permission.name}`, 1);
                             }
                             const isPermitted = permitted.has(position);
+                            const isHome = nth(flagged, items.indexOf(row)).home[index] === "1";
+                            if (row.scope === "personal" && isHome !== isPermitted) {
+                                differing.set(`home ${permission.type}.${permission.name}`, 1);
+                            }
                             if (isMatched !== isPermitted) {
                                 const caller = contexts.indexOf(context);
                                 const key = `${isMatched ? "too many" : "too few"} ${permission.type}.${permission.name} caller ${caller}`;
@@ -707,7 +722,7 @@ test("match the chain's rows exactly", async () => {
     const snapshot = database.snapshot();
     const access = await authorizer.resolve(snapshot, "personal", context);
     const permission = node.permission("read");
-    const matching = await authorizer.candidates(snapshot, [permission], access, item);
+    const matching = await authorizer.candidates(snapshot, [permission], access, { source: item });
     const matched = await database
         .select({ id: item.id })
         .from(item)

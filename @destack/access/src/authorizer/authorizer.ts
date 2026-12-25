@@ -757,9 +757,9 @@ export class Authorizer {
         snapshot: Snapshot,
         permissions: readonly PermissionReference[],
         access: Access,
-        source?: Table,
+        options?: Parameters<Lookup["where"]>[1],
     ): Promise<SQL> {
-        return new Lookup(this, snapshot, access).where(permissions, source);
+        return new Lookup(this, snapshot, access).where(permissions, options);
     }
 
     /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */
@@ -770,7 +770,12 @@ export class Authorizer {
         source?: Table,
     ): Promise<Visibility> {
         return {
-            candidates: await this.candidates(snapshot, [permission], access, source),
+            candidates: await this.candidates(
+                snapshot,
+                [permission],
+                access,
+                source === undefined ? {} : { source },
+            ),
             decide: async (rows) =>
                 (await this.checkRows(snapshot, permission, access, rows)).permitted,
         };

@@ -1960,7 +1960,7 @@ databaseTest("list the rows a role gives a permission on", async ({ fixture }) =
     const reached = async (name: "read" | "write") => {
         const where = await new Lookup(authorizer, snapshot, access).where(
             [node.permission(name)],
-            item,
+            { source: item },
         );
         const candidates = await database
             .select({ id: item.id })

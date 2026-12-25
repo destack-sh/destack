@@ -952,7 +952,7 @@ export class Access {
         return this.#keys(permission).some((key) => this.#waiting.has(key));
     }
 
-    /** Report whether the caller has a permission on every object in the chain. */
+    /** Report whether the caller has a permission on every object in the scope. */
     hasEverywhere(permission: PermissionReference): boolean {
         // refuse delegated grants
         if (this.permissions !== undefined) {

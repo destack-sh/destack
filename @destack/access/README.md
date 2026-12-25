@@ -231,7 +231,7 @@ export class Authorizer {
         snapshot: Snapshot,
         permissions: readonly PermissionReference[],
         access: Access,
-        source?: Table,
+        options?: Parameters<Lookup["where"]>[1],
     ): Promise<SQL>;
     /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */
     async visibility(

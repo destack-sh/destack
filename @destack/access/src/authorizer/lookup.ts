@@ -120,17 +120,36 @@ export class Lookup {
     }
 
     /** Match a table's rows the caller may have some permissions on, by default the mapped one. */
-    async where(permissions: readonly PermissionReference[], source?: Table): Promise<SQL> {
-        // match every row of a past or layered snapshot, whose hops the live database does not have
+    async where(
+        permissions: readonly PermissionReference[],
+        {
+            source,
+            isHome = false,
+        }: {
+            /** The table, under an alias where a query reads it twice. */
+            readonly source?: Table;
+            /** Whether the condition is for the rows of the caller's scope alone. */
+            readonly isHome?: boolean;
+        } = {},
+    ): Promise<SQL> {
+        // match every row of the scope for what the caller has on all of them
         const mapping = this.#authorizer.schema.requireMapping(nth(permissions, 0));
         const table = source ?? mapping.table;
+        const asked = isHome
+            ? permissions.filter((permission) => !this.#access.hasEverywhere(permission))
+            : permissions;
+        if (asked.length === 0) {
+            return Lookup.#typed(mapping, table);
+        }
+
+        // match every row of a past or layered snapshot, whose hops the live database does not have
         const { decidingTables } = this.#authorizer.schema;
         if (!(await this.#snapshot.isCurrentIn(decidingTables))) {
             return sql`true`;
         }
 
         // match every row of the chain where only rows in hand decide
-        const exact = permissions.filter((permission) => this.isExact(permission));
+        const exact = asked.filter((permission) => this.isExact(permission));
         if (exact.length === 0) {
             const chained = this.#chained(mapping, table);
 
@@ -204,9 +223,22 @@ export class Lookup {
         rows: readonly Row[],
         mapping = this.#authorizer.schema.requireMapping(permission),
     ): Promise<RowAccess> {
-        // answer every object the rows lead to once
+        // allow the rows of the scope at once where the caller has the permission on all of them
+        const isEverywhere = this.#access.hasEverywhere(permission);
+        const open = [...rows.keys()].filter(
+            (position) =>
+                !isEverywhere ||
+                TableMapping.scope(mapping, nth(rows, position)) !== this.#access.scope,
+        );
+
+        // answer every object that the others lead to once
         const climb = new Climb(this, this.#snapshot, this.#access.context);
-        const { permitted, until } = await climb.decide({ kind: "row", permission, mapping }, rows);
+        const { permitted: allowed, until } = await climb.decide(
+            { kind: "row", permission, mapping },
+            open.map((position) => nth(rows, position)),
+        );
+        const refused = new Set(open.filter((_position, index) => !allowed.has(index)));
+        const permitted = new Set([...rows.keys()].filter((position) => !refused.has(position)));
 
         // hold until the caller's access, or a relationship on the way, changes
         const next = earliest([this.#access.until, until]);
