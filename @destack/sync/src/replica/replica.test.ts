@@ -5,12 +5,14 @@ import { Recording } from "@destack/test/scenario";
 import {
     asc,
     binary,
+    boolean,
     defineTable,
     eq,
     Expression,
     Key,
     TABLE,
     text,
+    uniqueIndex,
     type Row,
     type Relation,
     type Table,
@@ -62,6 +64,25 @@ const LAG = 30_000;
 
 /** The source log of the replica scenarios. */
 const LOG = "01996ab0-0000-7000-8000-0000000000aa";
+
+/** Views of a folder, one of them its default. */
+const view = defineTable(
+    "view",
+    {
+        /** The view's key. */
+        id: text("id").primaryKey(),
+        /** The folder the view lists. */
+        scope: text("scope").notNull(),
+        /** Whether the folder opens with it. */
+        isDefault: boolean("is_default").notNull(),
+    },
+    {
+        log: {},
+        constraints: (table) => [
+            uniqueIndex("view_default").on(table.scope).where({ isDefault: true }),
+        ],
+    },
+);
 
 /** The rows of a feed's page in the paging scenarios, a few to cross pages with few rows. */
 const PAGE_SIZE = 4;
@@ -2006,6 +2027,45 @@ test("replace a moved unique row", async () => {
     }).toEqual({ labels: ["l2"], keys: [`left ${Key.name(label, { id: "l2" })}`] });
 });
 
+test("move a unique value under a condition between two rows", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    // follow a folder whose first of two views is its default
+    const local = await openReplica({ simulation, tables: [view, ...replicaTables] });
+    const views = new Replica({ name: "views", scope: "inbox", tables: [view] });
+    await views.register(local, {
+        subscription: inboxSubscription(views.name),
+        audience: "contained",
+        direction: "pull",
+    });
+    await replicate(views, local, [
+        {
+            reset: true,
+            complete: true,
+            changes: [viewChange("insert", "v1", true), viewChange("insert", "v2", false)],
+            position: inboxPosition(1),
+        },
+    ]);
+
+    // make the second view the default, the page writing it before the first gives the place up
+    await replicate(views, local, [
+        {
+            reset: false,
+            complete: true,
+            changes: [viewChange("update", "v2", true), viewChange("update", "v1", false)],
+            position: inboxPosition(2),
+        },
+    ]);
+    expect(
+        await local
+            .select({ id: view.id, isDefault: view.isDefault })
+            .from(view)
+            .orderBy(asc(view.id)),
+    ).toEqual([
+        { id: "v1", isDefault: false },
+        { id: "v2", isDefault: true },
+    ]);
+});
+
 test("replace a moved unique row keyed by a composite", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // include one member in a replica
@@ -2320,6 +2380,15 @@ function labelChange(operation: "insert" | "delete", id: string) {
         table: label[TABLE].sqlName,
         operation,
         row: label[TABLE].encode({ id, scope: "inbox", name: "red" }),
+    };
+}
+
+/** Build a change of a view of the inbox, its default or another. */
+function viewChange(operation: "insert" | "update", id: string, isDefault: boolean) {
+    return {
+        table: view[TABLE].sqlName,
+        operation,
+        row: view[TABLE].encode({ id, scope: "inbox", isDefault }),
     };
 }
 
