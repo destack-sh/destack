@@ -223,7 +223,7 @@ class OtlpDecoder {
         for (const { scope, logRecords } of groups) {
             for (const record of logRecords) {
                 // read a visit, an action or a session's end by its reserved name, else a log record
-                const read = await this.#record(record);
+                const read = await this.#record(record, scope);
                 if (read.name === VISIT_EVENT) {
                     events.visit.push(this.#visit(read, await this.#identity(kinds.visit, read)));
                 } else if (read.name === ACTION_EVENT) {
@@ -401,7 +401,7 @@ class OtlpDecoder {
         const start = microseconds(point.startTimeUnixNano ?? point.timeUnixNano);
         const kept = keyOf(attributesOf(point.attributes));
         const id = await this.#identity(kinds.metric, {
-            contents: [time, metric.name, kept, start],
+            contents: [scope, time, metric.name, kept, start],
         });
 
         return {
@@ -424,7 +424,7 @@ class OtlpDecoder {
     }
 
     /** Read what every log record has. */
-    async #record(record: OtlpLogRecord): Promise<OtlpRecord> {
+    async #record(record: OtlpLogRecord, scope: Instrumentation): Promise<OtlpRecord> {
         // require the event name and the time
         const time = record.timeUnixNano ?? record.observedTimeUnixNano;
         const name =
@@ -447,10 +447,7 @@ class OtlpDecoder {
         const trace = presentText(record.traceId);
         const split = this.#split(attributesOf(record.attributes));
 
-        // collect the contents that identify it
-        const contents = [at, name, trace, record.spanId, text, record.attributes];
-
-        return { name, at, contents, text, trace, split };
+        return { name, at, contents: [scope, record], text, trace, split };
     }
 
     /** Read a log record as a log event. */
