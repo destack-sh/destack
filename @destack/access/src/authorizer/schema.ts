@@ -12,7 +12,7 @@ import {
 } from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { Identifier, schema } from "@destack/schema";
+import { Digest, type DigestCrypto, Format, Identifier, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { relationsOf, type Policy } from "../declare/policy.ts";
 import { PermissionReference } from "../declare/permission.ts";
@@ -36,6 +36,12 @@ import { RolePermission } from "../role/role.ts";
 import type { RoleGrant } from "../role/grant.ts";
 import { Graph } from "./graph.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
+
+/** How rules decide access: a changed decision takes a raised number, so replicas start over. */
+export const DECISION_FORMAT = new Format("@destack/access", "decision", { current: 1, oldest: 1 });
+
+/** The digits of a rule's digest: 64 bits, as a replica carries one for each type. */
+const RULE_DIGEST_LENGTH = 16;
 
 /** The expressions that read the caller and its request alone, the same on every row. */
 const ROWLESS_EXPRESSIONS: ReadonlySet<AccessExpression["kind"]> = new Set([
@@ -192,6 +198,9 @@ export class AccessSchema {
 
     /** Whether the database stores installations, whose packages' types they act on. */
     readonly #isInstalled: boolean;
+
+    /** The digest of each type's rule, by the digest of the type, once read. */
+    #rules: Promise<Readonly<Record<string, string>>> | undefined;
 
     /** The effective expression of each permission read so far, by permission key. */
     readonly #expressions = new Map<string, AccessExpression>();
@@ -1009,6 +1018,22 @@ export class AccessSchema {
     /** Return the policies in registration order. */
     policies(): Policy[] {
         return [...this.#policies.values()];
+    }
+
+    /** Digest the rule of each type, by the digest of the type. */
+    rules(crypto: DigestCrypto): Promise<Readonly<Record<string, string>>> {
+        const digest = async (value: unknown) =>
+            (await Digest.json(value, crypto)).slice(0, RULE_DIGEST_LENGTH);
+        this.#rules ??= Promise.all(
+            [...this.#policies].map(
+                async ([key, { definition }]): Promise<readonly [string, string]> => [
+                    await digest(key),
+                    await digest([DECISION_FORMAT.tag, definition]),
+                ],
+            ),
+        ).then((rules) => Object.fromEntries<string>(rules));
+
+        return this.#rules;
     }
 
     /** Resolve a permission without accepting inherited JavaScript properties. */
