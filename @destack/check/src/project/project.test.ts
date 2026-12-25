@@ -149,8 +149,8 @@ function countTest(count: number): string {
     ].join("\n");
 }
 
-test("run the tests of a folder beside a file, and refuse a path without any", async () => {
-    // write a passing test, and a failing one in a folder
+test("run tests by file and folder", async () => {
+    // write a passing and a failing test
     const directory = await scratchPackage({
         "src/count.test.ts": countTest(1),
         "src/add/add.test.ts": countTest(2),
@@ -159,7 +159,7 @@ test("run the tests of a folder beside a file, and refuse a path without any", a
     const run = async (...files: readonly string[]) =>
         await project.test({ files }).catch((error: unknown) => String(error));
 
-    // expect the folder to fail, and an unknown path to be refused
+    // expect the failure, and an error for an unknown path
     const missing = "path 'src/other.test.ts' is invalid: no selected test is there";
     expect([
         await run("src/count.test.ts"),
