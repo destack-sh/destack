@@ -200,9 +200,25 @@ test("refuse a child of a missing parent", async () => {
     );
     const shelved = await create(kept.id);
     const refused = await refusal(create(missing));
-    expect([shelved.parent.id, refused]).toEqual([
+
+    // refuse one on a shelf of another space
+    const elsewhere = schema.identifier("shelf").parse(`shelf-${Uuid.v7(world)}`);
+    const now = world.clock.now();
+    const row = Table.values(shelf.table, {
+        id: elsewhere,
+        scope: "space-01996ab0-0000-7000-8000-000000000002",
+        createdAt: now,
+        updatedAt: now,
+        name: "Poetry",
+    });
+    await storage.database.transaction(
+        async (transaction) =>
+            await transaction.insert(shelf.table).values(Table.completeRow(shelf.table, row)),
+    );
+    expect([shelved.parent.id, refused, await refusal(create(elsewhere))]).toEqual([
         kept.id,
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `shelf '${missing}' not found`],
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `shelf '${elsewhere}' not found`],
     ]);
 });
 
