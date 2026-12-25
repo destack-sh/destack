@@ -5,10 +5,14 @@ import { configureApplication } from "./application.ts";
 import { CHECKOUT } from "./checkout.ts";
 import { releaseVersion } from "./distribution.ts";
 
-/** Run the native shell with the local profile and its icons, on a device's variables. */
+/** The exit status of a process that SIGTERM ended: 128 and the signal's number 15. */
+const TERMINATED = 143;
+
+/** Run the native shell with the local profile and a device's variables until a signal. */
 export async function developDistribution(
     environment: Environment<HostCapability>,
     device: Readonly<Record<string, string>> = {},
+    signal?: AbortSignal,
 ): Promise<void> {
     // isolate generated native configuration
     const { files, process } = environment;
@@ -41,9 +45,10 @@ export async function developDistribution(
             stdin: "inherit",
             stdout: "inherit",
             stderr: "inherit",
+            ...(signal === undefined ? {} : { signal, outcomes: [TERMINATED] }),
         });
         const code = await child.exited;
-        if (code !== 0) {
+        if (code !== 0 && signal?.aborted !== true) {
             throw new Error(`desktop exited with status '${code}'`);
         }
     } finally {
