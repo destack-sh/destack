@@ -117,6 +117,8 @@ export class Virtualizer {
     readonly #settings: Accessor<ReturnType<typeof settingsOf>>;
     /** Replace some of the engine's settings. */
     readonly #update: (settings: VirtualizerSettings) => void;
+    /** Whether the engine scrolls smoothly to a place. */
+    #isSmooth = false;
 
     /** Follow which items are in view as their element or the window scrolls. */
     constructor(options: VirtualizerOptions) {
@@ -130,7 +132,11 @@ export class Virtualizer {
             ...fixedOf(options),
             ...INERT,
             measureElement: measureShown,
-            onChange: () => setRevision((count) => count + 1),
+            onChange: () => {
+                // end a smooth scroll with the scrolling
+                this.#isSmooth &&= this.#core.isScrolling;
+                setRevision((count) => count + 1);
+            },
         };
 
         // scroll an element where one is given, the window otherwise
@@ -141,20 +147,26 @@ export class Virtualizer {
                 getScrollElement: () => (typeof window === "undefined" ? null : window),
                 observeElementRect: virtual.observeWindowRect,
                 observeElementOffset: virtual.observeWindowOffset,
-                scrollToFn: virtual.windowScroll,
+                scrollToFn: (offset, scroll, engine) => {
+                    this.#isSmooth = scroll.behavior === "smooth";
+                    virtual.windowScroll(offset, scroll, engine);
+                },
             });
             this.#core = core;
-            this.#update = (settings) => core.setOptions({ ...core.options, ...settings });
+            this.#update = (settings) => Virtualizer.#replace(core, settings);
         } else {
             const core = new virtual.Virtualizer<HTMLElement, Element>({
                 ...shared,
                 getScrollElement: () => untrack(scrollElement) ?? null,
                 observeElementRect: virtual.observeElementRect,
                 observeElementOffset: virtual.observeElementOffset,
-                scrollToFn: virtual.elementScroll,
+                scrollToFn: (offset, scroll, engine) => {
+                    this.#isSmooth = scroll.behavior === "smooth";
+                    virtual.elementScroll(offset, scroll, engine);
+                },
             });
             this.#core = core;
-            this.#update = (settings) => core.setOptions({ ...core.options, ...settings });
+            this.#update = (settings) => Virtualizer.#replace(core, settings);
         }
 
         // give the engine its settings as they change, measuring again under a new estimate
@@ -197,6 +209,54 @@ export class Virtualizer {
         onCleanup(this.#core._didMount());
     }
 
+    /** Replace some of an engine's settings, staying at the row in view once it scrolled. */
+    static #replace<Scroller extends HTMLElement | Window>(
+        core: virtual.Virtualizer<Scroller, Element>,
+        settings: VirtualizerSettings,
+    ): void {
+        // ask setOptions to stay at the row in view once past the first item
+        const options = { ...core.options, ...settings };
+        const { anchorTo } = options;
+        const isPast = (core.scrollOffset ?? 0) > options.scrollMargin;
+        const isStaying = isPast && !Virtualizer.#isMoved(core, options);
+        core.setOptions({ ...options, anchorTo: isStaying ? "end" : anchorTo });
+
+        // restore anchorTo, which setOptions reads only during the call and resizes read after
+        core.options.anchorTo = anchorTo;
+    }
+
+    /** Report whether the row in view moves further than the row after it. */
+    static #isMoved<Scroller extends HTMLElement | Window>(
+        core: virtual.Virtualizer<Scroller, Element>,
+        next: Pick<virtual.VirtualizerOptions<Scroller, Element>, "count" | "getItemKey">,
+    ): boolean {
+        // find the row in view and the one after it
+        const row = core.getVirtualItemForOffset(core.scrollOffset ?? 0);
+        const after = row === undefined ? undefined : core.measurementsCache[row.index + 1];
+        if (row === undefined || after === undefined) {
+            return false;
+        }
+
+        // find where both go
+        let rowIndex: number | undefined;
+        let afterIndex: number | undefined;
+        for (let index = 0; index < next.count; index++) {
+            const key = next.getItemKey?.(index) ?? index;
+            if (key === row.key) {
+                rowIndex = index;
+            } else if (key === after.key) {
+                afterIndex = index;
+            }
+
+            // compare how far each goes
+            if (rowIndex !== undefined && afterIndex !== undefined) {
+                return Math.abs(rowIndex - row.index) > Math.abs(afterIndex - after.index);
+            }
+        }
+
+        return false;
+    }
+
     /** Follow the engine's settings and each change it reports. */
     #read(): void {
         this.#settings();
@@ -208,6 +268,15 @@ export class Virtualizer {
         this.#read();
 
         return this.#core.getVirtualItems();
+    }
+
+    /** Read how far a touch shifts the items before their places until it ends, in pixels. */
+    shift(): number {
+        const [item] = this.items();
+
+        return item === undefined
+            ? 0
+            : nth(this.#core.measurementsCache, item.index).start - item.start;
     }
 
     /** Replace the room a scroll to an item leaves before it, in pixels. */
@@ -330,6 +399,12 @@ export class Virtualizer {
             // measure the element in place, which has its index in `data-index`
             this.#core.measureElement(mounted);
 
+            // measure it at once while the person scrolls, which the engine puts off
+            if (this.#core.isScrolling && !this.#isSmooth) {
+                const index = this.#core.indexFromElement(mounted);
+                this.#core.resizeItem(index, measureShown(mounted, undefined, this.#core));
+            }
+
             // stop measuring it once the flush that unmounts it takes it out of the document
             return () => queueMicrotask(() => this.#core.measureElement(null));
         });
@@ -414,10 +489,10 @@ function settingsOf(options: VirtualizerOptions) {
 }
 
 /** Measure an item's element, one that is not shown keeping the size it had or its estimate. */
-function measureShown<Scroller extends HTMLElement | Window>(
+function measureShown(
     element: Element,
     entry: ResizeObserverEntry | undefined,
-    core: virtual.Virtualizer<Scroller, Element>,
+    core: Parameters<typeof virtual.measureElement<Element>>[2],
 ): number {
     // take the size of an element that has a box
     const size = virtual.measureElement(element, entry, core);
