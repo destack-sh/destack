@@ -48,9 +48,6 @@ import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
-/** The space's relation for a person with a share in it. */
-const COLLABORATOR = "collaborator";
-
 /** An assignment's placement, the space of which its change touches. */
 const ASSIGNMENT_PLACEMENT: Relation = {
     table: accountObject.placement.table,
@@ -640,7 +637,7 @@ export class SpaceProjector {
         const collaborators = await reader.read(relationship.table).findMany({
             where: {
                 object: { type: accountObject.space.name, id: row.id },
-                relation: COLLABORATOR,
+                relation: accountObject.COLLABORATOR,
                 subject: { type: user },
             },
         });
@@ -651,7 +648,7 @@ export class SpaceProjector {
         const added = [...wanted.difference(known)].map((subjectId) =>
             relationship.call("touch", {
                 object,
-                relation: COLLABORATOR,
+                relation: accountObject.COLLABORATOR,
                 subject: principal.user.reference(Scope.universe.id, subjectId),
             }),
         );
