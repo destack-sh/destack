@@ -707,7 +707,7 @@ test("match the chain's rows exactly", async () => {
     const snapshot = database.snapshot();
     const access = await authorizer.resolve(snapshot, "personal", context);
     const permission = node.permission("read");
-    const matching = await authorizer.candidates(snapshot, permission, access, item);
+    const matching = await authorizer.candidates(snapshot, [permission], access, item);
     const matched = await database
         .select({ id: item.id })
         .from(item)

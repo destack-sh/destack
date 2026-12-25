@@ -15,7 +15,7 @@ import {
     type Table,
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { present, schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/permission.ts";
 import { GrantPermission } from "../grant/permission.ts";
@@ -86,6 +86,8 @@ export class Lookup {
     readonly #stored: (table: Table) => SQL;
     /** The number of tables named so far. */
     #aliases = 0;
+    /** Whether each row is open, which its condition refers to by name, by the row's table. */
+    readonly #opened = new Map<Table, { readonly name: SQL; readonly reach: SQL }>();
     /** The sets of objects that the statement goes through, by what they are. */
     readonly #sets = new Map<string, ObjectSet>();
     /** The scopes of the chain with each permission of their enclosing objects, read once. */
@@ -116,10 +118,10 @@ export class Lookup {
         this.#access = access;
     }
 
-    /** Match a table's rows the caller may have a permission on, the mapped table by default. */
-    async where(permission: PermissionReference, source?: Table): Promise<SQL> {
+    /** Match a table's rows the caller may have some permissions on, by default the mapped one. */
+    async where(permissions: readonly PermissionReference[], source?: Table): Promise<SQL> {
         // match every row of a past or layered snapshot, whose hops the live database does not have
-        const mapping = this.#authorizer.schema.requireMapping(permission);
+        const mapping = this.#authorizer.schema.requireMapping(nth(permissions, 0));
         const table = source ?? mapping.table;
         const { decidingTables } = this.#authorizer.schema;
         if (!(await this.#snapshot.isCurrentIn(decidingTables))) {
@@ -127,15 +129,22 @@ export class Lookup {
         }
 
         // match every row of the chain where only rows in hand decide
-        if (!this.isExact(permission)) {
+        const exact = permissions.filter((permission) => this.isExact(permission));
+        if (exact.length === 0) {
             const chained = this.#chained(mapping, table);
 
             return sql`(${Lookup.#typed(mapping, table)} AND ${chained === "all" ? sql`true` : chained})`;
         }
 
         // write each set of objects that the condition goes through once, and refer to it by name
-        this.#authorizer.schema.requireFollowable(permission);
-        const condition = await this.#condition(permission, mapping, table);
+        const conditions = await Promise.all(
+            exact.map(async (permission) => {
+                this.#authorizer.schema.requireFollowable(permission);
+
+                return await this.#condition(permission, mapping, table);
+            }),
+        );
+        const condition = this.#withOpen(table, sql.join(conditions, sql` AND `));
 
         // take the sets in the order they were met, as selecting one may add others
         const sets: SQL[] = [];
@@ -144,7 +153,7 @@ export class Lookup {
         }
 
         return sets.length === 0
-            ? condition
+            ? sql`(${condition})`
             : sql`EXISTS (WITH RECURSIVE ${sql.join(sets, sql`, `)} SELECT 1 WHERE ${condition})`;
     }
 
@@ -328,7 +337,7 @@ export class Lookup {
                 const reach = await over.#answer({ kind, permission, mapping, arrow }, row);
 
                 return sql`SELECT ${position} AS position FROM (${hand}) AS ${Lookup.#named(row)}
-                    WHERE ${reach === "all" ? sql`true` : reach}`;
+                    WHERE ${reach === "all" ? sql`true` : over.#withOpen(row, reach)}`;
             },
             schema.object({ position: schema.number() }),
         );
@@ -849,7 +858,7 @@ export class Lookup {
                     WHERE ${TableMapping.scopeColumn(root, source)} = ${up}.scope
                         AND ${TableMapping.column(root, source.id)} = ${up}.id
                         AND ${Lookup.#typed(source, root)}
-                        AND ${allowed === "all" ? sql`true` : allowed}
+                        AND ${allowed === "all" ? sql`true` : this.#withOpen(root, allowed)}
                 ))`;
             }),
         );
@@ -857,8 +866,32 @@ export class Lookup {
         return Lookup.#union([...reached, this.#climbed(up, starts, steps, roots)]);
     }
 
-    /** Reach the rows that are neither limited nor in a limited object, at any depth. */
+    /** Reach the rows that are neither limited nor in a limited object, decided once for a row. */
     #open(mapping: TableMapping, row: Table): Reach {
+        // decide the row on the first question
+        const reach = this.#opened.has(row) ? "all" : this.#openAt(mapping, row);
+        if (reach !== "all") {
+            const name = sql`${sql.identifier(`access_open_${this.#opened.size}`)}`;
+            this.#opened.set(row, { name, reach });
+        }
+
+        // refer to the answer, which `#withOpen` selects around the row's condition
+        const open = this.#opened.get(row);
+
+        return open === undefined ? "all" : sql`${open.name}.is_open`;
+    }
+
+    /** Select whether a row is open once around a condition on it, where the condition asks. */
+    #withOpen(row: Table, condition: SQL): SQL {
+        const open = this.#opened.get(row);
+
+        return open === undefined
+            ? condition
+            : sql`EXISTS (SELECT 1 FROM (SELECT ${open.reach} AS is_open) AS ${open.name} WHERE ${condition})`;
+    }
+
+    /** Match a row that is neither limited nor in a limited object, at any depth. */
+    #openAt(mapping: TableMapping, row: Table): Reach {
         // require the row itself to be open
         const limit = this.#limit(mapping, row);
         const conditions: Reach[] = limit === undefined ? [] : [sql`NOT coalesce(${limit}, false)`];
@@ -885,7 +918,7 @@ export class Lookup {
         const isNone = sql`NOT coalesce(${Lookup.#follows(arrow, row)}, false)`;
         this.#record(target.table);
         const container = this.#alias(target.table, "access_candidate_container");
-        const open = this.#open(target, container);
+        const open = this.#openAt(target, container);
 
         return sql`(${isNone} OR EXISTS (
             SELECT 1 FROM ${this.#from(container)}
@@ -1502,7 +1535,10 @@ export class Lookup {
         column: string,
         isPropagated = false,
     ): SQL {
-        const of = [PermissionReference.key(permission), Lookup.#typeKey(target), column];
+        // key the roles of a grant instead of its permission, which many permissions share
+        const by =
+            kind === "role" ? this.#roleKey(permission) : PermissionReference.key(permission);
+        const of = [by, Lookup.#typeKey(target), column];
         const name = this.#set(kind, [...of, isPropagated], () =>
             this.#select(
                 target,
@@ -1534,7 +1570,7 @@ export class Lookup {
         return sql`SELECT ${TableMapping.scopeColumn(row, target)}, ${TableMapping.column(row, column)}
             FROM ${this.#from(row)}
             WHERE ${Lookup.#typed(target, row)} AND ${propagated}
-                AND ${reached === "all" ? sql`true` : reached}`;
+                AND ${reached === "all" ? sql`true` : this.#withOpen(row, reached)}`;
     }
 
     /** Reach the rows of the chain's scopes whose enclosing objects give a permission. */
@@ -1737,7 +1773,7 @@ export class Lookup {
                           parent,
                           mapping,
                           row,
-                          `role ${PermissionReference.key(permission)}`,
+                          `role ${this.#roleKey(permission)}`,
                           grant,
                       ),
                   ]
@@ -1809,7 +1845,7 @@ export class Lookup {
                 AND NOT ${Relationship.insideCondition(relationship)}
                 AND ${this.#matching(relationship)}
                 ${isMember ? sql`` : sql`AND NOT ${relationship.isMemberOnly}`}`;
-        const of = [PermissionReference.key(permission), Lookup.#typeKey(mapping)];
+        const of = [this.#roleKey(permission), Lookup.#typeKey(mapping)];
         const objects = this.#isInHand
             ? select
             : sql`SELECT scope, id FROM ${this.#set("grant", of, async () => select)}`;
@@ -1818,6 +1854,15 @@ export class Lookup {
         return resolved.length === 0
             ? stored
             : sql`(${stored} OR ${listed(id, sql`${JSON.stringify(resolved)}`)})`;
+    }
+
+    /** Key a permission by the roles that give it to the caller, which many permissions share. */
+    #roleKey(permission: PermissionReference): string {
+        const bound = this.#access.bindings.filter((binding) =>
+            this.#access.binds({ id: binding.roleId, binding: binding.id, permission }),
+        );
+
+        return JSON.stringify([this.#access.roles(permission), bound.map(({ id }) => id)]);
     }
 
     /** List the scopes the caller has a grant of the permission on. */

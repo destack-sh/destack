@@ -226,10 +226,10 @@ export class Authorizer {
         target: ObjectReference,
         access: Access,
     ): Promise<Explanation>;
-    /** Match a table's rows a caller may have a permission on: a superset `checkRows` decides. */
+    /** Match a superset of a table's rows a caller has some permissions on, for `checkRows`. */
     candidates(
         snapshot: Snapshot,
-        permission: PermissionReference,
+        permissions: readonly PermissionReference[],
         access: Access,
         source?: Table,
     ): Promise<SQL>;

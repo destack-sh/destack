@@ -752,14 +752,14 @@ export class Authorizer {
         return new Lookup(this, snapshot, access).isExact(permission);
     }
 
-    /** Match a table's rows a caller may have a permission on: a superset `checkRows` decides. */
+    /** Match a superset of a table's rows a caller has some permissions on, for `checkRows`. */
     candidates(
         snapshot: Snapshot,
-        permission: PermissionReference,
+        permissions: readonly PermissionReference[],
         access: Access,
         source?: Table,
     ): Promise<SQL> {
-        return new Lookup(this, snapshot, access).where(permission, source);
+        return new Lookup(this, snapshot, access).where(permissions, source);
     }
 
     /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */
@@ -770,7 +770,7 @@ export class Authorizer {
         source?: Table,
     ): Promise<Visibility> {
         return {
-            candidates: await this.candidates(snapshot, permission, access, source),
+            candidates: await this.candidates(snapshot, [permission], access, source),
             decide: async (rows) =>
                 (await this.checkRows(snapshot, permission, access, rows)).permitted,
         };
