@@ -283,7 +283,7 @@ export class TreeJoin extends Input {
             isAccess ||
             before === null ||
             after === null ||
-            Order.missingFirst(before[this.#column], after[this.#column]) !== 0 ||
+            Order.compareValues(before[this.#column], after[this.#column]) !== 0 ||
             (await this.#passes(before, run)) !== (await this.#passes(after, run));
         const images = isMoved
             ? [before, after].filter((image): image is Row => image !== null)

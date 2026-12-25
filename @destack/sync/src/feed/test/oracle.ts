@@ -482,7 +482,7 @@ function rolledUp(rollup: RelationRollup, rows: readonly Row[], table: Table): C
 
         return measure === "sum" ? total : total / values.length;
     }
-    const sorted = values.toSorted((left, right) => Order.missingFirst(left, right));
+    const sorted = values.toSorted((left, right) => Order.compareValues(left, right));
 
     return nth(sorted, measure === "min" ? 0 : sorted.length - 1);
 }
@@ -717,15 +717,18 @@ function traverse(
 function endOf(rows: readonly Row[], end: RollupEnd, by: string, table: Table): Row | undefined {
     // compare by the order column, then the key
     const columns = [by, ...table[TABLE].key];
+    const direction = end === "last" ? "desc" : "asc";
     const order = (left: Row, right: Row) =>
         columns
-            .map((column) => Order.missingFirst(left[column] ?? null, right[column] ?? null))
+            .map((column) =>
+                Order.compareValues(left[column] ?? null, right[column] ?? null, direction),
+            )
             .find((compared) => compared !== 0) ?? 0;
 
     // take the row at the end
     const sorted = rows.toSorted(order);
 
-    return end === "last" ? sorted.at(-1) : sorted[0];
+    return sorted[0];
 }
 
 /** Find a table's first key column. */
@@ -764,7 +767,7 @@ function measured(table: Table, measure: Measure, rows: readonly Row[]): Scalar 
     const sum = exactSum(values.map(Number));
     const direction = measure.function === "min" ? -1 : 1;
     const extreme = values.reduce((best, value) =>
-        Math.sign(Order.missingFirst(value, best)) === direction ? value : best,
+        Math.sign(Order.compareValues(value, best)) === direction ? value : best,
     );
 
     // sum, average or take the extreme

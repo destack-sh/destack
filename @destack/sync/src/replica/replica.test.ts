@@ -1333,9 +1333,9 @@ test("page rows with retained measures in the database's order", async () => {
     }
 
     // select the same tasks and counts in both ways
-    const ascending = ["a", "b", "c", "d", "e:2", "f", "g", "h", "i", "j:1"];
+    const ascending = ["c", "d", "e:2", "f", "g", "h", "i", "j:1", "a", "b"];
     const descending = ["j:1", "i", "h", "g", "e:2", "f", "d", "c", "a", "b"];
-    const pointed = ["c", "f", "i", "b", "e:2", "h", "a", "d", "g", "j:1"];
+    const pointed = ["c", "f", "i", "e:2", "h", "b", "d", "g", "a", "j:1"];
     expect(pages).toEqual([
         [ascending, ascending],
         [descending, descending],
@@ -1374,8 +1374,8 @@ test("page rows with retained measures as of the first page", async () => {
 
     // move a read task to the end and an unread one to the start, close one and add one
     await local.transaction(async (transaction) => {
-        await transaction.update(task).set({ title: "\u{1F680}" }).where(eq(task.id, "a"));
-        await transaction.update(task).set({ title: null }).where(eq(task.id, "h"));
+        await transaction.update(task).set({ title: null }).where(eq(task.id, "c"));
+        await transaction.update(task).set({ title: "" }).where(eq(task.id, "h"));
         await transaction.update(task).set({ state: "done" }).where(eq(task.id, "g"));
         await transaction.insert(task).values({ ...TITLED, id: "l", title: "apple" });
     });
@@ -1385,8 +1385,6 @@ test("page rows with retained measures as of the first page", async () => {
         // read every page
     }
     expect(repliesOf(await dataflow.read("tasks"))).toEqual([
-        "a",
-        "b",
         "c",
         "d",
         "e:2",
@@ -1395,6 +1393,8 @@ test("page rows with retained measures as of the first page", async () => {
         "h",
         "i",
         "j:1",
+        "a",
+        "b",
     ]);
 });
 
@@ -1423,8 +1423,8 @@ test("read rows with retained measures apart from rows with their own", async ()
         repliesOf(await retained.read("tasks")),
         repliesOf(await counted.read("tasks")),
     ]).toEqual([
-        ["a", "b", "c", "d", "e:2", "f", "g", "h", "i", "j:1"],
-        ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+        ["c", "d", "e:2", "f", "g", "h", "i", "j:1", "a", "b"],
+        ["c", "d", "e", "f", "g", "h", "i", "j", "a", "b"],
     ]);
 });
 

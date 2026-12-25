@@ -1367,6 +1367,37 @@ test("resume stateful queries with a snapshot at the head", async () => {
     });
 });
 
+test("reset a limited query on resume", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [project, task]);
+    const queries = {
+        first: { table: task, scopes: ["inbox"], orderBy: { rank: "asc" }, limit: 2 },
+    } satisfies Record<string, Query>;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(project).values({ id: "home", scope: "inbox", name: "Home" });
+        await transaction
+            .insert(task)
+            .values([taskOf("a", "home", 1), taskOf("b", "home", 2), taskOf("c", "home", 3)]);
+    });
+
+    // follow the first rows, then resume without a change
+    const signal = AbortSignal.timeout(5000);
+    const changes = await take(feed.subscribe(queries, undefined, signal), isComplete);
+    const after = nth(changes, -1).position;
+    const resumed = await Array.fromAsync(
+        feed.subscribe(queries, after, signal, { drain: AbortSignal.abort() }),
+    );
+
+    expect({
+        openings: simulation.telemetry.logs
+            .map((record) => record.attributes["destack.stream.opening"])
+            .filter((opening) => opening !== undefined),
+        reset: resumed[0]?.reset,
+        rows: replayed(resumed),
+    }).toEqual({ openings: ["stateful"], reset: true, rows: replayed(changes) });
+});
+
 test("skip the advance span on unwatched commits", async () => {
     // open a feed over an inbox with one project
     const simulation = testSimulation({ seed: 1, start: START });

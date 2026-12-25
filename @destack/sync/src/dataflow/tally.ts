@@ -7,6 +7,7 @@ import {
     max,
     min,
     type SQL,
+    type Direction,
     Order,
     type Scalar,
     type Row,
@@ -334,16 +335,17 @@ export class Tally implements Result {
 
         // follow each end measure's row
         for (const [name, measure] of this.#endMeasures) {
-            const direction = measure.function === "last" ? 1 : -1;
+            const direction = measure.function === "last" ? "desc" : "asc";
             const order = this.#endOrder(row, measure);
             const end = this.#ends.get(name);
-            const compared = end === undefined ? undefined : Tally.#compareOrders(order, end.order);
+            const difference =
+                end === undefined ? undefined : Tally.#compareOrders(order, end.order, direction);
             // take a row past the end in
-            if (sign > 0 && (compared === undefined || Math.sign(compared) === direction)) {
+            if (sign > 0 && (difference === undefined || difference < 0)) {
                 this.#ends.set(name, { order, value: row[measure.column] ?? null });
             }
             // drop the end as its row leaves
-            else if (sign < 0 && compared === 0) {
+            else if (sign < 0 && difference === 0) {
                 this.#ends.delete(name);
                 isExact = false;
             }
@@ -359,12 +361,16 @@ export class Tally implements Result {
         return [measure.by, ...keys].map((column) => row[column] ?? null);
     }
 
-    /** Compare two end orders, missing values first. */
-    static #compareOrders(left: readonly ColumnValue[], right: readonly ColumnValue[]): number {
+    /** Compare two end orders in a direction, missing values last. */
+    static #compareOrders(
+        left: readonly ColumnValue[],
+        right: readonly ColumnValue[],
+        direction: Direction,
+    ): number {
         for (const [index, value] of left.entries()) {
-            const compared = Order.missingFirst(value, right[index] ?? null);
-            if (compared !== 0) {
-                return compared;
+            const difference = Order.compareValues(value, right[index] ?? null, direction);
+            if (difference !== 0) {
+                return difference;
             }
         }
 

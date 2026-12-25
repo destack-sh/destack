@@ -619,7 +619,7 @@ export class Selection extends Pipeline {
     static #isSameValues(left: readonly unknown[], right: readonly unknown[]): boolean {
         return (
             left.length === right.length &&
-            left.every((value, index) => Order.missingFirst(value, right[index]) === 0)
+            left.every((value, index) => Order.compareValues(value, right[index]) === 0)
         );
     }
 }
