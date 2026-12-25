@@ -161,7 +161,6 @@ export class Node {
         this.#fields = Namespace.fields(table, { extras: this.extras });
         this.where = this.resolve(condition);
         this.#selection = { AND: [Node.scoped(scopes), condition] };
-        this.selection = this.#describeSelection(query, condition);
 
         // order and limit the rows
         this.orderBy = table[TABLE].order(query.orderBy ?? {});
@@ -207,6 +206,7 @@ export class Node {
             );
         }
         this.permission = permission ?? readGuards[0];
+        this.selection = this.#describeSelection(query, condition);
     }
 
     /** Read the permission a root query names, absent for any other node. */
@@ -249,7 +249,7 @@ export class Node {
             query.orderBy ?? {},
             "on" in query ? Node.#describePath(query.on) : null,
             this.#followed(condition),
-            Node.#permission(query, this.parent) ?? null,
+            this.permission ?? null,
         ]);
     }
 

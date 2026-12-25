@@ -9,8 +9,19 @@ import {
     type Match,
     type Row,
     type Change,
+    type LogPosition,
 } from "@destack/db";
 import { type Audience, Invalidation, type Watch } from "../audience.ts";
+
+/** Columns that only a permission reads, on the rows it is given for. */
+export interface Guard {
+    /** The permission. */
+    readonly permission: string;
+    /** The guarded columns. */
+    readonly columns: readonly string[];
+    /** The rows the permission is given for. */
+    readonly where: Condition;
+}
 
 /** An audience deciding by conditions per table, in SQL and in memory or only in memory. */
 export class ConditionAudience implements Audience {
@@ -32,6 +43,9 @@ export class ConditionAudience implements Audience {
         { readonly when: Condition; readonly columns: readonly string[] }
     >;
 
+    /** The guard of each table. */
+    readonly #guards: ReadonlyMap<Table, Guard>;
+
     /** Create the audience. */
     constructor(
         visible: ReadonlyMap<Table, Condition>,
@@ -39,39 +53,53 @@ export class ConditionAudience implements Audience {
             Table,
             { readonly when: Condition; readonly columns: readonly string[] }
         > = new Map(),
-        options: { readonly isInMemory?: boolean } = {},
+        options: {
+            readonly isInMemory?: boolean;
+            readonly guards?: ReadonlyMap<Table, Guard>;
+        } = {},
     ) {
         // store the conditions and their key
         this.#visible = visible;
         this.#concealed = concealed;
         this.#isInMemory = options.isInMemory ?? false;
+        this.#guards = options.guards ?? new Map<Table, Guard>();
         this.key = JSON.stringify([
             this.#isInMemory,
             [...visible].map(([table, condition]) => [table[TABLE].sqlName, condition]),
             [...concealed].map(([table, hidden]) => [table[TABLE].sqlName, hidden]),
+            [...this.#guards].map(([table, guard]) => [table[TABLE].sqlName, guard]),
         ]);
     }
 
     /** Match a table's visible rows: every row in memory, else exactly by the condition. */
-    async candidates(table: Table, extent: "some" | "all"): Promise<"all" | SQL> {
+    async candidates(
+        table: Table,
+        extent: "some" | "all",
+        permission?: string,
+    ): Promise<"all" | SQL> {
         // decide every row in memory
         if (this.#isInMemory) {
             return extent === "all" ? sql`false` : "all";
         }
 
-        return extent === "all" ? "all" : await this.readable(table);
+        return extent === "all" ? "all" : await this.readable(table, permission);
     }
 
-    /** Match exactly the visible rows of a table by its condition, every row without one. */
-    async readable(table: Table) {
-        const condition = this.#visible.get(table);
-
-        return condition === undefined ? sql`true` : Condition.render(condition, table);
+    /** Match exactly the visible rows of a table, those a permission is given for alone. */
+    async readable(table: Table, permission?: string) {
+        return Condition.render({ AND: this.#conditions(table, permission) }, table);
     }
 
     /** Decide which rows of a table are visible. */
-    async visible(table: Table, rows: readonly Row[]): Promise<ReadonlySet<number>> {
-        return new Set(rows.flatMap((row, index) => (this.isVisible(table, row) ? [index] : [])));
+    async visible(
+        table: Table,
+        rows: readonly Row[],
+        _position?: LogPosition,
+        permission?: string,
+    ): Promise<ReadonlySet<number>> {
+        return new Set(
+            rows.flatMap((row, index) => (this.isVisible(table, row, permission) ? [index] : [])),
+        );
     }
 
     /** List the columns hidden on some rows of a table. */
@@ -79,9 +107,13 @@ export class ConditionAudience implements Audience {
         return this.#concealed.get(table)?.columns ?? [];
     }
 
-    /** List no guards, as conditions hide columns. */
-    guards(): readonly string[] {
-        return [];
+    /** List the permission guarding some columns of a table, if any. */
+    guards(table: Table, columns: readonly string[]): readonly string[] {
+        const guard = this.#guards.get(table);
+
+        return guard?.columns.some((column) => columns.includes(column)) === true
+            ? [guard.permission]
+            : [];
     }
 
     /** List the columns hidden on each row. */
@@ -103,10 +135,18 @@ export class ConditionAudience implements Audience {
     }
 
     /** Decide whether a row is visible, in memory. */
-    isVisible(table: Table, row: Row): boolean {
-        const condition = this.#visible.get(table);
+    isVisible(table: Table, row: Row, permission?: string): boolean {
+        return this.#conditions(table, permission).every((condition) =>
+            Predicate.matches(this.#compiled(condition, table), row),
+        );
+    }
 
-        return condition === undefined || Predicate.matches(this.#compiled(condition, table), row);
+    /** List the conditions on a table's visible rows, a permission's too. */
+    #conditions(table: Table, permission: string | undefined): readonly Condition[] {
+        const visible = this.#visible.get(table);
+        const guard = permission === undefined ? undefined : this.#guards.get(table)?.where;
+
+        return [visible, guard].filter((condition) => condition !== undefined);
     }
 
     /** List the columns hidden on a row, in memory. */
