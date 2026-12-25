@@ -1949,9 +1949,14 @@ test("project the changed keys alone, and those owed at a stop, across restarts"
             }
         },
     };
+    const alarms: number[] = [];
+    const alarm = {
+        setAlarm: async (at: number) => void alarms.push(at),
+        deleteAlarm: async () => {},
+    };
     const start = () => {
         const set = { controllers: [], projections: [projection], cursors: [], position: "set" };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
+        const loop = new ControlLoop(database, [set], { positionInterval: 0, alarm });
         const tasks = new TaskGroup();
         tasks.run((signal) => loop.run(signal));
 
@@ -1981,14 +1986,18 @@ test("project the changed keys alone, and those owed at a stop, across restarts"
 
     // project the owed spaces alone
     isBlocking = false;
+    const restartedAt = simulation.clock.now();
+    alarms.splice(0);
     const fourth = start();
     await simulation.until(() => projected.length >= 2);
     await fourth.loop.idle();
     await fourth.tasks.close();
-    expect({ initial, unchanged, owed: projected.toSorted() }).toEqual({
+    const early = alarms.filter((at) => at < restartedAt);
+    expect({ initial, unchanged, owed: projected.toSorted(), early }).toEqual({
         initial: 1000,
         unchanged: [],
         owed: ["refused", "stopped"],
+        early: [],
     });
 });
 

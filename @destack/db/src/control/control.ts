@@ -1286,7 +1286,7 @@ export class ControlLoop {
                 this.#wakeAt(job, wake);
             }
             for (const [key, at] of Object.entries(due)) {
-                this.#enqueue(job, key, at, "retry");
+                this.#enqueue(job, key, Math.max(at, this.#clock.now()), "retry");
             }
         }
 
