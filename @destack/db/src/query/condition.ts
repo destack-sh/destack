@@ -255,8 +255,9 @@ function matches(
     table: Table,
     record: Readonly<Record<string, JsonValue | undefined>>,
     read: (name: string) => Comparable,
+    namespace?: Namespace,
 ): boolean {
-    return matcher(condition, table, read)(record);
+    return matcher(condition, table, read, namespace)(record);
 }
 
 /** Compile a condition once to decide many table records in memory, absence as null. */
@@ -264,11 +265,12 @@ function matcher(
     condition: OpenCondition,
     table: Table,
     read: (name: string) => Comparable,
+    namespace?: Namespace,
 ): (record: Readonly<Record<string, JsonValue | undefined>>) => boolean {
     // resolve the condition on the table's columns, each composite's on its own
     const definition = table[TABLE];
     const columnar = definition.condition(bind(condition, read));
-    const predicate = resolve(columnar, Namespace.fields(table));
+    const predicate = resolve(columnar, Namespace.fields(table, namespace));
     const match = Predicate.compile(predicate, table);
 
     // find the composite of each compared column that belongs to one
