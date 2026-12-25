@@ -509,10 +509,16 @@ export class Outbox {
         const { database } = this.#store;
         const origin = (await database.log.position()).log;
         while (!signal.aborted) {
-            // claim the next pending mutations, passing over those of homes that wait
+            // claim the next pending mutations that are ready
             const claimed = await this.prediction.next(database, signal, {
                 limit: this.#mutations,
                 isReady: (entry) => {
+                    // pass over a mutation of a missing type
+                    if (!this.#hasTypes(entry)) {
+                        return false;
+                    }
+
+                    // pass over one whose home waits
                     const scope = this.#home(nth(this.#pushed(entry).calls, 0));
 
                     return this.#outages.get(scope)?.backoff.isWaiting !== true;
@@ -756,6 +762,11 @@ export class Outbox {
         transaction: DatabaseConnection,
         pending: sync.Mutation,
     ): Promise<readonly RowChange[]> {
+        // predict nothing for a missing type
+        if (!this.#hasTypes(pending)) {
+            return [];
+        }
+
         try {
             let changes: readonly RowChange[] = [];
             await transaction.transaction(async (savepoint) => {
@@ -801,6 +812,13 @@ export class Outbox {
     /** Read the home a call runs at: the scope its type reads it in. */
     #home(call: sync.Call): string {
         return this.#type(call).readScope(call.method, call.input);
+    }
+
+    /** Report whether the store follows the type of every call of a mutation. */
+    #hasTypes({ calls }: Pick<sync.Mutation, "calls">): boolean {
+        const { replicated } = this.#store;
+
+        return calls.every((call) => ObjectType.find(replicated, call) !== undefined);
     }
 
     /** Find a call's followed type. */

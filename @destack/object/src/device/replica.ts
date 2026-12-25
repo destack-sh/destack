@@ -867,6 +867,9 @@ export class DeviceReplica<
             DeviceReplica.#servers(objects, follows, { isLocalServed: !this.#isLocalFollowed }),
             [],
         );
+
+        // push the changes of the added types
+        this.#outbox.prediction.wake();
     }
 
     /** Serve declared types, replacing the client's types of the same reference. */

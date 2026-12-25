@@ -1340,6 +1340,71 @@ test("keep changes through a device restart, each once", async () => {
     });
 });
 
+test("push a change after its type became unsupported", async () => {
+    // serve a device over one database, its home answering pushes once told
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection, connect } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const answering = Promise.withResolvers<void>();
+    const opened: BrowserDevice[] = [];
+    const serve = async () =>
+        await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) =>
+                holdRemote(connection(alice).at(scope), answering.promise, new Set(["push"])),
+            served: (each) => opened.push(each),
+            environment,
+        })(() => undefined, new AbortController().signal);
+    let stop = await serve();
+    onTestFinished(() => stop());
+    const party = () => {
+        const channel = new ObjectChannel(
+            broadcastChannel("destack:notes", environment),
+            RequestId.create(environment),
+            environment,
+        );
+        onTestFinished(() => channel.close());
+
+        return channel;
+    };
+
+    // create a notebook while its home does not answer
+    const tab = party();
+    await tab.declare(spaceId, [notebook.typeReference], []);
+    const created = tab.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await created.predicted;
+
+    // restart with an unsupported type
+    await stop();
+    await database.transaction(async (transaction) => {
+        await transaction.update(typeDeclaration).set({ description: { format: "another" } });
+    });
+    stop = await serve();
+    const queued = await database.snapshot().read(mutation).findMany({});
+
+    // declare the type again
+    const next = party();
+    await next.declare(spaceId, [notebook.typeReference], []);
+    const followed = next.reads(spaceId, new AbortController().signal).rows(notebook, {});
+    onTestFinished(() => followed.close());
+    const shown = (await followed.read()).map((row) => row["name"]);
+
+    // let the home answer
+    answering.resolve();
+    const state = async () => ({
+        waiting: nth(opened, 1).client.$sync.value.push.waiting,
+        home: (await connect(alice).notebook.findMany({ scope: spaceId })).map(({ name }) => name),
+    });
+    await expect.poll(state).toEqual({ waiting: [], home: ["Travel"] });
+    expect({ queued: queued.length, shown }).toEqual({ queued: 1, shown: ["Travel"] });
+});
+
 test("keep a follow whole through a device restart", async () => {
     // serve a device over one database, its home answering once told
     const simulation = testSimulation();
