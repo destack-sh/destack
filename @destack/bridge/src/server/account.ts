@@ -48,11 +48,12 @@ export class SourceAccount {
         try {
             return new SourceAccount(await query(loan.call("lease", target)));
         } catch (error) {
-            // tell a lost sign-in or a missing right from a loan that ended
+            // tell an account that the person ended or signed out of from a missing right
             const { code, reason } = Failure.of(error);
-            if (reason === "CONNECTION_BLOCKED" || reason === "SCOPES_REQUIRED") {
+            const isEnded = code === "NOT_FOUND" || reason === "CONNECTION_BLOCKED";
+            if (isEnded || reason === "SCOPES_REQUIRED") {
                 throw unavailable("Unauthorized", error);
-            } else if (code === "FORBIDDEN" || code === "NOT_FOUND") {
+            } else if (code === "FORBIDDEN") {
                 throw unavailable("Forbidden", error);
             } else {
                 throw error;

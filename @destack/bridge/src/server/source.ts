@@ -166,12 +166,24 @@ export function sourceServer(environment: SourceEnvironment): ObjectServer<typeo
                     : await call.update({ dueAt: call.now });
             },
             accept: (call) => call.update({ acceptedAt: call.now, dueAt: call.now }),
-            connect: (call) =>
-                call.update({
+            connect: async (call) => {
+                // require an account for what one follows with an account
+                const { loan: lent = null } = call.input;
+                const { id, loan: before } = call.target;
+                if ((before === null) !== (lent === null)) {
+                    const reader = before === null ? "a public address" : "an account";
+                    throw BridgeError.of(
+                        "SOURCE_INVALID",
+                        `source '${id}' is invalid: must keep reading with '${reader}'`,
+                    );
+                }
+
+                return await call.update({
                     delegator: call.caller.subject,
-                    loan: call.input.loan ?? null,
+                    loan: lent,
                     dueAt: call.now,
-                }),
+                });
+            },
             unfollow: (call) => call.update({ endedAt: call.now, dueAt: call.now }),
             wake: (call) =>
                 call.update({
@@ -375,7 +387,7 @@ export async function leaseAccount(
     const { query, read } = context;
     const target = { scope: reference.scope, id: loan.identifier(reference.id) };
     const lent = await query(loan.call("get", target)).catch((error: unknown) => {
-        throw Failure.of(error).code === "NOT_FOUND" ? unavailable("Forbidden", error) : error;
+        throw Failure.of(error).code === "NOT_FOUND" ? unavailable("Unauthorized", error) : error;
     });
 
     // refuse another person's, and one for another bridge

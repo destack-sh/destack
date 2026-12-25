@@ -1720,6 +1720,31 @@ test("send a change once the provider takes requests again", async () => {
     });
 });
 
+test("keep an account for a source that reads with one", async () => {
+    // follow an item with an account, and a file without one
+    const { running, connect, follow, ada, scope } = await open();
+    await using _ = running;
+    await connect();
+    const file = await follow();
+    const { source: sources } = ada.client(bridgePackage);
+    const lent = nth(await sources.findMany({ scope, where: { address: "mine" } }), 0);
+
+    // connect each as the other one, then as it is
+    const refusals = [
+        await refusal(sources.connect({ spaceId: scope, id: lent.id })),
+        await refusal(sources.connect({ spaceId: scope, id: file.id, loan: LOAN })),
+    ];
+    await sources.connect({ spaceId: scope, id: file.id });
+    const { loan: kept } = await sources.connect({ spaceId: scope, id: lent.id, loan: LOAN });
+    expect({ refusals: refusals.map(([, , message]) => message), kept }).toEqual({
+        refusals: [
+            `source '${lent.id}' is invalid: must keep reading with 'an account'`,
+            `source '${file.id}' is invalid: must keep reading with 'a public address'`,
+        ],
+        kept: LOAN,
+    });
+});
+
 test("read again as somebody opens it", async () => {
     // follow an item that changes there
     const { running, connect, settle, simulation, api, ada, scope, read } = await open();
