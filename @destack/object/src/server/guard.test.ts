@@ -317,13 +317,18 @@ test("list forty reports in the statements of one", async () => {
     const { objects, scope, alice, bob } = await serveReports();
     await using _objects = objects;
 
-    // count the statements of a list
+    // count the statements of a list by operation and table
     const count = async () => {
         const before = await Recording.read(objects.simulation.telemetry);
         const { length } = await bob.report.findMany({ scope });
-        const statements = (await Recording.read(objects.simulation.telemetry))
-            .since(before)
-            .count(TestDatabase.statements(objects.database));
+        const { points } = (await Recording.read(objects.simulation.telemetry)).since(before);
+        const statements = points
+            .filter((point) => point.name === TestDatabase.statements(objects.database).name)
+            .map(({ attributes, value }) => [
+                attributes["db.operation.name"],
+                attributes["db.collection.name"],
+                value,
+            ]);
 
         return { length, statements };
     };
@@ -340,9 +345,13 @@ test("list forty reports in the statements of one", async () => {
     await count();
 
     // expect the same statements for both
+    const statements = [
+        ["SELECT", "destack__access__relationship", 1],
+        ["WITH", "destack__access__relationship", 3],
+    ];
     expect([one, await count()]).toEqual([
-        { length: 1, statements: 4 },
-        { length: 40, statements: 4 },
+        { length: 1, statements },
+        { length: 40, statements },
     ]);
 });
 
