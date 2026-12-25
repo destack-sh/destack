@@ -463,20 +463,26 @@ test("skip losses while offline", async () => {
 });
 
 test("digest the store's connection beside its format", async () => {
-    // describe the refusal subprotocol, the liveness frames and each procedure
+    // describe each procedure apart from its package's version
     const { crypto } = testSimulation().environment("test");
+    const procedures = describeProcedures(objectStoreProcedures).map((each) => ({
+        ...each,
+        metadata: { ...each.metadata, package: import.meta.destack.package.name },
+    }));
+
+    // describe the refusal subprotocol, the liveness frames and the procedures
     const described = {
         refusal: REFUSAL_PROTOCOL,
         liveness: [CONNECTION_PING, CONNECTION_PONG],
         scope: CONNECTION_SCOPE_PARAMETER,
-        procedures: describeProcedures(objectStoreProcedures),
+        procedures,
     };
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.object.store/26",
         oldest: 26,
-        digest: "fe0ded2d47dc006e0fc7c1ba85a1803c7cfa8c2b60370229e830d3431537dac2",
+        digest: "41e61c0117c60494eb410686d403c50ee36d71d8ca3e682abe024c8d9b1ae0b1",
     });
 });
 
