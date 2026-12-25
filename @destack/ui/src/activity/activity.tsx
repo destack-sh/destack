@@ -57,6 +57,7 @@ const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
     changed: "pencil",
     cleared: "eraser",
     edited: "pencil",
+    override: "shield",
     grant: "user-plus",
     revoke: "user-minus",
 };
@@ -520,11 +521,14 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
         // write a change of members, or of a list of them, as an edit
         const { values } = line.message;
         const type = object.valueType(line.field, fields);
+        const isOverride = line.kind === "override";
         if (ValueType.isStructure(ActionInput.item(type) ?? type)) {
-            return { line, message: { ...REVISION_MESSAGES.edited, values } };
+            const edit = isOverride ? REVISION_MESSAGES.overrideText : REVISION_MESSAGES.edited;
+
+            return { line, message: { ...edit, values } };
         }
-        // write a change of one value as it is
-        else if (!Array.isArray(line.before ?? line.after)) {
+        // keep the line of a single value or an override
+        else if (isOverride || !Array.isArray(line.before ?? line.after)) {
             return { line, message: line.message };
         }
 
