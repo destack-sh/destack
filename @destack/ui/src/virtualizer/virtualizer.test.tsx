@@ -409,15 +409,27 @@ test("stay at the row in view as items come before it", () => {
 
 test.each([
     {
-        name: "after the others",
+        name: "the row in view moves after the others",
         keys: (keys: number[]) => [...keys.filter((key) => key !== 50), 50],
+        top: 50,
     },
     {
-        name: "before the others",
+        name: "the row in view moves before the others",
         keys: (keys: number[]) => [50, ...keys.filter((key) => key !== 50)],
+        top: 50,
     },
-])("stay in place as the row in view moves $name", ({ keys: move }) => {
-    // scroll to the fiftieth item, then move it as one more item comes at the end
+    {
+        name: "the row in view replaces the first",
+        keys: (keys: number[]) => [50, ...keys.filter((key) => key !== 50 && key !== 0)],
+        top: 50,
+    },
+    {
+        name: "the row after moves before the others",
+        keys: (keys: number[]) => [51, ...keys.filter((key) => key !== 51)],
+        top: 51,
+    },
+])("stay in place as $name", ({ keys: move, top }) => {
+    // scroll to the fiftieth item, then move a row as one more comes at the end
     const element = viewport();
     const [keys, setKeys] = createSignal(Array.from({ length: 100 }, (_, index) => index));
     createList(element, {
@@ -436,7 +448,7 @@ test.each([
     setKeys([...move(keys()), 100]);
     flush();
 
-    expect(element.scrollTop).toBe(50 * ITEM_HEIGHT);
+    expect(element.scrollTop).toBe(top * ITEM_HEIGHT);
 });
 
 test("render persisted items", () => {

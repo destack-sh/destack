@@ -225,7 +225,7 @@ export class Virtualizer {
         core.options.anchorTo = anchorTo;
     }
 
-    /** Report whether the row in view moves on its own, away from the row after it. */
+    /** Report whether the row in view moves further than the row after it. */
     static #isMoved<Scroller extends HTMLElement | Window>(
         core: virtual.Virtualizer<Scroller, Element>,
         next: Pick<virtual.VirtualizerOptions<Scroller, Element>, "count" | "getItemKey">,
@@ -238,8 +238,8 @@ export class Virtualizer {
         }
 
         // find where both go
-        let rowIndex = row.index;
-        let afterIndex = after.index;
+        let rowIndex: number | undefined;
+        let afterIndex: number | undefined;
         for (let index = 0; index < next.count; index++) {
             const key = next.getItemKey?.(index) ?? index;
             if (key === row.key) {
@@ -247,10 +247,14 @@ export class Virtualizer {
             } else if (key === after.key) {
                 afterIndex = index;
             }
-        }
-        const isUp = rowIndex < row.index && afterIndex >= after.index;
 
-        return rowIndex > afterIndex || isUp;
+            // compare how far each goes
+            if (rowIndex !== undefined && afterIndex !== undefined) {
+                return Math.abs(rowIndex - row.index) > Math.abs(afterIndex - after.index);
+            }
+        }
+
+        return false;
     }
 
     /** Follow the engine's settings and each change it reports. */
