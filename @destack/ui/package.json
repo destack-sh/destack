@@ -147,6 +147,7 @@
         "./textarea": "./src/textarea/index.ts",
         "./theme-swatch": "./src/theme-swatch/index.ts",
         "./time-field": "./src/time-field/index.ts",
+        "./time-picker": "./src/time-picker/index.ts",
         "./timing-field": "./src/timing-field/index.ts",
         "./toast": "./src/toast/index.ts",
         "./toggle": "./src/toggle/index.ts",

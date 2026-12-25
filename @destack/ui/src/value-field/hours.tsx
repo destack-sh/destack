@@ -3,7 +3,7 @@ import { PlainDate, type PlainTime, Hours } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, useLocale } from "@destack/view";
-import { TimeField } from "../time-field/index.ts";
+import { TimePicker } from "../time-picker/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
@@ -78,13 +78,13 @@ export function HoursInput(properties: ValueInputProperties): JSX.Element {
             </ToggleGroup>
 
             {/* Start and end */}
-            <TimeField
+            <TimePicker
                 aria-label={locale().render(t.context("label")`From`)}
                 disabled={properties.disabled === true}
                 value={draft().from}
                 onValueChange={(from) => change({ from })}
             />
-            <TimeField
+            <TimePicker
                 aria-label={locale().render(t.context("label")`To`)}
                 disabled={properties.disabled === true}
                 value={draft().to}

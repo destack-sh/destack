@@ -9324,6 +9324,12 @@
             "locations": ["src/board/board.tsx", "src/timeline/bar.tsx"],
             "translation": "Afficher {$p0}"
         },
+        "vel7bczntstc": {
+            "source": "Pick a time",
+            "context": "action",
+            "locations": ["src/time-picker/time-picker.tsx"],
+            "translation": "Choisir une heure"
+        },
         "vf0tiakxy9qd": {
             "source": "Sidebar",
             "context": "title",

@@ -24,7 +24,7 @@ import {
 import { DatePicker } from "../date-picker/index.ts";
 import { NumberField } from "../number-field/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
-import { TimeField } from "../time-field/index.ts";
+import { TimePicker } from "../time-picker/index.ts";
 import { ValueSet, valueStyles } from "./group.tsx";
 import { RecurrenceDays } from "./recurrence.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
@@ -311,7 +311,7 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
                             : locale().render(t.context("label")`At`)}
                     </span>
                     <div {...style.attrs(styles.hours, isWithinDay() && styles.span)}>
-                        <TimeField
+                        <TimePicker
                             aria-label={locale().render(t.context("label")`At`)}
                             disabled={properties.disabled === true}
                             value={calendar().at}
@@ -326,7 +326,7 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
                             <span {...style.attrs(valueStyles.label)}>
                                 {locale().render(t.context("label")`to`)}
                             </span>
-                            <TimeField
+                            <TimePicker
                                 aria-label={locale().render(t.context("label")`To`)}
                                 disabled={properties.disabled === true}
                                 value={calendar().lastAt ?? LAST_MINUTE}
@@ -407,7 +407,7 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
                             <li {...style.attrs(text.xs, styles.occurrence)}>
                                 <span {...style.attrs(styles.day)}>{dayOf(at)}</span>
                                 <span {...style.attrs(valueStyles.label)}>
-                                    {locale().date(at, { hour: "numeric", minute: "2-digit" })}
+                                    {locale().date(at, { timeStyle: "short" })}
                                 </span>
                             </li>
                         )}
