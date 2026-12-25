@@ -55,6 +55,8 @@ export interface ObjectDeclaration {
     readonly procedures: ProcedureRouter;
     /** Require its members and traits valid, as describing or serving it does. */
     readonly requireValid: () => void;
+    /** Require a question exactly where a method removes for good, as a build does. */
+    readonly requireQuestions: () => void;
     /** Every permission roles may grant on its objects, in the scope a grant on them applies. */
     readonly permissionSet: PermissionSet;
     /** Whether its objects can be saved as templates. */

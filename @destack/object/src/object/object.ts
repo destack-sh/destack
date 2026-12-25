@@ -4086,12 +4086,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Report whether a method removes its target for good, which people confirm first. */
     isDestructive(method: string): boolean {
         // count a purge and a delete as final, but not a move to the trash or out of a set
-        const { kind } = this.method(method);
+        const { kind, isDestructive } = this.method(method);
         const read = this.messageKind(method);
+        const isFinal =
+            kind === "purge" || (DELETING_KINDS.has(kind) && read !== "trash" && read !== "remove");
 
-        return (
-            kind === "purge" || (DELETING_KINDS.has(kind) && read !== "trash" && read !== "remove")
-        );
+        return isDestructive ?? isFinal;
     }
 
     /** Report whether creating from a deletion's key restores its row, with every field keyed. */
@@ -5808,6 +5808,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ObjectType.#validate(this);
             ObjectType.#guards(this, this.guard, Object.entries(this.fields));
             this.isValid = true;
+        }
+    }
+
+    /**
+     * Require a question of each custom destructive method, and refuse one nobody is asked.
+     *
+     * A build calls it, as an engine reads the types of earlier builds too.
+     */
+    requireQuestions(): void {
+        for (const [name, { kind, question }] of Object.entries(this.methods)) {
+            // refuse a question of a method that runs at once
+            const isDestructive = this.isDestructive(name);
+            if (question !== undefined && !isDestructive) {
+                throw new TypeError(
+                    `object '${this.name}' cannot ask before method '${name}': not destructive`,
+                );
+            }
+            // require one that says what is removed
+            else if (question === undefined && isDestructive && kind === "custom") {
+                throw new TypeError(
+                    `object '${this.name}' must ask a question before method '${name}'`,
+                );
+            }
         }
     }
 

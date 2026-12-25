@@ -1,5 +1,5 @@
 import { none } from "@destack/access";
-import { argument, Localization, plural, t } from "@destack/locale";
+import { argument, Localization, type Message, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { field } from "../field/index.ts";
@@ -30,6 +30,12 @@ const card = defineObject(
             success: t`${argument("objects")} verified`,
         }),
         ping: method.mutation({ title: t`Ping`, permission: "write" }),
+        wipe: method.mutation({
+            title: t`Wipe`,
+            permission: "write",
+            question: t`Wipe ${argument("objects")}?`,
+            isDestructive: true,
+        }),
         remove: method.delete({ title: t`Remove` }),
         add: method.create({ title: t`New card` }),
     }),
@@ -48,6 +54,23 @@ function rendered(type: ObjectType, method: string, count: number): Record<strin
         failure: render("failure"),
         event: render("event"),
     };
+}
+
+/** Build a type with one mutation, which asks a question or removes for good. */
+function build(options: { readonly question?: Message; readonly isDestructive?: boolean }) {
+    defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: device,
+            fields: {},
+            access: { permissions: { write: none() } },
+        },
+        (method) => ({
+            wipe: method.mutation({ title: t`Wipe`, permission: "write", ...options }),
+        }),
+    ).requireQuestions();
 }
 
 test("read built-in messages by kind", () => {
@@ -117,6 +140,19 @@ test("read a method's message kind, a deletion with a trash as moving to it", ()
     expect(
         ["archive", "delete", "remove", "add", "verify"].map((name) => card.messageKind(name)),
     ).toEqual(["archive", "trash", "trash", "create", "custom"]);
+});
+
+test("read a mutation declared destructive as one that removes for good", () => {
+    expect(["verify", "wipe"].map((name) => card.isDestructive(name))).toEqual([false, true]);
+});
+
+test("refuse a question nobody is asked, and a destructive mutation without one", () => {
+    expect(() => build({ question: t`Wipe ${argument("objects")}?` })).toThrow(
+        new TypeError("object 'note' cannot ask before method 'wipe': not destructive"),
+    );
+    expect(() => build({ isDestructive: true })).toThrow(
+        new TypeError("object 'note' must ask a question before method 'wipe'"),
+    );
 });
 
 test("read a keyed deletion as a removal", () => {

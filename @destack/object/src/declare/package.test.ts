@@ -49,6 +49,7 @@ const note: ObjectDeclaration = {
     }),
     procedures: { create },
     requireValid: () => {},
+    requireQuestions: () => {},
     permissionSet: {},
     isTemplated: false,
 };

@@ -727,6 +727,38 @@ test("refuse code declarations", async () => {
     ]);
 });
 
+test("roundtrip destructive mutations", () => {
+    // describe a type with a mutation that removes for good, and one that asks for nothing
+    const asked = { title: t`Wipe`, permission: "write", question: t`Wipe the card?` } as const;
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: space,
+            fields: {},
+            access: { permissions: ["read", "write"] },
+        },
+        (method) => ({
+            wipe: method.mutation({ ...asked, isDestructive: true }),
+            earlier: method.mutation(asked),
+        }),
+    );
+    const declared = nth(ObjectTypePool.of(TYPES).declare([ObjectDescription.of(card)]), 0);
+
+    // read the one of an earlier release, whose question nobody was asked, by its kind
+    expect([
+        ObjectDescription.of(declared.with({})),
+        [card, declared].map((type) => ["wipe", "earlier"].map((name) => type.isDestructive(name))),
+    ]).toEqual([
+        ObjectDescription.of(card),
+        [
+            [true, false],
+            [true, false],
+        ],
+    ]);
+});
+
 test("refuse a description this engine's types reject", async () => {
     // describe a branch whose ordering declares move
     const branch = defineObject({

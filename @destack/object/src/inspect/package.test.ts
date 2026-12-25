@@ -65,6 +65,7 @@ const query = (procedures: ProcedureRouter): ObjectDeclaration => ({
     typeReference: { packageId: PACKAGE.id, type: "query" },
     procedures,
     requireValid: () => {},
+    requireQuestions: () => {},
     permissionSet: {},
     isTemplated: false,
 });
@@ -397,6 +398,7 @@ test("refuse mounts on routes", async () => {
         }),
         procedures: { create: procedure.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
+        requireQuestions: () => {},
         permissionSet: {},
         isTemplated: false,
     };

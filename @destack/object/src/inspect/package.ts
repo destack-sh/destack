@@ -39,6 +39,7 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
     for (const object of objects) {
         try {
             object.requireValid();
+            object.requireQuestions();
         } catch (error) {
             const { message } = Failure.of(error);
             throw PackageError.of(
