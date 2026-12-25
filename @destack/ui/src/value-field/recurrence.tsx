@@ -46,16 +46,18 @@ const WEEKLY: RecurrenceRule = { frequency: "weekly" };
 /** The styles of a repeating rule's input. */
 const styles = style.create({
     every: {
-        width: `calc(2 * ${size[4]})`,
+        width: `calc(1.5 * ${size[4]})`,
     },
     often: {
         flexWrap: "nowrap",
     },
     week: {
         display: "flex",
+        gridColumn: "1 / -1",
     },
     day: {
         flex: 1,
+        paddingInline: 0,
     },
     fill: {
         flex: 1,
@@ -121,9 +123,6 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
 
             {/* Weekdays of a weekly rule */}
             <Show when={rule().frequency === "weekly"}>
-                <span {...style.attrs(valueStyles.label)}>
-                    {locale().render(t.context("label")`On`)}
-                </span>
                 <RecurrenceDays
                     disabled={properties.disabled}
                     value={rule().byDay}

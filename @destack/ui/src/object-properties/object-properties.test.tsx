@@ -1,6 +1,6 @@
 import { none, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, timed } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -169,4 +169,156 @@ test("write a variant's other kind whole", async () => {
     expect(given).toEqual([
         { id: [letter.reference(Scope.universe.id, "letter-1")], state: { kind: "sent" } },
     ]);
+});
+
+/** Meetings, at a time or on whole days. */
+const meeting = defineObject(
+    {
+        name: "meeting",
+        plural: "meetings",
+        title: t`${plural(argument("count"), { one: "meeting", other: "meetings" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            when: field
+                .variant({
+                    timed: {
+                        title: t`At a time`,
+                        members: { startsAt: field.time(), endsAt: field.time() },
+                    },
+                    days: {
+                        title: t`All day`,
+                        members: { startsOn: field.date(), endsOn: field.date() },
+                    },
+                })
+                .labeled(t`when`),
+        },
+        access: { permissions: { read: none(), write: none() } },
+        traits: [
+            timed({
+                in: "when",
+                kinds: {
+                    timed: { start: "startsAt", end: "endsAt" },
+                    days: { start: "startsOn", end: "endsOn" },
+                },
+            }),
+        ],
+    },
+    (method) => ({ update: method.update({ permission: "write" }) }),
+);
+
+test("turn a time into whole days", async () => {
+    // draw a meeting's time on its page, whose setter records what it takes
+    const actions = attach();
+    const given: unknown[] = [];
+    const when = { kind: "timed", startsAt: 0, endsAt: 3_600_000 };
+    const row = { id: "meeting-1", scope: Scope.universe.id, when };
+    const setter = meeting.setter("when");
+    onTestFinished(actions.handle(setter, { run: ({ values }) => void given.push(values) }));
+    const { container } = render(() => <ObjectPropertyLines object={meeting} rows={[row]} />, {
+        actions,
+    });
+    await wait(0);
+
+    // offer no time zone, as the meeting stores none
+    expect(container.querySelector("[aria-label^='Time zone']")).toBeNull();
+
+    // take whole days
+    container.querySelector<HTMLElement>("[role=switch]")?.click();
+    await wait(0);
+
+    // expect the days alone, without the times cleared
+    expect(given).toEqual([
+        {
+            id: [meeting.reference(Scope.universe.id, "meeting-1")],
+            when: { kind: "days", startsOn: "1970-01-01", endsOn: "1970-01-01" },
+        },
+    ]);
+});
+
+/** Refer to a meeting as an action does. */
+function reference(id: string) {
+    return [meeting.reference(Scope.universe.id, id)];
+}
+
+/** Draw meetings at some times, whose setter records what it takes. */
+async function drawMeetings(times: readonly JsonObject[]) {
+    const actions = attach();
+    const given: unknown[] = [];
+    const rows = times.map((when, index) => ({
+        id: `meeting-${index}`,
+        scope: Scope.universe.id,
+        when,
+    }));
+    const setter = meeting.setter("when");
+    onTestFinished(actions.handle(setter, { run: ({ values }) => void given.push(values) }));
+    const { container } = render(() => <ObjectPropertyLines object={meeting} rows={rows} />, {
+        actions,
+    });
+    await wait(0);
+
+    return { container, given };
+}
+
+test("leave each of several meetings its days as they turn to whole days", async () => {
+    // draw meetings that share a start, and one of whole days already
+    const day = Date.UTC(2026, 9, 7, 10);
+    const { container, given } = await drawMeetings([
+        { kind: "timed", startsAt: day, endsAt: day + 3_600_000 },
+        { kind: "timed", startsAt: day, endsAt: day + 86_400_000 },
+        { kind: "days", startsOn: "2026-10-12", endsOn: "2026-10-13" },
+    ]);
+
+    // open the fields, which writes nothing
+    const mixed = container.querySelector<HTMLElement>("button");
+    const label = mixed?.textContent;
+    mixed?.click();
+    await wait(0);
+    const opened = [...given];
+
+    // take whole days
+    container.querySelector<HTMLElement>("[role=switch]")?.click();
+    await wait(0);
+    expect({ label, opened, given }).toEqual({
+        label: "Mixed",
+        opened: [],
+        given: [
+            {
+                id: reference("meeting-0"),
+                when: { kind: "days", startsOn: "2026-10-07", endsOn: "2026-10-07" },
+            },
+            {
+                id: reference("meeting-1"),
+                when: { kind: "days", startsOn: "2026-10-07", endsOn: "2026-10-08" },
+            },
+            {
+                id: reference("meeting-2"),
+                when: { kind: "days", startsOn: "2026-10-12", endsOn: "2026-10-13" },
+            },
+        ],
+    });
+});
+
+test("turn several meetings of whole days to times", async () => {
+    // draw two meetings of whole days, and open the fields of their kind
+    const { container, given } = await drawMeetings([
+        { kind: "days", startsOn: "2026-10-07", endsOn: "2026-10-07" },
+        { kind: "days", startsOn: "2026-10-07", endsOn: "2026-10-09" },
+    ]);
+    container.querySelector<HTMLElement>("button")?.click();
+    await wait(0);
+
+    // turn whole days off, which starts each on its first day at nine
+    const toggle = container.querySelector<HTMLElement>("[role=switch]");
+    const isWhole = toggle?.getAttribute("aria-checked");
+    toggle?.click();
+    await wait(0);
+    const startsAt = Date.UTC(2026, 9, 7, 9);
+    const when = { kind: "timed", startsAt, endsAt: startsAt + 3_600_000 };
+    expect({ isWhole, given }).toEqual({
+        isWhole: "true",
+        given: [
+            { id: reference("meeting-0"), when },
+            { id: reference("meeting-1"), when },
+        ],
+    });
 });

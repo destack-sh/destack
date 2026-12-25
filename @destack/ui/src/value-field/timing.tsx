@@ -288,9 +288,6 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
                         </Select>
                     </div>
                     <Show when={unit() === "weekly" || isWithinDay()}>
-                        <span {...style.attrs(valueStyles.label)}>
-                            {locale().render(t.context("label")`On`)}
-                        </span>
                         <RecurrenceDays
                             disabled={properties.disabled}
                             value={days()}

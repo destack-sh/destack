@@ -22,6 +22,7 @@ import {
 } from "@destack/view";
 import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
+import { PeriodInput } from "./period.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
 import { LinkInput } from "./link.tsx";
 import { PlainText } from "./plain.tsx";
@@ -442,7 +443,11 @@ function KindInput(
                 />
             );
         case "variant":
-            return <VariantInput {...properties} type={type} />;
+            return type.times === undefined ? (
+                <VariantInput {...properties} type={type} />
+            ) : (
+                <PeriodInput {...properties} type={type} times={type.times} />
+            );
     }
 }
 

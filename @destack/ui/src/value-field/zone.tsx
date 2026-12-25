@@ -45,29 +45,38 @@ export function TimeZoneInput(properties: ValueInputProperties): JSX.Element {
             <Show when={shown()}>
                 {(time) => <time {...style.attrs(styles.time)}>{time()}</time>}
             </Show>
-            <Combobox
-                value={zone()}
-                onValueChange={(next) => properties.onValueChange(TimeZone.parse(next))}
-            >
-                <ComboboxInput
-                    aria-label={properties["aria-label"]}
-                    aria-describedby={properties["aria-describedby"]}
-                    disabled={properties.disabled}
-                >
-                    <ComboboxTrigger />
-                </ComboboxInput>
-                <ComboboxContent>
-                    <ComboboxEmpty status="complete">
-                        {locale().render(t.context("title")`No time zones`)}
-                    </ComboboxEmpty>
-                    <ComboboxItems
-                        items={Intl.supportedValuesOf("timeZone")}
-                        itemValue={(each) => each}
-                    >
-                        {(each) => <ComboboxItem value={each}>{each}</ComboboxItem>}
-                    </ComboboxItems>
-                </ComboboxContent>
-            </Combobox>
+            <TimeZoneCombobox {...properties} />
         </div>
+    );
+}
+
+/** Render the search and the list of the time zones the browser knows. */
+export function TimeZoneCombobox(properties: ValueInputProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Combobox
+            value={TimeZone.safeParse(properties.value).data}
+            onValueChange={(next) => properties.onValueChange(TimeZone.parse(next))}
+        >
+            <ComboboxInput
+                aria-label={properties["aria-label"]}
+                aria-describedby={properties["aria-describedby"]}
+                disabled={properties.disabled}
+            >
+                <ComboboxTrigger />
+            </ComboboxInput>
+            <ComboboxContent>
+                <ComboboxEmpty status="complete">
+                    {locale().render(t.context("title")`No time zones`)}
+                </ComboboxEmpty>
+                <ComboboxItems
+                    items={Intl.supportedValuesOf("timeZone")}
+                    itemValue={(each) => each}
+                >
+                    {(each) => <ComboboxItem value={each}>{each}</ComboboxItem>}
+                </ComboboxItems>
+            </ComboboxContent>
+        </Combobox>
     );
 }

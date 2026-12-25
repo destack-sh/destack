@@ -1574,6 +1574,12 @@
             "locations": ["src/action/action.ts", "src/canvas/canvas.tsx"],
             "translation": "Alejar"
         },
+        "1n6vdkbn5pgok": {
+            "source": "All day",
+            "context": "label",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "Todo el día"
+        },
         "1n7sbqvq9tlxl": {
             "source": "Rectangle",
             "context": "option",
@@ -1587,7 +1593,7 @@
         "1n8g4obvtyu7n": {
             "source": "Start date",
             "context": "label",
-            "locations": ["src/date-picker/date-picker.tsx"],
+            "locations": ["src/date-picker/date-picker.tsx", "src/value-field/period.tsx"],
             "translation": "Fecha de inicio"
         },
         "1n9oenpu3a0ji": {
@@ -2774,7 +2780,7 @@
         "24ogwdhpovut4": {
             "source": "End date",
             "context": "label",
-            "locations": ["src/date-picker/date-picker.tsx"],
+            "locations": ["src/date-picker/date-picker.tsx", "src/value-field/period.tsx"],
             "translation": "Fecha de fin"
         },
         "24otyhyyzhglw": {
@@ -3091,6 +3097,12 @@
             "source": "The hue it is drawn in, the accent when absent.",
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "El tono en el que se dibuja; sin indicarlo, el de acento."
+        },
+        "29b7aqtvr15wl": {
+            "source": "End time zone",
+            "context": "label",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "Zona horaria de finalización"
         },
         "29h7fxdlm1n06": {
             "source": [
@@ -3490,6 +3502,12 @@
             "source": "The side of the bar it stands at.",
             "locations": ["src/timeline/bar.tsx"],
             "translation": "El lado de la barra en el que está."
+        },
+        "2dpsxef1dob6l": {
+            "source": "End time",
+            "context": "label",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "Hora de finalización"
         },
         "2e0orxuly9x7y": {
             "source": "invalid",
@@ -5098,6 +5116,12 @@
             "locations": ["src/value-field/hours.tsx"],
             "translation": "Días"
         },
+        "30nleuagovngv": {
+            "source": "End in another time zone",
+            "context": "action",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "Terminar en otra zona horaria"
+        },
         "30pd0ll0rvuhi": {
             "source": "One after another.",
             "locations": ["src/list-box/list-box.tsx"],
@@ -5589,6 +5613,12 @@
             "source": "{$reason} “{$text}”",
             "locations": ["src/status/sync.tsx"],
             "translation": "{$reason} «{$text}»"
+        },
+        "37vt6bdvy3yee": {
+            "source": "Start time",
+            "context": "label",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "Hora de inicio"
         },
         "37zvv5b8mycup": {
             "source": "no padding",
@@ -6082,6 +6112,12 @@
             "context": "option",
             "locations": ["src/action/action.ts"],
             "translation": "Abajo"
+        },
+        "3ek08j4ct6hbw": {
+            "source": "Time zone",
+            "context": "label",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "Zona horaria"
         },
         "3ekmprmbslx1j": {
             "source": "Shows each state, which a person cannot change.",
@@ -7669,7 +7705,8 @@
             "locations": [
                 "src/action/action-select.tsx",
                 "src/object-properties/object-properties.tsx",
-                "src/value-field/input.tsx"
+                "src/value-field/input.tsx",
+                "src/value-field/period.tsx"
             ],
             "translation": "Mixto"
         },
@@ -8267,6 +8304,11 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "El color, degradado o imagen que muestra."
         },
+        "fquvzlgd2q1w": {
+            "source": "{$time} your time",
+            "locations": ["src/value-field/period.tsx"],
+            "translation": "{$time} en tu hora"
+        },
         "fsm91nfdh6cl": {
             "source": "Whether the select shows its frame at rest.",
             "locations": ["src/select/select.tsx"],
@@ -8799,7 +8841,7 @@
         "ofpv4o3prx2a": {
             "source": "On",
             "context": "label",
-            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
+            "locations": ["src/value-field/recurrence.tsx"],
             "translation": "El"
         },
         "ofzkfkrovn6b": {
@@ -9327,7 +9369,7 @@
         "vel7bczntstc": {
             "source": "Pick a time",
             "context": "action",
-            "locations": ["src/time-picker/time-picker.tsx"],
+            "locations": ["src/time-picker/time-picker.tsx", "src/value-field/period.tsx"],
             "translation": "Elegir una hora"
         },
         "vf0tiakxy9qd": {

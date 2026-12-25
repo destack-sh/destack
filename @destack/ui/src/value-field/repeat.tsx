@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { canonicalize, type RecurrenceRule, Repeat } from "@destack/schema";
 import * as style from "@destack/style";
+import { text } from "@destack/theme/text";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { useFieldSize } from "../field/index.ts";
@@ -97,7 +98,7 @@ export function RepeatInput(properties: ValueInputProperties): JSX.Element {
     };
 
     return (
-        <div {...style.attrs(styles.repeat)}>
+        <div {...style.attrs(fieldSize === "sm" ? text.chrome : text.sm, styles.repeat)}>
             {/* Common repeats */}
             <Select
                 xstyle={styles.choice}

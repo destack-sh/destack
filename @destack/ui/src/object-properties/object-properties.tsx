@@ -187,7 +187,14 @@ const styles = style.create({
         alignItems: "center",
         minHeight: size[2],
     },
+    // set the label on the first line of a taller value
     label: {
+        display: "grid",
+        alignItems: "center",
+        justifyItems: "start",
+        alignSelf: "start",
+        minWidth: 0,
+        minHeight: size[2],
         color: color.mutedForeground,
     },
     // set a format's sample at the end of its item, quieter than its title

@@ -143,6 +143,7 @@ test("edit a struct's members and a variant's kind", () => {
                 { value: "box", title: "Box", icon: "square", members: [geo] },
                 { value: "group", title: "Group", icon: "group", members: [] },
             ],
+            times: undefined,
         },
         { kind: "box", geo: "ellipse" },
     );
@@ -689,6 +690,7 @@ test("share alike values by member", () => {
             { value: "box", title: "Box", members: [member("width", number)] },
             { value: "line", title: "Line", members: [member("end", point)] },
         ],
+        times: undefined,
     };
 
     expect(
