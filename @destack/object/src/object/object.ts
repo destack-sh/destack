@@ -4092,27 +4092,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** List the setters of the labeled last rollups. */
+    /** List the setters of last rollups. */
     #rollupSetters(this: ObjectType): [string, Action][] {
         return Object.entries(this.fields).flatMap(([name, field]) => {
-            const isSet = field.valueRollup?.measure === "last" && field.label !== undefined;
+            // find the rollup's attachment
+            const { valueRollup: rollup } = field;
+            const attached = this.attachments.find(({ object }) => object.plural === rollup?.via);
+            const isSet = rollup?.measure === "last" && field.label !== undefined;
 
-            return isSet ? [[name, this.#rollupSetter(name, field)]] : [];
+            return isSet && attached !== undefined
+                ? [[name, this.#rollupSetter(name, field, attached.object)]]
+                : [];
         });
     }
 
     /** Build a last rollup's setter, creating its attachment. */
-    #rollupSetter(this: ObjectType, name: string, field: Field): Action {
-        // read the rollup's relation and column
+    #rollupSetter(this: ObjectType, name: string, field: Field, attachment: ObjectType): Action {
+        // find the attachment's create method
         const { via, column } = present(field.valueRollup, `the value rollup '${name}'`);
-
-        // require the attachment and its create method
-        const attachment = this.attachments.find(({ object }) => object.plural === via)?.object;
-        if (attachment === undefined) {
-            throw new TypeError(
-                `rollup '${name}' of '${this.name}' is invalid: '${via}' is no attachment`,
-            );
-        }
         const create = Object.keys(attachment.methods).find((method) => {
             const isCreate = attachment.method(method).kind === "create";
 

@@ -1350,6 +1350,30 @@ test("offer no setter for a hidden field", () => {
     expect(guest.setters().map((action) => action.name)).toEqual(["guest.setName"]);
 });
 
+test("offer no setter for the last value of a relation", () => {
+    // declare the sender of the newest letter
+    const conversation = defineObject(
+        {
+            name: "conversation",
+            plural: "conversations",
+            title: t`${plural(argument("count"), { one: "conversation", other: "conversations" })}`,
+            scope: device,
+            fields: {
+                subject: field.string(schema.string()).labeled(t`subject`),
+                sender: field
+                    .rollup("last", "letters", { column: "sender", by: "createdAt" })
+                    .labeled(t`sender`),
+            },
+            access: { permissions: { write: none(), create: none() } },
+        },
+        (method) => ({ edit: method.update() }),
+    );
+
+    expect(conversation.setters().map((action) => action.name)).toEqual([
+        "conversation.setSubject",
+    ]);
+});
+
 test("offer the setters of plain values alone", () => {
     // declare a hall with a choice and a structure, each always with a value
     const hall = defineObject(
