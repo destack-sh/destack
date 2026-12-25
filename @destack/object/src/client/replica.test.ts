@@ -1803,6 +1803,30 @@ test("follow a rollup as its related objects change", async () => {
     expect([before, after]).toEqual([[0], [1]]);
 });
 
+test("filter by a rollup on a device as its related objects change", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    await alice.notebook.create({ spaceId, name: "Work" });
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => (await device.client.$database.select().from(notebook.table)).length,
+        2,
+    );
+
+    // follow the notebooks with notes, then add a note to one
+    const filled = device.client.notebook.findMany({ where: { noteCount: { gt: 0 } } }).subscribe();
+    await filled.ready;
+    const names = async () => (await filled.read()).map((row) => row.name);
+    const before = await names();
+    await device.client.note.create({ parent: { id: travel.id }, title: "Packing" }).predicted;
+    const after = await names();
+    await filled.close();
+
+    expect([before, after]).toEqual([[], ["Travel"]]);
+});
+
 test("read rollups as they stood at a log position", async () => {
     const { connect, procedures, database } = await serveNotes();
     const alice = connect(users.alice);

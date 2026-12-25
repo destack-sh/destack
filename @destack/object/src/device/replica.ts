@@ -3476,11 +3476,21 @@ export class DeviceReplica<
 
     /** Refuse conditions relating objects of another origin. */
     #requireOneOrigin(object: ObjectType, where: Condition, extras: Extras): void {
+        // read the relations it follows, and those its computed values read
+        const computed: Extras = { ...object.rollups, ...extras };
         const stored = object.table[TABLE].condition(where);
-        const relations = Predicate.relations(
-            Condition.resolve(stored, Namespace.fields(object.table, { extras })),
+        const predicate = Condition.resolve(
+            stored,
+            Namespace.fields(object.table, { extras: computed }),
         );
-        for (const { via } of relations) {
+        const compared = [...Predicate.fields(predicate)].flatMap((name) => {
+            const expression = computed[name];
+
+            return expression === undefined
+                ? []
+                : [...Expression.lookups(expression), ...Expression.rollups(expression)];
+        });
+        for (const { via } of [...Predicate.relations(predicate), ...compared]) {
             if (
                 this.#origin(this.#relations.related(object, via).object) !== this.#origin(object)
             ) {
