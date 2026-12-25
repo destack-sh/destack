@@ -264,9 +264,9 @@ function implementTypes(
         const handler = handlers.find(({ object }) => object.same(type));
         const server = servers[name];
         if (server === undefined) {
-            return handler?.object ?? [];
+            return handler === undefined ? [] : requireCode(handler.object);
         } else if (handler === undefined) {
-            return type.implement(server);
+            return requireCode(type.implement(server));
         }
 
         // refuse a phase with code in both, which would run twice
@@ -280,6 +280,20 @@ function implementTypes(
             }
         }
 
-        return handler.object.implement(server);
+        return requireCode(handler.object.implement(server));
     });
+}
+
+/** Require the code of each custom method of a type that has code. */
+function requireCode(type: ObjectType): ObjectType {
+    const bare = Object.entries(type.methods).find(
+        ([, method]) => method.kind === "custom" && method.handler === undefined,
+    );
+    if (bare !== undefined) {
+        throw new TypeError(
+            `server of '${type.name}' is invalid: method '${bare[0]}' does not have code`,
+        );
+    }
+
+    return type;
 }

@@ -6,7 +6,15 @@ import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/te
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { schema, type Identifier, Uuid } from "@destack/schema";
-import { CallError, defineHandler, Package } from "@destack/object";
+import { argument, plural, t } from "@destack/locale";
+import {
+    CallError,
+    defineHandler,
+    defineObject,
+    field,
+    type ObjectServer,
+    Package,
+} from "@destack/object";
 import { project, task, tasksDatabase, tasksPackage } from "../../tests/fixture/task.ts";
 import type { MethodInput } from "../index.ts";
 import { principal } from "@destack/access";
@@ -278,4 +286,45 @@ test("refuse server code a package cannot run", () => {
             `server of '${tasksPackage.name}' is invalid: does not declare object 'project'`,
         ),
     );
+});
+
+test("refuse a custom method without code beside one with it", () => {
+    // declare boxes that open and close
+    const box = defineObject(
+        {
+            name: "box",
+            plural: "boxes",
+            title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
+            scope: space,
+            fields: { isOpen: field.boolean().default(false) },
+            access: { permissions: ["read", "write"] },
+        },
+        (method) => ({
+            open: method.mutation({ title: t.context("action")`Open`, permission: "write" }),
+            close: method.mutation({ title: t.context("action")`Close`, permission: "write" }),
+        }),
+        { package: task.package },
+    );
+    const boxes = Package.of(task.package, { objects: [box] });
+    const refused = new TypeError("server of 'box' is invalid: method 'close' does not have code");
+    const open = defineHandler(
+        box,
+        { open: async (call) => call.update({ isOpen: true }) },
+        { package: box.package },
+    );
+    const close: ObjectServer<typeof box> = {
+        methods: { close: async (call) => call.update({ isOpen: false }) },
+    };
+
+    // refuse the half of a handler or of a server alone, and serve both halves, or no code at all
+    expect(() => defineServer(boxes, { handlers: [open] })).toThrow(refused);
+    expect(() =>
+        defineServer(boxes, {
+            objects: { box: { methods: { open: async (call) => call.update({ isOpen: true }) } } },
+        }),
+    ).toThrow(refused);
+    expect([
+        defineServer(boxes, { handlers: [open], objects: { box: close } }).package,
+        defineServer(boxes, {}).package,
+    ]).toEqual([boxes, boxes]);
 });
