@@ -49,7 +49,41 @@ export async function evaluate(
     queries: Readonly<Record<string, Query>>,
     audience: ConditionAudience,
 ): Promise<SubscriberState> {
-    // read every row of each table
+    // select each query's rows and groups
+    const tables = await rowsOf(database, queries);
+    const contents: SubscriberState = { rows: new Map(), results: new Map() };
+    for (const [name, query] of Object.entries(queries)) {
+        const relations = query.relations ?? new Relations();
+        const evaluation = { relations, tables, audience, contents };
+        select(name, query, query.scopes, tables.all(query.table), undefined, evaluation);
+    }
+
+    return contents;
+}
+
+/** Evaluate one query in memory: its rows in order with their computed values, or its groups. */
+export async function evaluateOnce(
+    database: DatabaseConnection,
+    query: Query,
+    audience: ConditionAudience,
+): Promise<{ readonly rows: readonly Row[]; readonly results: SubscriberState["results"] }> {
+    // select its rows from every row of its tables
+    const tables = await rowsOf(database, { query });
+    const contents: SubscriberState = { rows: new Map(), results: new Map() };
+    const relations = query.relations ?? new Relations();
+    const evaluation = { relations, tables, audience, contents };
+    const candidates = tables.all(query.table);
+    const rows = select("query", query, query.scopes, candidates, undefined, evaluation);
+
+    return { rows, results: contents.results };
+}
+
+/** Read every row of the tables some queries read. */
+async function rowsOf(
+    database: DatabaseConnection,
+    queries: Readonly<Record<string, Query>>,
+): Promise<Rows> {
+    // read each table once
     const read = new Map<Table, Row[]>();
     for (const table of new Set(
         Object.values(queries).flatMap((query) =>
@@ -58,21 +92,8 @@ export async function evaluate(
     )) {
         read.set(table, await database.select().from(table));
     }
-    const tables = new Rows(read);
 
-    // select each query's rows and groups
-    const contents: SubscriberState = { rows: new Map(), results: new Map() };
-    for (const [name, query] of Object.entries(queries)) {
-        const evaluation = {
-            relations: query.relations ?? new Relations(),
-            tables,
-            audience,
-            contents,
-        };
-        select(name, query, query.scopes, tables.all(query.table), undefined, evaluation);
-    }
-
-    return contents;
+    return new Rows(read);
 }
 
 /** Build the name of a group of an aggregate query, as a replica does. */
@@ -148,17 +169,17 @@ function select(
 function withExtras(query: Level, row: Row, scopes: Query["scopes"], evaluation: Evaluation): Row {
     // evaluate each computed value over the row and its related rows
     const { relations, tables, audience } = evaluation;
-    const related = (via: string, where: Condition) =>
-        relatedOf(query, relations, via, where, row, scopes, tables, audience);
+    const related = (via: string, where: Condition, columns: readonly string[]) =>
+        relatedOf(query, relations, { via, where, columns }, row, scopes, tables, audience);
     const extras = Object.entries(query.extras ?? {}).map(
         ([property, expression]): [string, ColumnValue] => [
             property,
             Expression.evaluate(expression, row, {
-                lookup: (via, column) => related(via, {})[0]?.[column] ?? null,
+                lookup: (via, column) => related(via, {}, [column])[0]?.[column] ?? null,
                 rollup: (rollup) =>
                     rolledUp(
                         rollup,
-                        related(rollup.via, rollup.where),
+                        related(rollup.via, rollup.where, Expression.rollupColumns(rollup)),
                         relationOf(query, relations, rollup.via, rollup.where).table,
                     ),
             }),
@@ -223,7 +244,7 @@ function measureRelations(
     evaluation: Evaluation,
 ): void {
     const { relations, tables, audience, contents } = evaluation;
-    for (const { via, where, values } of measures(query)) {
+    for (const { via, where, columns, values } of measures(query)) {
         // partition the measures by the related column
         const relation = relationOf(query, relations, via, where);
         const path = relation.on;
@@ -235,7 +256,8 @@ function measureRelations(
 
         // measure each selected row's related rows
         for (const row of selected) {
-            const related = relatedOf(query, relations, via, where, row, scopes, tables, audience);
+            const read = { via, where, columns };
+            const related = relatedOf(query, relations, read, row, scopes, tables, audience);
             if (related.length > 0) {
                 const identity = canonicalize([scopes, where, values]);
                 const relationName = `${query.table[TABLE].sqlName}?${via}${identity}`;
@@ -393,11 +415,12 @@ function meets(
         const include = relationOf(query, relations, via, where);
         const scope = "scope";
         const nested = scopesOf(include.on, scopes);
+        const permission = permissionOf(include, [], audience);
 
         return traverse(include, query.table, row, scopes, tables, audience).rows.some(
             (related) =>
                 inScopes(nested, related[scope]) &&
-                audience.isVisible(include.table, related) &&
+                audience.isVisible(include.table, related, permission) &&
                 meets(include, relations, related, nested, tables, audience),
         );
     };
@@ -420,26 +443,42 @@ function meets(
     );
 }
 
+/** Read the permission guarding what an include, its condition and some measures read. */
+function permissionOf(
+    include: Level & { readonly on: Path },
+    columns: readonly string[],
+    audience: ConditionAudience,
+): string | undefined {
+    // read the column the path joins by, but a tree's
+    const path = include.on;
+    const joined =
+        path.kind === "key" ? [path.column] : path.kind === "junction" ? [path.to.key] : [];
+    const where = Condition.resolve(include.where ?? {}, Namespace.fields(include.table));
+
+    return audience.guards(include.table, [...joined, ...Predicate.fields(where), ...columns])[0];
+}
+
 /** Read a row's visible related rows that meet a condition. */
 function relatedOf(
     query: Level,
     relations: Relations,
-    via: string,
-    where: Condition,
+    read: { readonly via: string; readonly where: Condition; readonly columns: readonly string[] },
     row: Row,
     scopes: Query["scopes"],
     tables: Rows,
     audience: ConditionAudience,
 ): Row[] {
     // find the related rows in the relation's scopes
+    const { via, where, columns } = read;
     const include = relationOf(query, relations, via, where);
     const scope = "scope";
     const nested = scopesOf(include.on, scopes);
+    const permission = permissionOf(include, columns, audience);
 
     return traverse(include, query.table, row, scopes, tables, audience).rows.filter(
         (related) =>
             inScopes(nested, related[scope]) &&
-            audience.isVisible(include.table, related) &&
+            audience.isVisible(include.table, related, permission) &&
             meets(include, relations, related, nested, tables, audience),
     );
 }
@@ -512,10 +551,11 @@ function includeOf(relation: Relation, options: QuerySelection): Level & { reado
     };
 }
 
-/** List the measures of each relation and condition a query reads. */
+/** List the measures of each relation, condition and columns a query reads. */
 function measures(query: Level): {
     readonly via: string;
     readonly where: Condition;
+    readonly columns: readonly string[];
     readonly values: Record<string, Measure>;
 }[] {
     // count each relation and condition's rows
@@ -524,45 +564,49 @@ function measures(query: Level): {
         {
             via: string;
             where: Condition;
+            columns: readonly string[];
             values: Record<string, Measure>;
         }
     >();
     const use = (
         via: string,
         where: Condition,
+        columns: readonly string[],
         measure?: Exclude<Measure, { readonly function: "count" }>,
     ) => {
         // add the measures a use reads
-        const suffix = canonicalize(where);
+        const suffix = canonicalize([where, columns]);
         const entry = found.get(`${via}${suffix}`) ?? {
             via,
             where,
+            columns,
             values: { count: { function: "count" } },
         };
         found.set(`${via}${suffix}`, entry);
         if (measure !== undefined) {
-            const columns =
+            const measuredColumns =
                 measure.function === "first" || measure.function === "last"
                     ? [measure.column, measure.by]
                     : [measure.column];
-            entry.values[`${measure.function}(${columns.join(", ")})`] = measure;
+            entry.values[`${measure.function}(${measuredColumns.join(", ")})`] = measure;
         }
     };
     const fields = Namespace.fields(query.table, { extras: query.extras ?? {} });
     for (const { via, where } of Predicate.relations(
         Condition.resolve(query.where ?? {}, fields),
     )) {
-        use(via, where);
+        use(via, where, []);
     }
     for (const expression of Object.values(query.extras ?? {})) {
         for (const { via, column } of Expression.lookups(expression)) {
-            use(via, {}, { function: "min", column });
+            use(via, {}, [column], { function: "min", column });
         }
         for (const rollup of rollupsOf(expression)) {
             // count the related rows or measure a column of them
             const column = rollup.column;
+            const columns = Expression.rollupColumns(rollup);
             if (rollup.function === "count") {
-                use(rollup.via, rollup.where);
+                use(rollup.via, rollup.where, columns);
             } else if (column === undefined) {
                 throw new TypeError(
                     `rollup '${rollup.function}' over '${rollup.via}' has no column`,
@@ -570,10 +614,10 @@ function measures(query: Level): {
             } else if (rollup.function === "first" || rollup.function === "last") {
                 const { by } = rollup;
                 const extreme = rollup.function === "last" ? "max" : "min";
-                use(rollup.via, rollup.where, { function: rollup.function, column, by });
-                use(rollup.via, rollup.where, { function: extreme, column: by });
+                use(rollup.via, rollup.where, columns, { function: rollup.function, column, by });
+                use(rollup.via, rollup.where, columns, { function: extreme, column: by });
             } else {
-                use(rollup.via, rollup.where, { function: rollup.function, column });
+                use(rollup.via, rollup.where, columns, { function: rollup.function, column });
             }
         }
     }
@@ -667,8 +711,8 @@ function traverse(
 } {
     // pass only through visible rows of the scopes
     const path = include.on;
-    const passes = (through: Table, row: Row) =>
-        inScopes(scopes, row["scope"]) && audience.isVisible(through, row);
+    const passes = (through: Table, row: Row, permission?: string) =>
+        inScopes(scopes, row["scope"]) && audience.isVisible(through, row, permission);
     // join a column to the parent row's
     if (path.kind === "key") {
         return {
@@ -679,9 +723,10 @@ function traverse(
     }
     // join through the join rows referencing the parent row
     else if (path.kind === "junction") {
+        const [linked] = audience.guards(path.table, [path.from.column, path.to.column]);
         const joins = tables
             .where(path.table, path.from.column, parent[path.from.key])
-            .filter((join) => passes(path.table, join));
+            .filter((join) => passes(path.table, join, linked));
         const joined = new Map<string, Row>();
         for (const join of joins) {
             for (const row of tables.where(include.table, path.to.key, join[path.to.column])) {

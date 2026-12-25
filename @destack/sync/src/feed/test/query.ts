@@ -1,7 +1,7 @@
 import { type Table, Condition, type Extras, Expression } from "@destack/db";
 import type { Query } from "../../query/query.ts";
 import { comment, page, project, relations, tag, task, taskTag } from "../../test/fixture.ts";
-import { ConditionAudience } from "./audience.ts";
+import { ConditionAudience, type Guard } from "./audience.ts";
 
 /** The scopes every query set follows. */
 const ROUTES = ["inbox"];
@@ -406,6 +406,66 @@ export const EVERYTHING: Readonly<Record<string, Query>> = {
     ...WITHIN,
 };
 
+/** Queries reading guarded columns of related rows, beside counts of the same rows. */
+export const GUARDED: Readonly<Record<string, Query>> = {
+    measured: {
+        table: project,
+        scopes: ROUTES,
+        relations,
+        extras: {
+            count: Expression.rollup("count", "tasks"),
+            effort: Expression.rollup("sum", "tasks", { column: "points" }),
+            top: Expression.rollup("max", "tasks", { column: "rank" }),
+            latest: Expression.rollup("last", "tasks", { column: "state", by: "points" }),
+        },
+        orderBy: { effort: "desc", count: "asc" },
+        limit: 2,
+    },
+    costly: {
+        table: project,
+        scopes: ROUTES,
+        relations,
+        extras: { effort: Expression.rollup("sum", "tasks", { column: "points" }) },
+        where: { effort: { gte: 3 } },
+    },
+    linked: {
+        table: task,
+        scopes: ROUTES,
+        relations,
+        extras: {
+            count: Expression.rollup("count", "tags"),
+            first: Expression.rollup("min", "tags", { column: "name" }),
+        },
+        orderBy: { count: "desc", first: "asc" },
+        limit: 6,
+    },
+    labelled: {
+        table: task,
+        scopes: ROUTES,
+        relations,
+        extras: { count: Expression.rollup("count", "tags") },
+        where: { count: { gte: 1 } },
+    },
+    grouped: {
+        table: task,
+        scopes: ROUTES,
+        relations,
+        extras: { count: Expression.rollup("count", "tags") },
+        aggregate: { groupBy: ["count"], values: { tasks: { function: "count" } } },
+    },
+    nested: {
+        table: project,
+        scopes: ROUTES,
+        relations,
+        extras: {
+            discussed: Expression.rollup("count", "tasks", {
+                where: { comments: { position: { gte: 1 } } },
+            }),
+        },
+        where: { tasks: { tags: { name: "a" } } },
+    },
+};
+
 /** The visible rows of each table. */
 const VISIBLE = new Map<Table, Condition>([
     [task, { isSecret: false }],
@@ -425,3 +485,20 @@ export const AUDIENCE = new ConditionAudience(VISIBLE, CONCEALED);
 
 /** The same audience, deciding in memory. */
 export const MEMORY_AUDIENCE = new ConditionAudience(VISIBLE, CONCEALED, { isInMemory: true });
+
+/** The columns of related rows that a permission guards, given for some of the visible rows. */
+const GUARDS = new Map<Table, Guard>([
+    [task, { permission: "estimate", columns: ["points"], where: { rank: { lt: 5 } } }],
+    [comment, { permission: "place", columns: ["position"], where: { position: { lt: 3 } } }],
+    [tag, { permission: "read", columns: ["name"], where: { id: { ne: "g1" } } }],
+    [taskTag, { permission: "link", columns: ["tagId"], where: { tagId: { ne: "g0" } } }],
+]);
+
+/** An audience given the guarded columns of some rows. */
+export const GUARDED_AUDIENCE = new ConditionAudience(VISIBLE, new Map(), { guards: GUARDS });
+
+/** The same audience, deciding in memory. */
+export const GUARDED_MEMORY_AUDIENCE = new ConditionAudience(VISIBLE, new Map(), {
+    guards: GUARDS,
+    isInMemory: true,
+});

@@ -9,7 +9,6 @@ import {
     type ColumnValue,
     type SQL,
     type Table,
-    DatabaseError,
     Condition,
     Predicate,
     type Scalar,
@@ -18,6 +17,7 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot, WindowRead, RelationView } from "@destack/db/database";
 import type { Node } from "../query/node.ts";
+import { Visibility } from "../query/visibility.ts";
 import { type Audience, Watch } from "../feed/audience.ts";
 import { type Cache, LogCache } from "./cache.ts";
 import type { Filter } from "./filter.ts";
@@ -444,11 +444,11 @@ export class Run {
         delta: SQL | undefined,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
         // select the rows that need no decision outside the delta, a null match inside it
-        const { selection, some, all, matching } = await this.#selected(node, within);
+        const { selection, some, all, visibility } = await this.#selected(node, within);
         const unchanged = delta === undefined ? sql`true` : sql`NOT coalesce(${delta}, true)`;
         const selected = and(selection, all === "all" ? some : all, unchanged);
 
-        return Tally.measure(this.database, node, selected, reading, matching);
+        return Tally.measure(this.database, node, selected, reading, visibility);
     }
 
     /** Add the delta's rows and the other candidates to their tallies, if any, deciding each. */
@@ -459,7 +459,7 @@ export class Run {
         delta: SQL | undefined,
     ): Promise<number | undefined> {
         // select the delta's rows, a null match inside it, and the other candidates
-        const { selection, some, all, matching } = await this.#selected(node, within);
+        const { selection, some, all, visibility } = await this.#selected(node, within);
         const open = [
             ...(delta === undefined ? [] : [sql`coalesce(${delta}, true)`]),
             ...(all === "all" ? [] : [sql`(NOT coalesce(${all}, false) AND ${some})`]),
@@ -469,7 +469,7 @@ export class Run {
         }
 
         return Tally.add(tallies, this.database, node, and(selection, combine(open, "OR")), {
-            visibility: matching,
+            visibility,
             decide: this.#decide(node),
         });
     }
@@ -659,7 +659,7 @@ export class Run {
         const namespace =
             relations === undefined
                 ? node.rowNamespace()
-                : node.namespace(await this.#readable(node));
+                : node.namespace(await Visibility.of(node, this.#audience));
 
         return {
             orderBy: node.orderBy,
@@ -726,54 +726,20 @@ export class Run {
         readonly selection: SQL;
         readonly some: SQL;
         readonly all: "all" | SQL;
-        readonly matching: (table: Table) => SQL;
+        readonly visibility: Visibility;
     }> {
         // select the related rows exactly as the audience shows them
         const { table, permission, scopes } = node;
         const candidates = await this.#audience.candidates(table, "some", permission, scopes);
         const some = candidates === "all" ? sql`true` : candidates;
         const all = await this.#audience.candidates(table, "all", permission, scopes);
-        const matching = await this.#readable(node);
+        const visibility = await Visibility.of(node, this.#audience);
         const selection = Predicate.render(
             node.resolve({ AND: [node.condition(), within] }),
-            node.bind(matching),
+            node.bind(visibility),
         );
 
-        return { selection, some, all, matching };
-    }
-
-    /** Match the related rows a node's relations read, exactly as an audience shows them. */
-    async #readable(node: Node): Promise<(table: Table) => SQL> {
-        // read each related and join table's rows the audience shows, through every relation below the node
-        const tables = new Set<Table>();
-        const pending = [...node.relations];
-        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-            tables.add(next.table);
-            if (next.path?.kind === "junction") {
-                tables.add(next.path.table);
-            }
-            pending.push(...next.relations);
-        }
-        const readable = new Map(
-            await Promise.all(
-                [...tables].map(
-                    async (table) => [table, await this.#audience.readable(table)] as const,
-                ),
-            ),
-        );
-
-        // refuse a table no relation of the node reads, which the reads above never decided
-        return (table) => {
-            const matched = readable.get(table);
-            if (matched === undefined) {
-                throw DatabaseError.of(
-                    "QUERY_INVALID",
-                    `table '${table[TABLE].name}' is invalid: empty audience for this query's relations`,
-                );
-            }
-
-            return matched;
-        };
+        return { selection, some, all, visibility };
     }
 }
 

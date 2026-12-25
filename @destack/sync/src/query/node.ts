@@ -14,6 +14,7 @@ import {
     Predicate,
     type Binding,
     type Extras,
+    type RelationFilter,
     Namespace,
     Scalar,
     Expression,
@@ -28,6 +29,7 @@ import {
 } from "@destack/db";
 import type { Aggregate, Measure } from "./aggregate.ts";
 import type { QuerySelection, Query } from "./query.ts";
+import type { Visibility } from "./visibility.ts";
 import type { ReplicaTables } from "./page.ts";
 import { canonicalize, type JsonValue, present, schema, zip } from "@destack/schema";
 
@@ -60,6 +62,8 @@ export class Node {
     readonly #guards: ColumnGuards | undefined;
     /** The permission the subscriber also has on the rows: the named one, else its reads' guard. */
     readonly permission: string | undefined;
+    /** The permission guarding the join columns of a junction path. */
+    readonly joinPermission: string | undefined;
     /** The logged columns, by property. */
     readonly columns: Readonly<Record<string, Column>>;
     /** The primary key's properties in key order. */
@@ -90,9 +94,9 @@ export class Node {
     readonly children: readonly Node[];
     /** What the node's rows are to its parent: included rows, join rows or relation witnesses. */
     readonly kind: "include" | "join" | "relation";
-    /** The relations the condition and computed values follow, by name and condition. */
+    /** The relations the condition and computed values follow, by name, condition and columns. */
     readonly #relations: Map<string, Node>;
-    /** The relations by name and condition object, forgetting conditions no longer read. */
+    /** The relations by name, columns and condition object. */
     readonly #found: Map<string, WeakMap<Condition, Node>>;
     /** The relations computed values look up. */
     readonly #lookups: ReadonlySet<string>;
@@ -196,17 +200,26 @@ export class Node {
         this.#requireColumns();
         this.#requireAggregate(query);
 
-        // take the permission a root query names, else the one readGuards the node's reads
-        const permission = Node.#permission(query, parent);
-        const readGuards = permission === undefined ? (guards?.(table, this.reads()) ?? []) : [];
-        if (readGuards.length > 1) {
+        // take the permission a root query names, else the one guarding the node's reads
+        this.permission = Node.#permission(query, parent) ?? this.#guard(table, this.reads());
+        this.selection = this.#describeSelection(query, condition);
+        this.joinPermission =
+            this.path?.kind === "junction"
+                ? this.#guard(this.path.table, [this.path.from.column, this.path.to.column])
+                : undefined;
+    }
+
+    /** Read the permission guarding some columns, refusing several. */
+    #guard(table: Table, columns: readonly string[]): string | undefined {
+        const guards = this.#guards?.(table, columns) ?? [];
+        if (guards.length > 1) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `query '${name}' is invalid: reads columns guarded by '${readGuards.join("', '")}'`,
+                `query '${this.name}' is invalid: reads columns guarded by '${guards.join("', '")}'`,
             );
         }
-        this.permission = permission ?? readGuards[0];
-        this.selection = this.#describeSelection(query, condition);
+
+        return guards[0];
     }
 
     /** Read the permission a root query names, absent for any other node. */
@@ -274,14 +287,13 @@ export class Node {
         rollups: ReturnType<typeof Expression.rollups>,
     ): void {
         for (const { via, column } of lookups) {
-            this.relation(via, {}).#look(column);
+            this.relation(via, {}, [column]).#look(column);
         }
         for (const rollup of rollups) {
-            const order = "by" in rollup ? [rollup.by] : [];
-            for (const column of [rollup.column, ...order]) {
-                if (column !== undefined) {
-                    this.relation(rollup.via, rollup.where).#look(column);
-                }
+            const columns = Expression.rollupColumns(rollup);
+            const relation = this.relation(rollup.via, rollup.where, columns);
+            for (const column of columns) {
+                relation.#look(column);
             }
         }
     }
@@ -370,8 +382,9 @@ export class Node {
 
     /** Require each lookup to follow a key path onto another table's single key. */
     #requireLookups(): void {
-        for (const via of this.#lookups) {
-            const relation = this.relation(via, {});
+        const lookups = Object.values(this.extras).flatMap((value) => Expression.lookups(value));
+        for (const { via, column } of lookups) {
+            const relation = this.relation(via, {}, [column]);
             const path = relation.#path();
             const isKeyLookup =
                 path.kind === "key" &&
@@ -631,24 +644,25 @@ export class Node {
         return this.#compare(left, right);
     }
 
-    /** Find the node of a relation under a condition. */
-    relation(via: string, where: Condition): Node {
+    /** Find the node of a relation reading some columns under a condition. */
+    relation(via: string, where: Condition, columns: readonly string[] = []): Node {
         // reuse the relation of the same condition
-        const known = this.#found.get(via)?.get(where);
+        const name = [via, ...columns].join(".");
+        const known = this.#found.get(name)?.get(where);
         if (known !== undefined) {
             return known;
         }
 
         // find it once
-        const found = this.#relations.get(JSON.stringify([via, where]));
+        const found = this.#relations.get(JSON.stringify([via, where, columns]));
         if (found === undefined) {
             throw DatabaseError.of(
                 "QUERY_INVALID",
                 `relation '${via}' is invalid: unknown to '${this.name}'`,
             );
         }
-        const byCondition = this.#found.get(via) ?? new WeakMap<Condition, Node>();
-        this.#found.set(via, byCondition.set(where, found));
+        const byCondition = this.#found.get(name) ?? new WeakMap<Condition, Node>();
+        this.#found.set(name, byCondition.set(where, found));
 
         return found;
     }
@@ -658,7 +672,7 @@ export class Node {
         return {
             lookup: (via, column) => {
                 // read the related row's column as the minimum over its one related row
-                const relation = this.relation(via, Node.#emptyCondition);
+                const relation = this.relation(via, Node.#emptyCondition, [column]);
 
                 return relation.fromJson(
                     column,
@@ -668,7 +682,7 @@ export class Node {
             rollup: (rollup) => {
                 // count the related rows as zero without a group
                 const { function: measure, via, column, where } = rollup;
-                const relation = this.relation(via, where);
+                const relation = this.relation(via, where, Expression.rollupColumns(rollup));
                 if (measure === "count") {
                     return measured(relation)["count"] ?? 0;
                 }
@@ -730,12 +744,28 @@ export class Node {
 
     /** Name what the node's condition, order and computed values read beyond its columns. */
     namespace(visibility?: Visibility): Namespace {
-        return this.schema.namespace(this.table, this.extras, (table, path) => {
-            // read rows of the node's scopes or of every scope through a scope key
-            const scopes = path.kind === "key" && path.column === "scope" ? "every" : this.scopes;
+        return this.schema.namespace(this.table, this.extras, (via, where, columns) =>
+            this.relation(via, where, columns).#filter(visibility),
+        );
+    }
 
-            return sql`${Condition.render(Node.scoped(scopes), table)} AND ${visibility?.(table) ?? sql`true`}`;
-        });
+    /** Filter a relation's rows by its scopes and what an audience shows. */
+    #filter(visibility?: Visibility): RelationFilter {
+        // filter the related rows and the join rows alike
+        const { path, table } = this;
+        const scoped = Node.scoped(this.scopes);
+        const rows = sql`${Condition.render(scoped, table)} AND ${visibility?.rows(this) ?? sql`true`}`;
+        const joins =
+            path?.kind === "junction"
+                ? sql`${Condition.render(scoped, path.table)} AND ${visibility?.joins(this) ?? sql`true`}`
+                : sql`true`;
+
+        return {
+            rows,
+            joins,
+            relation: (via, where, columns) =>
+                this.relation(via, where, columns).#filter(visibility),
+        };
     }
 
     /** Note a logged column the parent node reads through this relation node. */
@@ -1168,11 +1198,16 @@ export class Node {
         lookups: readonly { readonly via: string; readonly column: string }[],
         rollups: readonly RollupExpression[],
     ): Map<string, RelationMeasure> {
-        // count each relation's rows and add what a use reads
+        // count the rows of each relation and measure one column or none
         const uses = new Map<string, RelationMeasure>();
-        const use = (via: string, related: Condition, measured?: [string, Measure]) => {
-            // record one entry per relation and condition
-            const key = JSON.stringify([via, related]);
+        const use = (
+            via: string,
+            related: Condition,
+            columns: readonly string[],
+            measured?: [string, Measure],
+        ) => {
+            // record one entry per relation, condition and columns
+            const key = JSON.stringify([via, related, columns]);
             const entry = uses.get(key) ?? {
                 via,
                 where: related,
@@ -1186,33 +1221,35 @@ export class Node {
 
         // measure the condition's relations, the lookups' least values and the rollups' measures
         for (const { via, where: related } of Predicate.relations(where)) {
-            use(via, related);
+            use(via, related, []);
         }
         for (const { via, column } of lookups) {
-            use(via, {}, [Node.measureName("min", column), { function: "min", column }]);
+            use(via, {}, [column], [Node.measureName("min", column), { function: "min", column }]);
         }
         for (const rollup of rollups) {
             const { via, column, where: related } = rollup;
+            const columns = Expression.rollupColumns(rollup);
+
             // take the value of the first or last row, and the extreme order
             if (rollup.function === "first" || rollup.function === "last") {
                 const { function: end, column: measured, by } = rollup;
                 const extreme = end === "last" ? "max" : "min";
-                use(via, related, [
+                use(via, related, columns, [
                     Node.measureName(end, measured, by),
                     { function: end, column: measured, by },
                 ]);
-                use(via, related, [
+                use(via, related, columns, [
                     Node.measureName(extreme, by),
                     { function: extreme, column: by },
                 ]);
             }
             // count the rows
             else if (rollup.function === "count" || column === undefined) {
-                use(via, related);
+                use(via, related, columns);
             }
             // measure a column
             else {
-                use(via, related, [
+                use(via, related, columns, [
                     Node.measureName(rollup.function, column),
                     { function: rollup.function, column },
                 ]);
@@ -1234,9 +1271,6 @@ export class Node {
         return { AND: [relation, selected] };
     }
 }
-
-/** The SQL matching the visible rows of a table. */
-export type Visibility = (table: Table) => SQL | undefined;
 
 /** A relation and condition a node measures, with the measures its uses read. */
 interface RelationMeasure {

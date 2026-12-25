@@ -1,5 +1,8 @@
 import { expect, test } from "@destack/test";
-import { Key, TABLE, type Table } from "@destack/db";
+import { Key, type Row, type Scalar, TABLE, type Table } from "@destack/db";
+import type { TestDatabase } from "@destack/db/test";
+import { Dataflow } from "../../dataflow/dataflow.ts";
+import * as dataflow from "../../dataflow/run.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Feed } from "../feed.ts";
 import type { Query } from "../../query/query.ts";
@@ -17,7 +20,7 @@ import {
     START,
 } from "../../test/fixture.ts";
 import { Follower } from "./replica.ts";
-import { evaluate, type SubscriberState } from "./oracle.ts";
+import { evaluate, evaluateOnce, groupName, type SubscriberState } from "./oracle.ts";
 import type { ConditionAudience } from "./audience.ts";
 import { AUDIENCE } from "./query.ts";
 import { Random } from "./random.ts";
@@ -26,6 +29,12 @@ import { testSimulation } from "@destack/test/world";
 
 /** The tables the workload writes and subscribers replicate. */
 const TABLES: readonly Table[] = [project, task, comment, tag, taskTag, page];
+
+/** The bursts of writes that one-time reads follow. */
+const READS = 10;
+
+/** The writes before each one-time read, enough to link most tags. */
+const READ_WRITES = 40;
 
 /** The writes of each burst. */
 const WRITES = 8;
@@ -149,6 +158,70 @@ async function matchExactly(run: Run): Promise<void> {
         }
     }
     await follower.stop();
+}
+
+/** Read each query once after bursts of writes and match exactly what an oracle selects. */
+export function readOnce(name: string, run: Pick<Run, "queries" | "seed" | "audience">): void {
+    test(`read exactly what ${name} selects once`, { timeout: RUN_MILLISECONDS }, async () => {
+        // write a burst, then read every query anew
+        const source = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+        const workload = new Workload(new Random(run.seed));
+        const audience = run.audience ?? AUDIENCE;
+        for (let burst = 0; burst < READS; burst += 1) {
+            for (let index = 0; index < READ_WRITES; index += 1) {
+                await workload.write(source);
+            }
+            for (const [key, query] of Object.entries(run.queries)) {
+                const expected = await evaluateOnce(source, query, audience);
+                expect([burst, key, await selected(source, query, audience)]).toEqual([
+                    burst,
+                    key,
+                    {
+                        rows: expected.rows.map((row) => rowOf(query, row)),
+                        results:
+                            query.aggregate === undefined
+                                ? {}
+                                : Object.fromEntries(expected.results),
+                    },
+                ]);
+            }
+        }
+    });
+}
+
+/** Read a query's rows or groups in a dataflow of its own. */
+async function selected(
+    source: TestDatabase["database"],
+    query: Query,
+    audience: ConditionAudience,
+): Promise<{
+    readonly rows: readonly Row[];
+    readonly results: Readonly<Record<string, Readonly<Record<string, Scalar>>>>;
+}> {
+    // load the query at the latest position
+    const changesThrough = Dataflow.changesThrough(source);
+    const options = { audience, database: source, changesThrough, isMaterialized: true };
+    const flow = new Dataflow({ query }, options);
+    await flow.load(await dataflow.Run.latest(source, audience));
+
+    // read its rows, or its groups by name
+    if (query.aggregate === undefined) {
+        const items = await flow.read("query");
+
+        return { rows: items.map(({ row }) => rowOf(query, row)), results: {} };
+    }
+    const groups = (await flow.results("query")).map(
+        ({ group, values }) => [groupName("query", group), values] as const,
+    );
+
+    return { rows: [], results: Object.fromEntries(groups) };
+}
+
+/** Take a row's key and computed values. */
+function rowOf({ extras = {} }: Query, row: Row): Row {
+    return Object.fromEntries(
+        ["id", ...Object.keys(extras)].map((name) => [name, row[name] ?? null]),
+    );
 }
 
 /** Sort some contents for comparison. */

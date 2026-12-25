@@ -16,7 +16,8 @@ import {
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { schema } from "@destack/schema";
-import type { Visibility, Node } from "../query/node.ts";
+import type { Node } from "../query/node.ts";
+import type { Visibility } from "../query/visibility.ts";
 import type { Aggregate, Measure } from "../query/aggregate.ts";
 
 /** A selected count. */

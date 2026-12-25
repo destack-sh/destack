@@ -34,6 +34,9 @@ import {
     EVERYTHING,
     WITHIN,
     TREE,
+    GUARDED,
+    GUARDED_AUDIENCE,
+    GUARDED_MEMORY_AUDIENCE,
     MEMORY_AUDIENCE,
     PATHS,
     TALLIES,
@@ -42,7 +45,7 @@ import { Random } from "./test/random.ts";
 import { Workload } from "./test/workload.ts";
 import type { Item, Query } from "../query/query.ts";
 import { testSimulation } from "@destack/test/world";
-import { followRuns, seededRuns, followAtScale } from "./test/run.ts";
+import { followRuns, readOnce, seededRuns, followAtScale } from "./test/run.ts";
 
 /** The commits the stress test writes. */
 const STRESS_COMMITS = 100;
@@ -1642,6 +1645,39 @@ followRuns({
         isReplicated: true,
     },
 });
+
+followRuns({
+    "guarded columns": {
+        queries: GUARDED,
+        seed: 41,
+        bursts: 20,
+        reconnect: 6,
+        audience: GUARDED_AUDIENCE,
+    },
+    "guarded columns decided in memory": {
+        queries: GUARDED,
+        seed: 43,
+        bursts: 20,
+        reconnect: 6,
+        audience: GUARDED_MEMORY_AUDIENCE,
+    },
+    "guarded columns through a replica": {
+        queries: GUARDED,
+        seed: 47,
+        bursts: 20,
+        reconnect: 6,
+        audience: GUARDED_AUDIENCE,
+        isReplicated: true,
+    },
+});
+
+readOnce("guarded columns", { queries: GUARDED, seed: 41, audience: GUARDED_AUDIENCE });
+readOnce("guarded columns decided in memory", {
+    queries: GUARDED,
+    seed: 43,
+    audience: GUARDED_MEMORY_AUDIENCE,
+});
+readOnce("related rows", { queries: { ...RELATED, ...LOOKUPS, ...ROLLUPS }, seed: 53 });
 
 followRuns(seededRuns({ within: WITHIN, everything: EVERYTHING }));
 
