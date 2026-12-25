@@ -84,6 +84,7 @@ import {
     useEventCalendar,
 } from "../event-calendar/index.ts";
 import { Feed, FeedItems } from "../feed/index.ts";
+import { LoadMore } from "../load-more/index.ts";
 import type { Scroll } from "../scroll-area/index.ts";
 import { ObjectRowIcon } from "../avatar/index.ts";
 import {
@@ -224,6 +225,10 @@ const styles = style.create({
         flexGrow: 1,
         minHeight: 0,
     },
+    // take no room among the values of a row
+    more: {
+        position: "absolute",
+    },
     entry: {
         display: "flex",
         alignItems: "center",
@@ -268,6 +273,8 @@ interface ObjectLayoutDisplayState<Row extends ObjectRow> {
     readonly list: ObjectListState<Row>;
     /** Read the objects shown, in the layout's order. */
     readonly rows: Accessor<readonly Row[]>;
+    /** Read the innermost groups by the id of their last object. */
+    readonly ends: Accessor<ReadonlyMap<string, ObjectGroup<Row>>>;
     /** What scrolls the objects: their own viewport, or the page around them. */
     readonly scroll: Scroll;
     /** Render an object's row. */
@@ -330,17 +337,16 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
             : { onActiveChange: properties.onActiveChange }),
     });
     const scroll = properties.scroll ?? "self";
-    const rows = createMemo(
-        () =>
-            query
-                .groups()
-                .flatMap((group) =>
-                    group.walk().flatMap((each) => (each.groups.length === 0 ? each.rows : [])),
-                ),
-        {
-            equals: isSameList,
-        },
+    const groups = createMemo(() =>
+        query
+            .groups()
+            .flatMap((group) => group.walk())
+            .filter((group) => group.groups.length === 0),
     );
+    const rows = createMemo(() => groups().flatMap((group) => group.rows), {
+        equals: isSameList,
+    });
+    const ends = createMemo(() => endsOf(groups(), (group) => group.rows));
 
     // find the objects shown, and the tab's selection of them
     const byId = createMemo(() => new Map(rows().map((row) => [row.id, row])));
@@ -360,6 +366,7 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         object,
         list,
         rows,
+        ends,
         scroll,
         row: (item: ObjectListItemProperties<Row>) =>
             properties.row === undefined ? (
@@ -393,6 +400,20 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     );
 }
 
+/** Render what reads more of a group's objects, beside its last one. */
+function ObjectLayoutMore(properties: {
+    /** The group that ends here, absent within one. */
+    readonly group: ObjectGroup | undefined;
+}): JSX.Element {
+    const display = useDisplay();
+
+    return (
+        <Show when={properties.group}>
+            {(group) => <LoadMore query={display.query.more(group())} xstyle={styles.more} />}
+        </Show>
+    );
+}
+
 /** Report whether the layout shows a display kind. */
 function useShows(kind: string): Accessor<boolean> {
     const display = useDisplay();
@@ -415,6 +436,20 @@ export function ObjectLayoutList(): JSX.Element {
     );
 }
 
+/** Index groups by the id of the last object of each, leaving out empty ones. */
+function endsOf<Row extends ObjectRow>(
+    groups: readonly ObjectGroup<Row>[],
+    rowsOf: (group: ObjectGroup<Row>) => readonly Row[],
+): ReadonlyMap<string, ObjectGroup<Row>> {
+    return new Map(
+        groups.flatMap((group) => {
+            const last = rowsOf(group).at(-1);
+
+            return last === undefined ? [] : [[last.id, group] as const];
+        }),
+    );
+}
+
 /** Render the objects as the list's rows, with their group headings and bulk actions. */
 function ObjectLayoutRows(): JSX.Element {
     // total each group by the layout's totals, and create in it where the type creates
@@ -423,6 +458,18 @@ function ObjectLayoutRows(): JSX.Element {
     const totals = () => Object.keys(query.layout().totals ?? {});
     const creation = object.creation();
 
+    // find the last row of each group, as the list nests and folds them
+    const sections = createMemo(
+        () =>
+            new Map(display.list.grid.collection.sections().map((each) => [each.key, each.items])),
+    );
+    const ends = createMemo(() =>
+        endsOf(
+            [...sections().keys()].map((key) => display.list.group(key)),
+            (group) => sections().get(group.key) ?? [],
+        ),
+    );
+
     return (
         <ObjectList state={display.list}>
             <ObjectListViewport scroll={display.scroll}>
@@ -430,7 +477,10 @@ function ObjectLayoutRows(): JSX.Element {
                     state={display.list}
                     heading={(section) => (
                         <ObjectListGroupHeader state={display.list} {...section}>
-                            <ObjectListGroupCheck />
+                            {/* TODO #Incomplete: select a group whose objects are not all read */}
+                            <Show when={!query.more(section.group).hasNext()}>
+                                <ObjectListGroupCheck />
+                            </Show>
                             <ObjectListGroupFold />
                             <ObjectGroupIcon
                                 object={object}
@@ -450,7 +500,12 @@ function ObjectLayoutRows(): JSX.Element {
                         </ObjectListGroupHeader>
                     )}
                 >
-                    {(item) => display.row(item)}
+                    {(item) => (
+                        <>
+                            {display.row(item)}
+                            <ObjectLayoutMore group={ends().get(item.item.id)} />
+                        </>
+                    )}
                 </ObjectListRows>
             </ObjectListViewport>
             <ObjectListLetters state={display.list} />
@@ -815,13 +870,16 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
             estimateSize={() => CARD_HEIGHT}
             textOf={textOf}
         >
-            {(row) =>
-                properties.children === undefined ? (
-                    <ObjectLayoutBoardItem row={row} />
-                ) : (
-                    properties.children(row)
-                )
-            }
+            {(row) => (
+                <>
+                    {properties.children === undefined ? (
+                        <ObjectLayoutBoardItem row={row} />
+                    ) : (
+                        properties.children(row)
+                    )}
+                    <ObjectLayoutMore group={display.ends().get(row.id)} />
+                </>
+            )}
         </board.BoardColumnContent>
     );
 
