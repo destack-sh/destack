@@ -36,6 +36,7 @@ export const database = defineObject(
         /** Drop a package's old columns and tables. */
         purge: method.mutation({
             title: t.context("action")`Delete data`,
+            icon: "trash-x",
             permission: "manage",
             question: t`Delete the app’s data from ${argument("objects")}?`,
             input: schema.object({

@@ -51,6 +51,7 @@ export const bucket = defineObject(
         // change files, directly or in parts
         remove: method.mutation({
             title: t.context("action")`Remove`,
+            icon: "trash",
             permission: "write",
             question: t`Remove the files from ${argument("objects")}?`,
             input: FileInput.remove,

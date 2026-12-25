@@ -224,6 +224,7 @@ export const build = defineObject(
         /** Publish the succeeded build and its unpublished dependencies for the caller. */
         publish: method.mutation({
             title: t.context("action")`Publish`,
+            icon: "upload",
             permission: "push",
             input: schema.object({
                 /** The account publishing the build's package. */
