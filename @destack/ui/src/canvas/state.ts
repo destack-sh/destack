@@ -408,13 +408,31 @@ export interface CanvasMove {
     readonly after: string | null;
 }
 
-/** A shape that moves into another parent. */
-export interface CanvasParent {
-    /** The shape. */
-    readonly id: string;
-    /** The parent it moves into, null for the top. */
-    readonly parent: string | null;
-}
+/** An edit of a shape: its identifier, and the value of each field it changes. */
+export type CanvasEdit = Pick<CanvasShape, "id"> & Partial<CanvasShape>;
+
+/** The fields of a shape an edit changes. */
+const EDITED_FIELDS = CanvasShape.unwrap().omit({ id: true }).keyof().options;
+
+/** The verbs of canvas edits. */
+export const CanvasEdit = {
+    /** Read the edit that turns one state of a shape into another. */
+    between(from: CanvasShape, to: CanvasShape): CanvasEdit {
+        // take each field that differs
+        const edit: { -readonly [Field in keyof CanvasShape]?: CanvasShape[Field] } = {};
+        const take = <Field extends keyof CanvasShape>(
+            into: { [Key in Field]?: CanvasShape[Key] },
+            field: Field,
+        ): void => {
+            if (!JsonValue.equals(from[field], to[field])) {
+                into[field] = to[field];
+            }
+        };
+        EDITED_FIELDS.forEach((field) => take(edit, field));
+
+        return { ...edit, id: to.id };
+    },
+};
 
 /** The sides of a shape, in order around it. */
 export const SIDES = ["top", "right", "bottom", "left"] as const;
@@ -432,19 +450,26 @@ export interface CanvasSketch {
     readonly path: CanvasPath;
 }
 
+/** A shape as a person edits it. */
+interface CanvasPreview {
+    /** The shape the edit started from, undefined for one not on the canvas yet. */
+    readonly from: CanvasShape | undefined;
+    /** The shape as edited so far. */
+    readonly shape: CanvasShape;
+}
+
 /** A write of one shape to a canvas's owner, which the canvas shows until the owner does. */
 type CanvasWrite =
-    | { readonly kind: "set"; readonly id: string; readonly shape: CanvasShape }
-    | { readonly kind: "remove"; readonly id: string };
+    | { readonly kind: "add"; readonly shape: CanvasShape }
+    | { readonly kind: "update"; readonly edit: CanvasEdit }
+    | { readonly kind: "remove" };
 
 /** One gesture's writes to a canvas's shapes, which their owner applies as one. */
 export interface CanvasChange {
     /** The shapes drawn, parents before the shapes inside them and arrows last. */
     readonly added: readonly CanvasShape[];
-    /** The shapes edited. */
-    readonly updated: readonly CanvasShape[];
-    /** The edited shapes that move into another parent. */
-    readonly parents: readonly CanvasParent[];
+    /** The edits of shapes. */
+    readonly updated: readonly CanvasEdit[];
     /** The shapes removed, each with the shapes inside it. */
     readonly removed: readonly string[];
     /** The shapes that draw after another sibling. */
@@ -455,7 +480,7 @@ export interface CanvasChange {
 export const CanvasChange = {
     /** Read a change of some parts, the others empty. */
     of(parts: Partial<CanvasChange>): CanvasChange {
-        return { added: [], updated: [], parents: [], removed: [], moves: [], ...parts };
+        return { added: [], updated: [], removed: [], moves: [], ...parts };
     },
 
     /** Report whether shapes have a change: what it set as it set it, without what it removed. */
@@ -464,10 +489,14 @@ export const CanvasChange = {
         const byId = new Map(shapes.map((shape) => [shape.id, shape]));
 
         return (
-            [...added, ...updated].every(
-                (shape) =>
-                    removed.includes(shape.id) || JsonValue.equals(byId.get(shape.id), shape),
-            ) && removed.every((id) => !byId.has(id))
+            [...added, ...updated].every((edit) => {
+                const shape = byId.get(edit.id);
+
+                return (
+                    removed.includes(edit.id) ||
+                    (shape !== undefined && JsonValue.equals({ ...shape, ...edit }, shape))
+                );
+            }) && removed.every((id) => !byId.has(id))
         );
     },
 };
@@ -595,11 +624,11 @@ export class CanvasState {
     /** The shapes the eraser passed over, which its release removes. */
     readonly erasing: Accessor<readonly string[]>;
     /** The shapes a person edits in flight, which the next commit settles. */
-    readonly #edits = new Map<string, CanvasShape>();
+    readonly #previews = new Map<string, CanvasPreview>();
     /** Show the shapes in flight. */
-    readonly #showEdits: (edits: ReadonlyMap<string, CanvasShape>) => void;
-    /** The last write of each shape to the owner, shown until the owner shows it. */
-    readonly #writes: Accessor<ReadonlyMap<string, CanvasWrite>>;
+    readonly #showPreviews: (previews: ReadonlyMap<string, CanvasPreview>) => void;
+    /** The owner's shapes with the writes to it, by identifier. */
+    readonly #written: Accessor<ReadonlyMap<string, CanvasShape>>;
     /** Tell the owner a change, shown until the owner shows it. */
     readonly #tell: (change: CanvasChange) => Promise<void>;
     /** The identifier of the person whose view the camera follows, null for none. */
@@ -641,7 +670,13 @@ export class CanvasState {
     /** Set whether a tool stays active after it draws a shape. */
     readonly #setToolLocked: (isLocked: boolean) => void;
     /** The gesture under way: what stops it, and the selection before it. */
-    #gesture: { readonly stop: () => void; readonly selection: readonly string[] } | undefined;
+    #gesture:
+        | {
+              readonly stop: () => void;
+              readonly selection: readonly string[];
+              readonly shapes: ReadonlyMap<string, CanvasShape>;
+          }
+        | undefined;
     /** Set the selection. */
     readonly #setSelection: (selection: readonly string[]) => void;
     /** Set the shapes the eraser passed over. */
@@ -663,7 +698,10 @@ export class CanvasState {
     constructor(options: CanvasOptions) {
         // keep the camera, tool, selection and edits in flight here, the shapes with the owner
         const owned = { ownedWrite: true };
-        const [edits, showEdits] = createSignal<ReadonlyMap<string, CanvasShape>>(new Map(), owned);
+        const [previews, showPreviews] = createSignal<ReadonlyMap<string, CanvasPreview>>(
+            new Map(),
+            owned,
+        );
         const [writes, setWrites] = createOptimistic<ReadonlyMap<string, CanvasWrite>>(new Map());
         const [camera, setCamera] = createSignal<CanvasCamera>({ x: 0, y: 0, zoom: 1 }, owned);
         const [tool, setTool] = createSignal<CanvasTool>("select", owned);
@@ -714,19 +752,33 @@ export class CanvasState {
         this.view = view;
         this.guides = guides;
         this.erasing = erasing;
-        this.#showEdits = (next) => void showEdits(next);
-        this.#writes = writes;
+        this.#showPreviews = (next) => void showPreviews(next);
         this.#tell = action(function* (change: CanvasChange) {
             // show each shape written over the ones before
             const { added, updated, removed } = change;
             setWrites((before) => {
-                // set the added and updated shapes, then mark the removed ones
+                // draw the added shapes
                 const next = new Map(before);
-                for (const shape of [...added, ...updated]) {
-                    next.set(shape.id, { kind: "set", id: shape.id, shape });
+                for (const shape of added) {
+                    next.set(shape.id, { kind: "add", shape });
+                }
+
+                // add each edit to the write before it, then mark the removed shapes
+                for (const edit of updated) {
+                    const write = next.get(edit.id);
+                    next.set(
+                        edit.id,
+                        write?.kind === "add"
+                            ? { kind: "add", shape: { ...write.shape, ...edit } }
+                            : {
+                                  kind: "update",
+                                  edit:
+                                      write?.kind === "update" ? { ...write.edit, ...edit } : edit,
+                              },
+                    );
                 }
                 for (const id of removed) {
-                    next.set(id, { kind: "remove", id });
+                    next.set(id, { kind: "remove" });
                 }
 
                 return next;
@@ -768,29 +820,45 @@ export class CanvasState {
         this.#setGuides = (next) => void setGuides(next);
         this.#setErasing = (next) => void setErasing(next);
 
+        // lay the writes over the owner's shapes, by identifier
+        this.#written = createMemo(() => {
+            const shapes = new Map(options.shapes.map((shape) => [shape.id, shape]));
+            for (const [id, write] of writes()) {
+                // draw an added shape whole
+                const shape = shapes.get(id);
+                if (write.kind === "add") {
+                    shapes.set(id, write.shape);
+                }
+                // change the edited fields of a shape the owner still has
+                else if (write.kind === "update" && shape !== undefined) {
+                    shapes.set(id, { ...shape, ...write.edit });
+                }
+                // leave out a removed shape
+                else if (write.kind === "remove") {
+                    shapes.delete(id);
+                }
+            }
+
+            return shapes;
+        });
+
         // read the shapes with the edits in flight over them, and index them
         this.shapes = createMemo(
             () => {
-                // lay the edits in flight over the writes, over the owner's shapes
-                const written = [...writes().values()];
-                const shapes = new Map([
-                    ...written.flatMap((write) =>
-                        write.kind === "set" ? [[write.id, write.shape] as const] : [],
-                    ),
-                    ...edits(),
-                ]);
-                const removals = new Set(
-                    written
-                        .filter((write) => write.kind === "remove" && !edits().has(write.id))
-                        .map(({ id }) => id),
-                );
-                const owners = options.shapes.filter((shape) => !removals.has(shape.id));
-                const known = new Set(owners.map((shape) => shape.id));
-                const added = [...shapes.values()].filter(
-                    (shape) => !known.has(shape.id) && !removals.has(shape.id),
-                );
+                const shapes = new Map(this.#written());
+                for (const [id, { from, shape }] of previews()) {
+                    // draw a new shape whole
+                    const written = shapes.get(id);
+                    if (from === undefined) {
+                        shapes.set(id, shape);
+                    }
+                    // change the edited fields of a shape that is still there
+                    else if (written !== undefined) {
+                        shapes.set(id, { ...written, ...CanvasEdit.between(from, shape) });
+                    }
+                }
 
-                return [...owners.map((shape) => shapes.get(shape.id) ?? shape), ...added];
+                return [...shapes.values()];
             },
             { equals: isSameList },
         );
@@ -1724,25 +1792,37 @@ export class CanvasState {
 
     /** Show shapes as a person edits them, before they settle. */
     preview(shapes: readonly CanvasShape[]): void {
+        // compare each with the shape at the start of its gesture, or as it stands
         for (const shape of shapes) {
-            this.#edits.set(shape.id, shape);
+            const { id } = shape;
+            const before = this.#previews.get(id);
+            const from =
+                before === undefined
+                    ? (this.#gesture?.shapes.get(id) ?? untrack(this.#written).get(id))
+                    : before.from;
+            this.#previews.set(id, { from, shape });
         }
-        this.#showEdits(new Map(this.#edits));
+
+        this.#showPreviews(new Map(this.#previews));
     }
 
     /** Drop the shapes in flight, back to the writes over the owner's shapes. */
     revert(): void {
         // skip a canvas without edits
-        if (this.#edits.size > 0) {
+        if (this.#previews.size > 0) {
             // show the shapes without their edits
-            this.#edits.clear();
-            this.#showEdits(new Map());
+            this.#previews.clear();
+            this.#showPreviews(new Map());
         }
     }
 
     /** Start a gesture, which `cancel` stops. */
     begin(stop: () => void): void {
-        this.#gesture = { stop, selection: untrack(this.selection) };
+        this.#gesture = {
+            stop,
+            selection: untrack(this.selection),
+            shapes: untrack(this.#written),
+        };
     }
 
     /** End the gesture under way. */
@@ -1770,34 +1850,20 @@ export class CanvasState {
 
     /** Tell the owner the shapes a person settled on, the ones that changed alone. */
     commit(): void {
-        this.#write(CanvasChange.of(this.#takeEdits()));
+        this.#write(CanvasChange.of({ updated: this.#takeEdits() }));
     }
 
-    /** Take the shapes in flight that differ from the ones under them, dropping the preview. */
-    #takeEdits(): Pick<CanvasChange, "updated" | "parents"> {
-        // read each shape under its edit
-        const owners = new Map(this.options.shapes.map((shape) => [shape.id, shape]));
-        const writes = untrack(this.#writes);
-        const underOf = (id: string): CanvasShape | undefined => {
-            const write = writes.get(id);
-
-            return write === undefined
-                ? owners.get(id)
-                : write.kind === "set"
-                  ? write.shape
-                  : undefined;
-        };
-
-        // keep each shape that differs from the one under it, and where it changed parents
-        const updated = [...this.#edits.values()]
-            .map((shape) => CanvasState.#settle(shape))
-            .filter((shape) => JSON.stringify(underOf(shape.id)) !== JSON.stringify(shape));
-        const parents = updated
-            .filter(({ id, parent }) => (underOf(id)?.parent ?? null) !== parent)
-            .map(({ id, parent }) => ({ id, parent }));
+    /** Take the edits in flight that change a shape, dropping the preview. */
+    #takeEdits(): readonly CanvasEdit[] {
+        // read what each changes on whole pixels, leaving out shapes that are gone
+        const edits = [...this.#previews.values()].flatMap(({ from, shape }) =>
+            from === undefined
+                ? []
+                : [CanvasEdit.between(CanvasState.#settle(from), CanvasState.#settle(shape))],
+        );
         this.revert();
 
-        return { updated, parents };
+        return edits.filter((edit) => Object.keys(edit).length > 1);
     }
 
     /** Tell the owner a change as one write, showing it until the owner does. */
@@ -1902,7 +1968,7 @@ export class CanvasState {
         }
 
         // remove the shapes with the freed arrows, and drop them from the selection
-        this.#write(CanvasChange.of({ ...this.#takeEdits(), removed: identifiers }));
+        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed: identifiers }));
         if (identifiers.length > 0) {
             this.#setSelection(untrack(this.selection).filter((id) => !removed.has(id)));
             this.#setErasing([]);
@@ -2612,7 +2678,7 @@ export class CanvasState {
         this.preview(
             roots.map((shape) => ({ ...shape, parent: id, x: shape.x - x, y: shape.y - y })),
         );
-        this.#write(CanvasChange.of({ added, ...this.#takeEdits(), moves }));
+        this.#write(CanvasChange.of({ added, updated: this.#takeEdits(), moves }));
         this.#setSelection([id]);
     }
 
@@ -2646,7 +2712,7 @@ export class CanvasState {
 
         // delete the empty groups in the same change, and select their shapes
         const removed = groups.map((group) => group.id);
-        this.#write(CanvasChange.of({ ...this.#takeEdits(), removed }));
+        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed }));
         if (groups.length > 0) {
             this.#setSelection(freed.map((shape) => shape.id));
         }

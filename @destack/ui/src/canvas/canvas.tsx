@@ -1633,8 +1633,10 @@ function LabelEditor(properties: {
     readonly shape: CanvasShape;
     readonly canvas: CanvasState;
 }): JSX.Element {
-    // grow a note or box to its text, from the height it had when the edit began
+    // grow a note or box to its text, from the height a person gave it
     const base = untrack(() => properties.shape);
+    let least = "height" in base.form ? base.form.height : 0;
+    let grown = least;
     const labeled = (area: HTMLTextAreaElement): CanvasShape => {
         // add the label's padding above and below to the text's own height
         const label = present(area.parentElement, "a label editor's label");
@@ -1642,18 +1644,25 @@ function LabelEditor(properties: {
         const inset = parseFloat(padding.paddingBlockStart) + parseFloat(padding.paddingBlockEnd);
 
         // label the shape as it stands now
-        const { form, ...shape } = untrack(() => properties.shape);
+        const shape = { ...untrack(() => properties.shape), label: area.value };
+        const { form } = shape;
+        if (!("height" in form)) {
+            return shape;
+        }
 
-        // start from the first height, so a shorter text shrinks it again
-        const started =
-            "height" in form && "height" in base.form
-                ? { ...form, height: base.form.height }
-                : form;
+        // take a height another person gave it
+        if (form.height !== grown) {
+            least = form.height;
+        }
 
-        return CanvasState.grow(
-            { ...shape, form: started, label: area.value },
+        // start from the least height, so a shorter text shrinks it again
+        const fitted = CanvasState.grow(
+            { ...shape, form: { ...form, height: least } },
             area.scrollHeight + inset,
         );
+        grown = "height" in fitted.form ? fitted.form.height : least;
+
+        return fitted;
     };
 
     // tell a text left empty

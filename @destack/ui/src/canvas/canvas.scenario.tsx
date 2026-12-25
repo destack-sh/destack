@@ -238,10 +238,11 @@ export function Plan(properties: {
                 // keep the change at once
                 setShapes((all) => {
                     // add and update the shapes
-                    const updated = new Map(change.updated.map((shape) => [shape.id, shape]));
-                    let next = [...all, ...change.added].map(
-                        (each) => updated.get(each.id) ?? each,
-                    );
+                    const updated = new Map(change.updated.map((edit) => [edit.id, edit]));
+                    let next = [...all, ...change.added].map((each) => ({
+                        ...each,
+                        ...updated.get(each.id),
+                    }));
 
                     // take each moved shape out, and put it back after its sibling, first for none
                     for (const { id, after } of change.moves) {
