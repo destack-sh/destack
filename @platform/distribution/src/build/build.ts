@@ -352,53 +352,56 @@ export class PlatformBuild implements AsyncDisposable {
                     return false;
                 }
 
-                // push each handle's unreleased images concurrently, then publish in dependency order
-                const runs = PlatformBuild.#runs(this.releases);
+                // push each handle's unreleased images
+                const names = PlatformBuild.#order(this.releases);
                 const pushed = await Promise.all(
-                    runs.map(async ({ handle, names }) => {
-                        // find the handle's images its forge has yet to release
+                    [...PlatformBuild.#byHandle(names)].map(async ([handle, own]) => {
+                        // find the images without a release
                         const located = await forge(handle);
                         const { registry, home, url, fetch } = located;
                         const items = await registry.release.findMany({
                             scope: home,
                             where: {
-                                image: { in: names.map((name) => found(this.images, name)) },
+                                image: { in: own.map((name) => found(this.images, name)) },
                             },
-                            limit: names.length,
+                            limit: own.length,
                         });
                         const released = new Set(items.map((item) => item.image));
-                        const unreleased = names.filter(
+                        const missing = own.filter(
                             (name) => !released.has(found(this.images, name)),
                         );
 
                         // push those images once below the handle
-                        const images = unreleased.map((name) => found(this.images, name));
+                        const images = missing.map((name) => found(this.images, name));
                         const builds = `${url}${registryPackage.mounts.builds.path}/${handle}/`;
                         await new RemoteBuildStore(builds, fetch).push(this.store, images);
                         PlatformBuild.#log(environment, "platform.images.pushed", handle, {
                             "platform.image.count": images.length,
                         });
 
-                        return { handle, located, unreleased, images };
+                        return { handle, located, unreleased: new Set(missing) };
                     }),
                 );
 
-                // publish each handle's packages in one call, after the handles they require
-                let isPublished = false;
-                for (const { handle, located, unreleased, images } of pushed) {
-                    if (unreleased.length > 0) {
-                        isPublished = true;
-                        await located.registry.package.publish({
-                            spaceId: located.home,
-                            account: located.owner,
-                            images,
-                            ...options,
-                        });
-                        PlatformBuild.#log(environment, "platform.packages.published", handle, {
-                            "platform.package.names": unreleased,
-                        });
-                    }
+                // publish one package per call, as the server packs its files
+                const forgeOf = new Map(pushed.map((each) => [each.handle, each]));
+                const unreleased = names.filter((name) =>
+                    found(forgeOf, PackageName.split(name).handle).unreleased.has(name),
+                );
+                for (const name of unreleased) {
+                    const { handle } = PackageName.split(name);
+                    const { registry, home, owner } = found(forgeOf, handle).located;
+                    await registry.package.publish({
+                        spaceId: home,
+                        account: owner,
+                        images: [found(this.images, name)],
+                        ...options,
+                    });
+                    PlatformBuild.#log(environment, "platform.package.published", handle, {
+                        "platform.package.name": name,
+                    });
                 }
+                const isPublished = unreleased.length > 0;
                 span.setAttribute("platform.release.unchanged", !isPublished);
 
                 return isPublished;
@@ -410,7 +413,7 @@ export class PlatformBuild implements AsyncDisposable {
     /** Report whether every package's latest release holds its built content, as stored here. */
     async #isReleased(forge: (handle: string) => Promise<Forge>): Promise<boolean> {
         const { environment } = this.store;
-        for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
+        for (const [handle, names] of PlatformBuild.#byHandle(this.releases.keys())) {
             // read the release each package's latest channel follows, in two queries
             const { registry, home } = await forge(handle);
             const packages = names.map((name) => ({
@@ -571,54 +574,38 @@ export class PlatformBuild implements AsyncDisposable {
         log.info(name, { "platform.release.handle": handle, ...attributes });
     }
 
-    /** Group releases by handle, each handle after the handles its releases require. */
-    static #runs(
-        releases: ReadonlyMap<string, BuildReader>,
-    ): { readonly handle: string; readonly names: readonly string[] }[] {
-        // group the names by handle, with the other handles each handle's releases require
-        const names = new Map<string, string[]>();
-        const requires = new Map<string, Set<string>>();
-        for (const name of releases.keys()) {
-            const { handle } = PackageName.split(name);
-            const required = Object.keys(found(releases, name).manifest.requires)
-                .filter((dependency) => releases.has(dependency))
-                .map((dependency) => PackageName.split(dependency).handle)
-                .filter((other) => other !== handle);
-            const named = names.get(handle) ?? [];
-            const needs = requires.get(handle) ?? new Set<string>();
-            named.push(name);
-            for (const other of required) {
-                needs.add(other);
-            }
-            names.set(handle, named);
-            requires.set(handle, needs);
-        }
+    /** Group package names by handle. */
+    static #byHandle(names: Iterable<string>): ReadonlyMap<string, readonly string[]> {
+        return Map.groupBy(names, (name) => PackageName.split(name).handle);
+    }
 
-        // visit each handle's required handles before it, refusing handles that require each other
-        const runs: { readonly handle: string; readonly names: readonly string[] }[] = [];
-        const visited = new Set<string>();
+    /** List the packages, each after the packages it requires. */
+    static #order(releases: ReadonlyMap<string, BuildReader>): readonly string[] {
+        // visit the packages, dependencies first
+        const order = new Set<string>();
         const visiting = new Set<string>();
-        const visit = (handle: string) => {
-            // refuse a handle met again on its own path
-            if (visiting.has(handle)) {
-                throw new Error(`releases of '@${handle}' require releases that require them back`);
+        const visit = (name: string) => {
+            // refuse a cycle
+            if (visiting.has(name)) {
+                throw new Error(`package '${name}' requires itself through its dependencies`);
             }
-            // add a handle met for the first time after the handles it requires
-            else if (!visited.has(handle)) {
-                visiting.add(handle);
-                for (const other of requires.get(handle) ?? []) {
-                    visit(other);
+            // add a package after its dependencies
+            else if (!order.has(name)) {
+                visiting.add(name);
+                for (const dependency of Object.keys(found(releases, name).manifest.requires)) {
+                    if (releases.has(dependency)) {
+                        visit(dependency);
+                    }
                 }
-                visiting.delete(handle);
-                visited.add(handle);
-                runs.push({ handle, names: found(names, handle) });
+                visiting.delete(name);
+                order.add(name);
             }
         };
-        for (const handle of names.keys()) {
-            visit(handle);
+        for (const name of releases.keys()) {
+            visit(name);
         }
 
-        return runs;
+        return [...order];
     }
 
     /** Close the builds' store, releasing its lock, then collect it once a day. */
