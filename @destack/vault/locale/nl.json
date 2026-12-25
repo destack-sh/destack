@@ -8,6 +8,11 @@
             "locations": ["src/object/secret.ts"],
             "translation": "Versies weergeven"
         },
+        "190ckd9n5r97l": {
+            "source": "Nothing can read its value again.",
+            "locations": ["src/object/secret.ts"],
+            "translation": "De waarde kan daarna niet meer worden gelezen."
+        },
         "1ct5ulpag5omz": {
             "source": "Disable",
             "context": "action",
@@ -52,6 +57,11 @@
             "source": [".input {$count :number}", ".match $count", "one {{vault}}", "* {{vaults}}"],
             "locations": ["src/object/vault.ts"],
             "translation": ".input {$count :number} .match $count one {{kluis}} * {{kluizen}}"
+        },
+        "2t1fmmy3m1jde": {
+            "source": "Destroy {$objects}?",
+            "locations": ["src/object/secret.ts"],
+            "translation": "{$objects} vernietigen?"
         },
         "31am9ga9u31xm": {
             "source": "Expire",
