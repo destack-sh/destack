@@ -6,7 +6,7 @@ import {
     type Repeat,
     TimeZone,
 } from "@destack/schema";
-import { beforeEach, expect, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import {
     createSignal,
     Errored,
@@ -88,6 +88,9 @@ function drawCalendar(
     const changes: CalendarEvent[] = [];
     const added: CalendarEventDraft[] = [];
     const created: { readonly start: number; readonly end: number }[] = [];
+
+    // open its menus and dialogs without a browser
+    stubPopovers();
     const { container } = render(() => (
         <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <EventCalendar
@@ -117,8 +120,6 @@ function drawCalendar(
 
     return { container, changes, added, created };
 }
-
-beforeEach(() => stubPopovers());
 
 /** Repeat by one rule in weeks from Monday, leaving dates out. */
 function repeating(rule: RecurrenceRule, skipped: readonly PlainDate[] = []): Repeat {
