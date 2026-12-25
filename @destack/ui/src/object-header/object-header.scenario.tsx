@@ -30,6 +30,17 @@ const project = defineObject(
     (method) => ({ edit: method.update() }),
 );
 
+/** A letter with a fixed subject. */
+const letter = defineObject({
+    name: "letter",
+    plural: "letters",
+    title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+    scope: Scope.universe.id,
+    fields: { subject: field.string(schema.string()).labeled(t.context("label")`subject`) },
+    access: { permissions: { read: none() } },
+    traits: [presentable({ title: "subject" })],
+});
+
 /** A project's head, its icon, name and summary each set in place. */
 export const objectHeaderProject = defineScenario({
     of: ObjectHeader,
@@ -47,6 +58,27 @@ export const objectHeaderProject = defineScenario({
                         summary: "Move the docs, the blog and the pricing page to the new design.",
                         icon: { icon: "rocket" },
                         color: "orange",
+                    }}
+                />
+            </PageMain>
+        </Page>
+    ),
+});
+
+/** A letter's head with a fixed title. */
+export const objectHeaderFixed = defineScenario({
+    of: ObjectHeader,
+    name: "fixed",
+    layout: "fullscreen",
+    render: () => (
+        <Page>
+            <PageMain>
+                <ObjectHeader
+                    object={letter}
+                    row={{
+                        id: "letter-01996ab0-0000-7000-8000-000000000001",
+                        scope: Scope.universe.id,
+                        subject: "Invoice for berth 14",
                     }}
                 />
             </PageMain>

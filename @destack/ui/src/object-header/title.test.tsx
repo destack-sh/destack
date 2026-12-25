@@ -13,7 +13,7 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionHost, ActionRegistry, createSignal, flush, onCleanup, Show } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
-import { objectHeaderCode } from "./object-header.scenario.tsx";
+import { objectHeaderCode, objectHeaderFixed } from "./object-header.scenario.tsx";
 import { TextEditor, TextEditorContent, TextEditorGroup } from "../text-editor/index.ts";
 import { ObjectTitleInput } from "./title.tsx";
 
@@ -30,6 +30,16 @@ const note = defineObject(
     },
     (method) => ({ edit: method.update() }),
 );
+
+test("show a title that no method changes as text", () => {
+    const { container } = render(objectHeaderFixed);
+
+    // show the title as text
+    expect([container.textContent, container.querySelector("[contenteditable]")]).toEqual([
+        "Invoice for berth 14",
+        null,
+    ]);
+});
 
 test("edit a title with code from the character clicked", () => {
     // place the caret in the code as the browser does, then click

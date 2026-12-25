@@ -5820,6 +5820,21 @@
             "locations": ["src/drawer/drawer.tsx"],
             "translation": "poignée"
         },
+        "3atfo2rkym7zi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{letter}}",
+                "* {{letters}}"
+            ],
+            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{lettre}}",
+                "* {{lettres}}"
+            ]
+        },
         "3au4w8qdtjz1f": {
             "source": "Canvas",
             "context": "label",
@@ -9719,6 +9734,12 @@
             "source": "How the bubble is filled in its color.",
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Comment la bulle est remplie de sa couleur."
+        },
+        "zgkne4hwd011": {
+            "source": "subject",
+            "context": "label",
+            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "translation": "objet"
         },
         "zls0csn0ecb8": {
             "source": "Searching…",

@@ -139,12 +139,14 @@ interface TitleField {
 
 /** Render an object's title, edited in place when a text field stores it. */
 export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
-    // read the text field storing it, none for a title from another object
+    // find the editable title field
     const object = untrack(() => properties.object);
     const { title } = object.presentation;
     const field = title === undefined ? undefined : present(object.fields[title], `field ${title}`);
+    const isStored = title !== undefined && field?.isObjectReference === false;
+    const writer = isStored ? object.updater([title]) : undefined;
     const source =
-        title === undefined || field === undefined || field.isObjectReference
+        title === undefined || field === undefined || writer === undefined
             ? undefined
             : { name: title, field };
     const appearance = useAppearance(object);
@@ -152,7 +154,6 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
 
     // read it only where asked, without the permission, or while the object's phase refuses changes
     const { clock } = useEnvironment();
-    const writer = source === undefined ? undefined : object.updater([source.name]);
     const writing = useAction(() => {
         const id = object.reference(properties.row.scope, properties.row.id);
 
