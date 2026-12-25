@@ -185,6 +185,15 @@ function unreadable(user: string, scope: string, id: string): string[] {
     ];
 }
 
+/** Write the refusal of a person counting a space's calls. */
+function uncounted(user: string, scope: string): string[] {
+    return [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'call.list' is forbidden: user 'universe/${user}' cannot list calls in '${scope}'`,
+    ];
+}
+
 /** Expect a refusal of something the caller cannot see. */
 function missing(what: string): readonly string[] {
     return ["NOT_FOUND", "OBJECT_NOT_FOUND", `${what} not found`];
@@ -692,26 +701,39 @@ test("open files only of what a person may read", async () => {
     });
 });
 
-test("list a space's calls only as its owner", async () => {
-    // list the calls that wrote the space's objects
+test("list and count a space's calls only as its owner", async () => {
+    // read the calls that wrote the space's pages, one by one and as a series by target
     const { objects, scope } = await openInside();
     await using _objects = objects;
     const read = async (user: keyof typeof users) => {
         const client = objects.as(users[user]).client(insidePackage);
-        const calls = await client.call.findMany({ scope, where: { method: "page.create" } });
+        const where = { method: "page.create" };
+        const calls = await client.call.findMany({ scope, where });
+        const range = { from: 0, before: Number.MAX_SAFE_INTEGER };
+        const counted = client.call.series({
+            scope,
+            where,
+            fold: "count",
+            group: ["target"],
+            ...range,
+        });
 
-        return calls.map(({ method }) => method);
+        return {
+            calls: calls.length,
+            series: await refusal(counted),
+        };
     };
 
+    // expect calls for the owner, and a refused series for the others
     expect({
         alice: await read("alice"),
         bob: await read("bob"),
         carol: await read("carol"),
         dave: await read("dave"),
     }).toEqual({
-        alice: Array.from({ length: 4 }, () => "page.create"),
-        bob: [],
-        carol: [],
-        dave: [],
+        alice: { calls: 4, series: "done" },
+        bob: { calls: 0, series: uncounted(users.bob, scope) },
+        carol: { calls: 0, series: uncounted(users.carol, scope) },
+        dave: { calls: 0, series: uncounted(users.dave, scope) },
     });
 });

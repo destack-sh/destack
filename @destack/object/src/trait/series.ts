@@ -5,7 +5,7 @@ import type { MethodCall } from "../method/call.ts";
 import { ObjectType } from "../object/object.ts";
 import { method } from "../method/builder.ts";
 import { EventLog } from "../query/event.ts";
-import { derivePermissions, type TraitBehavior } from "./trait.ts";
+import type { TraitBehavior } from "./trait.ts";
 import { t } from "@destack/locale";
 import { MIN_STEP_MILLISECONDS, SeriesResult } from "../history/series.ts";
 
@@ -35,23 +35,22 @@ export type SeriesMethodMap<Storage> = Storage extends "events"
     ? { readonly series: typeof Series.method }
     : {};
 
-/** Events types, folded into series over time by the readers of the keys a fold selects. */
+/** Events types, folded into series over time. */
 export const series: TraitBehavior<{}> = {
     options: (definition) =>
         ObjectType.storageKind(definition.storage) === "events" ? {} : undefined,
     columns: () => ({}),
     constraints: () => [],
-    policy: (_options, _object, permissions) => derivePermissions(permissions, ["read"]),
     methods: () => ({ series: Series.method }),
 };
 
 /** The folding of events types into series over time. */
 export const Series = {
-    /** Fold the events a condition selects by keys the caller may read, per step and group. */
+    /** Fold the events a condition selects per step and group. */
     method: method
         .query({
             title: t.context("action")`Read series`,
-            permission: "read",
+            permission: "list",
             target: "scope",
             selected: (input): JsonCondition => SeriesQuery.parse(input).where ?? {},
             input: SeriesQuery,
@@ -59,7 +58,7 @@ export const Series = {
         })
         .replace((call): Promise<schema.Infer<typeof SeriesResult>> => Series.fold(call)),
 
-    /** Fold the scope's events in the range per step and group, which reveals no single event. */
+    /** Fold the scope's events in the range per step and group. */
     async fold(context: MethodCall): Promise<schema.Infer<typeof SeriesResult>> {
         // select the range's events the condition selects
         const kind = context.object.eventKind();
