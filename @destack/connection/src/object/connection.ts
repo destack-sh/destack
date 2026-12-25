@@ -188,6 +188,7 @@ export const connection = defineObject(
         name: "connection",
         plural: "connections",
         title: t`${plural(argument("count"), { one: "connection", other: "connections" })}`,
+        icon: "globe",
         scope: [space, account],
         fields: {
             /** How the connection authenticates. */
@@ -295,7 +296,14 @@ export const connection = defineObject(
             title: t.context("action")`Disconnect`,
             permission: "manage",
         }),
-        delete: method.delete({ permission: "manage" }),
+        /** Remove the connection with its loans, revoking the credential. */
+        delete: method.delete({
+            title: t.context("action")`Remove`,
+            permission: "manage",
+            question: t`Remove ${argument("objects")} from Destack?`,
+            description: t`Apps keep what they have, and no longer read or change it.`,
+            success: t`${argument("objects")} removed`,
+        }),
     }),
 );
 /** A persisted connection. */

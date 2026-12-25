@@ -2,6 +2,11 @@
     "package": "package-01a1134b-9917-7715-9de1-f110ac97cc97",
     "locale": "fr",
     "messages": {
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/object/connection.ts"],
+            "translation": "{$objects} retiré"
+        },
         "1b7euwd7njd04": {
             "source": "Use the services you connect for your apps",
             "locations": ["src/package.ts"],
@@ -21,6 +26,11 @@
             "source": "You can only lend your own accounts, to apps of spaces you are in.",
             "locations": ["src/error/error.ts"],
             "translation": "Vous ne pouvez prêter que vos propres comptes, à des apps d’espaces où vous êtes."
+        },
+        "21bkrl7qbxjur": {
+            "source": "Remove {$objects} from Destack?",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Retirer {$objects} de Destack ?"
         },
         "279r74o66f6sh": {
             "source": "Lease",
@@ -67,6 +77,11 @@
             "context": "action",
             "locations": ["src/object/issuer.ts"],
             "translation": "Émettre"
+        },
+        "34cfrt7pjk58f": {
+            "source": "Apps keep what they have, and no longer read or change it.",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Les apps gardent ce qu’elles ont, sans plus le lire ni le modifier."
         },
         "35hd4yzu97idb": {
             "source": "Connect external accounts once, and call their APIs with credentials in a vault.",
@@ -159,6 +174,12 @@
             "context": "action",
             "locations": ["src/object/integration.ts"],
             "translation": "Trouver l’intégration"
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Retirer"
         }
     }
 }
