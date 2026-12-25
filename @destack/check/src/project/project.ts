@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
@@ -94,7 +94,7 @@ export type TestMode = "run" | "list" | "watch" | "open";
 export interface TestOptions {
     /** The tiers, unit and scenario by default. */
     readonly tiers?: readonly TestTier[];
-    /** The test files, every file by default. */
+    /** The test files or folders, every file by default. */
     readonly files?: readonly string[];
     /** The one database to run against, every planned one by default. */
     readonly database?: "sqlite" | "postgresql";
@@ -249,6 +249,8 @@ export class Project {
             observe: options.observe ?? [],
         });
         const planned = await TestPlan.of(this.directory, this.environment.files, view);
+        const named = this.#named(planned, options);
+        options = { ...options, files: named };
         const hasNode = planned.targets.some((target) => target.kind === "node");
 
         // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked
@@ -288,16 +290,12 @@ export class Project {
             return result.code;
         }
         const isMatching = Project.#isMatching(options);
-        const named = options.files ?? [];
         if (!isRecorded && !isMatching) {
             return await this.#run(options, hasNode, undefined, named.length > 0);
         }
 
         // run the selected files, then record their durations and setup time once the whole run passed
-        const selected =
-            named.length === 0
-                ? this.files(planned, options)
-                : named.map((file) => this.#file(file));
+        const selected = named.length === 0 ? this.files(planned, options) : named;
         const directory = await this.environment.files.makeTemporaryDirectory(
             BunFileSystem.owned("destack-test-"),
         );
@@ -477,9 +475,26 @@ export class Project {
         return { durations, firstStarted };
     }
 
-    /** Read a file argument relative to the package, as the plan lists its files. */
-    #file(file: string): string {
-        return isAbsolute(file) ? relative(this.directory, file) : file;
+    /** List the planned files at some paths. */
+    #named(planned: TestPlan, options: TestOptions): readonly string[] {
+        const files = this.files(planned, options);
+        const named = (options.files ?? []).flatMap((path) => {
+            // find the file, or the files in the folder
+            const from = relative(this.directory, resolve(this.directory, path));
+            const found = files.filter(
+                (file) => from === "" || file === from || file.startsWith(`${from}${sep}`),
+            );
+            if (found.length === 0) {
+                throw CheckError.of(
+                    "CONFIGURATION_INVALID",
+                    `path '${path}' is invalid: no selected test is there`,
+                );
+            }
+
+            return found;
+        });
+
+        return [...new Set(named)];
     }
 
     /** Read the workspace the package belongs to, refusing a package in none. */
@@ -564,9 +579,7 @@ export class Project {
                     : { [MATRIX_VARIABLE]: options.matrix.join(";") }),
                 ...(isFiltered && (options.files?.length ?? 0) > 0
                     ? {
-                          [FILES_VARIABLE]: (options.files ?? [])
-                              .map((file) => this.#file(file))
-                              .join(","),
+                          [FILES_VARIABLE]: (options.files ?? []).join(","),
                       }
                     : {}),
             },
@@ -632,7 +645,7 @@ export class Project {
 
         // select matching targets and verify every one runs directly without Vitest
         const tiers = options.tiers ?? DEFAULT_TIERS;
-        const requested = (options.files ?? []).map((file) => this.#file(file));
+        const requested = options.files ?? [];
         const filterSet = requested.length > 0 ? new Set(requested) : undefined;
         const targets = planned.targets.filter((target) => {
             if (!tiers.includes(target.tier)) {

@@ -126,14 +126,7 @@ test("refuse a package declaration a host cannot load", async () => {
 test("tell a pattern without a test from a passed run", async () => {
     // write a package with one test
     const directory = await scratchPackage({
-        "src/count.test.ts": [
-            'import { expect, test } from "bun:test";',
-            "",
-            'test("count one", () => {',
-            "    expect(1).toBe(1);",
-            "});",
-            "",
-        ].join("\n"),
+        "src/count.test.ts": countTest(1),
     });
     const project = await Project.open(directory, testHost());
 
@@ -142,4 +135,36 @@ test("tell a pattern without a test from a passed run", async () => {
         TestCode.passed,
         TestCode.unmatched,
     ]);
+});
+
+/** Write a test that passes for one. */
+function countTest(count: number): string {
+    return [
+        'import { expect, test } from "bun:test";',
+        "",
+        'test("count one", () => {',
+        `    expect(1).toBe(${count});`,
+        "});",
+        "",
+    ].join("\n");
+}
+
+test("run the tests of a folder beside a file, and refuse a path without any", async () => {
+    // write a passing test, and a failing one in a folder
+    const directory = await scratchPackage({
+        "src/count.test.ts": countTest(1),
+        "src/add/add.test.ts": countTest(2),
+    });
+    const project = await Project.open(directory, testHost());
+    const run = async (...files: readonly string[]) =>
+        await project.test({ files }).catch((error: unknown) => String(error));
+
+    // expect the folder to fail, and an unknown path to be refused
+    const missing = "path 'src/other.test.ts' is invalid: no selected test is there";
+    expect([
+        await run("src/count.test.ts"),
+        await run("src/count.test.ts", "src/add"),
+        await run("src/other.test.ts"),
+        await run("src/count.test.ts", "src/other.test.ts"),
+    ]).toEqual([0, 1, `FamilyError: ${missing}`, `FamilyError: ${missing}`]);
 });
