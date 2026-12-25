@@ -19,7 +19,7 @@ import {
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { canonicalize, MergePatch, present, type TimeScale } from "@destack/schema";
+import { canonicalize, MergePatch, present, type TimeScale, TimeZone } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
@@ -34,6 +34,8 @@ import {
 } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
 import { useEnvironment, useView } from "../page/context.ts";
+import { useLocale } from "../page/locale.ts";
+import { useNow } from "../page/now.ts";
 import {
     type InfiniteQueryAccessor,
     type QueryAccessor,
@@ -423,18 +425,39 @@ export class LayoutQuery<Row extends ObjectRow> {
         // follow the layout's groups of the objects, and their totals
         const groups = (limit: number) =>
             source.groups({
-                layout: this.#placed(),
+                layout: this.#queryLayout(),
                 where: this.filtered(),
                 ...this.#phased(),
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
             });
         this.#limit = useLimit(groups);
-        this.groups = useQuery(() => groups(this.#limit.limit()));
+        const read = useQuery(() => groups(this.#limit.limit()));
+
+        // split the rows by today's days
+        const { clock } = useEnvironment();
+        const now = useNow();
+        const locale = useLocale();
+        const today = createMemo(() => TimeZone.date(locale().timeZone, now() ?? clock.now()));
+        const split = createMemo(() => {
+            // leave the groups of values as read
+            const arrangement = this.layout();
+            const listing = read();
+
+            return Layout.period(arrangement) === undefined
+                ? listing
+                : Layout.split(
+                      arrangement,
+                      listing.flatMap((group) => group.rows),
+                      today(),
+                      locale(),
+                  );
+        });
+        this.groups = Object.assign(() => split(), { status: read.status, ready: read.ready });
         this.totals = deferred(
             useQuery(() =>
                 source.totals({
-                    layout: this.#placed(),
+                    layout: this.#queryLayout(),
                     where: this.filtered(),
                     ...this.#phased(),
                     ...this.#windowed(),
@@ -481,7 +504,7 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Count the objects within by each value of a field, under the given filter. */
     facet(name: string, filter: JsonCondition): ObjectQuery<ObjectFacet> {
         return this.#source.facet({
-            layout: this.#placed(),
+            layout: this.#queryLayout(),
             name,
             where: { AND: [filter, this.#properties.within] },
             ...this.#phased(),
@@ -495,7 +518,7 @@ export class LayoutQuery<Row extends ObjectRow> {
     }
 
     /** Read the layout to query by, flat and ungrouped for a calendar and a timeline. */
-    #placed(): Layout {
+    #queryLayout(): Layout {
         const { groupBy: _groupBy, ...ungrouped } = this.layout();
 
         return ObjectDisplay.isTimed(ungrouped.display)
@@ -505,9 +528,12 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Report whether it reads the first objects of each group alone. */
     #isLimited(): boolean {
-        const { display, groupBy = [] } = this.#placed();
+        const query = this.#queryLayout();
 
-        return LIMITED_DISPLAYS.has(display.kind) && this.catalog.type.isLimitable(groupBy);
+        return (
+            LIMITED_DISPLAYS.has(query.display.kind) &&
+            this.catalog.type.isLimitable(Layout.values(query))
+        );
     }
 
     /** Read whether a group, or one inside it, may have more objects, and how to read them. */
@@ -516,9 +542,18 @@ export class LayoutQuery<Row extends ObjectRow> {
     ): Pick<InfiniteQueryAccessor<Row>, "hasNext" | "isFetching" | "fetchNext"> {
         const { limit, double } = this.#limit;
 
+        // read on from the last group
+        const isFull = () => {
+            const groups = this.groups();
+            const count = groups.reduce((sum, each) => sum + each.rows.length, 0);
+
+            return Layout.period(this.layout()) === undefined
+                ? group.leaves().some((each) => each.rows.length >= limit())
+                : group.key === groups.at(-1)?.key && count >= limit();
+        };
+
         return {
-            hasNext: () =>
-                this.#isLimited() && group.leaves().some((each) => each.rows.length >= limit()),
+            hasNext: () => this.#isLimited() && isFull(),
             isFetching: () => this.groups.status() === "pending",
             fetchNext: double,
         };

@@ -49,6 +49,9 @@ import { IconSpriteDocument } from "../page/sprite.ts";
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
 
+/** A day in milliseconds. */
+const DAY_MILLISECONDS = 86_400_000;
+
 /** The space the cards and their saved layouts live in. */
 const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000011");
 
@@ -104,19 +107,23 @@ function Layouts() {
             .map((each) => {
                 const star = catalog.isArranged(each.name) ? "*" : "";
 
-                return `${star}${each.name}:${each.display.kind}:${each.groupBy?.join(",") ?? ""}`;
+                return `${star}${each.name}:${each.display.kind}:${Layout.values(each).join(",")}`;
             })
             .join(" ");
     const client = useClient({ layout });
     const rows = useQuery(() => client.layout.findMany({ where: { name: "open" } }));
     const stored = () =>
         rows()
-            .map((row) => `${row.layout.display.kind}:${row.layout.groupBy?.join(",") ?? ""}`)
+            .map((row) => `${row.layout.display.kind}:${Layout.values(row.layout).join(",")}`)
             .join(" ");
     const arrange = (kind: "list" | "board" | "timeline") => {
         // group the board alone, and leave the timeline's groups as they are
         const { groupBy, ...open } = catalog.layout("open");
-        const groups = { list: undefined, board: ["state"], timeline: groupBy }[kind];
+        const groups = {
+            list: undefined,
+            board: [{ field: "state", by: "value" as const }],
+            timeline: groupBy,
+        }[kind];
         void catalog.arrange({
             ...open,
             display: { kind },
@@ -187,7 +194,7 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
         of: card.typeReference,
         name: "open",
         title: t`Open`,
-        layout: { display: { kind: "board" }, groupBy: ["state"] },
+        layout: { display: { kind: "board" }, groupBy: [{ field: "state", by: "value" }] },
     }).predicted;
     await changed(element, () => output() !== declared, RENDER_MILLISECONDS);
     const saved = output();
@@ -287,7 +294,7 @@ test("place a saved layout as current once it loads", async () => {
         of: card.typeReference,
         name: "open",
         title: t`Open`,
-        layout: { display: { kind: "board" }, groupBy: ["state"] },
+        layout: { display: { kind: "board" }, groupBy: [{ field: "state", by: "value" }] },
     }).predicted;
 
     // read the page's places as its cards mount, then once their layouts load
@@ -527,7 +534,7 @@ test("read the first cards of each group, then more", async () => {
         of: card.typeReference,
         name: "open",
         title: t`State`,
-        layout: { display: { kind: "list" }, groupBy: ["state"] },
+        layout: { display: { kind: "list" }, groupBy: [{ field: "state", by: "value" }] },
     });
     await space.card.create({ title: "Bread", state: "done" });
     for (let index = 0; index < 120; index++) {
@@ -647,3 +654,57 @@ async function openClient<
 
     return client;
 }
+
+test("split cards by their day, moving on at midnight", async () => {
+    // group the cards by day
+    const view = defineView({
+        name: "days",
+        title: t`Cards`,
+        objects: [card, layout, property],
+        routes: [
+            defineRoute("/", { title: t`Cards`, component: async () => ({ default: Grouped }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+    const { simulation } = testWorld();
+    const store = await TestObjectStore.open({
+        packages: [objectPackage, definePackage({ ...testIdentity, objects: [card] })],
+        scope: principal.space.reference(Scope.universe.id, SPACE_ID),
+        owners: [USER],
+        simulation,
+    });
+    onTestFinished(async () => await store[Symbol.asyncDispose]());
+    const space = await store.replicate(
+        { card, layout, property },
+        { scope: SPACE_ID, caller: USER },
+    );
+    await space.layout.create({
+        of: card.typeReference,
+        name: "open",
+        title: t`Days`,
+        layout: {
+            display: { kind: "list" },
+            groupBy: [{ field: "createdAt", by: "relative" }],
+            orderBy: { createdAt: "desc" },
+        },
+    });
+
+    // make 40 cards on one day and 30 on the next
+    for (let index = 0; index < 40; index++) {
+        await space.card.create({ title: `Card ${index}` });
+    }
+    await simulation.jump(simulation.clock.now() + DAY_MILLISECONDS);
+    for (let index = 40; index < 70; index++) {
+        await space.card.create({ title: `Card ${index}` });
+    }
+
+    // read the first 50 and the rest
+    const element = await renderSpace(() => <Outlet view={view} />, space);
+    await expect.poll(() => element.textContent).toBe('"today":30 "yesterday":20+ ');
+    element.querySelector<HTMLElement>("button:last-of-type")?.click();
+    await expect.poll(() => element.textContent).toBe('"today":30 "yesterday":40 ');
+
+    // move the groups on a day later
+    await simulation.jump(simulation.clock.now() + DAY_MILLISECONDS);
+    await expect.poll(() => element.textContent).toBe('"yesterday":30 "last-7-days":40 ');
+});
