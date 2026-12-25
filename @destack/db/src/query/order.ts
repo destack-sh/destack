@@ -111,13 +111,20 @@ export const Order = {
 
     /** Render an order as ORDER BY expressions. */
     render(order: Order, table: Table, namespace: Namespace = { extras: {} }): SQL[] {
-        return order.map((key) => {
-            const expression = Order.sortKey(table, key, namespace);
+        return order.map((key) =>
+            Order.directed(Order.sortKey(table, key, namespace), key.direction),
+        );
+    },
 
-            return key.direction === "asc"
-                ? sql`${expression} ASC NULLS FIRST`
-                : sql`${expression} DESC NULLS LAST`;
-        });
+    /** Sort by an expression with nulls lowest, as an index on it does. */
+    directed(expression: SQLWrapper, direction: OrderKey["direction"]): SQL {
+        // leave the nulls out for a column without any, as PostgreSQL matches the clause to its index
+        const isRequired = Column.is(expression) && !expression.definition.nullable;
+        if (direction === "asc") {
+            return isRequired ? sql`${expression} ASC` : sql`${expression} ASC NULLS FIRST`;
+        } else {
+            return isRequired ? sql`${expression} DESC` : sql`${expression} DESC NULLS LAST`;
+        }
     },
 
     /** Select the rows after a row in an order. */

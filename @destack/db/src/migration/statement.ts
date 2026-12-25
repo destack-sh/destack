@@ -95,7 +95,11 @@ export function alterColumn(
 export function createIndex(table: string, index: IndexDescription): string {
     // write the columns and predicate
     const columns = index.columns
-        .map((entry) => ("column" in entry ? quote(entry.column) : `(${entry.expression})`))
+        .map((entry) =>
+            "column" in entry
+                ? `${quote(entry.column)}${entry.nullsFirst === true ? " NULLS FIRST" : ""}`
+                : `(${entry.expression})`,
+        )
         .join(", ");
     const nulls = index.nullsNotDistinct === true ? " NULLS NOT DISTINCT" : "";
     const where = index.where === undefined ? "" : ` WHERE ${index.where}`;

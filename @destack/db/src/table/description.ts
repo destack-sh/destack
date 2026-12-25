@@ -82,7 +82,12 @@ export const IndexDescription = schema.object({
     /** Indexed columns and expressions in index order. */
     columns: schema.array(
         schema.union([
-            schema.object({ column: schema.string() }),
+            schema.object({
+                /** The column. */
+                column: schema.string(),
+                /** Whether its nulls come first, which PostgreSQL declares. */
+                nullsFirst: schema.literal(true).exactOptional(),
+            }),
             schema.object({ expression: schema.string() }),
         ]),
     ),
@@ -309,7 +314,11 @@ function describeIndex(table: Table, index: Index, dialect: Dialect): IndexDescr
             }
             // key a column or an expression, refusing an element key a plain index cannot hold
             else if (column instanceof Column) {
-                return { column: column.definition.name };
+                const { name, nullable } = column.definition;
+
+                return dialect === "postgresql" && nullable
+                    ? { column: name, nullsFirst: true as const }
+                    : { column: name };
             } else if (column instanceof ElementKey) {
                 throw new TypeError(
                     `index '${index.name}' keys array elements: describe its entries`,

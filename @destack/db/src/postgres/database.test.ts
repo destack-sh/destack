@@ -4,7 +4,9 @@ import { present, schema, Uuid } from "@destack/schema";
 import { Commit, typedChannel } from "../channel/channel.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { asc, eq, sql, type SQL } from "../sql/index.ts";
+import { Order } from "../query/order.ts";
 import { integer, text } from "../table/column.ts";
+import { index } from "../table/constraint.ts";
 import { defineTable, TABLE } from "../table/table.ts";
 import { connectPostgres } from "./connection.ts";
 import { PostgresPool, reportNotices } from "./pool.ts";
@@ -160,6 +162,62 @@ onPostgresql("list text keys in byte order through their index", async () => {
         keys: listed.map((row) => row.key),
         plan: await explain(database, listing),
     }).toEqual({ keys: ["B", "_", "a"], plan: ["Limit", "Index Scan"] });
+});
+
+/** Errands with a time each and a due time some have, both indexed. */
+const errand = defineTable(
+    "errand",
+    {
+        id: text("id").primaryKey(),
+        createdAt: integer("created_at").notNull(),
+        dueAt: integer("due_at"),
+    },
+    {
+        constraints: (table) => [
+            index("errand_created").on(table.createdAt),
+            index("errand_due").on(table.dueAt),
+        ],
+    },
+);
+
+onPostgresql("sort by a column through its index, with nulls or without", async () => {
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([errand], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await database.insert(errand).values([
+        { id: "a", createdAt: 1, dueAt: null },
+        { id: "b", createdAt: 2, dueAt: 5 },
+        { id: "c", createdAt: 3, dueAt: 4 },
+    ]);
+
+    // list the first two by each column in each direction, and explain each listing
+    const seen: Record<string, unknown> = {};
+    for (const column of ["createdAt", "dueAt"] as const) {
+        for (const direction of ["asc", "desc"] as const) {
+            const order = Order.render([{ column, direction }], errand);
+            const by = sql.join(order, sql`, `);
+            const table = sql.relation(errand[TABLE].sqlName);
+            const listed = await database
+                .select()
+                .from(errand)
+                .orderBy(...order)
+                .limit(2);
+            const plan = await explain(
+                database,
+                sql`SELECT id FROM ${table} ORDER BY ${by} LIMIT 2`,
+            );
+            seen[`${column} ${direction}`] = [listed.map(({ id }) => id).join(""), ...plan];
+        }
+    }
+
+    // expect no sort, and nulls lowest
+    expect(seen).toEqual({
+        "createdAt asc": ["ab", "Limit", "Index Scan"],
+        "createdAt desc": ["cb", "Limit", "Index Scan"],
+        "dueAt asc": ["ac", "Limit", "Index Scan"],
+        "dueAt desc": ["bc", "Limit", "Index Scan"],
+    });
 });
 
 onPostgresql("refuse a database collating text by locale", async () => {

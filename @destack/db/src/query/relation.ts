@@ -4,6 +4,7 @@ import type { Many, Model, One } from "./model.ts";
 import { DatabaseError } from "../error/error.ts";
 import { sql, type SQL } from "../sql/index.ts";
 import { Condition } from "./condition.ts";
+import { Order } from "./order.ts";
 import type { Extras, Namespace } from "./namespace.ts";
 import type { ColumnDefinition, Column } from "../table/column.ts";
 import type { Rollup, RollupEnd, RollupExpression } from "../expression/expression.ts";
@@ -297,11 +298,13 @@ class Subquery {
         }
 
         // order by the column, then the key
-        const direction = rollup.function === "last" ? sql`DESC` : sql`ASC`;
-        const nulls = rollup.function === "last" ? sql`NULLS LAST` : sql`NULLS FIRST`;
-        const keys = target.key.map((property) => sql`${target.column(property)} ${direction}`);
+        const direction = rollup.function === "last" ? "desc" : "asc";
+        const keys = target.key.map((property) => target.column(property));
 
-        return sql.join([sql`${by} ${direction} ${nulls}`, ...keys], sql`, `);
+        return sql.join(
+            [by, ...keys].map((column) => Order.directed(column, direction)),
+            sql`, `,
+        );
     }
 
     /** Read a key or junction relation of the table, refusing a tree path. */
