@@ -297,7 +297,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                             }
                         >
                             {(field) => (
-                                <figcaption>
+                                <figcaption onFocusIn={() => setCaptioning(true)}>
                                     <TextEmbedCaption
                                         type={shown().object.type}
                                         row={shown().object.row}
@@ -538,7 +538,7 @@ function shareAt(bar: HTMLElement, clientX: number): number {
     return Math.min(EMBED_WIDTH.max, Math.max(EMBED_WIDTH.min, snapped));
 }
 
-/** Edit an embedded object's caption, written on blur. */
+/** Edit an embedded object's caption, writing it as the person types. */
 function TextEmbedCaption(properties: {
     /** The object's type. */
     readonly type: ObjectType;
@@ -560,11 +560,17 @@ function TextEmbedCaption(properties: {
         return typeof value === "string" ? value : "";
     };
 
+    // show the text as typed until the focus leaves
+    const [draft, setDraft] = createSignal<string>();
+    const text = () => draft() ?? stored();
+
     // write a changed caption through the field's setter, and report a failed write
-    const commit = (element: HTMLInputElement): void => {
+    const write = (element: HTMLInputElement): void => {
         // skip a caption left as it was
         const value = element.value.trim();
-        if (value === stored()) {
+        const isSame = value === untrack(text).trim();
+        setDraft(element.value);
+        if (isSame) {
             return;
         }
 
@@ -589,22 +595,18 @@ function TextEmbedCaption(properties: {
                 }
             }}
             {...style.attrs(styles.captionInput)}
-            value={stored()}
+            value={text()}
             placeholder={locale().render(t.context("label")`Add a caption`)}
             aria-label={locale().render(t.context("label")`Caption`)}
-            onBlur={(event) => {
-                commit(event.currentTarget);
+            onInput={(event) => write(event.currentTarget)}
+            onBlur={() => {
+                setDraft(undefined);
                 properties.onClose();
             }}
             onKeyDown={(event) => {
-                // commit on Enter
-                if (event.key === "Enter") {
-                    event.currentTarget.blur();
-                }
-                // restore the stored caption on Escape
-                else if (event.key === "Escape") {
+                // leave it on Enter or Escape, keeping the text
+                if (event.key === "Enter" || event.key === "Escape") {
                     event.stopPropagation();
-                    event.currentTarget.value = stored();
                     event.currentTarget.blur();
                 }
             }}
