@@ -166,6 +166,7 @@
         "overrides": [
             {
                 "files": [
+                    "src/claim/claim.test.ts",
                     "src/server/",
                     "src/replica/",
                     "src/trait/orderable.test.ts",
