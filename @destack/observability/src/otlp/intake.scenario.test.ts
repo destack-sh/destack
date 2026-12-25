@@ -585,6 +585,57 @@ test("record page analytics", async () => {
     });
 });
 
+test("conceal the data of a visit from a viewer", async () => {
+    // record a visit with a path and an address of a person
+    await using fixture = await TestObservability.open();
+    const attributes = {
+        [ANALYTICS_ATTRIBUTES.route]: "/notes/:id",
+        [ANALYTICS_ATTRIBUTES.path]: "/notes/secret",
+        "enduser.id": "dana",
+        "sensitive.email": "dana@example.com",
+    };
+    const visited = { time: fixture.clock.now(), name: VISIT_EVENT, attributes };
+    await fixture.post("logs", fixture.emitter.with(BROWSER).logs([visited]));
+
+    // read it with `read`: `manage` gives both `observe` and `reveal`
+    await fixture.allow([{ packageId: observabilityPackage.id, type: null, name: "read" }]);
+    const { visit: visits } = fixture.member.procedures(observabilityPackage);
+    const target = { spaceId: ids.space };
+    const range = { from: 0, before: Number.MAX_SAFE_INTEGER, fold: "count" } as const;
+    const where = { "data.path": "/notes/secret" };
+    const { items } = await visits.list(target);
+    const { series } = await visits.series({ ...target, ...range, group: ["person"] });
+
+    // show the person without the path, and refuse to group, fold or filter by it
+    const refused = [
+        "BAD_REQUEST",
+        "FIELD_INVALID",
+        "field 'data.path' is invalid: missing in 'visit'",
+    ];
+    expect({
+        items: items.map(({ person, route, data }) => ({ person, route, data })),
+        persons: series.map(({ group }) => group),
+        refused: await Promise.all([
+            refusal(visits.list({ ...target, where })),
+            refusal(visits.series({ ...target, ...range, group: [], where })),
+            refusal(visits.series({ ...target, ...range, group: ["person", "data.path"] })),
+            refusal(
+                visits.series({
+                    ...target,
+                    ...range,
+                    fold: "max",
+                    measure: "data.path",
+                    group: [],
+                }),
+            ),
+        ]),
+    }).toEqual({
+        items: [{ person: "dana", route: "/notes/:id", data: undefined }],
+        persons: [{ person: "dana" }],
+        refused: [refused, refused, refused, refused],
+    });
+});
+
 test("record session ends", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();

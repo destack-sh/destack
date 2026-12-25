@@ -849,13 +849,13 @@ export class AlertRule {
         condition: EventsCondition,
         type: ObjectType,
     ): void {
-        // require filters over the type's keys
+        // require filters, groups and a measure over the type's keys
         const kind = type.eventKind();
+        const { group, measure } = condition;
+        const keys = [...group, ...(measure === undefined ? [] : [measure])];
         for (const where of [condition.where, condition.per?.where]) {
-            const parsed = FilterText.condition(where);
-            if (parsed !== undefined) {
-                EventFilter.check(kind, { scopes: [rule.scope], where: parsed });
-            }
+            const parsed = FilterText.condition(where) ?? {};
+            EventFilter.check(kind, { scopes: [rule.scope], where: parsed }, keys);
         }
 
         // require each fold's input: a distribution for quantiles, a measure but for counts, a group for calls
@@ -881,6 +881,9 @@ export class AlertRule {
                 "call action group by installation or issue is required",
             );
         }
+
+        // refuse a fold of text
+        Fold.check(condition.fold, kind, measure);
     }
 }
 

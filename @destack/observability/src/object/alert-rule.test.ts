@@ -29,6 +29,11 @@ test("refuse invalid conditions", async () => {
         await check({ kind: "issue", on: "open" }, { minutes: 1 }),
         await check({ ...ERRORS, fold: "p99" }),
         await check({ ...ERRORS, fold: "sum" }),
+        await check({ ...ERRORS, where: 'data.body = "x"' }),
+        await check({ ...ERRORS, per: { where: 'data.body = "x"' } }),
+        await check({ ...ERRORS, group: ["data.body"] }),
+        await check({ ...ERRORS, fold: "max", measure: "data.body" }),
+        await check({ ...ERRORS, fold: "max", measure: "installationId" }),
     ]).toEqual([
         ["BAD_REQUEST", "ISSUE_INVALID", "issue condition is invalid: pending time must be 0"],
         [
@@ -37,5 +42,15 @@ test("refuse invalid conditions", async () => {
             "kind distribution is required: a 'p99' fold can only read a kind's distributions",
         ],
         ["BAD_REQUEST", "MEASURE_REQUIRED", "measured key is required: 'sum' fold"],
+        ...Array.from({ length: 4 }, () => [
+            "BAD_REQUEST",
+            "FIELD_INVALID",
+            "field 'data.body' is invalid: missing in 'log'",
+        ]),
+        [
+            "BAD_REQUEST",
+            "SERIES_INVALID",
+            "series 'max' is invalid: cannot fold text key 'installationId'",
+        ],
     ]);
 });
