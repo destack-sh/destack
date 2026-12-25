@@ -2420,7 +2420,7 @@ function inboxSubscription(name: string) {
 }
 
 /** Build a task of a project in a state. */
-function taskOf(projectId: string, state: string, rank: number) {
+function taskOf(projectId: string, state: "open" | "doing" | "done", rank: number) {
     return {
         id: `${projectId}-${state}-${rank}`,
         scope: "inbox",
@@ -3261,7 +3261,7 @@ test("hold included comments", async () => {
     const tables = [task, comment, ...replicaTables];
     const source = await open({ simulation, tables });
     const local = await openReplica({ simulation, tables });
-    const row = { scope: "a", projectId: null, state: "open", points: null, title: null };
+    const row = { scope: "a", projectId: null, state: "open" as const, points: null, title: null };
     await source.transaction(async (transaction) => {
         await transaction.insert(task).values([
             { ...row, id: "t1", rank: 1, isSecret: false },

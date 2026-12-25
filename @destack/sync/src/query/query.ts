@@ -25,6 +25,8 @@ export interface Query extends QuerySelection {
     readonly scopes: readonly string[] | "every";
     /** The relations that `with`, `exists`, lookups and rollups follow. */
     readonly relations?: Relations;
+    /** The enums whose every value has the limit for its rows, one limit for all without them. */
+    readonly limitBy?: readonly string[];
     /** The permission the subscriber also has on each row, which the audience reads. */
     readonly permission?: string;
 }

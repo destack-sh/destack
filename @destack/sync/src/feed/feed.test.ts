@@ -1000,7 +1000,7 @@ function taskOf(id: string, projectId: string, rank: number) {
         id,
         scope: "inbox",
         projectId,
-        state: "open",
+        state: "open" as const,
         rank,
         points: null,
         title: id,

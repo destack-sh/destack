@@ -77,6 +77,7 @@ export class Dataflow implements Arrangement {
             where: query.where ?? null,
             orderBy: query.orderBy ?? null,
             limit: query.limit ?? null,
+            limitBy: query.limitBy ?? null,
             extras: query.extras ?? null,
             aggregate: query.aggregate ?? null,
             permission: query.permission ?? null,
@@ -385,13 +386,20 @@ export class Dataflow implements Arrangement {
             await relation.hydrate(run);
         }
         for (const root of this.roots) {
-            // open the root's one partition
+            // open the root's partitions, one for each group its limit counts by
             const pipeline = found(this.#pipelines, root);
-            pipeline.openRoot(start);
+            const isGrouped = root.limitBy.length > 0 && pipeline instanceof Selection;
+            if (isGrouped) {
+                pipeline.openGroups(run);
+            } else {
+                pipeline.openRoot(start);
+            }
 
-            // count an aggregate or fill a window
+            // count an aggregate or fill the windows
             if (root.aggregate !== undefined || root.limit !== undefined) {
-                run.work(pipeline).opened.set("", null);
+                if (!isGrouped) {
+                    run.work(pipeline).opened.set("", null);
+                }
                 await this.#settle(run);
                 await this.sink.emit(run);
                 yield;
@@ -983,6 +991,7 @@ export class Dataflow implements Arrangement {
         return {
             selection: node.selection,
             limit: node.limit ?? null,
+            limitBy: node.limitBy,
             aggregate: node.aggregate ?? null,
             children: node.children.map((child) => [child.kind, Dataflow.#describe(child)]),
         };

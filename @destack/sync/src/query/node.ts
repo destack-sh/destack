@@ -29,7 +29,7 @@ import {
 import type { Aggregate, Measure } from "./aggregate.ts";
 import type { QuerySelection, Query } from "./query.ts";
 import type { ReplicaTables } from "./page.ts";
-import { canonicalize, type JsonValue } from "@destack/schema";
+import { canonicalize, type JsonValue, present, schema, zip } from "@destack/schema";
 
 /** A relation a node includes or measures: its table, path, and selection of related rows. */
 interface Include extends QuerySelection {
@@ -41,6 +41,9 @@ interface Include extends QuerySelection {
 
 /** The column kinds sums and averages add up. */
 const SUMMED_KINDS: ReadonlySet<string> = new Set(["integer", "real", "bigint"]);
+
+/** The values a root's partition is named by. */
+const LIMIT_VALUES = schema.array(Scalar);
 
 /** List the permissions guarding some columns of a table. */
 export type ColumnGuards = (table: Table, columns: readonly string[]) => readonly string[];
@@ -71,6 +74,8 @@ export class Node {
     readonly order: Order;
     /** The most rows the node selects per selected parent row, or in all for a root. */
     readonly limit: number | undefined;
+    /** The enums whose every value has the limit for its rows, none for one limit. */
+    readonly limitBy: readonly string[];
     /** Whether the node's windows arrange every candidate. */
     readonly isArranged: boolean;
     /** Whether finding or ordering the rows reads related rows, such as a count of comments. */
@@ -162,6 +167,7 @@ export class Node {
         this.orderBy = table[TABLE].order(query.orderBy ?? {});
         this.order = Order.complete(Order.of(this.orderBy), table);
         this.limit = Node.#limit(query, name);
+        this.limitBy = "limitBy" in query ? (query.limitBy ?? []) : [];
         this.isArranged = query.limit !== undefined && this.#isOrderedByRelations();
         this.isRelational =
             this.#isOrderedByRelations() ||
@@ -416,6 +422,30 @@ export class Node {
         this.#requireLogged(Predicate.fields(this.where));
         Order.require(Order.of(this.orderBy), this.table, namespace);
         this.#requireLogged(new Set(Object.keys(this.orderBy)));
+        this.#requireLimitBy();
+    }
+
+    /** Require a limit and logged enums where a limit counts by columns. */
+    #requireLimitBy(): void {
+        // refuse columns without a limit
+        if (this.limitBy.length > 0 && this.limit === undefined) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `query '${this.name}' is invalid: limits by columns without a limit`,
+            );
+        }
+
+        // refuse columns other than enums
+        const open = this.limitBy.find(
+            (name) => this.columns[name]?.definition.enumValues === undefined,
+        );
+        if (open !== undefined) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `query '${this.name}' is invalid: limits by '${open}', which is not an enum`,
+            );
+        }
+        this.#requireLogged(new Set(this.limitBy));
     }
 
     /** List the columns the node reads. */
@@ -423,6 +453,7 @@ export class Node {
         const names = [
             ...Predicate.fields(this.where),
             ...this.order.map((key) => key.column),
+            ...this.limitBy,
             ...(this.path === undefined ? [] : Node.#pathColumns(this.path, "included")),
             ...this.children.flatMap((child) =>
                 child.path === undefined ? [] : Node.#pathColumns(child.path, "parent"),
@@ -529,7 +560,7 @@ export class Node {
     /** Name the partition of a parent value. */
     partition(value: ColumnValue | undefined): string {
         if (this.path === undefined) {
-            return "";
+            return typeof value === "string" ? value : "";
         }
         const link = this.link();
 
@@ -730,11 +761,37 @@ export class Node {
         return key === undefined ? this.#selection : { AND: [this.#selection, key] };
     }
 
+    /** Name a root row's partition by its values of the columns the limit counts by. */
+    limitGroup(row: Row): string {
+        return JSON.stringify(this.limitBy.map((name) => this.#groupValue(name, row)));
+    }
+
+    /** Name the partition of every group a root's limit counts by. */
+    limitGroups(): readonly string[] {
+        // extend each group by the values of one more enum
+        let groups: Scalar[][] = [[]];
+        for (const name of this.limitBy) {
+            const { enumValues = [], nullable } = present(this.columns[name], name).definition;
+            const values = [...(nullable ? [null] : []), ...enumValues];
+            groups = groups.flatMap((group) => values.map((value) => [...group, value]));
+        }
+
+        return groups.map((group) => JSON.stringify(group));
+    }
+
     /** Express one partition's key as a condition, absent for every partition. */
     #partition(partition?: ColumnValue): Condition | undefined {
-        // select every partition for null or the one partition a key joins
-        if (this.path === undefined || partition === undefined || partition === null) {
+        // select every partition for null, or the one a root's limit counts or a key joins
+        if (partition === undefined || partition === null) {
             return undefined;
+        } else if (this.path === undefined) {
+            return typeof partition === "string"
+                ? Condition.equal(
+                      Object.fromEntries(
+                          zip(this.limitBy, LIMIT_VALUES.parse(JSON.parse(partition))),
+                      ),
+                  )
+                : undefined;
         } else if (this.path.kind === "key") {
             return Condition.equal({
                 [this.path.column]: this.scalar(this.path.column, partition),

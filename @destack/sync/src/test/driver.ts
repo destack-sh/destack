@@ -305,7 +305,7 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
                     id: `t${start + index}`,
                     scope: "inbox",
                     ...(projectId === undefined ? {} : { projectId }),
-                    state: "open",
+                    state: "open" as const,
                     rank: (start + index) % 10,
                     points: 1,
                     title: "work",

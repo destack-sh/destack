@@ -46,6 +46,16 @@ test("refuse a node reading columns of different guards", async () => {
     ]);
 });
 
+test("refuse a limit by a column other than an enum", async () => {
+    // refuse the first task of each project, as projects have no end
+    const query = { table: task, scopes: ["inbox"], limit: 1, limitBy: ["projectId"] };
+    expect(await refusal(() => new Node("tasks", query, ["inbox"]))).toEqual([
+        "BAD_REQUEST",
+        "QUERY_INVALID",
+        "query 'tasks' is invalid: limits by 'projectId', which is not an enum",
+    ]);
+});
+
 /** Resolve projects including their tasks by title, ordered by rank. */
 function resolveRanked(): Node {
     return new Node(

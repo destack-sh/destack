@@ -10,6 +10,7 @@ import {
     integer,
     json,
     text,
+    textEnum,
     type Database,
     type Relation,
     Relations,
@@ -94,7 +95,7 @@ export const task = defineTable(
         /** The project the task belongs to. */
         projectId: text("project_id"),
         /** The state. */
-        state: text("state").notNull(),
+        state: textEnum("state", ["open", "doing", "done"]).notNull(),
         /** The rank within lists. */
         rank: integer("rank").notNull(),
         /** The estimate. */
@@ -227,6 +228,8 @@ export const page = defineTable(
         scope: text("scope").notNull(),
         /** The page above, absent for a root. */
         parentId: text("parent_id"),
+        /** What the page is, absent for a plain one. */
+        kind: textEnum("kind", ["note", "list"]),
         /** The page's rank among its siblings. */
         rank: integer("rank").notNull(),
     },
