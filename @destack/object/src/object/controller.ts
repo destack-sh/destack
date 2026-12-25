@@ -96,6 +96,8 @@ type ObjectTrigger<Object extends ObjectType> =
     | ({
           /** The one field keying the objects worked on, the type's key field by default. */
           readonly by?: readonly [keyof RecordImage<Object["table"]> & string];
+          /** The keys a new release passes: every key by default, or those changed since. */
+          readonly keys?: Projection["keys"];
           /** The other table whose column lists every key, the type's own by default. */
           readonly for?: Projection["all"][number];
           /** The controlled objects a pass reports Synced on, its own by default. */
@@ -296,6 +298,7 @@ export const ObjectController = {
         const keyColumn = object.table[TABLE].column(field);
         const all = declared.for ?? { table: object.table, column: field };
         const reads = declared.reads ?? [];
+        const keys = declared.keys ?? "all";
         const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
 
         // watch the type's own changed rows by the field, unless a declared watch reads them
@@ -312,10 +315,11 @@ export const ObjectController = {
             reads: [
                 ...(isOwnWatched ? [] : [own]),
                 ...reads.map((watch) => ObjectController.watch(store, object, watch)),
-                ObjectController.released(),
+                ...(keys === "changed" ? [] : [ObjectController.released()]),
             ],
             all: [all],
             result: "rows",
+            keys,
             project: async (key, reconciliation) => {
                 // project an absent object or one of the store's scopes, left to its home where it is a replica
                 const rows = await store.database

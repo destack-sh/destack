@@ -23,6 +23,9 @@ import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { defineServer } from "../server/index.ts";
+import { testLocal } from "../test/server.ts";
+import { Package } from "../declare/package.ts";
 
 /** The space with the reminders. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000003");
@@ -975,6 +978,68 @@ test("project on start and change", async () => {
         watched: ["tea"],
         unchanged: [],
         reconfigured: ["cake", "tea"],
+    });
+});
+
+test("reconcile the changed rows alone after an update of the package", async () => {
+    // reconcile each changed reminder once, whatever the package's version
+    const world = testSimulation().environment("test");
+    const reconciled: string[] = [];
+    const changedReminder = reminder.implement({
+        controllers: [
+            {
+                name: "derive",
+                keys: "changed",
+                reconcile: async ({ rows }) => {
+                    reconciled.push(...rows.map((row) => row.topic));
+                },
+            },
+        ],
+    });
+    const storage = await TestDatabase.create(reminderDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    const events = await testEvents(database, world);
+    const types = [changedReminder, gate];
+    const served = (version: string) =>
+        Package.of({ ...reminder.package, version }, { objects: types });
+    const open = (version: string) =>
+        ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            chain: async () => undefined,
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            servers: [testLocal(defineServer(served(version), { types }))],
+            callKey: testCallKey,
+            events,
+            origin: { package: { ...reminder.package, version } },
+        });
+    const access = userContext(users.frank, spaceId, { environment: world }).access();
+    const create = async (store: ObjectStore, topic: string) =>
+        await store.mutate(access, {
+            id: RequestId.create(world),
+            calls: [
+                reminder.call("create", { spaceId, topic, dueAt: world.clock.now() + 86_400_000 }),
+            ],
+        });
+
+    // reconcile the reminder of the first version, none at the next, then the one created there
+    const store = await open("2026.9.0");
+    await create(store, "tea");
+    await settleControl(store);
+    const first = reconciled.splice(0);
+    const updated = await open("2026.10.0");
+    await settleControl(updated);
+    const unchanged = reconciled.splice(0);
+    await create(updated, "cake");
+    await settleControl(updated);
+    expect({ first, unchanged, created: reconciled }).toEqual({
+        first: ["tea"],
+        unchanged: [],
+        created: ["cake"],
     });
 });
 

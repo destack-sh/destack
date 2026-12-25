@@ -4535,26 +4535,20 @@ export class ObjectStore {
                 .filter((object) => !servedIds.has(object.package.id))
                 .map((object) => [object.package.id, object.package]),
         );
-        const own = [...unserved.values()].map((each): ControllerSet => ({
-            ...this.#objectControl((packageId) => packageId === each.id),
-            activation: synced,
-            position: `${POSITION_PREFIX}${each.id}@${each.version}`,
-        }));
+        const own = [...unserved.values()].flatMap((each) =>
+            ObjectStore.#positioned(this.#objectControl(each.id), each, synced),
+        );
 
         // run each package's jobs once synced and its installation activated
-        const packages = served.map((entry): ControllerSet => {
+        const packages = served.flatMap((entry) => {
             // read the package's types' jobs
-            const objects = this.#objectControl((packageId) => packageId === entry.package.id);
+            const objects = this.#objectControl(entry.package.id);
             const activation = entry.server?.activation;
 
-            return {
-                ...objects,
-                activation: async (signal) => {
-                    await synced(signal);
-                    await activation?.(signal);
-                },
-                position: `${POSITION_PREFIX}${entry.package.id}@${entry.package.version}`,
-            };
+            return ObjectStore.#positioned(objects, entry.package, async (signal) => {
+                await synced(signal);
+                await activation?.(signal);
+            });
         });
 
         // push each target's published types in one stream, again once a package's version changes
@@ -4663,10 +4657,11 @@ export class ObjectStore {
         digest: string,
         process: (() => readonly ControllerSet[]) | undefined,
     ): ControllerSet[] {
-        // complete the store's positions by the digest, and wait for replicas in the process's sets
+        // complete the positions of the sets that list by the digest, and wait for replicas in the process's sets
         return [
             ...this.control().map((set) =>
-                set.position === undefined
+                set.position === undefined ||
+                set.projections.some((each) => each.keys === "changed")
                     ? set
                     : { ...set, position: `${set.position}:${digest}` },
             ),
@@ -4861,11 +4856,37 @@ export class ObjectStore {
               };
     }
 
-    /** List the jobs of the types a filter selects by their package's id. */
-    #objectControl(isSelected: (packageId: PackageId) => boolean): ControllerSet {
+    /** Position a package's jobs at its version, and each that follows changes by name. */
+    static #positioned(
+        jobs: ControllerSet,
+        { id, version }: PackageVersion,
+        activation: NonNullable<ControllerSet["activation"]>,
+    ): ControllerSet[] {
+        const following = jobs.projections.filter((each) => each.keys === "changed");
+        const listing = jobs.projections.filter((each) => each.keys !== "changed");
+
+        return [
+            {
+                ...jobs,
+                projections: listing,
+                activation,
+                position: `${POSITION_PREFIX}${id}@${version}`,
+            },
+            ...following.map((each) => ({
+                controllers: [],
+                projections: [each],
+                cursors: [],
+                activation,
+                position: `${POSITION_PREFIX}${id}/${each.name}`,
+            })),
+        ];
+    }
+
+    /** List the jobs of a package's types. */
+    #objectControl(packageId: PackageId): ControllerSet {
         // select the types
-        const selected = [...this.objects, ...this.#catalog.provisioned].filter((object) =>
-            isSelected(object.package.id),
+        const selected = [...this.objects, ...this.#catalog.provisioned].filter(
+            (object) => object.package.id === packageId,
         );
 
         // work the controllers with a condition by their rows, the ones without by key
