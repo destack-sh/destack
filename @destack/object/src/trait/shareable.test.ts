@@ -11,7 +11,16 @@ import {
     union,
 } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, nested, shareable } from "../index.ts";
+import {
+    defineObject,
+    field,
+    nested,
+    type ObjectAccess,
+    ObjectError,
+    shareable,
+} from "../index.ts";
+import type { ObjectOptions } from "../object/object.ts";
+import type { Sharing } from "./shareable.ts";
 import { space } from "../test/space.ts";
 
 /** A board shared through the roles, containing cards. */
@@ -147,4 +156,41 @@ test("refuse a private access on a scope and a tree", () => {
             traits: [nested({ in: "self", optional: true, add: "write" }), secret],
         }),
     ).toThrow(new TypeError("object 'folder' is a tree and cannot declare its access"));
+});
+
+/** Declare a type by options the types do not check. */
+function declare(options: ObjectOptions) {
+    return () => defineObject(options);
+}
+
+/** Expect a folder refused for an unknown field. */
+function invalid(path: string): Error {
+    return ObjectError.of(
+        "OBJECT_INVALID",
+        `object 'folder' of '@destack/object' is invalid: unknown field '${path}'`,
+    );
+}
+
+test("refuse a field that access, a relation or sharing does not take", () => {
+    // read the options as a package built for another version has them, unseen by the types
+    const definition = {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+        scope: space,
+        fields: {},
+    } as const;
+    const former = { limit: { access: { eq: "private" } }, inheritance: "private" };
+    const access: ObjectAccess = { ...former, permissions: { read: none() } };
+    const sharing: Sharing = { ...former, access: "private" };
+    const reader = { ...former, subjects: [principal.user] };
+
+    // refuse each by the package, the object and the field's path
+    expect(declare({ ...definition, access })).toThrow(invalid("access.limit"));
+    expect(declare({ ...definition, access: { relations: { reader } } })).toThrow(
+        invalid("access.relations.reader.limit"),
+    );
+    expect(declare({ ...definition, traits: [shareable(sharing)] })).toThrow(
+        invalid("shareable.limit"),
+    );
 });

@@ -7409,6 +7409,8 @@ export interface ObjectAccess {
     readonly permissions?: NonNullable<ObjectDefinition["permissions"]>;
     /** Further relations stored in relationships. */
     readonly relations?: NonNullable<ObjectDefinition["relations"]>;
+    /** The permission a caller sees the relationships with, the one to share by default. */
+    readonly relationships?: NonNullable<ObjectDefinition["relationships"]>;
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: NonNullable<ObjectDefinition["reserved"]>;
     /** The objects that take only the roles bound on themselves, not their containers'. */
@@ -7470,6 +7472,39 @@ export type ObjectOptions = Pick<ObjectDefinition, ObjectOptionKeys> & {
     readonly traits?: readonly Trait[];
 };
 
+/** The fields an access block takes. */
+const ACCESS_FIELDS: Readonly<Record<keyof ObjectAccess, true>> = {
+    permissions: true,
+    relations: true,
+    relationships: true,
+    reserved: true,
+    private: true,
+    represents: true,
+    elevated: true,
+    attributes: true,
+    guard: true,
+    contributes: true,
+    descriptions: true,
+    suspended: true,
+    moving: true,
+};
+
+/** The fields a declared relation takes. */
+const RELATION_FIELDS: Readonly<Record<keyof ObjectRelationInput, true>> = {
+    subjects: true,
+    grantedBy: true,
+    concealed: true,
+    isRequired: true,
+    open: true,
+};
+
+/** The fields sharing takes, by roles or by one permission. */
+const SHARING_FIELDS: Readonly<Record<keyof Sharing | keyof TraitPermission, true>> = {
+    isPublic: true,
+    access: true,
+    by: true,
+};
+
 /** The definition an object type's options declare. */
 export type DefinitionOf<Options> = Omit<Options, "container" | "access" | "traits" | "methods"> &
     AccessDefinition<Options> &
@@ -7484,10 +7519,15 @@ export type DefinitionFrom<Options> =
 
 /** Refuse options whose definition does not fit an object type, naming the problem at the call. */
 type Fitting<Options> = [TraitOptionKeys<Options>] extends [never]
-    ? [DefinitionOf<Options>] extends [ObjectDefinition & Checked<DefinitionFrom<Options>>]
-        ? unknown
-        : { readonly "the definition does not fit an object type": never }
+    ? [UnknownAccessKeys<Options>] extends [never]
+        ? [DefinitionOf<Options>] extends [ObjectDefinition & Checked<DefinitionFrom<Options>>]
+            ? unknown
+            : { readonly "the definition does not fit an object type": never }
+        : { readonly access: { readonly [Key in UnknownAccessKeys<Options>]: never } }
     : { readonly [Key in TraitOptionKeys<Options>]: "declare it in traits" };
+
+/** The keys of an access block that it does not take. */
+type UnknownAccessKeys<Options> = Exclude<keyof AccessDefinition<Options>, keyof ObjectAccess>;
 
 /** The trait keys given beside `traits`, which declares every trait. */
 type TraitOptionKeys<Options> = Exclude<
@@ -7530,6 +7570,38 @@ type ContainerDefinition<Options> = Options extends { readonly container: "parti
 
 /** Object options, read as the definition they declare. */
 export const ObjectOptions = {
+    /** Refuse a field that access, its relations or sharing do not take, as it may limit access. */
+    requireAccess(options: ObjectOptions, owner: PackageVersion): void {
+        // list each place with the fields it takes
+        const { access = {}, traits = [] } = options;
+        const relations = Object.entries(access.relations ?? {});
+        const sharing = traits.filter((use) => use.key === "shareable");
+        const places = [
+            { path: "access", given: access, fields: ACCESS_FIELDS },
+            ...relations.map(([name, relation]) => ({
+                path: `access.relations.${name}`,
+                given: relation,
+                fields: RELATION_FIELDS,
+            })),
+            ...sharing.map((use) => ({
+                path: "shareable",
+                given: use.options,
+                fields: SHARING_FIELDS,
+            })),
+        ];
+
+        // refuse the first unknown field
+        for (const { path, given, fields } of places) {
+            const unknown = Object.keys(given).find((name) => !Object.hasOwn(fields, name));
+            if (unknown !== undefined) {
+                throw ObjectError.of(
+                    "OBJECT_INVALID",
+                    `object '${options.name}' of '${owner.name}' is invalid: unknown field '${path}.${unknown}'`,
+                );
+            }
+        }
+    },
+
     /** Read the definition object options declare. */
     definition(options: ObjectOptions): ObjectInput {
         // keep the definition's own keys, then add the access block's, the traits' and the container's
@@ -7587,6 +7659,9 @@ export function defineObject(
     methods?: (method: MethodsOf<ObjectDefinition>) => Readonly<Record<string, Method | false>>,
     module?: ModuleMetadata,
 ): unknown {
+    // refuse unknown fields of a package built for another version, which the types never saw
+    ObjectOptions.requireAccess(options, ModuleMetadata.require(module, "defineObject").package);
+
     // build methods with a lazy reader of the declared type's row schema
     let declared: ObjectType | undefined;
     const built =
