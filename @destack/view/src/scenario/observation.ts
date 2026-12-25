@@ -19,11 +19,11 @@ export const Observation = schema.union([
         names: Locator,
     }),
     schema.object({
-        /** The text of the element. */
+        /** The text of the element, without what a picture in it draws. */
         text: Locator,
     }),
     schema.object({
-        /** The text of each matching element, in document order. */
+        /** The text of each matching element, in document order, without what pictures draw. */
         texts: Locator,
     }),
     schema.object({

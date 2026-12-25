@@ -708,10 +708,16 @@ function readName(element: Element): string {
 
 /** Read an element's text as a person sees it, without bidirectional marks or extra spaces. */
 function readText(element: Element): string {
-    return (element.textContent ?? "")
-        .replaceAll(BIDI_CONTROLS, "")
-        .replaceAll(/\s+/gu, " ")
-        .trim();
+    // leave out what a picture draws, such as the initials of an avatar
+    const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = "";
+    while (walker.nextNode() !== null) {
+        const picture = walker.currentNode.parentElement?.closest("[role=img]") ?? null;
+        const isDrawn = picture !== null && picture !== element && element.contains(picture);
+        text += isDrawn ? "" : (walker.currentNode.nodeValue ?? "");
+    }
+
+    return text.replaceAll(BIDI_CONTROLS, "").replaceAll(/\s+/gu, " ").trim();
 }
 
 /** Read the text an element shows itself, without its children's, or none in source text. */

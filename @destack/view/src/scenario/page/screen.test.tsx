@@ -20,6 +20,21 @@ test("count only the texts a person sees", () => {
     expect(counted).toBe(1);
 });
 
+test("read text without what a picture draws", () => {
+    // draw a name after its initials, and a separator no one hears
+    const container = document.createElement("div");
+    container.innerHTML = `<p>shared with <span role="img">D</span>Dana <i aria-hidden="true">/</i> Mira</p>`;
+    document.body.append(container);
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // read the line, and the initials where a check asks for them
+    const line = screen.observe({ text: { css: "p" } });
+    const initials = screen.observe({ text: { css: "span" } });
+    container.remove();
+
+    expect({ line, initials }).toEqual({ line: "shared with Dana / Mira", initials: "D" });
+});
+
 test("locate a frame by its title and refuse searching its page", () => {
     // draw two frames beside each other
     const container = document.createElement("div");
