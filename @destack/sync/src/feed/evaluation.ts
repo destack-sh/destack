@@ -384,9 +384,10 @@ export class Evaluation {
 
         // select the added queries' rows at the position
         const patches: Patch[] = [];
+        const base = this.#run(position);
         for (const dataflow of added.values()) {
             dataflow.forget(position);
-            const run = this.#run(position);
+            const run = base.with();
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
                 // select every batch
@@ -574,6 +575,7 @@ export class Evaluation {
             // step each query whose watched rows changed
             else {
                 const patches: Patch[] = [];
+                const base = this.#run(position);
                 for (const dataflow of this.#dataflows.values()) {
                     const reads = dataflow.reads();
                     const relevant = changes.filter((change) => Watch.matches(reads, change));
@@ -583,7 +585,7 @@ export class Evaluation {
                     }
                     // step only the matching changes
                     else {
-                        const run = this.#run(position, relevant);
+                        const run = base.with(relevant);
                         await dataflow.step(run);
                         patches.push(run.patch);
                     }
@@ -641,8 +643,9 @@ export class Evaluation {
         // hydrate each query in turn, sending full pages as they fill, the first one resetting
         let isFirst = true;
         const pending: Patch[] = [];
+        const base = this.#run(position);
         for (const dataflow of this.#dataflows.values()) {
-            const run = this.#run(position);
+            const run = base.with();
             pending.push(run.patch);
 
             // select the query's rows and results
@@ -678,8 +681,9 @@ export class Evaluation {
         // select every query's rows as of the position
         this.forget(position);
         const patches: Patch[] = [];
+        const base = this.#run(position);
         for (const dataflow of this.#dataflows.values()) {
-            const run = this.#run(position);
+            const run = base.with();
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
                 // collect every batch
@@ -934,8 +938,8 @@ export class Evaluation {
     }
 
     /** Start a run of the subscriber's audience as of a position, reading through the feed. */
-    #run(position: LogPosition, changes: readonly Change[] = []): Run {
-        return new Run(this.#feed.database, position, this.#audience, changes, this.#feed);
+    #run(position: LogPosition): Run {
+        return new Run(this.#feed.database, position, this.#audience, [], this.#feed);
     }
 
     /** Split changes into runs of about a page that end with whole transactions. */

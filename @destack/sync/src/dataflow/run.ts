@@ -68,6 +68,7 @@ export class Run {
         changes: readonly Change[] = [],
         cache: Cache = new LogCache(database),
         snapshot?: Snapshot,
+        base?: Run,
     ) {
         // read the database, and earlier images through the cache
         this.database = database;
@@ -87,9 +88,15 @@ export class Run {
         this.presences = new Map<string, Presence>();
         this.decided = 0;
 
-        // start the rest of the state empty
-        this.#deciding = new Map<string | undefined, WeakMap<Row, Promise<void>>>();
-        this.#visible = new Map<string | undefined, WeakMap<Row, boolean>>();
+        // take the decisions of a run at the same position, else start without any
+        this.#deciding =
+            base === undefined
+                ? new Map<string | undefined, WeakMap<Row, Promise<void>>>()
+                : base.#deciding;
+        this.#visible =
+            base === undefined
+                ? new Map<string | undefined, WeakMap<Row, boolean>>()
+                : base.#visible;
         this.#resolved = new Map<Filter, WeakMap<Row, Row>>();
 
         // store the audience and the changes
@@ -120,6 +127,19 @@ export class Run {
                   undefined,
                   snapshot,
               );
+    }
+
+    /** Start the same run with some changes, deciding each row once for both. */
+    with(changes: readonly Change[] = []): Run {
+        return new Run(
+            this.database,
+            this.position,
+            this.#audience,
+            changes,
+            this.#cache,
+            this.#snapshot,
+            this,
+        );
     }
 
     /** Decide many rows' visibility at once, under a query's permission too. */
