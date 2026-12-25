@@ -8,7 +8,7 @@ import {
     presentable,
     type ObjectDisplay,
     type ObjectType,
-    type Layout,
+    Layout,
     RelationGraph,
 } from "@destack/object";
 import { expect, test } from "@destack/test";
@@ -270,12 +270,12 @@ test("act filter and switch", () => {
 
 /** Write a layout of a display, grouped by a field when given. */
 function layoutOf(display: ObjectDisplay, groupBy?: string): Layout {
-    return {
+    return Layout.of({
         name: display.kind,
         title: t`View`,
         display,
         ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
-    };
+    });
 }
 
 test("ask a struct's members and a variant's kind before its members", () => {

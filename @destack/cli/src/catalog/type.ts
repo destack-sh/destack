@@ -677,8 +677,13 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     display.kind === "calendar"
                         ? ObjectCalendarDisplay.month(now, timeZone)
                         : undefined;
+
+                // drop a time grouping --sort replaces
+                const { groupBy: _groupBy, ...ungrouped } = shown;
+                const hasGroups =
+                    orderBy === undefined || Layout.isPeriodSorted({ ...shown, orderBy });
                 const drawn = {
-                    ...shown,
+                    ...(hasGroups ? shown : ungrouped),
                     display,
                     ...(named === undefined ? {} : { fields: named }),
                 };
@@ -1124,7 +1129,8 @@ function arrangedLayout(
     // group a board by its type's state where nothing else groups it
     const state = Frame.state(noun.type);
     const isUngrouped = display?.kind === "board" && (chosen.groupBy ?? []).length === 0;
-    const groupBy = groups ?? (isUngrouped && state !== undefined ? [state] : undefined);
+    const fields = groups ?? (isUngrouped && state !== undefined ? [state] : undefined);
+    const groupBy = fields?.map((field) => ({ field, by: "value" }));
 
     // apply both, refusing a board left without a field grouping it
     const arranged = Layout.safeParse({

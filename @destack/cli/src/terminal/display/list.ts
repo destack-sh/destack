@@ -1,4 +1,4 @@
-import type { ObjectType, Layout } from "@destack/object";
+import { type ObjectType, Layout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { type DrawnGroup, Frame, type HeadedGroup } from "../frame.ts";
 import { Page } from "../page.ts";
@@ -34,6 +34,6 @@ export const ListPage = {
         };
         const groups = frame.groups(rows, layout, type).map((group) => drawn(group, ""));
 
-        return frame.grouped(groups, type, layout.groupBy, [], rows, nesting);
+        return frame.grouped(groups, type, Layout.values(layout), [], rows, nesting);
     },
 };

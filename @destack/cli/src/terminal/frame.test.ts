@@ -10,7 +10,7 @@ import {
     RICH_TEXT,
     type ObjectDisplay,
     type ObjectType,
-    type Layout,
+    Layout,
     timed,
     RelationGraph,
     shareable,
@@ -844,12 +844,12 @@ test("draw a calendar", () => {
 
 /** Write a layout of a display, grouped by a field when given. */
 function layoutOf(display: ObjectDisplay, groupBy?: string): Layout {
-    return {
+    return Layout.of({
         name: display.kind,
         title: t`View`,
         display,
         ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
-    };
+    });
 }
 
 test("draw groups inside groups", () => {
@@ -873,7 +873,16 @@ test("draw groups inside groups", () => {
     ];
     const draw = (kind: "list" | "board", size?: TerminalSize) =>
         new Frame(TestCli.terminal(size), CONTEXT, new Map(), RELATIONS, {})
-            .draw(tickets, { ...layoutOf({ kind }), groupBy: ["state", "kind"] }, ticket)
+            .draw(
+                tickets,
+                Layout.of({
+                    name: kind,
+                    title: t`View`,
+                    display: { kind },
+                    groupBy: ["state", "kind"],
+                }),
+                ticket,
+            )
             .split("\n");
 
     expect({
@@ -948,4 +957,49 @@ test("write a period as its time", () => {
     const cells = frame.cells(visit, { id: "visit-1", title: "Ada", when }, ["when"]);
 
     expect(cells.map(({ text }) => text)).toEqual(["Wed, Dec 23"]);
+});
+
+test("draw a list by the days its dates fall on", () => {
+    // group chores by their due date
+    const chore = defineObject({
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: space,
+        fields: { title: field.string(), dueOn: field.date().optional() },
+        traits: [presentable({ title: "title" })],
+    });
+    const chores = [
+        { id: "chore-1", title: "Sweep", dueOn: "2026-11-19" },
+        { id: "chore-2", title: "Water", dueOn: "2026-11-20" },
+        { id: "chore-3", title: "Paint", dueOn: "2026-12-24" },
+        { id: "chore-4", title: "Tidy", dueOn: null },
+    ];
+    const layout = Layout.of({
+        name: "due",
+        title: t`Due`,
+        display: { kind: "list" },
+        groupBy: [{ field: "dueOn", by: "relative" }],
+        orderBy: { dueOn: "asc" },
+    });
+
+    expect(
+        new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
+            .draw(chores, layout, chore)
+            .split("\n"),
+    ).toEqual([
+        "  Today 1",
+        "    Sweep         today        chore-1",
+        "",
+        "  Tomorrow 1",
+        "    Water         tomorrow     chore-2",
+        "",
+        "  December 2026 1",
+        "    Paint         Thu, Dec 24  chore-3",
+        "",
+        "  No value 1",
+        "    Tidy                       chore-4",
+        "",
+        "  4 chores",
+    ]);
 });

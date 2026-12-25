@@ -29,6 +29,7 @@ import {
     present,
     schema,
     type TimeScale,
+    TimeZone,
 } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { Embed, Mention } from "@destack/object/markdown";
@@ -710,9 +711,22 @@ export class Frame {
 
     /** Group rows by each of a layout's fields in turn, each group under its value's choice. */
     groups(rows: readonly JsonObject[], layout: Layout, type: ObjectType): HeadedGroup[] {
-        // list each field's choices, else the objects it references, in their own order
+        // split the rows by today's days
         const { localization } = this.terminal;
-        const levels = (layout.groupBy ?? []).map((by) => {
+        const { moment } = this.context;
+        if (Layout.period(layout) !== undefined) {
+            const today = TimeZone.date(moment.timeZone, moment.now);
+            const calendar = { timeZone: moment.timeZone, week: localization.week };
+
+            return Layout.split(layout, rows, today, calendar).map((group) => ({
+                choice: Choice.group(type, layout, group, this.context, localization),
+                rows: group.rows,
+                groups: [],
+            }));
+        }
+
+        // list each field's choices
+        const levels = Layout.values(layout).map((by) => {
             const { field, name } = type.grouping(layout, by, this.properties);
             const choices =
                 field.choices === undefined
@@ -802,7 +816,7 @@ export class Frame {
         const share = Math.floor((columns - MARGIN.length) / Math.max(1, filled)) - GAP.length;
         const width = Math.min(BOARD_COLUMN_WIDEST, share);
         if (display.kind === "board" && width >= BOARD_COLUMN) {
-            return BoardPage.draw(this, groups, type, width, layout.groupBy ?? []);
+            return BoardPage.draw(this, groups, type, width, Layout.values(layout));
         } else if (display.kind === "calendar" && columns >= SIDE_BY_SIDE) {
             return CalendarPage.draw(this, rows, display, type, window, columns);
         } else if (display.kind === "gallery") {
