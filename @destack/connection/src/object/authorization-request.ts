@@ -1,5 +1,5 @@
 import { principal, through } from "@destack/access";
-import { type SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import type { Random } from "@destack/environment";
 import { Duration, schema } from "@destack/schema";
@@ -32,6 +32,9 @@ export const authorizationRequest = defineObject(
             /** The credential the person started with, which completes it. */
             session: field.string(schema.string().min(1)).sensitive(),
 
+            /** The requested scopes. */
+            scopes: field.json(schema.array(schema.string().min(1))),
+
             /** The state the authorization server returns for the request. */
             state: field.string(schema.string().min(1)).optional(),
             /** The URI the server redirects the person back to, for a page or installation. */
@@ -44,6 +47,7 @@ export const authorizationRequest = defineObject(
             /** The seconds between polls the authorization server asks for (RFC 8628 3.2). */
             interval: field.integer().optional(),
         },
+        convert: { 2: { scopes: Expression.json([]) } },
         constraints: {
             state: { kind: "unique", on: ["state"] },
             kind: {
@@ -90,7 +94,7 @@ export const authorizationRequest = defineObject(
         /** Record a started authorization of one kind, as the connection package. */
         start: method.create({
             visibility: "package",
-            fields: ["user", "session"],
+            fields: ["user", "session", "scopes"],
             variants: {
                 kind: {
                     page: ["state", "redirectUri", "verifier"],

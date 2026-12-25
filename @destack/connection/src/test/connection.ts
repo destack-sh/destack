@@ -81,7 +81,11 @@ const ISSUER_INSTALLATION = schema
 export const RESOURCE = "https://mcp.test/mcp";
 
 /** The declaration the tests' connections satisfy: the test server's API, no scopes required. */
-export const TEST_CONNECTION = defineConnection({ name: "api", spec: { resource: RESOURCE } });
+export const TEST_CONNECTION = defineConnection({
+    name: "api",
+    title: "Items",
+    spec: { resource: RESOURCE, protocol: { kind: "authorization-code" } },
+});
 
 /** How long the test server's access tokens last, in seconds. */
 const TOKEN_SECONDS = 3600;
@@ -370,13 +374,21 @@ export class TestAuthorizationServer {
             ...(refreshToken === undefined ? {} : { refresh_token: refreshToken }),
             ...(this.account === undefined
                 ? {}
-                : { id_token: TestAuthorizationServer.#identify(this.account) }),
+                : {
+                      id_token: TestAuthorizationServer.#identify(
+                          this.account,
+                          body["client_id"] ?? "static-client",
+                      ),
+                  }),
         });
     }
 
-    /** Write an ID token for the static test client, which nobody checks the signature of. */
-    static #identify(person: { readonly sub: string; readonly email: string }): string {
-        const claims = JSON.stringify({ iss: ISSUER, aud: "static-client", ...person });
+    /** Write an ID token for a client, which nobody checks the signature of. */
+    static #identify(
+        person: { readonly sub: string; readonly email: string },
+        client: string,
+    ): string {
+        const claims = JSON.stringify({ iss: ISSUER, aud: client, ...person });
         const payload = new TextEncoder()
             .encode(claims)
             .toBase64({ alphabet: "base64url", omitPadding: true });
@@ -454,6 +466,7 @@ export class TestConnection {
             | "connect"
             | "bind"
             | "lease"
+            | "addOwner"
             | "bindAndLease"
             | "place"
             | "secrets"
@@ -851,16 +864,18 @@ export class TestConnection {
         return scope;
     }
 
-    /** Let the person own a scope, and its space act as an owner. */
+    /** Let subjects own a scope, the person and its space by default. */
     static async #bindOwners(
         database: DatabaseConnection,
         scope: ObjectReference,
         environment: Environment,
+        subjects = [
+            principal.user.reference(Scope.universe.id, OWNER),
+            TestConnection.#principal(scope),
+        ],
     ): Promise<void> {
-        // bind the owner and the space
-        const owner = principal.user.reference(Scope.universe.id, OWNER);
+        // find the partition of the scope, then bind the subjects
         const now = environment.clock.now();
-        const subjects = [owner, TestConnection.#principal(scope)];
         const [container] = await Scope.read(database.snapshot(), [scope.scope]);
         const partition =
             scope.scope === Scope.universe.id ? Scope.universe.id : container?.partition;
@@ -922,9 +937,16 @@ export class TestConnection {
         return this.#close();
     }
 
-    /** Build the context of the owner calling in a session. */
-    context(session = "session-one"): RequestContext {
-        const subject = principal.user.reference(Scope.universe.id, OWNER);
+    /** Let another person own the scope. */
+    async addOwner(person: Identifier<"user">): Promise<void> {
+        // bind the person as another owner
+        const subject = principal.user.reference(Scope.universe.id, person);
+        await TestConnection.#bindOwners(this.database, this.scope, this.environment, [subject]);
+    }
+
+    /** Build the context of a person calling in a session, the owner by default. */
+    context(session = "session-one", person = OWNER): RequestContext {
+        const subject = principal.user.reference(Scope.universe.id, person);
         const now = this.environment.clock.now();
 
         return new RequestContext(new Request("https://test.local"), {
@@ -1151,6 +1173,7 @@ export class TestConnection {
                 calls: [
                     integration.call("create", {
                         scope: this.scope.id,
+                        title: "Items",
                         issuer: { kind: "server", url: ISSUER },
                         endpoints: {
                             authorization: `${ISSUER}/authorize`,

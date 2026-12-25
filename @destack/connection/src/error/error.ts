@@ -57,7 +57,11 @@ export const ConnectionError = defineErrorFamily({
 
         // exists
         ACCOUNT_EXISTS: {
-            description: t`This account is connected already. Choose it from your accounts.`,
+            data: schema.object({
+                /** The connection of the account. */
+                connection: schema.identifier("connection"),
+            }),
+            description: t`This account is connected already.`,
         },
 
         // invalid

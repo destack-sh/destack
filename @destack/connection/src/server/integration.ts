@@ -15,8 +15,7 @@ export function integrationServer(tokens: ConnectionCredential): ObjectServer<ty
                 // relate anyone to a public integration, and the installation issuing its tokens
                 relate: (context) => relate(context),
                 authorize: async (context) => requireSecret(context),
-                prepare: (context) => keepSecret(context, tokens),
-                handle: (_call, next) => next(),
+                handle: (context, next) => create(context, next, tokens),
             },
             register: {
                 prepare: (context) =>
@@ -123,19 +122,20 @@ function requireSecret(context: MethodCallOf<typeof integration, "create", unkno
     }
 }
 
-/** Store a created integration's secret. */
-async function keepSecret(
-    context: MethodCallOf<typeof integration, "create", unknown>,
+/** Create an integration with the secret of a confidential client. */
+async function create(
+    context: MethodCallOf<typeof integration, "create">,
+    next: () => Promise<ResultOf<typeof integration, "create">>,
     tokens: ConnectionCredential,
-): Promise<{}> {
-    // write the secret of a confidential client
+): Promise<ResultOf<typeof integration, "create">> {
+    // create the integration, then its secret
+    const created = await next();
     const { secret } = context.input;
     if (secret !== undefined) {
-        const id = present(context.id, "a prepared creation's identifier");
-        await tokens.put(context, id, secret);
+        await tokens.put(context, created.id, secret);
     }
 
-    return {};
+    return created;
 }
 
 /** Register a client at a resource's authorization server, storing an issued secret. */
@@ -162,6 +162,7 @@ async function register(
         fetch,
     );
     const registration = {
+        title: new URL(issuer).host,
         issuer: { kind: "server" as const, url: issuer },
         endpoints,
         clientId: issued.clientId,

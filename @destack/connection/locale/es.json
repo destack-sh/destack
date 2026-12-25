@@ -2,10 +2,10 @@
     "package": "package-01a1134b-9917-7715-9de1-f110ac97cc97",
     "locale": "es",
     "messages": {
-        "10kuzsucjannj": {
-            "source": "{$objects} removed",
+        "1auuzdivrv52": {
+            "source": "{$objects} disconnected",
             "locations": ["src/object/connection.ts"],
-            "translation": "{$objects} quitado"
+            "translation": "{$objects} desconectado"
         },
         "1b7euwd7njd04": {
             "source": "Use the services you connect for your apps",
@@ -43,10 +43,21 @@
             "locations": ["src/object/loan.ts"],
             "translation": "persona"
         },
-        "21bkrl7qbxjur": {
-            "source": "Remove {$objects} from Destack?",
+        "1z7wnsntg0bfg": {
+            "source": "Disconnect {$objects}?",
             "locations": ["src/object/connection.ts"],
-            "translation": "¿Quitar {$objects} de Destack?"
+            "translation": "¿Desconectar {$objects}?"
+        },
+        "222q5hle3midf": {
+            "source": "Sign in again",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Volver a iniciar sesión"
+        },
+        "2416ksjqhh1in": {
+            "source": "This account is connected already.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esta cuenta ya está conectada."
         },
         "279r74o66f6sh": {
             "source": "Lease",
@@ -76,12 +87,6 @@
             "locations": ["src/object/integration.ts"],
             "translation": "Revocar token"
         },
-        "2q2nhjdi5mt7s": {
-            "source": "Authorize",
-            "context": "action",
-            "locations": ["src/object/connection.ts"],
-            "translation": "Autorizar"
-        },
         "2rpxvv71cfqsa": {
             "source": "Complete",
             "context": "action",
@@ -110,10 +115,11 @@
             "locations": ["src/package.ts"],
             "translation": "Conecta cuentas externas una vez y llama a sus API con credenciales de una bóveda."
         },
-        "3homndh09z1zo": {
-            "source": "This account is connected already. Choose it from your accounts.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Esta cuenta ya está conectada. Elígela entre tus cuentas."
+        "3k3oso56hhik6": {
+            "source": "provider",
+            "context": "label",
+            "locations": ["src/object/integration.ts"],
+            "translation": "proveedor"
         },
         "3lo1lb2yzjjqq": {
             "source": "Authorize device",
@@ -132,6 +138,12 @@
             "context": "action",
             "locations": ["src/object/connection.ts"],
             "translation": "Desconectar"
+        },
+        "3skoqs8zyfqch": {
+            "source": "Connect",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Conectar"
         },
         "5wfs9crkyvnv": {
             "source": "Request token",
@@ -196,12 +208,6 @@
             "context": "action",
             "locations": ["src/object/integration.ts"],
             "translation": "Buscar integración"
-        },
-        "u3wuxywryzd1": {
-            "source": "Remove",
-            "context": "action",
-            "locations": ["src/object/connection.ts"],
-            "translation": "Quitar"
         }
     }
 }

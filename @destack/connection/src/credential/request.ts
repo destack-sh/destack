@@ -2,7 +2,7 @@ import type { Crypto, FetchOptions } from "@destack/environment";
 import { AwsSigner, EMPTY_HASH } from "@destack/identity/aws";
 import type { Credential, Material, Token } from "../credential/credential.ts";
 import { ConnectionError } from "../error/error.ts";
-import type { ConnectionProtocol } from "../object/connection.ts";
+import type { ConnectionProtocol } from "../declare/protocol.ts";
 import { MessageSignature } from "../signature/signature.ts";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { schema } from "@destack/schema";

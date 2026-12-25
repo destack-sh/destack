@@ -40,9 +40,12 @@ async function open() {
         definitionPackageId: JOTTER.id,
         definitionVersion: JOTTER.version,
         definitionName: "calendar",
-        spec: { resource: "https://api.calendar.test/v1", scopes: [] },
+        spec: {
+            resource: "https://api.calendar.test/v1",
+            scopes: [],
+            protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
+        },
         name: "ada@example.org",
-        protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
     });
     await own.connection.rotate({ scope, id, material: { kind: "key", key: KEY } });
     await home.settle();
@@ -91,8 +94,8 @@ test("lend an account to an app until its person leaves the space", async () => 
         await refusal(owner.loan.lease({ scope, id: lent.id })),
         await refusal(neighbor.loan.lease({ scope, id: lent.id })),
         await refusal(neighbor.connection.lease({ scope, id })),
-        await refusal(neighbor.connection.disconnect({ scope, id })),
-        await refusal(borrower.connection.disconnect({ scope, id })),
+        await refusal(neighbor.connection.delete({ scope, id })),
+        await refusal(borrower.connection.delete({ scope, id })),
     ];
 
     // remove ada's role, and lease and lend without it
@@ -159,9 +162,12 @@ test("refuse to lend an account of a company", async () => {
         definitionPackageId: JOTTER.id,
         definitionVersion: JOTTER.version,
         definitionName: "calendar",
-        spec: { resource: "https://api.calendar.test/v1", scopes: [] },
+        spec: {
+            resource: "https://api.calendar.test/v1",
+            scopes: [],
+            protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
+        },
         name: "team@example.org",
-        protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
     });
 
     // refuse to lend it, even to an app of the same space
@@ -180,18 +186,17 @@ test("refuse to lend an account of a company", async () => {
 });
 
 test("refuse a loan that its account does not cover", async () => {
-    // lend for a scope that the account was not granted, then disconnect and delete the account
+    // lend for a scope that the account was not granted, then delete the account
     const { home, own, scope, id, enter, lend, lease } = await open();
     await enter();
     const wide = await lease((await lend(["calendar.events"])).id);
     const lent = await lend();
-    await own.connection.disconnect({ scope, id });
-    const disconnected = await lease(lent.id);
     await own.connection.delete({ scope, id });
+    const deleted = await lease(lent.id);
     await home.settle();
     expect({
         wide,
-        disconnected,
+        deleted,
         rows: (await home.database.select().from(loan.table)).length,
     }).toEqual({
         wide: [
@@ -199,11 +204,7 @@ test("refuse a loan that its account does not cover", async () => {
             "SCOPES_REQUIRED",
             `scope 'calendar.events' of connection '${id}' is required`,
         ],
-        disconnected: [
-            "PRECONDITION_FAILED",
-            "CONNECTION_BLOCKED",
-            `cannot use connection '${id}': not authorized`,
-        ],
+        deleted: ["NOT_FOUND", "OBJECT_NOT_FOUND", `loan '${lent.id}' not found`],
         rows: 0,
     });
 });

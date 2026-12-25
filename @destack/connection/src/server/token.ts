@@ -1,10 +1,4 @@
-import {
-    ReplicaSet,
-    type Call,
-    RequestId,
-    type ObjectReference,
-    type Subject,
-} from "@destack/sync";
+import { ReplicaSet, type Call, RequestId, type ObjectReference, Subject } from "@destack/sync";
 import type { Environment } from "@destack/environment";
 import { ObjectRemote } from "@destack/object/client";
 import {
@@ -30,6 +24,8 @@ import {
     schema,
 } from "@destack/schema";
 import { Credential, Token, type TokenIdentity } from "../credential/credential.ts";
+import type { AuthorizationRequest } from "../object/authorization-request.ts";
+import type { ConnectionProtocolKind } from "../declare/protocol.ts";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
 import {
     type AuthorizationClient,
@@ -45,9 +41,7 @@ import {
     AUTHORIZED,
     Connection,
     type ConnectionLease,
-    type ConnectionProtocolKind,
     connection,
-    DISCONNECTED,
     AUTHORIZED_CONDITION,
 } from "../object/connection.ts";
 import { Assertion } from "../oauth/assertion.ts";
@@ -234,7 +228,7 @@ export class ConnectionCredential {
         }
         const credential = await this.current(runner, row, runner.now);
 
-        return { protocol: row.protocol, credential, resource: row.spec.resource };
+        return { protocol: row.spec.protocol, credential, resource: row.spec.resource };
     }
 
     /** Read a connection's credential, refusing one without a token or with a lapsed one. */
@@ -487,11 +481,19 @@ export class ConnectionCredential {
         runner: Runner,
         row: Connection,
         issued: Token,
-    ): Promise<{ readonly token: Token; readonly account: Partial<TokenIdentity> }> {
+        signIn?: Pick<AuthorizationRequest, "user" | "scopes">,
+    ): Promise<{
+        /** The token. */
+        readonly token: Token;
+        /** The account, empty for a token without one. */
+        readonly account: Partial<TokenIdentity>;
+        /** The connection of the account. */
+        readonly id: Connection["id"];
+    }> {
         // return a token without an account
         const { identity, ...token } = issued;
         if (identity === undefined) {
-            return { token, account: {} };
+            return { token, account: {}, id: row.id };
         }
 
         // refuse another account than the first one
@@ -505,10 +507,10 @@ export class ConnectionCredential {
 
         // return a new token for the same account
         if (row.storedAt !== null) {
-            return { token, account: identity };
+            return { token, account: identity, id: row.id };
         }
 
-        // refuse an account that another connection still has a credential of
+        // find another connection of the account
         const same = await runner
             .read(connection.table)
             .findMany({ where: { scope: row.scope, subject, id: { ne: row.id } } });
@@ -516,20 +518,34 @@ export class ConnectionCredential {
         const other = same.find(
             (each) => canonicalize(each.integration) === used && each.storedAt !== null,
         );
-        if (other !== undefined) {
+        if (other === undefined) {
+            return { token, account: identity, id: row.id };
+        }
+
+        // renew it only for its owner, with all its scopes, unless a package declared one
+        const scopes = token.scopes ?? signIn?.scopes ?? [];
+        const isRenewable =
+            signIn !== undefined &&
+            Subject.same(other.owner, signIn.user) &&
+            other.granted.every((scope) => scopes.includes(scope)) &&
+            Connection.isAccount(row) &&
+            Connection.isAccount(other) &&
+            other.deletedAt === null;
+        if (!isRenewable) {
             throw ConnectionError.of(
                 "ACCOUNT_EXISTS",
                 `account already exists: connection '${other.id}' has it`,
+                { data: { connection: other.id } },
             );
         }
 
-        return { token, account: identity };
+        return { token, account: identity, id: other.id };
     }
 
     /** Record a connection's authorization and fields, refusing a deleted connection. */
     async observe(
         runner: Runner,
-        row: Connection,
+        row: Pick<Connection, "id">,
         decision: Decision,
         fields: Readonly<Record<string, JsonValue>>,
     ): Promise<void> {
@@ -539,12 +555,9 @@ export class ConnectionCredential {
             throw ConnectionError.of("CONNECTION_NOT_FOUND", `connection '${row.id}' not found`);
         }
 
-        // observe it at that revision, never over a revocation, which its controller then withdraws
-        const isDisconnected = Connection.authorization(current)?.reason === "Disconnected";
-        const observed = isDisconnected ? DISCONNECTED : decision;
+        // decide under the refresh condition
         await runner.mutate(runner.self, [
-            // decide under the refresh condition
-            Report.call(connection, current, { decision: observed, fields }, AUTHORIZED_CONDITION),
+            Report.call(connection, current, { decision, fields }, AUTHORIZED_CONDITION),
         ]);
     }
 
@@ -629,7 +642,7 @@ export class ConnectionCredential {
         // mark the connection authorized until the token expires
         await this.observe(runner, row, AUTHORIZED, {
             expiresAt: token.expiresAt ?? null,
-            granted: token.scopes ?? row.spec.scopes,
+            granted: token.scopes ?? (row.granted.length > 0 ? row.granted : row.spec.scopes),
             storedAt: now,
             failures: 0,
         });
@@ -645,7 +658,7 @@ export class ConnectionCredential {
         now: number,
     ): Promise<Token> {
         // issue an installation's token through the integration's issuer
-        const protocol = row.protocol;
+        const protocol = row.spec.protocol;
         if (protocol.kind === "installation") {
             const issued = await this.issuer(runner, row.integration);
 
@@ -680,7 +693,7 @@ export class ConnectionCredential {
         now: number,
     ): Promise<Token> {
         // request a client credentials token for the resource
-        const protocol = row.protocol;
+        const protocol = row.spec.protocol;
         if (protocol.kind !== "jwt") {
             const resource = { resource: row.spec.resource };
 
@@ -755,7 +768,7 @@ function refreshGrant(
     return server.token({
         grant_type: "refresh_token",
         refresh_token: refreshToken,
-        ...scopeParameter(row),
+        ...(row.granted.length === 0 ? scopeParameter(row) : { scope: row.granted.join(" ") }),
     });
 }
 

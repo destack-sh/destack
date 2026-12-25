@@ -1,7 +1,8 @@
 import type { CallInput } from "@destack/object";
+import { auditedCalls } from "@destack/object/test";
 import { eq } from "@destack/db";
-import { nth, present, schema } from "@destack/schema";
-import { RequestId, type ObjectReference, Subject } from "@destack/sync";
+import { canonicalize, nth, present, schema } from "@destack/schema";
+import { type Call, RequestId, type ObjectReference, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     AuthorizationRequest,
@@ -12,10 +13,15 @@ import {
 } from "../object/index.ts";
 import { OWNER, TestConnection, RESOURCE, TEST_CONNECTION, testIssuer } from "../test/index.ts";
 import type { Material } from "../credential/credential.ts";
+import type { ConnectionSpec } from "../declare/connection.ts";
+import type { ConnectionProtocol } from "../declare/protocol.ts";
 import { principal } from "@destack/access";
 
 /** The redirect URI the test integration registered. */
 const REDIRECT = "https://app.test/callback";
+
+/** A second person who owns the scope. */
+const BEA = schema.identifier("user").parse("user-01a1134b-0000-7000-8000-0000000000be");
 
 /** Serve connections for one test. */
 async function open(): Promise<TestConnection> {
@@ -26,7 +32,9 @@ async function open(): Promise<TestConnection> {
 }
 
 /** A test connection: how it authenticates, the scopes and resource it needs, and its material. */
-type Created = Pick<CallInput<typeof connection, "create">, "protocol" | "integration" | "id"> & {
+type Created = Pick<CallInput<typeof connection, "create">, "integration" | "id"> & {
+    /** How it authenticates. */
+    readonly protocol: ConnectionProtocol;
     /** The material a rotation supplies once it is created, none for authorized kinds. */
     readonly material?: Material;
     /** The scopes it requests, none by default. */
@@ -38,7 +46,7 @@ type Created = Pick<CallInput<typeof connection, "create">, "protocol" | "integr
 /** Create a connection as the owner under the tests' declaration, rotating in its material. */
 async function create(fixture: TestConnection, input: Created): Promise<ObjectReference> {
     // name it by its identifier, unique in its scope
-    const { scopes = [], resource = RESOURCE, material, ...rest } = input;
+    const { scopes = [], resource = RESOURCE, protocol, material, ...rest } = input;
     const id = rest.id ?? connection.generateId(fixture.environment);
     const created = await fixture.objects
         .mutate(fixture.context().access(), {
@@ -50,7 +58,7 @@ async function create(fixture: TestConnection, input: Created): Promise<ObjectRe
                     ...rest,
                     id,
                     name: id,
-                    spec: { resource, scopes: [...scopes] },
+                    spec: { resource, scopes: [...scopes], protocol },
                 }),
             ],
         })
@@ -548,28 +556,26 @@ test("revoke and destroy credentials", async () => {
         })
         .then(([written]) => written);
 
-    // revoke it, let its controller withdraw the credential, and refuse to lease it
+    // delete it, let its controller withdraw the credential, and refuse to lease it
     await fixture.objects
         .mutate(fixture.context().access(), {
             id: RequestId.create(fixture.environment),
-            calls: [connection.call("disconnect", { scope: fixture.scope.id, id: reference.id })],
+            calls: [connection.call("delete", { scope: fixture.scope.id, id: reference.id })],
         })
         .then(([written]) => written);
     await fixture.control();
 
     expect({
         revoked: fixture.server.revoked,
-        authorized: await authorized(fixture, reference),
-        storedAt: (await readConnection(fixture, reference)).storedAt,
+        rows: await fixture.connections(),
         leased: await refusal(lease(fixture, reference)),
     }).toEqual({
         revoked: ["refresh-1"],
-        authorized: [false, "Disconnected", false],
-        storedAt: null,
+        rows: [],
         leased: [
-            "PRECONDITION_FAILED",
-            "CONNECTION_BLOCKED",
-            `cannot use connection '${reference.id}': not authorized`,
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'connection.bind' is forbidden: user 'universe/${OWNER}' cannot bind connection '${reference.scope}/${reference.id}'`,
         ],
     });
 });
@@ -611,6 +617,7 @@ test("install through issuing apps", async () => {
 
     // register the app as issued by the installation, refusing a key beside it
     const app = {
+        title: "Example",
         scope: fixture.scope.id,
         issuer: await fixture.createIssuer(),
         endpoints: {
@@ -667,24 +674,24 @@ test("install through issuing apps", async () => {
         })
         .then(([written]) => written);
 
-    // obtain the installation token in the controller, lease it, then revoke the connection for the controller to uninstall
+    // obtain the installation token in the controller, lease it, then delete the connection for the controller to uninstall
     await fixture.control();
     const leased = await lease(fixture, reference);
+    const { subject } = await readConnection(fixture, reference);
     await fixture.objects
         .mutate(fixture.context().access(), {
             id: RequestId.create(fixture.environment),
-            calls: [connection.call("disconnect", { scope: fixture.scope.id, id: reference.id })],
+            calls: [connection.call("delete", { scope: fixture.scope.id, id: reference.id })],
         })
         .then(([written]) => written);
     await fixture.control();
-    const row = await readConnection(fixture, reference);
 
     // ask the issuer as the connection installation for the token and the uninstallation
     const installation = fixture.tokens.options.consumer.id;
     expect({
         keyed,
         page: `${new URL(url).origin}${new URL(url).pathname}`,
-        subject: row.subject,
+        subject,
         leased,
         calls,
     }).toEqual({
@@ -783,11 +790,11 @@ test("connect each external account once", async () => {
     const again = await signIn(second, "ada");
     const other = await signIn(second, "bob");
 
-    // refuse another account for one, and connect the first again once its token is revoked
+    // refuse another account for one, and connect the first again once its credential is gone
     const changed = await signIn(first, "carol");
     await fixture.objects.mutate(fixture.context().access(), {
         id: RequestId.create(fixture.environment),
-        calls: [connection.call("disconnect", { scope: fixture.scope.id, id: first.id })],
+        calls: [connection.call("delete", { scope: fixture.scope.id, id: first.id })],
     });
     const third = await create(fixture, { protocol, integration: registered });
     const early = await signIn(third, "ada");
@@ -818,6 +825,292 @@ test("connect each external account once", async () => {
         },
         returned: ada,
     });
+});
+
+test("connect an account in one call", async () => {
+    // start a sign-in twice, for one waiting connection
+    const fixture = await open();
+    const caller = () => fixture.context().access();
+    const mutate = async <Result>(call: Call<Result>) =>
+        await fixture.objects
+            .mutate(caller(), { id: RequestId.create(fixture.environment), calls: [call] })
+            .then(([written]) => written);
+    const connect = async (scopes: string[]) => {
+        const spec = {
+            resource: RESOURCE,
+            scopes,
+            protocol: { kind: "authorization-code" as const },
+        };
+        const started = await mutate(
+            connection.call("connect", { scope: fixture.scope.id, spec, redirectUri: REDIRECT }),
+        );
+
+        return { id: started.id, url: present(started.url, "the page") };
+    };
+    const approve = async ({ id, url }: { readonly id: string; readonly url: string }) =>
+        await refusal(
+            completeAuthorization(
+                fixture,
+                connection.reference(fixture.scope.id, connection.identifier(id)),
+                await fixture.server.approve(url),
+            ),
+        );
+    fixture.server.account = { sub: "ada", email: "ada@example.org" };
+    const abandoned = await connect(["items:read"]);
+    const first = await connect(["items:read"]);
+    const signedIn = await approve(first);
+
+    // ask for a further scope, beside the granted one
+    const wider = await mutate(
+        connection.call("authorize", {
+            scope: fixture.scope.id,
+            id: connection.identifier(first.id),
+            redirectUri: REDIRECT,
+            scopes: ["items:write"],
+        }),
+    );
+    const widened = await approve({ id: first.id, url: wider.url });
+
+    // sign in to the same account again, with fewer scopes and then with all
+    const fewer = await approve(await connect(["items:read"]));
+    const again = await approve(await connect(["items:read", "items:write"]));
+    await fixture.control();
+    const rows = await fixture.connections();
+    expect({
+        isReused: abandoned.id === first.id,
+        signedIn,
+        scopes: new URL(wider.url).searchParams.get("scope"),
+        widened,
+        fewer,
+        again,
+        rows: rows.map(({ id, title, granted }) => ({ id, title, granted })),
+    }).toEqual({
+        isReused: true,
+        signedIn: "done",
+        scopes: "items:read items:write",
+        widened: "done",
+        fewer: [
+            "CONFLICT",
+            "ACCOUNT_EXISTS",
+            `account already exists: connection '${first.id}' has it`,
+        ],
+        again: "done",
+        rows: [{ id: first.id, title: "ada@example.org", granted: ["items:read", "items:write"] }],
+    });
+});
+
+test("connect a key in one call", async () => {
+    // connect with a key, and refuse material of another kind
+    const fixture = await open();
+    const spec = {
+        resource: "https://api.stripe.test",
+        protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
+    } as const;
+    const connect = async (material: Material) =>
+        await fixture.objects
+            .mutate(fixture.context().access(), {
+                id: RequestId.create(fixture.environment),
+                calls: [
+                    connection.call("connect", {
+                        scope: fixture.scope.id,
+                        spec,
+                        title: "Stripe",
+                        material,
+                    }),
+                ],
+            })
+            .then(([written]) => written);
+    const connected = await connect({ kind: "key", key: "sk-test-0123456789" });
+    const refused = await refusal(
+        connect({ kind: "mtls", certificate: "certificate", privateKey: "key" }),
+    );
+
+    // lease it without a controller run
+    const reference = connection.reference(fixture.scope.id, connected.id);
+    const { title } = await readConnection(fixture, reference);
+    expect({
+        connected,
+        title,
+        refused,
+        authorized: await authorized(fixture, reference),
+    }).toEqual({
+        connected: { id: reference.id },
+        title: "Stripe",
+        refused: [
+            "BAD_REQUEST",
+            "MATERIAL_INVALID",
+            "a key connection sends key material, not mtls",
+        ],
+        authorized: [true, "Synced", false],
+    });
+});
+
+test("connect an account of one space as two people", async () => {
+    // let bea manage the space beside ada
+    const fixture = await open();
+    await fixture.addOwner(BEA);
+    const start = async (person: typeof OWNER) => {
+        const caller = fixture.context("session-one", person).access();
+        const spec = {
+            resource: RESOURCE,
+            scopes: ["items:read"],
+            protocol: { kind: "authorization-code" as const },
+        };
+        const [{ id, url }] = await fixture.objects.mutate(caller, {
+            id: RequestId.create(fixture.environment),
+            calls: [
+                connection.call("connect", {
+                    scope: fixture.scope.id,
+                    spec,
+                    redirectUri: REDIRECT,
+                }),
+            ],
+        });
+
+        return { id, url: present(url, "the page"), caller };
+    };
+    const complete = async ({ id, url, caller }: Awaited<ReturnType<typeof start>>) =>
+        await refusal(
+            fixture.objects.mutate(caller, {
+                id: RequestId.create(fixture.environment),
+                calls: [
+                    connection.call("complete", {
+                        scope: fixture.scope.id,
+                        id,
+                        parameters: await fixture.server.approve(url),
+                    }),
+                ],
+            }),
+        );
+
+    // start one for each, then sign both in with the same account
+    const first = await start(OWNER);
+    const second = await start(BEA);
+    fixture.server.account = { sub: "team", email: "team@example.org" };
+    const signedIn = await complete(first);
+    const before = await fixture.secrets();
+    const refused = await complete(second);
+    const after = await fixture.secrets();
+
+    // sign bea in with another account, and ada with the first one again
+    fixture.server.account = { sub: "bea", email: "bea@example.org" };
+    const other = await complete(await start(BEA));
+    fixture.server.account = { sub: "team", email: "team@example.org" };
+    const again = await complete(await start(OWNER));
+    await fixture.control();
+    const rows = await fixture.connections();
+    expect({
+        signedIn,
+        refused,
+        isUnchanged: JSON.stringify(before) === JSON.stringify(after),
+        other,
+        again,
+        rows: rows
+            .map(({ id, ownerId, title }) => ({ id, ownerId, title }))
+            .toSorted((left, right) => String(left.title).localeCompare(String(right.title))),
+    }).toEqual({
+        signedIn: "done",
+        refused: [
+            "CONFLICT",
+            "ACCOUNT_EXISTS",
+            `account already exists: connection '${first.id}' has it`,
+        ],
+        isUnchanged: true,
+        other: "done",
+        again: "done",
+        rows: [
+            { id: second.id, ownerId: BEA, title: "bea@example.org" },
+            { id: first.id, ownerId: OWNER, title: "team@example.org" },
+        ],
+    });
+});
+
+test("store no secret of a refused request", async () => {
+    // write a secret beside two creations of one name, which refuse the request
+    const spec: ConnectionSpec = {
+        resource: "https://api.stripe.test",
+        scopes: [],
+        protocol: { kind: "key", header: "x-api-key" },
+    };
+    const material = { kind: "key", key: "sk-test-0123456789" } as const;
+    const refuse = async (write: (scope: string, id: Connection["id"]) => Call) => {
+        const fixture = await open();
+        const scope = fixture.scope.id;
+        const { id } = await create(fixture, { protocol: spec.protocol });
+        const before = await fixture.connections();
+        const twin = connection.call("create", {
+            scope,
+            ...TEST_CONNECTION.provision(),
+            name: "twin",
+            spec,
+        });
+        const refused = await refusal(
+            fixture.objects.mutate(fixture.context().access(), {
+                id: RequestId.create(fixture.environment),
+                calls: [write(scope, connection.identifier(id)), twin, twin],
+            }),
+        );
+        const integrations = await fixture.database.select().from(integration.table);
+
+        return {
+            code: refused[1],
+            isUnchanged: canonicalize(before) === canonicalize(await fixture.connections()),
+            integrations,
+            secrets: await fixture.secrets(),
+        };
+    };
+
+    // refuse every method that stores a secret
+    const results = [
+        await refuse((scope) => connection.call("connect", { scope, spec, material })),
+        await refuse((scope, id) => connection.call("rotate", { scope, id, material })),
+        await refuse((scope) =>
+            integration.call("create", {
+                scope,
+                title: "Items",
+                issuer: { kind: "server", url: "https://auth.example.org" },
+                endpoints: { isIssuerReturned: true },
+                clientId: "client",
+                authentication: "client_secret_basic",
+                redirectUris: [REDIRECT],
+                secret: "client-secret",
+            }),
+        ),
+    ];
+    const refused = { code: "OBJECT_EXISTS", isUnchanged: true, integrations: [], secrets: [] };
+    expect(results).toEqual([refused, refused, refused]);
+});
+
+test("renew the connection of another manager", async () => {
+    // connect a team's account as the owner
+    const fixture = await open();
+    await fixture.addOwner(BEA);
+    fixture.server.account = { sub: "team", email: "team@example.org" };
+    const reference = await authorizeCode(fixture, await fixture.staticIntegration());
+    const target = { scope: fixture.scope.id, id: connection.identifier(reference.id) };
+
+    // sign in to the same account again as bea
+    const mutate = async <Result>(call: Call<Result>) =>
+        await fixture.objects
+            .mutate(fixture.context("session-one", BEA).access(), {
+                id: RequestId.create(fixture.environment),
+                calls: [call],
+            })
+            .then(([written]) => written);
+    const { url } = await mutate(
+        connection.call("authorize", { ...target, redirectUri: REDIRECT }),
+    );
+    const parameters = await fixture.server.approve(url);
+    await mutate(connection.call("complete", { ...target, parameters }));
+
+    // record who did it, and leave the connection to its owner
+    const calls = await auditedCalls(fixture.database);
+    const completed = calls.filter((entry) => entry.method === "connection.complete");
+    const [row] = await fixture.connections();
+    expect({
+        owner: row?.ownerId,
+        completed: completed.map((entry) => entry.execution.context.caller.subject?.id),
+    }).toEqual({ owner: OWNER, completed: [OWNER, BEA] });
 });
 
 test("rotate refresh tokens", async () => {
@@ -980,7 +1273,7 @@ test("exchange managed tokens", async () => {
         protocol: { kind: "token-exchange", source: own },
         integration: registered,
     });
-    expect((await readConnection(fixture, exchanged)).protocol).toEqual({
+    expect((await readConnection(fixture, exchanged)).spec.protocol).toEqual({
         kind: "token-exchange",
         source: own,
     });
@@ -996,7 +1289,10 @@ async function createKey(fixture: TestConnection) {
                     scope: fixture.scope.id,
                     ...TEST_CONNECTION.provision(),
                     name: "key",
-                    protocol: { kind: "key", header: "x-api-key" },
+                    spec: {
+                        ...TEST_CONNECTION.spec,
+                        protocol: { kind: "key", header: "x-api-key" },
+                    },
                 }),
             ],
         })

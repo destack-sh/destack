@@ -1,4 +1,4 @@
-import { type SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { ConnectionError } from "../error/error.ts";
 import { permission, relation, through, union } from "@destack/access";
 import {
@@ -14,7 +14,9 @@ import { integration } from "./integration.ts";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Credential, Material } from "../credential/credential.ts";
-import { ConnectionKind } from "../declare/connection.ts";
+import { ConnectionKind, ConnectionSpec } from "../declare/connection.ts";
+import { ConnectionProtocol } from "../declare/protocol.ts";
+import { AccountHandle } from "@destack/account/address";
 import { account, space } from "@destack/account/object";
 import {
     bindable,
@@ -29,70 +31,6 @@ import { argument, plural, t } from "@destack/locale";
 /** The token type of an access token exchanged for another (RFC 8693 3). */
 export const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 
-/** How a connection authenticates at its external system, with what each kind needs. */
-export const ConnectionProtocol = schema.discriminatedUnion("kind", [
-    schema.object({
-        /** An API key sent in a header. */
-        kind: schema.literal("key"),
-        /** The header sending the key, such as authorization or x-api-key. */
-        header: schema.string().min(1),
-        /** The scheme before the key, such as Bearer, absent to send the key alone. */
-        scheme: schema.string().min(1).exactOptional(),
-    }),
-    schema.object({
-        /** HTTP message signatures (RFC 9421). */
-        kind: schema.literal("signature"),
-        /** The signature algorithm (RFC 9421 6.2.2). */
-        algorithm: schema.enum(["hmac-sha256", "ed25519"]),
-        /** The key identifier the verifier looks the key up by. */
-        keyId: schema.string().min(1),
-    }),
-    schema.object({
-        /** AWS Signature Version 4. */
-        kind: schema.literal("sigv4"),
-        /** The AWS region, such as eu-central-1. */
-        region: schema.string().min(1),
-        /** The service's signing name, such as s3 or execute-api. */
-        service: schema.string().min(1),
-    }),
-    schema.object({
-        /** A JWT assertion exchanged for an access token (RFC 7523 2.1). */
-        kind: schema.literal("jwt"),
-        /** The assertion's issuer, such as a service account's address. */
-        issuer: schema.string().min(1),
-        /** The assertion's subject, the issuer itself for a service account. */
-        subject: schema.string().min(1),
-    }),
-    schema.object({
-        /** The authorization code grant with PKCE (RFC 6749 4.1, RFC 7636). */
-        kind: schema.literal("authorization-code"),
-    }),
-    schema.object({
-        /** The client credentials grant (RFC 6749 4.4). */
-        kind: schema.literal("client-credentials"),
-    }),
-    schema.object({
-        /** An integration installed on an external account, whose issuer issues its tokens. */
-        kind: schema.literal("installation"),
-    }),
-    schema.object({
-        /** The device authorization grant (RFC 8628). */
-        kind: schema.literal("device-code"),
-    }),
-    schema.object({
-        /** A token exchanged for another connection's token (RFC 8693). */
-        kind: schema.literal("token-exchange"),
-        /** The connection whose current access token is the subject token. */
-        source: ObjectReference,
-    }),
-    schema.object({
-        /** A TLS client certificate (RFC 8705). */
-        kind: schema.literal("mtls"),
-    }),
-]);
-/** How a connection authenticates at its external system. */
-export type ConnectionProtocol = schema.Infer<typeof ConnectionProtocol>;
-
 /** A connection leased to a call: its protocol, current credential and the API they are for. */
 export const ConnectionLease = schema.object({
     /** How requests carry the credential. */
@@ -104,9 +42,6 @@ export const ConnectionLease = schema.object({
 });
 /** A connection leased to a call. */
 export type ConnectionLease = schema.Infer<typeof ConnectionLease>;
-
-/** A kind of protocol a connection authenticates with. */
-export type ConnectionProtocolKind = ConnectionProtocol["kind"];
 
 /** A started authorization: the page the person approves it on, and the request's state. */
 export const AuthorizationStart = schema.discriminatedUnion("kind", [
@@ -150,10 +85,62 @@ export const AuthorizationStart = schema.discriminatedUnion("kind", [
 /** A started authorization. */
 export type AuthorizationStart = schema.Infer<typeof AuthorizationStart>;
 
+/** The page of a started authorization. */
+export const AuthorizationPage = schema.object({
+    /** The page the person approves the authorization on. */
+    url: schema.httpUrl(),
+    /** The code the person enters on the page, for the device authorization grant. */
+    userCode: schema.string().min(1).exactOptional(),
+});
+/** The page of a started authorization. */
+export type AuthorizationPage = schema.Infer<typeof AuthorizationPage>;
+
+/** The integration of a publisher at an authorization server. */
+export const ConnectionProvider = schema.object({
+    /** The handle of the publisher, such as a bridge's. */
+    handle: AccountHandle,
+    /** The issuer identifier of the authorization server. */
+    issuer: schema.url({ protocol: /^https$/u }),
+});
+/** The integration of a publisher at an authorization server. */
+export type ConnectionProvider = schema.Infer<typeof ConnectionProvider>;
+
+/** The account to connect. */
+export const ConnectionInput = schema.object({
+    /** The API and the way to authenticate. */
+    spec: ConnectionSpec,
+    /** The name of a key's account, such as Stripe. */
+    title: schema.string().min(1).exactOptional(),
+    /** The integration to sign in through, absent for a key or a registered client. */
+    provider: ConnectionProvider.exactOptional(),
+    /** The URI the authorization server redirects the person back to. */
+    redirectUri: RedirectUri.exactOptional(),
+    /** The key or certificate, absent for an authorization. */
+    material: schema.sensitive(Material).exactOptional(),
+});
+/** The account to connect. */
+export type ConnectionInput = schema.Infer<typeof ConnectionInput>;
+
+/** A started connection. */
+export const ConnectionStart = schema.object({
+    /** The connection. */
+    id: schema.identifier("connection"),
+    /** Whether the connection exists already, waiting for a sign-in. */
+    isWaiting: schema.boolean(),
+    /** The integration, null for none. */
+    integration: ObjectReference.nullable(),
+    /** The started authorization, null for a stored key. */
+    authorization: AuthorizationStart.nullable(),
+});
+/** A started connection. */
+export type ConnectionStart = schema.Infer<typeof ConnectionStart>;
+
 /** What a completed authorization granted, its credential already in the vault. */
 export const AuthorizationGrant = schema.object({
     /** The request the completion used. */
     request: schema.identifier("authorization-request"),
+    /** The connection that has the account. */
+    connection: schema.identifier("connection"),
     /** The external account's identifier, where the server gives it. */
     subject: schema.string().min(1).exactOptional(),
     /** The external account as people know it, where the server gives it. */
@@ -169,15 +156,11 @@ export type AuthorizationGrant = schema.Infer<typeof AuthorizationGrant>;
 /** The refresh decision of an authorized connection. */
 export const AUTHORIZED: Decision = { status: "true", reason: SYNCED, message: "" };
 
-/** The refresh decision of a disconnected connection. */
-export const DISCONNECTED: Decision = {
-    status: "false",
-    reason: "Disconnected",
-    message: "disconnected",
-};
-
 /** Whether a connection's authorization has a valid token. */
 export const AUTHORIZED_CONDITION = "authorized";
+
+/** The definition of a connection without a declaring app. */
+export const ACCOUNT_DEFINITION = "account";
 
 /** The controller refreshing a connection's token. */
 export const REFRESH_CONTROLLER = "refresh";
@@ -191,8 +174,6 @@ export const connection = defineObject(
         icon: "globe",
         scope: [space, account],
         fields: {
-            /** How the connection authenticates. */
-            protocol: field.json(ConnectionProtocol),
             /** The integration whose client receives tokens, for OAuth kinds and installations. */
             integration: field.json(ObjectReference).optional(),
             /** The scopes the authorization granted, which may differ from the requested ones. */
@@ -211,12 +192,35 @@ export const connection = defineObject(
             /** When the controller next refreshes, retries or polls, absent while none is due. */
             renewAt: field.time().optional(),
         },
+        convert: {
+            2: {
+                spec: Expression.object({
+                    resource: Expression.path(Expression.column("spec"), "resource"),
+                    scopes: Expression.path(Expression.column("spec"), "scopes"),
+                    protocol: Expression.column("protocol"),
+                }),
+                deletedAt: Expression.case(
+                    Expression.scalar(
+                        Expression.path(
+                            Expression.column("conditions"),
+                            AUTHORIZED_CONDITION,
+                            "reason",
+                        ),
+                        "text",
+                    ),
+                    [{ when: "Disconnected", then: Expression.column("updatedAt") }],
+                    Expression.column("deletedAt"),
+                ),
+            },
+        },
         access: {
             permissions: {
                 read: union(relation(CONSUMER), through("scope", "serve")),
                 manage: through("scope", "manage"),
                 declare: union(permission("manage"), through("scope", "provision")),
                 use: union(relation(CONSUMER), permission("manage")),
+                /** Connect a new account in the scope. */
+                connect: union(through("scope", "manage"), through("scope", "provision")),
                 control: through("scope", "provision"),
             },
             reserved: ["use"],
@@ -242,7 +246,6 @@ export const connection = defineObject(
                 "spec",
                 "placement",
                 "retention",
-                "protocol",
                 "integration",
             ],
         }),
@@ -254,7 +257,6 @@ export const connection = defineObject(
                 /** The material the connection's kind sends, such as a new API key. */
                 material: schema.sensitive(Material),
             }),
-            prepared: schema.object({}),
             isPredicted: false,
         }),
         /** Lease the connection's protocol and current credential to a call its egress sends. */
@@ -265,20 +267,31 @@ export const connection = defineObject(
             prepared: schema.sensitive(ConnectionLease),
             isAudited: true,
         }),
-        /** Start authorizing the external account, answering the page a person approves it on. */
+        /** Connect an account with a key, or start its authorization. */
+        connect: method.mutation({
+            title: t.context("action")`Connect`,
+            permission: "connect",
+            target: "scope",
+            input: ConnectionInput,
+            output: schema.object({
+                /** The connection. */
+                id: schema.identifier("connection"),
+                ...AuthorizationPage.partial().shape,
+            }),
+            prepared: ConnectionStart,
+            isPredicted: false,
+        }),
+        /** Authorize the account again, or for more scopes. */
         authorize: method.mutation({
-            title: t.context("action")`Authorize`,
+            title: t.context("action")`Sign in again`,
             permission: "manage",
             input: schema.object({
                 /** The URI the authorization server redirects the person back to. */
                 redirectUri: RedirectUri.exactOptional(),
+                /** Further scopes, beside the granted ones. */
+                scopes: schema.array(schema.string().min(1)).default([]),
             }),
-            output: schema.object({
-                /** The page the person approves the authorization on. */
-                url: schema.httpUrl(),
-                /** The code the person enters on the page, for the device authorization grant. */
-                userCode: schema.string().min(1).exactOptional(),
-            }),
+            output: AuthorizationPage,
             prepared: AuthorizationStart,
         }),
         /** Complete the authorization with the authorization server's redirect parameters. */
@@ -291,18 +304,13 @@ export const connection = defineObject(
             }),
             prepared: AuthorizationGrant,
         }),
-        /** Disconnect the external account, whose controller revokes the credential. */
-        disconnect: method.mutation({
+        /** Delete the connection with its loans, and revoke the credential. */
+        delete: method.delete({
             title: t.context("action")`Disconnect`,
             permission: "manage",
-        }),
-        /** Remove the connection with its loans, revoking the credential. */
-        delete: method.delete({
-            title: t.context("action")`Remove`,
-            permission: "manage",
-            question: t`Remove ${argument("objects")} from Destack?`,
+            question: t`Disconnect ${argument("objects")}?`,
             description: t`Apps keep what they have, and no longer read or change it.`,
-            success: t`${argument("objects")} removed`,
+            success: t`${argument("objects")} disconnected`,
         }),
     }),
 );
@@ -335,6 +343,14 @@ export const Connection = {
         return row.conditions[AUTHORIZED_CONDITION];
     },
 
+    /** Report whether a person connected it, instead of a package declaring it. */
+    isAccount(row: Pick<Connection, "definitionPackageId" | "definitionName">): boolean {
+        return (
+            row.definitionPackageId === connection.package.id &&
+            row.definitionName === ACCOUNT_DEFINITION
+        );
+    },
+
     /** Report whether a connection leases: authorized, or failing to refresh a live token. */
     isLeasable(
         row: Pick<Connection, "conditions" | "storedAt" | "expiresAt">,
@@ -348,12 +364,12 @@ export const Connection = {
 
     /** Read the installation an authorized connection holds of an integration, null otherwise. */
     installation(
-        row: Pick<Connection, "protocol" | "conditions" | "subject">,
+        row: Pick<Connection, "spec" | "conditions" | "subject">,
         integrated: { readonly clientId: string } | undefined,
         clientId: string,
     ): string | null {
         const isAuthorized =
-            row.protocol.kind === "installation" &&
+            row.spec.protocol.kind === "installation" &&
             Connection.authorization(row)?.status === "true" &&
             integrated?.clientId === clientId;
 
@@ -365,7 +381,7 @@ export const Connection = {
         context: MethodCallOf<typeof connection, "create", unknown>,
     ): Promise<void> {
         // check only a token exchange
-        const { protocol } = context.input;
+        const { protocol } = context.input.spec;
         if (protocol.kind !== "token-exchange") {
             return;
         }

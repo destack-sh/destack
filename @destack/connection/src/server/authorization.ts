@@ -1,5 +1,5 @@
 import { Credential, principal } from "@destack/access";
-import { Scope } from "@destack/sync";
+import { type ObjectReference, Scope, Subject } from "@destack/sync";
 import {
     type Decision,
     type MethodCallOf,
@@ -7,26 +7,36 @@ import {
     Report,
     type ResultOf,
 } from "@destack/object";
-import { Duration, present, schema } from "@destack/schema";
+import { canonicalize, Duration, present, schema } from "@destack/schema";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyFailure } from "@destack/error";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
 import { type Integration, integration, IntegrationIssuer } from "../object/integration.ts";
 import { AuthorizationRequest, authorizationRequest } from "../object/authorization-request.ts";
 import {
+    ACCOUNT_DEFINITION,
     type AuthorizationGrant,
+    type AuthorizationPage,
     type AuthorizationStart,
     AUTHORIZED,
-    type Connection,
+    Connection,
     connection,
+    type ConnectionProvider,
+    type ConnectionStart,
     AUTHORIZED_CONDITION,
 } from "../object/connection.ts";
 import { Pkce } from "@destack/access/token";
 import { DEVICE_CODE } from "../oauth/server.ts";
-import { PERSON_KINDS, Runner, ConnectionCredential } from "./token.ts";
+import { PERSON_KINDS, Runner, ConnectionCredential, SUPPLIED_KINDS } from "./token.ts";
 
 /** The seconds a device poll's interval grows by on each slow_down (RFC 8628 3.5). */
 const SLOW_DOWN_SECONDS = 5;
+
+/** The connection that a person authorizes, stored or new. */
+type AuthorizationTarget = Pick<Connection, "id" | "scope" | "spec" | "integration">;
+
+/** A call that starts an authorization. */
+type AuthorizationCall = MethodCallOf<typeof connection, "authorize" | "connect", unknown>;
 
 /** The authorization of connections: browser pages, installations and device flows. */
 export class ConnectionAuthorization {
@@ -38,13 +48,132 @@ export class ConnectionAuthorization {
         this.#tokens = tokens;
     }
 
+    /** Find the client of a new connection, and start its authorization unless it has a key. */
+    async connect(
+        context: MethodCallOf<typeof connection, "connect", unknown>,
+    ): Promise<ConnectionStart> {
+        // find the integration
+        const { spec, provider, redirectUri, material } = context.input;
+        const reference = provider === undefined ? null : await this.#provider(context, provider);
+        const id = connection.generateId(context.environment);
+        const created = { id, isWaiting: false, integration: reference };
+
+        // take a key without a sign-in
+        if (material !== undefined) {
+            return { ...created, authorization: null };
+        }
+
+        // list the accounts of the same API that sign in the same way
+        const accounts = await context.read(connection.table).findMany({
+            where: {
+                scope: context.scope,
+                definitionPackageId: connection.package.id,
+                definitionName: ACCOUNT_DEFINITION,
+                deletedAt: { isNull: true },
+            },
+        });
+        const needed = canonicalize([spec.resource, spec.protocol]);
+        const similar = accounts.filter(
+            (each) => canonicalize([each.spec.resource, each.spec.protocol]) === needed,
+        );
+
+        // reuse the client that one of them registered, unless a provider is given
+        const client =
+            reference ?? (await ConnectionAuthorization.#registered(context, similar, redirectUri));
+
+        // reuse a connection that waits for the same sign-in of the caller
+        const { subject } = context.caller;
+        const waiting = similar.find(
+            (each) =>
+                subject !== undefined &&
+                Subject.same(each.owner, subject) &&
+                each.subject === null &&
+                each.storedAt === null &&
+                canonicalize(each.integration) === canonicalize(client),
+        );
+        const target = {
+            id: waiting?.id ?? id,
+            scope: context.scope,
+            spec,
+            integration: client,
+        };
+
+        // start its authorization
+        const { scopes } = spec;
+        const authorization = await this.start(context, target, { redirectUri, scopes });
+        const registered = authorization.kind === "page" ? authorization.registered : null;
+
+        return {
+            id: target.id,
+            isWaiting: waiting !== undefined,
+            integration: client ?? registered,
+            authorization,
+        };
+    }
+
+    /** Create a connection with its key or authorization. */
+    async create(
+        context: MethodCallOf<typeof connection, "connect">,
+    ): Promise<ResultOf<typeof connection, "connect">> {
+        // create the connection
+        const { scope } = context;
+        const { spec, title, material } = context.input;
+        const { id, isWaiting, integration: client, authorization } = context.prepared;
+        if (!isWaiting) {
+            await context.mutate(context.caller, [
+                connection.call("create", {
+                    scope,
+                    id,
+                    name: id,
+                    definitionPackageId: connection.package.id,
+                    definitionVersion: connection.package.version,
+                    definitionName: ACCOUNT_DEFINITION,
+                    spec,
+                    ...(client === null ? {} : { integration: client }),
+                }),
+            ]);
+        }
+
+        // store the key
+        if (material !== undefined) {
+            await this.#tokens.write(context, { id }, { material });
+            const row = present(
+                await context.read(connection.table).findFirst({ where: { id } }),
+                "the new connection",
+            );
+            const fields = {
+                storedAt: context.now,
+                renewAt: context.now,
+                ...(title === undefined ? {} : { title }),
+            };
+            const isReady = SUPPLIED_KINDS.has(spec.protocol.kind);
+            await context.mutate(this.#tokens.self(context.now), [
+                Report.call(
+                    connection,
+                    row,
+                    { ...(isReady ? { decision: AUTHORIZED } : {}), fields },
+                    AUTHORIZED_CONDITION,
+                ),
+            ]);
+
+            return { id };
+        }
+
+        // record the authorization
+        const started = present(authorization, "the authorization of a connection without a key");
+        const page = await this.#record(context, id, started, spec.scopes);
+
+        return { id, ...page };
+    }
+
     /** Start authorizing a connection, or start a device authorization. */
     async start(
-        context: MethodCallOf<typeof connection, "authorize", unknown>,
+        context: AuthorizationCall,
+        target: AuthorizationTarget,
+        options: { readonly redirectUri: string | undefined; readonly scopes: readonly string[] },
     ): Promise<AuthorizationStart> {
         // refuse a kind no person authorizes
-        const target = context.target;
-        const kind = target.protocol.kind;
+        const kind = target.spec.protocol.kind;
         if (!PERSON_KINDS.has(kind)) {
             throw ConnectionError.of(
                 "AUTHORIZATION_INVALID",
@@ -54,12 +183,60 @@ export class ConnectionAuthorization {
 
         // start a device authorization or a browser page
         return kind === "device-code"
-            ? this.#startDevice(context)
-            : this.#startPage(context, target);
+            ? this.#startDevice(context, target, options.scopes)
+            : this.#startPage(context, target, options);
+    }
+
+    /** List the scopes of a new authorization: the current and further ones. */
+    static scopes(row: Connection, further: readonly string[]): string[] {
+        // take the granted scopes of an account, and also the declared ones of a package
+        const isGranted = Connection.isAccount(row) && row.storedAt !== null;
+        const current = isGranted ? row.granted : [...row.spec.scopes, ...row.granted];
+
+        return [...new Set([...current, ...further])];
+    }
+
+    /** Find the client that a connection registered for a redirect page, null without one. */
+    static async #registered(
+        context: MethodCallOf<typeof connection, "connect", unknown>,
+        connections: readonly Connection[],
+        redirectUri: string | undefined,
+    ): Promise<ObjectReference | null> {
+        // read the clients of the connections
+        const references = connections.flatMap((each) => each.integration ?? []);
+        const clients = await context.read(integration.table).findMany({
+            where: {
+                id: { in: references.map((each) => integration.identifier(each.id)) },
+                registration: "dynamic",
+            },
+        });
+
+        // take one that returns to the page
+        const client = clients.find(
+            (each) => redirectUri !== undefined && each.redirectUris.includes(redirectUri),
+        );
+
+        return client === undefined ? null : integration.reference(client.scope, client.id);
+    }
+
+    /** Find the integration of a publisher at an authorization server. */
+    async #provider(
+        context: MethodCallOf<typeof connection, "connect", unknown>,
+        provider: ConnectionProvider,
+    ): Promise<ObjectReference> {
+        const reference = await this.#tokens.resolve(context, provider);
+        if (reference === null) {
+            throw ConnectionError.of(
+                "INTEGRATION_NOT_FOUND",
+                `integration of '@${provider.handle}' at '${provider.issuer}' not found`,
+            );
+        }
+
+        return reference;
     }
 
     /** Record a started authorization bound to its person and session, and a registered client. */
-    async started(
+    async authorize(
         context: MethodCallOf<typeof connection, "authorize">,
     ): Promise<ResultOf<typeof connection, "authorize">> {
         // reference the client its registration created
@@ -68,11 +245,23 @@ export class ConnectionAuthorization {
         if (prepared.kind === "page" && prepared.registered !== null) {
             await context.updateStatus({ integration: prepared.registered });
         }
+        const scopes = ConnectionAuthorization.scopes(target, context.input.scopes);
 
+        return await this.#record(context, target.id, prepared, scopes);
+    }
+
+    /** Record an authorization for its person and session, and return its page. */
+    async #record(
+        context: MethodCallOf<typeof connection, "authorize" | "connect">,
+        id: Connection["id"],
+        prepared: AuthorizationStart,
+        scopes: readonly string[],
+    ): Promise<AuthorizationPage> {
         // record the request as the person and session starting it
         const caller = requirePerson(context);
         const person = {
-            parent: { id: target.id },
+            parent: { id },
+            scopes: [...scopes],
             user: principal.user.reference(
                 Scope.universe.id,
                 schema.identifier("user").parse(caller.userId),
@@ -108,12 +297,17 @@ export class ConnectionAuthorization {
         }
 
         // record the installation the redirect names
-        if (target.protocol.kind === "installation") {
+        if (target.spec.protocol.kind === "installation") {
             refuseError(parameters);
             const issued = await this.#tokens.issuer(context, target.integration);
             const subject = await issued.installation(parameters);
 
-            return { request: request.id, subject, scopes: target.spec.scopes };
+            return {
+                request: request.id,
+                connection: target.id,
+                subject,
+                scopes: request.scopes,
+            };
         }
 
         // require the issuer, no error and a code (RFC 9207 2.4, RFC 6749 4.1.2)
@@ -137,13 +331,19 @@ export class ConnectionAuthorization {
             resource: target.spec.resource,
         });
 
-        // store it, once nobody else has the account it is for
-        const { token, account } = await this.#tokens.identify(context, target, issued);
-        await this.#tokens.write(context, target, { token });
+        // store it in the connection that has the account
+        const { token, account, id } = await this.#tokens.identify(
+            context,
+            target,
+            issued,
+            request,
+        );
+        await this.#tokens.write(context, { id }, { token });
 
         return {
             request: request.id,
-            scopes: token.scopes ?? target.spec.scopes,
+            connection: id,
+            scopes: token.scopes ?? request.scopes,
             ...account,
             ...(token.expiresAt === undefined ? {} : { expiresAt: token.expiresAt }),
         };
@@ -156,6 +356,7 @@ export class ConnectionAuthorization {
         // use the request up
         const target = context.target;
         const grant = context.prepared;
+        const isSecond = grant.connection !== target.id;
         await context.mutate(context.caller, [
             authorizationRequest.call("delete", { id: grant.request }),
         ]);
@@ -163,7 +364,7 @@ export class ConnectionAuthorization {
         // record the grant and when its token is renewed, an installation's first token being due now
         const { subject, title, expiresAt } = grant;
         const fields = {
-            ...(target.protocol.kind === "installation"
+            ...(target.spec.protocol.kind === "installation"
                 ? { renewAt: context.now }
                 : {
                       storedAt: context.now,
@@ -177,11 +378,26 @@ export class ConnectionAuthorization {
         };
 
         // decide it authorized under the refresh condition
-        const [observed] = await context.mutate(this.#tokens.self(context.now), [
-            Report.call(connection, target, { decision: AUTHORIZED, fields }, AUTHORIZED_CONDITION),
+        const row = isSecond
+            ? present(
+                  await context
+                      .read(connection.table)
+                      .findFirst({ where: { id: grant.connection } }),
+                  "the connection of the account",
+              )
+            : target;
+        const [result] = await context.mutate(this.#tokens.self(context.now), [
+            Report.call(connection, row, { decision: AUTHORIZED, fields }, AUTHORIZED_CONDITION),
         ]);
 
-        return observed;
+        // delete the second connection of an account
+        if (isSecond) {
+            await context.mutate(context.caller, [
+                connection.call("delete", { scope: target.scope, id: target.id }),
+            ]);
+        }
+
+        return result;
     }
 
     /** Poll a device authorization once (RFC 8628 3.4), returning its next poll or null. */
@@ -233,11 +449,14 @@ export class ConnectionAuthorization {
 
     /** Send a person to an installation or authorization page in a browser. */
     async #startPage(
-        context: MethodCallOf<typeof connection, "authorize", unknown>,
-        target: Connection,
+        context: AuthorizationCall,
+        target: AuthorizationTarget,
+        {
+            redirectUri,
+            scopes,
+        }: { readonly redirectUri: string | undefined; readonly scopes: readonly string[] },
     ): Promise<AuthorizationStart> {
         // require a redirect URI
-        const redirectUri = context.input.redirectUri;
         if (redirectUri === undefined) {
             throw ConnectionError.of(
                 "REDIRECT_URI_REQUIRED",
@@ -248,7 +467,7 @@ export class ConnectionAuthorization {
         // send the person to an installation page with the state
         const { crypto, random } = context.environment;
         const state = AuthorizationRequest.state(target, random);
-        if (target.protocol.kind === "installation") {
+        if (target.spec.protocol.kind === "installation") {
             const installed = await ConnectionCredential.find(context, target.integration);
             requireRedirect(installed, redirectUri);
             const url = installationPage(installed, state).href;
@@ -276,7 +495,7 @@ export class ConnectionAuthorization {
             state,
             challenge: await Pkce.challenge(verifier, crypto),
             redirectUri,
-            scopes: target.spec.scopes,
+            scopes,
             resource: target.spec.resource,
         });
         const created =
@@ -289,23 +508,21 @@ export class ConnectionAuthorization {
 
     /** Start a device authorization (RFC 8628 3.1) through the integration's server. */
     async #startDevice(
-        context: MethodCallOf<typeof connection, "authorize", unknown>,
+        context: AuthorizationCall,
+        target: AuthorizationTarget,
+        scopes: readonly string[],
     ): Promise<AuthorizationStart> {
         // ask the integration's server for a device code
-        const target = context.target;
         const client = await this.#tokens.integration(context, target.integration);
-        const device = await client.server.authorizeDevice(
-            target.spec.scopes,
-            target.spec.resource,
-        );
+        const device = await client.server.authorizeDevice(scopes, target.spec.resource);
 
         return { kind: "device", ...device };
     }
 
     /** Register the client of a connection without an integration. */
     async #register(
-        context: MethodCallOf<typeof connection, "authorize", unknown>,
-        target: Connection,
+        context: AuthorizationCall,
+        target: AuthorizationTarget,
         redirectUri: string,
     ): Promise<Integration> {
         // read the resource whose server registers the client
@@ -364,7 +581,7 @@ export class ConnectionAuthorization {
         else {
             let identified: Awaited<ReturnType<ConnectionCredential["identify"]>>;
             try {
-                identified = await this.#tokens.identify(runner, row, answer);
+                identified = await this.#tokens.identify(runner, row, answer, request);
             } catch (error) {
                 if (
                     !ConnectionError.is(error, "ACCOUNT_EXISTS") &&
@@ -378,15 +595,22 @@ export class ConnectionAuthorization {
 
                 return;
             }
-            const { token, account } = identified;
-            await this.#tokens.write(runner, row, { token });
-            await this.#tokens.observe(runner, row, AUTHORIZED, {
+            const { token, account, id } = identified;
+            await this.#tokens.write(runner, { id }, { token });
+            await this.#tokens.observe(runner, { id }, AUTHORIZED, {
                 ...account,
                 expiresAt: token.expiresAt ?? null,
-                granted: token.scopes ?? row.spec.scopes,
+                granted: token.scopes ?? request.scopes,
                 storedAt: runner.now,
                 failures: 0,
             });
+
+            // delete the second connection of an account
+            if (id !== row.id) {
+                await runner.mutate(runner.self, [
+                    connection.call("delete", connection.target(row)),
+                ]);
+            }
         }
     }
 
@@ -478,7 +702,7 @@ function installationPage(installed: Integration, state: string): URL {
 
 /** Read the person calling and the credential they call with, refusing any other caller. */
 function requirePerson(
-    context: MethodCallOf<typeof connection, "authorize" | "complete", unknown>,
+    context: MethodCallOf<typeof connection, "authorize" | "complete" | "connect", unknown>,
 ): {
     readonly userId: string;
     readonly session: string;

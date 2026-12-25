@@ -83,6 +83,7 @@ test("let the issuer read", async () => {
         calls: [
             integration.call("create", {
                 scope: fixture.scope.id,
+                title: "Example",
                 issuer,
                 endpoints: { isIssuerReturned: false },
                 clientId: "Iv1.app",

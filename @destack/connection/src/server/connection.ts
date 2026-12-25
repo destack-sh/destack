@@ -1,25 +1,22 @@
 import { and, eq, now, Table } from "@destack/db";
 import {
     type Condition,
-    type MethodCallOf,
     type ObjectReconciliation,
     type ObjectServer,
     PROVISION_CONTROLLER,
     Report,
-    type ResultOf,
 } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
 import { space } from "@destack/account/object";
 import { nth, present } from "@destack/schema";
+import type { Material } from "../credential/credential.ts";
+import type { ConnectionProtocol, ConnectionProtocolKind } from "../declare/protocol.ts";
 import { ConnectionError } from "../error/error.ts";
 import { authorizationRequest } from "../object/authorization-request.ts";
 import {
     Connection,
-    type ConnectionProtocol,
-    type ConnectionProtocolKind,
     connection,
     AUTHORIZED,
-    DISCONNECTED,
     AUTHORIZED_CONDITION,
     REFRESH_CONTROLLER,
 } from "../object/connection.ts";
@@ -32,7 +29,6 @@ import {
     Runner,
 } from "./token.ts";
 import { ConnectionAuthorization } from "./authorization.ts";
-import type { Material } from "../credential/credential.ts";
 
 /** How failed refreshes retry: 5 s doubling to 15 min with full jitter, as message's sends do. */
 const RETRY = RetryPolicy.of({
@@ -50,8 +46,11 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
             create: {
                 authorize: async (context) => {
                     // require the space, client and exchange source the connection's kind needs
-                    requireInstallable(context.input.protocol.kind, context.chain, tokens);
-                    requireClient(context.input);
+                    requireInstallable(context.input.spec.protocol.kind, context.chain, tokens);
+                    requireClient(
+                        context.input.spec.protocol,
+                        context.input.integration !== undefined,
+                    );
                     await Connection.requireSource(context);
                 },
                 // address it below the egress, due now
@@ -92,42 +91,51 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
             },
             rotate: {
                 authorize: async (context) => {
-                    // require an open connection whose kind sends the material
-                    requireOpen(context.target);
-                    requireMaterial(context.target.protocol, context.input.material);
+                    // require material of the connection's kind
+                    requireMaterial(context.target.spec.protocol, context.input.material);
                 },
-                prepare: async (context) => {
-                    // store the material before the write, as a creation does
-                    await tokens.write(context, context.target, {
-                        material: context.input.material,
-                    });
+                handle: async (context) => {
+                    // store the material, due now
+                    const { material } = context.input;
+                    await tokens.write(context, context.target, { material });
 
-                    return {};
-                },
-                // store the material, due now
-                handle: (context) =>
-                    context.updateStatus({
+                    return await context.updateStatus({
                         storedAt: context.now,
                         failures: 0,
                         renewAt: context.now,
-                    }),
+                    });
+                },
             },
             lease: {
                 prepare: (context) => tokens.lease(context, context.target),
                 handle: async (context) => context.prepared,
             },
+            connect: {
+                authorize: async (context) => {
+                    // require material and a client that the kind needs
+                    const { spec, provider, material } = context.input;
+                    if (material !== undefined) {
+                        requireMaterial(spec.protocol, material);
+                    }
+                    requireClient(spec.protocol, provider !== undefined);
+                },
+                prepare: (context) => authorization.connect(context),
+                handle: (context) => authorization.create(context),
+            },
             authorize: {
-                authorize: async (context) => requireOpen(context.target),
-                prepare: (context) => authorization.start(context),
-                handle: (context) => authorization.started(context),
+                prepare: (context) =>
+                    authorization.start(context, context.target, {
+                        redirectUri: context.input.redirectUri,
+                        scopes: ConnectionAuthorization.scopes(
+                            context.target,
+                            context.input.scopes,
+                        ),
+                    }),
+                handle: (context) => authorization.authorize(context),
             },
             complete: {
                 prepare: (context) => authorization.exchange(context),
                 handle: (context) => authorization.complete(context),
-            },
-            disconnect: {
-                authorize: async (context) => requireOpen(context.target),
-                handle: (context) => disconnect(context, tokens),
             },
         },
         controllers: [
@@ -156,25 +164,6 @@ function requireMaterial(protocol: ConnectionProtocol, material: Material): void
     }
 }
 
-/** Mark a connection disconnected and due now, for its controller to withdraw its credential. */
-async function disconnect(
-    context: MethodCallOf<typeof connection, "disconnect">,
-    tokens: ConnectionCredential,
-): Promise<ResultOf<typeof connection, "disconnect">> {
-    // decide it disconnected under the refresh condition
-    const fields = { expiresAt: null, renewAt: context.now };
-    const [observed] = await context.mutate(tokens.self(context.now), [
-        Report.call(
-            connection,
-            context.target,
-            { decision: DISCONNECTED, fields },
-            AUTHORIZED_CONDITION,
-        ),
-    ]);
-
-    return observed;
-}
-
 /** Revoke a connection's tokens at their server or uninstall its integration, then destroy them. */
 async function withdraw(
     runner: Runner,
@@ -186,7 +175,7 @@ async function withdraw(
     const token = isRetained ? (await tokens.read(runner, withdrawn)).token : undefined;
 
     // uninstall an installed integration through its issuer
-    if (withdrawn.protocol.kind === "installation" && withdrawn.subject !== null) {
+    if (withdrawn.spec.protocol.kind === "installation" && withdrawn.subject !== null) {
         const issued = await tokens.issuer(runner, withdrawn.integration);
         await issued.uninstall(withdrawn.subject);
     }
@@ -250,19 +239,10 @@ async function advance(
     const authorized = Connection.authorization(current);
     const isAuthorized = authorized?.status === "true";
     const reason = authorized?.reason;
-    const kind = current.protocol.kind;
+    const kind = current.spec.protocol.kind;
 
-    // withdraw a revoked connection's credential once, then leave it
-    if (reason === "Disconnected") {
-        if (current.storedAt !== null) {
-            await withdraw(runner, current, tokens);
-            await tokens.observe(runner, current, DISCONNECTED, { storedAt: null });
-        }
-
-        return null;
-    }
     // mark a supplied kind authorized once its material is stored, and pending until a rotation stores it
-    else if (SUPPLIED_KINDS.has(kind)) {
+    if (SUPPLIED_KINDS.has(kind)) {
         const isStored = current.storedAt !== null;
         if (isStored && !isAuthorized) {
             await tokens.observe(runner, current, AUTHORIZED, {});
@@ -451,26 +431,15 @@ function requireInstallable(
 }
 
 /** Refuse a connection without the client its kind authorizes through. */
-function requireClient(input: MethodCallOf<typeof connection, "create">["input"]): void {
+function requireClient(protocol: ConnectionProtocol, isIntegrated: boolean): void {
     // read whether the connection has a client: its integration, or one its resource's server registers
-    const { protocol } = input;
-    const hasClient = input.integration !== undefined || protocol.kind === "authorization-code";
+    const hasClient = isIntegrated || protocol.kind === "authorization-code";
 
     // refuse a missing client
     if (!SUPPLIED_KINDS.has(protocol.kind) && !hasClient) {
         throw ConnectionError.of(
             "INTEGRATION_REQUIRED",
             `integration is required: a ${protocol.kind} connection needs its integration`,
-        );
-    }
-}
-
-/** Refuse to authorize or disconnect a disconnected connection. */
-function requireOpen(target: Connection): void {
-    if (Connection.authorization(target)?.reason === "Disconnected") {
-        throw ConnectionError.of(
-            "CONNECTION_BLOCKED",
-            `cannot use connection '${target.id}': disconnected`,
         );
     }
 }

@@ -1,6 +1,6 @@
 import { Account } from "@destack/account/object";
 import { CONNECTION, TestSpace } from "@destack/machine/test";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { integration } from "../object/index.ts";
 import connectionPackage from "../package.ts";
@@ -8,7 +8,7 @@ import connectionPackage from "../package.ts";
 /** The authorization server the integration is registered at. */
 const ISSUER = "https://auth.example.org";
 
-test("find the public integration of a handle's account", async () => {
+test("connect through the public integration of a handle's account", async () => {
     // register a client at the home of the account 'example'
     const company = await TestSpace.open();
     const publisher = schema.identifier("account").parse(company.accountReference.id);
@@ -19,6 +19,7 @@ test("find the public integration of a handle's account", async () => {
         .client(connectionPackage)
         .integration.create({
             scope: office.scope,
+            title: "Example",
             issuer: { kind: "server", url: ISSUER },
             endpoints: {
                 authorization: `${ISSUER}/authorize`,
@@ -44,4 +45,29 @@ test("find the public integration of a handle's account", async () => {
         await resolve("example", "https://auth.example.com"),
         await resolve("nobody-has-this", ISSUER),
     ]).toEqual([integration.reference(office.scope, id), null, null]);
+
+    // start a sign-in through it
+    const { url } = await own.connection.connect({
+        scope: Account.home(personal),
+        spec: {
+            resource: "https://api.example.org",
+            scopes: ["items:read"],
+            protocol: { kind: "authorization-code" },
+        },
+        provider: { handle: "example", issuer: ISSUER },
+        redirectUri: "https://app.test/connect",
+    });
+    const { origin, pathname, searchParams } = new URL(present(url, "the page"));
+    const [row] = await own.connection.findMany({ scope: Account.home(personal) });
+    expect({
+        page: `${origin}${pathname}`,
+        client: searchParams.get("client_id"),
+        scopes: searchParams.get("scope"),
+        integration: row?.integration,
+    }).toEqual({
+        page: `${ISSUER}/authorize`,
+        client: "client-1",
+        scopes: "items:read",
+        integration: integration.reference(office.scope, id),
+    });
 });

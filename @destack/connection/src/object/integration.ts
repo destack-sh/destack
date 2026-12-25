@@ -1,5 +1,5 @@
 import { anyone, contained, none, principal, relation, through, union } from "@destack/access";
-import { type SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { AccountHandle } from "@destack/account/address";
 import { schema } from "@destack/schema";
@@ -81,6 +81,8 @@ export type IntegrationIssuer = schema.Infer<typeof IntegrationIssuer>;
 
 /** A dynamically registered client (RFC 7591 3.2.1). */
 export const Registration = schema.object({
+    /** The name of the provider, the host of its server. */
+    title: schema.string().min(1),
     /** The authorization server issuing its tokens. */
     issuer: IntegrationIssuer,
     /** The authorization server's endpoints. */
@@ -102,6 +104,8 @@ export const integration = defineObject(
         plural: "integrations",
         title: t`${plural(argument("count"), { one: "integration", other: "integrations" })}`,
         fields: {
+            /** The name of the provider, such as Google. */
+            title: field.string(schema.string().min(1)).labeled(t.context("label")`provider`),
             /** Who issues the integration's tokens. */
             issuer: field.json(IntegrationIssuer),
             /** The authorization server's endpoints. */
@@ -114,6 +118,14 @@ export const integration = defineObject(
             redirectUris: field.json(schema.array(RedirectUri)),
             /** Whether the owner registered the client or a connection did (RFC 7591). */
             registration: field.enum(["static", "dynamic"]).default("static"),
+        },
+        convert: {
+            2: {
+                title: Expression.coalesce(
+                    Expression.scalar(Expression.path(Expression.column("issuer"), "url"), "text"),
+                    Expression.column("clientId"),
+                ),
+            },
         },
         access: {
             relations: {
@@ -155,14 +167,13 @@ export const integration = defineObject(
         /** Register an integration, storing the secret its client authenticates with. */
         create: method.create({
             permission: "manage",
-            fields: ["issuer", "endpoints", "clientId", "authentication", "redirectUris"],
+            fields: ["title", "issuer", "endpoints", "clientId", "authentication", "redirectUris"],
             input: schema.object({
                 /** The client secret or private key as JWK or PEM text, kept by the connections. */
                 secret: schema.sensitive(schema.string().min(1)).exactOptional(),
                 /** Whether it serves every space beside its owner's and those below them. */
                 isPublic: schema.boolean().exactOptional(),
             }),
-            prepared: schema.object({}),
             isPredicted: false,
         }),
         /** Register a client at a resource's authorization server, for a space's connection. */
@@ -214,7 +225,10 @@ export const integration = defineObject(
             prepared: schema.object({}),
             isAudited: true,
         }),
-        update: method.update({ permission: "manage", fields: ["endpoints", "redirectUris"] }),
+        update: method.update({
+            permission: "manage",
+            fields: ["title", "endpoints", "redirectUris"],
+        }),
         delete: method.delete({ permission: "manage" }),
     }),
 );
