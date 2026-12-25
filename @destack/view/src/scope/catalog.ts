@@ -54,7 +54,11 @@ const LAYOUT_NAME_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const LAYOUT_NAME_LETTERS = 8;
 
 /** The displays that read the first objects of each group, and more as a person scrolls. */
-const LIMITED_DISPLAYS: ReadonlySet<Layout["display"]["kind"]> = new Set(["list", "board"]);
+const LIMITED_DISPLAYS: ReadonlySet<Layout["display"]["kind"]> = new Set([
+    "list",
+    "table",
+    "board",
+]);
 
 /** A layout the space saved, as its queries find it. */
 type LayoutRow = FindResult<typeof layout, typeof layout>;
