@@ -605,6 +605,25 @@ export const folderOpen = defineNotification(
     { package: NOTES },
 );
 
+/** Any change of a followed folder. */
+export const folderChanged = defineNotification(
+    {
+        name: "folderChanged",
+        title: t`Changed folders`,
+        description: t`A folder you follow changes.`,
+        icon: "folder",
+        interruption: "passive",
+        content: { title: write`Changed: ${argument("title")}` },
+        summary: write`${plural(argument("count"), { one: "# changed folder", other: "# changed folders" })}`,
+        on: {
+            object: folder,
+            when: "change",
+            audience: { kind: "subscribers", level: "all", via: [] },
+        },
+    },
+    { package: NOTES },
+);
+
 /** Every notification the documents application declares. */
 export const notifications = [
     review,
@@ -619,6 +638,7 @@ export const notifications = [
     draftUnsent,
     draftWaiting,
     folderOpen,
+    folderChanged,
 ];
 
 /** The documents' package's German catalog, which its build ships. */

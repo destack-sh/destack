@@ -258,8 +258,14 @@ async function notify(
         };
         const batch = await rule.audience(call, source, row, session, page);
         const others = batch.addressees.filter((entry) => !Subject.same(entry.owner, author));
+
+        // check who may read the revision
+        const [reading, target] =
+            audience.kind === "shared"
+                ? [type.permission("read"), source]
+                : [revision.permission("read"), revision.reference(call.scope, session.id)];
         const readable = await Promise.all(
-            others.map((entry) => call.permits(entry.owner, type.permission("read"), source)),
+            others.map((entry) => call.permits(entry.owner, reading, target)),
         );
         const name = `${rule.reference.packageId}:${rule.name}`;
         const recipients = others.filter(

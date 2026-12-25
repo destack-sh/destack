@@ -2,6 +2,7 @@ import { Role } from "@destack/access";
 import { type Actor, article, TestActivity } from "../test/index.ts";
 import { expect, test } from "@destack/test";
 import { favorite, relationship } from "@destack/object";
+import objectPackage from "@destack/object/package";
 
 test("star an object once per principal", async () => {
     await using fixture = await TestActivity.open();
@@ -28,11 +29,15 @@ test("star an object once per principal", async () => {
     const restarred = await star("bob");
     expect(restarred.id).toBe(starred.id);
 
-    // show each principal only its own
+    // expect only their own favorites
     const owned = async (actor: Actor) =>
         (await fixture.list(actor, favorite)).map((row) => row.owner.id);
-    expect([await owned("bob"), await owned("alice")]).toEqual([
+    const { space } = fixture;
+    const owner = space.person(space.owner).client(objectPackage);
+    const others = await owner.favorite.findMany({ scope: scope.spaceId });
+    expect([await owned("bob"), await owned("alice"), others]).toEqual([
         [actors.bob.id],
         [actors.alice.id],
+        [],
     ]);
 });

@@ -112,3 +112,52 @@ test("notify from rules over revisions", async () => {
     ];
     expect([memo.title, created, ignored]).toEqual(["Memo", told, told]);
 });
+
+test("tell of a folder's shares only whoever may share it", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+
+    // follow a folder as a manager and as a viewer
+    const { id } = await fixture.call("alice", folder.call("create", { ...scope, title: "Plans" }));
+    const object = folder.reference(scope.spaceId, id);
+    const share = (person: "carol" | "dave") =>
+        fixture.call(
+            "alice",
+            relationship.call("create", {
+                object,
+                role: Role.VIEWER,
+                subject: fixture.subject(person),
+            }),
+        );
+    await fixture.space.role(
+        "folder-manager",
+        [folder.permission("read"), folder.permission("manage")],
+        [fixture.subject("bob")],
+    );
+    await share("carol");
+    for (const person of ["bob", "carol"] as const) {
+        await fixture.call(
+            person,
+            subscription.call("create", { ...scope, parent: object, level: "all" }),
+        );
+    }
+    await fixture.simulation.idle();
+    await fixture.wait(2);
+
+    // share it with a third person
+    await share("dave");
+    await fixture.simulation.idle();
+
+    // expect the share's line for the manager alone
+    const told = async (person: "bob" | "carol" | "dave") =>
+        (await fixture.noticesOf(person)).map((row) => [row.name, row.body]);
+    expect({
+        bob: await told("bob"),
+        carol: await told("carol"),
+        dave: await told("dave"),
+    }).toEqual({
+        bob: [["folderChanged", "Shared with dave as viewer"]],
+        carol: [["share", "You can view"]],
+        dave: [["share", "You can view"]],
+    });
+});
