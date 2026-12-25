@@ -177,6 +177,7 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
         },
     );
 
+    // draw the table in what scrolls its rows
     const content = () => (
         <ObjectTableScrollerContext value={rows}>
             <Table

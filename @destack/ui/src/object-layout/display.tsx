@@ -629,6 +629,7 @@ function ObjectLayoutColumns(properties: {
     /** The columns after those of the layout. */
     readonly children?: JSX.Element;
 }): JSX.Element {
+    // read the layout around
     const display = useDisplay();
     const locale = useLocale();
 
