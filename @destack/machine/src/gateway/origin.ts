@@ -1314,14 +1314,13 @@ export class Origin {
             request.signal,
         );
         const encoder = new TextEncoder();
+        const { clock } = this.#space.machine;
+        let keeping: number | undefined;
         const body = new ReadableStream<Uint8Array>({
             start: async (controller) => {
                 // keep the idle stream open until it ends
-                const ended = new AbortController();
-                const keeping = this.#keepAlive(
-                    () => controller.enqueue(encoder.encode(KEEPALIVE_FRAME)),
-                    AbortSignal.any([ended.signal, request.signal]),
-                );
+                const keep = () => controller.enqueue(encoder.encode(KEEPALIVE_FRAME));
+                keeping = clock.setInterval(keep, KEEPALIVE_MILLISECONDS);
                 try {
                     // wait while the page's build is still the served one
                     if (await isLoaded()) {
@@ -1341,24 +1340,15 @@ export class Origin {
                         controller.error(error);
                     }
                 } finally {
-                    ended.abort();
-                    await keeping;
+                    clock.clearInterval(keeping);
                 }
             },
+            cancel: () => clock.clearInterval(keeping),
         });
 
         return new Response(body, {
             headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
         });
-    }
-
-    /** Send a stream's keep-alive at each period on the machine's clock until a signal aborts. */
-    async #keepAlive(send: () => void, signal: AbortSignal): Promise<void> {
-        const { clock } = this.#space.machine;
-        for (;;) {
-            await clock.sleep(KEEPALIVE_MILLISECONDS, signal);
-            send();
-        }
     }
 
     /** Read the person of the origin's session, anonymous on a page load without a valid one. */

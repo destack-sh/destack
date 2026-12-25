@@ -89,13 +89,15 @@ test("reload pages on a new build", async () => {
 test("reload pages on a new platform", async () => {
     // load Home's page, whose build requires builtins of the platform
     const opened = await openHome();
-    const { universe } = opened.computer.world;
+    const { universe, simulation } = opened.computer.world;
     const home = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
     const { build, link } = ViewContext.parse(await contextOf(await home.fetch("/")));
 
-    // follow the same build linked to another platform
+    // follow the same build linked to another platform, reading once the stream ended
     const reload = `${OriginPath.reload}?${BUILD_PARAMETER}=${"0".repeat(64)}`;
-    const event = await (await home.fetch(reload)).text();
+    const answer = await home.fetch(reload);
+    await simulation.idle();
+    const event = await answer.text();
 
     // expect a change at once, and a link of its own for the build
     expect([eventsOf(event), link === build]).toEqual([[RELOAD_EVENT], false]);
