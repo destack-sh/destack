@@ -1,8 +1,16 @@
 import { t } from "@destack/locale";
 import { PlainDate, PlainTime, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
-import { For, type JSX, Show, useLocale, useNow, usePageWindow } from "@destack/view";
+import { color, space, weight } from "@destack/theme/tokens.stylex";
+import {
+    createUniqueId,
+    For,
+    type JSX,
+    Show,
+    useLocale,
+    useNow,
+    usePageWindow,
+} from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Calendar } from "../calendar/index.ts";
 import { DateField } from "../date-field/index.ts";
@@ -37,13 +45,17 @@ const styles = style.create({
         minWidth: 0,
     },
     presets: {
-        display: "flex",
-        flexWrap: "wrap",
-        gap: space[2],
+        display: "grid",
     },
-    // fill the line from edge to edge
+    // start the word and end the day on the edges of the other blocks
     preset: {
-        flexGrow: 1,
+        justifyContent: "space-between",
+        marginInline: `calc(-1 * ${space.controlSm})`,
+        fontWeight: weight.regular,
+    },
+    day: {
+        color: color.mutedForeground,
+        fontVariantNumeric: "tabular-nums",
     },
     // end the word on the edge the other blocks end on
     clear: {
@@ -173,6 +185,39 @@ function DatePickerClear(properties: DatePickerCalendarProperties): JSX.Element 
     );
 }
 
+/** Render a preset: its label, described by its day. */
+function DatePickerPreset(properties: {
+    /** What people call the day, such as "Tomorrow". */
+    readonly label: string;
+    /** The day. */
+    readonly day: PlainDate;
+    /** Take the day. */
+    readonly onPick: (day: PlainDate) => void;
+}): JSX.Element {
+    const locale = useLocale();
+    const id = createUniqueId();
+
+    return (
+        <Button
+            variant="ghost"
+            size="sm"
+            xstyle={styles.preset}
+            aria-label={properties.label}
+            aria-describedby={id}
+            onClick={() => properties.onPick(properties.day)}
+        >
+            {properties.label}
+            <span id={id} {...style.attrs(styles.day)}>
+                {locale().plainDate(properties.day, {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                })}
+            </span>
+        </Button>
+    );
+}
+
 /** Render a date picker's presets above its calendar. */
 function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
     // read today in the reader's time zone once the view knows the time
@@ -192,20 +237,11 @@ function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
                     {(start) => (
                         <For each={PRESETS}>
                             {(preset) => (
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    xstyle={styles.preset}
-                                    onClick={() =>
-                                        pickDay(
-                                            properties,
-                                            PlainDate.add(start(), { days: preset.days }),
-                                            locale().timeZone,
-                                        )
-                                    }
-                                >
-                                    {locale().render(preset.label)}
-                                </Button>
+                                <DatePickerPreset
+                                    label={locale().render(preset.label)}
+                                    day={PlainDate.add(start(), { days: preset.days })}
+                                    onPick={(day) => pickDay(properties, day, locale().timeZone)}
+                                />
                             )}
                         </For>
                     )}
