@@ -1,13 +1,13 @@
 import { testBrowser } from "../../test/browser.ts";
-import { principal, relation, through } from "@destack/access";
+import { none, principal, relation, through } from "@destack/access";
 import { account, space, user } from "@destack/account/object";
 import {
     EVERY_SCOPE,
     archivable,
     defineObject,
     field,
-    type FindResult,
     numbered,
+    type ObjectRow,
     Place,
     relationship,
 } from "@destack/object";
@@ -380,8 +380,32 @@ const job = defineObject(
     (method) => ({ create: method.create(), update: method.update() }),
 );
 
-/** A job as its replica reads it. */
-type Job = FindResult<typeof job, typeof job>;
+/** A job whose readers nobody may list. */
+const secret = defineObject(
+    {
+        name: "secret",
+        plural: "secrets",
+        title: t`${plural(argument("count"), { one: "secret job", other: "secret jobs" })}`,
+        scope: space,
+        access: {
+            permissions: {
+                read: through("scope", "read"),
+                write: through("scope", "write"),
+                audit: none(),
+            },
+            relationships: { read: "audit" },
+            reserved: ["audit"],
+        },
+        fields: {
+            title: field.string(),
+            assignee: field
+                .subject()
+                .optional()
+                .labeled(t`assignee`),
+        },
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 /** List the rounds a search for nothing finds, and the rounds a job's round setter offers. */
 function Rounds() {
@@ -433,25 +457,35 @@ export const roundsOneRound = defineScenario({
 
 /** List the people a job's assignee setter offers, asked on the job's row. */
 function Assignees() {
-    const objects = useClient({ job });
+    const objects = useClient({ job, secret });
     const jobs = useQuery(() => objects.job.findMany({}));
+    const secrets = useQuery(() => objects.secret.findMany({}));
 
-    return <For each={jobs()}>{(row) => <Assignee job={row} />}</For>;
+    return (
+        <>
+            <For each={jobs()}>{(row) => <Assignee object={job} row={row} />}</For>
+            <For each={secrets()}>{(row) => <Assignee object={secret} row={row} />}</For>
+        </>
+    );
 }
 
 /** List the people the assignee setter offers on one job. */
-function Assignee(properties: { readonly job: Job }) {
+function Assignee(properties: {
+    readonly object: typeof job | typeof secret;
+    readonly row: ObjectRow;
+}) {
     // place the job on its row, then ask the setter's choices there
     const actions = useActions();
     const locale = useLocale();
-    const setter = job.setter("assignee");
+    const { object } = untrack(() => properties);
+    const setter = object.setter("assignee");
     const input = present(
         setter.inputs.find((each) => each.name === "assignee"),
         "the assignee input",
     );
     const [offered, setOffered] = createSignal<readonly string[]>([]);
     const placed = place(() =>
-        Place.current(job.reference(properties.job.scope, properties.job.id)),
+        Place.current(object.reference(properties.row.scope, properties.row.id)),
     );
     let element: HTMLElement | undefined;
     onSettled(() => {
@@ -475,7 +509,7 @@ function Assignee(properties: { readonly job: Job }) {
 const assignees = defineView({
     name: "assignees",
     title: t`Assignees`,
-    objects: [job],
+    objects: [job, secret],
     component: async () => ({ default: Assignees }),
 });
 
@@ -485,6 +519,14 @@ export const assigneesOneJob = defineScenario({
     interaction: viewInteraction,
     name: "oneJob",
     when: [{ call: "job.create", as: "owner", input: { title: "Plan" } }],
+});
+
+/** The view holding one secret job. */
+export const assigneesOneSecret = defineScenario({
+    of: assignees,
+    interaction: viewInteraction,
+    name: "oneSecret",
+    when: [{ call: "secret.create", as: "owner", input: { title: "Plan" } }],
 });
 
 /** Save the person's palette recents once, and list the entries saved. */
@@ -677,7 +719,26 @@ test("offer the people who may read an object", async () => {
         {
             declared: TEST_DECLARED,
             scenario: assigneesOneJob,
-            objects: [job, relationship],
+            objects: [job, secret, relationship],
+            dependencies: async () => [],
+        },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    // list that person, titled from their row in the universe
+    await changed(element, () => element.textContent === "Example", RENDER_MILLISECONDS);
+});
+
+test("offer the space's people where who reads an object is hidden", async () => {
+    // render the view with one secret job, whose readers nobody may list, with the relationships a page has
+    const element = document.createElement("main");
+    const rendered = renderScenario(
+        element,
+        {
+            declared: TEST_DECLARED,
+            scenario: assigneesOneSecret,
+            objects: [job, secret, relationship],
             dependencies: async () => [],
         },
         testBrowser(),

@@ -6,11 +6,11 @@ import { useLookup } from "./lookup.ts";
 import { useView } from "../page/context.ts";
 import { useClient, useQuery } from "./query.ts";
 
-/** List the principals with a permission on an object, none without one. */
+/** List the principals with a permission on an object, absent if hidden from the person. */
 export function useSubjects(
     object: Accessor<ObjectReference | undefined>,
     permission: Accessor<string>,
-): Accessor<readonly ObjectReference[]> {
+): Accessor<readonly ObjectReference[] | undefined> {
     // follow the object by its key, as a new reference to the same object asks nothing new
     const key = createMemo(() => {
         const reference = object();

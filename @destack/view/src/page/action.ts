@@ -290,20 +290,26 @@ export class ActionHost {
         );
     };
 
-    /** List the subjects of some kinds with a permission on an object, asking its scope. */
+    /** List the subjects of some kinds with a permission on an object, absent if hidden. */
     async subjects(
         object: ObjectReference,
         permission: string,
         kinds: readonly ObjectTypeReference[],
-    ): Promise<ObjectReference[]> {
+    ): Promise<ObjectReference[] | undefined> {
         const opening = new AbortController();
         try {
-            // ask the scope that decides the object's access
+            // ask the scope that decides the object's access whether the person sees them
             const own = await this.client(this.scope, opening.signal);
             await own.$declare([object]);
             const type = own.$type(object);
             const client = await this.client(type.governingScope(object), opening.signal);
             const relationships = client.$collection(relationship);
+            const { isAllowed } = await relationships.checkLookup({ object });
+            if (!isAllowed) {
+                return undefined;
+            }
+
+            // list each kind
             const pages = await Promise.all(
                 kinds.map(
                     async (kind) =>
@@ -362,7 +368,7 @@ export class ActionHost {
                 spaces.map(async (row) => {
                     const reference = space.reference(row.scope, row.id);
 
-                    return await this.subjects(reference, "read", PRINCIPALS);
+                    return (await this.subjects(reference, "read", PRINCIPALS)) ?? [];
                 }),
             );
 
@@ -1403,13 +1409,16 @@ export class ActionRegistry {
         // follow the object the action is on, then list who reads the space, for a new object
         const [target] = this.#on(action, element);
         const host = present(this.#host, `the host of ${action.name}`);
-        const members = await host.subjects(await host.space(), "read", kinds);
-        if (target === undefined) {
+        const members = (await host.subjects(await host.space(), "read", kinds)) ?? [];
+        const readers =
+            target === undefined ? undefined : await host.subjects(target, reading.name, kinds);
+
+        // list the space's people alone for a new object, and where the person may not see who reads it
+        if (readers === undefined) {
             return await host.choices(members, localization);
         }
 
         // list who reads the first object the action is on, then the space's others without access
-        const readers = await host.subjects(target, reading.name, kinds);
         const keys = new Set(readers.map((reader) => ObjectReference.key(reader)));
         const others = members.filter((member) => !keys.has(ObjectReference.key(member)));
         const [offered, denied] = await Promise.all([
@@ -3531,11 +3540,11 @@ export class ActionRegistry {
             return;
         }
 
-        // offer it for one who does not read it
+        // offer it for one who does not read it, where the person sees who does
         const host = present(this.#host, "the host of the named principal");
         const kinds = NAMED.map((kind) => kind.typeReference);
         const readers = await host.subjects(object, "read", kinds);
-        if (!readers.some((reader) => reader.id === subject.id)) {
+        if (readers?.some((reader) => reader.id === subject.id) === false) {
             const named = [Subject.object(subject)];
             const [choice] = await host.choices(named, SOURCE_LOCALIZATION);
             await this.offerShare(object, subject, present(choice, "the named principal").title);
