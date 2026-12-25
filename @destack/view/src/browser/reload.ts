@@ -136,8 +136,6 @@ export class PageUpdate {
     readonly isOutdated: Accessor<boolean>;
     /** Mark the page outdated. */
     readonly #outdate: () => void;
-    /** The builds the page follows, by their reload path and build. */
-    readonly #builds = new Set<string>();
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
@@ -160,18 +158,6 @@ export class PageUpdate {
 
     /** Follow a build of the page at its origin's reload path until the signal aborts. */
     follow(path: string, build: string, release: string, signal: AbortSignal): void {
-        // follow each build once
-        const key = `${path} ${build}`;
-        if (this.#builds.has(key)) {
-            return;
-        }
-        this.#builds.add(key);
-
-        // count the page among its origin's open pages with its first build
-        if (this.#builds.size === 1) {
-            this.#stand(signal).catch(reportError);
-        }
-
         // mark or reload the page once its build changes
         new ReloadStream(path, build, this.#environment)
             .follow(signal)
@@ -196,8 +182,8 @@ export class PageUpdate {
             });
     }
 
-    /** Share the lock of the origin's open pages until the signal aborts. */
-    async #stand(signal: AbortSignal): Promise<void> {
+    /** Count the page among its origin's open pages until the signal aborts. */
+    async stand(signal: AbortSignal): Promise<void> {
         const { locks } = this.#environment;
         await locks
             .request(PAGE_LOCK, { mode: "shared", signal }, async () => await waitAborted(signal))

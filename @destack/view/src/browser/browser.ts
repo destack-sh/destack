@@ -565,7 +565,8 @@ export async function mount(
             // load Destack's typefaces
             appendFaces(document, destackFonts);
 
-            // follow the build the origin serves
+            // count the page as open and follow the build the origin serves
+            update.stand(stopping.signal).catch(reportError);
             update.follow(`${root}${OriginPath.reload}`, context.link, release, stopping.signal);
 
             // read the language beside the view's code, loading only its root component before rendering
