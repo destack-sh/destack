@@ -50,6 +50,8 @@ const styles = style.create({
     items: {
         position: "relative",
         flexShrink: 0,
+        // leave the reader's place to the virtualizer
+        overflowAnchor: "none",
     },
     roomAcross: {
         marginInline: REACH,

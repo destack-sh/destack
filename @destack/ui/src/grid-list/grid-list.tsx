@@ -108,6 +108,8 @@ const styles = style.create({
     list: {
         position: "relative",
         outlineStyle: "none",
+        // leave the reader's place to the virtualizer
+        overflowAnchor: "none",
     },
     // draw the line a dragged row of a tree lands on, indented to its depth
     drop: (top: number, inset: string) => ({

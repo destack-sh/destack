@@ -153,7 +153,7 @@ export class Virtualizer {
                 },
             });
             this.#core = core;
-            this.#update = (settings) => core.setOptions({ ...core.options, ...settings });
+            this.#update = (settings) => Virtualizer.#replace(core, settings);
         } else {
             const core = new virtual.Virtualizer<HTMLElement, Element>({
                 ...shared,
@@ -166,7 +166,7 @@ export class Virtualizer {
                 },
             });
             this.#core = core;
-            this.#update = (settings) => core.setOptions({ ...core.options, ...settings });
+            this.#update = (settings) => Virtualizer.#replace(core, settings);
         }
 
         // give the engine its settings as they change, measuring again under a new estimate
@@ -207,6 +207,50 @@ export class Virtualizer {
             { defer: true },
         );
         onCleanup(this.#core._didMount());
+    }
+
+    /** Replace some of an engine's settings, staying at the row in view once it scrolled. */
+    static #replace<Scroller extends HTMLElement | Window>(
+        core: virtual.Virtualizer<Scroller, Element>,
+        settings: VirtualizerSettings,
+    ): void {
+        // ask setOptions to stay at the row in view once past the first item
+        const options = { ...core.options, ...settings };
+        const { anchorTo } = options;
+        const isPast = (core.scrollOffset ?? 0) > options.scrollMargin;
+        const isStaying = isPast && !Virtualizer.#isMoved(core, options);
+        core.setOptions({ ...options, anchorTo: isStaying ? "end" : anchorTo });
+
+        // restore anchorTo, which setOptions reads only during the call and resizes read after
+        core.options.anchorTo = anchorTo;
+    }
+
+    /** Report whether the row in view moves on its own, away from the row after it. */
+    static #isMoved<Scroller extends HTMLElement | Window>(
+        core: virtual.Virtualizer<Scroller, Element>,
+        next: Pick<virtual.VirtualizerOptions<Scroller, Element>, "count" | "getItemKey">,
+    ): boolean {
+        // find the row in view and the one after it
+        const row = core.getVirtualItemForOffset(core.scrollOffset ?? 0);
+        const after = row === undefined ? undefined : core.measurementsCache[row.index + 1];
+        if (row === undefined || after === undefined) {
+            return false;
+        }
+
+        // find where both go
+        let rowIndex = row.index;
+        let afterIndex = after.index;
+        for (let index = 0; index < next.count; index++) {
+            const key = next.getItemKey?.(index) ?? index;
+            if (key === row.key) {
+                rowIndex = index;
+            } else if (key === after.key) {
+                afterIndex = index;
+            }
+        }
+        const isUp = rowIndex < row.index && afterIndex >= after.index;
+
+        return rowIndex > afterIndex || isUp;
     }
 
     /** Follow the engine's settings and each change it reports. */

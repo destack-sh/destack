@@ -1,3 +1,4 @@
+import { nth } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { createMemo, createRoot, createSignal, flush } from "@destack/view";
 import { Virtualizer, type VirtualizerOptions } from "./virtualizer.ts";
@@ -372,6 +373,70 @@ test("shift the items while a touch pulls the list past its start", () => {
         pulled: { shift: 10 * ITEM_HEIGHT, scrollTop: -10 },
         after: [0, 10 * ITEM_HEIGHT],
     });
+});
+
+test("stay at the row in view as items come before it", () => {
+    // add ten items before the others at the start, then ten more once scrolled
+    const element = viewport();
+    const [first, setFirst] = createSignal(20);
+    const list = createList(element, {
+        overscan: 0,
+        count: () => 120 - first(),
+        itemKey: () => {
+            const start = first();
+
+            return (index) => start + index;
+        },
+    });
+    flush();
+    setFirst(10);
+    flush();
+    const atStart = { scrollTop: element.scrollTop, key: list.items()[0]?.key };
+    element.scrollTop = 5 * ITEM_HEIGHT;
+    element.dispatchEvent(new Event("scroll"));
+    flush();
+    setFirst(0);
+    flush();
+
+    expect({
+        atStart,
+        scrolled: { scrollTop: element.scrollTop, key: list.items()[0]?.key },
+    }).toEqual({
+        atStart: { scrollTop: 0, key: 10 },
+        scrolled: { scrollTop: 15 * ITEM_HEIGHT, key: 15 },
+    });
+});
+
+test.each([
+    {
+        name: "after the others",
+        keys: (keys: number[]) => [...keys.filter((key) => key !== 50), 50],
+    },
+    {
+        name: "before the others",
+        keys: (keys: number[]) => [50, ...keys.filter((key) => key !== 50)],
+    },
+])("stay in place as the row in view moves $name", ({ keys: move }) => {
+    // scroll to the fiftieth item, then move it as one more item comes at the end
+    const element = viewport();
+    const [keys, setKeys] = createSignal(Array.from({ length: 100 }, (_, index) => index));
+    createList(element, {
+        overscan: 0,
+        count: () => keys().length,
+        itemKey: () => {
+            const known = keys();
+
+            return (index) => nth(known, index);
+        },
+    });
+    flush();
+    element.scrollTop = 50 * ITEM_HEIGHT;
+    element.dispatchEvent(new Event("scroll"));
+    flush();
+    setKeys([...move(keys()), 100]);
+    flush();
+
+    expect(element.scrollTop).toBe(50 * ITEM_HEIGHT);
 });
 
 test("render persisted items", () => {
