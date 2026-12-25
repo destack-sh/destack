@@ -2,6 +2,11 @@
     "package": "package-01a1134b-9917-7715-9de1-f110ac97cc97",
     "locale": "de",
     "messages": {
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/object/connection.ts"],
+            "translation": "{$objects} entfernt"
+        },
         "1b7euwd7njd04": {
             "source": "Use the services you connect for your apps",
             "locations": ["src/package.ts"],
@@ -37,6 +42,11 @@
             "context": "label",
             "locations": ["src/object/loan.ts"],
             "translation": "Person"
+        },
+        "21bkrl7qbxjur": {
+            "source": "Remove {$objects} from Destack?",
+            "locations": ["src/object/connection.ts"],
+            "translation": "{$objects} aus Destack entfernen?"
         },
         "279r74o66f6sh": {
             "source": "Lease",
@@ -89,6 +99,11 @@
             "context": "label",
             "locations": ["src/object/loan.ts"],
             "translation": "App"
+        },
+        "34cfrt7pjk58f": {
+            "source": "Apps keep what they have, and no longer read or change it.",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Apps behalten, was sie haben, und lesen oder ändern es nicht mehr."
         },
         "35hd4yzu97idb": {
             "source": "Connect external accounts once, and call their APIs with credentials in a vault.",
@@ -181,6 +196,12 @@
             "context": "action",
             "locations": ["src/object/connection.ts"],
             "translation": "Integration finden"
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Entfernen"
         }
     }
 }
