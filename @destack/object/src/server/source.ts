@@ -18,7 +18,7 @@ import {
     Grant,
     GrantPermission,
 } from "@destack/access";
-import { ChainParameters } from "@destack/access/authorizer";
+import { type AccessSchema, ChainParameters } from "@destack/access/authorizer";
 import { Scope, ObjectReference, RequestId, Subject, SyncError } from "@destack/sync";
 import {
     Uuid,
@@ -51,6 +51,7 @@ import { EVERY_SCOPE } from "../method/kind.ts";
 import { ConnectionClosure } from "./connection.ts";
 import { ExternalStorage } from "./external.ts";
 import { Authorization } from "./authorization.ts";
+import { AccessDigest } from "./digest.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
 import { Follower } from "./follower.ts";
 import { ObjectStore } from "./store.ts";
@@ -360,15 +361,21 @@ export class ObjectSource {
     ): AsyncGenerator<sync.Page> {
         // follow a scope's durable objects
         if (publication === this.durablePublication) {
-            yield* this.#durable(subscription, follower, StreamLifetime.of(context), requested);
+            yield* this.#ruled(subscription, StreamLifetime.of(context), (lifetime) =>
+                this.#durable(subscription, follower, lifetime, requested),
+            );
         }
         // follow a scope's ephemeral objects
         else if (publication === this.ephemeralPublication) {
-            yield* this.#ephemeral(subscription, follower, StreamLifetime.of(context), requested);
+            yield* this.#ruled(subscription, StreamLifetime.of(context), (lifetime) =>
+                this.#ephemeral(subscription, follower, lifetime, requested),
+            );
         }
         // follow a scope's external objects
         else if (publication === this.externalPublication) {
-            yield* this.#external(subscription, follower, StreamLifetime.of(context), requested);
+            yield* this.#ruled(subscription, StreamLifetime.of(context), (lifetime) =>
+                this.#external(subscription, follower, lifetime, requested),
+            );
         }
         // follow the access rows of a scope's chain
         else if (publication === this.accessPublication) {
@@ -772,6 +779,64 @@ export class ObjectSource {
         });
     }
 
+    /** Follow while the rules decide as they did for the replica, then to a completed page. */
+    async *#ruled(
+        subscription: Pick<sync.Subscription, "access">,
+        lifetime: StreamLifetime,
+        follow: (lifetime: StreamLifetime) => AsyncGenerator<sync.Page>,
+    ): AsyncGenerator<sync.Page> {
+        // start from the rules the replica recorded, or from today's where it starts over
+        const { crypto } = this.store.environment;
+        const rules = await this.store.authorizer.schema.rules(crypto);
+        const recorded =
+            subscription.access === undefined ? {} : AccessDigest.parse(subscription.access).rules;
+        const base = AccessDigest.agree(recorded, rules) ? recorded : rules;
+
+        // compare them with the rules of each catalog the store serves
+        const revised = new AbortController();
+        const comparing = new TaskGroup(lifetime.signal);
+        comparing.run((signal) => this.#compareRules(base, revised, signal));
+
+        // drain the stream once they differ, ending the comparison with it
+        try {
+            const drain = AbortSignal.any([lifetime.drain, revised.signal]);
+            yield* follow({ signal: lifetime.signal, drain });
+        } finally {
+            await comparing.close();
+        }
+    }
+
+    /** Abort once the store serves a type by another rule than the recorded one. */
+    async #compareRules(
+        base: Readonly<Record<string, string>>,
+        revised: AbortController,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // add the rules of each new type, as a type may leave and return with another one
+        const decided: Record<string, string> = { ...base };
+        while (!signal.aborted) {
+            const { serving } = this.store;
+            const rules = await this.store.authorizer.schema.rules(this.store.environment.crypto);
+            if (!AccessDigest.agree(decided, rules)) {
+                revised.abort();
+                break;
+            }
+            for (const [type, rule] of Object.entries(rules)) {
+                decided[type] ??= rule;
+            }
+
+            // wait until the store serves others
+            const changed = AbortSignal.any([serving, signal]);
+            await new Promise<void>((resolve) => {
+                if (changed.aborted) {
+                    resolve();
+                } else {
+                    changed.addEventListener("abort", () => resolve(), { once: true });
+                }
+            });
+        }
+    }
+
     /** Follow a scope's durable objects for a follower. */
     async *#durable(
         subscription: sync.Subscription,
@@ -792,8 +857,7 @@ export class ObjectSource {
         );
 
         // resume only under the access that decided the replica's rows, else start over
-        const access = await audience.digest(this.store.environment.crypto);
-        const isResumed = subscription.access === access;
+        const { access, isResumed } = await this.#resume(audience, subscription);
 
         // compile a request's queries over the scope's chain, marking a partial one
         let isPartial = false;
@@ -894,7 +958,7 @@ export class ObjectSource {
         // take the asked queries before the first page, letting go of them however the stream ends
         try {
             await demand.take(subscription.parameters);
-            yield* ObjectSource.#decidedBy(pages(), access);
+            yield* this.#decidedBy(pages(), access);
         } finally {
             serving.removeEventListener("abort", onServing);
             await demand.end();
@@ -1293,12 +1357,11 @@ export class ObjectSource {
             watching.run((watched) => this.#watchAccess(audience, since, revised, watched));
 
             // resume only under the access that decided the replica's rows, marking the first page with it
-            const access = await audience.digest(this.store.environment.crypto);
-            const isResumed = isFirst && subscription.access === access;
+            const { access, isResumed } = await this.#resume(audience, isFirst ? subscription : {});
 
             // follow until access changes, and from a snapshot after, ending the watch however the follow ends
             try {
-                yield* ObjectSource.#decidedBy(follow(audience, signal, isResumed), access);
+                yield* this.#decidedBy(follow(audience, signal, isResumed), access);
             } catch (error) {
                 // follow again under the revised access
                 if (error !== revised.signal.reason) {
@@ -1717,7 +1780,9 @@ export class ObjectSource {
         signal: AbortSignal,
     ): AsyncGenerator<sync.Page> {
         const requested = await this.#record(subscription, this.#inProcessOf(subscription));
-        yield* this.#durable(subscription, follower, { signal, drain: signal }, requested);
+        yield* this.#ruled(subscription, { signal, drain: signal }, (lifetime) =>
+            this.#durable(subscription, follower, lifetime, requested),
+        );
     }
 
     /** Follow a scope's ephemeral or external objects in this process, as its signing principal. */
@@ -1729,12 +1794,13 @@ export class ObjectSource {
         // decide the rows for the signing principal, recording its request as the store's own
         const follower = { subject: subscription.subject ?? this.store.principal };
         const requested = await this.#record(subscription, this.#inProcessOf(subscription));
-        const lifetime = { signal, drain: signal };
 
         // follow the publication's storage
-        yield* publication === this.ephemeralPublication
-            ? this.#ephemeral(subscription, follower, lifetime, requested)
-            : this.#external(subscription, follower, lifetime, requested);
+        yield* this.#ruled(subscription, { signal, drain: signal }, (lifetime) =>
+            publication === this.ephemeralPublication
+                ? this.#ephemeral(subscription, follower, lifetime, requested)
+                : this.#external(subscription, follower, lifetime, requested),
+        );
     }
 
     /** Stream the store's own rows to an in-process follower, following its request. */
@@ -2379,13 +2445,38 @@ export class ObjectSource {
         }
     }
 
-    /** Mark each page of a follow with the access deciding its rows, as each carries its scopes. */
-    static async *#decidedBy(
+    /** Read the access deciding a stream's rows, and whether it decided a replica's rows. */
+    async #resume(
+        audience: Follower,
+        subscription: Pick<sync.Subscription, "access">,
+    ): Promise<{ readonly access: AccessDigest; readonly isResumed: boolean }> {
+        // read the access now, and the one the replica recorded
+        const access = await audience.access(this.store.environment.crypto);
+        const recorded =
+            subscription.access === undefined ? undefined : AccessDigest.parse(subscription.access);
+
+        return recorded?.same(access) === true
+            ? { access: recorded.extend(access.rules), isResumed: true }
+            : { access, isResumed: false };
+    }
+
+    /** Mark a completed page with the access deciding its rows, once for each schema. */
+    async *#decidedBy(
         pages: AsyncIterable<sync.Page>,
-        access: string,
+        access: AccessDigest,
     ): AsyncGenerator<sync.Page> {
+        // mark completed pages alone, as a replica records its access with them
+        let marked: AccessSchema | undefined;
+        let decided = access;
         for await (const page of pages) {
-            yield { ...page, access };
+            const { schema: declared } = this.store.authorizer;
+            if (page.complete && declared !== marked) {
+                marked = declared;
+                decided = decided.extend(await declared.rules(this.store.environment.crypto));
+                yield { ...page, access: decided.toString() };
+            } else {
+                yield page;
+            }
         }
     }
 

@@ -39,28 +39,34 @@ import objectPackage from "../package.ts";
 import { relationship } from "../access/relationship.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "./store.ts";
-import { testLocal } from "../test/server.ts";
+import { testBuiltin, testLocal } from "../test/server.ts";
 
 /** The space with the boards. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000009");
 
+/** The fields and traits of a presence in every release. */
+const presenceDefinition = {
+    name: "presence",
+    plural: "presences",
+    title: t`${plural(argument("count"), { one: "presence", other: "presences" })}`,
+    scope: space,
+    storage: "ephemeral",
+    fields: {
+        member: field.reference(principal.user).caller(),
+        activity: field.string(schema.string().min(1).max(64)),
+        cursor: field.integer().optional(),
+        profile: field.reference((): ObjectOf<{ identity: "profile" }> => profile).optional(),
+    },
+    constraints: {
+        writer: { kind: "unique", on: ["parent", "writerId"] },
+    },
+    traits: [nested({ in: "any", add: "join" })],
+} as const;
+
 /** Who is on a board and where their cursor is. */
 const presence = defineObject(
     {
-        name: "presence",
-        plural: "presences",
-        title: t`${plural(argument("count"), { one: "presence", other: "presences" })}`,
-        scope: space,
-        storage: "ephemeral",
-        fields: {
-            member: field.reference(principal.user).caller(),
-            activity: field.string(schema.string().min(1).max(64)),
-            cursor: field.integer().optional(),
-            profile: field.reference((): ObjectOf<{ identity: "profile" }> => profile).optional(),
-        },
-        constraints: {
-            writer: { kind: "unique", on: ["parent", "writerId"] },
-        },
+        ...presenceDefinition,
         access: {
             permissions: {
                 read: through("parent", "join"),
@@ -68,7 +74,6 @@ const presence = defineObject(
             },
             reserved: ["write"],
         },
-        traits: [nested({ in: "any", add: "join" })],
     },
     (method) => ({
         create: method.create(),
@@ -143,10 +148,31 @@ const profile = defineObject(
     (method) => ({ create: method.create({ permission: "manage" }) }),
 );
 
+/** Presence of a later release that its member alone reads. */
+const closedPresence = defineObject(
+    {
+        ...presenceDefinition,
+        access: {
+            permissions: {
+                read: relation("member"),
+                write: intersection(relation("member"), through("parent", "join")),
+            },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** The package serving the boards, profiles and presence. */
 const boardsPackage = definePackage({
     ...testIdentity,
     objects: [presence, board, profile, relationship],
+});
+
+/** The package in the later release. */
+const closedBoardsPackage = definePackage({
+    ...testIdentity,
+    objects: [closedPresence, board, profile, relationship],
 });
 
 test("refuse ephemeral creator relations", () => {
@@ -664,6 +690,25 @@ test("count live viewers", async () => {
     })();
 });
 
+test("end a presence stream once a release narrows who reads it", async () => {
+    // follow presence
+    const simulation = testSimulation();
+    const { west } = await serveBoards(simulation.environment("test"));
+    const stream = west.stream(users.bob, "follower");
+    await simulation.wait(stream.opened);
+
+    // serve the same rules from a build, then let members alone read their own presence
+    const states: boolean[] = [];
+    for (const served of [boardsPackage, closedBoardsPackage]) {
+        west.store.apply([await testBuiltin(defineServer(served, {}))], []);
+        await simulation.sleep(1_000);
+        states.push(stream.isEnded());
+    }
+
+    // expect the stream to end at the narrower rule alone, long before its session lapses
+    expect(states).toEqual([false, true]);
+});
+
 test("finish serving types before closing", async () => {
     // keep presence over a durable database's tracker
     const world = testSimulation().environment("test");
@@ -769,11 +814,15 @@ async function serveBoards(world: Environment) {
                     },
                     streamed,
                 );
+                const opened = Promise.withResolvers<void>();
+                let isEnded = false;
                 const reading = (async () => {
                     for await (const page of pages) {
                         // discard the page
                         void page;
+                        opened.resolve();
                     }
+                    isEnded = true;
                 })().catch((error: unknown) => {
                     if (error !== controller.signal.reason) {
                         throw error;
@@ -784,7 +833,11 @@ async function serveBoards(world: Environment) {
                     await reading;
                 });
 
-                return { close: (reason?: ConnectionClosure) => controller.abort(reason) };
+                return {
+                    opened: opened.promise,
+                    isEnded: () => isEnded,
+                    close: (reason?: ConnectionClosure) => controller.abort(reason),
+                };
             },
         };
     };

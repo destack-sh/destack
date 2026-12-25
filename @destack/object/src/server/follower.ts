@@ -39,6 +39,7 @@ import { Journal } from "../audit/journal.ts";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
 import { ObjectError } from "../error/error.ts";
+import { AccessDigest } from "./digest.ts";
 import type { ObjectStore } from "./store.ts";
 
 /** The principals whose stores serve others, which keep rows whole: spaces and machines. */
@@ -409,6 +410,13 @@ export class Follower implements Audience {
         });
 
         return await Digest.of(decided, crypto);
+    }
+
+    /** Read the access deciding the caller's rows now: the caller's own and the types' rules. */
+    async access(crypto: DigestCrypto): Promise<AccessDigest> {
+        const rules = await this.#store.authorizer.schema.rules(crypto);
+
+        return new AccessDigest(await this.digest(crypto), rules);
     }
 
     /** Decide which rows the caller may list, under a query's permission too. */
