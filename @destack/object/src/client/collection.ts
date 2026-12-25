@@ -148,7 +148,10 @@ export const ObjectSource = {
 
                 // decode each row's columns, its relations and rollups read as the list answers them
                 rows.push(
-                    ...page.items.map((item) => ({ ...item, ...Table.decode(object.table, item) })),
+                    ...page.items.map((item) => ({
+                        ...item,
+                        ...Table.receive(object.table, item),
+                    })),
                 );
                 cursor = page.cursor;
             } while (cursor !== null);
