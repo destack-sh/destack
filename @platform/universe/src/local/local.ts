@@ -124,9 +124,6 @@ const LOCAL_RUNTIMES = ["bun", "workerd"] as const;
 /** Where a local universe's managed machines run. */
 export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 
-/** The package scope of the main universe's app checkouts. */
-const APP_SCOPE = "@destack";
-
 /** The directory of a local universe's run under workerd: its files and storage. */
 const WORKERD_DIRECTORY = "workerd";
 
@@ -630,7 +627,7 @@ export class LocalUniverse {
                 }
 
                 // publish the commit from a clone
-                const head = await this.#clone(main.checkout(`/${name}.git`));
+                const head = await this.#clone(name, main.checkout(`/${name}.git`));
                 await this.cli(["publish", head, "--yes"], device);
                 this.print("apps", `published ${name}`);
             }),
@@ -648,13 +645,23 @@ export class LocalUniverse {
     static async apps(
         environment: Environment<HostCapability>,
     ): Promise<readonly { readonly name: string; readonly commit: string | undefined }[]> {
-        // list the folders of the apps' scope
+        // list the checkouts of each platform handle
+        const { files } = environment;
         const main = LocalUniverse.#main(environment);
-        const entries = await environment.files.readDirectory(main.checkout(`/${APP_SCOPE}`));
-        const names = entries
-            .filter((entry) => entry.kind === "directory")
-            .map((entry) => `${APP_SCOPE}/${entry.name}`)
-            .toSorted();
+        const listed = await Promise.all(
+            [PLATFORM.handle, ...PLATFORM.publishers].map(async (handle) => {
+                // skip a missing directory
+                const directory = main.checkout(`/@${handle}`);
+                const entries = (await files.exists(directory))
+                    ? await files.readDirectory(directory)
+                    : [];
+
+                return entries
+                    .filter((entry) => entry.kind === "directory")
+                    .map((entry) => `@${handle}/${entry.name}`);
+            }),
+        );
+        const names = listed.flat().toSorted();
 
         // read each commit, none in a folder without a repository or a first commit
         return await Promise.all(
@@ -669,10 +676,10 @@ export class LocalUniverse {
         );
     }
 
-    /** Clone a checkout's committed HEAD into the universe's releases, or update its clone. */
-    async #clone(checkout: string): Promise<string> {
+    /** Clone an app's committed HEAD into the universe's releases, or update its clone. */
+    async #clone(name: string, checkout: string): Promise<string> {
         // update an earlier clone in place, as the machine's warm compilers run in it
-        const path = join(this.directory, RELEASES_DIRECTORY, basename(checkout));
+        const path = join(this.directory, RELEASES_DIRECTORY, name);
         if (await this.environment.files.exists(path)) {
             const fetch = ["git", "-C", path, "fetch", "--quiet", checkout, "HEAD"];
             await Command.run(this.environment, fetch, {});
