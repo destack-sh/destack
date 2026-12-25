@@ -171,7 +171,7 @@ export async function readers(
 }
 ```
 
-`Authorizer.check` returns a `Decision` with the time it expires, and `Authorizer.explain` lists why each path failed.
+`Authorizer.check` returns a `Decision` with the time it expires, and `Authorizer.explain` lists what each relation and role of the caller does, and why one does not count.
 
 ```ts
 import type { Access } from "@destack/access/authorizer";
@@ -211,7 +211,6 @@ export class Authorizer {
         permission: PermissionReference,
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<Decision>;
     /** Require the caller to have every permission on one object, reporting the first it lacks. */
     async require(
@@ -219,23 +218,22 @@ export class Authorizer {
         permissions: readonly PermissionReference[],
         target: ObjectReference,
         access: Access,
-        reader?: Reader,
     ): Promise<void>;
-    /** Explain a caller's permission on one object: the gate and each tuple's failure. */
+    /** Explain a caller's permission on one object: the gate, and what each of its grants does. */
     async explain(
         snapshot: Snapshot,
         permission: PermissionReference,
         target: ObjectReference,
         access: Access,
     ): Promise<Explanation>;
-    /** Match a table's rows a caller may have a permission on: a superset `checkRows` decides. */
+    /** Match a superset of a table's rows a caller has some permissions on, for `checkRows`. */
     candidates(
         snapshot: Snapshot,
-        permission: PermissionReference,
+        permissions: readonly PermissionReference[],
         access: Access,
-        source?: Table,
+        options?: Parameters<Lookup["where"]>[1],
     ): Promise<SQL>;
-    /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */
+    /** Show a permission's rows to a caller: candidates in SQL, decided by `checkRows`. */
     async visibility(
         snapshot: Snapshot,
         permission: PermissionReference,

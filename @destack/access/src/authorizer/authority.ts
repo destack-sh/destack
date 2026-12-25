@@ -2,9 +2,6 @@ import { jsonElements, sql, type SQL, type SQLWrapper } from "@destack/db";
 import type { Subject } from "@destack/sync";
 import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
 import type { RelationshipColumnMap } from "../relationship/table.ts";
-import type { Access } from "./access.ts";
-import type { TupleFailure } from "./decision.ts";
-import type { Tuple } from "./tuple.ts";
 
 /** The name of the list element a match reads an authority's subject from. */
 const SUBJECT = "access_subject";
@@ -120,30 +117,5 @@ export class Authority {
             (${relationship.subjectRelation} IS NULL AND ${this.match(subject)})
             OR ${this.match({ ...subject, relation: relationship.subjectRelation })}
         )`;
-    }
-
-    /** Read why one tuple fails to allow the authority, absent when it allows it. */
-    failure(tuple: Tuple, access: Access): TupleFailure | undefined {
-        // require the subject to match
-        const context = access.context;
-        if (!this.matches(tuple.subject)) {
-            return "subject";
-        }
-        // require each followed arrow to pass
-        else if (tuple.arrows.some((arrow) => arrow.failure(context) !== undefined)) {
-            return "arrow";
-        }
-        // require a bound role to grant the permission, or everything for ownership
-        else if (tuple.role && !access.binds(tuple.role)) {
-            return "role";
-        }
-
-        // require the person of a member's share to be a member still
-        else if (tuple.condition?.isMemberOnly === true && !access.isMember()) {
-            return "member";
-        }
-
-        // require the relationship to pass
-        return tuple.condition?.failure(context);
     }
 }

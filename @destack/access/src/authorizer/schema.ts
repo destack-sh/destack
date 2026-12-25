@@ -34,6 +34,7 @@ import type { accessRelationship } from "../relationship/table.ts";
 import type { GrantObject } from "../grant/permission.ts";
 import { RolePermission } from "../role/role.ts";
 import type { RoleGrant } from "../role/grant.ts";
+import { Graph } from "./graph.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
 
 /** The expressions that read the caller and its request alone, the same on every row. */
@@ -72,8 +73,6 @@ export interface RowAccess {
     readonly permitted: ReadonlySet<number>;
     /** The next time the permitted rows may change. */
     readonly until?: number;
-    /** The rows refused, by the first step refusing each: the gate, the chain or the grant tree. */
-    readonly refused: { readonly gate: number; readonly chain: number; readonly tree: number };
 }
 
 /** One scope type on a permission's scope chain and the relations granting the permission there. */
@@ -165,6 +164,8 @@ export class AccessSchema {
 
     /** The role limit checks built so far, by type. */
     readonly #limits = new Map<string, (row: Row) => boolean>();
+    /** How the permissions lead to each other. */
+    readonly graph: Graph;
     /** The relations to what each type's objects are in, where that can be limited. */
     readonly #containerRelations = new Map<string, readonly string[]>();
 
@@ -247,6 +248,7 @@ export class AccessSchema {
         } = {},
     ) {
         // start with empty state, the installations first, as every permission's expression reads them
+        this.graph = new Graph(this);
         this.#servers = options.servers ?? new Map();
         this.#isInstalled = (options.sets ?? []).some((set) => set.policy === installedPackage);
         this.fields = [];
@@ -1337,7 +1339,7 @@ export class AccessSchema {
     /** Read the permissions another derives from, only those that apply to an object when given. */
     sources(permission: PermissionReference, object?: GrantObject): readonly Source[] {
         // take each branch of the nested unions deriving from a permission
-        const branches = AccessSchema.#branches(this.expression(permission));
+        const branches = Graph.branches(this.expression(permission));
         const relations = this.mapping(permission)?.relations ?? {};
 
         return branches
@@ -1394,11 +1396,41 @@ export class AccessSchema {
         }
     }
 
-    /** Flatten an expression's nested unions into their branches. */
-    static #branches(expression: AccessExpression): readonly AccessExpression[] {
-        return expression.kind === "union"
-            ? expression.expressions.flatMap((branch) => AccessSchema.#branches(branch))
-            : [expression];
+    /** Read a field's subject: an identifier of the one type, or typed columns, absent for none. */
+    fieldSubject(mapping: TableMapping, name: string, row: Row): Subject | undefined {
+        // read none from an empty field
+        const field = TableMapping.field(mapping, name);
+        const columns = field.subject;
+        if (!TableMapping.isRelated(mapping, name, row)) {
+            return undefined;
+        }
+
+        // type the identifier by the one type the relation accepts
+        if (columns === undefined) {
+            const type = this.onlySubject(mapping.policy, name);
+
+            return {
+                packageId: type.packageId,
+                type: type.type,
+                scope: field.scope ?? TableMapping.scope(mapping, row),
+                id: TableMapping.text(row, field.column),
+                ...(type.relation === undefined ? {} : { relation: type.relation }),
+            };
+        }
+        // type the identifier by the row's columns
+        else {
+            const relation = columns.relation;
+            const isSet =
+                relation !== undefined && row[relation] !== null && row[relation] !== undefined;
+
+            return {
+                packageId: TableMapping.packageId(row, columns.packageId),
+                type: TableMapping.text(row, columns.type),
+                scope: TableMapping.text(row, columns.scope),
+                id: TableMapping.text(row, field.column),
+                ...(isSet ? { relation: TableMapping.text(row, relation) } : {}),
+            };
+        }
     }
 
     /** Read the object a row's field relation references, absent when the field is empty. */

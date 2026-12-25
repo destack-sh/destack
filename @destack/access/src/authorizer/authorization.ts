@@ -27,7 +27,6 @@ import type { Access } from "./access.ts";
 import type { Authorizer, ResolveOptions } from "./authorizer.ts";
 import type { RowAccess } from "./schema.ts";
 import type { Decision } from "./decision.ts";
-import type { Reader } from "./tuple.ts";
 
 /** The relationship fields that authorization reads from a request, invitation or stored row. */
 type RelationshipFields = {
@@ -194,19 +193,10 @@ export class Authorization {
     }
 
     /** Decide whether the caller has a permission on one object and until when. */
-    async check(
-        permission: PermissionReference,
-        target: ObjectReference,
-        reader?: Reader,
-    ): Promise<Decision> {
+    async check(permission: PermissionReference, target: ObjectReference): Promise<Decision> {
         const access = await this.in(this.authorizer.chain.governingScope(target));
 
-        return this.authorizer.check(this.snapshot, permission, target, access, reader);
-    }
-
-    /** Start reading tuples for decisions in a scope. */
-    async reader(scope: string): Promise<Reader> {
-        return this.authorizer.reader(this.snapshot, (await this.in(scope)).scopes);
+        return this.authorizer.check(this.snapshot, permission, target, access);
     }
 
     /** Require the caller to have a permission on one object. */
@@ -215,17 +205,17 @@ export class Authorization {
         await this.authorizer.require(this.snapshot, [permission], target, access);
     }
 
-    /** Check a permission on a scope's current or past rows. */
+    /** Check a permission on a scope's rows, as of a snapshot. */
     async checkRows(
         permission: PermissionReference,
         scope: string,
         rows: readonly Row[],
-        reader?: Reader,
+        snapshot = this.snapshot,
         below?: ReadonlyMap<string, Access>,
     ): Promise<RowAccess> {
         const access = await this.in(scope);
 
-        return this.authorizer.checkRows(this.snapshot, permission, access, rows, reader, below);
+        return this.authorizer.checkRows(snapshot, permission, access, rows, below);
     }
 
     /** Resolve the caller's access in a scope's enclosed scopes as of a snapshot. */

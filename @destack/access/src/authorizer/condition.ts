@@ -1,7 +1,7 @@
 import { jsonElements, sql, type SQL, type SQLWrapper, type RecordImage } from "@destack/db";
 import type { AccessContext } from "../context/context.ts";
 import { type RelationshipColumnMap, type accessRelationship } from "../relationship/table.ts";
-import type { TupleFailure } from "./decision.ts";
+import type { GrantFailure } from "./decision.ts";
 
 /** The request values a relationship's conditions compare against. */
 export type ConditionContext = Pick<AccessContext, "now" | "linkSecrets">;
@@ -40,7 +40,7 @@ export class TupleCondition {
     }
 
     /** Read why the relationship fails a request, absent if it applies. */
-    failure(context: ConditionContext): TupleFailure | undefined {
+    failure(context: ConditionContext): GrantFailure | undefined {
         // require a started, unexpired relationship
         const now = context.now;
         if (this.createdAt > now) {
@@ -71,6 +71,16 @@ export class TupleCondition {
         );
 
         return moments.length === 0 ? undefined : Math.min(...moments);
+    }
+
+    /** Select the next time a query's relationships start or stop applying, null for never. */
+    static next(relationship: RelationshipColumnMap, { now }: Pick<ConditionContext, "now">): SQL {
+        // take a start or end after now
+        const at = sql`CAST(${now} AS BIGINT)`;
+        const later = (column: SQLWrapper) => sql`CASE WHEN ${column} > ${at} THEN ${column} END`;
+        const { createdAt, expiresAt } = relationship;
+
+        return sql`CAST(MIN(COALESCE(${later(createdAt)}, ${later(expiresAt)})) AS DOUBLE PRECISION)`;
     }
 
     /** Require a relationship to apply to a request, as `failure` decides. */
