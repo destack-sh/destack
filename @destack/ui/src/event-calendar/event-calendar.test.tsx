@@ -88,9 +88,6 @@ function drawCalendar(
     const changes: CalendarEvent[] = [];
     const added: CalendarEventDraft[] = [];
     const created: { readonly start: number; readonly end: number }[] = [];
-
-    // open its menus and dialogs without a browser
-    stubPopovers();
     const { container } = render(() => (
         <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <EventCalendar
@@ -571,6 +568,36 @@ test("list the week's events", () => {
     expect(days).toEqual([
         ["Wed 18 Nov", "All dayLaunch", "09:00 – 09:15Standup", "15:00 – 16:00Review"],
         ["Fri 20 Nov", "16:00 – 17:00Retro"],
+    ]);
+});
+
+test("lead a listed event's title with its icon", () => {
+    // list a whole day with an icon in an agenda
+    const { container } = drawCalendar(
+        "en-GB",
+        "2026-11-18",
+        [
+            {
+                key: "launch",
+                title: "Launch",
+                icon: "contrast",
+                start: "2026-11-18",
+                end: "2026-11-18",
+            },
+        ],
+        "agenda",
+    );
+    const listed = container.querySelector("[data-slot=event-calendar-event]");
+
+    // expect the time, the color's dot and the title, each in a column of its own
+    const columns = [...(listed?.children ?? [])].map((column) => [
+        column.textContent,
+        column.querySelectorAll("[data-slot=icon]").length,
+    ]);
+    expect(columns).toEqual([
+        ["All day", 0],
+        ["", 0],
+        ["Launch", 1],
     ]);
 });
 

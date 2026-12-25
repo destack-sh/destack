@@ -188,8 +188,11 @@ const styles = style.create({
         height: icon.dot,
         borderRadius: radius.full,
     },
+    // center the icon on the capitals of the title it leads
     icon: {
-        flexShrink: 0,
+        display: "inline-block",
+        marginInlineEnd: space[1],
+        verticalAlign: "-0.125em",
     },
     time: {
         overflow: "hidden",
@@ -418,12 +421,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                 )}
                             </Show>
 
-                            {/* Icon */}
-                            <Show when={isBusy() ? undefined : properties.event.icon}>
-                                {(shown) => <Icon icon={shown()} xstyle={styles.icon} />}
-                            </Show>
-
-                            {/* Title */}
+                            {/* Title, after the event's icon */}
                             <span
                                 {...style.attrs(
                                     styles.title,
@@ -431,6 +429,9 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                     properties.layout === "inline" && styles.clipped,
                                 )}
                             >
+                                <Show when={isBusy() ? undefined : properties.event.icon}>
+                                    {(shown) => <Icon icon={shown()} xstyle={styles.icon} />}
+                                </Show>
                                 {isBusy()
                                     ? locale().render(t.context("option")`Busy`)
                                     : properties.event.title}
