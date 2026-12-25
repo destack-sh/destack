@@ -1,6 +1,7 @@
 import { found, zip } from "@destack/schema";
 import {
     and,
+    combine,
     sql,
     Key,
     TABLE,
@@ -435,49 +436,42 @@ export class Run {
         }
     }
 
-    /** Measure a node's visible groups within a condition, leaving the delta's rows out. */
+    /** Measure a node's groups among the sure rows within a condition, but the delta's. */
     async measure(
         node: Node,
         within: Condition,
         reading: TallyReading,
         delta: SQL | undefined,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
-        // select the candidates outside the delta, a null match inside it
-        const { selection, candidates, matching } = await this.#selected(node, within);
-        const isExact = this.#audience.isExact(node.table, node.permission, node.scopes);
+        // select the rows that need no decision outside the delta, a null match inside it
+        const { selection, some, all, matching } = await this.#selected(node, within);
         const unchanged = delta === undefined ? sql`true` : sql`NOT coalesce(${delta}, true)`;
+        const selected = and(selection, all === "all" ? some : all, unchanged);
 
-        // count exact candidates in one grouped read, else decide each as of the run like its changes
-        return Tally.measure(
-            this.database,
-            node,
-            and(selection, candidates, unchanged),
-            reading,
-            matching,
-            isExact ? undefined : this.#decide(node),
-        );
+        return Tally.measure(this.database, node, selected, reading, matching);
     }
 
-    /** Add the delta's rows to their tallies, deciding each at the run's position. */
+    /** Add the delta's rows and the other candidates to their tallies, if any, deciding each. */
     async add(
         tallies: Map<string, Tally>,
         node: Node,
         within: Condition,
-        delta: SQL,
-    ): Promise<number> {
-        // select the delta's rows, a null match inside it
-        const { selection, matching } = await this.#selected(node, within);
+        delta: SQL | undefined,
+    ): Promise<number | undefined> {
+        // select the delta's rows, a null match inside it, and the other candidates
+        const { selection, some, all, matching } = await this.#selected(node, within);
+        const open = [
+            ...(delta === undefined ? [] : [sql`coalesce(${delta}, true)`]),
+            ...(all === "all" ? [] : [sql`(NOT coalesce(${all}, false) AND ${some})`]),
+        ];
+        if (open.length === 0) {
+            return undefined;
+        }
 
-        return Tally.add(
-            tallies,
-            this.database,
-            node,
-            and(selection, sql`coalesce(${delta}, true)`),
-            {
-                visibility: matching,
-                decide: this.#decide(node),
-            },
-        );
+        return Tally.add(tallies, this.database, node, and(selection, combine(open, "OR")), {
+            visibility: matching,
+            decide: this.#decide(node),
+        });
     }
 
     /** Read a node's rows before and after their related rows changed between two sequences. */
@@ -660,7 +654,8 @@ export class Run {
         relations: RelationView | undefined,
     ): Promise<Omit<WindowRead, "where">> {
         // read the candidates, their related rows exactly as the audience shows them, each candidate decided
-        const candidates = await this.#audience.candidates(node.table, node.permission);
+        const { table, permission, scopes } = node;
+        const candidates = await this.#audience.candidates(table, "some", permission, scopes);
         const namespace =
             relations === undefined
                 ? node.rowNamespace()
@@ -671,7 +666,7 @@ export class Run {
             namespace,
             limit: count,
             visible: {
-                candidates,
+                ...(candidates === "all" ? {} : { candidates }),
                 delta: async (after, upto) =>
                     this.delta(node.table, await this.#watched(after, upto), after, upto),
                 decide: this.#decide(node),
@@ -729,18 +724,22 @@ export class Run {
         within: Condition,
     ): Promise<{
         readonly selection: SQL;
-        readonly candidates: SQL;
+        readonly some: SQL;
+        readonly all: "all" | SQL;
         readonly matching: (table: Table) => SQL;
     }> {
         // select the related rows exactly as the audience shows them
-        const candidates = await this.#audience.candidates(node.table, node.permission);
+        const { table, permission, scopes } = node;
+        const candidates = await this.#audience.candidates(table, "some", permission, scopes);
+        const some = candidates === "all" ? sql`true` : candidates;
+        const all = await this.#audience.candidates(table, "all", permission, scopes);
         const matching = await this.#readable(node);
         const selection = Predicate.render(
             node.resolve({ AND: [node.condition(), within] }),
             node.bind(matching),
         );
 
-        return { selection, candidates, matching };
+        return { selection, some, all, matching };
     }
 
     /** Match the related rows a node's relations read, exactly as an audience shows them. */

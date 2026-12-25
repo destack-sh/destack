@@ -1,5 +1,6 @@
 import {
     sql,
+    type SQL,
     TABLE,
     type Table,
     Condition,
@@ -52,13 +53,13 @@ export class ConditionAudience implements Audience {
     }
 
     /** Match a table's visible rows: every row in memory, else exactly by the condition. */
-    async candidates(table: Table) {
-        return this.#isInMemory ? sql`true` : await this.readable(table);
-    }
+    async candidates(table: Table, extent: "some" | "all"): Promise<"all" | SQL> {
+        // decide every row in memory
+        if (this.#isInMemory) {
+            return extent === "all" ? sql`false` : "all";
+        }
 
-    /** Report whether the candidates are exact: by the condition, unless in memory. */
-    isExact(): boolean {
-        return !this.#isInMemory;
+        return extent === "all" ? "all" : await this.readable(table);
     }
 
     /** Match exactly the visible rows of a table by its condition, every row without one. */

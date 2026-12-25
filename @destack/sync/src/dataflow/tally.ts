@@ -113,19 +113,14 @@ export class Tally implements Result {
         selection: SQL,
         reading: TallyReading,
         visibility?: Visibility,
-        decide?: (rows: readonly Row[]) => Promise<ReadonlySet<number>>,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
-        // tally real numbers and visible rows in memory
+        // tally real numbers and first and last values in memory
         const aggregate = Tally.#aggregate(node);
         const grouping = node.grouping;
         const summed = Tally.#summedColumns(aggregate.values);
         const isEnd = Tally.#endMeasuresOf(aggregate.values).length > 0;
-        if (
-            decide !== undefined ||
-            isEnd ||
-            summed.some((name) => node.columnKind(name) === "real")
-        ) {
-            return Tally.#tally(database, node, selection, reading, visibility, decide);
+        if (isEnd || summed.some((name) => node.columnKind(name) === "real")) {
+            return Tally.#tally(database, node, selection, reading, visibility);
         }
 
         // select the group columns and each measure's terms
@@ -166,20 +161,19 @@ export class Tally implements Result {
         return { sequence, tallies: [...tallies.values()] };
     }
 
-    /** Tally the matched and visible rows by group in memory, at one log sequence. */
+    /** Tally the matched rows by group in memory, at one log sequence. */
     static async #tally(
         database: DatabaseConnection,
         node: Node,
         selection: SQL,
         reading: TallyReading,
         visibility: Visibility | undefined,
-        decide: ((rows: readonly Row[]) => Promise<ReadonlySet<number>>) | undefined,
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
         // count the rows into fresh tallies
         const tallies = new Map<string, Tally>();
         const sequence = await Tally.add(tallies, database, node, selection, {
             visibility,
-            decide,
+            decide: undefined,
         });
 
         // shed the counted values when read by extreme, as a grouped read does

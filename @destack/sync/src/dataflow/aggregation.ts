@@ -423,19 +423,18 @@ export class Aggregation extends Pipeline {
             return this.tallyRows(run, only, { within });
         }
 
-        // count the rows outside the visibility delta in one grouped read, then add the delta's rows
+        // count the sure rows outside the delta in one grouped read, then add the decided ones
         const delta = await run.delta(node.table, changes, position, head);
         const read = await run.measure(node, within, reading, delta);
         const tallies = new Map(read.tallies.map((tally) => [JSON.stringify(tally.group), tally]));
-        const sequence =
-            delta === undefined ? read.sequence : await run.add(tallies, node, within, delta);
+        const sequence = await run.add(tallies, node, within, delta);
 
         // tally the rows one by one once a write landed meanwhile
-        if (read.sequence !== head || sequence !== head) {
+        if (read.sequence !== head || (sequence ?? head) !== head) {
             return this.tallyRows(run, only, { within });
         }
         // shed the counted values when read by extreme, as a grouped read does
-        else if (delta !== undefined && reading === "extremes") {
+        else if (reading === "extremes") {
             for (const tally of tallies.values()) {
                 tally.shed();
             }

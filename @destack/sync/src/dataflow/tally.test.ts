@@ -265,8 +265,8 @@ test("count a revoked task", async () => {
     const audience: Audience = {
         ...EVERYONE,
         watches: () => [{ table: note, scopes: ["grants"] }],
-        candidates: async (table) => (table === task ? granted : sql`true`),
-        isExact: () => false,
+        candidates: async (table, extent) =>
+            extent === "all" ? sql`false` : table === task ? granted : "all",
         readable: async (table) => (table === task ? granted : sql`true`),
         visible: async (table, rows, at) => {
             const grants = await database.log.at(at).read(note).findMany({});
@@ -341,8 +341,8 @@ test("count a granted task", async () => {
     const audience: Audience = {
         ...EVERYONE,
         watches: () => [{ table: note, scopes: ["grants"] }],
-        candidates: async (table) => (table === task ? granted : sql`true`),
-        isExact: () => true,
+        candidates: async (table, extent) =>
+            extent === "some" && table === task ? granted : "all",
         readable: async (table) => (table === task ? granted : sql`true`),
         visible: async (table, rows, at) => {
             const grants = await database.log.at(at).read(note).findMany({});

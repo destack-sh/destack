@@ -18,8 +18,7 @@ import type { Query } from "../query/query.ts";
 /** An audience that shows and reads every row. */
 export const EVERYONE: Audience = {
     watches: () => [],
-    candidates: async () => sql`true`,
-    isExact: () => true,
+    candidates: async () => "all",
     readable: async () => sql`true`,
     key: "everyone",
     visible: async (_table, rows) => new Set(rows.keys()),
@@ -60,14 +59,17 @@ export const Invalidation = {
 export interface Audience {
     /** List the tables whose changes decide visibility, narrowed to queried tables when given. */
     readonly watches: (tables?: ReadonlySet<Table>) => readonly Watch[];
-    /** Match the rows the subscriber may have, a superset that `visible` decides unless exact. */
-    readonly candidates: (table: Table, permission?: string) => Promise<SQL>;
-    /** Report whether `candidates` matches exactly the rows `visible` keeps. */
-    readonly isExact: (
+    /**
+     * Match the rows that `visible` may keep, or those of them that it keeps for sure.
+     *
+     * Return "all" where every row may be kept, or where every candidate is for sure.
+     */
+    readonly candidates: (
         table: Table,
+        extent: "some" | "all",
         permission?: string,
-        scopes?: "every" | readonly string[],
-    ) => boolean;
+        scopes?: Query["scopes"],
+    ) => Promise<"all" | SQL>;
     /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
     readonly readable: (table: Table, where?: Condition) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
