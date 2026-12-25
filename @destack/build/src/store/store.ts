@@ -594,6 +594,7 @@ export class BuildStore<
         let gathered: StoredObject[] = [];
         let size = 0;
         const recorded = new Set<Digest>();
+        let early: BuildAttachment[] = [];
         const flush = async () => {
             // verify attachments and already-stored blobs; blob storage verifies every newly written blob
             const attachments = gathered.filter((object) => object.kind === "attachment");
@@ -617,33 +618,30 @@ export class BuildStore<
                 }
                 throw error;
             }
-            const buffers = new Map(gathered.map(({ digest, bytes }) => [digest, bytes]));
-            await this.#recordObjects(
-                gathered.filter((object) => object.kind === "manifest" || object.kind === "image"),
-                buffers,
-            );
-            for (const object of gathered.filter(
-                (each) => each.kind === "manifest" || each.kind === "image",
-            )) {
-                recorded.add(object.digest);
-            }
 
-            // attach each subject's files
-            const attached = new Map<Digest, PackageFile[]>();
-            for (const object of attachments) {
-                const { subject, file } = BuildAttachment.parse(BuildStore.#json(object.bytes));
-                if (!recorded.has(subject)) {
-                    throw BuildError.of(
-                        "OBJECT_INVALID",
-                        `attachment '${file.path}' of '${subject}' is invalid: must arrive with its build or image`,
-                    );
-                }
-                attached.set(subject, [...(attached.get(subject) ?? []), file]);
+            // attach the files of the pack's builds and images, keeping those of later ones
+            const subjects = gathered.filter((object) => BuildObject.isSubject(object));
+            for (const { digest } of subjects) {
+                recorded.add(digest);
             }
-            // attach every subject's files in one batch
-            if (attached.size > 0) {
-                await this.#attachAll(attached);
-            }
+            const arrived = [
+                ...early,
+                ...attachments.map(({ bytes }) => BuildAttachment.parse(BuildStore.#json(bytes))),
+            ];
+            early = arrived.filter(({ subject }) => !recorded.has(subject));
+            const attached = Map.groupBy(
+                arrived.filter(({ subject }) => recorded.has(subject)),
+                ({ subject }) => subject,
+            );
+            await this.#attachAll(
+                new Map(
+                    [...attached].map(([subject, each]) => [subject, each.map(({ file }) => file)]),
+                ),
+            );
+
+            // record them last, so each is here with all it has
+            const buffers = new Map(gathered.map(({ digest, bytes }) => [digest, bytes]));
+            await this.#recordObjects(subjects, buffers);
             gathered = [];
             size = 0;
         };
@@ -663,6 +661,15 @@ export class BuildStore<
             }
         }
         await flush();
+
+        // refuse a file attached to what did not arrive
+        const [stray] = early;
+        if (stray !== undefined) {
+            throw BuildError.of(
+                "OBJECT_INVALID",
+                `attachment '${stray.file.path}' of '${stray.subject}' is invalid: must arrive with its build or image`,
+            );
+        }
     }
 
     /** Join a file's uploaded parts into its blob, verified against its digest. */
@@ -727,10 +734,15 @@ export class BuildStore<
         runtimes: readonly Runtime[] | "all",
     ): Promise<void> {
         return this.scope.span("destack.build.pull", {}, async () => {
-            // pull the objects and attachments
-            const read = await this.#pull(source, root, runtimes);
-            if (this.layer.head(root.digest) === undefined) {
-                await this.#pullAttachments(source, root.digest);
+            // list the attachments, none of a root the layer has
+            const isShipped = this.layer.head(root.digest) !== undefined;
+            const attached = isShipped ? [] : await source.attachments(root.digest);
+
+            // pull a new root with them, or add those a stored one lacks
+            const isKnown = (await this.#head(root.digest)) !== undefined;
+            const read = await this.#pull(source, root, runtimes, isKnown ? [] : attached);
+            if (isKnown) {
+                await this.#pullAttachments(source, root.digest, attached);
             }
 
             // log the root with the objects read from the source, none for a root stored whole
@@ -741,13 +753,13 @@ export class BuildStore<
         });
     }
 
-    /** Pull a root's attachments. */
+    /** Pull the attachments of a stored root. */
     async #pullAttachments(
-        source: Pick<BuildStore, "read" | "attachments">,
+        source: Pick<BuildStore, "read">,
         subject: Digest,
+        files: readonly PackageFile[],
     ): Promise<void> {
         // read the missing files, then attach
-        const files = await source.attachments(subject);
         const stored = await this.has(files.map((file) => file.digest));
         const lacking = files
             .filter((_file, index) => stored[index] !== true)
@@ -761,6 +773,7 @@ export class BuildStore<
         source: Pick<BuildStore, "read">,
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
+        attached: readonly PackageFile[],
     ): Promise<number> {
         // pull nothing for a root the store has with every build whole
         if ((await this.#head(root.digest)) !== undefined) {
@@ -864,18 +877,36 @@ export class BuildStore<
                 ? await BuildObject.of(view, [root])
                 : await BuildObject.runtime(view, [root], runtimes);
 
-        // write the files neither stored nor buffered, then the buffered objects
-        const stored = await this.has(objects.map((object) => object.digest));
-        const files = objects.filter(
+        // take the files neither stored nor buffered, the attached ones too, each once
+        const attachedFiles = attached.map(({ digest, size }): BuildObject => ({
+            kind: "file",
+            digest,
+            size,
+        }));
+        const listed = [
+            ...new Map([...attachedFiles, ...objects].map((each) => [each.digest, each])).values(),
+        ];
+        const stored = await this.has(listed.map((object) => object.digest));
+        const files = listed.filter(
             (object, index) =>
                 object.kind === "file" && stored[index] !== true && !buffers.has(object.digest),
         );
+
+        // write them, then the buffered objects, the root last with its attachments
+        const buffered = objects.filter((each) => buffers.has(each.digest));
+        const { crypto } = this.environment;
+        const entry = (object: BuildObject) =>
+            TarballEntry.of(BuildObject.path(object), found(buffers, object.digest));
         await this.write(
             (async function* () {
+                // send the files and builds before what they are for
                 yield* source.read(files);
-                for (const object of objects.filter((each) => buffers.has(each.digest))) {
-                    yield TarballEntry.of(BuildObject.path(object), found(buffers, object.digest));
-                }
+                yield* buffered.filter(({ digest }) => digest !== root.digest).map(entry);
+                yield* BuildObject.attachments(
+                    attached.map((file) => ({ subject: root.digest, file })),
+                    crypto,
+                );
+                yield* buffered.filter(({ digest }) => digest === root.digest).map(entry);
             })(),
         );
 
@@ -1145,22 +1176,18 @@ export class BuildStore<
         if (files.length === 0) {
             return;
         }
+        await this.head(subject);
         await this.#attachAll(new Map([[subject, files]]));
     }
 
     /** Attach stored blobs to one or more builds or images in one transaction. */
     async #attachAll(attached: ReadonlyMap<Digest, readonly PackageFile[]>): Promise<void> {
-        // require each subject and its blobs, and store any blobs only in the layer
+        // require the blobs, and store any only in the layer
         const entries = [...attached].filter(([, files]) => files.length > 0);
         if (entries.length === 0) {
             return;
         }
-        await Promise.all(
-            entries.map(async ([subject, files]) => {
-                await this.head(subject);
-                await this.#requireStored(subject, files);
-            }),
-        );
+        await Promise.all(entries.map(([subject, files]) => this.#requireStored(subject, files)));
         const allFiles = entries.flatMap(([, files]) => files);
         await this.#copyUp(allFiles.map(({ digest }) => ({ kind: "file", digest })));
 
