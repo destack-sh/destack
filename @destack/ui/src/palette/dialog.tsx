@@ -20,7 +20,7 @@ import {
 import type * as style from "@destack/style";
 import { FOCUS_PARAMETER, ViewAddress } from "@destack/view/declare";
 import type { Address } from "@destack/object";
-import { Frame, FrameNavigation, useFrames } from "@destack/view/frame";
+import { Frame, type FrameInstallation, FrameNavigation, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/pane.tsx";
 import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
 import { requestIdle } from "@destack/view/primitives/scheduled";
@@ -34,6 +34,9 @@ import { useToast } from "../toast/index.ts";
 /** How long the page rests before the closed palette loads: 1 s, past its last reads. */
 const EARLY_PAUSE = 1000;
 
+/** Home as another app's page shows it: in a frame of its own. */
+const FRAMED_HOME: FrameInstallation = { trust: "untrusted", revision: undefined };
+
 /** Show the space's command palette over the page in a command dialog, opened by its action. */
 export function PaletteDialog(): JSX.Element {
     // open the palette on its action until the dialog goes
@@ -43,14 +46,7 @@ export function PaletteDialog(): JSX.Element {
     // mount the palette in Home once its apps show, elsewhere at its first opening
     const frames = useFrames();
     const view = useView();
-    const isHome = () => {
-        const { installation } = present(
-            ViewAddress.from(Palette.view(view().address)),
-            "the palette's address",
-        );
-
-        return view().installation.name === installation;
-    };
+    const isHome = useIsHome();
     const isSettled = () => {
         const all = frames().frames();
 
@@ -102,6 +98,18 @@ export function PaletteDialog(): JSX.Element {
             </CommandDialogContent>
         </Dialog>
     );
+}
+
+/** Read whether the page is of Home, whose view the palette is. */
+function useIsHome(): () => boolean {
+    const view = useView();
+
+    return () => {
+        const { address, installation } = view();
+        const palette = present(ViewAddress.from(Palette.view(address)), "the palette's address");
+
+        return installation.name === palette.installation;
+    };
 }
 
 /** Render the palette of each opening in one window, which waits for the next in between. */
@@ -256,10 +264,14 @@ export function PaletteWindow(properties: {
     // send early keys to the palette
     onCleanup(palette.follow((text) => frame.type(text)));
 
+    // mount the palette in Home, and frame it in another app's page
+    const isHome = useIsHome();
+
     return (
         <FramePane
             address={address}
             category="command"
+            {...(isHome() ? {} : { installation: FRAMED_HOME })}
             title={properties.title}
             frame={frame}
             xstyle={properties.xstyle}
