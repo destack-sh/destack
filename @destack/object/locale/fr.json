@@ -19,6 +19,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "Modifier {$type}"
         },
+        "11pj8ubh12lm": {
+            "source": "kept {$field} over another change",
+            "locations": ["src/history/line.ts"],
+            "translation": "a gardé {$field} malgré une autre modification"
+        },
         "12a74935syoqo": {
             "source": "Splice text",
             "context": "action",
@@ -449,6 +454,11 @@
             "context": "action",
             "locations": ["src/trait/suspendable.ts"],
             "translation": "Suspendre"
+        },
+        "1okwa7yhorpjy": {
+            "source": "kept {$field} {$after} over {$before}",
+            "locations": ["src/history/line.ts"],
+            "translation": "a gardé {$field} {$after} au lieu de {$before}"
         },
         "1orpmuzljq6ln": {
             "source": "Change {$field}",

@@ -1,13 +1,16 @@
+import type { Caller } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
 import { canonicalize, Duration, Identifier, present } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
 import { TABLE, Table, LogPosition, type Row } from "@destack/db";
+import type { Transaction } from "@destack/db/database";
+import type { Environment } from "@destack/environment";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
 import { revision } from "../history/revision.ts";
-import type { RevisionKind, RevisionShare } from "../history/line.ts";
+import type { FieldRevision, RevisionKind, RevisionShare } from "../history/line.ts";
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
@@ -233,6 +236,58 @@ export const TrackedHistory = {
                 changes: 1,
                 createdAt: context.now,
                 updatedAt: context.now,
+            }),
+        });
+    },
+
+    /** Record the values of an object that won a conflict. */
+    async override(
+        transaction: Transaction,
+        change: {
+            /** The object's type. */
+            readonly object: ObjectType;
+            /** The object. */
+            readonly parent: ObjectReference;
+            /** The author of the lost change, and who recorded it. */
+            readonly caller: Pick<Caller, "subject" | "actors">;
+            /** The lost and the kept value of each field. */
+            readonly fields: Readonly<Record<string, FieldRevision>>;
+            /** The time. */
+            readonly now: number;
+            /** The source of the identifier. */
+            readonly environment: Pick<Environment, "clock" | "random">;
+        },
+    ): Promise<void> {
+        // skip untracked objects and guarded fields
+        const { object, parent, caller, now, environment } = change;
+        const guarded = new Set(object.concealable(object.reading?.name));
+        const fields = Object.entries(change.fields).filter(([name]) => !guarded.has(name));
+        if (object.declared.tracked === undefined || fields.length === 0) {
+            return;
+        }
+
+        // write a closed revision
+        await transaction.write({
+            table: revision.table,
+            before: null,
+            after: Table.complete(revision.table, {
+                id: Identifier.create("revision", environment),
+                scope: parent.scope,
+                parent,
+                caller: Subject.object(present(caller.subject, "the author of an override")),
+                actors: [...caller.actors],
+                kind: "override",
+                startedAt: now,
+                endedAt: now,
+                from: transaction.base,
+                edition: object.edition,
+                fields: Object.fromEntries(fields),
+                texts: [],
+                contents: [],
+                share: null,
+                changes: 1,
+                createdAt: now,
+                updatedAt: now,
             }),
         });
     },

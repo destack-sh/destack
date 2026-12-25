@@ -2598,6 +2598,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // read the revision in the type's edition
         const upgraded = this.upgradeRevision(session);
+        const isOverride = session.kind === "override";
 
         // write each labeled field it changed in the type's order, the field's label in the message
         const labeled = (message: Message, name: string) => {
@@ -2611,7 +2612,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const revised = new Set(propertyNames(upgraded.fields));
         const ordered = Object.keys(properties).filter((name) => revised.has(name));
         const names = new Set([...Object.keys(this.fields), ...ordered, ...revised]);
-        const changed = [...names].flatMap((name) => {
+        const changed = [...names].flatMap((name): RevisionLine[] => {
             // skip a phase mark, which writes its own line
             if (marks.has(name)) {
                 return [];
@@ -2623,6 +2624,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return [];
             }
             const { before, after } = value;
+
+            // write an override
+            if (isOverride) {
+                const isText = this.text.includes(name);
+                const { override, overrideText } = REVISION_MESSAGES;
+                const message = labeled(isText ? overrideText : override, name);
+                const line = { kind: "override" as const, field: name };
+                if (message === undefined) {
+                    return [];
+                }
+
+                return isText ? [{ ...line, message }] : [{ ...line, message, before, after }];
+            }
             const kind = isBlank(before)
                 ? ("set" as const)
                 : isBlank(after)
@@ -2658,10 +2672,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                   ];
         });
 
-        // write an update of unlabeled fields alone as an edit of the object
+        // describe a revision without labeled fields
         const [head, ...tail]: RevisionLine[] = [...phases, ...changed, ...edited];
+        if (head !== undefined) {
+            return [head, ...tail];
+        } else if (isOverride) {
+            const message = {
+                ...REVISION_MESSAGES.overrideText,
+                values: { field: this.amount(1) },
+            };
 
-        return head === undefined ? [this.event("update")] : [head, ...tail];
+            return [{ kind: "override", message }];
+        }
+
+        return [this.event("update")];
     }
 
     /** Render a revision line as plain text, a structure's change as an edit of its field. */
@@ -2688,7 +2712,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // write a structure's change as an edit of the field
         const type = this.valueType(line.field, properties);
         if (!ValueType.isScalar(type)) {
-            const message: Message = { ...REVISION_MESSAGES.edited, values: line.message.values };
+            const plain =
+                line.kind === "override"
+                    ? REVISION_MESSAGES.overrideText
+                    : REVISION_MESSAGES.edited;
+            const message: Message = { ...plain, values: line.message.values };
 
             return localization.render(message);
         }

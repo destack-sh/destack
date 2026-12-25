@@ -87,7 +87,7 @@ const document = defineObject(
         fields: {
             owner: field.reference(principal.user).caller().hidden(),
             title: field.string().labeled(t.context("label")`title`),
-            body: field.text(),
+            body: field.text().labeled(t.context("label")`body`),
         },
         access: {
             relations: { editor: { subjects: [user, anyone.all()] } },
@@ -418,6 +418,31 @@ test("write each revision as lines of its labeled fields", async () => {
         after: owner,
     } as const;
     expect(page.render(changed, {}, localization, title)).toBe(`edited ${isolate("owner")}`);
+
+    // render an override of a field
+    const override = {
+        ...present(listed.items[0], "a revision"),
+        kind: "override" as const,
+        texts: [],
+        fields: { title: { before: "Outline", after: "Roadmap" } },
+    };
+    expect(
+        page.lines(override, {}).map((line) => page.render(line, {}, localization, title)),
+    ).toEqual([`kept ${isolate("title")} ${isolate("Roadmap")} over ${isolate("Outline")}`]);
+
+    // render an override of a text and of an unlabeled field
+    const kept = [
+        { body: { before: "draft", after: "notes" } },
+        { owner: { before: null, after: owner } },
+    ].map((fields) =>
+        document
+            .lines({ ...override, fields }, {})
+            .map((line) => document.render(line, {}, localization, title)),
+    );
+    expect(kept).toEqual([
+        [`kept ${isolate("body")} over another change`],
+        [`kept ${isolate("document")} over another change`],
+    ]);
 });
 
 test("record a link share as a grant to anyone", async () => {

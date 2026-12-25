@@ -4,8 +4,19 @@ import { Subject } from "@destack/sync";
 import { type RoleName, Role } from "@destack/access";
 import { present } from "@destack/schema";
 
-/** What a revision did to its object: created, changed, restored, shared or stopped sharing it. */
-export const REVISION_KINDS = ["create", "update", "revert", "grant", "revoke"] as const;
+/**
+ * The kind of a revision.
+ *
+ * An override records a conflict that the object won.
+ */
+export const REVISION_KINDS = [
+    "create",
+    "update",
+    "revert",
+    "override",
+    "grant",
+    "revoke",
+] as const;
 
 /** What a revision did to its object. */
 export type RevisionKind = (typeof REVISION_KINDS)[number];
@@ -16,6 +27,8 @@ export const REVISION_MESSAGES = {
     changed: t`changed ${argument("field")} from ${argument("before")} to ${argument("after")}`,
     cleared: t`cleared ${argument("field")}`,
     edited: t`edited ${argument("field")}`,
+    override: t`kept ${argument("field")} ${argument("after")} over ${argument("before")}`,
+    overrideText: t`kept ${argument("field")} over another change`,
     grant: t`shared with ${argument("subject")} as ${argument("role")}`,
     revoke: t`stopped sharing with ${argument("subject")} as ${argument("role")}`,
     role: t`changed ${argument("subject")} from ${argument("before")} to ${argument("after")}`,
@@ -27,13 +40,13 @@ export const REVISION_MESSAGES = {
 export type RevisionLine =
     | { readonly kind: RevisionKind; readonly message: Message }
     | {
-          readonly kind: "set" | "changed" | "cleared";
+          readonly kind: "set" | "changed" | "cleared" | "override";
           readonly message: Message;
           readonly field: string;
           readonly before: JsonValue;
           readonly after: JsonValue;
       }
-    | { readonly kind: "edited"; readonly message: Message; readonly field: string }
+    | { readonly kind: "edited" | "override"; readonly message: Message; readonly field: string }
     | {
           readonly kind: "grant" | "revoke";
           readonly message: Message;

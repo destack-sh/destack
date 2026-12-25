@@ -25,7 +25,7 @@ const revisionFields = {
     from: field.position(),
     /** The edition of the object's fields its values are in, which later conversions upgrade. */
     edition: field.integer(),
-    /** Each field the session changed, with its first value before and latest value after. */
+    /** The first and the latest value of each changed or overridden field. */
     fields: field.json(schema.record(schema.string(), FieldRevision)),
     /** The text fields the session edited, whose values stay in their text history. */
     texts: field.json(schema.array(schema.string())),
