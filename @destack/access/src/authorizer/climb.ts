@@ -10,14 +10,12 @@ import type { Lookup } from "./lookup.ts";
 import { ANY_SCOPE, TableMapping } from "./mapping.ts";
 import type { Arrow, RowAccess } from "./schema.ts";
 
-/** What a climb asks of some objects. */
+/** What a climb asks of some objects for one permission. */
 export type QuestionKind =
     /** Whether the caller has a permission on a row in hand, its gates and grant included. */
     | "row"
     /** Whether a permission's rule or a role allows it. */
     | "permission"
-    /** Whether a role on the object, or above it, gives a permission. */
-    | "role"
     /** Whether the caller's grant gives a permission. */
     | "grant"
     /** Whether the object, and all it is in, is not limited. */
@@ -26,16 +24,25 @@ export type QuestionKind =
     | "above";
 
 /** A question about the objects of one type. */
-export interface Question {
-    /** What it asks. */
-    readonly kind: QuestionKind;
-    /** The permission it asks for, any one of the type for `open`. */
-    readonly permission: PermissionReference;
+export type Question = {
     /** The mapping of the objects' type. */
     readonly mapping: TableMapping;
     /** The arrow that led to the objects, absent for the rows in hand. */
     readonly arrow?: Arrow;
-}
+} & (
+    | {
+          /** What it asks. */
+          readonly kind: QuestionKind;
+          /** The permission it asks for, any one of the type for `open`. */
+          readonly permission: PermissionReference;
+      }
+    | {
+          /** Whether a role on the object, or above it, gives any of some permissions. */
+          readonly kind: "role";
+          /** The permissions. */
+          readonly permissions: readonly PermissionReference[];
+      }
+);
 
 /** An arrow from some objects, and what it asks of the ones it leads to. */
 export interface Step {
@@ -447,15 +454,17 @@ export class Climb {
     }
 
     /** Key a question by what its answer depends on beside the object. */
-    static #questionKey({ kind, permission, mapping, arrow }: Question): string {
+    static #questionKey(question: Question): string {
         // tell trees and grants to any scope apart
+        const { kind, mapping, arrow } = question;
         const type = ObjectTypeReference.key(mapping.policy.typeReference);
         const column = kind === "above" ? arrow?.id : undefined;
         const isAnywhere = kind === "grant" && arrow?.scope === ANY_SCOPE;
+        const permissions = question.kind === "role" ? question.permissions : [question.permission];
 
         return JSON.stringify([
             kind,
-            PermissionReference.key(permission),
+            permissions.map((permission) => PermissionReference.key(permission)),
             type,
             column,
             isAnywhere,

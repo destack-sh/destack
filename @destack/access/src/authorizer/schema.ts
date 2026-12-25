@@ -112,6 +112,14 @@ export interface Arrow {
     };
 }
 
+/** A permission with those of the same object that its unions take. */
+export interface PermissionUnion {
+    /** The permissions, any of which allows it. */
+    readonly permissions: readonly PermissionReference[];
+    /** What allows any of them apart from a role, without what another branch contains. */
+    readonly branches: readonly AccessExpression[];
+}
+
 /** The permissions that lead to each other, by key. */
 export type PermissionCycle = ReadonlyMap<
     string,
@@ -201,6 +209,8 @@ export class AccessSchema {
     readonly #stepped = new Map<string, boolean>();
     /** The permissions known to lead back to themselves through unions alone, by key. */
     readonly #followable = new Set<string>();
+    /** The unions flattened so far, by permission. */
+    readonly #unions = new Map<string, PermissionUnion>();
     /** The cycles found so far, by permission. */
     readonly #cycles = new Map<string, PermissionCycle>();
     /** The relations to what each type's objects are in, where that can be limited. */
@@ -1651,6 +1661,79 @@ export class AccessSchema {
                       ],
             ),
         );
+    }
+
+    /** Flatten a permission's unions, through the named permissions of its type. */
+    union(permission: PermissionReference): PermissionUnion {
+        // reuse the union flattened before
+        const key = PermissionReference.key(permission);
+        const known = this.#unions.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // take each branch of each permission once
+        const permissions = this.#united(permission);
+        const branches = new Map(
+            permissions
+                .flatMap((each) => AccessSchema.branches(this.expression(each)))
+                .filter(({ kind }) => kind !== "permission")
+                .map((branch) => [JSON.stringify(branch), branch] as const),
+        );
+
+        // leave out a branch that another one contains, the later of two that contain each other
+        const policy = this.policy(permission);
+        const all = [...branches.values()];
+        const kept = all.filter(
+            (branch, index) =>
+                !all.some(
+                    (other, at) =>
+                        at !== index &&
+                        this.#isContaining(policy, other, branch) &&
+                        (at < index || !this.#isContaining(policy, branch, other)),
+                ),
+        );
+        const flat = { permissions, branches: kept };
+        this.#unions.set(key, flat);
+
+        return flat;
+    }
+
+    /** List a permission and those of the same object that its unions take. */
+    #united(permission: PermissionReference): readonly PermissionReference[] {
+        const names = new Set([permission.name]);
+        for (const name of names) {
+            for (const branch of AccessSchema.branches(this.expression({ ...permission, name }))) {
+                if (branch.kind === "permission") {
+                    names.add(branch.name);
+                }
+            }
+        }
+
+        return [...names].map((name) => ({ ...permission, name }));
+    }
+
+    /** Report whether a branch follows the relation of another, for a permission that takes its. */
+    #isContaining(policy: Policy, branch: AccessExpression, other: AccessExpression): boolean {
+        // compare branches along the same relation alone
+        if (
+            branch.kind !== "through" ||
+            other.kind !== "through" ||
+            branch.relation !== other.relation ||
+            branch.transitive !== other.transitive
+        ) {
+            return false;
+        }
+
+        // require the permission on every type that the relation leads to
+        return this.targets(policy, branch.relation, other.permission).every((target) => {
+            const wider = { ...target, name: branch.permission };
+
+            return (
+                this.declares(wider) &&
+                this.#united(wider).some(({ name }) => name === other.permission)
+            );
+        });
     }
 
     /** List the permissions that lead to a permission and back, none when it is on no cycle. */
