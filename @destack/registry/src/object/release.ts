@@ -78,6 +78,7 @@ export const release = defineObject(
         }),
         deprecate: method.mutation({
             title: t.context("action")`Deprecate`,
+            icon: "triangle-exclamation-point",
             permission: "publish",
             input: schema.object({
                 /** The warning installers show, or null to withdraw the deprecation. */
@@ -86,6 +87,7 @@ export const release = defineObject(
         }),
         yank: method.mutation({
             title: t.context("action")`Yank`,
+            icon: "ban",
             permission: "publish",
             input: schema.object({
                 /** Whether new installs skip the release, false to restore it. */

@@ -317,6 +317,7 @@ export const repository = defineObject(
         /** Observe the origin's references and default branch. */
         refresh: method.mutation({
             title: t.context("action")`Refresh`,
+            icon: "refresh-cw",
             permission: "refresh",
             prepared: GitListing,
         }),
