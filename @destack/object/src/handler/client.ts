@@ -4,7 +4,15 @@ import { HANDLER_KIND } from "../declare/description.ts";
 import { ObjectError } from "../error/error.ts";
 import { AccessContext, Caller, principal, Decision } from "@destack/access";
 import { BranchEntry } from "../branch/entry.ts";
-import { DatabaseError, type DatabaseReason, type Row, Table, TABLE } from "@destack/db";
+import {
+    DatabaseError,
+    type DatabaseReason,
+    type JsonCondition,
+    type RelationalQueryBuilder,
+    type Row,
+    Table,
+    TABLE,
+} from "@destack/db";
 import type { EventKeyFields } from "@destack/event";
 import { type JsonValue, schema, Uuid } from "@destack/schema";
 
@@ -13,7 +21,9 @@ import { type ObjectReference, ObjectTypeReference, Subject } from "@destack/syn
 import type { graph } from "@destack/package";
 import type { MethodCall, MethodHandler } from "../method/call.ts";
 import { METHOD_PHASES, type MethodPhase } from "../method/method.ts";
+import type { ReadColumns } from "../method/reader.ts";
 import type { ObjectType } from "../object/object.ts";
+import { textChunkTable } from "../text/table.ts";
 import type { EventView } from "../query/event.ts";
 import {
     CallRecord,
@@ -144,17 +154,19 @@ export class HandlerClient {
 
             return schema.json().parse(result ?? null);
         }
-        // read the first row or the rows of a type the installation serves, as the package
+        // read the first row or the rows of a type the installation serves, or of their texts
         else if (asked.kind === "findFirst" || asked.kind === "findMany") {
-            const type = this.#type(asked.table);
-            const reader =
-                asked.columns === "all" ? context.reveal(type) : context.read<Table>(type.table);
+            const { table, reader, within } = this.#rows(context, asked.table, asked.columns);
+            const where =
+                within === undefined || asked.where === undefined
+                    ? (within ?? asked.where)
+                    : { AND: [within, asked.where] };
             const query = {
-                ...(asked.where === undefined ? {} : { where: asked.where }),
+                ...(where === undefined ? {} : { where }),
                 ...(asked.orderBy === undefined ? {} : { orderBy: asked.orderBy }),
                 ...(asked.limit === undefined ? {} : { limit: asked.limit }),
             };
-            const encode = (record: Row) => Table.json(type.table, record);
+            const encode = (record: Row) => Table.json(table, record);
             if (asked.kind === "findFirst") {
                 const row = await reader.findFirst(query);
 
@@ -275,6 +287,36 @@ export class HandlerClient {
         }
 
         return schema.json().parse(await view.series(read.filter, read.series));
+    }
+
+    /** Read the rows of a type the installation serves, or the chunks of these types' texts. */
+    #rows(
+        context: MethodCall,
+        name: string,
+        columns: ReadColumns,
+    ): {
+        readonly table: Table;
+        readonly reader: Pick<RelationalQueryBuilder<Table, Row>, "findFirst" | "findMany">;
+        readonly within?: JsonCondition;
+    } {
+        // read the chunks of the types' objects alone
+        if (name === textChunkTable[TABLE].sqlName && columns === "logged") {
+            const owners = [...this.#types.values()].map((type) => ({
+                parent: { packageId: type.typeReference.packageId, type: type.name },
+            }));
+
+            return {
+                table: textChunkTable,
+                reader: context.read<Table>(textChunkTable),
+                within: { OR: owners },
+            };
+        }
+
+        // read a type as the package
+        const type = this.#type(name);
+        const reader = columns === "all" ? context.reveal(type) : context.read<Table>(type.table);
+
+        return { table: type.table, reader };
     }
 
     /** Find a type the installation serves by its table, refusing any other. */

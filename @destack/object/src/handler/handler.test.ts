@@ -21,7 +21,9 @@ import {
     ObjectDescription,
     type ObjectType,
     PACKAGE_KIND,
+    RICH_TEXT,
     StoreRequest,
+    textChunk,
     trashable,
 } from "../index.ts";
 import { describePackage } from "../inspect/index.ts";
@@ -55,6 +57,7 @@ const list = defineObject(
     },
     (method) => ({
         create: method.create(),
+        delete: method.delete({ permission: "write" }),
         /** Read tasks in each way a handler asks for them. */
         inspect: method.query({
             title: t.context("action")`Inspect`,
@@ -76,6 +79,7 @@ const task = defineObject(
             name: field.string().labeled(t.context("label")`name`),
             rank: field.integer().labeled(t.context("label")`rank`),
             token: field.string().sensitive().hidden(),
+            notes: field.text(RICH_TEXT).labeled(t.context("label")`notes`),
             blocker: field
                 .reference((): ObjectType => task)
                 .optional()
@@ -87,7 +91,7 @@ const task = defineObject(
             trashable({ within: { days: 30 }, by: "write" }),
         ],
     },
-    (method) => ({ create: method.create() }),
+    (method) => ({ create: method.create(), update: method.update() }),
 );
 
 /** The identifiers of two lists. */
@@ -164,6 +168,13 @@ async function inspect(call: MethodCall): Promise<Record<string, JsonValue>> {
         }
     }
 
+    // read their notes in the order of their text
+    const chunks = await call.read(textChunk).findMany({
+        where: { parent: { id: { in: TASKS } }, field: "notes" },
+        orderBy: { text: "asc" },
+    });
+    found["texts"] = chunks.map(({ parent, field: name, text }) => [parent.id, name, text]);
+
     return found;
 }
 
@@ -235,6 +246,7 @@ async function open(isIsolated: boolean) {
             name: index === 0 ? "Plan" : `Task ${index}`,
             rank: index,
             token: `secret ${index}`,
+            notes: [{ text: `notes ${index}` }],
             ...(blocker === undefined ? {} : { blocker: task.reference(scope, blocker) }),
         });
     }
@@ -268,6 +280,73 @@ test("read the same in an isolate as in the store's process", async () => {
             .map(([name]) => name),
     ).toEqual(["table, key and column", "type, key and column", "whole, key and column"]);
     expect(found).toEqual(expected);
+    expect(found["texts"]).toEqual(TASKS.map((id, index) => [id, "notes", `notes ${index}`]));
+});
+
+test("read only the texts of the installation's own types", async () => {
+    // write a text of another package's note beside the tasks' ones
+    const { objects, client, read, during } = await open(true);
+    await using _ = objects;
+    const { scope, database } = objects;
+    const [own] = await database.select().from(textChunk.table).limit(1);
+    const chunk = present(own, "a chunk of a task");
+    const foreign = note.reference(
+        scope,
+        note.identifier("note-01996ab0-0000-7000-8000-000000000901"),
+    );
+    const id = schema.identifier("chunk").parse("chunk-01996ab0-0000-7000-8000-000000000902");
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(textChunk.table).values({
+                ...chunk,
+                id,
+                parentPackageId: foreign.packageId,
+                parentType: foreign.type,
+                parentId: foreign.id,
+                text: "foreign",
+            }),
+    );
+
+    // delete a list with its tasks for good, once none of them blocks another list's
+    const alice = objects
+        .as(users.alice)
+        .client(definePackage({ ...testIdentity, objects: [list, task] }));
+    await alice.task.update({ scope, id: present(TASKS[2], "a task"), blocker: null });
+    await alice.list.delete({ scope, id: present(LISTS[1], "a list") });
+
+    // ask the store directly while a handler runs
+    const answers: Record<string, unknown> = {};
+    const requests = {
+        all: {},
+        "another package": { where: { id } },
+        "another package or any": { where: { OR: [{ id }, { NOT: { id } }] } },
+        "a deleted task": { where: { parent: { id: TASKS[1] } } },
+        whole: { columns: "all" },
+    };
+    during(async ({ run }) => {
+        for (const [name, query] of Object.entries(requests)) {
+            const table = textChunk.table[TABLE].sqlName;
+            const asked = { kind: "findMany", columns: "logged", table, ...query };
+            const answer = await client.answer(StoreRequest.parse({ run, request: asked }));
+            answers[name] =
+                "error" in answer
+                    ? answer.error.message
+                    : schema
+                          .array(schema.looseObject({ text: schema.string() }))
+                          .parse(answer.result)
+                          .map(({ text }) => text)
+                          .toSorted();
+        }
+    });
+    await read();
+    const texts = ["notes 0", "notes 2"];
+    expect(answers).toEqual({
+        all: texts,
+        "another package": [],
+        "another package or any": texts,
+        "a deleted task": [],
+        whole: `table '${textChunk.table[TABLE].sqlName}' is forbidden: handlers can only read tables of their installation's types`,
+    });
 });
 
 test("refuse a request for what a query never offers", async () => {
