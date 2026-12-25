@@ -587,32 +587,21 @@ export class BuildCache {
     /** Index the distribution's releases by the protocol packages they implement, once. */
     #implement(): Promise<ReadonlyMap<PackageId, PackageBuild>> {
         this.#implementations ??= (async () => {
-            // read each release's declared protocols from its root manifest
-            const entries = await Promise.all(
-                [...this.distribution.releases.values()].map(async (each) => {
-                    // read the root manifest from the layer or store, pulling it first when absent
+            // read the protocols of each release this machine has, others coming from their forges
+            const entries: {
+                readonly build: PackageBuild;
+                readonly protocols: readonly PackageId[];
+            }[] = [];
+            for (const each of this.distribution.releases.values()) {
+                const isHere =
+                    this.store.layer.image(each.image) !== undefined ||
+                    (await this.store.contains(each.image));
+                if (isHere) {
                     const { root } = await this.store.image(each.image);
-                    const layered = this.store.layer.manifest(root);
-                    let manifest: BuildManifest;
-                    if (layered !== undefined) {
-                        manifest = await layered;
-                    } else {
-                        if ((await this.store.find(root)) === undefined) {
-                            await this.pull(
-                                each.package.id,
-                                { kind: "manifest", digest: root },
-                                [],
-                            );
-                        }
-                        manifest = await this.store.get(root);
-                    }
-
-                    return {
-                        build: { package: each.package, manifest: root },
-                        protocols: manifest.protocols ?? [],
-                    };
-                }),
-            );
+                    const { protocols = [] } = await this.store.get(root);
+                    entries.push({ build: { package: each.package, manifest: root }, protocols });
+                }
+            }
             const indexed = new Map<PackageId, PackageBuild>();
             for (const { build, protocols } of entries) {
                 for (const protocol of protocols) {

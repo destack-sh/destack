@@ -339,9 +339,9 @@ export class Computer implements AsyncDisposable {
                 const releases = DistributionManifest.distribution(options.manifest, platform);
                 const { builtins } = releases;
 
-                // refuse a layered distribution listing a release its layer lacks
+                // refuse a distribution whose layer lacks a builtin
                 const missing = options.manifest.isLayered
-                    ? DistributionManifest.releases(options.manifest, platform).filter(
+                    ? [...builtins.values()].filter(
                           (release) => options.layer.image(release.image) === undefined,
                       )
                     : [];
