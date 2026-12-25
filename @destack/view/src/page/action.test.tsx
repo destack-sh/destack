@@ -669,6 +669,43 @@ test("offer and find the choices and keys a handler accepts", async () => {
     });
 });
 
+test("list only the inputs whose handler gives them choices", () => {
+    // rename a day in the calendar, which suggests its names and fails to suggest colors
+    const rename = defineAction({
+        name: "rename",
+        title: t`Rename`,
+        icon: "circle",
+        input: {
+            title: field.string(schema.string()).labeled(t`Title`),
+            note: field.string(schema.string()).labeled(t`Note`),
+            color: field.string(schema.string()).labeled(t`Color`),
+        },
+    });
+    const { calendar, day, note } = layOut();
+    const actions = new ActionRegistry();
+    actions.handle(
+        rename,
+        {
+            choices: (input) => {
+                if (input === "color") {
+                    throw new TypeError("the colors are out of reach");
+                }
+
+                return input === "title" ? [{ value: "rest", title: "Rest" }] : [];
+            },
+            run: () => undefined,
+        },
+        calendar,
+    );
+    const listedAt = (element: Element) =>
+        rename.inputs
+            .filter((input) => actions.isListed(rename, input, element))
+            .map(({ name }) => name);
+
+    // list the colors too, whose list then shows its failure
+    expect([listedAt(day), listedAt(note)]).toEqual([["title", "color"], []]);
+});
+
 test("describe actions as menu entries at an element", () => {
     // run, turn on, pick a direction, and enter a day, each handled in the calendar
     const step = defineAction({

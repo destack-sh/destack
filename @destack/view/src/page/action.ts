@@ -504,22 +504,15 @@ export interface ActionQuestion {
 
 /** What a person is asked before an action runs. */
 export const ActionQuestion = {
-    /** Read the one input left to pick from a list, none for several or for others. */
-    pick(question: ActionQuestion): ActionInput | undefined {
-        const [single, ...others] = question.asked;
-
-        return others.length === 0 && single !== undefined && PICKED_KINDS.has(single.type.kind)
-            ? single
-            : undefined;
-    },
-
     /** Report whether a question stands beside its control: a pick, or a form creating nothing. */
     isBeside(question: ActionQuestion): boolean {
+        // read whether it is one input to pick from a list, and whether it creates
+        const [first, ...others] = question.asked;
+        const isPick =
+            others.length === 0 && first !== undefined && PICKED_KINDS.has(first.type.kind);
         const isCreation = question.action.call?.isCreation === true;
 
-        return (
-            question.anchor !== null && (ActionQuestion.pick(question) !== undefined || !isCreation)
-        );
+        return question.anchor !== null && (isPick || !isCreation);
     },
 };
 
@@ -1221,7 +1214,7 @@ export class ActionRegistry {
         const types = input.objectTypes(given);
         const client = this.clientOf(action, input, element);
         const object = action.call?.object;
-        const isParent = ActionRegistry.#isParent(action, input);
+        const isParent = ActionRegistry.isParent(action, input);
         if (types !== "any" || !isParent || client === undefined || object === undefined) {
             return types;
         }
@@ -1231,7 +1224,6 @@ export class ActionRegistry {
 
     /** Report whether a person picks an input from a list at an element. */
     isListed(action: Action, input: ActionInput, element: Element | null): boolean {
-        const key = DeclarationReference.key(action.reference);
         const { kind } = input.type;
 
         return (
@@ -1239,8 +1231,18 @@ export class ActionRegistry {
             kind === "choice" ||
             (input.type.kind === "variant" && isKindOnly(input.type)) ||
             kind === "person" ||
-            this.#handling(key, element)?.handler.choices !== undefined
+            this.#isHandled(action, input, element)
         );
+    }
+
+    /** Report whether a handler lists an input's choices, a list that fails or loads included. */
+    #isHandled(action: Action, input: ActionInput, element: Element | null): boolean {
+        try {
+            return this.handled(action, input, element).length > 0;
+        } catch {
+            // leave the failure to the list, which shows it in its own place
+            return true;
+        }
     }
 
     /** List the values a person picks an input from, narrowed by the values given. */
@@ -2958,7 +2960,7 @@ export class ActionRegistry {
             (isAsked || isCreating) &&
             asked.some(
                 (input) =>
-                    input.objects?.initial !== undefined || ActionRegistry.#isParent(action, input),
+                    input.objects?.initial !== undefined || ActionRegistry.isParent(action, input),
             );
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const current = isAsked ? await this.#current(action, first.values, asked) : {};
@@ -3148,7 +3150,7 @@ export class ActionRegistry {
     }
 
     /** Report whether an input takes the parent a creation needs. */
-    static #isParent({ call }: Action, { name, presence }: ActionInput): boolean {
+    static isParent({ call }: Action, { name, presence }: ActionInput): boolean {
         return call?.isCreation === true && name === "parent" && presence === "required";
     }
 
@@ -3168,7 +3170,7 @@ export class ActionRegistry {
                 const [reference, ...others] = types === "any" ? [] : types;
                 const isDeclared = objects?.initial !== undefined;
                 const isOneType = reference !== undefined && others.length === 0;
-                const isParent = isOneType && ActionRegistry.#isParent(action, input);
+                const isParent = isOneType && ActionRegistry.isParent(action, input);
                 if (objects === undefined || client === undefined || !(isDeclared || isParent)) {
                     return [];
                 }
@@ -3209,7 +3211,7 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<ActionParent | undefined> {
         // read the one type of parent, where the question leaves it open
-        const input = asked.find((each) => ActionRegistry.#isParent(action, each));
+        const input = asked.find((each) => ActionRegistry.isParent(action, each));
         const client = input === undefined ? undefined : this.clientOf(action, input, element);
         if (input === undefined || client === undefined || values[input.name] !== undefined) {
             return undefined;
