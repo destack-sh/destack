@@ -723,13 +723,12 @@ export class PlatformBuild implements AsyncDisposable {
         return layer;
     }
 
-    /** List the images a computer serves: the builtins', and any app's or host's declaring some. */
+    /** List the images a computer serves: the builtins', and those declaring anything. */
     async #served(): Promise<Digest[]> {
         const images: Digest[] = [];
         for (const [name, reader] of this.releases) {
-            const { role } = reader.manifest;
-            const isDeclaring = role !== "library" && (await reader.declarations()).length > 0;
-            if (role === "builtin" || isDeclaring) {
+            const declarations = await reader.declarations();
+            if (reader.manifest.role === "builtin" || declarations.length > 0) {
                 images.push(found(this.images, name));
             }
         }
