@@ -190,8 +190,8 @@ test("define two types referring to each other through later targets", () => {
     });
 });
 
-test("index references read by access", () => {
-    // read tasks through their project, one task type declaring its own index on the project
+test("index a reference to one type by its identifier", () => {
+    // refer to a project, one task type declaring its own index on the project
     const project = defineObject(
         {
             name: "project",
@@ -222,7 +222,7 @@ test("index references read by access", () => {
     expect({
         task: projectIndexes(task("task", false).table),
         indexed: projectIndexes(task("chore", true).table),
-    }).toEqual({ task: ["task_project"], indexed: ["chore_by_project"] });
+    }).toEqual({ task: ["task_project_id"], indexed: ["chore_by_project"] });
 });
 
 test("index a local reference to any type with its row's scope", () => {
@@ -241,7 +241,7 @@ test("index a local reference to any type with its row's scope", () => {
     const names = remark.table[TABLE].constraints("sqlite").map((constraint) => constraint.name);
 
     // expect its index, which reads the row's scope as the reference stores none
-    expect(names.filter((name) => name?.includes("about") === true)).toEqual(["remark_about"]);
+    expect(names.filter((name) => name?.includes("about") === true)).toEqual(["remark_about_id"]);
     expect(Object.hasOwn(remark.table[TABLE].columns, "aboutScope")).toBe(false);
 });
 

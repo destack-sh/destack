@@ -59,7 +59,6 @@ export const comment = defineObject(
         },
         attachments: [reaction.attach({ by: "comment" })],
         constraints: {
-            thread: { kind: "index", on: ["thread"] },
             resolution: {
                 kind: "check",
                 condition: {

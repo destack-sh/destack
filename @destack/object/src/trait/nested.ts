@@ -144,24 +144,23 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
         options.delete === "trash"
             ? { isTrashedWithParent: boolean("is_trashed_with_parent").notNull().default(false) }
             : {},
-    // index the parent, by type for attachments, once for extensions, and within the scope for a tree's walk down
-    constraints: (options, table, columns) =>
-        options.in === "any"
+    // index the parent by its identifier
+    constraints: (options, table, columns) => {
+        const parent = present(columns["parentId"], "the parent column");
+        const name = `${table}_parent`;
+
+        return options.in === "any" && options.once === true
             ? [
-                  (options.once === true ? uniqueIndex : index)(`${table}_parent`).on(
-                      present(columns["parentPackageId"], "the parent package column"),
+                  uniqueIndex(name).on(
+                      parent,
                       present(columns["parentType"], "the parent type column"),
-                      present(columns["parentId"], "the parent column"),
+                      present(columns["parentPackageId"], "the parent package column"),
                   ),
               ]
             : options.in === "self"
-              ? [
-                    index(`${table}_parent`).on(
-                        present(columns["scope"], "the scope column"),
-                        present(columns["parentId"], "the parent column"),
-                    ),
-                ]
-              : [],
+              ? [index(name).on(parent, present(columns["scope"], "the scope column"))]
+              : [index(name).on(parent)];
+    },
     // declare a tree over the parent column
     table: (options) => {
         // read the tags of the hosts it depends on

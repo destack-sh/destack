@@ -1,5 +1,6 @@
 import {
     check,
+    Composite,
     foreignKey,
     index,
     TABLE,
@@ -93,11 +94,20 @@ export const ObjectConstraint = {
         }
     },
 
-    /** Read the columns some fields are stored in, in order, a reference's each; refuse none. */
+    /** Read the columns of some fields, a reference's identifier first, refusing none. */
     readColumns(fields: readonly string[], table: Table): [Column, ...Column[]] {
-        // spread each reference into its columns, then refuse a constraint without columns
+        // start each reference with its identifier
         const definition = table[TABLE];
-        const [first, ...rest] = definition.stored(fields);
+        const [first, ...rest] = fields.flatMap((field) => {
+            // find the identifier's column
+            const stored = definition.composites[field];
+            const isKeyed = stored instanceof Composite && stored.key !== undefined;
+            const key = isKeyed ? [stored.keyColumn] : [];
+
+            return [...new Set([...key, ...definition.stored([field])])];
+        });
+
+        // refuse a constraint without columns
         if (first === undefined) {
             throw new TypeError(`a constraint on '${definition.name}' has no column`);
         }

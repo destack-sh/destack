@@ -2368,16 +2368,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
             return { [property]: { kind: "index", on: [packageId, type] } };
         }
-        // constrain only object references beyond that
-        else if (this.reference !== "object") {
+        // constrain no value without a reference
+        else if (this.reference === "none") {
             return {};
         }
 
-        // index the reference's columns, a local one's with the scope of its row
-        const { packageId, type, scope, id } = Field.columnsOf(property);
-        const index: ObjectConstraint = {
-            kind: "index",
-            on: [packageId, type, this.isLocal ? "scope" : scope, id],
+        // index a reference by its identifier
+        const id = this.key(property);
+        const index: Readonly<Record<string, ObjectConstraint>> = {
+            [id]: { kind: "index", on: [id] },
         };
 
         // allow only the declared types' package and type pairs, or no reference when optional
@@ -2397,9 +2396,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             condition: { OR: this.required ? pairs : [...pairs, absent] },
         };
 
-        return pairs.length > 1
-            ? { [property]: index, [`${property}Pair`]: pair }
-            : { [property]: index };
+        return pairs.length > 1 ? { ...index, [`${property}Pair`]: pair } : index;
     }
 
     /** List the package and type pairs an object reference allows, none for any type. */

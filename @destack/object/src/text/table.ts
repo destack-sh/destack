@@ -68,18 +68,18 @@ export const textChunkTable = defineTable(
         constraints: (columns) => [
             // order each text's chunks
             index("text_chunk_parent").on(
-                columns.parentPackageId,
-                columns.parentType,
                 columns.parentId,
+                columns.parentType,
+                columns.parentPackageId,
                 columns.field,
                 columns.position,
             ),
             // find the chunks holding a run without scanning every chunk of the text
             index("text_chunk_run").on(
                 columns.scope,
-                columns.parentPackageId,
-                columns.parentType,
                 columns.parentId,
+                columns.parentType,
+                columns.parentPackageId,
                 columns.field,
                 columns.runs.element("run", "text"),
             ),
@@ -122,9 +122,9 @@ export const textNodeTable = defineTable(
         constraints: (columns) => [
             // hold each node once per field, and find the texts holding a node
             unique("text_node_field").on(
-                columns.parentPackageId,
-                columns.parentType,
                 columns.parentId,
+                columns.parentType,
+                columns.parentPackageId,
                 columns.field,
                 columns.type,
                 columns.key,

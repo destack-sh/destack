@@ -39,7 +39,6 @@ import {
     Policy,
     none,
     type AccessExpression,
-    throughRelations,
     type Elevation,
     type RelationInput,
     type PolicySubject,
@@ -6629,32 +6628,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
-    /** Index each identifier reference a permission reads through, which access reverses by it. */
-    static #throughIndexes(
-        fields: Readonly<Record<string, Field>>,
-        permissions: Readonly<Record<string, AccessExpression>>,
-        declared: Readonly<Record<string, ObjectConstraint>>,
-    ): Record<string, ObjectConstraint> {
-        // index each identifier column a permission follows through, unless a declared index leads with it
-        const followed = throughRelations(Object.values(permissions));
-        const leading = new Set(
-            Object.values(declared).flatMap((constraint) =>
-                constraint.kind === "index" ? [constraint.on[0]] : [],
-            ),
-        );
-
-        return Object.fromEntries(
-            Object.entries(fields).flatMap(([property, field]) => {
-                const column = field.key(property);
-                const isFollowed = followed.has(Casing.kebab(field.relationAt(property)));
-
-                return field.reference === "identifier" && isFollowed && !leading.has(property)
-                    ? [[property, { kind: "index", on: [column] } satisfies ObjectConstraint]]
-                    : [];
-            }),
-        );
-    }
-
     /** Declare an object type from a definition, deriving its table, traits and methods. */
     static declare(
         input: ObjectInput,
@@ -6709,25 +6682,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ),
         );
 
-        // constrain object references by their fields
+        // constrain references, except the indexes of events
         const fields = expanded.fields ?? {};
         const constraints = expanded.constraints ?? {};
+        const isEvent = ObjectType.storageKind(expanded.storage) === "events";
+        const references = Object.entries(fields)
+            .flatMap(([name, field]) => Object.entries(field.constraints(name)))
+            .filter(([, constraint]) => !isEvent || constraint.kind !== "index");
         const definition = {
             ...expanded,
             fields,
-            constraints: {
-                ...Object.fromEntries(
-                    Object.entries(fields).flatMap(([name, field]) =>
-                        Object.entries(field.constraints(name)),
-                    ),
-                ),
-                ...ObjectType.#throughIndexes(
-                    fields,
-                    ObjectPermissions.expressions(expanded.permissions ?? {}),
-                    constraints,
-                ),
-                ...constraints,
-            },
+            constraints: { ...Object.fromEntries(references), ...constraints },
         };
         const foreign = definition.mapping?.table;
         const traits = ObjectType.#traitsOf(definition);

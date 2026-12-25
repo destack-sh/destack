@@ -152,7 +152,7 @@ test("present an object", async () => {
             sort: ["rank"],
             columns: ["ownerId", "rank"],
         },
-        indexes: ["board_manager", "board_ownerId", "board_rank"],
+        indexes: ["board_manager", "board_ownerId", "board_owner_id", "board_rank"],
     });
 });
 
