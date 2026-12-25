@@ -4,6 +4,12 @@
     "role": "library",
     "language": "typescript",
     "runtimes": ["bun"],
+    "test": {
+        "databases": ["sqlite"],
+        "overrides": [
+            { "files": ["src/build/relation.test.ts"], "databases": ["sqlite", "postgresql"] }
+        ]
+    },
     "check": {
         "expect": [
             {

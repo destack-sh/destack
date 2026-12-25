@@ -43,16 +43,13 @@ const PACKAGES: readonly { readonly objects: Readonly<Record<string, ObjectType>
     workflowPackage,
 ];
 
-/** The databases the engine runs on. */
-const DIALECTS = ["sqlite", "postgresql"] as const;
-
-test.each(DIALECTS)("follow every relation through an index in %s", async (dialect) => {
+test("follow every relation through an index", async () => {
     // create the tables of every stored type
     const graph = new RelationGraph(PACKAGES.flatMap((each) => Object.values(each.objects)));
     const stored = graph.objects.filter(({ storage }) => storage === "durable");
     const tables = [...new Set(stored.map(({ table }) => table))];
     const environment = testSimulation().environment("relations");
-    const opened = await TestDatabase.create(tables, { dialect, environment, isMigrated: true });
+    const opened = await TestDatabase.create(tables, { environment, isMigrated: true });
     onTestFinished(() => opened.close());
 
     // list the columns of both ends of each relation
