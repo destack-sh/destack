@@ -17,7 +17,7 @@ import {
 const ANCHOR = "data-anchor";
 
 /** The events of a person moving on their own, which end following an entry's place. */
-const PERSON_EVENTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+export const PERSON_EVENTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
 /** Show the element of a key that is not in the document, such as a heading in a closed toggle. */
 export type AnchorReveal = (key: string) => void;

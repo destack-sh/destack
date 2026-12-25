@@ -6,7 +6,8 @@ import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { ActionRegistry, flush, For } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
-import { ObjectTableRow, ObjectTableValue } from "./object-table.tsx";
+import { ObjectTable, ObjectTableRow, ObjectTableRows, ObjectTableValue } from "./object-table.tsx";
+import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
 
 /** A class of a gym, with fields a menu asks for and structures it does not. */
 const lesson = defineObject(
@@ -78,4 +79,33 @@ test("show a structure as it is, beside the selects of other fields", async () =
         selects: [true, false, false],
         structures: ["Every week until Apr 28, 2027", "HallYard"],
     });
+});
+
+test("render the rows in view and some after them", () => {
+    // render a thousand lessons in a table with room for ten
+    const height = 41;
+    layOutElements({ client: 10 * height, scroll: 1000 * height });
+    layOutItems(() => height);
+    const rows = Array.from({ length: 1000 }, (_, index) => ({ ...ROW, id: String(index) }));
+    const { container } = render(
+        () => (
+            <ObjectTable object={lesson}>
+                <ObjectTableRows each={rows}>
+                    {(row) => (
+                        <ObjectTableRow object={lesson} row={row()}>
+                            <td>{row().level}</td>
+                        </ObjectTableRow>
+                    )}
+                </ObjectTableRows>
+            </ObjectTable>
+        ),
+        { actions: new ActionRegistry() },
+    );
+    flush();
+
+    // expect the ten and eight more
+    const shown = [...container.querySelectorAll("tr[data-anchor]")].map((row) =>
+        Number(row.getAttribute("data-anchor")),
+    );
+    expect(shown).toEqual(Array.from({ length: 18 }, (_, index) => index));
 });
