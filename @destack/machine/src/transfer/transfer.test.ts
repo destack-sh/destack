@@ -110,7 +110,6 @@ test("hand a database over", async () => {
         account.reference(Scope.universe.id, accountId),
         account.policy,
     );
-    await recordChain(universe.database, world);
     const registry = await TestDirectory.registry(
         universe.database,
         world,
@@ -122,6 +121,10 @@ test("hand a database over", async () => {
         await TestDirectory.writeMachine(universe.database, machine, accountId, null, clock);
     }
     await TestDirectory.writePlacement(universe.database, placement, clock);
+    await new TestAccess(universe.database, world).replicateScope(
+        space.reference(accountId, spaceId),
+        space.policy,
+    );
 
     // write keys to the space as its owner, and record each database's calls
     const events = new Map<DatabaseConnection, EventStore>([
