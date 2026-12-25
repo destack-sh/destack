@@ -78,6 +78,7 @@ const MCP_PATHS: ReadonlySet<string> = new Set([
 /** The universe's account pages: the names of Home's views, each answering at `/<name>`. */
 export const UNIVERSE_PAGES = {
     start: "start",
+    connect: "connect",
     signIn: "sign-in",
     signUp: "sign-up",
     signOut: "sign-out",
