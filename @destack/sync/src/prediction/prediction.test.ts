@@ -999,7 +999,10 @@ test("confirm in place a page whose rows differ when no higher layer reads its t
 
     // converge to the server's rows in place
     expect({
-        notes: await client.select({ id: note.id, title: note.title }).from(note),
+        notes: await client
+            .select({ id: note.id, title: note.title })
+            .from(note)
+            .orderBy(asc(note.id)),
         pending: await prediction.pending(client),
         layers: await prediction.layers(client),
         repredicted,
