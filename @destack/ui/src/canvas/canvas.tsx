@@ -1628,41 +1628,60 @@ function BoxView(properties: {
     );
 }
 
-/** Edit a shape's text in place, settling it when the editor loses focus. */
+/** Edit a shape's text in place, writing it as the person types. */
 function LabelEditor(properties: {
     readonly shape: CanvasShape;
     readonly canvas: CanvasState;
 }): JSX.Element {
     // grow a note or box to its text, from the height it had when the edit began
     const base = untrack(() => properties.shape);
-    const grown = (area: HTMLTextAreaElement): CanvasShape => {
+    const labeled = (area: HTMLTextAreaElement): CanvasShape => {
         // add the label's padding above and below to the text's own height
         const label = present(area.parentElement, "a label editor's label");
         const padding = getComputedStyle(label);
         const inset = parseFloat(padding.paddingBlockStart) + parseFloat(padding.paddingBlockEnd);
 
-        return CanvasState.grow({ ...base, label: area.value }, area.scrollHeight + inset);
+        // label the shape as it stands now
+        const { form, ...shape } = untrack(() => properties.shape);
+
+        // start from the first height, so a shorter text shrinks it again
+        const started =
+            "height" in form && "height" in base.form
+                ? { ...form, height: base.form.height }
+                : form;
+
+        return CanvasState.grow(
+            { ...shape, form: started, label: area.value },
+            area.scrollHeight + inset,
+        );
     };
 
-    // end the edit with the text and its height
-    const settle = (area: HTMLTextAreaElement): void => {
-        // stop editing with the grown shape
-        const { canvas } = properties;
-        const shape = grown(area);
-        canvas.edit(undefined);
+    // tell a text left empty
+    const isEmptied = (area: HTMLTextAreaElement) =>
+        base.form.kind === "text" && area.value.trim() === "";
 
-        // remove a text left empty, which shows nothing
-        if (shape.form.kind === "text" && shape.label.trim() === "") {
-            canvas.revert();
-            canvas.remove([shape.id]);
+    // write the text and its height
+    const write = (area: HTMLTextAreaElement): void => {
+        // show it in place
+        const { canvas } = properties;
+        canvas.preview([labeled(area)]);
+
+        // tell the owner, except of a text left empty
+        if (!isEmptied(area)) {
+            canvas.commit();
         }
-        // change the shape when its text or height differ
-        else if (JSON.stringify(shape) !== JSON.stringify(base)) {
-            canvas.change(shape);
-        }
-        // drop the preview otherwise
-        else {
-            canvas.revert();
+    };
+
+    // end the edit, and remove a text left empty
+    const settle = (area: HTMLTextAreaElement): void => {
+        // stop editing, on the shape as written
+        const { canvas } = properties;
+        canvas.edit(undefined);
+        canvas.revert();
+
+        // remove an empty text, which shows nothing
+        if (isEmptied(area)) {
+            canvas.remove([base.id]);
         }
     };
 
@@ -1672,7 +1691,7 @@ function LabelEditor(properties: {
             rows={1}
             value={untrack(() => properties.shape.label)}
             ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
-            onInput={(event) => properties.canvas.preview([grown(event.currentTarget)])}
+            onInput={(event) => write(event.currentTarget)}
             onBlur={(event) => settle(event.currentTarget)}
             onKeyDown={(event) => {
                 // write on in the next note: across with Tab, down with Control or Command and Enter

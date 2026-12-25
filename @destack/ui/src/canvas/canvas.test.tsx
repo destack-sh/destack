@@ -204,6 +204,84 @@ test("write a new note on while its owner's shapes catch up", async () => {
     ]);
 });
 
+test("write a label while the person types it", async () => {
+    // keep the shapes as an owner that applies each change at once
+    const text: CanvasShape = { ...boxAt(100), id: "text", form: { kind: "text", width: 40 } };
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([boxAt(0), text]);
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    const { container } = render(() => (
+        <Canvas
+            shapes={shapes()}
+            name="Plan"
+            newId={() => "copy"}
+            onShapesChange={({ updated, removed }) => {
+                const changed = new Map(updated.map((shape) => [shape.id, shape]));
+                setShapes((all) =>
+                    all
+                        .filter(({ id }) => !removed.includes(id))
+                        .map((shape) => changed.get(shape.id) ?? shape),
+                );
+
+                return new Submission(Promise.resolve(), Promise.resolve());
+            }}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+            </CanvasViewport>
+            <Reader />
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+    const labels = () => shapes().map(({ id, x, label }) => [id, x, label]);
+    const type = async (label: string) => {
+        const editor = present(container.querySelector("textarea"), "the label's editor");
+        editor.value = label;
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        await settle();
+
+        return editor;
+    };
+
+    // type into the box, which another person moves meanwhile
+    state.edit("box");
+    flush();
+    await type("Re");
+    const typed = labels();
+    setShapes((all) => all.map((shape) => (shape.id === "box" ? { ...shape, x: 50 } : shape)));
+    await settle();
+    await type("Release");
+    const written = labels();
+
+    // empty the text, then leave it
+    state.edit("text");
+    flush();
+    const editor = await type("");
+    const emptied = labels();
+    editor.dispatchEvent(new FocusEvent("blur"));
+    await settle();
+
+    expect({ typed, written, emptied, left: labels() }).toEqual({
+        typed: [
+            ["box", 0, "Re"],
+            ["text", 100, "box"],
+        ],
+        written: [
+            ["box", 50, "Release"],
+            ["text", 100, "box"],
+        ],
+        emptied: [
+            ["box", 50, "Release"],
+            ["text", 100, "box"],
+        ],
+        left: [["box", 50, "Release"]],
+    });
+});
+
 /** A pointer's place on the view, with the points a device read or a browser predicts. */
 interface Touch {
     /** The pointer. */
