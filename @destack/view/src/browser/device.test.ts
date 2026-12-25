@@ -1,6 +1,7 @@
 import { principal } from "@destack/access";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { schema } from "@destack/schema";
+import { ObjectError } from "@destack/object/error";
+import { Digest, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -37,4 +38,39 @@ test("share a device with the views of its person alone", async () => {
         device.sharesUser({ ...context, installation }),
         device.sharesUser({ ...context, user }),
     ]).toEqual([true, false]);
+});
+
+test("leave the device to a later page on another platform", async () => {
+    // start the device of a page, then of a later one whose build another platform links
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const worker = new URL("https://home.example.test/worker.js");
+    simulation.workers.define(worker, (scope) => {
+        const answers = ["serving", "closed"];
+        scope.addEventListener("message", () => scope.postMessage({ kind: answers.shift() }));
+    });
+    const { context } = testMount(null);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const start = (link: Digest) =>
+        PageDevice.start(
+            worker,
+            { ...context, link },
+            { root: "https://home.example.test", session: null },
+            Promise.resolve(undefined),
+            environment,
+        );
+    const earlier = start(Digest.parse("a".repeat(64)));
+    onTestFinished(() => earlier.close());
+    await simulation.sleep(1);
+    const later = start(Digest.parse("b".repeat(64)));
+    onTestFinished(() => later.close());
+
+    // expect the earlier page to leave its device to the later one
+    const name = `${context.installation.id}.${context.user.id}`;
+    await expect(earlier.election.failed).rejects.toEqual(
+        ObjectError.of(
+            "BUILD_CONFLICT",
+            `cannot lead device '${name}': a later page runs build '${"b".repeat(64)}'`,
+        ),
+    );
 });

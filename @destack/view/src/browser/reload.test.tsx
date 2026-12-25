@@ -161,11 +161,6 @@ function play(): () => void {
     return () => audio.remove();
 }
 
-/** Open a reload stream that sends nothing. */
-async function idle(): Promise<Response> {
-    return new Response(new ReadableStream<Uint8Array>());
-}
-
 /** Serve another build to a visited page, then clear it and hide it. */
 async function outdate({
     isHidden = false,
@@ -191,14 +186,15 @@ async function outdate({
     const closing = new AbortController();
     if (isAccompanied) {
         const other = browsers.environment("other");
-        const standing = new PageUpdate({ ...other, network: { ...other.network, fetch: idle } });
-        standing.follow("https://app.test/other", "build-1", "2026.12.1", closing.signal);
+        void new PageUpdate(other).stand(closing.signal);
     }
 
     // serve another build
     const network = { ...browser.network, fetch: async () => new Response(CHANGE) };
     const update = new PageUpdate({ ...browser, network });
-    update.follow("https://app.test/reload", "build-1", "2026.12.1", new AbortController().signal);
+    const { signal } = new AbortController();
+    void update.stand(signal);
+    update.follow("https://app.test/reload", "build-1", "2026.12.1", signal);
     await simulation.wait(simulation.clock.sleep(1));
     const atOnce = navigation.loads.length;
     const isOffered = update.isOutdated();
@@ -264,4 +260,31 @@ test("leave a page that stops while it looks for other pages", async () => {
         loads: browser.navigation.loads,
         isOffered: update.isOutdated(),
     }).toEqual({ isStopped: true, loads: [], isOffered: false });
+});
+
+test("offer the reload for an app opened again", async () => {
+    // follow an app's build until the person closes the app
+    await using simulation = testSimulation();
+    const browser = new BrowserSimulation(simulation).environment("page");
+    const frames = [KEEPALIVE, CHANGE];
+    const network = {
+        ...browser.network,
+        fetch: async () => new Response(frames.shift()),
+    };
+    const update = new PageUpdate({ ...browser, network });
+    const closing = new AbortController();
+    update.follow("https://app.test/reload", "build-1", "2026.12.1", closing.signal);
+    await simulation.wait(simulation.clock.sleep(1));
+    closing.abort();
+    const isOfferedClosed = update.isOutdated();
+
+    // open the same build again, which the origin replaced since
+    const { signal } = new AbortController();
+    update.follow("https://app.test/reload", "build-1", "2026.12.1", signal);
+    await simulation.wait(simulation.clock.sleep(1));
+
+    expect({ isOfferedClosed, isOffered: update.isOutdated() }).toEqual({
+        isOfferedClosed: false,
+        isOffered: true,
+    });
 });

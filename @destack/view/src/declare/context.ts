@@ -37,7 +37,7 @@ export const WINDOW_PARAMETER = "window";
 /** The query parameter of a page naming the lowest level its console logs, such as `debug`. */
 export const LOG_PARAMETER = "log";
 
-/** The query parameter of a reload stream with the image of the page's build. */
+/** The query parameter with the link of the page's build, as a reload stream compares it. */
 export const BUILD_PARAMETER = "build";
 
 /** The query parameters of a scenario page's address, beside the page it shows. */
@@ -90,6 +90,8 @@ const viewContext = schema.object({
     view: DeclarationName,
     /** The image of the build the page was served from. */
     build: Digest,
+    /** The build's image as its machine links it to the platform, whose modules the page runs. */
+    link: Digest,
     /** The route path the page serves below, empty at its installation's own origin. */
     base: schema.string().regex(/^(?:\/[^\s?#/]+)*$/u),
     /** The path the view's routes sit below: the base, then the view's path for a named view. */
