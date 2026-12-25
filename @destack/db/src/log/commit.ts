@@ -981,9 +981,14 @@ export class Transaction {
     read<Definition extends Table>(
         table: Definition,
     ): RelationalQueryBuilder<Definition, SelectRecord<Definition>> {
+        // write each query on records as one on rows
+        const definition = table[TABLE];
+
         return new RelationalQueryBuilder(
             table,
-            async (query) => {
+            async (options) => {
+                // record the read of the rows
+                const query = definition.query(options);
                 const { where = {} } = query;
                 this.reads.rows(table, where);
 
@@ -994,8 +999,9 @@ export class Transaction {
 
                 return this.#row(table, key);
             },
-            async (where) => {
+            async (condition) => {
                 // record the existence check, using a point read for a single key
+                const where = definition.condition(condition);
                 this.reads.exists(table, where);
                 const split = Key.split(table, where);
                 if (split !== undefined) {

@@ -323,11 +323,14 @@ export class Snapshot {
 
     /** Read a table's logged images as of the position, recording each read. */
     read<Definition extends Table>(table: Definition): RelationalQueryBuilder<Definition> {
+        // write each query on records as one on rows
+        const definition = table[TABLE];
+
         return new RelationalQueryBuilder(
             table,
-            (query) => this.rows(table, query),
+            (query) => this.rows(table, definition.query(query)),
             (key) => this.row(table, key),
-            (where) => this.exists(table, where),
+            (where) => this.exists(table, definition.condition(where)),
         );
     }
 

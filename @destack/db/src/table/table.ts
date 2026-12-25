@@ -1,4 +1,5 @@
 import { SQL, sql, type SQLWrapper } from "../sql/index.ts";
+import type { QueryOptions } from "../query/option.ts";
 import type { Statement } from "../query/statement.ts";
 import {
     bigint,
@@ -1071,6 +1072,15 @@ export class TableDefinition<
                 direction,
             ]),
         );
+    }
+
+    /** Write a query on records as one on rows, each composite on its columns. */
+    query({ where, orderBy, limit }: QueryOptions): QueryOptions {
+        return {
+            ...(where === undefined ? {} : { where: this.condition(where) }),
+            ...(orderBy === undefined ? {} : { orderBy: this.order(orderBy) }),
+            ...(limit === undefined ? {} : { limit }),
+        };
     }
 
     /** Write a condition on records as one on rows, each composite's entry on its columns. */
