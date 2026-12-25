@@ -47,7 +47,7 @@ export function createMcpHandler(
 
 ### Server
 
-`McpServer` serves seven generic tools (`spaces`, `describe`, `search`, `find`, `get`, `query`, `call`) and `destack://{space}/{package}/{object}/{id}` resources over any `McpBackend`.
+`McpServer` serves eight generic tools (`spaces`, `describe`, `search`, `find`, `get`, `query`, `call`, and `destroy` for the methods that remove an object for good, which `call` refuses) and `destack://{space}/{package}/{object}/{id}` resources over any `McpBackend`.
 Its `call` takes one call, or several as one change, which `undo` on the first object takes back by the answer's `request`:
 
 ```json

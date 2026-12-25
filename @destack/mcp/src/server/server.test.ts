@@ -215,7 +215,7 @@ test("list tools, those that only read on a read-only server", async () => {
     });
 
     expect([await toolNames(server), await toolNames(reading), refused?.result]).toEqual([
-        [...READ_TOOLS, "call"],
+        [...READ_TOOLS, "call", "destroy"],
         READ_TOOLS,
         {
             isError: true,
@@ -268,10 +268,12 @@ test("describe a space, an object and a method", async () => {
         "call": [
           "create",
           "update",
-          "delete",
           "detach",
           "attach",
           "undo",
+        ],
+        "destroy": [
+          "delete",
         ],
         "fields": {
           "createdAt": "time",
@@ -496,6 +498,51 @@ test("run several calls as one change", async () => {
         new TypeError(
             "BAD_REQUEST: method 'update' on 'card' is invalid: takes the object's 'id' beside 'input'",
         ),
+    );
+});
+
+test("destroy an object for good, refusing to call it", async () => {
+    // create a board, then call its delete alone and after another call
+    const { server } = await openMcp();
+    const create = { object: "board", method: "create", input: { title: "Launch" } };
+    await callTool(server, "call", create);
+    const remove = { object: "board", method: "delete", id: "Launch" };
+    const refusal = (given: JsonObject) =>
+        callTool(server, "call", given).then(
+            () => "called",
+            (error: unknown) => (error instanceof Error ? error.message : "unknown"),
+        );
+    const boards = async () =>
+        schema
+            .looseObject({ items: schema.array(schema.looseObject({ title: schema.string() })) })
+            .parse(await callTool(server, "find", { object: "board" }))
+            .items.map(({ title }) => title);
+    const other = { ...create, as: "rest", input: { title: "Rest" } };
+
+    // refuse each by what it removes, writing nothing
+    expect([
+        await refusal(remove),
+        await refusal({ calls: [other, remove] }),
+        await refusal({ calls: [other, { ...remove, id: "$rest" }] }),
+        await boards(),
+    ]).toEqual([
+        "BAD_REQUEST: method 'delete' on 'board' is invalid: removes 'Launch' for good, run it with 'destroy'",
+        "BAD_REQUEST: calls[1]: method 'delete' on 'board' is invalid: removes 'Launch' for good, run it with 'destroy'",
+        "BAD_REQUEST: calls[1]: method 'delete' on 'board' is invalid: removes 'board' for good, run it with 'destroy'",
+        ["Launch"],
+    ]);
+
+    // describe its tool, and remove the board with it
+    const { tool } = schema
+        .looseObject({ tool: schema.string() })
+        .parse(await callTool(server, "describe", { object: "board", method: "delete" }));
+    await callTool(server, tool, remove);
+    expect([tool, await boards()]).toEqual(["destroy", []]);
+
+    // refuse to destroy with a method that changes an object
+    await callTool(server, "call", create);
+    await expect(callTool(server, "destroy", { ...create, id: "Launch" })).rejects.toThrow(
+        new TypeError("BAD_REQUEST: method 'create' on 'board' is invalid: run it with 'call'"),
     );
 });
 

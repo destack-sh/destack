@@ -156,7 +156,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     {
         name: "call",
         description:
-            "Run a mutating object method (create, update, delete, or custom action). Inputs take the words objects are read in: titles, @handles, days such as @friday, and Markdown. Pass 'calls' to run several as one change, all or none; a call named with 'as': 'a' is '$a' in later ones. 'undo' on the first object takes the whole change back by its 'request'.",
+            "Run a mutating object method (create, update, move to the trash, or custom action). Inputs take the words objects are read in: titles, @handles, days such as @friday, and Markdown. Pass 'calls' to run several as one change, all or none; a call named with 'as': 'a' is '$a' in later ones. 'undo' on the first object takes the whole change back by its 'request'.",
         inputSchema: {
             type: "object",
             properties: {
@@ -175,6 +175,27 @@ export const MCP_TOOLS: readonly McpTool[] = [
                 space: { type: "string", description: "Space address or identifier (optional)." },
                 input: { type: "object", description: "Method input fields." },
             },
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    {
+        name: "destroy",
+        description:
+            "Run a method that removes an object for good, one 'describe' lists under 'destroy'. Nothing brings it back: ask the person first, with the object's title.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                object: {
+                    type: "string",
+                    description: "Object name, optionally qualified as <package>:<object>.",
+                },
+                method: { type: "string", description: "Method name." },
+                id: { type: "string", description: "Object identifier or key." },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+                input: { type: "object", description: "Method input fields." },
+            },
+            required: ["object", "method", "id"],
             additionalProperties: false,
         },
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
@@ -243,7 +264,7 @@ const GetInput = schema.object({
     space: schema.string().min(1).exactOptional(),
 });
 
-/** Input schema for `query` and `call` tool input. */
+/** Input schema for `query`, `call` and `destroy` tool input. */
 const CallInput = schema.object({
     object: schema.string().min(1),
     method: schema.string().min(1),
@@ -272,7 +293,7 @@ const CallsInput = schema.union([
 export interface McpServerOptions {
     /** The identity advertised during `initialize`. */
     readonly identity?: McpIdentity;
-    /** Whether mutating `call` invocations are hidden and refused. */
+    /** Whether the tools that write are hidden and refused. */
     readonly isReadOnly?: boolean;
     /** Optional instructions override injected into `initialize`. */
     readonly instructions?: string;
@@ -284,7 +305,7 @@ export class McpServer {
     readonly #backend: McpBackend;
     /** The identity advertised during `initialize`. */
     readonly #identity: McpIdentity;
-    /** Whether mutating `call` invocations are hidden and refused. */
+    /** Whether the tools that write are hidden and refused. */
     readonly #isReadOnly: boolean;
     /** Optional static instructions override for `initialize`. */
     readonly #instructions: string | undefined;
@@ -357,10 +378,10 @@ export class McpServer {
         else if (method === "ping") {
             return {};
         }
-        // list the fixed generic Destack tools (omitting `call` in read-only mode)
+        // list the fixed generic Destack tools, those that only read in read-only mode
         else if (method === "tools/list") {
             const tools = this.#isReadOnly
-                ? MCP_TOOLS.filter((tool) => tool.name !== "call")
+                ? MCP_TOOLS.filter((tool) => tool.annotations?.readOnlyHint === true)
                 : MCP_TOOLS;
 
             return { tools: tools.map((tool) => toolToJson(tool)) };
@@ -459,16 +480,22 @@ export class McpServer {
 
                 return okResult({ result: await this.#backend.query(parsed) });
             }
-            // run a mutating object method (refused in read-only mode)
+            // refuse a tool that writes in read-only mode
+            else if (this.#isReadOnly && (name === "call" || name === "destroy")) {
+                return {
+                    isError: true,
+                    content: [{ type: "text", text: "FORBIDDEN: this MCP endpoint is read-only" }],
+                };
+            }
+            // run a method that removes an object for good
+            else if (name === "destroy") {
+                const parsed = parseInput(CallInput, toolInput);
+                const { request, results } = await this.#backend.destroy(parsed);
+
+                return okResult({ request, result: results[0] ?? null });
+            }
+            // run a mutating object method
             else if (name === "call") {
-                if (this.#isReadOnly) {
-                    return {
-                        isError: true,
-                        content: [
-                            { type: "text", text: "FORBIDDEN: this MCP endpoint is read-only" },
-                        ],
-                    };
-                }
                 const parsed = parseInput(CallsInput, toolInput);
 
                 // answer several calls by a list
