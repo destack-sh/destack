@@ -3469,10 +3469,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // derive an action setting each input people set, left out by the declared ones
         const setters = this.derived.setters();
         const set = [...setters].flatMap(([input, action]) => {
-            // take each setter no declared action replaces
+            // take each setter no declared action replaces, and whose value a menu asks for
             const method = updates.get(input);
             const isOffered =
                 !named.has(action.name) &&
+                action.inputs.find(({ name }) => name === input)?.isAsked === true &&
                 rows.every((row) => this.isChangeable(row, { field: input })) &&
                 (method === undefined ||
                     rows.every((row) => this.#runsOn(method, row, context.moment.now)));
