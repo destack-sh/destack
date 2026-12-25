@@ -5,7 +5,7 @@ import { MachineError } from "@destack/machine/error";
 import { Loopback, MachineHome } from "@destack/machine/process";
 import { Bookmark } from "@destack/object/client";
 import { UpdateError } from "@destack/update";
-import { TEST_TIERS, type TestTier } from "@destack/test/config";
+import { TEST_TIERS, TestCode, type TestTier } from "@destack/test/config";
 import { PackageName } from "@destack/package";
 import { Toolchain } from "@destack/package/toolchain";
 import { present } from "@destack/schema";
@@ -177,8 +177,10 @@ export const testCommand: CommandBody = {
         const { environment } = context;
         await LocalBuildStore.collect(await LocalBuildStore.userRoot(environment), environment);
 
-        // refuse a run with failures
-        if (code !== 0) {
+        // refuse a pattern without a test, and a run with failures
+        if (code === TestCode.unmatched && grep !== undefined) {
+            throw CliError.of("TEST_INVALID", `test is invalid: no test ran for '${grep}'`);
+        } else if (code !== TestCode.passed) {
             throw CliError.of("TEST_INVALID", `test is invalid: the run exited with ${code}`);
         }
     },
