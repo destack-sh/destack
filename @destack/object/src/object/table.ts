@@ -226,7 +226,9 @@ export const ObjectTable = {
         const options = traits.find((applied) => applied.trait === controlled)?.options;
         const finalizers = options === undefined ? [] : Controlled.declared(options).finalizers;
 
-        return new ObjectLifecycle(definition, finalizers);
+        return new ObjectLifecycle(definition, finalizers, () => {
+            throw new TypeError(`the table of '${definition.name}' is unavailable: not built yet`);
+        });
     },
 
     /** Read the partial condition of a unique key: the rows it covers, none when it covers all. */

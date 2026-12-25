@@ -3,6 +3,7 @@ import { TaskGroup } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, definePackage, expiring, field, shareable } from "../index.ts";
 import { METHOD_KINDS } from "../method/kind.ts";
@@ -36,7 +37,7 @@ const vouchersPackage = definePackage({
 
 test("allow methods by phase", () => {
     // list the kinds each phase allows from outside the package, as reads and as writes
-    const lifecycle = new ObjectLifecycle({}, []);
+    const { lifecycle } = objectPackage.objects.revision;
     const phases: ObjectPhase[] = [
         "deleting",
         "trashed",
@@ -89,6 +90,7 @@ test("list the kinds leaving each phase and lock its objects", () => {
     const lifecycle = new ObjectLifecycle(
         { trashable: { within: { days: 30 }, by: "write" }, archivable: { by: "write" } },
         [],
+        () => voucher.table,
     );
     const rows: readonly [ObjectPhase, Readonly<Record<string, unknown>>][] = [
         ["trashed", { deletedAt: 0 }],
@@ -106,6 +108,57 @@ test("list the kinds leaving each phase and lock its objects", () => {
         { phase: "trashed", exits: ["restore", "purge"], isLocked: true },
         { phase: "archived", exits: ["unarchive"], isLocked: true },
         { phase: "live", exits: [], isLocked: false },
+    ]);
+});
+
+test("expire stored rows and client rows by a rule's condition", () => {
+    // expire the closed papers of one owner, a week after they were due
+    const owner = principal.user.reference(Scope.universe.id, users.alice);
+    const paper = defineObject(
+        {
+            name: "paper",
+            plural: "papers",
+            title: t`${plural(argument("count"), { one: "paper", other: "papers" })}`,
+            scope: [principal.space],
+            fields: {
+                owner: field.subject(),
+                dueAt: field.time(),
+                closedAt: field.time().optional(),
+            },
+            traits: [
+                expiring([
+                    {
+                        after: { days: 7 },
+                        from: "dueAt",
+                        where: { owner: { id: owner.id }, closedAt: { gte: DAY } },
+                    },
+                ]),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    // decide each row as its table stores it, as a call reads it, and as a client has it
+    const other = principal.user.reference(Scope.universe.id, users.bob);
+    const papers = [
+        { owner, dueAt: 0, closedAt: DAY },
+        { owner, dueAt: 0, closedAt: 0 },
+        { owner, dueAt: 0, closedAt: null },
+        { owner: other, dueAt: 0, closedAt: DAY },
+        { owner, dueAt: 2 * DAY, closedAt: DAY },
+    ];
+    const phases = papers.map((record) => {
+        const stored = Table.values(paper.table, record);
+        const shown = Table.json(paper.table, record);
+
+        return [stored, record, shown].map((row) => paper.lifecycle.phase(row, 8 * DAY));
+    });
+    expect(phases).toEqual([
+        ["expired", "expired", "expired"],
+        ["live", "live", "live"],
+        ["live", "live", "live"],
+        ["live", "live", "live"],
+        ["live", "live", "live"],
     ]);
 });
 

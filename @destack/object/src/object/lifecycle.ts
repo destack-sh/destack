@@ -1,5 +1,5 @@
-import type { OpenCondition } from "@destack/db";
-import { Duration, present, schema } from "@destack/schema";
+import { Condition, type OpenCondition, Row, Table } from "@destack/db";
+import { Duration, JsonValue, present, schema } from "@destack/schema";
 import { METHOD_KINDS, type MethodKind } from "../method/kind.ts";
 import type { ObjectTraits } from "./object.ts";
 import type { ExpiryRule } from "../trait/expiring.ts";
@@ -86,9 +86,17 @@ export class ObjectLifecycle<Permissions extends string = string> {
     readonly suspendable: SuspendableDefinition<Permissions> | undefined;
     /** Who saves the objects as templates, for templated objects. */
     readonly templated: TraitPermission<Permissions> | undefined;
+    /** Read the type's table, which the expiry rules' conditions compare. */
+    readonly #table: () => Table;
+    /** The compiled condition of each expiry rule that has one. */
+    readonly #matchers = new Map<ExpiryRule, ReturnType<typeof Condition.matcher>>();
 
-    /** Read a type's lifecycle from its declared traits and its controller's finalizers. */
-    constructor(traits: PhaseTraits<Permissions>, finalizers: readonly string[]) {
+    /** Read a type's lifecycle from its traits, its controller's finalizers and its table. */
+    constructor(
+        traits: PhaseTraits<Permissions>,
+        finalizers: readonly string[],
+        table: () => Table,
+    ) {
         // read the phase traits and the finalizers
         this.trashable = traits.trashable;
         this.archivable = traits.archivable;
@@ -96,6 +104,7 @@ export class ObjectLifecycle<Permissions extends string = string> {
         this.finalizers = finalizers;
         this.suspendable = traits.suspendable;
         this.templated = traits.templated;
+        this.#table = table;
     }
 
     /** The phases the type's traits allow, in order of precedence. */
@@ -165,7 +174,7 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return this.phases.includes("template") && mark !== undefined && mark !== null;
     }
 
-    /** Read the phase of a row at a time: the first one the row is in. */
+    /** Read the phase of a row, with the fields its expiry rules compare: the first it is in. */
     phase(row: Readonly<Record<string, unknown>>, now: number): ObjectPhase {
         const found = this.phases.find((phase) => this.#is(phase, row, now));
 
@@ -229,12 +238,14 @@ export class ObjectLifecycle<Permissions extends string = string> {
 
     /** Report whether a row is in a phase at a time. */
     #is(phase: ObjectPhase, row: Readonly<Record<string, unknown>>, now: number): boolean {
-        // expire by any rule whose window passed
+        // expire by any rule that applies and whose window passed
         if (phase === "expired") {
             return (this.expiring ?? []).some((rule) => {
                 const from = row[rule.from];
+                const isPast =
+                    typeof from === "number" && from <= now - Duration.milliseconds(rule.after);
 
-                return typeof from === "number" && from <= now - Duration.milliseconds(rule.after);
+                return isPast && this.#applies(rule, row);
             });
         }
         // take live always, as the last phase
@@ -248,6 +259,29 @@ export class ObjectLifecycle<Permissions extends string = string> {
             return mark !== undefined && mark !== null;
         }
     }
+
+    /** Report whether an expiry rule applies to a row, by its condition. */
+    #applies(rule: ExpiryRule, row: Readonly<Record<string, unknown>>): boolean {
+        // apply a rule without a condition to every row
+        if (rule.where === undefined) {
+            return true;
+        }
+
+        // compile the condition once
+        const table = this.#table();
+        const matches =
+            this.#matchers.get(rule) ?? Condition.matcher(rule.where, table, refuseVariable);
+        this.#matchers.set(rule, matches);
+
+        return matches(JsonValue.object(Table.record(table, Row.parse(row))));
+    }
+}
+
+/** Refuse a variable in an expiry rule's condition, which reads only its object. */
+function refuseVariable(variable: string): never {
+    throw new TypeError(
+        `variable '${variable}' is invalid: an expiry rule's condition reads only its object`,
+    );
 }
 
 /** Report whether a column marks a phase. */

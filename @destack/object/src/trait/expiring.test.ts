@@ -13,7 +13,7 @@ import { TestDatabase } from "@destack/db/test";
 import { none, permission, principal, relation, universe } from "@destack/access";
 import { eq, defineDatabase, Table } from "@destack/db";
 import { schema, Uuid } from "@destack/schema";
-import { Scope, RequestId } from "@destack/sync";
+import { type Call, Scope, RequestId } from "@destack/sync";
 import { Replica } from "@destack/sync/dataflow";
 import { defineObject, definePackage, field, expiring } from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -152,6 +152,44 @@ test("remove expired objects", async () => {
         [recent],
         [],
     ]);
+});
+
+test("change an object that a rule's condition leaves out", async () => {
+    // serve frank's space
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(alertDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    await openSpace(database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([alert]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: alert.package },
+    });
+    const { clock } = world;
+    const start = clock.now();
+    const run = async <Result>(call: Call<Result>) => {
+        const access = userContext(users.frank, spaceId, { environment: world }).access();
+        const [result] = await store.mutate(access, { id: RequestId.create(world), calls: [call] });
+
+        return result;
+    };
+
+    // read an alert after 170 days, then rename it once unread ones of its age expired
+    const { id } = await run(alert.call("create", { spaceId, title: "Disk" }));
+    await simulation.jump(start + 170 * DAY);
+    await run(alert.call("update", { spaceId, id, readAt: clock.now() }));
+    await simulation.jump(start + 185 * DAY);
+    const renamed = await run(alert.call("update", { spaceId, id, title: "Disk full" }));
+    expect(renamed.title).toEqual("Disk full");
 });
 
 test("leave replicated expiry to home", async () => {

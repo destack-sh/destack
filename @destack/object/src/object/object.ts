@@ -1885,7 +1885,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** How the objects are deleted, archived, expired, suspended and templated. */
     get lifecycle(): ObjectLifecycle<Configuration["permissions"]> {
-        this.#lifecycle ??= new ObjectLifecycle(this.declared, this.finalizers);
+        this.#lifecycle ??= new ObjectLifecycle(this.declared, this.finalizers, () => this.table);
 
         return this.#lifecycle;
     }
