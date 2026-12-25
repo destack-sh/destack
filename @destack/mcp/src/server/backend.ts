@@ -59,6 +59,9 @@ const RowPage = schema.object({
     cursor: schema.string().nullable(),
 });
 
+/** The identifier of an object and its title, as `ObjectFormat.heading` writes them. */
+const HEADING = schema.object({ id: schema.string(), title: schema.string().exactOptional() });
+
 /** A Destack space accessible to the caller. */
 export interface McpSpace {
     /** The space identifier. */
@@ -133,7 +136,7 @@ export interface McpGetInput {
     readonly space?: string;
 }
 
-/** Input for calling a read query or write mutation via `query` / `call`. */
+/** Input for calling a method via `query`, `call` or `destroy`. */
 export interface McpCallInput {
     /** The object name, optionally qualified as `<package>:<object>`. */
     readonly object: string;
@@ -157,7 +160,7 @@ export interface McpCallsInput {
     readonly calls: readonly McpCallInput[];
 }
 
-/** The answer of `McpBackend.call`. */
+/** The answer of `McpBackend.call` and `McpBackend.destroy`. */
 export interface McpCallsResult {
     /** The change's identifier, which the first object's `undo` takes back. */
     readonly request: string;
@@ -183,9 +186,17 @@ export interface McpBackend {
     readonly query: (input: McpCallInput) => Promise<JsonValue>;
     /** Run mutating object methods as one change, all or none. */
     readonly call: (input: McpCallsInput) => Promise<McpCallsResult>;
+    /** Run one method that removes an object for good. */
+    readonly destroy: (input: McpCallInput) => Promise<McpCallsResult>;
     /** Read a `destack://<space>/<package>/<object>/<id>` resource. */
     readonly readResource: (uri: string) => Promise<McpResourceContent>;
 }
+
+/** The tools that run a method: one that reads, one that changes, one that removes for good. */
+const METHOD_TOOLS = ["query", "call", "destroy"] as const;
+
+/** The tool that runs a method. */
+type MethodTool = (typeof METHOD_TOOLS)[number];
 
 /** Parsed segments of a `destack://<space>/<package>/<object>/<id>` resource URI. */
 export interface ResourceUri {
@@ -310,12 +321,12 @@ export class SpaceMcpBackend implements McpBackend {
         // describe the input of one method, a line for each that takes a word
         const type = this.#resolve(input.object);
         if (input.method !== undefined) {
-            const { mutates } = this.#resolveMethod(type, input.method);
+            this.#resolveMethod(type, input.method);
 
             return {
                 object: type.name,
                 method: input.method,
-                tool: mutates ? "call" : "query",
+                tool: toolOf(type, input.method),
                 input: this.#inputs(type, input.method, await this.#flags(type, input.method)),
             };
         }
@@ -327,8 +338,12 @@ export class SpaceMcpBackend implements McpBackend {
             object: type.name,
             package: type.package.name,
             fields: fieldsOf(type),
-            query: methods.filter((name) => !type.method(name).mutates),
-            call: methods.filter((name) => type.method(name).mutates),
+            ...Object.fromEntries(
+                METHOD_TOOLS.map((tool) => [
+                    tool,
+                    methods.filter((name) => toolOf(type, name) === tool),
+                ]),
+            ),
         };
     }
 
@@ -409,16 +424,11 @@ export class SpaceMcpBackend implements McpBackend {
 
     /** Invoke a read-only object method. */
     async query(input: McpCallInput): Promise<JsonValue> {
-        // verify space, resolve the method, and refuse mutating methods on the read-only query tool
+        // verify space, resolve the method, and refuse one another tool runs
         this.#requireSpace(input.space);
         const type = this.#resolve(input.object);
         const declared = this.#resolveMethod(type, input.method);
-        if (declared.mutates) {
-            throw McpError.of(
-                "METHOD_INVALID",
-                `method '${input.method}' on '${type.name}' is invalid: mutating methods require 'call'`,
-            );
-        }
+        await this.#requireTool(type, input.method, "query");
         SpaceMcpBackend.#requireTarget(type, declared, input);
         const { read } = await this.#read(type, input, new Map());
         const target = input.id === undefined ? undefined : await this.#locate(type, input.id);
@@ -435,7 +445,23 @@ export class SpaceMcpBackend implements McpBackend {
     }
 
     /** Invoke mutating object methods as one change, all or none. */
-    async call({ space, calls: inputs }: McpCallsInput): Promise<McpCallsResult> {
+    async call(input: McpCallsInput): Promise<McpCallsResult> {
+        return await this.#change(input, "call");
+    }
+
+    /** Invoke one method that removes an object for good. */
+    async destroy({ space, ...call }: McpCallInput): Promise<McpCallsResult> {
+        return await this.#change(
+            { ...(space === undefined ? {} : { space }), calls: [call] },
+            "destroy",
+        );
+    }
+
+    /** Run the calls of one tool as one change. */
+    async #change(
+        { space, calls: inputs }: McpCallsInput,
+        tool: MethodTool,
+    ): Promise<McpCallsResult> {
         // refuse another space
         this.#requireSpace(space);
 
@@ -445,7 +471,7 @@ export class SpaceMcpBackend implements McpBackend {
         for (const [index, input] of inputs.entries()) {
             // refuse by the position of the call
             try {
-                writes.push(await this.#prepare(input, created));
+                writes.push(await this.#prepare(input, created, tool));
             } catch (error) {
                 throw refusalAt(error, inputs.length > 1 ? index : undefined);
             }
@@ -601,26 +627,60 @@ export class SpaceMcpBackend implements McpBackend {
         }
     }
 
-    /** Read a mutating call's words, and name the object it creates for later calls. */
-    async #prepare(input: McpCallInput, created: Map<string, ObjectReference>): Promise<McpWrite> {
-        // resolve the method, and refuse read-only methods on the mutating call tool
-        const type = this.#resolve(input.object);
-        const declared = this.#resolveMethod(type, input.method);
-        if (!declared.mutates) {
+    /** Refuse a method another tool runs, telling what it removes for good. */
+    async #requireTool(
+        type: ObjectType,
+        method: string,
+        tool: MethodTool,
+        target?: ObjectReference,
+    ): Promise<void> {
+        // take a method of the tool
+        const needed = toolOf(type, method);
+        if (needed === tool) {
+            return;
+        }
+
+        // tell what a method removes for good, by its title where one is stored
+        if (needed === "destroy") {
+            const heading =
+                target === undefined
+                    ? HEADING.parse({ id: type.name })
+                    : HEADING.parse(this.#format.heading(type, await this.#row(type, target.id)));
             throw McpError.of(
                 "METHOD_INVALID",
-                `method '${input.method}' on '${type.name}' is invalid: read-only methods require 'query'`,
+                `method '${method}' on '${type.name}' is invalid: removes '${heading.title ?? heading.id}' for good, run it with 'destroy'`,
             );
         }
+        // tell the tool of any other
+        else {
+            throw McpError.of(
+                "METHOD_INVALID",
+                `method '${method}' on '${type.name}' is invalid: run it with '${needed}'`,
+            );
+        }
+    }
+
+    /** Read a mutating call's words, and name the object it creates for later calls. */
+    async #prepare(
+        input: McpCallInput,
+        created: Map<string, ObjectReference>,
+        tool: MethodTool,
+    ): Promise<McpWrite> {
+        // resolve the method
+        const type = this.#resolve(input.object);
+        const declared = this.#resolveMethod(type, input.method);
 
         // take the object by its identifier, number, key, title or name
         SpaceMcpBackend.#requireTarget(type, declared, input);
         const { environment } = this.#store;
+        const earlier = input.id === undefined ? undefined : namedIn(created, input.id);
         const target =
-            input.id === undefined
-                ? undefined
-                : (namedIn(created, input.id) ?? (await this.#locate(type, input.id)));
+            earlier ?? (input.id === undefined ? undefined : await this.#locate(type, input.id));
         const id = target?.id ?? this.#named(type, input);
+
+        // refuse a method another tool runs, by the object unless an earlier call creates it
+        const stored = earlier === undefined ? target : undefined;
+        await this.#requireTool(type, input.method, tool, stored);
 
         // read its words, and write each text beside the other fields
         const { flags, read } = await this.#read(type, input, created);
@@ -962,6 +1022,15 @@ export class SpaceMcpBackend implements McpBackend {
         }
 
         return type.method(method);
+    }
+}
+
+/** Find the tool that runs a method. */
+function toolOf(type: ObjectType, method: string): MethodTool {
+    if (type.isDestructive(method)) {
+        return "destroy";
+    } else {
+        return type.method(method).mutates ? "call" : "query";
     }
 }
 
