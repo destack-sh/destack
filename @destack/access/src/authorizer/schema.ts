@@ -38,7 +38,7 @@ import { Graph } from "./graph.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
 
 /** How rules decide access: a changed decision takes a raised number, so replicas start over. */
-export const DECISION_FORMAT = new Format("@destack/access", "decision", { current: 1, oldest: 1 });
+export const DECISION_FORMAT = new Format("@destack/access", "decision", { current: 2, oldest: 2 });
 
 /** The digits of a rule's digest: 64 bits, as a replica carries one for each type. */
 const RULE_DIGEST_LENGTH = 16;
@@ -1679,6 +1679,10 @@ export class AccessSchema {
         // require the row's own principal
         else if (expression.kind === "self") {
             return "self";
+        }
+        // require the referenced object
+        else if (expression.kind === "granters" || expression.kind === "readers") {
+            return expression.reference;
         }
         // require what the aliased permission requires, once, as a cycle requires no actor
         else if (expression.kind === "permission") {

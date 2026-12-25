@@ -109,6 +109,12 @@ export class Graph {
                     return [];
                 }
                 const { definition, visibility } = policy;
+                const readers = [...new Set([visibility, definition.grantedBy])];
+
+                // return the readers of all relations
+                if (column === undefined) {
+                    return readers.map((name) => ({ name }));
+                }
                 const relations = Object.entries(definition.relations);
                 const concealed = relations.flatMap(([name, declared]) =>
                     declared.concealed === true ? [name] : [],
@@ -118,7 +124,7 @@ export class Graph {
                 // show each relation to whoever grants it, and all but the concealed ones to the
                 //  readers that the type names
                 return [
-                    ...[...new Set([visibility, definition.grantedBy])].map((name) => ({
+                    ...readers.map((name) => ({
                         name,
                         relation: open,
                     })),

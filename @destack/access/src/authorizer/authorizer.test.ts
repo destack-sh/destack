@@ -45,6 +45,8 @@ import {
     permission,
     PermissionReference,
     universe,
+    readersOf,
+    grantersOf,
 } from "../index.ts";
 import { Authorizer, Access, type ResolveOptions } from "../authorizer.ts";
 import {
@@ -1658,6 +1660,31 @@ test("refuse unreserved permissions of one actor on the row", () => {
         declareLeaf({ write: owner, edit: intersection(permission("write"), parent) }, ["write"]),
     ).toThrow(refusedActor("leaf.edit through owner"));
 
+    // refuse the readers and granters of a referenced object
+    const share = new Policy(module1.package, {
+        name: "share",
+        permissions: { see: readersOf("object"), grant: grantersOf("object") },
+    });
+    const mapping: TableMapping = {
+        policy: share,
+        table: accessRelationship,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: {},
+        references: {
+            object: {
+                packageId: "objectPackageId",
+                type: "objectType",
+                scope: "objectScope",
+                id: "objectId",
+            },
+        },
+    };
+    expect(() => new Authorizer([...policies, share], [...mappings, mapping])).toThrow(
+        refusedActor("share.see through object", "share.grant through object"),
+    );
+
     // allow them reserved, a reserved one's alias, and a union a chain also reaches
     expect(declareLeaf({ read: owner }, ["read"])).not.toThrow();
     expect(declareLeaf({ write: owner, edit: permission("write") }, ["write"])).not.toThrow();
@@ -2683,6 +2710,108 @@ test("show relationships by the grant of what an object is in", async () => {
         spaceOwnerUnread: "article.read",
         reader: "space.manage",
         nowhere: "universe.grant",
+    });
+});
+
+/** Binders read by their owner. */
+const binder = new Policy(module1.package, {
+    name: "binder",
+    relations: { owner: { subjects: [principal.user], grantedBy: null } },
+    permissions: { read: relation("owner") },
+    reserved: ["read"],
+});
+
+/** Sheets read by their owner and through their binder. */
+const sheet = new Policy(module1.package, {
+    name: "sheet",
+    attributes: { access: "string" },
+    relations: {
+        owner: { subjects: [principal.user], grantedBy: null },
+        binder: { subjects: ["binder"], grantedBy: null },
+    },
+    permissions: { read: union(relation("owner"), through("binder", "read")) },
+    reserved: ["read"],
+    private: { access: "private" },
+});
+
+/** The binder rows. */
+const binders = hostTable("private_binder");
+/** The sheet rows. */
+const sheets = defineTable("private_sheet", {
+    id: text("id").primaryKey(),
+    scope: text("scope").notNull(),
+    owner: text("owner").notNull(),
+    binder: text("binder").notNull(),
+    access: text("access").notNull(),
+});
+
+test("hide a private object from the readers of what it is in", async () => {
+    // store open and private sheets in alice's binder
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create(
+        defineDatabase({ name: "private", tables: [...accessTables, binders, sheets] }),
+        { environment, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+    await database.insert(binders).values([{ id: "f1", scope: "personal", owner: "alice" }]);
+    const placed = { scope: "personal", binder: "f1" };
+    await database.insert(sheets).values([
+        { ...placed, id: "s1", owner: "bob", access: "open" },
+        { ...placed, id: "s2", owner: "bob", access: "private" },
+        { ...placed, id: "s3", owner: "alice", access: "private" },
+    ]);
+
+    // check and list the sheets as both people
+    const authorizer = new Authorizer(
+        [binder, sheet],
+        [
+            hostMapping(binder, binders),
+            {
+                ...hostMapping(sheet, sheets),
+                attributes: { access: "access" },
+                relations: {
+                    owner: { column: "owner", scope: "universe" },
+                    binder: { column: "binder" },
+                },
+            },
+        ],
+    );
+    const reading = sheet.permission("read");
+    const read: Record<string, { decided: string[]; listed: unknown[] }> = {};
+    for (const person of ["alice", "bob"]) {
+        const context = AccessContext.of(Caller.of(user(person)), 1000);
+        const authorization = new Authorization(
+            authorizer,
+            await Transaction.open(database),
+            () => context,
+            environment,
+            { within: async () => [] },
+        );
+        const decided: string[] = [];
+        for (const id of ["s1", "s2", "s3"]) {
+            const { isAllowed } = await authorization.check(
+                reading,
+                sheet.reference("personal", id),
+            );
+            if (isAllowed) {
+                decided.push(id);
+            }
+        }
+        const access = await authorization.in("personal");
+        const listed = await listRows(authorizer, database.snapshot(), reading, access, sheets);
+        read[person] = { decided, listed: listed.map((row) => row["id"]) };
+    }
+
+    // expect the binder to give the open sheet alone
+    expect(read).toEqual({
+        alice: { decided: ["s1", "s3"], listed: ["s1", "s3"] },
+        bob: { decided: ["s1", "s2"], listed: ["s1", "s2"] },
     });
 });
 

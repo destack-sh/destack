@@ -64,8 +64,8 @@ test("digest the recorded decisions beside their format", async () => {
 
     // compare the digest beside the tag: a changed decision takes a raised number and a new digest
     expect(await DECISION_FORMAT.describe(DECISIONS, crypto)).toEqual({
-        format: "destack.access.decision/1",
-        oldest: 1,
-        digest: "d475ce74e2f2319a9d8f025673d0a1e5e81ad65899efe34f75cfd39bca1cdf2c",
+        format: "destack.access.decision/2",
+        oldest: 2,
+        digest: "39f1abd2521823cc0f259a6ac03cebda63fdfe879c044ffbc74e2a14e1a48ee2",
     });
 });

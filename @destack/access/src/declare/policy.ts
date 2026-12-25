@@ -511,7 +511,7 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly grantedBy?: NoInfer<Name>;
     /** The permission a caller sees the objects' relationships with, `grantedBy` by default. */
     readonly relationships?: { readonly read: NoInfer<Name> };
-    /** Permissions owner roles leave out, granted only by their expressions and listing roles. */
+    /** Permissions excluded from role wildcards. */
     readonly reserved?: readonly NoInfer<Name>[];
     /** The share roles the type takes, absent where it shares otherwise. */
     readonly roles?: {

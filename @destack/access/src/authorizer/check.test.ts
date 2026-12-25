@@ -23,6 +23,7 @@ import {
     cell,
     entity,
     group,
+    privateCell,
     privateNode,
     item,
     mappings,
@@ -128,7 +129,7 @@ async function explained(
 }
 
 test.each(
-    (["rows", "a tree", "a private tree"] as const).flatMap((over) =>
+    (["rows", "a tree", "a private tree", "private cells"] as const).flatMap((over) =>
         Array.from({ length: MODELS }, (_, model) => [over, model] as const),
     ),
 )("decide like permission queries over %s, model %i", async (over, model) => {
@@ -137,7 +138,7 @@ test.each(
     const { database, environment } = fixture;
     const snapshot = database.snapshot();
 
-    // read roles on ancestors from the rows, through the tree, or through a tree with private nodes
+    // map the four models
     const inTree = mappings.map((mapping) =>
         mapping.policy === node ? { ...mapping, parent: "parent" } : mapping,
     );
@@ -146,15 +147,31 @@ test.each(
             ? { ...mapping, policy: privateNode, attributes: { protected: "protected" } }
             : mapping,
     );
-    const authorizer =
-        over === "rows"
-            ? fixture.authorizer
-            : over === "a tree"
-              ? new Authorizer(policies, inTree)
-              : new Authorizer(
-                    policies.map((policy) => (policy === node ? privateNode : policy)),
-                    inPrivateTree,
-                );
+    const inPrivateCells = mappings.map((mapping) =>
+        mapping.policy === cell
+            ? {
+                  ...mapping,
+                  policy: privateCell,
+                  attributes: { protected: "protected" },
+                  relations: { ...mapping.relations, parent: { column: "parent" } },
+              }
+            : mapping,
+    );
+    const authorizers = {
+        rows: () => fixture.authorizer,
+        "a tree": () => new Authorizer(policies, inTree),
+        "a private tree": () =>
+            new Authorizer(
+                policies.map((policy) => (policy === node ? privateNode : policy)),
+                inPrivateTree,
+            ),
+        "private cells": () =>
+            new Authorizer(
+                policies.map((policy) => (policy === cell ? privateCell : policy)),
+                inPrivateCells,
+            ),
+    };
+    const authorizer = authorizers[over]();
 
     // define a role that reads and edits nodes and reads cells across types
     const roleId = schema.identifier("role").parse("role-01996ab0-0000-7000-8000-000000000101");

@@ -5,6 +5,7 @@ import {
     grantersOf,
     member,
     none,
+    permission,
     readersOf,
     relation,
     resource,
@@ -145,6 +146,7 @@ export const relationship = new Policy(OWNER, {
         read: union(relation("subject"), readersOf("object", "relation")),
         grant: grantersOf("object"),
     },
+    reserved: ["read", "grant"],
 });
 
 /** A pending grant of a relationship, awaiting its addressee or a grantor. */
@@ -165,6 +167,7 @@ export const invitation = new Policy(OWNER, {
         read: union(relation("inviter"), relation("addressee"), grantersOf("object")),
         grant: grantersOf("object"),
     },
+    reserved: ["read", "grant"],
 });
 
 /** A delegator's grant of permissions to a principal acting for it, revoked by the delegator. */
@@ -180,10 +183,17 @@ export const grant = new Policy(OWNER, {
     },
     permissions: {
         create: none(),
-        read: union(relation("delegator"), relation("delegate"), relation("delegate-space")),
+        // show a scope's grants to its managers
+        manage: none(),
+        read: union(
+            relation("delegator"),
+            relation("delegate"),
+            relation("delegate-space"),
+            permission("manage"),
+        ),
         revoke: relation("delegator"),
     },
-    reserved: ["revoke"],
+    reserved: ["read", "revoke"],
 });
 
 /** The policies of access's types in every access model. */

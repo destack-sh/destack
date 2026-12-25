@@ -63,7 +63,7 @@ export type AccessExpression =
           readonly transitive: boolean;
       }
     | { readonly kind: "granters"; readonly reference: string }
-    | { readonly kind: "readers"; readonly reference: string; readonly relation: string }
+    | { readonly kind: "readers"; readonly reference: string; readonly relation?: string }
     | { readonly kind: "contained"; readonly principals?: readonly ObjectTypeReference[] }
     | {
           readonly kind: "subjectSet";
@@ -178,12 +178,12 @@ export function grantersOf(reference: string): AccessExpression {
     return { kind: "granters", reference: AccessName.parse(reference) };
 }
 
-/** Permit who sees the relationships of a row's referenced object. */
-export function readersOf(reference: string, field: string): AccessExpression {
+/** Permit the readers of a referenced object's relationships. */
+export function readersOf(reference: string, field?: string): AccessExpression {
     return {
         kind: "readers",
         reference: AccessName.parse(reference),
-        relation: AccessName.parse(field),
+        ...(field === undefined ? {} : { relation: AccessName.parse(field) }),
     };
 }
 

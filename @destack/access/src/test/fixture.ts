@@ -187,6 +187,22 @@ export const cell = new Policy(module2.package, {
     reserved: ["read", "write"],
 });
 
+/** Cells read through their node, private while protected. */
+export const privateCell = new Policy(module2.package, {
+    name: "cell",
+    attributes: { protected: "number" },
+    relations: {
+        owner: { subjects: [principal.user] },
+        parent: { subjects: [node], grantedBy: null },
+    },
+    permissions: {
+        read: union(relation("owner"), through("parent", "read")),
+        write: relation("owner"),
+    },
+    reserved: ["write"],
+    private: { protected: 1 },
+});
+
 /** World entities combine team membership with authoritative phase and protection. */
 export const entity = new Policy(module3.package, {
     name: "entity",

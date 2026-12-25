@@ -334,7 +334,7 @@ export class Lookup implements Related {
                 WHERE ${TableMapping.scopeColumn(object, source)} = ${up}.scope
                     AND ${TableMapping.column(object, source.id)} = ${up}.id
                     AND ${Rule.typed(source, object)}
-                    AND ${isPrivate === undefined ? sql`true` : sql`NOT coalesce(${isPrivate}, false)`}
+                    AND ${isPrivate === undefined ? sql`true` : sql`NOT ${isPrivate}`}
             ))`;
         });
 

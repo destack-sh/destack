@@ -437,8 +437,7 @@ export class Rule {
     openAt(mapping: TableMapping, row: Table): Reach {
         // require the row itself to be open
         const isPrivate = this.isPrivate(mapping, row);
-        const conditions: Reach[] =
-            isPrivate === undefined ? [] : [sql`NOT coalesce(${isPrivate}, false)`];
+        const conditions: Reach[] = isPrivate === undefined ? [] : [sql`NOT ${isPrivate}`];
 
         // require each object the row is in to be open
         return Reach.intersection([...conditions, this.related.open(mapping, row)]);
@@ -453,7 +452,7 @@ export class Rule {
         }
         const reach = this.#resource({ kind: "resource", condition }, mapping, row, true);
 
-        return reach === "all" ? sql`true` : reach;
+        return reach === "all" ? sql`true` : sql`coalesce(${reach}, false)`;
     }
 
     /** Reach the rows one expression allows, widening to all where it cannot follow back. */
@@ -752,9 +751,9 @@ export class Rule {
             return this.#enclosing(expression, mapping, row);
         }
 
-        // reach no private row through a tree
+        // exclude private rows
         const reached = await this.related.through(expression, mapping, row, seen, cycle);
-        const isPrivate = expression.transitive ? this.isPrivate(mapping, row) : undefined;
+        const isPrivate = this.isPrivate(mapping, row);
 
         return isPrivate === undefined
             ? reached

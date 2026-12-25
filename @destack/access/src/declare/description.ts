@@ -48,7 +48,7 @@ export const AccessExpressionDescription: schema.Schema<AccessExpression> = sche
         schema.object({
             kind: schema.literal("readers"),
             reference: AccessName,
-            relation: AccessName,
+            relation: AccessName.exactOptional(),
         }),
     ]),
 );
