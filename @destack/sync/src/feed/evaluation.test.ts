@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { eq, type Row, type Table, type Change } from "@destack/db";
+import { eq, type Row, type Table, type Change, type LogPosition } from "@destack/db";
 import { first, note, open, project, START } from "../test/fixture.ts";
 import { type Audience, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
@@ -179,6 +179,64 @@ class ProjectAudience extends ConditionAudience {
     }
 }
 
+/** An audience deciding by conditions in memory, recording what it is asked. */
+class RecordingAudience extends ConditionAudience {
+    /** The permission and the titles of the rows of each decision. */
+    readonly decisions: unknown[][] = [];
+
+    /** Record the permission and the rows, and decide them by the conditions. */
+    override async visible(
+        table: Table,
+        rows: readonly Row[],
+        _position?: LogPosition,
+        permission?: string,
+    ): Promise<ReadonlySet<number>> {
+        this.decisions.push([permission, ...rows.map((row) => row["title"])]);
+
+        return await super.visible(table, rows);
+    }
+}
+
+test("decide a changed row once for each permission", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    await database.transaction(
+        async (transaction) => await transaction.insert(note).values({ ...first, title: "Open" }),
+    );
+
+    // collect the note through three queries, one of them under a permission of its own
+    const audience = new RecordingAudience(new Map(), new Map(), { isInMemory: true });
+    const window = { table: note, scopes: ["inbox"], limit: 5 };
+    const evaluation = new Evaluation(
+        feed,
+        {
+            byId: { ...window, orderBy: { id: "asc" } },
+            byTitle: { ...window, orderBy: { title: "asc" } },
+            editable: { ...window, orderBy: { title: "asc" }, permission: "edit" },
+        },
+        audience,
+    );
+    const position = await database.log.position();
+    await evaluation.collect(position);
+    audience.decisions.length = 0;
+
+    // retitle the note
+    await database.transaction(async (transaction) => {
+        await transaction.update(note).set({ title: "Done" }).where(eq(note.id, first.id));
+    });
+    const pages = await Array.fromAsync(
+        await evaluation.advance(position, true, new AbortController().signal),
+    );
+
+    // decide the note once for two queries, and again under the other permission
+    expect(audience.decisions).toEqual([
+        [undefined, "Done"],
+        ["edit", "Done"],
+    ]);
+    expect(pages.flatMap((page) => page.changes.map(({ row }) => row["title"]))).toEqual(["Done"]);
+});
+
 test("redecide on access changes", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -237,7 +295,10 @@ test("send rows after redecision", async () => {
     );
     const evaluation = new Evaluation(
         feed,
-        { notes: { table: note, scopes: ["inbox"] } },
+        {
+            notes: { table: note, scopes: ["inbox"] },
+            byTitle: { table: note, scopes: ["inbox"], orderBy: { title: "asc" }, limit: 5 },
+        },
         audience,
     );
     const position = await database.log.position();
