@@ -3,11 +3,11 @@ import type { Subprocess } from "@destack/environment";
 import { SimulatedProcess } from "@destack/environment/simulation";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testSimulation, testSimulationOptions } from "@destack/test/world";
-import { restartLocal, universeLocal } from "./command.ts";
+import { desktopLocal, restartLocal, universeLocal } from "./command.ts";
 import { LocalUniverse } from "./local.ts";
 
-/** Supervise a local universe whose workers exit as the test says. */
-async function supervise() {
+/** Supervise a local universe whose workers exit as the test says, after a start if one is left. */
+async function supervise(run: typeof universeLocal = universeLocal, left?: string) {
     // run in a home of its own
     const simulation = testSimulation();
     onTestFinished(() => simulation[Symbol.asyncDispose]());
@@ -58,8 +58,14 @@ async function supervise() {
         } satisfies Subprocess;
     };
 
+    // leave the start of an earlier supervisor
+    if (left !== undefined) {
+        await world.files.mkdir(universe.directory, { recursive: true });
+        await world.files.writeTextFile(join(universe.directory, "start.json"), left);
+    }
+
     // supervise it
-    const supervising = universeLocal(environment, ["--universe", "watched"]);
+    const supervising = run(environment, ["--universe", "watched"]);
     const until = (count: number) => simulation.until(() => workers.length === count, 60_000);
     await until(1);
 
@@ -109,4 +115,19 @@ test("stay up after a failed worker until a restart", async () => {
         "Error: cannot wait for local universe 'local': its worker exited with code '2', its terminal says why",
         false,
     ]);
+});
+
+test("fail the desktop app with its own universe, past an earlier failure", async () => {
+    // fail the first worker after an earlier supervisor left its failure
+    const left = JSON.stringify({ message: "its worker exited with code '1'" });
+    const { simulation, supervising, workers } = await supervise(desktopLocal, left);
+    const ended = supervising.then(
+        () => "stopped",
+        (error: unknown) => String(error),
+    );
+    workers[0]?.exit(3);
+
+    expect(await simulation.wait(ended)).toEqual(
+        "Error: cannot wait for local universe 'local': its worker exited with code '3', its terminal says why",
+    );
 });
