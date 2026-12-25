@@ -143,12 +143,17 @@ export const RecordSeries = {
         const keyed = key === on.column ? { [key]: id } : { [key]: { id } };
         const owned = Map.groupBy(sessions, (session) => session.of);
         const changed = [...owned.keys()];
-        const rows = await context.transaction.read(related.table).findMany({
+        const candidates = await context.transaction.read(related.table).findMany({
             where: {
                 scope: context.scope,
                 OR: [keyed, { id: { in: changed } }],
             },
         });
+
+        // filter by the list's permission
+        const { listing } = related;
+        const rows =
+            listing === undefined ? [] : await context.filter(related, listing, candidates);
 
         // decide which states the rollup measures: related, in its condition and the relation's phases
         const conditions: OpenCondition[] = [

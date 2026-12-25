@@ -1,16 +1,26 @@
-import { testSimulation, testEvents, serversOf } from "../test/index.ts";
+import {
+    testIdentity,
+    TestObjectStore,
+    testSimulation,
+    testEvents,
+    serversOf,
+} from "../test/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Scope } from "@destack/sync";
-import { principal, relation, through } from "@destack/access";
+import { principal, relation, Role, through } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema } from "@destack/schema";
+import { PackageVersion } from "@destack/package";
+import { Identifier, schema } from "@destack/schema";
 import {
     revision,
     type CallableName,
     defineObject,
+    definePackage,
     field,
     type ObjectType,
+    shareable,
     tablesOf,
     tracked,
     archivable,
@@ -27,8 +37,18 @@ import { ObjectStore } from "../server/store.ts";
 /** The space containing the sprints. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000009");
 
+/** The package of the boards. */
+const BOARDS = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000b8",
+    name: "@example/boards",
+    version: "2026.9.0",
+});
+
 /** A day in milliseconds, the series' step. */
 const DAY = 86_400_000;
+
+/** Reference a person as a subject. */
+const person = (id: Identifier<"user">) => principal.user.reference(Scope.universe.id, id);
 
 /** Sprints whose chores count and add up by their history. */
 const sprint = defineObject(
@@ -222,4 +242,84 @@ test("refuse a series of a field other than a rollup", async () => {
         "READ_INVALID",
         "measure 'name' is invalid: not a rollup of sprint",
     ]);
+});
+
+test("count only readable objects in a series", async () => {
+    // declare boards counting their shareable cards
+    const board = defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+            scope: [principal.space],
+            fields: { title: field.string(), cardCount: field.rollup("count", "cards", {}) },
+            traits: [shareable({}), tracked({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+        { package: BOARDS },
+    );
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: [principal.space],
+            fields: {
+                title: field.string(),
+                board: field.reference(board, { delete: "keep" }).local().inverse("cards"),
+            },
+            traits: [shareable({}), tracked({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+        { package: BOARDS },
+    );
+    const boards = definePackage({ ...testIdentity, objects: [board, card] }, { package: BOARDS });
+
+    // open a space with a viewer
+    await using objects = await TestObjectStore.open({
+        packages: [objectPackage, boards],
+        scope: principal.space.reference(Scope.universe.id, spaceId),
+        visibility: "private",
+        owners: [person(users.alice)],
+    });
+    const access = new TestAccess(objects.database, objects.environment);
+    await access.relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: principal.space.reference(Scope.universe.id, spaceId),
+        role: Role.VIEWER.id,
+        subject: person(users.bob),
+        createdAt: 0,
+        expiresAt: null,
+    });
+
+    // create an open and a private card
+    const { scope } = objects;
+    const owner = objects.as(users.alice).client(boards);
+    const { id } = await owner.board.create({ scope, title: "Plans" });
+    for (const kind of ["open", "private"] as const) {
+        await owner.card.create({ scope, title: kind, board: { id }, access: kind });
+    }
+
+    // count the cards by the field and by its series
+    const now = objects.environment.clock.now();
+    const count = async (user: Identifier<"user">) => {
+        const { board: reader } = objects.as(user).client(boards);
+        const { cardCount } = await reader.get({ scope, id });
+        const { series } = await reader.series({
+            scope,
+            id,
+            measure: "cardCount",
+            from: now - DAY,
+            before: now + DAY,
+            step: 2 * DAY,
+        });
+
+        return [cardCount, series.flatMap(({ steps }) => steps.map(({ value }) => value))];
+    };
+
+    // expect equal counts
+    expect({ owner: await count(users.alice), viewer: await count(users.bob) }).toEqual({
+        owner: [2, [2]],
+        viewer: [1, [1]],
+    });
 });
