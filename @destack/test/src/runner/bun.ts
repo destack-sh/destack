@@ -66,8 +66,8 @@ interface BunTestState {
 /** The active `bun test` state for the current async execution context. */
 const ACTIVE_TEST = new AsyncLocalStorage<BunTestState>();
 
-/** The most sites of waits a hanging test shows. */
-const WAIT_COUNT = 5;
+/** The most sites of waits a hanging test shows, the longest first, which background loops are. */
+const WAIT_COUNT = 20;
 
 // NOTE #Architecture: global by design, as Bun's hooks receive no test
 /** The tests whose bodies run now. */
