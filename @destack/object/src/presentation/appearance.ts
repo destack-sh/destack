@@ -111,11 +111,19 @@ export const ObjectAppearance = {
         };
     },
 
-    /** Read an object's subtitle as plain text, else the first of its extensions' read with it. */
+    /**
+     * Read an object's subtitle as plain text, else the first of its extensions' read with it.
+     *
+     * A subtitle of a related object, such as a thread's newest email, shows in lists alone.
+     */
     description(type: ObjectType, row: JsonObject, localization: Localization): string | undefined {
-        // read the type's own subtitle, none while empty
+        // leave a related object's text to lists
         const { subtitle } = type.presentation;
-        if (subtitle !== undefined) {
+        if (subtitle !== undefined && type.fields[subtitle]?.valueRollup !== undefined) {
+            return undefined;
+        }
+        // read the type's own subtitle, none while empty
+        else if (subtitle !== undefined) {
             const valueType = type.valueType(subtitle);
             const value = type.value(row, subtitle);
             if (
@@ -193,7 +201,7 @@ export const ObjectAppearance = {
         const { color } = type.presentation;
         if (color === undefined || "conditions" in color) {
             return color?.conditions.find((each) =>
-                ActionContext.matches(each.where, type.table, row, context),
+                ActionContext.matches(each.where, type, row, context),
             )?.swatch;
         }
         // show the color of the choice a field has
@@ -217,7 +225,7 @@ export const ObjectAppearance = {
             .find((each) => each.field === name);
         const where = member === undefined ? property?.where : property?.members?.[member];
 
-        return where === undefined || ActionContext.matches(where, type.table, row, context);
+        return where === undefined || ActionContext.matches(where, type, row, context);
     },
 
     /** Read the conditions of a field's tones, none for a field without tones. */
@@ -239,7 +247,7 @@ export const ObjectAppearance = {
         return Presentation.tones.find((tone) => {
             const where = tones?.[tone];
 
-            return where !== undefined && ActionContext.matches(where, type.table, row, context);
+            return where !== undefined && ActionContext.matches(where, type, row, context);
         });
     },
 

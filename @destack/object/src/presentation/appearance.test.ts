@@ -301,6 +301,51 @@ test("color by first condition", () => {
     }).toEqual({ colors: ["red", "yellow", undefined], stored: false });
 });
 
+test("report an object unread by the condition of its type", () => {
+    // define parcels unread while they have an unread note
+    const parcel = defineObject({
+        name: "parcel",
+        plural: "parcels",
+        title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
+        scope: space,
+        fields: { title: field.string(), unreadCount: field.rollup("count", "notes") },
+        access: { permissions: { read: through("scope", "read") } },
+        traits: [presentable({ unread: { unreadCount: { gt: 0 } } })],
+    });
+    const rows = [0, 2].map((unreadCount) => ({ id: "parcel-1", title: "Books", unreadCount }));
+
+    // read a type without a condition as read
+    expect({
+        parcels: rows.map((row) => parcel.isUnread(row, CONTEXT)),
+        project: project.isUnread(PROJECT, CONTEXT),
+    }).toEqual({ parcels: [false, true], project: false });
+});
+
+test("leave a subtitle of a related object to lists", () => {
+    // describe a parcel by the text of its largest note
+    const parcel = defineObject({
+        name: "parcel",
+        plural: "parcels",
+        title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            preview: field.rollup("max", "notes", { column: "text" }),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+        traits: [presentable({ subtitle: "preview" })],
+    });
+    const row = { id: "parcel-1", title: "Books", preview: "Left at the door" };
+
+    expect({
+        subtitle: parcel.presentation.subtitle,
+        appearance: parcel.appearance(row, CONTEXT, SOURCE),
+    }).toEqual({
+        subtitle: "preview",
+        appearance: { title: "Books", isUntitled: false, card: {} },
+    });
+});
+
 test("show a value in the strongest tone whose condition the object meets", () => {
     // define disks whose use warns, then tells of a problem, and whose name has no tone
     const disk = defineObject({

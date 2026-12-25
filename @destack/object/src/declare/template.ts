@@ -1,15 +1,9 @@
-import {
-    Comparable,
-    Condition,
-    type JsonCondition,
-    Now,
-    type OpenCondition,
-    type Table,
-} from "@destack/db";
+import { Comparable, Condition, type JsonCondition, Now, type OpenCondition } from "@destack/db";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { Moment } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
+import type { ObjectType } from "../object/object.ts";
 import { INSTALLATION, ME, SPACE, Variable } from "./variable.ts";
 
 /** The separator between an input's name and a field of its object in a variable's name. */
@@ -105,16 +99,16 @@ export const ActionContext = {
             : schema.json().parse(ActionContext.bind({ entry }, context)["entry"]);
     },
 
-    /** Decide a condition on a row of a table where it runs. */
+    /** Decide a condition on an object's row, its rollups included, where it runs. */
     matches(
         condition: OpenCondition,
-        table: Table,
+        type: Pick<ObjectType, "table" | "rollups">,
         row: JsonObject,
         context: ActionContext,
     ): boolean {
-        return Condition.matches(condition, table, row, (name) =>
-            ActionContext.comparable(context, name),
-        );
+        const read = (name: string) => ActionContext.comparable(context, name);
+
+        return Condition.matches(condition, type.table, row, read, { extras: type.rollups });
     },
 
     /** Read a variable a condition compares, refusing one that is no scalar. */

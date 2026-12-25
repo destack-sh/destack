@@ -466,3 +466,42 @@ test("title an object by the object it refers to", () => {
         box: undefined,
     });
 });
+
+/** Declare a letter with a byline of one of its fields. */
+function letter(byline: string) {
+    return defineObject({
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            sender: field.string().labeled(t.context("label")`sender`),
+            author: field.reference().labeled(t.context("label")`author`),
+            assignee: field.subject().labeled(t.context("label")`assignee`),
+            rank: field.integer().labeled(t.context("label")`rank`),
+        },
+        traits: [presentable({ byline })],
+    });
+}
+
+test("say who an object is from", () => {
+    // read the byline of a text, an object and a person
+    expect(["sender", "author", "assignee"].map((name) => letter(name).presentation)).toEqual([
+        { title: "title", byline: "sender" },
+        { title: "title", byline: "author" },
+        { title: "title", byline: "assignee" },
+    ]);
+
+    // refuse a number and an unknown field
+    expect(() => letter("rank").presentation).toThrow(
+        new TypeError(
+            "object 'letter' presents 'rank' as its byline, which is not a string, a person or a reference field",
+        ),
+    );
+    expect(() => letter("from").presentation).toThrow(
+        new TypeError(
+            "object 'letter' presents 'from' as its byline, which is not a string, a person or a reference field",
+        ),
+    );
+});

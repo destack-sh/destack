@@ -390,7 +390,7 @@ export class ActionCall {
         }
         const where = this.#where(this.target);
 
-        return where === undefined || ActionContext.matches(where, object.table, row, context);
+        return where === undefined || ActionContext.matches(where, object, row, context);
     }
 
     /** Read an object's value for an input: null while empty, absent where it sets no field. */
@@ -680,7 +680,7 @@ export class ActionCall {
                 if (
                     row === undefined ||
                     (where !== undefined &&
-                        !ActionContext.matches(where, type.table, row, runner.context))
+                        !ActionContext.matches(where, type, row, runner.context))
                 ) {
                     throw ObjectError.of(
                         "CALL_BLOCKED",

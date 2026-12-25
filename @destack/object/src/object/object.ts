@@ -2066,7 +2066,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 // take the first state whose condition the values meet
                 const starts = values[name] === undefined ? (field.machine?.starts ?? {}) : {};
                 const met = Object.entries(starts).find(([, where]) =>
-                    ActionContext.matches(where, this.table, values, context),
+                    ActionContext.matches(where, this, values, context),
                 );
 
                 return met === undefined ? [] : [[name, met[0]]];
@@ -3425,6 +3425,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         localization: Localization,
     ): ObjectAppearance {
         return ObjectAppearance.of(this, row, context, localization);
+    }
+
+    /** Report whether an object is unread, by the condition its type declares. */
+    isUnread(this: ObjectType, row: JsonObject, context: ActionContext): boolean {
+        const { unread } = this.presentation;
+
+        return unread !== undefined && ActionContext.matches(unread, this, row, context);
     }
 
     /** Write a condition on the type's objects as JSON. */

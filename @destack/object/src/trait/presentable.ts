@@ -16,9 +16,11 @@ import { GLYPHS, Glyph } from "../presentation/glyph.ts";
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
     "title",
+    "byline",
     "subtitle",
     "icon",
     "color",
+    "unread",
     "cover",
     "card",
     "properties",
@@ -76,6 +78,8 @@ export interface PresentableOptions {
      * A second one refers to the object that titles one without a title, such as `form.object`.
      */
     readonly title?: string | readonly [field: string, reference: string];
+    /** The field that says who each object is from. */
+    readonly byline?: string;
     /** The field shown under the title. */
     readonly subtitle?: string;
     /** Each object's icon: chosen, with images within limits, a set's icon, or a choice's. */
@@ -85,6 +89,8 @@ export interface PresentableOptions {
         | true
         | readonly { readonly where: OpenCondition; readonly swatch: Hue }[]
         | PresentableChoice;
+    /** What an object meets while it is unread, such as a thread with an unread email. */
+    readonly unread?: OpenCondition;
     /** Each object's cover: a file field the type declares, or a stored image within limits. */
     readonly cover?: { readonly field: string } | { readonly limits: ObjectFileLimits };
     /** The fields a card shows beside the chip. */
@@ -165,6 +171,8 @@ const PresentationSchema = schema.object({
     title: schema.string().min(1).exactOptional(),
     /** The reference whose object titles one without a title: a field, or a member of its kinds. */
     reference: schema.string().min(1).exactOptional(),
+    /** The field that says who each object is from. */
+    byline: schema.string().min(1).exactOptional(),
     /** The field shown under the title. */
     subtitle: schema.string().min(1).exactOptional(),
     /** The icon's field, its images' limits and the choice standing in, or every object's icon. */
@@ -190,6 +198,8 @@ const PresentationSchema = schema.object({
             }),
         ])
         .exactOptional(),
+    /** What an object meets while it is unread. */
+    unread: Condition.schema.exactOptional(),
     /** The field storing each object's cover, and the limits of a stored cover's image. */
     cover: schema
         .object({ field: schema.string().min(1), limits: ObjectFileLimits.exactOptional() })
@@ -371,8 +381,17 @@ export const Presentable = {
                 `object '${definition.name}' takes its title from '${reference}', which is not a reference`,
             );
         }
-        const { subtitle } = options;
-        if (subtitle !== undefined && !Presentable.isText(fields[subtitle])) {
+        const { byline, subtitle } = options;
+        if (byline !== undefined && !Presentable.isByline(fields[byline])) {
+            throw new TypeError(
+                `object '${definition.name}' presents '${byline}' as its byline, which is not a string, a person or a reference field`,
+            );
+        }
+        if (
+            subtitle !== undefined &&
+            !Presentable.isText(fields[subtitle]) &&
+            fields[subtitle]?.valueRollup === undefined
+        ) {
             throw new TypeError(
                 `object '${definition.name}' presents '${subtitle}', which is not a string field`,
             );
@@ -428,9 +447,11 @@ export const Presentable = {
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
             ...(reference === undefined ? {} : { reference }),
+            ...(byline === undefined ? {} : { byline }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
             ...(color === undefined ? {} : { color: Presentable.color(color) }),
+            ...(options.unread === undefined ? {} : { unread: Condition.json(options.unread) }),
             ...(cover === undefined
                 ? {}
                 : "field" in cover
@@ -568,6 +589,16 @@ export const Presentable = {
                   type.kinds.some(({ members }) =>
                       members.some((each) => each.name === member && each.type.kind === "object"),
                   );
+    },
+
+    /** Decide whether a field says who an object is from: text, a person or another object. */
+    isByline(declared: Field | undefined): boolean {
+        return (
+            Presentable.isText(declared) ||
+            declared?.isObjectReference === true ||
+            declared?.type === "subject" ||
+            declared?.valueRollup !== undefined
+        );
     },
 
     /** Decide whether a field stores text a title shows: plain text, a choice or a message. */

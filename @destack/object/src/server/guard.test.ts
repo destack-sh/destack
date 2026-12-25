@@ -556,7 +556,10 @@ const thread = defineObject(
             sender: field.rollup("last", "letters", { column: "sender", by: "createdAt" }),
             preview: field.rollup("last", "letters", { column: "preview", by: "createdAt" }),
         },
-        traits: [presentable({ title: "title" }), shareable({})],
+        traits: [
+            presentable({ title: "title", byline: "sender", subtitle: "preview" }),
+            shareable({}),
+        ],
     },
     (method) => ({ create: method.create(), get: method.get(), list: method.list() }),
 );
@@ -673,5 +676,48 @@ test("hide a thread's newest letter from a caller seeing titles of letters", asy
             ],
             [],
         ],
+    });
+});
+
+test("list a thread without its byline and subtitle to a caller seeing titles alone", async () => {
+    // write a thread with one letter as alice
+    const threadPackage = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), thread, letter],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [threadPackage],
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope, environment } = objects;
+    const alice = objects.as(users.alice).client(threadPackage);
+    const { id } = await alice.thread.create({ scope, title: "Lease" });
+    const from = { thread: thread.reference(scope, id), sender: "Mira", preview: "Sign here" };
+    await alice.letter.create({ scope, title: "Lease", ...from });
+
+    // act for alice through an app with PRESENT alone
+    const app = principal.client.reference(Scope.universe.id, "client-app");
+    const granted = await new TestAccess(objects.database, environment).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [{ permission: PRESENT, scope }],
+    );
+    const environmentOf = { environment: objects.store.environment };
+    const reader = userContext(users.alice, scope, environmentOf).access();
+    const viewer = userContext(users.alice, scope, {
+        ...environmentOf,
+        actors: [app],
+        grants: [granted],
+    }).access();
+    const listed = async (access: typeof reader) => {
+        const { items } = await objects.store.query(access, thread.call("list", thread.in(scope)));
+
+        return items.map(({ title, sender, preview }) => ({ title, sender, preview }));
+    };
+
+    expect({ reader: await listed(reader), viewer: await listed(viewer) }).toEqual({
+        reader: [{ title: "Lease", sender: "Mira", preview: "Sign here" }],
+        viewer: [{ title: "Lease", sender: null, preview: null }],
     });
 });

@@ -1029,7 +1029,7 @@ test("find one's own", async () => {
     // decide it on reviews as clients read them, each reviewer a whole reference
     const other = { ...PERSON.subject, id: "user-019f7480-0000-7000-8000-000000000003" };
     const reviews = [PERSON.subject, other, null].map((reviewer) => ({ id: "review-1", reviewer }));
-    expect(reviews.map((row) => ActionContext.matches(where, review.table, row, PERSON))).toEqual([
+    expect(reviews.map((row) => ActionContext.matches(where, review, row, PERSON))).toEqual([
         true,
         false,
         false,
