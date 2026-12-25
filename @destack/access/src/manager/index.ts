@@ -1,1 +1,1 @@
-export { Manager } from "./manager.ts";
+export { Manager, type ManagerColumns } from "./manager.ts";
