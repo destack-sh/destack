@@ -32,7 +32,6 @@ export const passkey = defineObject(
         },
         constraints: {
             credential: { kind: "unique", on: ["credentialID"] },
-            user: { kind: "index", on: ["user"] },
         },
         access: {
             permissions: ["read", "list"],

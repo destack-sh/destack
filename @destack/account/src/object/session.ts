@@ -64,8 +64,6 @@ export const session = defineObject(
         },
         constraints: {
             token: { kind: "unique", on: ["token"] },
-            user: { kind: "index", on: ["user"] },
-            client: { kind: "index", on: ["client"] },
             expiry: { kind: "index", on: ["expiresAt"] },
             expiryOrder: {
                 kind: "check",

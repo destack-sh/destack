@@ -303,7 +303,6 @@ export const placement = defineObject(
                     ],
                 },
             },
-            targeted: { kind: "index", on: ["target"] },
         },
         access: {
             relations: {
@@ -412,7 +411,6 @@ export const assignment = defineObject(
         },
         constraints: {
             work: { kind: "unique", on: ["placement", "machine"] },
-            machine: { kind: "index", on: ["machine"] },
         },
         access: {
             permissions: {

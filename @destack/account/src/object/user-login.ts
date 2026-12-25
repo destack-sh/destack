@@ -34,7 +34,6 @@ export const userLogin = defineObject(
         },
         constraints: {
             providerUser: { kind: "unique", on: ["providerId", "providerUserId"] },
-            user: { kind: "index", on: ["user"] },
         },
         access: {
             permissions: ["read", "list"],
