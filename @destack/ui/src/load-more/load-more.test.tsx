@@ -84,17 +84,21 @@ function observeIntersections(): Watch[] {
 }
 
 test("load more near view", () => {
-    // come into view, start loading, finish, and come into view again
+    // come into view, load, come into view again, and load the last items
     const watches = observeIntersections();
-    const [isLoading, setLoading] = createSignal(false);
+    const [isFetching, setFetching] = createSignal(false);
+    const [hasNext, setNext] = createSignal(true);
     let loads = 0;
     const { container } = render(() => (
         <LoadMore
-            onLoadMore={() => {
-                loads += 1;
-                setLoading(true);
+            query={{
+                hasNext,
+                isFetching,
+                fetchNext: () => {
+                    loads += 1;
+                    setFetching(true);
+                },
             }}
-            isLoading={isLoading()}
             scrollOffset={2}
         >
             Loading
@@ -105,15 +109,26 @@ test("load more near view", () => {
     watches[0]?.report(true);
     flush();
     const loading = [container.textContent, watches[0]?.isWatching, watches.length];
-    setLoading(false);
+    setFetching(false);
     flush();
     watches[1]?.report(true);
     flush();
+    setNext(false);
+    setFetching(false);
+    flush();
 
-    expect({ loads, loading, margin: watches[0]?.rootMargin, watches: watches.length }).toEqual({
+    // stop watching at the end of the list
+    expect({
+        loads,
+        loading,
+        margin: watches[0]?.rootMargin,
+        watching: watches.map((watch) => watch.isWatching),
+        text: container.textContent,
+    }).toEqual({
         loads: 2,
         loading: ["Loading", false, 1],
         margin: "200%",
-        watches: 2,
+        watching: [false, false],
+        text: "",
     });
 });

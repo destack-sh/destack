@@ -4,8 +4,11 @@ import { text } from "@destack/theme/text";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
+import { LoadMore } from "../load-more/index.ts";
+import { Spinner } from "../spinner/index.ts";
 import { Stack } from "../stack/index.ts";
-import { Feed } from "./feed.tsx";
+import { VirtualListLoader } from "../virtual-list/index.ts";
+import { Feed, FeedItems } from "./feed.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** The entries a page has. */
@@ -66,27 +69,34 @@ export const feedActivity = defineScenario({
         // add a page a moment after each request
         const { clock } = useEnvironment();
         const [each, setEach] = createSignal(entries(1, edit));
-        const [isLoading, setLoading] = createSignal(false);
-        const load = () => {
-            setLoading(true);
+        const [isFetching, setFetching] = createSignal(false);
+        const fetchNext = () => {
+            setFetching(true);
             clock.setTimeout(() => {
                 setEach((current) => [...current, ...entries(current.length + 1, edit)]);
-                setLoading(false);
+                setFetching(false);
             }, 600);
         };
+        const query = { hasNext: () => true, isFetching, fetchNext };
 
         return (
-            <Feed
-                each={each()}
-                label={(entry) => entry.text}
-                itemKey={(entry) => entry.id}
-                estimateSize={() => 49}
-                onLoadMore={load}
-                isLoading={isLoading()}
-                aria-label={properties["aria-label"]}
-                xstyle={styles.feed}
-            >
-                {(entry) => <div {...style.attrs(text.sm, styles.entry)}>{entry.text}</div>}
+            <Feed query={query} aria-label={properties["aria-label"]} xstyle={styles.feed}>
+                {/* Entries */}
+                <FeedItems
+                    each={each()}
+                    label={(entry) => entry.text}
+                    itemKey={(entry) => entry.id}
+                    estimateSize={() => 49}
+                >
+                    {(entry) => <div {...style.attrs(text.sm, styles.entry)}>{entry.text}</div>}
+                </FeedItems>
+
+                {/* Later entries */}
+                <VirtualListLoader>
+                    <LoadMore query={query}>
+                        <Spinner />
+                    </LoadMore>
+                </VirtualListLoader>
             </Feed>
         );
     },
@@ -108,17 +118,18 @@ export const feedConversation = defineScenario({
         // start with the newest page, numbered so that older messages come lower
         const { clock } = useEnvironment();
         const [each, setEach] = createSignal(entries(1000, message));
-        const [isLoading, setLoading] = createSignal(false);
-        const loadOlder = () => {
-            setLoading(true);
+        const [isFetching, setFetching] = createSignal(false);
+        const fetchNext = () => {
+            setFetching(true);
             clock.setTimeout(() => {
                 setEach((current) => [
                     ...entries((current[0]?.id ?? PAGE) - PAGE, message),
                     ...current,
                 ]);
-                setLoading(false);
+                setFetching(false);
             }, 600);
         };
+        const query = { hasNext: () => true, isFetching, fetchNext };
         const send = () =>
             setEach((current) => {
                 const id = (current.at(-1)?.id ?? 0) + 1;
@@ -129,18 +140,28 @@ export const feedConversation = defineScenario({
         return (
             <Stack space="2">
                 <Feed
-                    each={each()}
-                    label={(entry) => entry.text}
-                    itemKey={(entry) => entry.id}
-                    estimateSize={() => 49}
                     anchorTo="end"
                     followOnAppend
-                    onLoadMore={loadOlder}
-                    isLoading={isLoading()}
+                    query={query}
                     aria-label="Conversation"
                     xstyle={styles.feed}
                 >
-                    {(entry) => <div {...style.attrs(text.sm, styles.entry)}>{entry.text}</div>}
+                    {/* Older messages */}
+                    <VirtualListLoader>
+                        <LoadMore query={query}>
+                            <Spinner />
+                        </LoadMore>
+                    </VirtualListLoader>
+
+                    {/* Messages */}
+                    <FeedItems
+                        each={each()}
+                        label={(entry) => entry.text}
+                        itemKey={(entry) => entry.id}
+                        estimateSize={() => 49}
+                    >
+                        {(entry) => <div {...style.attrs(text.sm, styles.entry)}>{entry.text}</div>}
+                    </FeedItems>
                 </Feed>
                 <Button onClick={send}>Send a message</Button>
             </Stack>

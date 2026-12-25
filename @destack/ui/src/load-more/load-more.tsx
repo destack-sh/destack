@@ -1,7 +1,15 @@
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import { stroke } from "@destack/theme/tokens.stylex";
-import { createEffect, createSignal, type JSX, omit, Show, untrack } from "@destack/view";
+import {
+    createEffect,
+    createSignal,
+    type InfiniteQueryAccessor,
+    type JSX,
+    omit,
+    Show,
+    untrack,
+} from "@destack/view";
 import { Scroll } from "../position/index.ts";
 
 /** The styles of a load-more element. */
@@ -16,10 +24,8 @@ const styles = style.create({
 
 /** The properties of a load-more element, the native element's attributes included. */
 export interface LoadMoreProperties extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> {
-    /** Load the next items, called as the element comes near the view. */
-    readonly onLoadMore: () => void;
-    /** Whether items are loading, which shows the children and stops further loads. */
-    readonly isLoading?: boolean;
+    /** The query whose next rows load as the element comes near the view. */
+    readonly query: Pick<InfiniteQueryAccessor<unknown>, "hasNext" | "isFetching" | "fetchNext">;
     /** The distance from the view at which loading starts, in views, one by default. */
     readonly scrollOffset?: number;
     /** What shows while loading, such as a spinner. */
@@ -30,20 +36,20 @@ export interface LoadMoreProperties extends Omit<JSX.HTMLAttributes<HTMLDivEleme
     readonly render?: Render;
 }
 
-/** Render the end of a list that loads more as it scrolls near the view, after React Aria. */
+/** Render the end of an infinite query's rows, which loads more as it scrolls near the view. */
 export function LoadMore(properties: LoadMoreProperties): JSX.Element {
     // watch the element against the view, widened by the offset on every side
     const [element, setElement] = createSignal<HTMLElement>();
-    const rest = omit(properties, "onLoadMore", "isLoading", "scrollOffset", "children");
+    const rest = omit(properties, "query", "scrollOffset", "children");
     createEffect(
         () => ({
             watched: element(),
-            isLoading: properties.isLoading === true,
+            isWatching: properties.query.hasNext() && !properties.query.isFetching(),
             scrollOffset: properties.scrollOffset ?? 1,
         }),
-        ({ watched, isLoading, scrollOffset }) => {
-            // wait for the element, and for a load under way to finish
-            if (watched === undefined || isLoading) {
+        ({ watched, isWatching, scrollOffset }) => {
+            // wait for the element and for more rows to load
+            if (watched === undefined || !isWatching) {
                 return undefined;
             }
 
@@ -52,7 +58,7 @@ export function LoadMore(properties: LoadMoreProperties): JSX.Element {
             const observer = new IntersectionObserver(
                 (entries) => {
                     if (entries.some((entry) => entry.isIntersecting)) {
-                        untrack(() => properties.onLoadMore)();
+                        untrack(() => properties.query).fetchNext();
                     }
                 },
                 { root: Scroll.parentOf(watched) ?? null, rootMargin: margin },
@@ -65,11 +71,11 @@ export function LoadMore(properties: LoadMoreProperties): JSX.Element {
 
     return renderElement("div", "load-more", rest, styles.more, {
         get "data-loading"() {
-            return properties.isLoading === true ? "" : undefined;
+            return properties.query.isFetching() ? "" : undefined;
         },
         ref: setElement,
         get children() {
-            return <Show when={properties.isLoading === true}>{properties.children}</Show>;
+            return <Show when={properties.query.isFetching()}>{properties.children}</Show>;
         },
     });
 }

@@ -83,7 +83,7 @@ import {
     EventCalendarTime,
     useEventCalendar,
 } from "../event-calendar/index.ts";
-import { Feed } from "../feed/index.ts";
+import { Feed, FeedItems } from "../feed/index.ts";
 import type { Scroll } from "../scroll-area/index.ts";
 import { ObjectRowIcon } from "../avatar/index.ts";
 import {
@@ -1902,19 +1902,22 @@ export function ObjectLayoutFeed<Row extends ObjectRow>(
         <Show when={shows()}>
             <Feed
                 aria-label={locale().render(display.query.layout().title)}
-                each={display.rows()}
-                itemKey={(row) => row.id}
-                label={(row) => TITLE_LINE.plain(appearance(row).title)}
-                estimateSize={() => ENTRY_HEIGHT}
                 scroll={display.scroll}
             >
-                {(row) =>
-                    properties.children === undefined ? (
-                        <ObjectLayoutFeedItem row={row} />
-                    ) : (
-                        properties.children(row)
-                    )
-                }
+                <FeedItems
+                    each={display.rows()}
+                    itemKey={(row) => row.id}
+                    label={(row) => TITLE_LINE.plain(appearance(row).title)}
+                    estimateSize={() => ENTRY_HEIGHT}
+                >
+                    {(row) =>
+                        properties.children === undefined ? (
+                            <ObjectLayoutFeedItem row={row} />
+                        ) : (
+                            properties.children(row)
+                        )
+                    }
+                </FeedItems>
             </Feed>
         </Show>
     );
