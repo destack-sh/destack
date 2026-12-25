@@ -1646,6 +1646,7 @@
         "@cloudflare/workers-types": "5.20260917.1",
         "@destack/sandbox": "workspace:*",
         "@destack/test": "workspace:*",
+        "@destack/workflow": "workspace:*",
         "@types/bun": "1.5.0",
         "miniflare": "4.20260730.0",
       },
