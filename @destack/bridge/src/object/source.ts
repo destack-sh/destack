@@ -190,12 +190,14 @@ export const source = defineObject(
         /** Synchronize soon, for an open view. */
         poll: method.mutation({
             title: t.context("action")`Update soon`,
+            icon: "refresh-cw",
             permission: "read",
             isPredicted: false,
         }),
         /** Delete the objects of missing records. */
         prune: method.mutation({
             title: t.context("action")`Remove here too`,
+            icon: "trash",
             permission: "write",
         }),
         /** Continue a source with the caller's access. */
@@ -211,6 +213,7 @@ export const source = defineObject(
         /** Stop following, and keep the objects. */
         unfollow: method.mutation({
             title: t.context("action")`Stop following`,
+            icon: "link-off",
             permission: "write",
         }),
         /** List the providers for an app, with the caller's loans. */
