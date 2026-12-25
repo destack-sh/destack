@@ -37,10 +37,12 @@ export const database = defineObject(
         purge: method.mutation({
             title: t.context("action")`Delete data`,
             permission: "manage",
+            question: t`Delete the app’s data from ${argument("objects")}?`,
             input: schema.object({
                 /** The package to purge. */
                 packageId: PackageId,
             }),
+            isDestructive: true,
             isPredicted: false,
         }),
     }),

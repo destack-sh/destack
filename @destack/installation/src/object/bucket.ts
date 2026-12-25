@@ -52,8 +52,10 @@ export const bucket = defineObject(
         remove: method.mutation({
             title: t.context("action")`Remove`,
             permission: "write",
+            question: t`Remove the files from ${argument("objects")}?`,
             input: FileInput.remove,
             output: schema.object({}),
+            isDestructive: true,
         }),
         createUpload: method.mutation({
             title: t.context("action")`Create upload`,

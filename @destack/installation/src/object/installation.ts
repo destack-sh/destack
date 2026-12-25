@@ -529,6 +529,7 @@ export const installation = defineObject(
             success: t`${argument("objects")} uninstalled`,
             failure: t`Could not uninstall ${argument("objects")}`,
             event: t`uninstalled ${argument("objects")} and deleted its data`,
+            isDestructive: true,
             isPredicted: false,
             isUndoable: false,
         }),
