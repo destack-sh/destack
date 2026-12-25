@@ -146,20 +146,6 @@ export class RepositoryRenewal {
         return this.#customs().every((custom) => custom.commit === commit);
     }
 
-    /** Read the version every published target reports, refusing targets of several versions. */
-    get version(): string {
-        // read the one version of the published targets
-        const versions = new Set(this.#customs().map((custom) => custom.version));
-        const [version] = versions;
-        if (versions.size !== 1 || version === undefined) {
-            throw new Error(
-                `the published targets report ${versions.size} versions instead of one`,
-            );
-        }
-
-        return version;
-    }
-
     /** Read the release fields of each target the published targets authorize. */
     #customs(): schema.Infer<typeof TargetCustom>[] {
         const targets = Metadata.fromJSON(

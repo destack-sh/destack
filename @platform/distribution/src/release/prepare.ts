@@ -1,6 +1,5 @@
 import type { Environment, HostCapability } from "@destack/environment";
-import { Version } from "@destack/schema";
-import { Release } from "@destack/update/release";
+import { schema, Version } from "@destack/schema";
 import { run } from "../distribution/command.ts";
 import { print } from "../distribution/output.ts";
 import { CHECKOUT } from "../distribution/checkout.ts";
@@ -9,9 +8,15 @@ import { Installer, PLATFORMS, SIGNERS } from "../distribution/platform.ts";
 import { RepositoryConfiguration } from "../repository/configuration.ts";
 import { RepositoryRenewal } from "../repository/renewal.ts";
 
+/** The number of a run of the release workflow, which GitHub counts up from one. */
+const RunNumber = schema
+    .string()
+    .regex(/^[1-9]\d*$/u)
+    .transform(Number);
+
 /** Select a release run's version and work before building or exposing signing credentials. */
 export async function prepareRelease(environment: Environment<HostCapability>): Promise<void> {
-    // publish only from main, reading what the feed published, which versions follow
+    // publish only from main, reading what the feed published
     const configuration = new RepositoryConfiguration(environment);
     const isPublishing = environment.process.variables["GITHUB_REF"] === "refs/heads/main";
     if (isPublishing) {
@@ -23,7 +28,10 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
         configuration.root(),
         environment,
     );
-    const release = selectRelease(published?.version, environment);
+
+    // number the release by its run, which never repeats
+    const number = RunNumber.parse(environment.process.variables["GITHUB_RUN_NUMBER"]);
+    const version = Version.at(environment.clock.now(), number);
 
     // build when main moved past the published release's commit
     const commit = await readCommit(CHECKOUT, environment);
@@ -41,7 +49,7 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
 
     // expose identical public build choices to every job
     const outputs = {
-        version: release.version,
+        version,
         build: String(isBuilding),
         publish: String(isPublishingBuild),
         targets: JSON.stringify(PLATFORMS.map(({ target, runner }) => ({ target, runner }))),
@@ -61,21 +69,14 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
 
     // report the selected work
     print(
-        `Destack ${release.version} from ${commit}: build ${outputs.build}, publish ${outputs.publish}, published ${outputs.published}`,
+        `Destack ${version} from ${commit}: build ${outputs.build}, publish ${outputs.publish}, published ${outputs.published}`,
         environment,
     );
 }
 
 /** Print the version a release built here takes: this month's first, as no feed precedes it. */
 export async function printReleaseVersion(environment: Environment<HostCapability>): Promise<void> {
-    print(selectRelease(undefined, environment).version, environment);
-}
-
-/** Select the release after the feed's published one in its month, else this month's first. */
-function selectRelease(published: string | undefined, environment: Environment): Release {
-    const version = Version.after(published, environment.clock.now());
-
-    return new Release(version, "aarch64-apple-darwin");
+    print(Version.first(environment.clock.now()), environment);
 }
 
 /** Describe each installer's build: its format, name, runner, signer and the artifacts it reads. */

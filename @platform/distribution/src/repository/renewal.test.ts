@@ -115,10 +115,9 @@ test("renew freshness safely", async () => {
         expect(renewal.targets).toEqual(targets);
         expect(renewal.root.toJSON()).toEqual(root.toJSON());
 
-        // report the commit the published targets were built from and the version they report
+        // report the commit the published targets were built from
         expect(renewal.isBuiltFrom(COMMIT)).toBe(true);
         expect(renewal.isBuiltFrom("0".repeat(40))).toBe(false);
-        expect(renewal.version).toBe("2026.9.1");
         await SignedRepository.renew(
             directory,
             renewal.revision,
