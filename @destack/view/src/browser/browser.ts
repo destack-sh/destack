@@ -464,6 +464,9 @@ export async function mount(
     device: PageDevice,
     browser: Environment<"workers" | BrowserCapability>,
 ): Promise<() => Promise<void>> {
+    // load the page again once it comes back from the browser's cache
+    browser.display.onReturn(() => browser.navigation.reload());
+
     // read the page's context and its package's release
     const end = browser.clock.now();
     const { view, declared } = module;
@@ -472,7 +475,7 @@ export async function mount(
 
     // export the page's telemetry and uncaught failures once its tabs open: through the person's device,
     //  which stores them until its origin takes them, else straight to the origin for a page without tabs
-    const { network, navigation } = browser;
+    const { network, navigation, display } = browser;
     const sending = Promise.withResolvers<OtlpSend>();
     const exporter = new OtlpExporter(
         async (signal, body, abort) => (await sending.promise)(signal, body, abort),
@@ -653,7 +656,10 @@ export async function mount(
                     await telemetry.shutdown();
                 }
             };
-            window.addEventListener("pagehide", () => void unmount(), { once: true });
+            const leaving = display.onLeave(() => {
+                leaving[Symbol.dispose]();
+                unmount().catch(reportError);
+            });
 
             // fail with a device that cannot open
             const { ready } = await attaching;

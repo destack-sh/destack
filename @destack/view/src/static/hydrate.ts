@@ -194,6 +194,7 @@ function followPage(
     environment: Environment<"workers" | BrowserCapability>,
     disposals: readonly (() => void)[],
 ): void {
+    // record the visits until the page leaves
     const stopping = new AbortController();
     recordVisits(
         view.name,
@@ -201,15 +202,21 @@ function followPage(
         environment,
         stopping.signal,
     );
-    window.addEventListener(
-        "pagehide",
-        () => {
-            stopping.abort();
-            for (const dispose of disposals) {
-                dispose();
-            }
-            telemetry.shutdown().catch(reportError);
-        },
-        { once: true },
-    );
+
+    // release all once as it leaves
+    const { display, navigation } = environment;
+    const leaving = display.onLeave(() => {
+        // stop listening and recording
+        leaving[Symbol.dispose]();
+        stopping.abort();
+
+        // dispose the renderings, then send the rest of the telemetry
+        for (const dispose of disposals) {
+            dispose();
+        }
+        telemetry.shutdown().catch(reportError);
+    });
+
+    // load the page again once it comes back from the browser's cache
+    display.onReturn(() => navigation.reload());
 }
