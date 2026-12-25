@@ -12,7 +12,7 @@ import {
     PlainMonthDay,
     present,
     TimeZone,
-    type Week,
+    Week,
 } from "@destack/schema";
 
 /**
@@ -137,6 +137,8 @@ export interface Localization {
     ) => string;
     /** Write an instant relative to now in its largest whole unit, such as 3 days ago. */
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
+    /** Write an instant in the fewest words from now: its clock time, weekday, day or date. */
+    readonly timestamp: (time: number, now: number) => string;
     /** Write a day relative to today in whole days, such as today, tomorrow or in 3 days. */
     readonly relativeDay: (day: PlainDate, today: PlainDate) => string;
     /** Write a length of time in milliseconds in its two largest units, such as 1h 30m or 8.5ms. */
@@ -206,6 +208,7 @@ export const Localization = {
         );
         const chain = Locale.fallback(tag, source);
         const runs = direction ?? Locale.direction(tag);
+        const week = Locale.week(tag);
 
         // build each formatter once per options and reuse it
         const numbers = cached(
@@ -299,7 +302,7 @@ export const Localization = {
         return {
             tag,
             direction: runs,
-            week: Locale.week(tag),
+            week,
             timeZone,
             render: (message, ...[supplied]) =>
                 // show a person's text as written, and capitalize a phrase that starts a message
@@ -362,6 +365,8 @@ export const Localization = {
                 ),
             relative: (time, now, { style = "long", precision = "second" } = {}) =>
                 relative(time, now, relatives({ style }), precision),
+            timestamp: (time, now) =>
+                dates(timestampFormat(time, now, { timeZone, week })).format(time),
             relativeDay: (day, today) => relatives().format(PlainDate.daysUntil(today, day), "day"),
             duration: (milliseconds) => duration(milliseconds, numbers),
             capitalize: (text) => capitalize(text, tag, graphemes()),
@@ -594,6 +599,34 @@ function relative(
     const [unit, length] = unitOf(rounded);
 
     return relatives.format(Math.round(rounded / length), unit);
+}
+
+/** Choose the format of a timestamp by how far its day is from today. */
+function timestampFormat(
+    time: number,
+    now: number,
+    { timeZone, week }: { readonly timeZone: TimeZone; readonly week: Week },
+): Intl.DateTimeFormatOptions {
+    // read both days in the reader's time zone
+    const day = TimeZone.date(timeZone, time);
+    const today = TimeZone.date(timeZone, now);
+
+    // write the clock time today
+    if (day === today) {
+        return { timeStyle: "short" };
+    }
+    // write the weekday this week
+    else if (Week.startOf(week, day) === Week.startOf(week, today)) {
+        return { weekday: "short" };
+    }
+    // write the day this year
+    else if (PlainDate.year(day) === PlainDate.year(today)) {
+        return { month: "short", day: "numeric" };
+    }
+    // write the date in another year
+    else {
+        return { dateStyle: "medium" };
+    }
 }
 
 /** Find the largest unit a distance covers once, seconds below a minute. */
