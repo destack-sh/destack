@@ -10,7 +10,7 @@ import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Expression } from "../expression/expression.ts";
 import { Comparable, Condition } from "./condition.ts";
-import { Order } from "./order.ts";
+import { Order, type OrderRange } from "./order.ts";
 import type { Path, Relation, Relations, TreePath } from "./relation.ts";
 import { FindOptions, type FindResult, type Model, type ConditionOf } from "./model.ts";
 
@@ -170,6 +170,8 @@ class Level {
     readonly #order: SQL;
     /** The condition the rows meet. */
     readonly #where: SQL;
+    /** The index ranges of the first rows. */
+    readonly #ranges: readonly OrderRange[];
 
     /** Render a level's selection, order and condition in the table's namespace. */
     constructor(relations: Relations, table: Table, options: FindOptions) {
@@ -200,6 +202,7 @@ class Level {
         const where = table[TABLE].condition(options.where ?? {});
         this.#where = Condition.render(where, table, namespace);
         this.#order = sql.join(Order.render(order, table, namespace), sql.raw(", "));
+        this.#ranges = Order.ranges(order, table, undefined, namespace);
     }
 
     /** Read the level's rows, one statement per batch of parent values below a root. */
@@ -249,7 +252,15 @@ class Level {
         }
         // read a root's first rows
         else if (parents === undefined) {
-            return sql`SELECT ${selected} ${source} ORDER BY ${this.#order} LIMIT ${limit}`;
+            return Order.union(this.#ranges, limit, (range, start) => {
+                const by = sql`ORDER BY ${sql.join([...range.order], sql.raw(", "))}`;
+                const ordinal =
+                    start === undefined
+                        ? sql``
+                        : sql`, ${start} + ROW_NUMBER() OVER (${by}) AS ordinal`;
+
+                return sql`SELECT ${selected}${ordinal} ${source} AND ${range.where} ${by} LIMIT ${limit}`;
+            });
         }
         // read each parent's first rows, ranked within its parent's rows
         else {

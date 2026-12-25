@@ -189,34 +189,38 @@ onPostgresql("sort by a column through its index, with nulls or without", async 
         { id: "a", createdAt: 1, dueAt: null },
         { id: "b", createdAt: 2, dueAt: 5 },
         { id: "c", createdAt: 3, dueAt: 4 },
+        // file as many as an index pays for, half of them without a time
+        ...Array.from({ length: 2000 }, (_, count) => ({
+            id: `d${String(count)}`,
+            createdAt: 10 + count,
+            dueAt: count % 2 === 0 ? null : 10 + count,
+        })),
     ]);
+    await database.run(sql`ANALYZE ${sql.relation(errand[TABLE].sqlName)}`);
 
     // list the first two by each column in each direction, and explain each listing
     const seen: Record<string, unknown> = {};
     for (const column of ["createdAt", "dueAt"] as const) {
         for (const direction of ["asc", "desc"] as const) {
-            const order = Order.render([{ column, direction }], errand);
-            const by = sql.join(order, sql`, `);
-            const table = sql.relation(errand[TABLE].sqlName);
-            const listed = await database
+            const order: Order = [{ column, direction }];
+            const select = database
                 .select()
                 .from(errand)
-                .orderBy(...order)
+                .orderBy(...Order.render(order, errand))
+                .within(Order.ranges(order, errand))
                 .limit(2);
-            const plan = await explain(
-                database,
-                sql`SELECT id FROM ${table} ORDER BY ${by} LIMIT 2`,
-            );
-            seen[`${column} ${direction}`] = [listed.map(({ id }) => id).join(""), ...plan];
+            const rows = await select;
+            const plan = await explain(database, select.getSQL());
+            seen[`${column} ${direction}`] = [rows.map(({ id }) => id).join(""), ...plan];
         }
     }
 
-    // expect no sort, and nulls lowest
+    // read each range through the index, sorting its first rows alone
     expect(seen).toEqual({
         "createdAt asc": ["ab", "Limit", "Index Scan"],
-        "createdAt desc": ["cb", "Limit", "Index Scan"],
-        "dueAt asc": ["ac", "Limit", "Index Scan"],
-        "dueAt desc": ["bc", "Limit", "Index Scan"],
+        "createdAt desc": ["d1999d1998", "Limit", "Index Scan"],
+        "dueAt asc": ["cb", "Limit", "Sort", "Append", "Limit", "WindowAgg", "Index Scan"],
+        "dueAt desc": ["d1999d1997", "Limit", "Index Scan"],
     });
 });
 

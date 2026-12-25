@@ -1,4 +1,5 @@
-import { fill, render, sql, SQL, type SQLWrapper } from "../sql/index.ts";
+import { and, combine, fill, render, sql, SQL, type SQLWrapper } from "../sql/index.ts";
+import { Order, type OrderRange } from "./order.ts";
 import { type Select, TABLE, type Table } from "../table/table.ts";
 import type { DatabaseDriver } from "../database/driver.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -41,6 +42,8 @@ interface SelectState {
     readonly having: SQLWrapper | undefined;
     /** The ordering expressions. */
     readonly order: readonly SQLWrapper[];
+    /** The ranges read in turn, none for one read. */
+    readonly ranges: readonly OrderRange[];
     /** The most rows returned. */
     readonly limit: number | undefined;
     /** The rows skipped. */
@@ -122,6 +125,11 @@ export class SelectQuery<
     /** Order rows by expressions. */
     orderBy(...expressions: SQLWrapper[]): SelectQuery<Result, Fields, NullableTables, Automatic> {
         return new SelectQuery({ ...this.state, order: expressions });
+    }
+
+    /** Read the rows of some ranges in turn. */
+    within(ranges: readonly OrderRange[]): SelectQuery<Result, Fields, NullableTables, Automatic> {
+        return new SelectQuery({ ...this.state, ranges });
     }
 
     /** Return at most a number of rows. */
@@ -219,15 +227,37 @@ export class SelectQuery<
             : new Projection(this.state.fields);
     }
 
-    /** Write the query as SQL. */
+    /** Write the query as SQL, one read for each range. */
     #sql(projection: Projection, isNumbered = false): SQL {
+        // read the ranges in turn up to the limit
+        const { ranges, limit, offset, where, order } = this.state;
+        const zero = isNumbered ? sql.raw("0") : undefined;
+        if (ranges.length > 0 && limit !== undefined && offset === undefined) {
+            return Order.union(ranges, limit, (range, start) =>
+                this.#read(projection, and(range.where, where), range.order, start ?? zero),
+            );
+        }
+
+        // read every row at once
+        const within = ranges.map((range) => range.where);
+        const condition = within.length === 0 ? where : and(combine(within, "OR"), where);
+
+        return this.#read(projection, condition, order, zero);
+    }
+
+    /** Write one read of the matching rows, numbered from a start. */
+    #read(
+        projection: Projection,
+        where: SQLWrapper | undefined,
+        order: readonly SQLWrapper[],
+        start: SQL | undefined,
+    ): SQL {
         // select the fields from the source, numbered by the order after them
         const state = this.state;
-        const order =
-            state.order.length === 0
-                ? sql``
-                : sql`ORDER BY ${sql.join(state.order, sql.raw(", "))}`;
-        const ordinal = isNumbered ? sql`, ROW_NUMBER() OVER (${order}) AS ordinal` : sql``;
+        const by =
+            order.length === 0 ? sql`` : sql`ORDER BY ${sql.join([...order], sql.raw(", "))}`;
+        const ordinal =
+            start === undefined ? sql`` : sql`, ${start} + ROW_NUMBER() OVER (${by}) AS ordinal`;
         const clauses: SQL[] = [
             sql`SELECT ${sql.raw(state.isDistinct ? "DISTINCT " : "")}${projection.sql()}${ordinal} FROM ${from(state.source)}`,
         ];
@@ -238,8 +268,8 @@ export class SelectQuery<
                 sql` ${sql.raw(join.kind === "inner" ? "INNER JOIN" : "LEFT JOIN")} ${from(join.table)} ON ${join.on}`,
             );
         }
-        if (state.where !== undefined) {
-            clauses.push(sql` WHERE ${state.where}`);
+        if (where !== undefined) {
+            clauses.push(sql` WHERE ${where}`);
         }
         if (state.groups.length > 0) {
             clauses.push(sql` GROUP BY ${sql.join(state.groups, sql.raw(", "))}`);
@@ -247,8 +277,8 @@ export class SelectQuery<
         if (state.having !== undefined) {
             clauses.push(sql` HAVING ${state.having}`);
         }
-        if (state.order.length > 0) {
-            clauses.push(sql` ORDER BY ${sql.join(state.order, sql.raw(", "))}`);
+        if (order.length > 0) {
+            clauses.push(sql` ${by}`);
         }
 
         // limit and skip, SQLite requiring a limit before an offset
@@ -301,6 +331,7 @@ export class SelectBuilder<Fields extends Selection | undefined = undefined> {
             groups: [],
             having: undefined,
             order: [],
+            ranges: [],
             limit: undefined,
             offset: undefined,
         });

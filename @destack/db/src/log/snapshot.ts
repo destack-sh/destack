@@ -9,7 +9,7 @@ import { JsonKey } from "../query/json.ts";
 import { Predicate, type Match } from "../query/predicate.ts";
 import { Key } from "../query/key.ts";
 import { Change } from "./change.ts";
-import { Order, type OrderBy } from "../query/order.ts";
+import { Order, type OrderBy, type OrderRange } from "../query/order.ts";
 import { Namespace, type Extras } from "../query/namespace.ts";
 import { Expression, type RelationReader } from "../expression/expression.ts";
 import { TABLE, Table, type RowImage } from "../table/table.ts";
@@ -790,14 +790,29 @@ export class Snapshot {
         const selection = and(
             renderPredicate(predicate, table, namespace),
             query.visible?.candidates,
-            query.after === undefined
-                ? undefined
-                : Order.after(order, table, query.after, namespace),
         );
+        const { after } = query;
 
-        return partition === undefined
-            ? this.#read(table, selection, order, limit, namespace)
-            : this.#ranked(table, selection, partition, order, limit, namespace);
+        // read one window by its index ranges
+        if (partition === undefined) {
+            const ranges = Order.ranges(order, table, after, namespace);
+
+            return this.#read(table, selection, { order, ranges, limit, namespace });
+        }
+        // rank the rows of each partition
+        else {
+            const following =
+                after === undefined ? undefined : Order.after(order, table, after, namespace);
+
+            return this.#ranked(
+                table,
+                and(selection, following),
+                partition,
+                order,
+                limit,
+                namespace,
+            );
+        }
     }
 
     /** Add the images of the rows changed past the earlier read. */
@@ -918,28 +933,36 @@ export class Snapshot {
     async #read(
         table: Table,
         selection: SQL,
-        order?: Order,
-        limit?: number,
-        namespace: Namespace = { extras: {} },
+        {
+            order = [],
+            ranges = [],
+            limit,
+            namespace = { extras: {} },
+        }: {
+            readonly order?: Order;
+            readonly ranges?: readonly OrderRange[];
+            readonly limit?: number | undefined;
+            readonly namespace?: Namespace;
+        } = {},
     ): Promise<{ readonly rows: Row[]; readonly sequence: number | undefined }> {
         // read the rows with their computed values beside the head
         const query = this.database
             .select(this.#fields(table, namespace))
             .from(table)
-            .where(selection);
-        const ordered =
-            order === undefined ? query : query.orderBy(...Order.render(order, table, namespace));
-        const limited = limit === undefined ? ordered : ordered.limit(limit);
+            .where(selection)
+            .orderBy(...Order.render(order, table, namespace))
+            .within(ranges);
+        const rows = limit === undefined ? query : query.limit(limit);
 
         // read live rows alone, or without a head join while the head is unchanged
         if (this.position === undefined) {
-            return { rows: await limited, sequence: undefined };
+            return { rows: await rows, sequence: undefined };
         }
-        const plain = await this.#readPlain(() => limited);
+        const plain = await this.#readPlain(() => rows);
         if (plain !== undefined) {
             return { rows: plain.value, sequence: plain.sequence };
         }
-        const read = await limited.withHead();
+        const read = await rows.withHead();
 
         return { rows: read.rows, sequence: this.#require(read.epoch, read.sequence) };
     }

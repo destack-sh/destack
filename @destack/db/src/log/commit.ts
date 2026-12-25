@@ -1030,9 +1030,10 @@ export class Transaction {
         // select every column of the matching rows in order up to the limit, rendered once
         const query = this.database.select().from(table).where(where);
         const ordered = order === undefined ? query : query.orderBy(...Order.render(order, table));
-        const limited = limit === undefined ? ordered : ordered.limit(limit);
+        const ranges = order === undefined ? [] : Order.ranges(order, table);
+        const rows = limit === undefined ? ordered : ordered.within(ranges).limit(limit);
 
-        return PreparedQuery.of(limited, table[TABLE].columns, slots, this.database);
+        return PreparedQuery.of(rows, table[TABLE].columns, slots, this.database);
     }
 
     /** Read one row by its key with the transaction's writes, unrecorded. */

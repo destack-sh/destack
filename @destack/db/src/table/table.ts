@@ -586,7 +586,7 @@ export class TableDefinition<
 
     /** The columns of the table's tree, absent without one. */
     get tree(): TreeColumns | undefined {
-        return this.#treeColumns;
+        return this.#treeColumns ?? this.source?.[TABLE].tree;
     }
 
     /** The primary key properties in key order. */

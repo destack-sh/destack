@@ -282,7 +282,7 @@ class Subquery {
         return read === undefined ? { value } : { definition: read.definition, value };
     }
 
-    /** Render a first or last rollup's order, its row first, missing values lowest. */
+    /** Render a first or last rollup's order, its row first, missing values last. */
     #endOrder(
         rollup: Extract<RollupExpression, { readonly function: RollupEnd }>,
         table: Table,
