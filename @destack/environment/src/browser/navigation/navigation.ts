@@ -1,6 +1,9 @@
 import { present } from "@destack/schema";
 import { BrowserError } from "../error.ts";
 
+/** The entry behind another: where a step back leads. */
+export type PreviousEntry = Pick<NavigationEntry, "url" | "state">;
+
 /** An entry of a browser's session history, as the Navigation API's `currentEntry` has it. */
 export interface NavigationEntry {
     /** The entry's URL. */
@@ -11,6 +14,8 @@ export interface NavigationEntry {
     readonly index: number;
     /** The state the navigation to the entry kept, as the Navigation API's `getState()`. */
     readonly state: unknown;
+    /** The entry behind it, null for the first and for one other code wrote. */
+    readonly previous: PreviousEntry | null;
 }
 
 /** How the current entry changed, as the Navigation API's `navigationType` without reloads. */
@@ -108,7 +113,7 @@ export class BackStack {
 /** The key of a server render's one entry. */
 const RENDERED_KEY = "rendered";
 
-/** What the browser's session history keeps in each entry's state: its key, position and state. */
+/** What the browser's session history keeps in each entry's state. */
 interface StampedState {
     /** The entry's key. */
     readonly key: string;
@@ -116,6 +121,8 @@ interface StampedState {
     readonly index: number;
     /** The state the navigation kept. */
     readonly state: unknown;
+    /** The entry behind it. */
+    readonly previous: PreviousEntry | null;
 }
 
 /** The browser's session history through the History API, which every browser has. */
@@ -137,19 +144,23 @@ class BrowserNavigation implements Navigation {
     get currentEntry(): NavigationEntry {
         // stamp an entry other code wrote, so its key stays
         BrowserNavigation.#stamp();
-        const { key, index, state } = BrowserNavigation.#read();
 
-        return { url: location.href, key, index, state };
+        return { url: location.href, ...BrowserNavigation.#read() };
     }
 
     /** Go to a URL, adding or replacing an entry. */
     navigate(url: string, options: NavigateOptions = {}): void {
         // move through history keeping the entry's position and state, then tell the listeners
-        const { key, index } = BrowserNavigation.#read();
+        const current = BrowserNavigation.#read();
         if (options.history === "replace") {
-            history.replaceState({ key, index, state: options.state }, "", url);
+            history.replaceState({ ...current, state: options.state }, "", url);
         } else {
-            const pushed = { key: crypto.randomUUID(), index: index + 1, state: options.state };
+            const pushed: StampedState = {
+                key: crypto.randomUUID(),
+                index: current.index + 1,
+                state: options.state,
+                previous: { url: location.href, state: current.state },
+            };
             history.pushState(pushed, "", url);
             this.#last = pushed.index;
             this.#index = pushed.index;
@@ -159,8 +170,7 @@ class BrowserNavigation implements Navigation {
 
     /** Replace the current entry's state at the same URL, key and position. */
     updateCurrentEntry(options: { readonly state: unknown }): void {
-        const { key, index } = BrowserNavigation.#read();
-        history.replaceState({ key, index, state: options.state }, "");
+        history.replaceState({ ...BrowserNavigation.#read(), state: options.state }, "");
         this.#emit("replace");
     }
 
@@ -299,7 +309,12 @@ class BrowserNavigation implements Navigation {
 
         return BrowserNavigation.#isStamped(current)
             ? current
-            : { key: crypto.randomUUID(), index: history.length - 1, state: current };
+            : {
+                  key: crypto.randomUUID(),
+                  index: history.length - 1,
+                  state: current,
+                  previous: null,
+              };
     }
 
     /** Stamp an entry other code wrote with its position, as solid-router stamps its depth. */
@@ -318,7 +333,8 @@ class BrowserNavigation implements Navigation {
             typeof state.key === "string" &&
             "index" in state &&
             typeof state.index === "number" &&
-            "state" in state
+            "state" in state &&
+            "previous" in state
         );
     }
 }
@@ -352,9 +368,12 @@ export class MemoryNavigation implements Navigation {
 
     /** The current entry. */
     get currentEntry(): NavigationEntry {
+        // read the entry and the one behind it
         const entry = present(this.#entries[this.#index], "the current history entry");
+        const before = this.#entries[this.#index - 1];
+        const previous = before === undefined ? null : { url: before.url, state: before.state };
 
-        return { ...entry, index: this.#index };
+        return { ...entry, index: this.#index, previous };
     }
 
     /** Go to a URL, adding or replacing an entry. */
@@ -501,7 +520,7 @@ export const Navigation = {
         };
 
         return {
-            currentEntry: { url, key: RENDERED_KEY, index: 0, state: undefined },
+            currentEntry: { url, key: RENDERED_KEY, index: 0, state: undefined, previous: null },
             navigate: refuse,
             updateCurrentEntry: refuse,
             assign: refuse,
