@@ -1626,16 +1626,24 @@ export class MemorySpace {
             readonly keyringText: string;
         };
     }> {
+        // serve at the universe the provisioned types that spaces replicate
+        const served = packages.flatMap((each) => Object.values(each.objects));
+        const replicated = served.filter(
+            (type) => type.provisioned !== undefined && type.propagated !== undefined,
+        );
+        const implemented = [
+            ...MemorySpace.#accounts(),
+            ...(objectServer.definition(undefined).objects ?? []),
+            ...(scope === Scope.universe.id ? replicated : []),
+        ];
+
         // serve each package with its build, the first following the scope's rows
         const servers = await Promise.all(
             packages.map(async (each, index): Promise<PackageSource> => ({
                 kind: "builtin",
                 implementation: defineServer(each, {
-                    types: [
-                        ...MemorySpace.#accounts(),
-                        ...(objectServer.definition(undefined).objects ?? []),
-                    ].filter((implemented) =>
-                        Object.values(each.objects).some((type) => type.same(implemented)),
+                    types: implemented.filter((type) =>
+                        Object.values(each.objects).some((declared) => declared.same(type)),
                     ),
                     ...(index === 0 ? follow : {}),
                 }),
@@ -1665,8 +1673,7 @@ export class MemorySpace {
         // log calls and events in memory
         const storage = new MemoryBlobStorage(environment.crypto);
         const blobs = new BlobStore({ storage, database, environment });
-        const kinds = packages
-            .flatMap((each) => Object.values(each.objects))
+        const kinds = served
             .filter((type) => type.storage === "events")
             .map((type) => type.eventKind());
         const events = new EventStore({
@@ -1679,10 +1686,9 @@ export class MemorySpace {
         });
 
         // keep the ephemeral types' rows in a database of their own, as a host does
-        const objects = packages.flatMap((each) => Object.values(each.objects));
         const ephemeral = await EphemeralStorage.open(
             scope,
-            objects,
+            served,
             database.tracker,
             async (tables) => {
                 const client = await WasmClient.memory(environment);
