@@ -67,6 +67,7 @@ export const organization = defineObject(
                 place: none(),
                 provision: none(),
             },
+            relationships: { read: "read" },
             reserved: ["administer", "replicate", "place", "provision"],
             elevated: { delete: sudo, administer: sudo },
         },

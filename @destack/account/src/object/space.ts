@@ -21,6 +21,7 @@ import { sudo } from "../authentication/sudo.ts";
 import {
     anyone,
     contained,
+    member,
     none,
     permission,
     principal,
@@ -176,7 +177,12 @@ export const space = defineObject(
                 receive: none(),
                 replicate: union(contained(), relation("receiver"), permission("serve")),
 
-                members: permission("list"),
+                members: union(
+                    permission("manage"),
+                    permission("serve"),
+                    relation("collaborator"),
+                    member(),
+                ),
                 observe: permission("manage"),
                 analyze: permission("read"),
                 reveal: permission("manage"),
