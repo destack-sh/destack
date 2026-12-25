@@ -14,6 +14,7 @@ import { role } from "./role.ts";
 import { defineObject } from "../object/object.ts";
 import {
     CheckInput,
+    CheckLookupInput,
     CheckResult,
     LookupInput,
     LookupResult,
@@ -95,6 +96,31 @@ export const relationship = defineObject(
                 output: CheckResult,
             }),
             handler: (context) => ObjectPolicy.check(context),
+        }),
+        checkLookup: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof CheckLookupInput;
+            output: typeof CheckResult;
+            mutates: false;
+            target: "scope";
+            table: typeof accessRelationship;
+        }>({
+            title: t.context("action")`Check lookup`,
+            kind: "custom",
+            permission: "read",
+            input: CheckLookupInput,
+            output: CheckResult,
+            mutates: false,
+            target: "scope",
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/check-lookup" },
+                input: schemas.scope.extend(CheckLookupInput.shape),
+                output: CheckResult,
+            }),
+            handler: (context) => ObjectPolicy.checkLookup(context),
         }),
         lookup: defineMethod<{
             kind: "custom";

@@ -255,25 +255,36 @@ export const ObjectPolicy = {
         return { isAllowed: await context.permits(subject, asked, object) };
     },
 
+    /** Decide whether the caller may look up the subjects with permissions on an object. */
+    async checkLookup(context: MethodCall): Promise<schema.Infer<typeof CheckResult>> {
+        // require an object the call's scope decides
+        const { object } = CheckLookupInput.parse(context.input);
+        const { authorization } = context;
+        const { authorizer, snapshot } = authorization;
+        ObjectPolicy.requireGoverned(context, object, authorization);
+        const asking = await authorization.in(context.scope);
+        const { isAllowed } = await authorizer.checkVisibility(snapshot, object, asking);
+
+        return { isAllowed };
+    },
+
     /** List a page of the subjects of a type with a permission on an object (LookupSubjects). */
     async lookup(context: MethodCall): Promise<schema.Infer<typeof LookupResult>> {
         // require an object the call's scope decides, and a permission its type declares
         const { object, permission, type, ...paging } = LookupInput.parse(context.input);
         const { authorization } = context;
         const { authorizer, snapshot } = authorization;
-        const { policy, asked } = ObjectPolicy.asked(context, object, permission, authorization);
+        const { asked } = ObjectPolicy.asked(context, object, permission, authorization);
         const asking = await authorization.in(context.scope);
 
         // require the caller to see the object's relationships, whom a lookup reveals
-        const { visibility } = policy;
-        const seeing =
-            visibility === undefined
-                ? undefined
-                : await authorizer.check(snapshot, { ...asked, name: visibility }, object, asking);
-        if (seeing?.isAllowed !== true) {
+        const { isAllowed, missing } = await authorizer.checkVisibility(snapshot, object, asking);
+        if (!isAllowed) {
             throw ObjectError.of(
                 "LOOKUP_DENIED",
-                `lookup of '${permission}' on ${object.type} is forbidden: needs '${visibility ?? "a visibility permission"}'`,
+                missing === undefined
+                    ? `lookup of '${permission}' on ${object.type} is forbidden: nothing it is in shows its relationships`
+                    : `lookup of '${permission}' on ${object.type} is forbidden: needs '${missing.name}' on ${missing.type}`,
             );
         }
 
@@ -296,15 +307,9 @@ export const ObjectPolicy = {
         authorization: Authorization,
     ) {
         // refuse an object another scope decides, and a permission its type lacks
-        const { authorizer } = authorization;
-        const policy = authorizer.schema.policy(object);
-        const scope = authorizer.chain.governingScope(object);
-        if (scope !== context.scope) {
-            throw ObjectError.of(
-                "SCOPE_INVALID",
-                `${object.type} '${object.id}' is invalid: decided in '${scope}', not '${context.scope}'`,
-            );
-        } else if (!Object.hasOwn(policy.definition.permissions, permission)) {
+        ObjectPolicy.requireGoverned(context, object, authorization);
+        const policy = authorization.authorizer.schema.policy(object);
+        if (!Object.hasOwn(policy.definition.permissions, permission)) {
             throw ObjectError.of(
                 "PERMISSION_INVALID",
                 `permission '${permission}' is invalid: unknown to ${object.type}`,
@@ -315,6 +320,21 @@ export const ObjectPolicy = {
             policy,
             asked: { packageId: object.packageId, type: object.type, name: permission },
         };
+    },
+
+    /** Refuse an object whose access another scope decides. */
+    requireGoverned(
+        context: Pick<MethodCall, "scope">,
+        object: ObjectReference,
+        authorization: Authorization,
+    ): void {
+        const scope = authorization.authorizer.chain.governingScope(object);
+        if (scope !== context.scope) {
+            throw ObjectError.of(
+                "SCOPE_INVALID",
+                `${object.type} '${object.id}' is invalid: decided in '${scope}', not '${context.scope}'`,
+            );
+        }
     },
 
     /** Refuse a relationship or invitation outside the call's scope, the scope it lives in. */
@@ -659,6 +679,12 @@ export const CheckInput = schema.object({
     subject: Subject,
     /** The permission of the object's type. */
     permission: AccessName,
+    /** The object, with access decided in the call's scope. */
+    object: ObjectReference,
+});
+
+/** What a lookup's check decides: whether the caller may look up subjects on an object. */
+export const CheckLookupInput = schema.object({
     /** The object, with access decided in the call's scope. */
     object: ObjectReference,
 });

@@ -737,7 +737,7 @@ export interface ObjectDefinition<
     readonly contributes?: readonly ObjectContribution[];
     /** Permission names roles grant, or named expressions derived from relations. */
     readonly permissions?: ObjectPermissions<Permissions>;
-    /** The permission a caller sees the objects' relationships with, `read` by default. */
+    /** The permission a caller sees the relationships with, the one to share by default. */
     readonly relationships?: { readonly read: NoInfer<Granted> };
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly NoInfer<Granted>[];
@@ -7119,7 +7119,7 @@ type Checked<Definition extends ObjectDefinition> = ObjectTraits<
             ? Parent
             : ObjectType | "self" | "any"
     >;
-    /** The permission a caller sees the objects' relationships with, `read` by default. */
+    /** The permission a caller sees the relationships with, the one to share by default. */
     readonly relationships?: { readonly read: DefinedPermissions<Definition> };
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly DefinedPermissions<Definition>[];

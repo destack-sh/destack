@@ -152,7 +152,7 @@ test("look up subjects by page", async () => {
     const needsMembers = [
         "FORBIDDEN",
         "LOOKUP_DENIED",
-        "lookup of 'read' on space is forbidden: needs 'members'",
+        "lookup of 'read' on space is forbidden: needs 'members' on space",
     ];
 
     // let alice's apps act for her, as far as the space grants each

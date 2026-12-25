@@ -1620,6 +1620,12 @@
                 "* {{voorbeelden}}"
             ]
         },
+        "3k277tn0b8i5v": {
+            "source": "Check lookup",
+            "context": "action",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Opzoeken controleren"
+        },
         "3k3fernljvvzc": {
             "source": "Specify",
             "context": "action",
