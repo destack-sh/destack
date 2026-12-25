@@ -24,7 +24,6 @@ import {
     type ColumnValue,
     type TableDefinition,
     eq,
-    Expression,
     Key,
     type JsonOf,
     Row,
@@ -1163,55 +1162,20 @@ export class MethodCall<
             return (await view.row(object.table, { id })) ?? undefined;
         }
 
-        // narrow each rollup table to this object when every rollup reaches it by one foreign key
-        const { relations } = this.relations;
-        const filters = new Map<Table, Condition | undefined>();
-        const record = (table: Table, filter: Condition | undefined) => {
-            if (!filters.has(table)) {
-                filters.set(table, filter);
-            } else if (
-                filter === undefined ||
-                JSON.stringify(filters.get(table)) !== JSON.stringify(filter)
-            ) {
-                filters.set(table, undefined);
-            }
-        };
-        for (const expression of Object.values(object.rollups)) {
-            for (const { via } of Expression.rollups(expression)) {
-                const { table, on } = relations.get(object.table, via);
-                // narrow a direct foreign key rollup to this object and its scope
-                if (on.kind === "key") {
-                    const filter: Condition =
-                        on.column === "scope"
-                            ? { [on.column]: id }
-                            : { scope: this.scope, [on.column]: id };
-                    record(table, filter);
-                }
-                // read a junction or tree rollup table without narrowing
-                else if (on.kind === "junction") {
-                    record(table, undefined);
-                    record(on.table, undefined);
-                } else {
-                    record(table, undefined);
-                }
-            }
-        }
-        const readable = new Map(
-            await Promise.all(
-                [...filters].map(
-                    async ([table, filter]) =>
-                        [table, await audience.readable(table, filter)] as const,
-                ),
-            ),
+        // read the related rows each rollup shows the caller, of this object alone
+        const node = new sync.Node(
+            object.name,
+            {
+                table: object.table,
+                relations: this.relations.relations,
+                extras: object.rollups,
+                scopes: [this.scope],
+            },
+            [this.scope],
+            (table, columns) => audience.guards(table, columns),
         );
-
-        // roll up readable rows in scope, reusing the cached namespace so Snapshot.row hits PreparedQueryCache
-        const namespace = this.relations.namespace(
-            object,
-            this.scope,
-            readable,
-            view.database.dialect,
-        );
+        const visibility = await sync.Visibility.of(node, audience, id);
+        const namespace = this.relations.namespace(node, visibility, view.database.dialect);
 
         return (await view.row(object.table, { id }, namespace)) ?? undefined;
     }

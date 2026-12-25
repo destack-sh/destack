@@ -175,7 +175,8 @@ export class ViewSource implements ObjectSource {
             node === undefined || computed.length === 0
                 ? undefined
                 : node.resolve(query.table[TABLE].condition({ AND: computed }));
-        const relations = [...reads, ...(filter === undefined ? [] : Predicate.relations(filter))];
+        const followed = filter === undefined ? [] : Predicate.relations(filter);
+        const relations = [...reads, ...followed.map(({ via, where }) => [via, where] as const)];
         const measured =
             node === undefined
                 ? new Map<Node, Readonly<Record<string, Scalar>>[]>()
@@ -230,13 +231,13 @@ export class ViewSource implements ObjectSource {
     async #measure(
         query: Query,
         node: Node,
-        relations: readonly { readonly via: string; readonly where: Condition }[],
+        relations: readonly Readonly<Parameters<Node["relation"]>>[],
         rows: readonly Row[],
     ): Promise<Map<Node, Readonly<Record<string, Scalar>>[]>> {
         const measured = new Map<Node, Readonly<Record<string, Scalar>>[]>();
-        for (const { via, where } of relations) {
-            // read a relation and condition's rows once
-            const measuring = node.relation(via, where);
+        for (const [via, where, columns] of relations) {
+            // read a relation's rows once
+            const measuring = node.relation(via, where, columns);
             if (measured.has(measuring)) {
                 continue;
             }
@@ -372,11 +373,17 @@ export class ViewSource implements ObjectSource {
         return computed.has(JsonKey.split(field)?.column ?? field);
     }
 
-    /** List the relations and conditions an expression's lookups and rollups read. */
-    static #reads(expression: Expression): { readonly via: string; readonly where: Condition }[] {
+    /** List what an expression's lookups and rollups read. */
+    static #reads(expression: Expression): Parameters<Node["relation"]>[] {
         return [
-            ...Expression.lookups(expression).map(({ via }) => ({ via, where: {} })),
-            ...Expression.rollups(expression).map(({ via, where }) => ({ via, where })),
+            ...Expression.lookups(expression).map(
+                ({ via, column }): Parameters<Node["relation"]> => [via, {}, [column]],
+            ),
+            ...Expression.rollups(expression).map((rollup): Parameters<Node["relation"]> => [
+                rollup.via,
+                rollup.where,
+                Expression.rollupColumns(rollup),
+            ]),
         ];
     }
 

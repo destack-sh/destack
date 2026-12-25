@@ -6,11 +6,7 @@ import {
     type Namespace,
     type Relation,
     Relations,
-    render,
-    sql,
-    type SQL,
     TABLE,
-    type Table,
 } from "@destack/db";
 import * as sync from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
@@ -243,39 +239,17 @@ export class RelationGraph {
         this.relations = new Relations(tables);
     }
 
-    /** Build or reuse an object's rollup namespace for a scope and per-table visibility map. */
-    namespace(
-        object: ObjectType,
-        scope: string,
-        readable: ReadonlyMap<Table, SQL>,
-        dialect: Dialect,
-    ): Namespace {
-        // key the namespace by object, scope, and each rollup table's visibility SQL and parameters
-        const keySegments: string[] = [object.table[TABLE].sqlName, scope];
-        for (const [table, visible] of readable) {
-            const rendered = render(visible, dialect);
-            keySegments.push(
-                table[TABLE].sqlName,
-                rendered.text,
-                rendered.parameters.length === 0 ? "" : JSON.stringify(rendered.parameters),
-            );
-        }
-        const key = keySegments.join("\0");
+    /** Build or reuse the namespace of a node's computed values under a visibility. */
+    namespace(node: sync.Node, visibility: sync.Visibility, dialect: Dialect): Namespace {
+        // reuse the namespace: the selection fixes the order of the conditions
+        const key = JSON.stringify([node.selection, visibility.key(dialect)]);
         const cached = this.#rollupNamespaces.get(key);
         if (cached !== undefined) {
             return cached;
         }
 
-        // build the namespace once and cache it with a bounded map size
-        const namespace = this.relations.namespace(object.table, object.rollups, (table, path) => {
-            const visible = present(
-                readable.get(table),
-                `the readable rows of ${table[TABLE].name}`,
-            );
-            const scopes = path.kind === "key" && path.column === "scope" ? "every" : [scope];
-
-            return sql`${Condition.render(sync.Node.scoped(scopes), table)} AND ${visible}`;
-        });
+        // build it once within the bound
+        const namespace = node.namespace(visibility);
         if (this.#rollupNamespaces.size >= ROLLUP_NAMESPACE_CACHE_LIMIT) {
             this.#rollupNamespaces.clear();
         }

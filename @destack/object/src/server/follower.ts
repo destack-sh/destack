@@ -309,10 +309,10 @@ export class Follower implements Audience {
         );
     }
 
-    /** Match exactly the rows of a table the caller may list, for reads of related rows. */
-    async readable(table: Table, where?: Condition): Promise<SQL> {
+    /** Match exactly the rows the caller may list, for reads of related rows. */
+    async readable(table: Table, permission?: string, where?: Condition): Promise<SQL> {
         // leave replica records to their queries and unlisted tables empty
-        const listing = this.#listing(table);
+        const listing = this.#listing(table, permission);
         if (listing === "query") {
             return sql`true`;
         } else if (listing === "none") {

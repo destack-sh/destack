@@ -1,4 +1,4 @@
-import { principal, relation, Role } from "@destack/access";
+import { PRESENT, principal, relation, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
@@ -21,6 +21,8 @@ import {
     TextSequence,
 } from "../index.ts";
 import objectPackage from "../package.ts";
+import { RelationGraph } from "../query/query.ts";
+import { Follower } from "./follower.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { textChunk, textNode } from "../text/object.ts";
 import { textChunkTable } from "../text/table.ts";
@@ -518,5 +520,158 @@ test("refuse an editor the link of a guarded text", async () => {
         isSame: true,
         kinds: [["direct", "mention"], ["direct"]],
         synced: ["direct"],
+    });
+});
+
+/** Emails of a thread, whose title alone a person sees without reading them. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            sender: field.string().labeled(t.context("label")`sender`),
+            preview: field.string().labeled(t.context("label")`preview`),
+            thread: field
+                .reference(() => thread)
+                .inverse("letters")
+                .labeled(t.context("label")`thread`),
+        },
+        traits: [presentable({ title: "title" }), shareable({})],
+    },
+    (method) => ({ create: method.create(), get: method.get(), list: method.list() }),
+);
+
+/** Threads shown by the sender and preview of their newest letter. */
+const thread = defineObject(
+    {
+        name: "thread",
+        plural: "threads",
+        title: t`${plural(argument("count"), { one: "thread", other: "threads" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            sender: field.rollup("last", "letters", { column: "sender", by: "createdAt" }),
+            preview: field.rollup("last", "letters", { column: "preview", by: "createdAt" }),
+        },
+        traits: [presentable({ title: "title" }), shareable({})],
+    },
+    (method) => ({ create: method.create(), get: method.get(), list: method.list() }),
+);
+
+test("hide a thread's newest letter from a caller seeing titles of letters", async () => {
+    // write a thread with one letter as alice
+    const threadPackage = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), thread, letter],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [threadPackage],
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope, environment } = objects;
+    const alice = objects.as(users.alice).client(threadPackage);
+    const { id } = await alice.thread.create({ scope, title: "Lease" });
+    const from = { thread: thread.reference(scope, id), sender: "Mira", preview: "Sign here" };
+    await alice.letter.create({ scope, title: "Lease", ...from });
+
+    // act for alice through an app reading threads and presenting letters
+    const app = principal.client.reference(Scope.universe.id, "client-app");
+    const granted = await new TestAccess(objects.database, environment).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [
+            { permission: PRESENT, scope },
+            { permission: thread.permission("read"), scope },
+        ],
+    );
+    const environmentOf = { environment: objects.store.environment };
+    const reader = userContext(users.alice, scope, environmentOf).access();
+    const viewer = userContext(users.alice, scope, {
+        ...environmentOf,
+        actors: [app],
+        grants: [granted],
+    }).access();
+    const read = async (access: typeof reader) => {
+        // list the thread, then by its sender
+        const call = thread.in(scope);
+        const { items } = await objects.store.query(access, thread.call("list", call));
+        const { items: filtered } = await objects.store.query(
+            access,
+            thread.call("list", { ...call, where: { sender: "Mira" } }),
+        );
+
+        // get it by its identifier
+        const got = await objects.store.query(access, thread.call("get", { scope, id }));
+
+        return {
+            listed: items.map(({ title, sender, preview }) => ({ title, sender, preview })),
+            filtered: filtered.length,
+            got: { title: got.title, sender: got.sender, preview: got.preview },
+        };
+    };
+
+    // follow the threads while another letter comes
+    const follow = async (access: typeof reader) => {
+        const audience = await Follower.of(objects.store, scope, access);
+        const stopping = new AbortController();
+        const { relations } = new RelationGraph([thread, letter]);
+        const query = {
+            table: thread.table,
+            scopes: [scope],
+            relations,
+            extras: thread.rollups,
+        };
+        const pages = objects.store.feed.subscribe({ query }, undefined, stopping.signal, {
+            audience,
+        });
+
+        return async (title: string) => {
+            // take the values sent until the titled thread comes
+            const values: unknown[] = [];
+            for await (const page of pages) {
+                values.push(...(page.results ?? []).map((result) => result.values));
+                if (page.changes.some((change) => change.row["title"] === title)) {
+                    break;
+                }
+            }
+            stopping.abort();
+
+            return values;
+        };
+    };
+    const [sentToReader, sentToViewer] = [await follow(reader), await follow(viewer)];
+    const before = { reader: await read(reader), viewer: await read(viewer) };
+    const newest = { count: 2, "max(createdAt)": environment.clock.now() };
+    await alice.letter.create({ scope, title: "Lease", ...from, sender: "Noor" });
+    await alice.thread.create({ scope, title: "Deposit" });
+
+    // expect the values for the reader alone
+    const shown = { title: "Lease", sender: "Mira", preview: "Sign here" };
+    const hidden = { title: "Lease", sender: null, preview: null };
+    expect({
+        ...before,
+        sent: [await sentToReader("Deposit"), await sentToViewer("Deposit")],
+    }).toEqual({
+        reader: {
+            listed: [shown],
+            filtered: 1,
+            got: shown,
+        },
+        viewer: {
+            listed: [hidden],
+            filtered: 0,
+            got: hidden,
+        },
+        sent: [
+            [
+                { ...newest, "last(sender, createdAt)": "Noor" },
+                { ...newest, "last(preview, createdAt)": "Sign here" },
+            ],
+            [],
+        ],
     });
 });
