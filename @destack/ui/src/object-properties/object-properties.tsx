@@ -489,7 +489,7 @@ function ObjectPropertySection(
     );
 }
 
-/** Read the kind of a variant's value, absent for any other value. */
+/** Read the kind a value gives alone, without members, absent for any other value. */
 function kindOf(value: JsonValue | undefined): string | undefined {
     return schema.object({ kind: schema.string() }).safeParse(value).data?.kind;
 }
@@ -561,10 +561,14 @@ function ObjectPropertyInput(
             return;
         }
 
-        // write the value over every object
+        // write the value over every object, another kind of a variant whole
         const before = shared().value;
+        const { type: taken } = properties.input;
+        const isKind =
+            taken.kind !== "variant" ||
+            JsonValue.object(before ?? {})[taken.tag] === JsonValue.object(value ?? {})[taken.tag];
         const written =
-            value === undefined || before === undefined || !isMerged()
+            value === undefined || before === undefined || !isMerged() || !isKind
                 ? (value ?? null)
                 : MergePatch.diff(before, value);
 

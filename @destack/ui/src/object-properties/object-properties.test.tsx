@@ -1,6 +1,7 @@
 import { none, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
+import type { JsonObject } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionHost, ActionRegistry } from "@destack/view";
@@ -123,4 +124,49 @@ test("leave out a field that nobody sets while no row has a value", () => {
     });
 
     expect(labels).toEqual(["", "Sourceimport"]);
+});
+
+/** Letters, waiting or sent. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            state: field
+                .variant({
+                    waiting: { title: t`Waiting`, members: { reason: field.string().optional() } },
+                    sent: { title: t`Sent`, members: { by: field.string().optional() } },
+                })
+                .labeled(t`state`),
+        },
+        access: { permissions: { read: none(), write: none() } },
+    },
+    (method) => ({ update: method.update({ permission: "write" }) }),
+);
+
+test("write a variant's other kind whole", async () => {
+    // draw a waiting letter's state, whose setter records what it takes
+    const actions = attach();
+    const given: unknown[] = [];
+    const state = { kind: "waiting", reason: "no stamp" };
+    const row = { id: "letter-1", scope: Scope.universe.id, state };
+    const setter = letter.setter("state");
+    onTestFinished(actions.handle(setter, { run: ({ values }) => void given.push(values) }));
+    const { container } = render(() => <ObjectPropertyLines object={letter} rows={[row]} />, {
+        actions,
+    });
+    await wait(0);
+
+    // take the other kind
+    [...container.querySelectorAll<HTMLElement>("[role=radio]")]
+        .find((each) => each.textContent === "Sent")
+        ?.click();
+    await wait(0);
+
+    // expect the kind alone, without the other's members cleared
+    expect(given).toEqual([
+        { id: [letter.reference(Scope.universe.id, "letter-1")], state: { kind: "sent" } },
+    ]);
 });
