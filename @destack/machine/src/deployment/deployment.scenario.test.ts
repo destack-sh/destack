@@ -1,3 +1,4 @@
+import installationPackage from "@destack/installation/package";
 import { installation } from "@destack/installation/object";
 import { field, InstallationBindingSpec } from "@destack/object";
 import { BucketKind } from "@destack/bucket/declare";
@@ -8,7 +9,7 @@ import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
-import { expect, single, test } from "@destack/test";
+import { expect, refusal, single, test } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
 import { principal } from "@destack/access";
@@ -188,8 +189,16 @@ test("purge an app's tables with the app", async () => {
     await fixture.simulation.idle();
     expect(await isTable(database, "example__notes__note")).toBe(true);
 
-    // remove it with its data
-    await installations(fixture).purge({ scope: ids.space, id: notes.id });
+    // remove it with its data, once its owner stepped up
+    const owner = fixture.as(fixture.owner.subject);
+    const purge = async (caller: typeof owner) =>
+        await caller.client(installationPackage).installation.purge({
+            scope: ids.space,
+            id: notes.id,
+        });
+    const [, reason] = await refusal(purge(owner));
+    expect(reason).toBe("ASSURANCE_UNAUTHENTICATED");
+    await purge(owner.stepUp());
     await fixture.simulation.idle();
 
     // expect the installation and its tables gone
