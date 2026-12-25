@@ -122,6 +122,12 @@
             "locations": ["src/access/role.ts"],
             "translation": "Eine Rolle gibt den Personen und Agenten, die sie haben, eine Reihe von Berechtigungen."
         },
+        "15yoezrys6s2w": {
+            "source": "Stop syncing",
+            "context": "action",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Nicht mehr synchronisieren"
+        },
         "166vj1833ibqt": {
             "source": "Push",
             "context": "action",
@@ -1544,12 +1550,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "gestern"
         },
-        "3gib5bxor3r3e": {
-            "source": "Detach",
-            "context": "action",
-            "locations": ["src/trait/declarable.ts"],
-            "translation": "Lösen"
-        },
         "3gz42w00ukj8h": {
             "source": "Could not create {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1815,6 +1815,12 @@
             "source": "The database in your browser stopped. Load the page again.",
             "locations": ["src/error/error.ts"],
             "translation": "Die Datenbank in deinem Browser wurde beendet. Lade die Seite neu."
+        },
+        "3vz7l7mkpnnj2": {
+            "source": "Sync again",
+            "context": "action",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Wieder synchronisieren"
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
@@ -2359,12 +2365,6 @@
             "source": "{$repeat} from {$first} to {$last}",
             "locations": ["src/presentation/value.ts"],
             "translation": "{$repeat} von {$first} bis {$last}"
-        },
-        "znfssuh9osnw": {
-            "source": "Attach",
-            "context": "action",
-            "locations": ["src/trait/declarable.ts"],
-            "translation": "Anhängen"
         }
     }
 }

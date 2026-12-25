@@ -21,7 +21,12 @@ export const declarable = callableTrait("declarable", {});
 export const Declarable = {
     /** Stop the declaration managing a record, or only some of its declared fields. */
     detach: managerMethod
-        .mutation({ title: t.context("action")`Detach`, permission: "manage", input: Detachment })
+        .mutation({
+            title: t.context("action")`Stop syncing`,
+            icon: "refresh-cw-off",
+            permission: "manage",
+            input: Detachment,
+        })
         .handle(async (context) => {
             // refuse a record no declaration manages, and leave a detached one as it is
             const { target } = context;
@@ -54,7 +59,12 @@ export const Declarable = {
 
     /** Hand a record or detached fields back to its declaration, which applies them again. */
     attach: managerMethod
-        .mutation({ title: t.context("action")`Attach`, permission: "manage", input: Detachment })
+        .mutation({
+            title: t.context("action")`Sync again`,
+            icon: "refresh-cw",
+            permission: "manage",
+            input: Detachment,
+        })
         .handle(async (context) => {
             // refuse a record no declaration manages
             const { target } = context;

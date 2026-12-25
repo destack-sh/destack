@@ -122,6 +122,12 @@
             "locations": ["src/access/role.ts"],
             "translation": "Een rol geeft de mensen en agents die hem hebben een set machtigingen."
         },
+        "15yoezrys6s2w": {
+            "source": "Stop syncing",
+            "context": "action",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Niet meer synchroniseren"
+        },
         "166vj1833ibqt": {
             "source": "Push",
             "context": "action",
@@ -1544,12 +1550,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "gisteren"
         },
-        "3gib5bxor3r3e": {
-            "source": "Detach",
-            "context": "action",
-            "locations": ["src/trait/declarable.ts"],
-            "translation": "Loskoppelen"
-        },
         "3gz42w00ukj8h": {
             "source": "Could not create {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1815,6 +1815,12 @@
             "source": "The database in your browser stopped. Load the page again.",
             "locations": ["src/error/error.ts"],
             "translation": "De database in je browser is gestopt. Laad de pagina opnieuw."
+        },
+        "3vz7l7mkpnnj2": {
+            "source": "Sync again",
+            "context": "action",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Opnieuw synchroniseren"
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
@@ -2359,12 +2365,6 @@
             "source": "{$repeat} from {$first} to {$last}",
             "locations": ["src/presentation/value.ts"],
             "translation": "{$repeat} van {$first} tot {$last}"
-        },
-        "znfssuh9osnw": {
-            "source": "Attach",
-            "context": "action",
-            "locations": ["src/trait/declarable.ts"],
-            "translation": "Koppelen"
         }
     }
 }
