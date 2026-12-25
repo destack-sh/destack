@@ -492,6 +492,11 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Carica parte"
         },
+        "aq3a3e7c5ohr": {
+            "source": "Delete the app’s data from {$objects}?",
+            "locations": ["src/object/database.ts"],
+            "translation": "Eliminare i dati dell’app da {$objects}?"
+        },
         "bdzy7qoj845d": {
             "source": "The app did not start. Destack tries again in a moment.",
             "locations": ["src/error/error.ts"],
