@@ -53,6 +53,15 @@ test("show every failure of a test", async () => {
     });
 });
 
+test("clean up after a test on one database", async () => {
+    // run a file whose cleanup fails, which shows that it ran
+    const { code, lines } = await run("clean.ts");
+    expect({ code, errors: lines.filter((line) => line.startsWith("error: ")) }).toEqual({
+        code: 1,
+        errors: ["error: closed"],
+    });
+});
+
 /** Run a fixture's tests and read its lines without times, positions and frames. */
 async function run(file: string): Promise<{ readonly code: number; readonly lines: string[] }> {
     // give it only what it needs, as Bun writes other lines on GitHub and for an agent

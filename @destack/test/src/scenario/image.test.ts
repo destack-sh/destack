@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test } from "@destack/test";
 import { testHost } from "../host/index.ts";
 import { SimulationImageCache } from "./image.ts";
 

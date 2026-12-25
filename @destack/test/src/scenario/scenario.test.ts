@@ -2,7 +2,7 @@ import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/s
 import type { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test } from "@destack/test";
 import { testHost } from "../host/host.ts";
 import {
     ARTIFACT_DIRECTORY,
@@ -50,7 +50,7 @@ function createTally(properties: { readonly marks: number }): Tally {
 }
 
 /** A tally starting at two marks. */
-export const createTallyTwoMarks = defineScenario({
+const createTallyTwoMarks = defineScenario({
     of: createTally,
     name: "twoMarks",
     render: (properties) => createTally({ marks: 0, ...properties }),
@@ -58,7 +58,7 @@ export const createTallyTwoMarks = defineScenario({
 });
 
 /** Mark a tally twice, then set it back. */
-export const createTallyMarkTwice = defineScenario({
+const createTallyMarkTwice = defineScenario({
     of: createTally,
     interaction: tallyInteraction,
     name: "markTwice",
@@ -72,7 +72,7 @@ export const createTallyMarkTwice = defineScenario({
 });
 
 /** Mark a tally twice, then measure marking it four times after one warm-up mark. */
-export const markTally = defineScenario({
+const markTally = defineScenario({
     of: createTally,
     interaction: tallyInteraction,
     name: "tally",

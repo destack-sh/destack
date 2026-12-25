@@ -1,6 +1,6 @@
 import { testHost } from "../host/host.ts";
 import { testSimulation } from "../world/world.ts";
-import { expect, test } from "vitest";
+import { expect, test } from "@destack/test";
 import { defineConfiguration } from "./config.ts";
 import { Resolver } from "@destack/package/resolver";
 import { TIERS_VARIABLE } from "./variable.ts";

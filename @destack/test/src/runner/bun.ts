@@ -156,28 +156,36 @@ export function currentTest(): RunnerTestCase | undefined {
 
 /** Register a cleanup hook that runs after the current test settles. */
 function registerTestFinished(callback: OnTestFinishedHandler): void {
+    // register it with Vitest in its worker
     if (vitestModule !== undefined) {
         vitestModule.onTestFinished(callback);
 
         return;
     }
+
+    // refuse a hook that no test would run
     const state = ACTIVE_TEST.getStore();
-    if (state !== undefined) {
-        state.finished.push(callback);
+    if (state === undefined) {
+        throw new TypeError("onTestFinished is invalid: must be called within a running test");
     }
+    state.finished.push(callback);
 }
 
 /** Register a hook that runs when the current test fails. */
 function registerTestFailed(callback: OnTestFailedHandler): void {
+    // register it with Vitest in its worker
     if (vitestModule !== undefined) {
         vitestModule.onTestFailed(callback);
 
         return;
     }
+
+    // refuse a hook that no test would run
     const state = ACTIVE_TEST.getStore();
-    if (state !== undefined) {
-        state.failed.push(callback);
+    if (state === undefined) {
+        throw new TypeError("onTestFailed is invalid: must be called within a running test");
     }
+    state.failed.push(callback);
 }
 
 /** Wrap a `bun test` body to track `onTestFinished`, `onTestFailed`, and `currentTest`. */
@@ -410,7 +418,8 @@ function createBunTest(): typeof vitest.test {
 
         return Object.assign(register, {
             skip: (name: string, body?: () => unknown) => raw.skip(name, body),
-            only: (name: string, body?: () => unknown) => raw.only(name, body ?? (() => {})),
+            only: (name: string, body: (context: TestContext) => unknown) =>
+                raw.only(name, wrapTestBody(name, false, withFixtures(body)) ?? (() => {})),
             todo: (name: string) => raw.todo(name),
             each,
             for: forEach,

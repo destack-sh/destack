@@ -1,6 +1,6 @@
 import { defineInteraction, defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { expect, test } from "vitest";
+import { expect, test } from "@destack/test";
 import { Matrix } from "./matrix.ts";
 
 /** The globals of a page: its theme and width. */
@@ -38,7 +38,7 @@ function createPage(): Page {
 }
 
 /** A page at a phone's width. */
-export const phonePage = defineScenario({
+const phonePage = defineScenario({
     of: createPage,
     interaction: pageInteraction,
     name: "phone",
