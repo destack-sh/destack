@@ -1,10 +1,10 @@
-import type { Explanation, ExplanationNode, ExplanationStep } from "@destack/access";
+import type { ExplainedGrant, Explanation } from "@destack/access";
 import { schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { testHost } from "@destack/test/host";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
-import { ExplanationTree } from "./explanation.ts";
+import { ExplanationList } from "./explanation.ts";
 import { Terminal } from "./terminal.ts";
 
 /** The package declaring the space and its permissions. */
@@ -21,53 +21,47 @@ const DESK = ObjectReference.parse({
 /** The person asking. */
 const ADA = Subject.parse({ packageId: PACKAGE, type: "user", scope: "universe", id: "ada" });
 
-/** Step from a permission toward a tuple on the space. */
-function step(kind: ExplanationStep["kind"], name: string): ExplanationStep {
-    return { kind, name, object: DESK };
-}
+/** The home space of the desk. */
+const HALL = { ...DESK, id: "hall" };
 
-/** Draw an explanation of a permission on the space, without colour. */
-function draw(permission: string, isAllowed: boolean, nodes: ExplanationNode[]): string {
+/** Draw an explanation of writing to the space, without colour. */
+function draw(isAllowed: boolean, grants: readonly Omit<ExplainedGrant, "subject">[]): string[] {
     const running = TestCli.process({ NO_COLOR: "1" }, testHost(), {});
     const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
     const explanation: Explanation = {
-        permission: { packageId: PACKAGE, type: "space", name: permission },
+        permission: { packageId: PACKAGE, type: "space", name: "write" },
         object: DESK,
         isAllowed,
-        tree: { kind: "some", isAllowed, nodes },
-        paths: [],
-        roles: [],
+        grants: grants.map((grant) => ({ ...grant, subject: ADA })),
+        relations: ["owner"],
+        roles: ["Editor"],
     };
+    const labels = new Map([[ExplanationList.key(HALL), "space hall"]]);
 
-    return new ExplanationTree(terminal, explanation, new Map()).draw("you", "space desk");
+    return new ExplanationList(terminal, explanation, labels).draw("you", "space desk").split("\n");
 }
 
-test("name the permission each role line checks", () => {
-    // the editor role refuses manage inside write, and gives write itself
-    const lines = draw("write", true, [
-        {
-            kind: "tuple",
-            isAllowed: false,
-            steps: [
-                step("permission", "write"),
-                step("permission", "manage"),
-                step("role", "editor"),
-            ],
-            subject: ADA,
-            failure: "role",
-        },
-        {
-            kind: "tuple",
-            isAllowed: true,
-            steps: [step("permission", "write"), step("role", "editor")],
-            subject: ADA,
-        },
-    ]);
-
-    // each line names the permission it checks beyond the one asked
-    expect(lines.split("\n")).toEqual([
-        "yes  you can write space desk",
-        "     ├─ ✗ manage → editor role  the role does not grant it",
-        "     └─ ✓ editor role",
-    ]);
+test("list what each grant does", () => {
+    // refuse by a weak role and an expired one, allow by a relation, and allow by a rule alone
+    const viewer = { kind: "role", name: "Viewer", object: HALL, failure: "role" } as const;
+    const editor = { kind: "role", name: "Editor", object: DESK, failure: "expired" } as const;
+    const owner = { kind: "relation", name: "owner", object: DESK } as const;
+    expect({
+        refused: draw(false, [viewer, viewer, editor]),
+        allowed: draw(true, [viewer, owner]),
+        ruled: draw(true, []),
+    }).toEqual({
+        refused: [
+            "no  you cannot write space desk",
+            "     ├─ ✗ Viewer role on space hall  the role does not grant it",
+            "     └─ ✗ Editor role  expired",
+            "others  have it as owner, Editor role",
+        ],
+        allowed: [
+            "yes  you can write space desk",
+            "     ├─ ✗ Viewer role on space hall  the role does not grant it",
+            "     └─ ✓ owner",
+        ],
+        ruled: ["yes  you can write space desk", "     └─ ✓ a rule of the space"],
+    });
 });

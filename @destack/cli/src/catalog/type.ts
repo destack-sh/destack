@@ -81,7 +81,7 @@ import {
     ObjectAppearance,
 } from "@destack/object";
 import { Frame } from "../terminal/frame.ts";
-import { ExplanationTree } from "../terminal/explanation.ts";
+import { ExplanationList } from "../terminal/explanation.ts";
 import { FeedPage } from "../terminal/display/feed.ts";
 import { Pager } from "../terminal/pager.ts";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
@@ -1383,9 +1383,9 @@ function canCommand(noun: DiscoveryType, id: string): Command {
                 return;
             }
 
-            // label each object of the steps by its noun, the universe by its type
+            // label each object of the grants by its noun, the universe by its type
             const discovery = await context.discovery();
-            const objects = ExplanationTree.objects(explanation);
+            const objects = ExplanationList.objects(explanation);
             const labels = await Promise.all(
                 objects.map(async (reference) => {
                     const entry = discovery.noun(reference);
@@ -1394,14 +1394,14 @@ function canCommand(noun: DiscoveryType, id: string): Command {
                             ? reference.type
                             : await (await entry.open(context)).label(reference, context);
 
-                    return [ExplanationTree.key(reference), label] as const;
+                    return [ExplanationList.key(reference), label] as const;
                 }),
             );
 
-            // draw the answer and its tree
-            const tree = new ExplanationTree(context.terminal, explanation, new Map(labels));
+            // draw the answer and its grants
+            const list = new ExplanationList(context.terminal, explanation, new Map(labels));
             const label = ObjectAppearance.label(noun.type, row, context.terminal.localization);
-            await context.terminal.print(tree.draw(as ?? "you", `${noun.name} ${label}`));
+            await context.terminal.print(list.draw(as ?? "you", `${noun.name} ${label}`));
         },
     };
 }
