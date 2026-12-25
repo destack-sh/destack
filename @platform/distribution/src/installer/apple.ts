@@ -6,6 +6,9 @@ import { run } from "../distribution/command.ts";
 import { Profile } from "@destack/update/release";
 import type { Environment, HostCapability } from "@destack/environment";
 
+/** The format of a disk image, whose small files take twice the space on APFS. */
+const IMAGE_FORMAT = ["-format", "ULFO", "-fs", "HFS+"] as const;
+
 /** Build a disk image of one target's application, from its signed application or its archive. */
 export async function buildMacInstaller(
     installer: Installer,
@@ -89,7 +92,7 @@ async function createImage(
     const temporary = join(staging, name);
     await run(
         "hdiutil",
-        ["create", "-volname", title, "-srcfolder", image, "-format", "UDZO", temporary],
+        ["create", "-volname", title, "-srcfolder", image, ...IMAGE_FORMAT, temporary],
         environment,
     );
 
