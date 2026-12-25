@@ -46,9 +46,12 @@ const styles = style.create({
     untitled: {
         color: color.mutedForeground,
     },
-    // a value that fills its cell, so an empty one still takes a press
     value: {
-        width: "100%",
+        // fill the cell, so an empty one takes a press
+        width: "max-content",
+        minWidth: "100%",
+        // leave room for the whole value up to a long one
+        maxWidth: "24rem",
     },
 });
 
@@ -161,11 +164,21 @@ export interface ObjectTableValueProperties {
     readonly name: string;
 }
 
-/** Render a field's value as the select that sets it, or as it is where people do not set it. */
+/** Render a field's value as the select that sets it, or as it is where no menu asks for it. */
 export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.Element {
+    // leave a structure without a list, such as hours, to the inputs of the object's page
+    const isAsked = () => {
+        const { object, row, name } = properties;
+        const input = object.isSettable(name, [row])
+            ? object.setter(name).inputs.find((each) => each.name === name)
+            : undefined;
+
+        return input?.isAsked === true;
+    };
+
     return (
         <Show
-            when={properties.object.isSettable(properties.name, [properties.row])}
+            when={isAsked()}
             fallback={
                 <ObjectFieldValue
                     object={properties.object}
