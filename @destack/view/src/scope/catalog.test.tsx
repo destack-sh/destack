@@ -12,6 +12,7 @@ import {
     customizable,
     presentable,
     defineObject,
+    definePackage,
     type Field,
     field,
     layout,
@@ -21,10 +22,11 @@ import {
     Place,
     property,
 } from "@destack/object";
+import objectPackage from "@destack/object/package";
 import { ObjectQuery, ObjectRemote, Observable, Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
-import { worldTelemetry } from "@destack/object/test";
+import { testIdentity, TestObjectStore, worldTelemetry } from "@destack/object/test";
 import { Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
@@ -38,6 +40,7 @@ import { ActionRegistry } from "../page/action.ts";
 import { Boundary } from "../page/boundary.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
+import { For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createSignal } from "../solid/reactive.ts";
 import { LayoutCatalog, LayoutQuery, useClient, useQuery } from "./index.ts";
@@ -70,7 +73,13 @@ const card = defineObject(
         plural: "cards",
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: [principal.space],
-        fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
+        fields: {
+            title: field.string().labeled(t`title`),
+            state: field
+                .enum(["open", "done"])
+                .labeled(t`state`)
+                .default("open"),
+        },
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
@@ -352,18 +361,11 @@ const laid = defineView({
 /** Render over a space with an open card, whose server is online without an answer yet. */
 async function renderPending(part: () => JSX.Element): Promise<HTMLElement> {
     // open the space
-    const { simulation, tab } = testWorld();
-    const environment = simulation.environment("view");
+    const environment = testWorld().simulation.environment("view");
     const space = await openClient(environment, { card, layout, property }, SPACE_ID, {
         ...ObjectRemote.unanswered(),
         connection: new Observable(ObjectConnectionState.online),
     });
-    const served = await openSettingStore({ settings: [arrangements], scope: USER, simulation });
-    onTestFinished(async () => await served[Symbol.asyncDispose]());
-    const person = await served.replicate(
-        { setting, deviceSetting },
-        { scope: USER.id, caller: USER },
-    );
 
     // add a card, a layout of the done and a property, which the page reads before it shows
     await space.card.create({ title: "Apples" }).predicted;
@@ -379,6 +381,19 @@ async function renderPending(part: () => JSX.Element): Promise<HTMLElement> {
         name: "Size",
         field: [{ builder: "string", arguments: [] }],
     }).predicted;
+
+    return renderSpace(part, space);
+}
+
+/** Render over a space beside its person's settings, as a server answers them. */
+async function renderSpace(part: () => JSX.Element, space: ObjectReplica): Promise<HTMLElement> {
+    const { simulation, tab } = testWorld();
+    const served = await openSettingStore({ settings: [arrangements], scope: USER, simulation });
+    onTestFinished(async () => await served[Symbol.asyncDispose]());
+    const person = await served.replicate(
+        { setting, deviceSetting },
+        { scope: USER.id, caller: USER },
+    );
     const clients = new Map<string, ObjectReplica>([
         [SPACE_ID, space],
         [USER.id, person],
@@ -464,6 +479,69 @@ function countView(done: Promise<never>) {
 
     return view;
 }
+
+/** Show how many cards of each group it read, with a button that reads more. */
+function Grouped(): JSX.Element {
+    const client = useClient({ card });
+    const query = new LayoutQuery(client.card, { catalog: new LayoutCatalog(card), within: {} });
+
+    return (
+        <Loading fallback="loading">
+            <For each={query.groups()} keyed={(group) => group.key}>
+                {(group) => (
+                    <button type="button" onClick={() => query.more(group()).fetchNext()}>
+                        {`${group().key}:${group().rows.length}${query.more(group()).hasNext() ? "+" : ""} `}
+                    </button>
+                )}
+            </For>
+        </Loading>
+    );
+}
+
+test("read the first cards of each group, then more", async () => {
+    // show the cards by state
+    const view = defineView({
+        name: "grouped",
+        title: t`Cards`,
+        objects: [card, layout, property],
+        routes: [
+            defineRoute("/", { title: t`Cards`, component: async () => ({ default: Grouped }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+
+    // serve 120 open cards and a done one, grouped by state
+    const { simulation } = testWorld();
+    const store = await TestObjectStore.open({
+        packages: [objectPackage, definePackage({ ...testIdentity, objects: [card] })],
+        scope: principal.space.reference(Scope.universe.id, SPACE_ID),
+        owners: [USER],
+        simulation,
+    });
+    onTestFinished(async () => await store[Symbol.asyncDispose]());
+    const space = await store.replicate(
+        { card, layout, property },
+        { scope: SPACE_ID, caller: USER },
+    );
+    await space.layout.create({
+        of: card.typeReference,
+        name: "open",
+        title: t`State`,
+        layout: { display: { kind: "list" }, groupBy: ["state"] },
+    });
+    await space.card.create({ title: "Bread", state: "done" });
+    for (let index = 0; index < 120; index++) {
+        await space.card.create({ title: `Card ${index}` });
+    }
+    const element = await renderSpace(() => <Outlet view={view} />, space);
+    await expect.poll(() => element.textContent).toBe('"open":50+ "done":1 ');
+
+    // read more twice, the second time asking for more than there are
+    element.querySelector("button")?.click();
+    await expect.poll(() => element.textContent).toBe('"open":100+ "done":1 ');
+    element.querySelector("button")?.click();
+    await expect.poll(() => element.textContent).toBe('"open":120 "done":1 ');
+});
 
 test("show the next layout before its count, and the failure of the count", async () => {
     // show the open card and its count

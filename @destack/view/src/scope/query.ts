@@ -224,10 +224,13 @@ export type InfiniteQueryAccessor<Row> = QueryAccessor<readonly Row[]> & {
     readonly fetchNext: () => void;
 };
 
-/** Follow a list's first rows live, as many as asked for so far. */
-export function useInfiniteQuery<Row>(
-    query: (limit: number) => ObjectQuery<readonly Row[]>,
-): InfiniteQueryAccessor<Row> {
+/** Read how many rows a query asks for: the first page's again for each question it asks. */
+export function useLimit(query: (limit: number) => ObjectQuery<unknown>): {
+    /** The rows it asks for. */
+    readonly limit: Accessor<number>;
+    /** Ask for twice as many rows, so reading them all costs twice their number at most. */
+    readonly double: () => void;
+} {
     // start over once the query asks another question
     const question = createMemo(() => ({ query: query(DEFAULT_PAGE_LIMIT) }), {
         equals: (one, other) => one.query.isSame(other.query),
@@ -238,7 +241,15 @@ export function useInfiniteQuery<Row>(
         return DEFAULT_PAGE_LIMIT;
     });
 
+    return { limit, double: () => void setLimit(2 * untrack(limit)) };
+}
+
+/** Follow a list's first rows live, as many as asked for so far. */
+export function useInfiniteQuery<Row>(
+    query: (limit: number) => ObjectQuery<readonly Row[]>,
+): InfiniteQueryAccessor<Row> {
     // read one row more, which tells whether others follow once the read is complete
+    const { limit, double } = useLimit(query);
     const read = useQuery(() => query(limit() + 1));
     const isFull = () => read().length > limit();
     const hasNext = createMemo(() => isFull() || read.status() !== "complete");
@@ -249,10 +260,10 @@ export function useInfiniteQuery<Row>(
         reuse(previous, read().slice(0, limit())),
     );
 
-    // double the rows, so reading a whole list costs twice its rows at most
+    // read more rows where more follow
     const fetchNext = () => {
         if (untrack(isFull)) {
-            setLimit(2 * untrack(limit));
+            double();
         }
     };
 
