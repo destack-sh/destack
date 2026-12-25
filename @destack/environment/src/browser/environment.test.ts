@@ -39,7 +39,7 @@ test("move through session history", async () => {
             key: "4",
             index: 3,
             state: undefined,
-            previous: null,
+            previous: { url: "https://notes.test/settings", state: { tab: "privacy" } },
         },
         moves: [
             "https://notes.test/inbox",
