@@ -954,8 +954,9 @@ export class Access {
 
     /** Report whether the caller has a permission on every object in the scope. */
     hasEverywhere(permission: PermissionReference): boolean {
-        // refuse delegated grants
-        if (this.permissions !== undefined) {
+        // require a grant that gives it on an object it knows nothing of
+        const unknown = { scope: this.scope, id: "", matches: () => false };
+        if (this.permissions !== undefined && !this.allows(permission, unknown)) {
             return false;
         }
 
