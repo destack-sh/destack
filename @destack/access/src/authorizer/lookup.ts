@@ -290,6 +290,17 @@ export class Lookup {
         return [...granting, ...containing, ...bound, ...ruled, ...above];
     }
 
+    /** Report whether allowing more of what the steps lead to can only allow more rows. */
+    isGrowing({ permission, mapping }: Question): boolean {
+        // look for an exclusion in the rule of each permission of the same rows
+        const { schema: declared } = this.#authorizer;
+        const names = this.#isOwn(permission, mapping) ? this.#same(permission) : [];
+
+        return names.every(
+            (name) => !AccessSchema.isExcluding(declared.expression({ ...permission, name })),
+        );
+    }
+
     /** Answer a question for some rows in hand by what its steps found. */
     async answer(
         { kind, permission, mapping, arrow }: Question,

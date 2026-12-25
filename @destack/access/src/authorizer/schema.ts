@@ -1594,6 +1594,15 @@ export class AccessSchema {
         );
     }
 
+    /** Report whether an expression excludes something at any depth. */
+    static isExcluding(expression: AccessExpression): boolean {
+        return (
+            expression.kind === "exclusion" ||
+            ((expression.kind === "union" || expression.kind === "intersection") &&
+                expression.expressions.some((each) => AccessSchema.isExcluding(each)))
+        );
+    }
+
     /** List the operands of an expression at any depth. */
     static leaves(expression: AccessExpression): readonly AccessExpression[] {
         // take the operands of a set

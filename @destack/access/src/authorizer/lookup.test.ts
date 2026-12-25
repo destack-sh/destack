@@ -110,13 +110,13 @@ test("list users with a permission", async () => {
 });
 
 test("record only the objects that a decision reads", async () => {
-    // check alice on note b, which is in note a
+    // refuse erin note b, which is in note a
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
     const { database, authorizer } = fixture;
     const reads = new ReadSet();
     const snapshot = database.snapshot().recording(reads);
-    const context = AccessContext.of(Caller.of(user("alice")), 1000);
+    const context = AccessContext.of(Caller.of(user("erin")), 1000);
     const access = await authorizer.resolve(database.snapshot(), "personal", context);
     await authorizer.checkRows(
         snapshot,

@@ -109,15 +109,21 @@ export class Climb {
 
     /** Answer a question for some rows in hand, and until when the answer holds. */
     async decide(question: Question, rows: readonly Row[]): Promise<RowAccess> {
-        // read everything the rows lead to, a level at a time
+        // answer what the rows alone allow, where more could only allow more
         const own = rows.map((row): Entry => ({
             question,
             row,
             leads: new Map(),
             leading: new Set(),
         }));
-        const entries = [...own];
-        for (let level: readonly Entry[] = own; level.length > 0;) {
+        if (this.#lookup.isGrowing(question)) {
+            await this.#answerAlone(own);
+        }
+
+        // read everything the others lead to, a level at a time
+        const left = own.filter(({ isAllowed }) => isAllowed === undefined);
+        const entries = [...left];
+        for (let level: readonly Entry[] = left; level.length > 0;) {
             level = await this.#next(level);
             entries.push(...level);
         }
@@ -138,6 +144,25 @@ export class Climb {
         const until = earliest(this.#moments);
 
         return { permitted, ...(until === undefined ? {} : { until }) };
+    }
+
+    /** Allow the entries that need no step, as if every object they lead to were refused. */
+    async #answerAlone(entries: readonly Entry[]): Promise<void> {
+        // note which steps lead somewhere by the rows' columns
+        for (const entry of entries) {
+            for (const { key, arrow } of this.#stepsOf(entry.question)) {
+                if (Climb.#referred(arrow, entry.question.mapping, entry.row) !== undefined) {
+                    entry.leading.add(key);
+                }
+            }
+        }
+
+        // leave the refused ones open
+        for (const [entry, isAllowed] of await this.#ask(entries)) {
+            if (isAllowed) {
+                entry.isAllowed = true;
+            }
+        }
     }
 
     /** Follow every step from some entries, answering the entries met for the first time. */
