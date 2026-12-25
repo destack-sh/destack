@@ -300,6 +300,11 @@
             "locations": ["src/object/git.ts"],
             "translation": ".input {$count :number} .match $count one {{archivio Git}} * {{archivi Git}}"
         },
+        "2z42all0lzufw": {
+            "source": "Remove the files from {$objects}?",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Rimuovere i file da {$objects}?"
+        },
         "30yvgxq975sqq": {
             "source": "saved",
             "context": "label",
