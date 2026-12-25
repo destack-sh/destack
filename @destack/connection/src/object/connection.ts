@@ -229,6 +229,7 @@ export const connection = defineObject(
             provisioned({
                 kind: ConnectionKind,
                 conditions: { [AUTHORIZED_CONDITION]: REFRESH_CONTROLLER },
+                stalls: ["Pending", "Expired"],
             }),
             bindable({ by: "manage" }),
             propagated({}),

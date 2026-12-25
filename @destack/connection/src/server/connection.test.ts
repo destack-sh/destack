@@ -927,15 +927,17 @@ test("connect a key in one call", async () => {
 
     // lease it without a controller run
     const reference = connection.reference(fixture.scope.id, connected.id);
-    const { title } = await readConnection(fixture, reference);
+    const row = await readConnection(fixture, reference);
     expect({
         connected,
-        title,
+        title: row.title,
+        progress: connection.progress(row),
         refused,
         authorized: await authorized(fixture, reference),
     }).toEqual({
         connected: { id: reference.id },
         title: "Stripe",
+        progress: "current",
         refused: [
             "BAD_REQUEST",
             "MATERIAL_INVALID",

@@ -3,7 +3,6 @@ import {
     type Condition,
     type ObjectReconciliation,
     type ObjectServer,
-    PROVISION_CONTROLLER,
     Report,
 } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
@@ -304,7 +303,7 @@ async function finalize(
     await withdraw(runner, current, tokens);
 
     // release the connection as the space
-    const finalizer = PROVISION_CONTROLLER;
+    const finalizer = REFRESH_CONTROLLER;
     await runner.mutate(runner.self, [
         connection.call("finalize", { ...connection.target(current), finalizer }),
     ]);
