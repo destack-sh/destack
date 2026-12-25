@@ -69,11 +69,13 @@ export const ObjectAppearance = {
     /** Read how an email contact looks. */
     contact(contact: Contact, name = ""): ObjectAppearance {
         const { address } = contact;
+        const title = name === "" ? address : name;
 
         return {
-            title: name === "" ? address : name,
+            title,
             isUntitled: false,
             isPortrait: true,
+            color: Hue.of(title),
             ...(name === "" ? {} : { description: address }),
             card: {},
         };

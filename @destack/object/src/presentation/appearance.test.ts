@@ -2,7 +2,8 @@ import { numbered } from "../trait/numbered.ts";
 import { presentable, Presentation } from "../trait/presentable.ts";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { through } from "@destack/access";
+import { Contact, through } from "@destack/access";
+import { Hue } from "@destack/style";
 import { now } from "@destack/db";
 import { defineObject, field, nested } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -344,6 +345,31 @@ test("leave a subtitle of a related object to lists", () => {
         subtitle: "preview",
         appearance: { title: "Books", isUntitled: false, card: {} },
     });
+});
+
+test("color a contact by its name, else by its address", () => {
+    // look at one contact with a name and without
+    const contact = Contact.email("mira@studio.example");
+    const named = ObjectAppearance.contact(contact, "Mira Sander");
+    const unnamed = ObjectAppearance.contact(contact);
+
+    expect([named, unnamed]).toEqual([
+        {
+            title: "Mira Sander",
+            isUntitled: false,
+            isPortrait: true,
+            color: Hue.of("Mira Sander"),
+            description: "mira@studio.example",
+            card: {},
+        },
+        {
+            title: "mira@studio.example",
+            isUntitled: false,
+            isPortrait: true,
+            color: Hue.of("mira@studio.example"),
+            card: {},
+        },
+    ]);
 });
 
 test("show a value in the strongest tone whose condition the object meets", () => {
