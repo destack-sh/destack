@@ -39,7 +39,7 @@ import { Check } from "./check.ts";
 import type { TableMapping } from "./mapping.ts";
 
 /** The number of random spaces each dialect checks. */
-const MODELS = 12;
+const MODELS = 48;
 
 /** The time of every request. */
 const NOW = 1000;
@@ -303,7 +303,7 @@ function random(seed: number) {
 test.each(Array.from({ length: MODELS }, (_, model) => model))(
     "list every row a check allows, space %i",
     async (model) => {
-        // open a space, in an organization for every other model
+        // open a space, in an organization or in the universe
         await using simulation = testSimulation();
         const environment = simulation.environment("access");
         const storage = await TestDatabase.create(
@@ -316,14 +316,14 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
         onTestFinished(() => storage.close());
         const { database } = storage;
         const recorded = new TestAccess(database, environment);
-        const isDeep = model % 2 === 1;
+        const draw = random(model + 1);
+        const isDeep = draw() < 0.5;
         const organization = space.reference(Scope.universe.id, "org");
         const personal = space.reference(isDeep ? "org" : Scope.universe.id, "personal");
         await recorded.replicateScope(organization, space);
         await recorded.replicateScope(personal, space);
 
-        // draw from the model's sequence
-        const draw = random(model + 1);
+        // draw values from the model's sequence
         const pick = <Value>(values: readonly Value[]) =>
             nth(values, Math.floor(draw() * values.length));
         const maybe = <Value>(value: Value, chance: number) => (draw() < chance ? value : null);
@@ -444,7 +444,7 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
                     .onConflictDoNothing(),
         );
 
-        // decide each type's rows as each caller, with and without a limited grant
+        // decide each type's rows as one caller, with or without a limited grant
         const authorizer = new Authorizer(
             [space, group, folder, task, result, remark, link, visit],
             mappings,
@@ -487,51 +487,50 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
                 permissions: [entry(), entry()],
             })),
         ];
-        for (const context of contexts) {
-            const access = await authorizer.resolve(snapshot, "personal", context);
-            for (const { permission, table, rows } of types) {
-                const [key, scope] = [table[TABLE].column("id"), table[TABLE].column("scope")];
-                const { permitted } = await new Check(authorizer, snapshot, access).decide(
-                    permission,
-                    rows,
-                );
+        const context = nth(contexts, model % contexts.length);
+        const access = await authorizer.resolve(snapshot, "personal", context);
+        for (const { permission, table, rows } of types) {
+            const [key, scope] = [table[TABLE].column("id"), table[TABLE].column("scope")];
+            const { permitted } = await new Check(authorizer, snapshot, access).decide(
+                permission,
+                rows,
+            );
 
-                // read the candidates, and those for sure, away and at home
-                const named = [snapshot, [permission], access] as const;
-                const some = combine(
-                    [
-                        await authorizer.candidates(...named, "some"),
-                        await authorizer.candidates(...named, "some", { isHome: true }),
-                    ],
-                    "AND",
-                );
-                const all = combine(
-                    [
-                        await authorizer.candidates(...named, "all"),
-                        await authorizer.candidates(...named, "all", { isHome: true }),
-                    ],
-                    "OR",
-                );
-                const found = await database
-                    .select({
-                        id: key,
-                        some: sql`CASE WHEN ${some} THEN 1 ELSE 0 END`.mapWith(Number),
-                        all: sql`CASE WHEN ${all} THEN 1 ELSE 0 END`.mapWith(Number),
-                    })
-                    .from(table)
-                    .where(eq(scope, "personal"));
-                const byId = new Map(found.map((each) => [each.id, each]));
+            // read the candidates, and those for sure, away and at home
+            const named = [snapshot, [permission], access] as const;
+            const some = combine(
+                [
+                    await authorizer.candidates(...named, "some"),
+                    await authorizer.candidates(...named, "some", { isHome: true }),
+                ],
+                "AND",
+            );
+            const all = combine(
+                [
+                    await authorizer.candidates(...named, "all"),
+                    await authorizer.candidates(...named, "all", { isHome: true }),
+                ],
+                "OR",
+            );
+            const found = await database
+                .select({
+                    id: key,
+                    some: sql`CASE WHEN ${some} THEN 1 ELSE 0 END`.mapWith(Number),
+                    all: sql`CASE WHEN ${all} THEN 1 ELSE 0 END`.mapWith(Number),
+                })
+                .from(table)
+                .where(eq(scope, "personal"));
+            const byId = new Map(found.map((each) => [each.id, each]));
 
-                // collect the permitted rows that are no candidates, and the refused ones for sure
-                for (const [position, object] of rows.entries()) {
-                    const id = schema.string().parse(object["id"]);
-                    const name = `${JSON.stringify([context.subject, context.permissions])} ${permission.type}.${permission.name} ${id}`;
-                    const candidate = byId.get(id);
-                    if (permitted.has(position) && candidate?.some !== 1) {
-                        missing.push(name);
-                    } else if (!permitted.has(position) && candidate?.all === 1) {
-                        extra.push(name);
-                    }
+            // collect the permitted rows that are no candidates, and the refused ones for sure
+            for (const [position, object] of rows.entries()) {
+                const id = schema.string().parse(object["id"]);
+                const name = `${JSON.stringify([context.subject, context.permissions])} ${permission.type}.${permission.name} ${id}`;
+                const candidate = byId.get(id);
+                if (permitted.has(position) && candidate?.some !== 1) {
+                    missing.push(name);
+                } else if (!permitted.has(position) && candidate?.all === 1) {
+                    extra.push(name);
                 }
             }
         }
