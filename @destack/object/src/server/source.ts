@@ -48,6 +48,7 @@ import {
 } from "../replica/replica.ts";
 import { FOLLOW, ObjectType, REPLICATE, type ObjectStorage } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
+import { ConnectionClosure } from "./connection.ts";
 import { ExternalStorage } from "./external.ts";
 import { Authorization } from "./authorization.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
@@ -1104,9 +1105,8 @@ export class ObjectSource {
         const { queries, writerId } = EphemeralParameters.parse(subscription.parameters);
         const store = this.store.requireEphemeral();
         await store.ready();
-        const release = store.track(
-            EphemeralStorage.writerKey(this.#reader(follower, scope), writerId),
-        );
+        const writer = EphemeralStorage.writerKey(this.#reader(follower, scope), writerId);
+        const release = store.track(writer);
         const graph = new RelationGraph(store.objects);
         const compiled = graph.queries(queries, [scope]);
         const compile = (parameters: JsonObject) =>
@@ -1150,6 +1150,12 @@ export class ObjectSource {
         } finally {
             stop();
             release();
+
+            // end the rows of a client that left, before the linger of a lost one
+            const reason: unknown = lifetime.signal.reason;
+            if (reason instanceof ConnectionClosure && reason.isGone) {
+                store.leave(writer);
+            }
         }
     }
 

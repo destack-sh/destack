@@ -9,6 +9,7 @@ import {
     type Environment,
     type MemoryWebSocket,
     Telemetry,
+    WebSocketClosure,
     type WebSocketUpgrade,
 } from "@destack/environment";
 import {
@@ -48,6 +49,18 @@ const NOT_FOUND: StandardResponse = {
 
 /** The instance a process's connection host keeps every socket under. */
 const CONNECTIONS_INSTANCE = "connections";
+
+/** The reason a closed connection ends its calls with. */
+export class ConnectionClosure extends DOMException {
+    /** Whether the client left, such as a page that closes or reloads. */
+    readonly isGone: boolean;
+
+    /** Read a socket's close code. */
+    constructor(code: number) {
+        super("the connection closed", "AbortError");
+        this.isGone = code === WebSocketClosure.goingAway;
+    }
+}
 
 /** One client's socket at a server: its calls and follows, as the upgrade's caller. */
 export class ObjectConnectionServer {
@@ -111,8 +124,8 @@ export class ObjectConnectionServer {
     }
 
     /** End every call and follow of a closed socket, settling once each one finished. */
-    async close(): Promise<void> {
-        this.#closed.abort(new DOMException("the connection closed", "AbortError"));
+    async close(code: number): Promise<void> {
+        this.#closed.abort(new ConnectionClosure(code));
         this.#peer.close();
         while (this.#running.size > 0) {
             await Promise.allSettled(this.#running);
@@ -186,7 +199,7 @@ export class ObjectConnectionHost {
             {
                 message: (socket, message) =>
                     this.#server(socket.attachment).message(socket, message),
-                close: (socket) => this.#server(socket.attachment).close(socket),
+                close: (socket, code) => this.#server(socket.attachment).close(socket, code),
             },
             telemetry,
         );

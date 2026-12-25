@@ -508,7 +508,7 @@ class WorkloadStart {
         return {
             open: async (socket) => handler(socket).open?.(socket),
             message: (socket, message) => handler(socket).message(socket, message),
-            close: (socket) => handler(socket).close(socket),
+            close: (socket, code) => handler(socket).close(socket, code),
         };
     }
 

@@ -3,7 +3,13 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { type CapturedRecord, TestTelemetry } from "@destack/telemetry/test";
 import { CallError } from "../error/call.ts";
-import { HibernationHost, SOCKET_HEADER, SOCKET_INSTANCE_HEADER, SocketMessage } from "./socket.ts";
+import {
+    Hibernation,
+    HibernationHost,
+    SOCKET_HEADER,
+    SOCKET_INSTANCE_HEADER,
+    SocketMessage,
+} from "./socket.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** The instance of the test's socket. */
@@ -423,6 +429,36 @@ test("close an instance's sockets as a restart once it stops", async () => {
     await simulation.idle();
 
     expect(await closed).toEqual([WebSocketClosure.restart, "the instance stopped: open anew"]);
+});
+
+test("tell the instance the code of a delivered close", async () => {
+    // take the closes that a host delivers over HTTP
+    const { network, telemetry } = testSimulation().environment("instance");
+    const url = "http://host.test/.destack/workload/socket";
+    const hibernation = new Hibernation(
+        { url, fetch: network.fetch },
+        { instance: INSTANCE },
+        telemetry,
+    );
+    const codes: number[] = [];
+    const headers = { [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }) };
+    for (const code of [
+        WebSocketClosure.goingAway,
+        WebSocketClosure.noStatus,
+        WebSocketClosure.abnormal,
+    ]) {
+        await hibernation.receive(
+            new Request(`${url}/socket-1`, { ...SocketMessage.close(code, ""), headers }),
+            { message: async () => {}, close: async (_socket, closed) => void codes.push(closed) },
+        );
+    }
+
+    // expect a left page's code as it is, and a lost connection as an internal error
+    expect(codes).toEqual([
+        WebSocketClosure.goingAway,
+        WebSocketClosure.noStatus,
+        WebSocketClosure.internalError,
+    ]);
 });
 
 test("close without a code for no status, an internal error for a lost connection", () => {

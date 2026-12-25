@@ -234,6 +234,16 @@ export class EphemeralStorage implements AsyncDisposable {
         };
     }
 
+    /** End the rows of a writer without open streams at once, before its linger passes. */
+    leave(writer: string): void {
+        for (const object of this.#objects) {
+            const owner = EphemeralStorage.owner(writer, object);
+            if (!this.tracker.isTracked(owner)) {
+                this.#leave(owner, 0);
+            }
+        }
+    }
+
     /** The ephemeral object types stored. */
     get objects(): readonly ObjectType[] {
         return this.#objects;
@@ -452,15 +462,15 @@ export class EphemeralStorage implements AsyncDisposable {
         return rows;
     }
 
-    /** End an untracked owner's rows everywhere after the linger on the feed's clock. */
-    #leave(owner: string): void {
+    /** End an untracked owner's rows everywhere after a linger on the feed's clock. */
+    #leave(owner: string, linger = this.#linger): void {
         // replace a pending end
         this.#leaving.get(owner)?.abort();
         const leaving = new AbortController();
         this.#leaving.set(owner, leaving);
 
         // end the rows once the linger passes untracked
-        this.feed.clock.sleep(this.#linger, leaving.signal).then(
+        this.feed.clock.sleep(linger, leaving.signal).then(
             () => {
                 this.#leaving.delete(owner);
                 if (!this.tracker.isTracked(owner)) {
