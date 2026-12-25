@@ -58,6 +58,7 @@ const styles = style.create({
         marginBlock: REACH,
     },
     roomAround: {
+        position: "relative",
         padding: REACH,
     },
     item: {
@@ -80,6 +81,8 @@ const places = style.create({
         insetInlineStart: `${String((lane / lanes) * 100)}%`,
         inlineSize: `${String(100 / lanes)}%`,
     }),
+    shiftDown: (shift: number) => ({ insetBlockStart: `${String(-shift)}px` }),
+    shiftAcross: (shift: number) => ({ insetInlineStart: `${String(-shift)}px` }),
     gapDown: (gap: string) => ({ paddingBlockEnd: gap }),
     gapAcross: (gap: string) => ({ paddingInlineEnd: gap }),
     across: (start: number, lane: number, lanes: number) => ({
@@ -134,6 +137,8 @@ interface VirtualListParts {
     readonly scrollMargin: Accessor<number>;
     /** Take the items, which the list measures, until the items part unmounts. */
     readonly addItems: (items: VirtualListCollection) => void;
+    /** Whether the view stays at the list's end, with the loader before the items. */
+    readonly isAnchoredToEnd: boolean;
     /** Take the loader's element, which the list measures, until the loader unmounts. */
     readonly addLoader: (element: Accessor<HTMLElement | undefined>) => void;
 }
@@ -258,9 +263,25 @@ export function VirtualListLoader(properties: VirtualListLoaderProperties): JSX.
     const [element, setElement] = createSignal<HTMLElement>();
     list.addLoader(element);
 
-    return renderElement("div", "virtual-list-loader", properties, () => [styles.roomAround], {
-        ref: setElement,
-    });
+    // move a loader before the items along with them
+    const shift = (): style.Styles => {
+        const { virtualizer, isAnchoredToEnd } = list;
+        if (!isAnchoredToEnd) {
+            return null;
+        }
+
+        return virtualizer.orientation === "vertical"
+            ? places.shiftDown(virtualizer.shift())
+            : places.shiftAcross(virtualizer.shift());
+    };
+
+    return renderElement(
+        "div",
+        "virtual-list-loader",
+        properties,
+        () => [styles.roomAround, shift()],
+        { ref: setElement },
+    );
 }
 
 /** Render one item in view at its place, measured as it renders. */
@@ -575,6 +596,7 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         gap: () => properties.gap ?? 0,
         scrollMargin,
         addItems,
+        isAnchoredToEnd,
         addLoader,
     };
 
