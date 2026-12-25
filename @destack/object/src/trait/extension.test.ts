@@ -13,6 +13,7 @@ import {
     ObjectAppearance,
     searchable,
     shareable,
+    Layout,
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { ViewSource } from "../method/query.ts";
@@ -37,7 +38,7 @@ const page = defineObject(
 );
 
 /** The pages that are terms, by their initial. */
-const DICTIONARY = {
+const DICTIONARY = Layout.of({
     name: "dictionary",
     title: t`Dictionary`,
     children: "tree" as const,
@@ -45,7 +46,7 @@ const DICTIONARY = {
     orderBy: { title: "asc" as const },
     groupBy: ["title"],
     display: { kind: "list" as const },
-};
+});
 
 /** Pages beside the platform's own types. */
 const wikiPackage = definePackage({

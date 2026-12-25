@@ -188,6 +188,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "la semana pasada"
         },
+        "1b0hshv95fa44": {
+            "source": "Today",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Hoy"
+        },
         "1bbca6nh6btgr": {
             "source": "Unverify",
             "context": "action",
@@ -506,6 +512,12 @@
             "locations": ["src/access/relationship.ts"],
             "translation": "Buscar"
         },
+        "1r52ntqqa8mpy": {
+            "source": "Next 7 days",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Próximos 7 días"
+        },
         "1rc7wgzfn0pao": {
             "source": "Table",
             "context": "option",
@@ -616,6 +628,12 @@
                 "src/presence/availability.ts"
             ],
             "translation": "estado"
+        },
+        "1vim09ost9g0h": {
+            "source": "Yesterday",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Ayer"
         },
         "1vrepi06wola7": {
             "source": "Withdraw",
@@ -1043,6 +1061,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Tablero"
         },
+        "2k5afna288t33": {
+            "source": "Later this month",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Más adelante este mes"
+        },
         "2kd4tsqpb4fh6": {
             "source": "moved {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1357,6 +1381,12 @@
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Correo electrónico"
+        },
+        "34zsu1rcu2v9": {
+            "source": "Last 7 days",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Últimos 7 días"
         },
         "351oodunj5m4m": {
             "source": "icon",
@@ -2176,6 +2206,12 @@
             "locations": ["src/trait/numbered.ts"],
             "translation": "ID"
         },
+        "oki7ey0llu4c": {
+            "source": "Tomorrow",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "Mañana"
+        },
         "oy8di63ntwxn": {
             "source": "New {$type}",
             "context": "action",
@@ -2187,6 +2223,12 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Historial de versiones"
+        },
+        "pst8yhp27kzh": {
+            "source": "Earlier this month",
+            "context": "title",
+            "locations": ["src/presentation/choice.ts"],
+            "translation": "A principios de este mes"
         },
         "q8ugn4bpyr7": {
             "source": "verified until",

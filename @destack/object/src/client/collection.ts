@@ -27,7 +27,7 @@ import type { CallInput, MethodOutput, MutationName, QueryName } from "../method
 import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
-import { ObjectGroup, type ObjectGroupListing, type Layout } from "../presentation/layout.ts";
+import { ObjectGroup, type ObjectGroupListing, Layout } from "../presentation/layout.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
 import { ObjectTotals } from "../presentation/totals.ts";
 import type {
@@ -451,7 +451,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // read the layout's rows, up to the limit in each group
         const { layout } = options;
         const object: ObjectType = this.object;
-        const groupBy = layout.groupBy ?? [];
+        const groupBy = Layout.values(layout);
         const isEach = options.limit !== undefined && groupBy.length > 0;
         const narrowed = this.#narrowed(options);
         const isTree =
@@ -473,7 +473,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             undefined,
             ({ value }) => value.length === 0,
         ).map(({ value, listings }) =>
-            // group them, all in one group for a layout grouping none
+            // group the objects by their values
             groupBy.length === 0
                 ? [ObjectGroup.all(value)]
                 : object.groups(layout, value, listings, properties),
@@ -564,7 +564,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     }> {
         // list each level's values: its choices, else its referenced objects read live, else none
         const object: ObjectType = this.object;
-        const levels = (layout.groupBy ?? []).map((by) => {
+        const levels = Layout.values(layout).map((by) => {
             const listed = object.groupValues(layout, by, properties);
             const target = object.grouping(layout, by, properties).field.target?.();
 
@@ -614,7 +614,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         // measure the layout's totals by no field, then by one more of its fields at each depth
         const { layout, where, scope, window, phase } = options;
         const values = ObjectTotals.measures(layout);
-        const groupBy = layout.groupBy ?? [];
+        const groupBy = Layout.values(layout);
         const depths = [0, ...groupBy.map((_by, index) => index + 1)];
         const levels = depths.map((depth) =>
             this.aggregate({

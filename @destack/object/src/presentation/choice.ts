@@ -1,19 +1,45 @@
 import { type Search } from "@destack/db";
 import { IconName } from "@destack/icon";
 import type { SwatchName } from "@destack/style";
-import { type Localization, t } from "@destack/locale";
+import { type Localization, type Message, t } from "@destack/locale";
 import type { ActionContext } from "../declare/template.ts";
-import { canonicalize, type JsonObject, type JsonValue } from "@destack/schema";
+import {
+    canonicalize,
+    type JsonObject,
+    type JsonValue,
+    PlainDate,
+    WEEK_DAYS,
+} from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { FieldChoice } from "../field/choice.ts";
+import type { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
 import { ValueType } from "./value.ts";
-import type { ObjectGroup, Layout } from "./layout.ts";
+import type { ObjectGroup, Layout, Period } from "./layout.ts";
+
+/** The titles of the groups of times near today. */
+const NEAR: ReadonlyMap<ChoiceValue, Message> = new Map([
+    ["earlier-this-month", t.context("title")`Earlier this month`],
+    ["last-7-days", t.context("title")`Last 7 days`],
+    ["yesterday", t.context("title")`Yesterday`],
+    ["today", t.context("title")`Today`],
+    ["tomorrow", t.context("title")`Tomorrow`],
+    ["next-7-days", t.context("title")`Next 7 days`],
+    ["later-this-month", t.context("title")`Later this month`],
+]);
+
+/** The date formats of the periods. */
+const PERIOD_FORMATS: Readonly<Record<Period, Intl.DateTimeFormatOptions>> = {
+    relative: { month: "long", year: "numeric" },
+    day: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
+    week: { day: "numeric", month: "long", year: "numeric" },
+    month: { month: "long", year: "numeric" },
+    year: { year: "numeric" },
+};
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
 export interface Choice {
@@ -123,24 +149,31 @@ export const Choice = {
     group(
         type: ObjectType,
         layout: Layout,
-        group: ObjectGroup,
+        group: Pick<ObjectGroup, "by" | "value" | "object">,
         context: ActionContext,
         localization: Localization,
     ): Choice {
-        // every object, or those without a value as the field titles them
+        // every object
         if (group.by === null) {
             return Choice.none(localization, undefined);
-        } else if (group.value === null) {
-            return Choice.none(localization, type.grouping(layout, group.by).field);
         }
 
         // read the field the group groups by, and the type it refers to
-        const { field, kind } = type.grouping(layout, group.by);
+        const { field, by } = type.grouping(layout, group.by);
         const target = field.target?.();
+        const none = Choice.none(localization, field);
 
+        // the objects without a value
+        if (group.value === null) {
+            return by === "value" ? none : { value: null, title: none.title };
+        }
         // an initial, as it is
-        if (kind === "initial") {
+        else if (by === "initial") {
             return { value: group.value, title: String(group.value) };
+        }
+        // a period of time
+        else if (by !== "value") {
+            return { value: group.value, title: periodTitle(by, group.value, localization) };
         }
         // a referenced object, as its type presents it
         else if (group.object !== undefined && target !== undefined) {
@@ -208,4 +241,25 @@ function isSameIcon(one: Icon | undefined, other: Icon | undefined): boolean {
     else {
         return canonicalize(one ?? null) === canonicalize(other ?? null);
     }
+}
+
+/** Write the title of a group of times. */
+function periodTitle(by: Period, value: ChoiceValue, localization: Localization): string {
+    // write a word near today
+    const near = NEAR.get(value);
+    if (near !== undefined) {
+        return localization.render(near);
+    }
+
+    // write the period
+    const day = PlainDate.parse(value);
+    if (by === "week") {
+        return localization.plainDateRange(
+            day,
+            PlainDate.add(day, { days: WEEK_DAYS - 1 }),
+            PERIOD_FORMATS.week,
+        );
+    }
+
+    return localization.plainDate(day, PERIOD_FORMATS[by]);
 }

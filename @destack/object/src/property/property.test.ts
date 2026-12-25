@@ -16,6 +16,7 @@ import {
     Property,
     PropertyField,
     shareable,
+    Layout,
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -197,13 +198,13 @@ test("define, set and query properties", async () => {
         scope,
         where: { of, archivedAt: { isNull: true } },
     });
-    const view = {
+    const view = Layout.of({
         name: "priority",
         title: t`By priority`,
         display: { kind: "board" as const },
         groupBy: ["properties.priority"],
         hasEmptyGroups: true,
-    };
+    });
     const fields = Property.fields(active);
     const rows = await sales.deal.findMany({ scope, orderBy: { title: "asc" } });
     const board = deal.groups(

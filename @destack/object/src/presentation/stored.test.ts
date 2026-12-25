@@ -29,7 +29,10 @@ test("save, read and change a layout", async () => {
         of: { packageId: viewsPackage.id, type: "task" },
         name: "by-status",
         title: t`By status`,
-        layout: { display: { kind: "board" as const }, groupBy: ["status"] },
+        layout: {
+            display: { kind: "board" as const },
+            groupBy: [{ field: "status", by: "value" as const }],
+        },
     };
     const saved = await client.layout.create({ ...request(), ...board });
     const ungrouped = await refusal(
@@ -60,7 +63,7 @@ test("save, read and change a layout", async () => {
             name: "by-status",
             title: t`By status`,
             display: { kind: "board" },
-            groupBy: ["status"],
+            groupBy: [{ field: "status", by: "value" }],
         },
         table: { display: { kind: "table" } },
         dropped: [

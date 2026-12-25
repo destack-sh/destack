@@ -1,9 +1,17 @@
 import { IconName } from "@destack/icon";
-import { Condition, type OpenCondition, OrderBy } from "@destack/db";
+import { Condition, type Moment, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
 import { Message, t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
-import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    type JsonObject,
+    PlainDate,
+    present,
+    schema,
+    TimeZone,
+    Week,
+} from "@destack/schema";
 import { ObjectDisplay } from "../display/display.ts";
 import type { ChoiceValue } from "../field/choice.ts";
 
@@ -19,6 +27,31 @@ export type ObjectChildren = schema.Infer<typeof ObjectChildren>;
 
 /** A layout's name: lowercase words joined by hyphens, as deep links and flags write it. */
 export const LayoutName = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
+
+/** The days a relative group reaches. */
+const RELATIVE_DAYS = 7;
+
+/** The groups of one day near today. */
+const DAYS = new Map<ChoiceValue | null, number>([
+    ["yesterday", -1],
+    ["today", 0],
+    ["tomorrow", 1],
+]);
+
+/** The periods a time or date groups by. */
+export const Period = schema.enum(["relative", "day", "week", "month", "year"]);
+/** A period a time or date groups by. */
+export type Period = schema.Infer<typeof Period>;
+
+/** One grouping of a layout. */
+export const Grouping = schema.object({
+    /** The field. */
+    field: schema.string().min(1),
+    /** What each group has in common: the value, as the field groups, or the period of a time. */
+    by: schema.enum(["value", ...Period.options]),
+});
+/** One grouping of a layout. */
+export type Grouping = schema.Infer<typeof Grouping>;
 
 /** The keys of some groups of a layout's objects. */
 export const ObjectGroupKeys = schema.array(schema.string()).readonly();
@@ -37,8 +70,8 @@ const layoutShape = schema.object({
     where: Condition.schema.exactOptional(),
     /** How the objects sort within their groups. */
     orderBy: OrderBy.schema.exactOptional(),
-    /** The fields grouping the objects, outer first, such as status then assignee. */
-    groupBy: schema.array(schema.string().min(1)).readonly().exactOptional(),
+    /** The groupings, outer first. */
+    groupBy: schema.array(Grouping).readonly().exactOptional(),
     /** Whether the groups without objects show, the display's default when absent. */
     hasEmptyGroups: schema.boolean().exactOptional(),
     /** How the children of objects show, none when absent. */
@@ -60,9 +93,12 @@ const layoutShape = schema.object({
 });
 
 /** One way of looking at a type's objects, a board grouping them by a field. */
-const layoutSchema = layoutShape.refine(isBoardGrouped, {
-    message: "a board layout groups its objects by a field",
-});
+const layoutSchema = layoutShape
+    .refine(isBoardGrouped, { message: "a board layout groups its objects by a field" })
+    .refine(isPeriodAlone, { message: "a layout groups its objects by a time alone" })
+    .refine(isPeriodSorted, {
+        message: "a layout sorts its objects first by the time it groups by",
+    });
 /** One way of looking at a type's objects. */
 export type Layout = schema.Infer<typeof layoutSchema>;
 
@@ -240,17 +276,28 @@ export interface SavedLayout extends Pick<Layout, "name" | "title"> {
     readonly layout: Omit<Layout, "name" | "title">;
 }
 
+/** A layout as code declares it. */
+export interface LayoutDeclaration extends Omit<Layout, "where" | "groupBy"> {
+    /** The condition the objects shown meet, open to the reader and the time it runs at. */
+    readonly where?: OpenCondition;
+    /** The groupings, outer first, a field alone grouping by its value. */
+    readonly groupBy?: readonly (string | Grouping)[];
+}
+
 /** One way of looking at a type's objects. */
 export const Layout = Object.assign(layoutSchema, {
-    /** Declare a layout in code, its condition open to the reader and the time it runs at. */
-    of(layout: Omit<Layout, "where"> & { readonly where?: OpenCondition }): Layout {
-        // close the condition over its variables, then refuse an invalid layout
-        const declared =
-            layout.where === undefined
-                ? layout
-                : { ...layout, where: Condition.json(layout.where) };
+    /** Declare a layout in code: a field alone groups by its value, and the condition is open. */
+    of({ where, groupBy, ...layout }: LayoutDeclaration): Layout {
+        // write each grouping out, and close the condition over its variables
+        const groupings = groupBy?.map((each): Grouping =>
+            typeof each === "string" ? { field: each, by: "value" } : each,
+        );
 
-        return layoutSchema.parse(declared);
+        return layoutSchema.parse({
+            ...layout,
+            ...(groupings === undefined ? {} : { groupBy: groupings }),
+            ...(where === undefined ? {} : { where: Condition.json(where) }),
+        });
     },
 
     /** The objects as a tree. */
@@ -293,7 +340,65 @@ export const Layout = Object.assign(layoutSchema, {
 
     /** Read the first field a layout groups by, refusing a layout grouping none. */
     by(layout: Layout): string {
-        return present(layout.groupBy?.[0], `the field layout '${layout.name}' groups by`);
+        return present(valuesOf(layout)[0], `the field layout '${layout.name}' groups by`);
+    },
+
+    /** List the fields grouping by value. */
+    values: valuesOf,
+
+    /** Read the grouping by a period. */
+    period: periodOf,
+
+    /** Report whether a layout sorts by the time it groups by. */
+    isPeriodSorted,
+
+    /** Read the day of a one-day group. */
+    day(by: Period, { value }: Pick<ObjectGroup, "value">, moment: Moment): PlainDate | undefined {
+        // read the day itself
+        if (by === "day") {
+            return PlainDate.safeParse(value).data;
+        }
+
+        // count from today
+        const days = DAYS.get(value);
+
+        return days === undefined
+            ? undefined
+            : PlainDate.add(TimeZone.date(moment.timeZone, moment.now), { days });
+    },
+
+    /** Split sorted objects by their period. */
+    split<Row extends JsonObject>(
+        layout: Layout,
+        rows: readonly Row[],
+        today: PlainDate,
+        { timeZone, week }: { readonly timeZone: TimeZone; readonly week: Week },
+    ): readonly ObjectGroup<Row>[] {
+        // find the group of each object
+        const { field, by } = present(
+            periodOf(layout),
+            `the time layout '${layout.name}' groups by`,
+        );
+        const groups = Map.groupBy(rows, (row) => {
+            const value = row[field];
+            const day =
+                typeof value === "number"
+                    ? TimeZone.date(timeZone, value)
+                    : PlainDate.safeParse(value).data;
+
+            return day === undefined ? null : groupOf(by, day, today, week);
+        });
+
+        return [...groups].map(
+            ([value, members]) =>
+                new ObjectGroup({
+                    by: field,
+                    value,
+                    rows: members,
+                    object: undefined,
+                    outer: undefined,
+                }),
+        );
     },
 
     /** Report whether a layout shows empty groups at a level. */
@@ -339,7 +444,70 @@ export const Initial = {
 /** Report whether a layout's board, where it draws one, groups its objects by a field. */
 function isBoardGrouped(layout: {
     readonly display: ObjectDisplay;
-    readonly groupBy?: readonly string[] | undefined;
+    readonly groupBy?: readonly Grouping[] | undefined;
 }): boolean {
-    return layout.display.kind !== "board" || (layout.groupBy ?? []).length > 0;
+    return layout.display.kind !== "board" || valuesOf(layout).length > 0;
+}
+
+/** Report whether a period groups alone. */
+function isPeriodAlone(layout: { readonly groupBy?: readonly Grouping[] | undefined }): boolean {
+    return periodOf(layout) === undefined || layout.groupBy?.length === 1;
+}
+
+/** Report whether a layout sorts by the time it groups by. */
+function isPeriodSorted(layout: {
+    readonly groupBy?: readonly Grouping[] | undefined;
+    readonly orderBy?: object | undefined;
+}): boolean {
+    const period = periodOf(layout);
+
+    return period === undefined || Object.keys(layout.orderBy ?? {})[0] === period.field;
+}
+
+/** List the fields grouping by value. */
+function valuesOf(layout: { readonly groupBy?: readonly Grouping[] | undefined }): string[] {
+    return (layout.groupBy ?? []).filter(({ by }) => by === "value").map(({ field }) => field);
+}
+
+/** Read the grouping by a period. */
+function periodOf(layout: {
+    readonly groupBy?: readonly Grouping[] | undefined;
+}): (Grouping & { readonly by: Period }) | undefined {
+    return (layout.groupBy ?? []).find(isPeriod);
+}
+
+/** Report whether a grouping groups by a period. */
+function isPeriod(grouping: Grouping): grouping is Grouping & { readonly by: Period } {
+    return grouping.by !== "value";
+}
+
+/** Read the group of a day. */
+function groupOf(by: Period, day: PlainDate, today: PlainDate, week: Week): string {
+    // take the first day of a period
+    if (by === "day") {
+        return day;
+    } else if (by === "week") {
+        return Week.startOf(week, day);
+    } else if (by === "year") {
+        return PlainDate.of(PlainDate.year(day), 1, 1);
+    }
+
+    // take a word near today
+    const days = PlainDate.daysUntil(today, day);
+    if (by === "relative" && Math.abs(days) <= RELATIVE_DAYS) {
+        const near = [...DAYS].find(([, each]) => each === days);
+
+        return String(near?.[0] ?? (days < 0 ? "last-7-days" : "next-7-days"));
+    }
+
+    // take the side of today in this month
+    const month = PlainDate.of(PlainDate.year(day), PlainDate.month(day), 1);
+    if (
+        by === "relative" &&
+        month === PlainDate.of(PlainDate.year(today), PlainDate.month(today), 1)
+    ) {
+        return days < 0 ? "earlier-this-month" : "later-this-month";
+    }
+
+    return month;
 }

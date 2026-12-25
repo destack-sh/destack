@@ -1,7 +1,7 @@
 import { timed } from "../trait/timed.ts";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { type JsonObject, schema } from "@destack/schema";
+import { expect, refusal, test } from "@destack/test";
 import { principal, through } from "@destack/access";
 import type { OpenCondition } from "@destack/db";
 import { Scope } from "@destack/sync";
@@ -9,7 +9,7 @@ import { Choice, defineObject, field, me } from "../index.ts";
 import { nested, orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
 import { ObjectDisplay } from "./display.ts";
-import { Layout } from "../presentation/layout.ts";
+import { type Period, Layout, ObjectGroup } from "../presentation/layout.ts";
 import { ObjectCalendarDisplay } from "./calendar.ts";
 import { ObjectNesting } from "./nesting.ts";
 import { ObjectError } from "../error/error.ts";
@@ -158,12 +158,12 @@ test("read layout groups", () => {
 test("extend list queries", () => {
     const query = { where: { title: { contains: "ship" } } };
     const window = { start: 100, end: 200 };
-    const board = {
+    const board = Layout.of({
         name: "board",
         title: t`Board`,
         display: { kind: "board" as const },
         groupBy: ["state"],
-    };
+    });
     const list = { name: "list", title: t`List`, display: { kind: "list" as const } };
     const top = { parent: { id: { isNull: true } } };
     const children = { where: { parent: { id: "task-1" } } };
@@ -228,12 +228,12 @@ test("extend list queries", () => {
 });
 
 test("order a layout by its groups, then by its own order, else by place", () => {
-    const board = {
+    const board = Layout.of({
         name: "board",
         title: t`Board`,
         display: { kind: "board" as const },
         groupBy: ["state"],
-    };
+    });
     const sorted = { ...board, orderBy: { title: "asc" as const } };
     const query: { readonly orderBy?: Readonly<Record<string, "asc" | "desc">> } = {};
 
@@ -273,13 +273,13 @@ test("lay out boards and calendars", () => {
         { title: "b", state: "todo", dueAt: 86_400_000 + 5 },
         { title: "c", state: "lost", dueAt: 86_400_000 * 3 },
     ];
-    const layout = {
+    const layout = Layout.of({
         name: "board",
         title: t`Board`,
         display: { kind: "board" as const },
         groupBy: ["state"],
         hasEmptyGroups: true,
-    };
+    });
     const groups = task.groups(layout, tasks, [task.groupValues(layout, "state") ?? []]);
 
     // place them on days
@@ -290,10 +290,10 @@ test("lay out boards and calendars", () => {
         days: days.map((day) => [day.date, day.rows.map((row) => row["title"])]),
     }).toEqual({
         groups: [
-            [null, ["c"]],
             ["todo", ["b"]],
             ["started", []],
             ["done", ["a"]],
+            [null, ["c"]],
         ],
         days: [
             ["1970-01-01", ["a"]],
@@ -316,12 +316,12 @@ test("group texts by their first letter in the order people read them", () => {
         "",
         "\u674e",
     ];
-    const layout = {
+    const layout = Layout.of({
         name: "list",
         title: t`List`,
         display: { kind: "list" as const },
         groupBy: ["title"],
-    };
+    });
     const groups = task.groups(
         layout,
         titles.map((title) => ({ title })),
@@ -384,7 +384,12 @@ test("place periods on every day they fall on", () => {
 
 /** Build a board layout grouping by a field. */
 function grouped(by: string): Layout {
-    return { name: "board", title: t`Board`, display: { kind: "board" }, groupBy: [by] };
+    return Layout.of({
+        name: "board",
+        title: t`Board`,
+        display: { kind: "board" },
+        groupBy: [by],
+    });
 }
 
 /** Build a list layout keeping the objects a condition takes. */
@@ -400,12 +405,12 @@ test("group words by their initial", () => {
         { id: "task-3", scope: "space-1", title: "email", state: "todo" },
         { id: "task-4", scope: "space-1", title: "42 checks", state: "todo" },
     ];
-    const layout = {
+    const layout = Layout.of({
         name: "index",
         title: t`Index`,
         display: { kind: "list" as const },
         groupBy: ["state", "title"],
-    };
+    });
     const [todo] = task.groups(layout, tasks, [task.groupValues(layout, "state") ?? []]);
     const initials = (todo?.groups ?? []).map((group) => [
         Choice.group(task, layout, group, CONTEXT, SOURCE).title,
@@ -442,4 +447,102 @@ test("start an object with the person its layout keeps", () => {
         task.defaults(filtered({ assignee: { id: me.id } }), context),
         task.defaults(filtered({ assignee: { isNotNull: true } }), context),
     ]).toEqual([{ assignee: PERSON }, {}]);
+});
+
+/** Build a list grouped by a period. */
+function periodic(name: string, by: Period): Layout {
+    return Layout.of({
+        name: "times",
+        title: t`Times`,
+        display: { kind: "list" },
+        groupBy: [{ field: name, by }],
+        orderBy: { [name]: "asc" },
+    });
+}
+
+/** Build a group of a field's value. */
+function groupAt(by: string, value: string | null): ObjectGroup {
+    return new ObjectGroup({ by, value, rows: [], object: undefined, outer: undefined });
+}
+
+/** Title the groups of a period of the due date. */
+function titlesOf(by: Period, values: readonly (string | null)[]): string[] {
+    const layout = periodic("dueOn", by);
+
+    return values.map(
+        (value) => Choice.group(task, layout, groupAt("dueOn", value), CONTEXT, SOURCE).title,
+    );
+}
+
+test("title groups of times in words", () => {
+    // title each group of a period
+    expect({
+        relative: titlesOf("relative", [
+            "earlier-this-month",
+            "last-7-days",
+            "yesterday",
+            "today",
+            "tomorrow",
+            "next-7-days",
+            "later-this-month",
+            "2026-08-01",
+            null,
+        ]),
+        day: titlesOf("day", ["2026-11-19"]),
+        week: titlesOf("week", ["2026-11-16"]),
+        month: titlesOf("month", ["2026-11-01"]),
+        year: titlesOf("year", ["2026-01-01"]),
+    }).toEqual({
+        relative: [
+            "Earlier this month",
+            "Last 7 days",
+            "Yesterday",
+            "Today",
+            "Tomorrow",
+            "Next 7 days",
+            "Later this month",
+            "August 2026",
+            "No value",
+        ],
+        day: ["Thursday, November 19, 2026"],
+        week: ["November 16 – 22, 2026"],
+        month: ["November 2026"],
+        year: ["2026"],
+    });
+});
+
+/** Read the values a group of times gives. */
+function placedIn(name: string, by: Period, value: string | null): [JsonObject, boolean] {
+    const layout = periodic(name, by);
+    const group = groupAt(name, value);
+
+    return [task.defaults(layout, CONTEXT, group), task.isAssignable(layout, group, CONTEXT)];
+}
+
+test("place an object in a group of one day of a date alone", () => {
+    expect({
+        day: placedIn("dueOn", "day", "2026-12-24"),
+        yesterday: placedIn("dueOn", "relative", "yesterday"),
+        tomorrow: placedIn("dueOn", "relative", "tomorrow"),
+        week: placedIn("dueOn", "relative", "next-7-days"),
+        month: placedIn("dueOn", "month", "2026-12-01"),
+        none: placedIn("dueOn", "relative", null),
+        time: placedIn("dueAt", "relative", "today"),
+    }).toEqual({
+        day: [{ dueOn: "2026-12-24" }, true],
+        yesterday: [{ dueOn: "2026-11-18" }, true],
+        tomorrow: [{ dueOn: "2026-11-20" }, true],
+        week: [{}, false],
+        month: [{}, false],
+        none: [{}, false],
+        time: [{}, false],
+    });
+});
+
+test("refuse a period of a field without a time", async () => {
+    expect(await refusal(() => task.grouping(periodic("state", "week"), "state"))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "DECLARATION_BROKEN",
+        "layout 'times' groups 'state' by 'week', which is not a time or a date",
+    ]);
 });

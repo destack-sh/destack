@@ -4,7 +4,7 @@ import type { Measure } from "@destack/sync";
 import type { ObjectAggregateGroup } from "../client/collection.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { ValueType } from "./value.ts";
-import type { ObjectGroup, ObjectGroupListing, Layout } from "./layout.ts";
+import { type ObjectGroup, type ObjectGroupListing, Layout } from "./layout.ts";
 
 /** The measure of how many objects a group has, a name no layout gives a total. */
 const COUNT = "$count";
@@ -96,9 +96,9 @@ export class ObjectTotals {
 
     /** Report whether its layout groups by the fields of a group. */
     #isMeasured(group: ObjectGroup): boolean {
-        const { groupBy = [] } = this.layout;
+        const values = Layout.values(this.layout);
 
-        return group.chain.every(({ by }, level) => by === groupBy[level]);
+        return group.chain.every(({ by }, level) => by === values[level]);
     }
 
     /** Read the totals of a group, or of the whole layout, absent for one it did not measure. */

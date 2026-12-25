@@ -27,6 +27,7 @@ import {
     ObjectGroup,
     type ObjectGroupListing,
     type ObjectRow,
+    type Period,
     Layout,
 } from "../presentation/layout.ts";
 import { AuditTarget } from "../audit/execution.ts";
@@ -2046,9 +2047,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
         // order by its groups, then by its own order, else by the type's
-        const grouped = Object.fromEntries((layout.groupBy ?? []).map((by) => [by, "asc"]));
+        const groupOrder = Object.fromEntries(Layout.values(layout).map((by) => [by, "asc"]));
         const own = { ...layout.orderBy, ...query.orderBy };
-        const orderBy = { ...grouped, ...(Object.keys(own).length === 0 ? this.order : own) };
+        const orderBy = { ...groupOrder, ...(Object.keys(own).length === 0 ? this.order : own) };
         const ordered = {
             ...query,
             ...(where === undefined ? {} : { where }),
@@ -2177,13 +2178,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         properties: Readonly<Record<string, Field>> = {},
     ): boolean {
         // read the field and the listing's groups
-        const { field, name, kind } = this.grouping(layout, by, properties);
-        const isPlain = !name.includes(".");
+        const grouping = this.grouping(layout, by, properties);
+        const isPlain = !grouping.name.includes(".");
         const groups = new Set<unknown>(listing.map((each) => each["id"]));
 
         // find each row's group, none for a row without a value
         return rows.every((row) => {
-            const value = ObjectType.#groupedValue(field, name, kind, isPlain, row);
+            const value = ObjectType.#groupedValue(grouping, isPlain, row);
 
             return value === null || value === undefined || groups.has(value);
         });
@@ -2199,7 +2200,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): ObjectGroup<Item>[] {
         // read the field of the level, none past the layout's last one
         const level = outer?.chain.length ?? 0;
-        const by = layout.groupBy?.[level];
+        const by = Layout.values(layout)[level];
         if (by === undefined) {
             return [];
         }
@@ -2207,23 +2208,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // bucket the rows by their value in one pass, a reference's by its identifier
         const grouping = this.grouping(layout, by, properties);
-        const { field, name, kind } = grouping;
-        const isPlain = !name.includes(".");
-        const bucketed = new Map<unknown, Item[]>();
+        const isPlain = !grouping.name.includes(".");
+        const buckets = new Map<unknown, Item[]>();
         for (const row of rows) {
-            const grouped = ObjectType.#groupedValue(field, name, kind, isPlain, row);
-            const bucket = bucketed.get(grouped);
+            const value = ObjectType.#groupedValue(grouping, isPlain, row);
+            const bucket = buckets.get(value);
             if (bucket === undefined) {
-                bucketed.set(grouped, [row]);
+                buckets.set(value, [row]);
             } else {
                 bucket.push(row);
             }
         }
-        const strings = [...bucketed.keys()].filter((value) => typeof value === "string");
 
         // sort the initials
-        const found =
-            kind === "initial"
+        const strings = [...buckets.keys()].filter((value) => typeof value === "string");
+        const own =
+            grouping.by === "initial"
                 ? strings.toSorted((left, right) => Initial.compare(left, right))
                 : strings;
 
@@ -2236,46 +2236,44 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ),
         );
         const choices = (values ?? []).filter((each) => typeof each !== "object");
-        const ordered =
-            values === undefined ? found : objects.size > 0 ? [...objects.keys()] : choices;
+        const order = values === undefined ? own : objects.size > 0 ? [...objects.keys()] : choices;
 
         // put the rows without a listed value first, then each value in that order
-        const ordering = new Set<unknown>(ordered);
+        const listing = new Set<unknown>(order);
         const rest: Item[] = [];
-        for (const [key, bucket] of bucketed) {
-            if (!ordering.has(key)) {
+        for (const [value, bucket] of buckets) {
+            if (!listing.has(value)) {
                 for (const row of bucket) {
                     rest.push(row);
                 }
             }
         }
-        const buckets = [
+        const groups = [
             ...(rest.length === 0 ? [] : [{ value: null, rows: rest }]),
-            ...ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] })),
+            ...order.map((value) => ({ value, rows: buckets.get(value) ?? [] })),
         ];
 
         // leave out the empty groups the layout hides and empty archived ones
-        const shown = buckets.filter(
+        const visible = groups.filter(
             (each) =>
                 each.rows.length > 0 ||
                 (each.value !== null &&
                     Layout.showsEmptyGroups(layout, level) &&
-                    !field.isArchived(each.value)),
+                    !grouping.field.isArchived(each.value)),
         );
 
-        // group each bucket's rows by the next field, inside the group
-        return shown.map(
-            (bucket) =>
+        // group each group's rows by the next field
+        return visible.map(
+            ({ value, rows: members }) =>
                 new ObjectGroup(
                     {
                         by,
-                        value: bucket.value,
-                        rows: bucket.rows,
-                        object:
-                            bucket.value === null ? undefined : objects.get(String(bucket.value)),
+                        value,
+                        rows: members,
+                        object: value === null ? undefined : objects.get(String(value)),
                         outer,
                     },
-                    (group) => this.#groupsAt(layout, bucket.rows, listings, properties, group),
+                    (group) => this.#groupsAt(layout, members, listings, properties, group),
                 ),
         );
     }
@@ -2299,9 +2297,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
 
         // then the value of the group's field and of each group around it
-        const grouped = group === undefined ? [] : this.#groupValues(layout, group, properties);
+        const groupFields =
+            group === undefined ? [] : this.#groupValues(layout, group, context, properties);
 
-        return Object.fromEntries([...fixed, ...grouped]);
+        return Object.fromEntries([...fixed, ...groupFields]);
     }
 
     /** Read whether an object reaches values that nothing manages and its states allow. */
@@ -2326,19 +2325,37 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
+    /** Report whether values place an object in a group. */
+    isAssignable(layout: Layout, group: ObjectGroup, context: ActionContext): boolean {
+        return this.#groupValues(layout, group, context, {}).length === group.chain.length;
+    }
+
     /** Read the values of a group and its outer groups, as an object of the group stores them. */
     #groupValues(
         layout: Layout,
         group: ObjectGroup,
+        context: ActionContext,
         properties: Readonly<Record<string, Field>>,
     ): [string, JsonValue][] {
-        // leave out groups by initial, which no value of the object sets
-        return group.chain.flatMap((each) =>
-            this.grouping(layout, present(each.by, "the field the group groups by"), properties)
-                .kind === "initial"
-                ? []
-                : [this.#groupValue(layout, each, properties)],
-        );
+        return group.chain.flatMap((each): [string, JsonValue][] => {
+            // read the grouping
+            const name = present(each.by, "the field the group groups by");
+            const { field, by } = this.grouping(layout, name, properties);
+
+            // take a group's value
+            if (by === "value") {
+                return [this.#groupValue(layout, each, properties)];
+            }
+            // skip an initial
+            else if (by === "initial") {
+                return [];
+            }
+
+            // take the day of a date's group
+            const day = field.type === "date" ? Layout.day(by, each, context.moment) : undefined;
+
+            return day === undefined ? [] : [[name, day]];
+        });
     }
 
     /** Group an aggregate by the columns the table stores, a reference by each column of it. */
@@ -2397,16 +2414,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         properties: Readonly<Record<string, Field>> = {},
     ): unknown {
         // read the field the layout groups by, and the row's value of it
-        const { field, name, kind } = this.grouping(layout, by, properties);
+        const grouping = this.grouping(layout, by, properties);
 
-        return ObjectType.#groupedValue(field, name, kind, !name.includes("."), row);
+        return ObjectType.#groupedValue(grouping, !grouping.name.includes("."), row);
     }
 
     /** Read one row's group key for an already resolved grouping field. */
     static #groupedValue(
-        field: Field,
-        name: string,
-        kind: "value" | "initial",
+        { field, name, by }: ReturnType<ObjectType["grouping"]>,
         isPlain: boolean,
         row: JsonObject,
     ): unknown {
@@ -2414,7 +2429,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const value = isPlain ? row[name] : JsonKey.read(row, name);
 
         // read a string's initial
-        if (kind === "initial") {
+        if (by === "initial") {
             return Initial.of(typeof value === "string" ? value : "");
         }
         // read the value as it is, else an object's identifier, refusing an object without one
@@ -3073,27 +3088,41 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Read a field a layout groups by, refusing one that groups nothing. */
     grouping(
         layout: Layout,
-        by: string,
+        name: string,
         properties: Readonly<Record<string, Field>> = {},
     ): {
         readonly field: Field;
         readonly name: string;
-        readonly kind: "value" | "initial";
+        readonly by: "value" | "initial" | Period;
     } {
+        // require a time or date
+        const period = Layout.period(layout);
+        if (period?.field === name) {
+            const time = this.#seenFields(properties)[name];
+            if (time?.type !== "time" && time?.type !== "date") {
+                throw ObjectError.of(
+                    "DECLARATION_BROKEN",
+                    `layout '${layout.name}' groups '${name}' by '${period.by}', which is not a time or a date`,
+                );
+            }
+
+            return { field: time, name, by: period.by };
+        }
+
         // require a declared field or a property that groups objects by its value
-        const field = this.#seenFields(properties)[by];
+        const field = this.#seenFields(properties)[name];
         if (field?.isGrouping === true) {
-            return { field, name: by, kind: "value" };
+            return { field, name, by: "value" };
         }
         // group a string by its initial, except on a board, which moves objects between groups
         else if (field?.type === "string" && layout.display.kind !== "board") {
-            return { field, name: by, kind: "initial" };
+            return { field, name, by: "initial" };
         }
         // refuse any other field
         else {
             throw ObjectError.of(
                 "DECLARATION_BROKEN",
-                `layout '${layout.name}' groups by '${by}', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board`,
+                `layout '${layout.name}' groups by '${name}', which is not an enum, state, integer with choices, subject, reference to ordered objects, or a string off a board`,
             );
         }
     }
