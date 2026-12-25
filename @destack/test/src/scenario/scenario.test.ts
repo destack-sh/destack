@@ -2,7 +2,7 @@ import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/s
 import type { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { join } from "node:path";
-import { expect, test } from "../runner/bun.ts";
+import { expect, test } from "@destack/test";
 import { testHost } from "../host/host.ts";
 import {
     ARTIFACT_DIRECTORY,

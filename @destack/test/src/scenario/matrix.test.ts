@@ -1,6 +1,6 @@
 import { defineInteraction, defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { expect, test } from "../runner/bun.ts";
+import { expect, test } from "@destack/test";
 import { Matrix } from "./matrix.ts";
 
 /** The globals of a page: its theme and width. */

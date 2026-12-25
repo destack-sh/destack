@@ -1,4 +1,4 @@
-import { expect, test } from "../runner/bun.ts";
+import { expect, test } from "@destack/test";
 import { TestPlan } from "./plan.ts";
 
 test("derive targets per tier", () => {
