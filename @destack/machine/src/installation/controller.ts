@@ -775,7 +775,7 @@ export class InstallationController {
         const context = ObjectController.context(
             store,
             installation,
-            "resolve",
+            undefined,
             installed,
             reconciliation,
         );
