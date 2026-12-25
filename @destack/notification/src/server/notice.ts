@@ -47,7 +47,7 @@ const FIELD_CHANGES = {
 
 /** Write a changed field as its label and values, any other line as its history does. */
 function labeled(line: RevisionLine): RevisionLine {
-    return "before" in line
+    return "before" in line && line.kind !== "override"
         ? { ...line, message: { ...FIELD_CHANGES[line.kind], values: line.message.values } }
         : line;
 }
@@ -129,11 +129,11 @@ async function notify(
     call: MethodCallOf<typeof notice, "notify">,
     server: NotificationServer,
 ): Promise<ResultOf<typeof notice, "notify">> {
-    // read the revision, none once purged
+    // skip purged revisions and overrides
     const session = await call.read(revision.table).findFirst({
         where: { id: call.input.revisionId },
     });
-    if (session === undefined) {
+    if (session === undefined || session.kind === "override") {
         return {};
     }
 
