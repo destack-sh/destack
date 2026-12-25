@@ -66,9 +66,17 @@ export const ObjectAppearance = {
         }
     },
 
-    /** Read how an email contact looks: its address and a mail icon. */
-    contact(contact: Contact): ObjectAppearance {
-        return { title: contact.address, isUntitled: false, icon: { icon: "mail" }, card: {} };
+    /** Read how an email contact looks. */
+    contact(contact: Contact, name = ""): ObjectAppearance {
+        const { address } = contact;
+
+        return {
+            title: name === "" ? address : name,
+            isUntitled: false,
+            isPortrait: true,
+            ...(name === "" ? {} : { description: address }),
+            card: {},
+        };
     },
 
     /** Read an object's appearance from its row where it shows, its title in a locale. */
