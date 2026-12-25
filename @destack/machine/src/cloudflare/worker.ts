@@ -262,6 +262,10 @@ export class PartitionObject {
             if (url.pathname === WorkloadPath.build) {
                 return Response.json(await space.runtime.modules(Bearer.require(request.headers)));
             }
+            // call an import for a run of an export in this object
+            else if (url.pathname === WorkloadPath.import) {
+                return await space.runtime.call(request);
+            }
             // serve a page of a database replica an installation's facet copies
             else if (url.pathname.startsWith(`${CloudflarePath.content}/`)) {
                 return await space.storage.content(request);

@@ -67,6 +67,7 @@ const machineError = defineErrorFamily({
         // denied
         ADDRESS_DENIED: {},
         BUCKET_DENIED: {},
+        CALL_DENIED: {},
         INSTALLATION_DENIED: {},
         INSTALLATION_ORIGIN_DENIED: {},
         ORIGIN_DENIED: {},
@@ -92,6 +93,7 @@ const machineError = defineErrorFamily({
 
         // exhausted
         RATE_EXHAUSTED: {},
+        RUN_EXHAUSTED: {},
 
         // unsupported
         METHOD_UNSUPPORTED: {},

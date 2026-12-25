@@ -2386,10 +2386,13 @@ export class InstallationController {
                 description: declaration.description,
                 symbol: { package: { ...owner, version } },
             });
-            const plan = await machine.run(opened, exported.path, reference.name, [
-                entry(before, from),
-                entry(after, owner.version),
-            ]);
+            const plan = await machine.run(
+                opened,
+                exported.path,
+                reference.name,
+                [entry(before, from), entry(after, owner.version)],
+                {},
+            );
             compared.set(address, Plan.parse(plan));
         }
 

@@ -6,7 +6,11 @@ import type { Digest, Identifier, JsonValue } from "@destack/schema";
 import type { BuildReader } from "@destack/package/manifest";
 import { Egress, InstallationMount, CallError, VERSION_HEADER } from "@destack/object";
 import type { Deriver } from "@destack/identity";
-import { type WorkloadRunnerOptions, WorkloadRunner } from "@destack/object/workload";
+import {
+    type RunImport,
+    type WorkloadRunnerOptions,
+    WorkloadRunner,
+} from "@destack/object/workload";
 import {
     type InstanceExit,
     InstanceRegistry,
@@ -113,8 +117,11 @@ export class LocalRuntime implements Runtime {
         path: string,
         name: string,
         input: readonly JsonValue[],
+        imports: Readonly<Record<string, RunImport>>,
     ): Promise<JsonValue> {
-        return await runInProcess(await this.#root(image), path, name, input, this.#scheduler);
+        const build = await this.#root(image);
+
+        return await runInProcess(build, path, name, input, imports, this.#scheduler);
     }
 
     /** Stop every instance. */

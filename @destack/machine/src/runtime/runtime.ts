@@ -24,6 +24,7 @@ import {
     WorkloadReady,
     WorkloadRefusal,
     type WorkloadTelemetry,
+    type RunImport,
 } from "@destack/object/workload";
 import { InstallationError } from "@destack/installation/error";
 import { MachineError } from "../error/index.ts";
@@ -87,12 +88,13 @@ export interface Runtime {
         authentication: Authentication | undefined,
         partition?: string,
     ) => Promise<Response>;
-    /** Run an export of an image's root module once with JSON arguments, running package code. */
+    /** Run an export of an image's root module once, with the imports it may call. */
     readonly run: (
         image: Digest,
         path: string,
         name: string,
         input: readonly JsonValue[],
+        imports: Readonly<Record<string, RunImport>>,
     ) => Promise<JsonValue>;
     /** Hand an instance a webhook delivery or socket event from its machine. */
     readonly deliver: (
