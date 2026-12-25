@@ -199,6 +199,8 @@ export class AccessSchema {
     readonly #limits = new Map<string, (row: Row) => boolean>();
     /** Whether each permission is decided step by step, by key. */
     readonly #stepped = new Map<string, boolean>();
+    /** The permissions known to lead back to themselves through unions alone, by key. */
+    readonly #followable = new Set<string>();
     /** The cycles found so far, by permission. */
     readonly #cycles = new Map<string, PermissionCycle>();
     /** The relations to what each type's objects are in, where that can be limited. */
@@ -1680,6 +1682,94 @@ export class AccessSchema {
         this.#cycles.set(start, cycle);
 
         return cycle;
+    }
+
+    /** Refuse a permission that leads back to itself through a rule that is no union. */
+    requireFollowable(permission: PermissionReference): void {
+        // pass one checked before
+        const start = PermissionReference.key(permission);
+        if (this.#followable.has(start)) {
+            return;
+        }
+
+        // walk every permission it leads to, noting the steps that no union takes
+        const leads = new Map<string, ReadonlySet<string>>();
+        const single: { readonly from: PermissionReference; readonly to: string }[] = [];
+        const pending = [permission];
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+            const key = PermissionReference.key(next);
+            const mapping = this.mapping(next);
+            if (leads.has(key) || mapping === undefined) {
+                continue;
+            }
+            const from = next;
+            const united = new Set(
+                this.#leads(next, mapping).map((each) => PermissionReference.key(each)),
+            );
+            const all = AccessSchema.leaves(this.expression(next)).flatMap((leaf) =>
+                this.#leadsBy(leaf, from, mapping),
+            );
+            leads.set(key, new Set(all.map((each) => PermissionReference.key(each))));
+            single.push(
+                ...all
+                    .map((target) => PermissionReference.key(target))
+                    .filter((to) => !united.has(to))
+                    .map((to) => ({ from, to })),
+            );
+            pending.push(...all);
+        }
+
+        // refuse a step that no union takes and that leads back
+        for (const { from, to } of single) {
+            const reached = new Set([to]);
+            for (const each of reached) {
+                for (const target of leads.get(each) ?? []) {
+                    reached.add(target);
+                }
+            }
+            if (reached.has(PermissionReference.key(from))) {
+                throw AccessError.of(
+                    "DECLARATION_BROKEN",
+                    `permission '${from.type}.${from.name}' is invalid: it leads back to itself through a rule that is no union`,
+                );
+            }
+        }
+        this.#followable.add(start);
+    }
+
+    /** List the permissions that a leaf of a permission's rule leads to in one statement. */
+    #leadsBy(
+        leaf: AccessExpression,
+        permission: PermissionReference,
+        mapping: TableMapping,
+    ): readonly PermissionReference[] {
+        if (leaf.kind === "permission") {
+            return [{ ...permission, name: leaf.name }];
+        }
+        const arrows =
+            leaf.kind === "through" && mapping.relations[leaf.relation] === undefined
+                ? this.#linked(leaf, mapping)
+                : this.arrows(
+                      mapping,
+                      leaf.kind === "through" ? { ...leaf, transitive: false } : leaf,
+                  );
+
+        return arrows
+            .filter(({ type }) => type === undefined)
+            .map((arrow) => arrow.target.policy.permission(arrow.permission));
+    }
+
+    /** List the arrows of a rule along relationships, none for the relation to a scope. */
+    #linked(
+        { relation, permission }: Extract<AccessExpression, { kind: "through" }>,
+        mapping: TableMapping,
+    ): readonly Arrow[] {
+        const { relations } = mapping.policy.definition;
+        const isScope = relations[relation]?.isScope === true;
+
+        return isScope || !Object.hasOwn(relations, relation)
+            ? []
+            : this.links(mapping, relation, permission);
     }
 
     /** List the permissions that a permission's union branches lead to. */
