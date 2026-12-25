@@ -1,0 +1,376 @@
+import { principal } from "@destack/access";
+import { Account } from "@destack/account/object";
+import { loan } from "@destack/connection/object";
+import type { Snapshot } from "@destack/db/database";
+import type { Clock, Crypto, Network } from "@destack/environment";
+import { Failure } from "@destack/error";
+import { installation } from "@destack/installation/object";
+import type { MethodCall, MethodCallOf } from "@destack/object";
+import type { ServerContext } from "@destack/object/workload";
+import { DeclarationReference } from "@destack/package/declare";
+import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
+import { type Call, type ObjectReference, Subject } from "@destack/sync";
+import {
+    ANSWER,
+    BatchAnswer,
+    Busy,
+    COLLECTION_KIND,
+    type CollectionDescription,
+    Expired,
+    FETCH,
+    Listing,
+    type ListInput,
+    ProviderRequest,
+    type ProviderResponse,
+    type RecordWrite,
+    type Write,
+} from "../declare/collection.ts";
+import { SOURCE_KIND } from "../declare/source.ts";
+import { BridgeError } from "../error/error.ts";
+import type { SourceProblem } from "../object/problem.ts";
+import type { ProviderDescription, source } from "../object/source.ts";
+import { PublicFile } from "./file.ts";
+import { SourceAccount } from "./account.ts";
+import { problemOf, unavailable } from "./problem.ts";
+
+/** A minute in milliseconds. */
+const MINUTE = 60_000;
+
+/** The environment that connects to providers. */
+export interface ProviderEnvironment {
+    /** The network. */
+    readonly network: Network;
+    /** The clock. */
+    readonly clock: Clock;
+    /** The WebCrypto for signatures. */
+    readonly crypto: Crypto;
+    /** Run an export of a bridge. */
+    readonly run: NonNullable<ServerContext["run"]>;
+    /** Lease the account of a loan. */
+    readonly lease: typeof Provider.lease;
+}
+
+/** A collection of an installed bridge. */
+interface BridgeCollection {
+    /** The installation of the bridge. */
+    readonly installation: ObjectReference;
+    /** The collection. */
+    readonly description: CollectionDescription;
+    /** The collection of the parent records, absent for none. */
+    readonly of?: CollectionDescription;
+}
+
+/** A provider, opened for one address. */
+export class Provider {
+    /** The environment. */
+    readonly #environment: ProviderEnvironment;
+    /** The bridge's collection. */
+    readonly #collection: DeclarationReference;
+    /** The address. */
+    readonly #address: string;
+    /** The account, absent for a public address. */
+    readonly #account: SourceAccount | undefined;
+
+    /** The limit of requests a minute, absent for none. */
+    readonly #limit: number | undefined;
+    /** The earliest time of the next request. */
+    #nextAt = 0;
+
+    /** Open an address through a collection. */
+    constructor(
+        environment: ProviderEnvironment,
+        collection: DeclarationReference,
+        address: string,
+        account: SourceAccount | undefined,
+        limit?: number,
+    ) {
+        // store the environment, the address and the account
+        this.#environment = environment;
+        this.#collection = collection;
+        this.#address = address;
+        this.#account = account;
+        this.#limit = limit;
+    }
+
+    /** List one page. */
+    async list(input: Omit<ListInput, "address">): Promise<Listing | Busy | Expired> {
+        const answer = await this.#run("list", input);
+
+        return schema.union([Listing, Busy, Expired]).parse(answer);
+    }
+
+    /** List the first page for a preview, refusing a busy provider. */
+    async preview(values: JsonObject): Promise<Listing> {
+        const answer = await this.list({ cursor: null, values });
+        if ("kind" in answer) {
+            throw unavailable(answer.kind === "busy" ? "Unreachable" : "Invalid");
+        }
+
+        return answer;
+    }
+
+    /**
+     * Send a batch of changes and handle each answer.
+     *
+     * An error in the bridge's code refuses only its own change.
+     */
+    async write(
+        changes: readonly RecordWrite[],
+        accept: (
+            index: number,
+            answer: Write | Busy | { readonly kind: "failed" },
+        ) => Promise<void>,
+        report: (error: unknown) => void,
+    ): Promise<void> {
+        const take = async (
+            input: JsonObject,
+            problem: (change: number) => SourceProblem | undefined,
+        ) => {
+            // end the batch on a provider or account error
+            const { index, answer: given, message = "" } = BatchAnswer.parse(input);
+            const found = given === null ? problem(index) : undefined;
+            if (found !== undefined && found !== "Invalid") {
+                throw unavailable(found);
+            }
+
+            // report an error of the bridge
+            if (given === null) {
+                report(unavailable("Invalid", new TypeError(message)));
+            }
+            await accept(index, given ?? { kind: "failed" });
+        };
+        await this.#run("write", { changes: JsonValue.of(changes) }, take);
+    }
+
+    /** Run an export of the collection, throwing a problem on errors. */
+    async #run(
+        name: "list" | "write",
+        input: JsonObject,
+        take?: (
+            input: JsonObject,
+            problem: (change: number) => SourceProblem | undefined,
+        ) => Promise<void>,
+    ): Promise<JsonValue> {
+        // read the address and the account
+        const [collection, address, account] = [this.#collection, this.#address, this.#account];
+
+        // send requests and keep their problems
+        const problems = new Map<number | undefined, SourceProblem | undefined>();
+        const fetch = async (sent: JsonObject, signal: AbortSignal): Promise<ProviderResponse> => {
+            // require the account's API or the host of the address
+            const {
+                url,
+                headers = {},
+                method: verb = "GET",
+                body,
+                change,
+            } = ProviderRequest.parse(sent);
+            const isCovered =
+                account === undefined
+                    ? URL.parse(url)?.host === new URL(address).host && verb === "GET"
+                    : account.covers(url);
+            if (!isCovered) {
+                throw BridgeError.of("ADDRESS_INVALID", `address '${url}' is invalid: elsewhere`);
+            }
+
+            // send the request within the limit
+            await this.#pace(signal);
+            problems.set(change, "Unreachable");
+            try {
+                const request = new Request(url, {
+                    method: verb,
+                    headers,
+                    signal,
+                    ...(body === undefined ? {} : { body }),
+                });
+                const response = await (account === undefined
+                    ? PublicFile.fetch(url, request, this.#environment)
+                    : account.fetch(request, this.#environment));
+                const { status } = response;
+                problems.set(change, problemOf(status));
+
+                return {
+                    status,
+                    headers: Object.fromEntries(response.headers),
+                    body: await response.text(),
+                };
+            } catch (error) {
+                const isAway = BridgeError.is(error, "FILE_UNAVAILABLE");
+                problems.set(change, isAway ? "Unreachable" : "Invalid");
+                throw error;
+            }
+        };
+
+        // handle each answer of a batch
+        let failure: { readonly error: unknown } | undefined;
+        const answer = async (taken: JsonObject): Promise<null> => {
+            try {
+                await take?.(taken, (change) => problems.get(change));
+            } catch (error) {
+                failure ??= { error };
+                throw error;
+            }
+
+            return null;
+        };
+
+        // run the export, and find the cause of an error
+        try {
+            return await this.#environment.run(
+                collection.packageId,
+                { subpath: `./collection/${collection.name}.handler`, name },
+                [{ address, ...input }],
+                { [FETCH]: fetch, [ANSWER]: answer },
+            );
+        } catch (error) {
+            if (failure !== undefined) {
+                throw failure.error;
+            }
+            const own = Failure.of(error).code === "NOT_FOUND" ? "Uninstalled" : "Invalid";
+            throw unavailable(problems.get(undefined) ?? own, error);
+        }
+    }
+
+    /** Wait for the next request within the limit. */
+    async #pace(signal: AbortSignal): Promise<void> {
+        if (this.#limit === undefined) {
+            return;
+        }
+        const { clock } = this.#environment;
+        const at = Math.max(clock.now(), this.#nextAt);
+        this.#nextAt = at + MINUTE / this.#limit;
+        if (at > clock.now()) {
+            await clock.sleep(at - clock.now(), signal);
+        }
+    }
+
+    /** List the installed providers for an app, with the caller's loans. */
+    static async all(
+        call: MethodCallOf<typeof source, "providers", unknown>,
+    ): Promise<ProviderDescription[]> {
+        // find the collections and the caller's loans
+        const collections = await Provider.collections(call, call.input.definition);
+        const person = call.caller.subject;
+        const isLendable =
+            principal.user.is(person) &&
+            collections.some(({ description }) => description.account !== null);
+        const lent = isLendable
+            ? await call.query(
+                  call.self,
+                  loan.call("list", { scope: Account.home(Account.personal(person.id)) }),
+              )
+            : { items: [] };
+
+        // describe each bridge once
+        const borrower = Subject.parse(call.self.subject);
+        const providers = new Map<string, ProviderDescription>();
+        for (const { installation: bridge, description, of } of collections) {
+            const known = providers.get(bridge.id);
+            const needs = [known?.account, of?.account, description.account].filter(
+                (need) => need !== undefined && need !== null,
+            );
+            const [need = null] = needs;
+            const scopes = needs.flatMap((each) => each.scopes);
+            providers.set(bridge.id, {
+                installation: bridge,
+                borrower,
+                publisher: nth(description.package.name.slice(1).split("/"), 0),
+                account: need === null ? null : { ...need, scopes: [...new Set(scopes)] },
+                collections: [
+                    ...(known?.collections ?? []),
+                    {
+                        collection: DeclarationReference.of(description),
+                        of: of === undefined ? null : DeclarationReference.of(of),
+                        isPublic: description.account === null,
+                    },
+                ],
+                loans: lent.items
+                    .filter(({ object }) => object.id === bridge.id)
+                    .map((each) => ({
+                        loan: loan.reference(each.scope, each.id),
+                        title: each.title,
+                    })),
+            });
+        }
+
+        return [...providers.values()];
+    }
+
+    /** Find the installed collections for an app's source. */
+    static async collections(
+        call: Pick<MethodCall, "read" | "declarations" | "scope">,
+        definition: DeclarationReference,
+    ): Promise<BridgeCollection[]> {
+        // read the record types of the app
+        const declared = await call.declarations(SOURCE_KIND, definition.packageId);
+        const types = new Set(
+            declared
+                .filter(({ name }) => name === definition.name)
+                .flatMap(({ description }) => description.inside)
+                .map(({ type }) => DeclarationReference.key(type)),
+        );
+
+        // find the collections with these types
+        const installed = await call.read(installation.table).findMany({
+            where: { scope: call.scope },
+            orderBy: { packageId: "asc" },
+        });
+        const found: BridgeCollection[] = [];
+        for (const { id, scope, packageId } of installed) {
+            const all = (await call.declarations(COLLECTION_KIND, packageId)).map(
+                ({ description }) => description,
+            );
+            for (const description of all) {
+                const of = all.find(({ name }) => name === description.of);
+                if (types.has(DeclarationReference.key(description.type))) {
+                    found.push({
+                        installation: installation.reference(scope, id),
+                        description,
+                        ...(of === undefined ? {} : { of }),
+                    });
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /** Lease the account of a loan for a collection. */
+    static async lease(
+        reference: ObjectReference,
+        options: {
+            /** The person who lends the account. */
+            readonly personId: string | undefined;
+            /** The collection. */
+            readonly collection: DeclarationReference;
+        },
+        context: {
+            /** Query as the installation that borrows the account. */
+            readonly query: <Result>(call: Call<Result>) => Promise<Result>;
+            /** Read rows of the space. */
+            readonly read: Snapshot["read"];
+        },
+    ): Promise<{ readonly account: SourceAccount; readonly title: string }> {
+        // read the loan
+        const { query, read } = context;
+        const target = { scope: reference.scope, id: loan.identifier(reference.id) };
+        const lent = await query(loan.call("get", target)).catch((error: unknown) => {
+            throw Failure.of(error).code === "NOT_FOUND"
+                ? unavailable("Unauthorized", error)
+                : error;
+        });
+
+        // refuse loans of other people or bridges
+        const bridge = await read(installation.table).findFirst({
+            where: { id: installation.identifier(lent.object.id) },
+        });
+        if (
+            options.personId !== lent.person.id ||
+            bridge?.packageId !== options.collection.packageId
+        ) {
+            throw unavailable("Forbidden");
+        }
+
+        return { account: await SourceAccount.lease(reference, query), title: lent.title };
+    }
+}

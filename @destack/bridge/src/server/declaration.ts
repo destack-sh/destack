@@ -1,0 +1,83 @@
+import type { ObjectType } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import { DeclarationReference } from "@destack/package/declare";
+import { Duration, present } from "@destack/schema";
+import { COLLECTION_KIND, CollectionDescription } from "../declare/collection.ts";
+import { SOURCE_KIND, SourceDescription } from "../declare/source.ts";
+import { BridgeError } from "../error/error.ts";
+import type { Source } from "../object/source.ts";
+import { RecordMapping } from "./mapping.ts";
+import { unavailable } from "./problem.ts";
+
+/** The declarations of a source: the app's fields and the bridge's collection. */
+export class SourceDeclaration {
+    /** The methods of the collection. */
+    readonly methods: CollectionDescription["methods"];
+    /** The milliseconds between two listings, absent for the default. */
+    readonly interval: number | undefined;
+    /** The limit of requests a minute, absent for none. */
+    readonly limit: number | undefined;
+    /** The mappings from record types to object types. */
+    readonly #mappings: readonly RecordMapping[];
+
+    /** Combine a collection with the mappings of an app. */
+    private constructor(
+        { methods, interval, limit }: CollectionDescription,
+        mappings: readonly RecordMapping[],
+    ) {
+        // store the collection and the mappings
+        this.methods = methods;
+        this.interval = interval === null ? undefined : Duration.milliseconds(interval);
+        this.limit = limit ?? undefined;
+        this.#mappings = mappings;
+    }
+
+    /** Read the declarations from the installed releases. */
+    static async open(store: ObjectStore, row: Source): Promise<SourceDeclaration> {
+        // find a declaration in a package's manifest
+        const release = present(store.release, "the releases of the store");
+        const find = async (kind: string, { packageId, name }: DeclarationReference) => {
+            // read the installed build
+            const build = await release(store.database.snapshot(), row.scope, packageId);
+            const found = (await build?.declarations())?.find(
+                (each) => each.kind === kind && each.name === name,
+            );
+            if (found === undefined) {
+                throw unavailable("Uninstalled");
+            }
+
+            return found.description;
+        };
+        const collection = CollectionDescription.parse(
+            await find(COLLECTION_KIND.name, row.collection),
+        );
+        const description = SourceDescription.parse(await find(SOURCE_KIND.name, row.definition));
+
+        // map each record type to an object type
+        const writable = collection.methods.update?.fields ?? [];
+        const mappings = description.inside.map((each) => {
+            if (each.object.packageId !== row.parent.packageId) {
+                throw BridgeError.of(
+                    "RECORD_INVALID",
+                    `type ${each.object.type} is invalid: must be of the parent's package`,
+                );
+            }
+
+            return new RecordMapping(each, store.requireType(each.object), writable);
+        });
+
+        return new SourceDeclaration(collection, mappings);
+    }
+
+    /** Find the mapping of a record type, absent for an unlisted type. */
+    mapping(type: DeclarationReference): RecordMapping | undefined {
+        const key = DeclarationReference.key(type);
+
+        return this.#mappings.find(({ record }) => DeclarationReference.key(record) === key);
+    }
+
+    /** Find the mapping of an object type, absent for an unlisted type. */
+    mappingOf(object: ObjectType): RecordMapping | undefined {
+        return this.#mappings.find((each) => each.object.same(object));
+    }
+}

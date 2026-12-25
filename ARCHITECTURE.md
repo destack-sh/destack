@@ -32,6 +32,7 @@ What apps build on for shared work: stacks, connections, messages, notifications
 | Package                                            | What it does                                                                                                                                   | Prior art                        |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | [`@destack/installation`](@destack/installation)   | Install apps in a space with their dependencies, and apply their resources, bindings and deployments. | Pulumi, CloudFormation, apt      |
+| [`@destack/bridge`](@destack/bridge)               | Follow calendars, contacts and other records of external providers.              | Airbyte                          |
 | [`@destack/connection`](@destack/connection)       | Connect external accounts once, and call their APIs with credentials in a vault. | Nango                            |
 | [`@destack/workflow`](@destack/workflow)           | Run durable functions step by step as objects of the space they run in.                                                                        | Temporal, DBOS, Inngest, Restate |
 | [`@destack/message`](@destack/message)             | Send messages on a channel, email, push, webhook or a desktop.                                                                                 | Standard Webhooks                |

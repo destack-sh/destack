@@ -1,0 +1,131 @@
+{
+    "package": "package-01a2a8c0-9a19-7209-bdeb-e39cae5b975b",
+    "locale": "de",
+    "messages": {
+        "15w0p40c08s0v": {
+            "source": "Preview",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Vorschau"
+        },
+        "1bhkbvyhads8c": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{record}}",
+                "* {{records}}"
+            ],
+            "locations": ["src/object/record.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Datensatz}}",
+                "* {{Datensätze}}"
+            ]
+        },
+        "1eadk98gdle42": {
+            "source": "source",
+            "context": "label",
+            "locations": ["src/object/record.ts", "src/object/source.ts"],
+            "translation": "Quelle"
+        },
+        "1z1lkbvfiu1k4": {
+            "source": "last update",
+            "context": "label",
+            "locations": ["src/object/source.ts"],
+            "translation": "letzte Aktualisierung"
+        },
+        "29aoez4koutxc": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{source}}",
+                "* {{sources}}"
+            ],
+            "locations": ["src/object/source.ts"],
+            "translation": ".input {$count :number} .match $count one {{Quelle}} * {{Quellen}}"
+        },
+        "2awta3u2lhxez": {
+            "source": "Replace",
+            "context": "action",
+            "locations": ["src/object/record.ts"],
+            "translation": "Ersetzen"
+        },
+        "2fcwyrof4f090": {
+            "source": "Follow again",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Wieder folgen"
+        },
+        "2hy9spw7n01lk": {
+            "source": "Follow",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Folgen"
+        },
+        "2qk3e4rb3ze8m": {
+            "source": "Stop following",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Nicht mehr folgen"
+        },
+        "2x8tmugp61ssr": {
+            "source": "next update",
+            "context": "label",
+            "locations": ["src/object/source.ts"],
+            "translation": "nächste Aktualisierung"
+        },
+        "36vrvfuk7qxbv": {
+            "source": "Remove here too",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Auch hier entfernen"
+        },
+        "3izbe08b3mtfw": {
+            "source": "Update now",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Jetzt aktualisieren"
+        },
+        "3jth1cqu991m3": {
+            "source": "List providers",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Anbieter auflisten"
+        },
+        "3l4djwseknfr8": {
+            "source": "follows for",
+            "context": "label",
+            "locations": ["src/object/source.ts"],
+            "translation": "folgt für"
+        },
+        "3qrxj26ga3wif": {
+            "source": "Update soon",
+            "context": "action",
+            "locations": ["src/object/source.ts"],
+            "translation": "Bald aktualisieren"
+        },
+        "3rflgkg88p2lh": {
+            "source": "ended",
+            "context": "label",
+            "locations": ["src/object/source.ts"],
+            "translation": "beendet"
+        },
+        "3twn4b7hz494j": {
+            "source": "Bridges",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Brücken"
+        },
+        "k5n6s86eumab": {
+            "source": "Follow calendars, contacts and other records of external providers.",
+            "locations": ["src/package.ts"],
+            "translation": "Folge Kalendern, Kontakten und anderen Einträgen externer Anbieter."
+        },
+        "lfthyh1uipz5": {
+            "source": "Read the calendars and lists you follow",
+            "locations": ["src/package.ts"],
+            "translation": "Lies die Kalender und Listen, denen du folgst"
+        }
+    }
+}

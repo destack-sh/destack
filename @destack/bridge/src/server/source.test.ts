@@ -1,0 +1,2938 @@
+import type { ExportReference, RunImport } from "@destack/object/workload";
+import {
+    accessRelationship,
+    AccessContext,
+    Caller,
+    principal,
+    Role,
+    through,
+} from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { space } from "@destack/account/object";
+import { loan } from "@destack/connection/object";
+import { eq, sql, Table } from "@destack/db";
+import type { DatabaseConnection } from "@destack/db/database";
+import { TaskGroup } from "@destack/environment";
+import { InstallationError } from "@destack/installation/error";
+import installationPackage from "@destack/installation/package";
+import { Markdown } from "@destack/object/markdown";
+import objectPackage from "@destack/object/package";
+import { argument, plural, t } from "@destack/locale";
+import {
+    authored,
+    comment,
+    defineObject,
+    field,
+    nested,
+    type ObjectType,
+    Package,
+    RICH_TEXT,
+    shareable,
+    TextSpan,
+    trashable,
+} from "@destack/object";
+import { defineServer } from "@destack/object/server";
+import {
+    installation,
+    testInstalled,
+    testLocal,
+    TestObjectStore,
+    testServerContext,
+    worldTelemetry,
+} from "@destack/object/test";
+import { PackageVersion } from "@destack/package";
+import { MemoryBuild } from "@destack/package/manifest";
+import { Identifier, JsonValue, nth, present, schema } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
+import {
+    type Busy,
+    COLLECTION_KIND,
+    defineCollection,
+    defineSource,
+    type ProviderResponse,
+    SOURCE_KIND,
+    SourceDescription,
+    type Write,
+} from "../declare/index.ts";
+import { source, record } from "../object/index.ts";
+import bridgePackage from "../package.ts";
+import { defineRecord, RecordKey } from "../record/index.ts";
+import { BridgeError } from "../error/error.ts";
+import { SourceAccount } from "./account.ts";
+import { controlSource } from "./control.ts";
+import { recordServer } from "./record.ts";
+import { sourceServer } from "./source.ts";
+
+/** The person who follows. */
+const ADA = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000001");
+
+/** Another person. */
+const BOB = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000002");
+
+/** The space. */
+const SPACE = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000330");
+
+/** The installation of the app. */
+const APP = schema
+    .identifier("installation")
+    .parse("installation-01996ab0-0000-7000-8000-0000000000aa");
+
+/** The installation of the bridge. */
+const BRIDGE = schema
+    .identifier("installation")
+    .parse("installation-01996ab0-0000-7000-8000-0000000000bb");
+
+/** The installations of a space. */
+const { installation: stored } = installationPackage.objects;
+
+/** The revisions of objects. */
+const { revision: history } = objectPackage.objects;
+
+/** A minute in milliseconds. */
+const MINUTE = 60_000;
+
+/** An hour in milliseconds. */
+const HOUR = 60 * MINUTE;
+
+/** The host of the file. */
+const HOST = "holidays.example.org";
+
+/** The package of the app. */
+const AGENDA = {
+    package: PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000a9",
+        name: "@example/agenda",
+        version: "2026.10.0",
+    }),
+};
+
+/** The package of the bridge. */
+const FILES = {
+    package: PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000b9",
+        name: "@example/files",
+        version: "2026.10.0",
+    }),
+};
+
+/** An agenda of the app. */
+const agenda = defineObject(
+    {
+        name: "agenda",
+        plural: "agendas",
+        title: t`${plural(argument("count"), { one: "agenda", other: "agendas" })}`,
+        scope: space,
+        fields: { name: field.string().labeled(t.context("label")`name`) },
+        attachments: [comment.attach({ by: "comment" })],
+        access: { permissions: {} },
+        traits: [
+            shareable({}),
+            authored({ by: "write" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+        list: method.list(),
+    }),
+    AGENDA,
+);
+
+/** Access through the parent. */
+const BELOW = {
+    permissions: { read: through("parent", "read"), write: through("parent", "write") },
+} as const;
+
+/** An entry in an agenda. */
+const entry = defineObject(
+    {
+        name: "entry",
+        plural: "entries",
+        title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
+        scope: space,
+        fields: {
+            // hide the title from the history
+            title: field
+                .string()
+                .guard({ read: "write" })
+                .labeled(t.context("label")`title`),
+            notes: field.text(RICH_TEXT).labeled(t.context("label")`notes`),
+            place: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`place`),
+            topic: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`topic`),
+            follows: field
+                .reference((): ObjectType => entry)
+                .local()
+                .optional()
+                .labeled(t.context("label")`follows`),
+        },
+        access: BELOW,
+        traits: [nested({ in: agenda, add: "write", delete: "trash" }), authored({ by: "write" })],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+        list: method.list(),
+    }),
+    AGENDA,
+);
+
+/** A guest of an entry. */
+const guest = defineObject(
+    {
+        name: "guest",
+        plural: "guests",
+        title: t`${plural(argument("count"), { one: "guest", other: "guests" })}`,
+        scope: space,
+        fields: { address: field.string().labeled(t.context("label")`address`) },
+        access: BELOW,
+        traits: [nested({ in: entry, add: "write", delete: "trash" }), authored({ by: "write" })],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+        list: method.list(),
+    }),
+    AGENDA,
+);
+
+/** A file at the provider. */
+const ListRecord = defineRecord(
+    { name: "list", values: schema.object({ name: schema.string() }) },
+    FILES,
+);
+
+/** An event in a file, with a field that the app ignores. */
+const EventRecord = defineRecord(
+    {
+        name: "event",
+        values: schema.object({
+            title: schema.string(),
+            notes: schema.string(),
+            place: schema.string().exactOptional(),
+            topic: schema.string().exactOptional(),
+            follows: RecordKey.nullable().exactOptional(),
+        }),
+    },
+    FILES,
+);
+
+/** A guest of an event. */
+const GuestRecord = defineRecord(
+    { name: "guest", values: schema.object({ address: schema.string() }) },
+    FILES,
+);
+
+/** The source of agendas. */
+const agendaSource = defineSource(
+    {
+        name: "agenda",
+        object: agenda,
+        record: ListRecord,
+        fields: ["name"],
+        inside: [
+            {
+                object: entry,
+                record: EventRecord,
+                fields: ["title", "topic", "follows", { name: "notes", format: "markdown" }],
+            },
+            { object: guest, record: GuestRecord, fields: ["address"] },
+        ],
+    },
+    AGENDA,
+);
+
+/** The items of a file. */
+const ITEMS = schema.array(
+    schema.object({
+        /** The key. */
+        key: schema.string(),
+        /** The values. */
+        values: EventRecord.values,
+        /** The addresses of the guests. */
+        guests: schema.array(schema.string()),
+        /** The position of the event among its guests. */
+        event: schema.enum(["before", "after", "missing"]).exactOptional(),
+    }),
+);
+/** An item of a file. */
+type Item = schema.Infer<typeof ITEMS>[number];
+
+/** The events of a file, in full listings. */
+const events = defineCollection(
+    { name: "event", record: EventRecord },
+    (method) => ({ list: method.list() }),
+    FILES,
+);
+
+/** The files. */
+const lists = defineCollection(
+    { name: "list", record: ListRecord },
+    (method) => ({ list: method.list() }),
+    FILES,
+);
+
+/** The code for events. */
+const { list } = events.handle({
+    list: async ({ address, cursor }, { fetch }) => {
+        // request the file by version
+        const { status, headers, body } = await fetch(address, {
+            headers: cursor === null ? {} : { "if-none-match": cursor },
+        });
+        if (status === 304) {
+            return {
+                root: null,
+                records: [],
+                gone: [],
+                refusals: [],
+                cursor,
+                hasMore: false,
+                interval: null,
+            };
+        } else if (status !== 200) {
+            throw new Error(`the file answered ${status}`);
+        }
+
+        // list each event with its guests
+        return {
+            root: { name: "Holidays" },
+            records: ITEMS.parse(JSON.parse(body)).flatMap(
+                ({ key, values, guests, event = "before" }) => {
+                    const listed = guests.map((guestAddress) => ({
+                        type: GuestRecord.reference,
+                        key: `${key}/${guestAddress}`,
+                        parent: EventRecord.key(key),
+                        values: { address: guestAddress },
+                        version: null,
+                        updatedAt: null,
+                        fields: null,
+                        isDeletable: true,
+                    }));
+                    const own = events.record(key, values);
+
+                    return {
+                        before: [own, ...listed],
+                        after: [...listed, own],
+                        missing: listed,
+                    }[event];
+                },
+            ),
+            gone: headers["etag"]?.startsWith('"unknown') === true ? "unknown" : "unseen",
+            refusals: [],
+            cursor: headers["etag"] ?? null,
+            hasMore: /^"(stuck|endless)/u.test(headers["etag"] ?? ""),
+            interval: null,
+        };
+    },
+});
+
+/** The base URL of the API. */
+const API = "https://api.example.org/v1";
+
+/** The loan of Ada's account. */
+const LOAN = loan.reference(
+    "space-01996ab0-0000-7000-8000-000000000440",
+    "loan-01996ab0-0000-7000-8000-000000000441",
+);
+
+/** The items of an account, changed on both sides. */
+const items = defineCollection(
+    {
+        name: "item",
+        record: EventRecord,
+        account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+    },
+    (method) => ({
+        list: method.list(),
+        create: method.create(),
+        update: method.update({ fields: ["title", "notes", "topic", "follows"] }),
+        delete: method.delete(),
+    }),
+    FILES,
+);
+
+/** An item of the API. */
+const ApiItem = schema.object({
+    key: schema.string(),
+    values: EventRecord.values,
+    version: schema.number(),
+    updatedAt: schema.number().exactOptional(),
+    isLocked: schema.boolean(),
+});
+/** An item of the API. */
+type ApiItem = schema.Infer<typeof ApiItem>;
+
+/** Convert an item to a record. */
+const entryOf = ({ key, values, version, updatedAt, isLocked }: ApiItem) =>
+    items.record(key, values, {
+        version: String(version),
+        updatedAt: updatedAt ?? null,
+        ...(isLocked ? { fields: [], isDeletable: false } : {}),
+    });
+
+/** Convert the API's answer to a change. */
+const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
+    if (status === 403) {
+        return { kind: "busy" };
+    } else if (status === 409 || status === 412) {
+        return { kind: "changed" };
+    } else if (status === 422) {
+        return { kind: "refused", reason: body };
+    } else if (status === 204) {
+        return { kind: "written", record: null };
+    } else if (status === 200) {
+        return { kind: "written", record: entryOf(ApiItem.parse(JSON.parse(body))) };
+    } else {
+        throw new TypeError(`answer is invalid: status ${status}`);
+    }
+};
+
+/** The code for items. */
+const itemHandler = items.handle({
+    list: async ({ cursor }, { fetch }) => {
+        const { status, headers, body } = await fetch(`${API}/items`, {
+            headers: cursor === null ? {} : { page: cursor },
+        });
+        if (status === 403) {
+            return { kind: "busy" };
+        } else if (status === 410) {
+            return { kind: "expired" };
+        }
+        const { next, gone } = headers;
+        const listed = schema.array(ApiItem).parse(JSON.parse(body));
+        const isRiddle = ({ values }: ApiItem) => values.title.startsWith("Riddle");
+
+        return {
+            root: null,
+            records: listed.filter((each) => !isRiddle(each)).map(entryOf),
+            gone: gone === "named" ? [] : "unseen",
+            refusals: listed.filter(isRiddle).map(({ key, values: { title } }) => ({
+                key,
+                title,
+                reason: "Nobody can read it.",
+            })),
+            cursor: next ?? null,
+            hasMore: next !== undefined,
+            interval: null,
+        };
+    },
+    create: async ({ key, values }, { fetch }) =>
+        writeOf(
+            await fetch(`${API}/items/${key}`, { method: "POST", body: JSON.stringify(values) }),
+        ),
+    update: async ({ key, values, version }, { fetch }) =>
+        writeOf(
+            await fetch(`${API}/items/${key}`, {
+                method: "PATCH",
+                headers: { "if-match": version ?? "" },
+                body: JSON.stringify(values),
+            }),
+        ),
+    delete: async ({ key, version }, { fetch }) =>
+        writeOf(
+            await fetch(`${API}/items/${key}`, {
+                method: "DELETE",
+                headers: { "if-match": version ?? "" },
+            }),
+        ),
+});
+
+/** The package with its objects. */
+const agendaPackage = Package.of(agenda.package, { objects: [agenda, entry, guest] });
+
+/** The account of each lease. */
+const ACCOUNT = new SourceAccount({
+    protocol: { kind: "key", header: "authorization" },
+    credential: { material: { kind: "key", key: "key-of-ada" } },
+    resource: API,
+});
+
+/** Build an item. */
+const item = (key: string, title: string, given: Partial<Item & { notes: string }> = {}): Item => ({
+    key,
+    values: { title, notes: given.notes ?? "A holiday." },
+    guests: given.guests ?? [],
+});
+
+/** Run an export of the bridge with JSON values. */
+async function run(
+    reference: ExportReference,
+    input: readonly JsonValue[],
+    imports: Readonly<Record<string, RunImport>>,
+): Promise<JsonValue> {
+    const { signal } = new AbortController();
+    const [value = null] = input;
+
+    // find the export
+    const { subpath, name: method } = reference;
+    const isItem = subpath.includes("item");
+    const code = isItem ? new Map(Object.entries(itemHandler)).get(method) : list;
+    if (code === undefined) {
+        throw new TypeError(`method '${method}' does not exist`);
+    }
+
+    return await code(
+        value,
+        async (name, given) => await present(imports[name], `the import ${name}`)(given, signal),
+    );
+}
+
+/** Open a space with an app, an agenda and a provider. */
+async function open() {
+    // serve a file
+    const simulation = testSimulation();
+    const served: {
+        items: string | readonly Item[];
+        status: number;
+        version: number;
+        reads: number;
+        isInstalled: boolean;
+        /** How a listing ends. */
+        ending: "unseen" | "unknown" | "stuck" | "endless";
+    } = {
+        items: [item("new-year", "New Year")],
+        status: 200,
+        version: 1,
+        reads: 0,
+        isInstalled: true,
+        ending: "unseen",
+    };
+    simulation.network.server(HOST).http({
+        hostname: HOST,
+        port: 443,
+        fetch: (request) => {
+            served.reads += 1;
+            const page = served.ending === "endless" ? `-${served.reads}` : "";
+            const etag = `"${served.ending}-${served.version}${page}"`;
+            const isRead = request.headers.get("if-none-match") === etag;
+            if (isRead && served.ending !== "stuck") {
+                return new Response(null, { status: 304 });
+            }
+            const body =
+                typeof served.items === "string" ? served.items : JSON.stringify(served.items);
+
+            return new Response(body, {
+                status: served.status,
+                headers: { etag },
+            });
+        },
+    });
+
+    // serve an API with versions, refusals and lost answers
+    const api = new Map<string, ApiItem>();
+    const lost: {
+        /** The number of answers to lose. */
+        answers: number;
+        /** The number of changes received. */
+        writes: number;
+        /** Whether the loan ended. */
+        isTaken: boolean;
+        /** The title of the account. */
+        account: string;
+        /** The requests over the limit. */
+        limited: "nothing" | "writes" | "all";
+        /** How a listing reports deletions. */
+        gone: "unseen" | "named";
+        /** The page size. */
+        pageSize: number;
+        /** The number of pages read. */
+        pages: number;
+        /** Whether the next page expires, or every page. */
+        isExpired: boolean | "always";
+        /** An item that some listings miss. */
+        missed: { readonly key: string; listings: number } | undefined;
+        /** A hook for each page, by its first key. */
+        onPage: ((at: string) => Promise<void>) | undefined;
+        /** A hook for each change. */
+        onWrite: ((body: unknown) => Promise<void>) | undefined;
+    } = {
+        answers: 0,
+        writes: 0,
+        isTaken: false,
+        account: "ada@example.org",
+        limited: "nothing",
+        gone: "unseen",
+        pageSize: 1000,
+        pages: 0,
+        isExpired: false,
+        missed: undefined,
+        onPage: undefined,
+        onWrite: undefined,
+    };
+    simulation.network.server("api.example.org").http({
+        hostname: "api.example.org",
+        port: 443,
+        fetch: async (request) => {
+            const key = new URL(request.url).pathname.split("/")[3];
+            if (request.headers.get("authorization") !== "key-of-ada") {
+                return new Response(null, { status: 401 });
+            } else if (lost.limited === "all" || (lost.limited === "writes" && key !== undefined)) {
+                return new Response(null, { status: 403 });
+            } else if (key === undefined) {
+                const at = request.headers.get("page") ?? "";
+                lost.pages += 1;
+                await lost.onPage?.(at);
+                if (lost.isExpired === "always" || (lost.isExpired && at !== "")) {
+                    lost.isExpired &&= lost.isExpired === "always" && "always";
+
+                    return new Response(null, { status: 410 });
+                }
+                const { missed } = lost;
+                const isMissed = missed !== undefined && missed.listings > 0;
+                const listed = [...api.values()]
+                    .filter((each) => each.key >= at && !(isMissed && each.key === missed.key))
+                    .toSorted((one, other) => (one.key < other.key ? -1 : 1));
+                const next = listed[lost.pageSize]?.key;
+                if (isMissed && next === undefined) {
+                    missed.listings -= 1;
+                }
+
+                return Response.json(listed.slice(0, lost.pageSize), {
+                    headers: { gone: lost.gone, ...(next === undefined ? {} : { next }) },
+                });
+            }
+
+            // check the version
+            const known = api.get(key);
+            const { method } = request;
+            lost.writes += 1;
+            const body: unknown = method === "DELETE" ? null : await request.json();
+            await lost.onWrite?.(body);
+            if (method === "DELETE" && known === undefined) {
+                return new Response(null, { status: 204 });
+            } else if (method === "POST" ? known !== undefined : known === undefined) {
+                return new Response(null, { status: 409 });
+            } else if (
+                known !== undefined &&
+                request.headers.get("if-match") !== String(known.version)
+            ) {
+                return new Response(null, { status: 412 });
+            }
+
+            // store the item, with a trimmed title
+            if (method === "DELETE") {
+                api.delete(key);
+            } else {
+                const given = EventRecord.values.partial().parse(body);
+                if (
+                    given.title === given.title?.toUpperCase() &&
+                    /[A-Z]/u.test(given.title ?? "")
+                ) {
+                    return new Response("Titles must not shout.", { status: 422 });
+                }
+                if (given.title === "Teapot") {
+                    return new Response(null, { status: 418 });
+                }
+                const values = EventRecord.values.parse({
+                    title: "",
+                    notes: "",
+                    ...known?.values,
+                    ...given,
+                });
+                api.set(key, {
+                    key,
+                    values: { ...values, title: values.title.trim() },
+                    version: (known?.version ?? 0) + 1,
+                    isLocked: false,
+                });
+            }
+
+            // lose the answer
+            if (lost.answers > 0) {
+                lost.answers -= 1;
+
+                return new Response(null, { status: 503 });
+            }
+
+            return method === "DELETE"
+                ? new Response(null, { status: 204 })
+                : Response.json(api.get(key));
+        },
+    });
+
+    // install the app and the bridge
+    const environment = simulation.environment("store");
+    const app = await testServerContext(PackageVersion.of(agendaPackage), SPACE.id, environment);
+    const host = await testServerContext(PackageVersion.of(bridgePackage), SPACE.id, environment);
+    const kindPackageId = bridgePackage.id;
+    const declared = [
+        {
+            owner: agenda.package,
+            kind: SOURCE_KIND.name,
+            name: "agenda",
+            description: agendaSource.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND.name,
+            name: "event",
+            description: events.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND.name,
+            name: "item",
+            description: items.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND.name,
+            name: "list",
+            description: lists.description,
+        },
+    ];
+    const builds = new Map(
+        await Promise.all(
+            [agenda.package, FILES.package, PackageVersion.of(bridgePackage)].map(
+                async (owner) =>
+                    [
+                        owner.id,
+                        await MemoryBuild.of(
+                            owner,
+                            declared
+                                .filter((each) => each.owner === owner)
+                                .map(({ kind, name, description }) => ({
+                                    kind,
+                                    kindPackageId,
+                                    name,
+                                    description,
+                                })),
+                            environment.crypto,
+                        ),
+                    ] as const,
+            ),
+        ),
+    );
+    const appBuild = present(builds.get(agendaPackage.id), "the build of the app");
+    const { network, clock, crypto } = environment;
+    const objects = await TestObjectStore.open({
+        simulation,
+        release: async (_view, _scope, packageId) => builds.get(packageId),
+        tables: [...stored.tables],
+        packages: [
+            Package.of(PackageVersion.of(objectPackage), {
+                objects: [...Object.values(objectPackage.objects), installation],
+            }),
+            ...testInstalled({ ...app, installation: APP, build: appBuild }, [
+                testLocal(defineServer(agendaPackage, {})),
+            ]),
+            ...testInstalled(host, [
+                testLocal(
+                    defineServer(bridgePackage, {
+                        objects: {
+                            source: sourceServer({
+                                network,
+                                clock,
+                                crypto,
+                                lease: async () => {
+                                    if (lost.isTaken) {
+                                        throw BridgeError.of(
+                                            "SOURCE_UNAVAILABLE",
+                                            "source is unavailable: 'Unauthorized'",
+                                            {
+                                                data: { problem: "Unauthorized" },
+                                            },
+                                        );
+                                    }
+
+                                    return { account: ACCOUNT, title: lost.account };
+                                },
+                                run: async (_packageId, reference, input, imports) => {
+                                    if (!served.isInstalled) {
+                                        throw InstallationError.of(
+                                            "INSTALLATION_NOT_FOUND",
+                                            "installation not found",
+                                        );
+                                    }
+
+                                    return await run(reference, input, imports);
+                                },
+                            }),
+                            record: recordServer,
+                        },
+                        kinds: [
+                            {
+                                kind: SOURCE_KIND,
+                                controllers: (store, description) =>
+                                    controlSource(store, SourceDescription.parse(description)),
+                            },
+                        ],
+                    }),
+                ),
+            ]),
+        ],
+        scope: SPACE,
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, ADA)],
+    });
+    for (const [id, name, packageId] of [
+        [APP, "agenda", agenda.package.id],
+        [host.installation, "bridge", bridgePackage.id],
+        [BRIDGE, "files", FILES.package.id],
+    ] as const) {
+        const row = { id, scope: SPACE.id, createdAt: 0, updatedAt: 0, packageId, name };
+        await objects.database.transaction(async (transaction) => {
+            await transaction
+                .insert(installation.table)
+                .values(Table.completeRow(installation.table, row));
+
+            // add the installation to the space
+            await transaction.insert(stored.table).values(
+                Table.completeRow(stored.table, {
+                    ...row,
+                    source: { kind: "distribution" },
+                }),
+            );
+        });
+    }
+    const access = new TestAccess(objects.database, objects.environment);
+    await access.approve(principal.installation.reference(SPACE.id, APP));
+    await access.approve(principal.installation.reference(SPACE.id, host.installation));
+
+    // run the controllers
+    const tasks = new TaskGroup();
+    tasks.run((signal) => objects.store.run(signal));
+    const running = new AsyncDisposableStack();
+    running.use(objects);
+    running.defer(async () => {
+        await tasks.close().catch(() => {});
+    });
+
+    // follow the file as Ada
+    const ada = objects.as(ADA);
+    const { scope } = objects;
+    const parent = await ada
+        .client(agendaPackage)
+        .agenda.create({ spaceId: scope, name: "Holidays" });
+    const settle = async () => {
+        // run until nothing is due
+        const { database } = objects;
+        const isLeft = async () =>
+            (await database.snapshot().read(source.table).findMany({})).some(
+                ({ dueAt }) => dueAt === simulation.clock.now() + 1,
+            );
+        await objects.store.idle();
+        while (await isLeft()) {
+            await simulation.jump(simulation.clock.now() + 1);
+            await objects.store.idle();
+        }
+    };
+    const follow = async (person = ADA) => {
+        const followed = await objects
+            .as(person)
+            .client(bridgePackage)
+            .source.follow({
+                spaceId: scope,
+                parent: agenda.reference(scope, parent.id),
+                definition: agendaSource.reference,
+                collection: { packageId: FILES.package.id, name: "event" },
+                address: `https://${HOST}/holidays`,
+            });
+        await settle();
+
+        return followed;
+    };
+
+    // follow the items as Ada
+    const connect = async (person: string = ADA) => {
+        await objects
+            .as(person)
+            .client(bridgePackage)
+            .source.follow({
+                spaceId: scope,
+                parent: agenda.reference(scope, parent.id),
+                definition: agendaSource.reference,
+                collection: { packageId: FILES.package.id, name: "item" },
+                address: "mine",
+                loan: LOAN,
+            });
+        await settle();
+    };
+
+    // read the entries and the source
+    const read = async () => {
+        const client = ada.client(agendaPackage);
+        const entries = await client.entry.findMany({ scope });
+        const guests = await client.guest.findMany({ scope });
+        const [followed] = await ada.client(bridgePackage).source.findMany({ scope });
+        const { status, reason } = followed?.conditions["synced"] ?? {};
+
+        return {
+            entries: entries
+                .toSorted((one, other) => (one.title ?? "").localeCompare(other.title ?? ""))
+                .map(({ title, notes }) => [title, notes]),
+            guests: guests.map(({ address }) => address).toSorted(),
+            synced: [status, reason],
+            wait: (present(followed?.dueAt, "the next read") - simulation.clock.now()) / MINUTE,
+        };
+    };
+
+    // replace the file, and synchronize
+    const serve = async (changed: Partial<typeof served>, wait = HOUR) => {
+        Object.assign(served, { version: served.version + 1, ...changed });
+        await simulation.jump(simulation.clock.now() + wait);
+        await settle();
+    };
+
+    return {
+        running,
+        settle,
+        simulation,
+        objects,
+        access,
+        served,
+        api,
+        lost,
+        ada,
+        scope,
+        parent,
+        follow,
+        connect,
+        read,
+        serve,
+    };
+}
+
+/** A paragraph. */
+const PARAGRAPH = { node: { type: "paragraph", value: null, depth: 0 } };
+
+/** The notes of an entry. */
+const NOTES = [PARAGRAPH, { text: "A holiday." }];
+
+/** The condition of a synchronized source. */
+const UP_TO_DATE = { synced: ["true", "Synced"], wait: 60 };
+
+test("fill an agenda from a file", async () => {
+    const { running, follow, read } = await open();
+    await using _ = running;
+    await follow();
+    expect(await read()).toEqual({ entries: [["New Year", NOTES]], guests: [], ...UP_TO_DATE });
+});
+
+test("write only changed events", async () => {
+    // read three events, one with two guests
+    const { running, follow, read, serve, served, ada, scope } = await open();
+    await using _ = running;
+    const guests = ["ada@example.org", "bob@example.org"];
+    served.items = [item("a", "One", { guests }), item("b", "Two"), item("c", "Three")];
+    await follow();
+    const client = ada.client(agendaPackage);
+    const revisions = async () =>
+        Object.fromEntries(
+            (await client.entry.findMany({ scope })).map(
+                ({ title = "", revision }) => [title, revision] as const,
+            ),
+        );
+    const first = await read();
+    const before = await revisions();
+
+    // read an unchanged file, and a file with unchanged events
+    await serve({ version: 1 });
+    await serve({});
+    expect(await revisions()).toEqual(before);
+
+    // change, remove and add an event
+    await serve({
+        items: [
+            item("a", "One", { guests: ["bob@example.org", "eve@example.org"] }),
+            item("b", "Second", { notes: "**Moved.**" }),
+            item("d", "Four"),
+        ],
+    });
+    const second = await read();
+
+    // add the removed event again
+    await serve({ items: [item("c", "Three again")] });
+    expect({ first, second, third: await read(), reads: served.reads }).toEqual({
+        first: {
+            entries: [
+                ["One", NOTES],
+                ["Three", NOTES],
+                ["Two", NOTES],
+            ],
+            guests,
+            ...UP_TO_DATE,
+        },
+        second: {
+            entries: [
+                ["Four", NOTES],
+                ["One", NOTES],
+                ["Second", [PARAGRAPH, { text: "Moved.", marks: { bold: true } }]],
+            ],
+            guests: ["bob@example.org", "eve@example.org"],
+            ...UP_TO_DATE,
+        },
+        third: { entries: [["Three again", NOTES]], guests: [], ...UP_TO_DATE },
+        reads: 5,
+    });
+});
+
+test("report each problem, and keep the objects", async () => {
+    // read a file, then fail in each way
+    const { running, objects, follow, read, serve } = await open();
+    await using _ = running;
+    await follow();
+    const found = [];
+    for (const failure of [
+        { status: 401 },
+        { status: 404 },
+        { status: 500 },
+        { status: 500 },
+        { status: 500 },
+        { status: 500 },
+        { status: 200, items: "<html>" },
+        { status: 200, items: [] },
+        { isInstalled: false },
+    ]) {
+        const { wait } = await read();
+        await serve(failure, wait * MINUTE);
+        const { synced, wait: next, entries } = await read();
+        found.push([...synced, next, entries.length]);
+    }
+
+    // expect a report of the bridge's error alone
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect(captured.map(({ message }) => message)).toEqual(["source is unavailable: 'Invalid'"]);
+
+    // repair the file
+    const { wait } = await read();
+    await serve({ isInstalled: true, items: [item("new-year", "Back")] }, wait * MINUTE);
+    expect({ found, after: await read() }).toEqual({
+        // expect a new wait for each problem
+        found: [
+            ["false", "Unauthorized", 15, 1],
+            ["false", "Missing", 15, 1],
+            ["false", "Unreachable", 15, 1],
+            ["false", "Unreachable", 15, 1],
+            ["false", "Unreachable", 30, 1],
+            ["false", "Unreachable", 60, 1],
+            ["false", "Invalid", 15, 1],
+            ["false", "Emptied", 15, 1],
+            ["false", "Uninstalled", 15, 1],
+        ],
+        after: { entries: [["Back", NOTES]], guests: [], ...UP_TO_DATE },
+    });
+});
+
+test("ask before deleting most entries", async () => {
+    // follow forty events, then lose most of them
+    const { running, objects, served, ada, scope, follow, read, serve, settle } = await open();
+    await using _ = running;
+    const days = Array.from({ length: 40 }, (_each, index) => item(`${index}`, `Day ${index}`));
+    served.items = days;
+    const { id } = await follow();
+    const seen = async () => {
+        const { entries, synced } = await read();
+
+        return [entries.length, synced[1]];
+    };
+    await serve({ items: days.slice(0, 20) });
+    const half = await seen();
+    await serve({ items: days.slice(0, 9) });
+    const most = await seen();
+
+    // accept the deletion once
+    await ada.client(bridgePackage).source.prune({ spaceId: scope, id });
+    await settle();
+    const pruned = await seen();
+    const row = await objects.database.snapshot().read(source.table).findFirst({ where: { id } });
+
+    // lose most of a few events
+    await serve({ items: days.slice(0, 1) });
+    expect({ half, most, pruned, prunedAt: row?.prunedAt, few: await seen() }).toEqual({
+        half: [20, "Synced"],
+        most: [20, "Emptied"],
+        pruned: [9, "Synced"],
+        prunedAt: null,
+        few: [1, "Synced"],
+    });
+});
+
+test("refuse an endless listing", async () => {
+    // follow a circular listing, then an endless one
+    const { running, objects, served, follow, read, serve } = await open();
+    await using _ = running;
+    await follow();
+    served.reads = 0;
+    await serve({ ending: "stuck" });
+    const stuck = [served.reads, (await read()).synced];
+
+    // start near the last page
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction.update(source.table).set({
+                listing: {
+                    cursor: null,
+                    startedAt: 0,
+                    page: 998,
+                    isWhole: true,
+                    waiting: null,
+                    againAt: null,
+                    isExpired: false,
+                },
+            }),
+    );
+    served.reads = 0;
+    await serve({ ending: "endless" });
+    const endless = [served.reads, (await read()).synced];
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect({ stuck, endless, captured: captured.map(({ message }) => message) }).toEqual({
+        stuck: [2, ["false", "Invalid"]],
+        endless: [3, ["false", "Invalid"]],
+        captured: [
+            "listing is invalid: page '2' must lead to another one or be the last",
+            "listing is invalid: page '1000' must lead to another one or be the last",
+        ],
+    });
+});
+
+test("keep missing records without deletion reports", async () => {
+    // follow three events, then list one
+    const { running, objects, served, follow, read, serve } = await open();
+    await using _ = running;
+    served.items = [item("a", "One"), item("b", "Two"), item("c", "Three")];
+    served.ending = "unknown";
+    await follow();
+    await serve({ items: [item("a", "Changed")] });
+    const kept = await read();
+
+    // list a guest without its event
+    const guests = ["ada@example.org"];
+    await serve({ items: [{ ...item("d", "Four", { guests }), event: "missing" }] });
+    const waiting = await read();
+    await serve({});
+    const refused = await read();
+    const captured = worldTelemetry(objects.store.environment).take();
+    const titles = ({ entries }: typeof kept) =>
+        entries
+            .map(([title]) => schema.string().parse(title))
+            .toSorted((one, other) => one.localeCompare(other));
+    expect({
+        kept: [titles(kept), kept.synced],
+        waiting: [titles(waiting), waiting.synced],
+        refused: [titles(refused), refused.synced],
+        captured: captured.map(({ message }) => message),
+    }).toEqual({
+        waiting: [
+            ["Changed", "Three", "Two"],
+            ["true", "Synced"],
+        ],
+        kept: [
+            ["Changed", "Three", "Two"],
+            ["true", "Synced"],
+        ],
+        refused: [
+            ["Changed", "Three", "Two"],
+            ["false", "Invalid"],
+        ],
+        captured: [
+            "record 'd/ada@example.org' is invalid: needs a record that the listing does not have",
+        ],
+    });
+});
+
+test("wait for the parent of a record", async () => {
+    // list a guest before its event
+    const { running, objects, served, follow, read, serve } = await open();
+    await using _ = running;
+    const guests = ["ada@example.org"];
+    served.items = [{ ...item("b", "Two", { guests }), event: "after" }, item("a", "One")];
+    await follow();
+    const first = await read();
+
+    // list a guest with a missing event
+    await serve({
+        items: [
+            { ...item("c", "Three", { guests }), event: "missing" },
+            item("a", "Changed"),
+            item("b", "Two", { guests }),
+        ],
+    });
+    const second = await read();
+    const captured = worldTelemetry(objects.store.environment).take();
+    const titles = ({ entries }: typeof first) =>
+        entries
+            .map(([title]) => schema.string().parse(title))
+            .toSorted((one, other) => one.localeCompare(other));
+    expect({
+        first: [titles(first), first.synced],
+        second: [titles(second), second.synced],
+        captured: captured.map(({ message }) => message),
+    }).toEqual({
+        first: [
+            ["One", "Two"],
+            ["true", "Synced"],
+        ],
+        second: [
+            ["Changed", "Two"],
+            ["false", "Invalid"],
+        ],
+        captured: [
+            "record 'c/ada@example.org' is invalid: needs a record that the listing does not have",
+        ],
+    });
+});
+
+/** The relation from an entry to its records. */
+const NESTED = { with: Object.fromEntries([["records", true]]) };
+
+/** A list of entries with records. */
+const Nested = schema.array(
+    schema.looseObject({
+        /** The records. */
+        records: schema.array(schema.looseObject({})).min(1),
+    }),
+);
+
+test("hide the values of records", async () => {
+    // follow a file with a secret, readable by Bob
+    const { running, objects, access, served, ada, scope, parent, follow, serve } = await open();
+    await using _ = running;
+    const bob = principal.user.reference(Scope.universe.id, BOB);
+    await access.relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: agenda.reference(scope, parent.id),
+        role: Role.VIEWER.id,
+        subject: bob,
+        createdAt: 0,
+        expiresAt: null,
+    });
+    served.items = [
+        item("a", "One", { guests: ["zinc@example.org"] }),
+        { ...item("b", "Two"), values: { title: "Two", notes: "", place: "zinc" } },
+    ];
+    await follow();
+
+    // follow the records on two devices, then change the secret
+    const devices = await Promise.all(
+        [ADA, BOB].map(async (user) => {
+            const caller = principal.user.reference(Scope.universe.id, user);
+            const device = await objects.replicate({ record, entry }, { scope, caller });
+            device.record.findMany({}).subscribe();
+            device.entry.findMany(NESTED).subscribe();
+
+            return device;
+        }),
+    );
+    await serve({
+        items: [{ ...item("b", "Two"), values: { title: "Two", notes: "", place: "zinc two" } }],
+    });
+
+    // expect no secret in any answer
+    const found = [];
+    for (const [index, client] of [ada, objects.as(BOB)].entries()) {
+        const listed = await client.client(bridgePackage).record.findMany({ scope });
+        const device = present(devices[index], "the device");
+        const synced = await device.record.findMany({});
+
+        // read entries with records on both sides
+        const { entry: entries } = client.client(agendaPackage);
+        const included = await entries.findMany({ scope, ...NESTED });
+        const followed = await device.entry.findMany(NESTED);
+        const counts = Nested.parse([...included, ...followed]).map(
+            ({ records }) => records.length,
+        );
+        const kept = await device.$database.select().from(record.table);
+
+        // read the refusals as each person
+        const sources = await client.client(bridgePackage).source.findMany({ scope });
+        found.push([
+            listed.length > 0,
+            synced.length > 0,
+            counts,
+            JSON.stringify([listed, synced, kept, included, followed]).includes("zinc"),
+            sources.map(({ refusals }) => refusals),
+        ]);
+    }
+    expect(found).toEqual([
+        [true, true, [1, 1], false, [[]]],
+        [true, true, [1, 1], false, [undefined]],
+    ]);
+});
+
+test("refuse changes to managed fields", async () => {
+    const { running, follow, ada, scope, parent } = await open();
+    await using _ = running;
+    await follow();
+    const { entry: entries } = ada.client(agendaPackage);
+    const [kept] = await entries.findMany({ scope });
+    const target = { spaceId: scope, id: present(kept, "the entry of the file").id };
+    const text = [{ text: "Mine" }];
+    const place = { spaceId: scope, parent: { id: parent.id } };
+    const blocked = [
+        "PRECONDITION_FAILED",
+        "DECLARATION_BLOCKED",
+        "cannot change 'entry': managed by its declaration, so detach it first",
+    ];
+    expect([
+        await refusal(entries.update({ ...target, title: "Mine" })),
+        await refusal(entries.replace({ ...target, field: "notes", text, run: "a" })),
+        await refusal(entries.delete(target)),
+        await refusal(entries.update({ ...target, place: "Home" })),
+        await refusal(entries.create({ ...place, title: "Mine", notes: [] })),
+    ]).toEqual([blocked, blocked, blocked, "done", "done"]);
+});
+
+test("stop without access, and continue for another person", async () => {
+    // follow a file as Bob, an editor
+    const { running, objects, settle, access, scope, parent, follow, read, serve } = await open();
+    await using _ = running;
+    const bob = principal.user.reference(Scope.universe.id, BOB);
+    const id = Identifier.create("relationship", objects.environment);
+    await access.relate({
+        id,
+        object: agenda.reference(scope, parent.id),
+        role: Role.EDITOR.id,
+        subject: bob,
+        createdAt: 0,
+        expiresAt: null,
+    });
+    const target = { spaceId: scope, id: (await follow(BOB)).id };
+    const allowed = await read();
+
+    // remove Bob's access, then change the file
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction.delete(accessRelationship).where(eq(accessRelationship.id, id)),
+    );
+    await serve({ items: [item("new-year", "Changed")] });
+    const stopped = await read();
+
+    // continue as Ada
+    const { source: own } = objects.as(ADA).client(bridgePackage);
+    const denied = await refusal(objects.as(BOB).client(bridgePackage).source.connect(target));
+    await own.connect(target);
+    await settle();
+    const [changed] = await own.findMany({ scope });
+    const seen = ({ entries, synced }: typeof stopped) => [entries[0]?.[0], synced[1]];
+    expect({
+        allowed: seen(allowed),
+        stopped: seen(stopped),
+        denied: denied[0],
+        connected: seen(await read()),
+        delegator: changed?.delegator.id,
+    }).toEqual({
+        allowed: ["New Year", "Synced"],
+        stopped: ["New Year", "Forbidden"],
+        denied: "NOT_FOUND",
+        connected: ["Changed", "Synced"],
+        delegator: ADA,
+    });
+});
+
+test("follow again without duplicates", async () => {
+    // stop following, then edit two entries
+    const { running, settle, objects, follow, read, served, ada, scope } = await open();
+    await using _ = running;
+    served.items = [item("a", "One"), item("b", "Two"), item("c", "Three"), item("e", "Five")];
+    const first = await follow();
+    const { source: sources } = ada.client(bridgePackage);
+    await sources.unfollow({ spaceId: scope, id: first.id });
+    await settle();
+    const { entry: entries } = ada.client(agendaPackage);
+    const listed = await entries.findMany({ scope });
+    const target = (named: string) => ({
+        spaceId: scope,
+        id: present(
+            listed.find(({ title }) => title === named),
+            "the entry",
+        ).id,
+    });
+    await entries.update({ ...target("One"), title: "Mine" });
+    const text = [{ text: "Mine" }];
+    await entries.replace({ ...target("Five"), field: "notes", text, run: "a" });
+    const { reads } = served;
+
+    // refuse a reader, then follow again
+    const denied = await refusal(follow(BOB));
+    Object.assign(served, {
+        items: [
+            item("a", "One there"),
+            item("b", "Two there"),
+            item("c", "Three"),
+            item("d", "Four"),
+            item("e", "Five there", { notes: "Theirs." }),
+        ],
+        version: 2,
+    });
+    const second = await follow();
+    const { entries: after, synced } = await read();
+    const managed = await objects.database.snapshot().read(entry.table).findMany({});
+    expect({
+        isSame: second.id === first.id,
+        reads,
+        denied: denied[0],
+        titles: after.map(([title]) => title),
+        own: managed
+            .filter(({ managerName }) => managerName === null)
+            .map(({ title }) => title)
+            .toSorted(),
+        synced,
+        records: (await objects.database.snapshot().read(record.table).findMany({})).length,
+    }).toEqual({
+        isSame: true,
+        reads: 1,
+        denied: "NOT_FOUND",
+        titles: ["Five", "Four", "Mine", "Three", "Two there"],
+        own: ["Five", "Mine"],
+        synced: ["true", "Synced"],
+        records: 5,
+    });
+});
+
+test("read nothing while suspended", async () => {
+    // suspend a source, then change its file
+    const { running, objects, served, ada, scope, follow, read, serve, settle } = await open();
+    await using _ = running;
+    const { id } = await follow();
+    const target = { spaceId: scope, id };
+    const { source: sources } = ada.client(bridgePackage);
+    await sources.suspend(target);
+    await serve({ items: [item("new-year", "Changed")] });
+    const paused = await read();
+
+    // stop following, then follow again
+    await sources.unfollow(target);
+    await settle();
+    const [left] = await objects.database.snapshot().read(entry.table).findMany({});
+    const { reads } = served;
+    await follow();
+    expect({
+        paused: paused.entries.map(([title]) => title),
+        manager: left?.managerName,
+        reads,
+        followed: (await read()).entries.map(([title]) => title),
+    }).toEqual({ paused: ["New Year"], manager: null, reads: 1, followed: ["Changed"] });
+});
+
+test("stop while the agenda is in the trash", async () => {
+    // delete the agenda
+    const { running, served, follow, read, serve, ada, scope, parent } = await open();
+    await using _ = running;
+    await follow();
+    const { agenda: agendas } = ada.client(agendaPackage);
+    const target = { spaceId: scope, id: parent.id };
+    await agendas.delete(target);
+    await serve({ items: [item("new-year", "Changed")] });
+    const { reads } = served;
+    const resting = await read();
+
+    // restore the agenda
+    await agendas.restore(target);
+    const restored = await read();
+    await serve({ version: 2 });
+    const titles = ({ entries }: typeof resting) => entries.map(([title]) => title);
+    expect({
+        reads,
+        titles: [resting, restored, await read()].map((each) => titles(each)),
+    }).toEqual({ reads: 1, titles: [[], ["New Year"], ["Changed"]] });
+});
+
+/** The error of an address. */
+const problem = (name: string) => [
+    "SERVICE_UNAVAILABLE",
+    "SOURCE_UNAVAILABLE",
+    `source is unavailable: '${name}'`,
+];
+
+test("list installed providers", async () => {
+    // list the providers for agendas
+    const { running, objects, scope } = await open();
+    await using _ = running;
+    const { store } = objects;
+    const caller = AccessContext.of(Caller.of(SPACE), store.clock.now());
+    const { providers } = await store.query(
+        caller,
+        source.call("providers", { spaceId: scope, definition: agendaSource.reference }),
+    );
+    expect(
+        providers.map(({ account, collections }) => [
+            account?.scopes,
+            collections.map(({ collection, isPublic }) => [collection.name, isPublic]),
+        ]),
+    ).toEqual([
+        [
+            ["items"],
+            [
+                ["event", true],
+                ["item", false],
+            ],
+        ],
+    ]);
+});
+
+test("preview an address without storing it", async () => {
+    // preview a public and a private address
+    const { running, objects, access, served, ada, scope, parent } = await open();
+    await using _ = running;
+    served.items = [item("a", "A title only the file has")];
+    const { source: sources } = ada.client(bridgePackage);
+    const options = {
+        spaceId: scope,
+        collection: { packageId: FILES.package.id, name: "event" },
+        values: {},
+    };
+    const found = await sources.preview({ ...options, address: `webcal://${HOST}/holidays` });
+    const denied = await refusal(sources.preview({ ...options, address: "https://127.0.0.1/" }));
+    served.status = 404;
+    const missing = await refusal(
+        sources.preview({ ...options, address: `https://${HOST}/holidays` }),
+    );
+
+    // preview as Bob, with and without access
+    served.status = 200;
+    const { source: others } = objects.as(BOB).client(bridgePackage);
+    const place = { ...options, address: `https://${HOST}/holidays` };
+    const own = { ...place, parent: agenda.reference(scope, parent.id) };
+    const stranger = [await refusal(others.preview(own)), await refusal(others.preview(place))];
+    await access.relate({
+        id: Identifier.create("relationship", objects.environment),
+        object: agenda.reference(scope, parent.id),
+        role: Role.EDITOR.id,
+        subject: principal.user.reference(Scope.universe.id, BOB),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    const editor = [await refusal(others.preview(own)), await refusal(others.preview(place))];
+
+    // expect no content in the log or the tables
+    const log = await objects.database.all(sql`SELECT * FROM "__destack_log"`).catch(String);
+    expect({
+        stranger: stranger.map(([code]) => code),
+        editor: editor.map((each) => (each === "done" ? each : each[0])),
+        root: found.root,
+        keys: found.records.map(({ key }) => key),
+        denied,
+        missing,
+        sources: (await objects.database.snapshot().read(source.table).findMany({})).length,
+        isLogged: JSON.stringify(log).includes("A title only the file has"),
+        isRead: Array.isArray(log) && log.length > 0,
+        captured: worldTelemetry(objects.store.environment).take().length,
+    }).toEqual({
+        stranger: ["FORBIDDEN", "FORBIDDEN"],
+        editor: ["done", "FORBIDDEN"],
+        root: { name: "Holidays" },
+        keys: ["a"],
+        denied: problem("Unreachable"),
+        missing: problem("Missing"),
+        sources: 0,
+        isLogged: false,
+        isRead: true,
+        captured: 0,
+    });
+});
+
+test("synchronize changes in both directions", async () => {
+    // follow an open and a locked item
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent, read } =
+        await open();
+    await using _ = running;
+    const given = { version: 1, isLocked: false };
+    api.set("a", { key: "a", values: { title: "One", notes: "" }, ...given });
+    api.set("b", { key: "b", values: { title: "Two", notes: "" }, ...given, isLocked: true });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const find = async (title: string) =>
+        present(
+            (await entries.findMany({ scope })).find((each) => each.title === title),
+            `the entry '${title}'`,
+        );
+    const titles = () => [...api.values()].map(({ values }) => values.title).toSorted();
+    const spaces = { spaceId: scope };
+
+    // update, create and lose an answer
+    const one = await find("One");
+    await entries.update({ ...spaces, id: one.id, revision: one.revision, title: "First" });
+    await settle();
+    lost.answers = 1;
+    await entries.create({ ...spaces, parent: { id: parent.id }, title: " Three ", notes: NOTES });
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const sent = { here: (await read()).entries.map(([title]) => title), there: titles() };
+
+    // refuse a locked item and a loud title
+    const two = await find("Two");
+    const locked = await refusal(
+        entries.update({ ...spaces, id: two.id, revision: two.revision, title: "Second" }),
+    );
+    const first = await find("First");
+    await entries.update({ ...spaces, id: first.id, revision: first.revision, title: "LOUD" });
+    await settle();
+    expect({ sent, locked: locked[1], there: titles() }).toEqual({
+        sent: { here: ["First", "Three", "Two"], there: ["First", "Three", "Two"] },
+        locked: "DECLARATION_BLOCKED",
+        there: ["First", "Three", "Two"],
+    });
+});
+
+test("delete no items with their agenda", async () => {
+    // follow five items
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    for (const key of ["a", "b", "c", "d", "e"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+    const { entry: entries, agenda: agendas } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const target = { spaceId: scope, id: parent.id };
+    const pass = async () => {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const [followed] = await sources.findMany({ scope });
+
+        return {
+            there: api.size,
+            writes: lost.writes,
+            synced: followed?.conditions["synced"]?.reason,
+        };
+    };
+
+    // delete and restore the agenda
+    await agendas.delete(target);
+    await settle();
+    const trashed = await pass();
+    await agendas.restore(target);
+    await settle();
+    const restored = await pass();
+    const back = (await entries.findMany({ scope })).length;
+
+    // delete the agenda during a batch
+    const two = await entries.findMany({ scope, limit: 2 });
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await agendas.delete(target);
+    };
+    for (const { id } of two) {
+        await entries.delete({ spaceId: scope, id });
+    }
+    await settle();
+    const during = await pass();
+
+    // restore the agenda, then purge it
+    await agendas.restore(target);
+    await settle();
+    const after = await pass();
+    await agendas.delete(target);
+    await agendas.purge(target);
+    await settle();
+    expect({ trashed, restored, back, during, after, purged: await pass() }).toEqual({
+        trashed: { there: 5, writes: 0, synced: "Synced" },
+        restored: { there: 5, writes: 0, synced: "Synced" },
+        back: 5,
+        during: { there: 3, writes: 2, synced: "Synced" },
+        after: { there: 3, writes: 2, synced: "Synced" },
+        purged: { there: 3, writes: 2, synced: undefined },
+    });
+});
+
+test("send nothing without access or a loan", async () => {
+    // follow two items as Bob, an editor
+    const { running, connect, settle, simulation, api, lost, ada, scope, objects, access, parent } =
+        await open();
+    await using _ = running;
+    for (const key of ["a", "b"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    const id = Identifier.create("relationship", objects.environment);
+    await access.relate({
+        id,
+        object: agenda.reference(scope, parent.id),
+        role: Role.EDITOR.id,
+        subject: principal.user.reference(Scope.universe.id, BOB),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    await connect(BOB);
+    const { entry: entries } = ada.client(agendaPackage);
+    const change = async (title: string) => {
+        for (const { id: entryId, revision } of await entries.findMany({ scope })) {
+            await entries.update({
+                spaceId: scope,
+                id: entryId,
+                revision,
+                title: `${title} ${entryId.slice(-1)}`,
+            });
+        }
+        await settle();
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+
+        return lost.writes;
+    };
+
+    // end the loan during a batch
+    lost.onWrite = async () => {
+        lost.isTaken = true;
+    };
+    const taken = await change("Taken");
+    lost.onWrite = undefined;
+    lost.isTaken = false;
+    const lent = await change("Lent");
+
+    // remove Bob's access during a batch
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await objects.database.transaction(
+            async (transaction) =>
+                await transaction.delete(accessRelationship).where(eq(accessRelationship.id, id)),
+        );
+    };
+    const denied = await change("Denied");
+    const later = await change("Later");
+    expect({ taken, lent, denied, later }).toEqual({ taken: 2, lent: 4, denied: 6, later: 6 });
+});
+
+test("send changes made during a request", async () => {
+    // follow an item, and act during each change
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    const values = { title: "One", notes: "" };
+    api.set("a", { key: "a", values, version: 1, isLocked: false });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const during = async (act: () => Promise<unknown>, meanwhile: () => Promise<unknown>) => {
+        lost.onWrite = async () => {
+            lost.onWrite = undefined;
+            await meanwhile();
+        };
+        await act();
+        await settle();
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const here = (await entries.findMany({ scope })).map(({ title = "" }) => title);
+
+        return [here.toSorted(), [...api.values()].map((each) => each.values.title).toSorted()];
+    };
+    const { id } = nth(await entries.findMany({ scope }), 0);
+    const rename = async (title: string) => {
+        const { revision } = present(
+            await entries.findFirst({ scope, where: { id } }),
+            "the entry",
+        );
+        await entries.update({ spaceId: scope, id, revision, title });
+    };
+
+    // act during an update, a deletion and a creation
+    const refused = await during(
+        async () => await rename("LOUD"),
+        async () => await rename("Quiet"),
+    );
+    const restored = await during(
+        async () => await entries.delete({ spaceId: scope, id }),
+        async () => await entries.restore({ spaceId: scope, id }),
+    );
+    let made = "";
+    const deleted = await during(
+        async () => {
+            const { id: madeId } = await entries.create({
+                spaceId: scope,
+                parent: { id: parent.id },
+                title: "Made",
+                notes: [],
+            });
+            made = madeId;
+        },
+        async () => await entries.delete({ spaceId: scope, id: entry.identifier(made) }),
+    );
+    expect({ refused, restored, deleted }).toEqual({
+        refused: [["Quiet"], ["Quiet"]],
+        restored: [["Quiet"], ["Quiet"]],
+        deleted: [["Quiet"], ["Quiet"]],
+    });
+});
+
+test("keep detached entries, and stop on unfollow", async () => {
+    // stop following, edit an item, then follow again
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    for (const key of ["a", "b", "c"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const { id: sourceId, loan: lent } = nth(await sources.findMany({ scope }), 0);
+    const target = { spaceId: scope, id: sourceId };
+    const find = async (title: string) =>
+        present(
+            (await entries.findMany({ scope })).find((each) => each.title === title),
+            title,
+        );
+    const rename = async (from: string, title: string) => {
+        const { id, revision } = await find(from);
+        await entries.update({ spaceId: scope, id, revision, title });
+    };
+    const titles = () => [...api.values()].map(({ values }) => values.title).toSorted();
+    await sources.unfollow(target);
+    await settle();
+    await rename("Item a", "Mine");
+    await sources.connect({ ...target, loan: present(lent, "the loan of the source") });
+    await settle();
+
+    // edit and delete the detached entry
+    await rename("Mine", "Still mine");
+    await settle();
+    await entries.delete({ spaceId: scope, id: (await find("Still mine")).id });
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const own = { there: titles(), writes: lost.writes };
+
+    // stop following during a batch
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await sources.unfollow(target);
+    };
+    await rename("Item b", "Item b2");
+    await rename("Item c", "Item c2");
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const [ended] = await sources.findMany({ scope });
+    expect({
+        own,
+        writes: lost.writes,
+        dueAt: ended?.dueAt,
+        isEnded: ended?.endedAt !== null,
+    }).toEqual({
+        own: { there: ["Item a", "Item b", "Item c"], writes: 0 },
+        writes: 2,
+        dueAt: null,
+        isEnded: true,
+    });
+});
+
+test("send no change twice after following again", async () => {
+    // stop following with a new entry on each side
+    const seen: Record<string, unknown> = {};
+    for (const way of ["unfollow", "delete"] as const) {
+        const { running, connect, settle, simulation, api, ada, scope, parent } = await open();
+        await using _ = running;
+        const values = { title: "Theirs", notes: "" };
+        api.set("a", { key: "a", values, version: 1, isLocked: false });
+        await connect();
+        const { entry: entries } = ada.client(agendaPackage);
+        const { source: sources } = ada.client(bridgePackage);
+        const add = async (title: string) =>
+            await entries.create({ spaceId: scope, parent: { id: parent.id }, title, notes: [] });
+        const pass = async () => {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        };
+        await add("Ours");
+        await pass();
+        await sources[way]({ spaceId: scope, id: nth(await sources.findMany({ scope }), 0).id });
+        await pass();
+
+        // follow again, and edit every entry
+        await add("Meanwhile");
+        await pass();
+        await connect();
+        await pass();
+        for (const { id, revision, title } of await entries.findMany({ scope })) {
+            await entries.update({ spaceId: scope, id, revision, title: `${title} again` });
+        }
+        await pass();
+        await pass();
+        seen[way] = [...api.values()].map((each) => each.values.title).toSorted();
+    }
+    expect(seen).toEqual({
+        unfollow: ["Meanwhile again", "Ours again", "Theirs again"],
+        delete: ["Ours again", "Theirs again"],
+    });
+});
+
+/** Store items at the provider. */
+function put(api: Map<string, ApiItem>, keys: readonly string[], title = "Item"): void {
+    for (const key of keys) {
+        const version = (api.get(key)?.version ?? 0) + 1;
+        const values = { title: `${title} ${key}`, notes: "" };
+        api.set(key, { key, values, version, isLocked: false });
+    }
+}
+
+/** Fail one commit of a database. */
+function stopAt(database: DatabaseConnection, at: number): { readonly isReached: boolean } {
+    const commit = database.commit.bind(database);
+    const stop = { isReached: false };
+    let left = at;
+    database.commit = async (...given) => {
+        left -= 1;
+        if (left === 0) {
+            stop.isReached = true;
+            throw new Error("the run stops");
+        }
+
+        return await commit(...given);
+    };
+
+    return stop;
+}
+
+/** Sort titles. */
+function sortedTitles(titles: readonly (string | undefined)[]): string[] {
+    return titles.map((title) => title ?? "").toSorted((one, other) => one.localeCompare(other));
+}
+
+test.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
+    "recover from a failure at any commit, from commit %i",
+    async (from) => {
+        // fail each commit in turn
+        const ends = new Map<string, number>();
+        let isStopped = true;
+        let at = from - 12;
+        while (isStopped) {
+            at += 12;
+            isStopped = false;
+            const { running, connect, settle, simulation, api, lost, ada, scope, parent, objects } =
+                await open();
+            await using _ = running;
+            lost.pageSize = 2;
+            put(api, ["a", "b", "c", "d", "e"]);
+            await connect();
+            const { entry: entries } = ada.client(agendaPackage);
+            const { source: sources } = ada.client(bridgePackage);
+            const pass = async () => {
+                await simulation.jump(simulation.clock.now() + HOUR);
+                await settle();
+            };
+
+            // change items on both sides
+            api.delete("b");
+            api.delete("e");
+            put(api, ["c", "f"], "New");
+            const place = { spaceId: scope, parent: { id: parent.id } };
+            await entries.create({ ...place, title: "Ours", notes: [] });
+            const own = present(
+                (await entries.findMany({ scope })).find(({ title }) => title === "Item d"),
+                "the item to change",
+            );
+            const { id, revision } = own;
+            await entries.update({ spaceId: scope, id, revision, title: "Ours d" });
+
+            const stop = stopAt(objects.database, at);
+            await pass();
+            await pass();
+            await pass();
+            worldTelemetry(objects.store.environment).take();
+            isStopped = stop.isReached;
+            const here = (await entries.findMany({ scope })).map(({ title }) => title);
+            const there = [...api.values()].map(({ values }) => values.title);
+            const [followed] = await sources.findMany({ scope });
+            const reason = followed?.conditions["synced"]?.reason;
+            const end = JSON.stringify([sortedTitles(here), sortedTitles(there), reason]);
+            ends.set(end, (ends.get(end) ?? 0) + 1);
+        }
+        const all = ["Item a", "New c", "New f", "Ours", "Ours d"];
+        expect([...ends.keys()].map((end) => schema.json().parse(JSON.parse(end)))).toEqual([
+            [all, all, "Synced"],
+        ]);
+    },
+);
+
+test("keep entries created during a listing", async () => {
+    // create an entry between two pages
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    lost.pageSize = 2;
+    put(api, ["x", "y", "z"]);
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const place = { spaceId: scope, parent: { id: parent.id } };
+    lost.onPage = async (at) => {
+        if (at !== "") {
+            lost.onPage = undefined;
+            put(api, ["w"]);
+            await entries.create({ ...place, title: "Ours", notes: [] });
+        }
+    };
+    const counts: (readonly [number, number])[] = [];
+    for (let hour = 0; hour < 3; hour += 1) {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        counts.push([(await entries.findMany({ scope })).length, api.size]);
+    }
+    expect(counts).toEqual([
+        [4, 5],
+        [5, 5],
+        [5, 5],
+    ]);
+});
+
+test.each(["suspend", "unfollow", "connect", "account", "release", "trash"] as const)(
+    "continue a listing after '%s'",
+    async (event) => {
+        // follow five items, then change both sides
+        const { running, served, connect, settle, simulation, api, lost, ada, scope, parent } =
+            await open();
+        await using _ = running;
+        lost.pageSize = 2;
+        put(api, ["a", "b", "c", "d", "e"]);
+        await connect();
+        const { agenda: agendas, entry: entries } = ada.client(agendaPackage);
+        const { source: sources } = ada.client(bridgePackage);
+        const { id, loan: lent } = nth(await sources.findMany({ scope }), 0);
+        const target = { spaceId: scope, id };
+        const agendaTarget = { spaceId: scope, id: parent.id };
+        const again = async () =>
+            await sources.connect({ ...target, loan: present(lent, "the loan of the source") });
+        api.delete("a");
+        put(api, ["c", "f"], "New");
+        const { id: ownId, revision } = present(
+            (await entries.findMany({ scope })).find(({ title }) => title === "Item e"),
+            "the item to change",
+        );
+        const interrupt = {
+            suspend: async () => await sources.suspend(target),
+            unfollow: async () => await sources.unfollow(target),
+            connect: again,
+            account: async () => void (lost.account = "bob@example.org"),
+            release: async () => void (served.isInstalled = false),
+            trash: async () => await agendas.delete(agendaTarget),
+        }[event];
+        const resume = {
+            suspend: async () => await sources.resume(target),
+            unfollow: again,
+            connect: again,
+            account: async () => void (lost.account = "ada@example.org"),
+            release: async () => {
+                served.isInstalled = true;
+                lost.isExpired = true;
+            },
+            trash: async () => await agendas.restore(agendaTarget),
+        }[event];
+
+        // interrupt the second page
+        lost.onPage = async (at) => {
+            if (at !== "") {
+                lost.onPage = undefined;
+                await interrupt();
+            }
+        };
+        const pass = async () => {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        };
+        await entries.update({ spaceId: scope, id: ownId, revision, title: "Ours e" });
+        await pass();
+        await pass();
+        const meanwhile = lost.writes;
+
+        // resume, then compare both sides
+        await resume();
+        await settle();
+        await pass();
+        await pass();
+        const [followed] = await sources.findMany({ scope });
+        const all = ["Item b", "Item d", "New c", "New f", "Ours e"];
+
+        // expect a detached entry after unfollow
+        const own = event === "unfollow" ? ["Item a"] : [];
+        expect({
+            here: sortedTitles((await entries.findMany({ scope })).map(({ title }) => title)),
+            there: sortedTitles([...api.values()].map(({ values }) => values.title)),
+            meanwhile,
+            synced: followed?.conditions["synced"]?.reason,
+            listing: followed?.listing,
+        }).toEqual({
+            here: [...own, ...all],
+            there: all,
+            meanwhile: 1,
+            synced: "Synced",
+            listing: null,
+        });
+    },
+);
+
+test("restart after an expired page", async () => {
+    // expire the second page
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    lost.pageSize = 2;
+    put(api, ["a", "b", "c"]);
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    api.delete("a");
+    const seen: unknown[] = [];
+    lost.isExpired = true;
+    lost.pages = 0;
+    lost.onPage = async () => {
+        seen.push((await entries.findMany({ scope })).length);
+    };
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    await simulation.jump(simulation.clock.now() + 2000);
+    await settle();
+    const [followed] = await sources.findMany({ scope });
+    expect({
+        seen,
+        here: (await entries.findMany({ scope })).length,
+        synced: followed?.conditions["synced"]?.reason,
+    }).toEqual({ seen: [3], here: 2, synced: "Synced" });
+});
+
+test("keep a record that one listing missed", async () => {
+    // hide one item from the first listing, and delete another
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    lost.pageSize = 2;
+    put(api, ["a", "b", "c", "d", "e"]);
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const pass = async () => {
+        lost.pages = 0;
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const titles = (await entries.findMany({ scope })).map(({ title }) => title);
+
+        return [sortedTitles(titles), lost.pages];
+    };
+    api.delete("b");
+    lost.missed = { key: "d", listings: 1 };
+    const missed = await pass();
+
+    // delete an item between two listings
+    let listings = 0;
+    lost.onPage = async (at) => {
+        listings += at === "" ? 1 : 0;
+        if (at === "" && listings === 2) {
+            api.delete("a");
+        }
+    };
+    api.delete("c");
+    put(api, ["f", "g"]);
+    const between = await pass();
+    lost.onPage = undefined;
+    const later = await pass();
+    expect({ missed, between, later }).toEqual({
+        missed: [["Item a", "Item c", "Item d", "Item e"], 4],
+        between: [["Item a", "Item d", "Item e", "Item f", "Item g"], 5],
+        later: [["Item d", "Item e", "Item f", "Item g"], 4],
+    });
+});
+
+test("refuse a listing that always expires", async () => {
+    // expire every page, then all pages but the first
+    const { running, connect, settle, simulation, api, lost, ada, scope, objects } = await open();
+    await using _ = running;
+    lost.pageSize = 2;
+    put(api, ["a", "b", "c"]);
+    await connect();
+    const { source: sources } = ada.client(bridgePackage);
+    const pass = async () => {
+        lost.pages = 0;
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const [followed] = await sources.findMany({ scope });
+
+        return [lost.pages, followed?.conditions["synced"]?.reason];
+    };
+    lost.isExpired = "always";
+    const every = await pass();
+    lost.isExpired = false;
+    lost.onPage = async (at) => {
+        lost.isExpired = at !== "";
+    };
+    const second = await pass();
+    lost.onPage = undefined;
+    lost.isExpired = false;
+    const after = await pass();
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect({ every, second, after, captured: captured.map(({ message }) => message) }).toEqual({
+        every: [1, "Invalid"],
+        second: [4, "Invalid"],
+        after: [2, "Synced"],
+        captured: [
+            "listing is invalid: page '1' expired 'without a cursor'",
+            "listing is invalid: page '2' expired 'again'",
+        ],
+    });
+});
+
+test("refuse one key for two types", async () => {
+    // list two types with one key
+    const { running, objects, follow, serve, read } = await open();
+    await using _ = running;
+    await follow();
+    const event = item("party", "Party", { guests: ["bob"] });
+    await serve({ items: [event] });
+    const alone = (await read()).synced;
+    await serve({ items: [item("party", "Party"), item("party/bob", "Bob")] });
+    const later = (await read()).synced;
+    await serve({ items: [event, item("party/bob", "Bob")] });
+    const beside = (await read()).synced;
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect({ alone, later, beside, captured: captured.map(({ message }) => message) }).toEqual({
+        alone: ["true", "Synced"],
+        later: ["false", "Invalid"],
+        beside: ["false", "Invalid"],
+        captured: [
+            "record 'party/bob' is invalid: a record of another type has its key",
+            "listing is invalid: two records have one key",
+        ],
+    });
+});
+
+test.each(["unseen", "named"] as const)(
+    "keep the entry of an unreadable item in an '%s' listing",
+    async (gone) => {
+        // follow three items on two pages
+        const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+        await using _ = running;
+        lost.pageSize = 2;
+        lost.gone = gone;
+        put(api, ["a", "b", "c"]);
+        await connect();
+        const { entry: entries } = ada.client(agendaPackage);
+        const { record: records, source: sources } = ada.client(bridgePackage);
+        const pass = async () => {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+            const [followed] = await sources.findMany({ scope });
+            const refused = (await records.findMany({ scope })).find(
+                ({ refusedAt }) => refusedAt !== null,
+            );
+
+            return {
+                here: sortedTitles((await entries.findMany({ scope })).map(({ title }) => title)),
+                synced: followed?.conditions["synced"]?.reason,
+                refusals: followed?.refusals,
+                refused: refused?.refusedReason,
+                writes: lost.writes,
+            };
+        };
+
+        // make an item unreadable
+        put(api, ["b"], "Riddle");
+        const riddle = await pass();
+
+        // edit the entry, then repair the item
+        const { id, revision } = present(
+            (await entries.findMany({ scope })).find(({ title }) => title === "Item b"),
+            "the item that became a riddle",
+        );
+        await entries.update({ spaceId: scope, id, revision, title: "Ours b" });
+        await settle();
+        const changed = await pass();
+        put(api, ["b"], "Solved");
+        const refusals = [{ key: "b", title: "Riddle b", reason: "Nobody can read it." }];
+        const left = { synced: "Synced", refusals, writes: 0 };
+        expect({ riddle, changed, solved: await pass() }).toEqual({
+            riddle: { ...left, here: ["Item a", "Item b", "Item c"], refused: undefined },
+            changed: {
+                ...left,
+                here: ["Item a", "Item c", "Ours b"],
+                refused: "Nobody can read it.",
+            },
+            solved: {
+                here: ["Item a", "Item c", "Solved b"],
+                synced: "Synced",
+                refusals: [],
+                refused: undefined,
+                writes: 0,
+            },
+        });
+    },
+);
+
+test("ask before deleting most entries of several pages", async () => {
+    // lose eleven of fourteen items
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    lost.pageSize = 3;
+    const keys = Array.from({ length: 14 }, (_each, index) => String.fromCharCode(97 + index));
+    put(api, keys);
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const seen = async () => {
+        const [followed] = await sources.findMany({ scope });
+
+        return [(await entries.findMany({ scope })).length, followed?.conditions["synced"]?.reason];
+    };
+    const all = await seen();
+    for (const key of keys.slice(0, 11)) {
+        api.delete(key);
+    }
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const most = await seen();
+
+    // restore one item, then accept the deletion
+    put(api, ["b"]);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    await sources.prune({ spaceId: scope, id });
+    await settle();
+    expect({ all, most, pruned: await seen() }).toEqual({
+        all: [14, "Synced"],
+        most: [14, "Emptied"],
+        pruned: [4, "Synced"],
+    });
+});
+
+test("wait for a referenced record on a later page", async () => {
+    // refer to an item on a later page
+    const { running, connect, settle, simulation, api, lost, ada, scope, objects } = await open();
+    await using _ = running;
+    lost.pageSize = 1;
+    put(api, ["a", "b", "c"]);
+    const refer = (key: string) => {
+        const known = present(api.get("a"), "the first item");
+        const values = { ...known.values, follows: EventRecord.key(key) };
+        api.set("a", { ...known, values, version: known.version + 1 });
+    };
+    refer("c");
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const seen = async () => {
+        const [followed] = await sources.findMany({ scope });
+
+        return [(await entries.findMany({ scope })).length, followed?.conditions["synced"]?.reason];
+    };
+    const later = await seen();
+    refer("missing");
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect({
+        later,
+        missing: await seen(),
+        captured: captured.map(({ message }) => message),
+    }).toEqual({
+        later: [3, "Synced"],
+        missing: [3, "Invalid"],
+        captured: ["record 'a' is invalid: needs a record that the listing does not have"],
+    });
+});
+
+test("send changes in batches, and pause while busy", async () => {
+    // create more entries than one batch
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    for (let index = 0; index < 120; index += 1) {
+        const place = { spaceId: scope, parent: { id: parent.id } };
+        await entries.create({ ...place, title: `Made ${index}`, notes: [] });
+    }
+    lost.limited = "writes";
+    lost.pages = 0;
+    const waits: number[] = [];
+    await simulation.jump(simulation.clock.now() + 1);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    await sources.refresh({ spaceId: scope, id });
+    for (let time = 0; time < 5; time += 1) {
+        await settle();
+        const { dueAt } = nth(await sources.findMany({ scope }), 0);
+        waits.push(present(dueAt, "the next try") - simulation.clock.now());
+        await simulation.jump(present(dueAt, "the next try"));
+    }
+
+    // accept requests again
+    lost.limited = "nothing";
+    lost.pages = 0;
+    while (api.size < 120 && lost.pages < 10) {
+        await simulation.jump(simulation.clock.now() + 64_000);
+        await settle();
+    }
+    expect({ waits, there: api.size, writes: lost.writes, listings: lost.pages }).toEqual({
+        waits: [1001, 1002, 2004, 4008, 8016],
+        there: 120,
+        writes: 120,
+        listings: 2,
+    });
+});
+
+test("send only the changed field of a referring entry", async () => {
+    // refer to a new entry from an item
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const place = { spaceId: scope, parent: { id: parent.id } };
+    const { id } = await entries.create({ ...place, title: "Ours", notes: [] });
+    await settle();
+    const [ours] = [...api.keys()];
+    const follows = EventRecord.key(present(ours, "the key of ours"));
+    const values = { title: "Theirs", notes: "", follows };
+    api.set("b", { key: "b", values, version: 1, isLocked: false });
+    const pass = async () => {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+    };
+    await pass();
+    lost.writes = 0;
+
+    // edit the item on both sides
+    const find = async () =>
+        nth(
+            (await entries.findMany({ scope })).filter((each) => each.id !== id),
+            0,
+        );
+    const theirs = await find();
+    const target = { spaceId: scope, id: theirs.id, revision: theirs.revision };
+    const sent: unknown[] = [];
+    lost.onWrite = async (body) => void sent.push(body);
+    await entries.update({ ...target, title: "Renamed" });
+    await settle();
+    await pass();
+    expect([(await find()).follows?.id === id, api.get("b")?.values, sent]).toEqual([
+        true,
+        { ...values, title: "Renamed" },
+        [{ title: "Renamed" }],
+    ]);
+});
+
+test("send a new entry before its references", async () => {
+    // refer to a new entry and to a foreign entry
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { agenda: agendas, entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const other = await agendas.create({ spaceId: scope, name: "Other" });
+    const place = { spaceId: scope, parent: { id: parent.id } };
+    const outside = await entries.create({
+        ...place,
+        parent: { id: other.id },
+        title: "Outside",
+        notes: [],
+    });
+    lost.limited = "writes";
+    const make = async (title: string) => await entries.create({ ...place, title, notes: [] });
+    const [first, second, third] = [await make("First"), await make("Second"), await make("Third")];
+    const follow = async (id: typeof first.id, followed: typeof first.id) => {
+        const { revision } = present(
+            (await entries.findMany({ scope })).find((each) => each.id === id),
+            "an entry that was made",
+        );
+        await entries.update({ spaceId: scope, id, revision, follows: { id: followed } });
+    };
+    await follow(first.id, second.id);
+    await follow(third.id, outside.id);
+    await settle();
+
+    // accept requests again
+    lost.limited = "nothing";
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const [followed] = await sources.findMany({ scope });
+    const there = [...api.values()].map(({ key, values }) => ({ key, ...values }));
+    const newer = present(
+        there.find(({ title }) => title === "Second"),
+        "the newer one there",
+    );
+    expect({
+        there: there.map(({ title, follows }) => [title, follows?.key === newer.key]),
+        synced: followed?.conditions["synced"]?.reason,
+    }).toEqual({
+        there: [
+            ["Second", false],
+            ["First", true],
+        ],
+        synced: "Synced",
+    });
+});
+
+test("refuse two entries that refer to each other", async () => {
+    // create two entries that refer to each other
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    lost.limited = "writes";
+    const place = { spaceId: scope, parent: { id: parent.id }, notes: [] };
+    const first = await entries.create({ ...place, title: "First" });
+    const second = await entries.create({ ...place, title: "Second", follows: { id: first.id } });
+    await entries.create({ ...place, title: "Third" });
+    const { id, revision } = first;
+    await entries.update({ spaceId: scope, id, revision, follows: { id: second.id } });
+    await settle();
+
+    // accept requests again
+    lost.limited = "nothing";
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const refused = async () =>
+        (await ada.client(bridgePackage).record.findMany({ scope }))
+            .filter(({ refusedAt }) => refusedAt !== null)
+            .map((each) => each.parent.id);
+    const titles = () => sortedTitles([...api.values()].map(({ values }) => values.title));
+    const stuck = [titles(), (await refused()).length];
+
+    // remove one reference, and edit the other entry
+    const row = present(
+        (await entries.findMany({ scope })).find((each) => each.id === id),
+        "the first one",
+    );
+    await entries.update({ spaceId: scope, id, revision: row.revision, follows: null });
+    await settle();
+    const other = present(
+        (await entries.findMany({ scope })).find((each) => each.id === second.id),
+        "the second one",
+    );
+    await entries.update({
+        spaceId: scope,
+        id: other.id,
+        revision: other.revision,
+        title: "Second again",
+    });
+    await settle();
+    const [followed] = await sources.findMany({ scope });
+    expect({
+        stuck,
+        sent: [titles(), (await refused()).length],
+        synced: followed?.conditions["synced"]?.reason,
+    }).toEqual({
+        stuck: [["Third"], 2],
+        sent: [["First", "Second again", "Third"], 0],
+        synced: "Synced",
+    });
+});
+
+test("continue after a purge during a request", async () => {
+    // delete an item, and purge its entry during the request
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    for (const key of ["a", "b"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { id } = nth(await entries.findMany({ scope }), 0);
+    lost.onWrite = async () => {
+        lost.onWrite = undefined;
+        await entries.purge({ spaceId: scope, id });
+    };
+    await entries.delete({ spaceId: scope, id });
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const [followed] = await ada.client(bridgePackage).source.findMany({ scope });
+    expect({
+        here: (await entries.findMany({ scope })).length,
+        there: api.size,
+        writes: lost.writes,
+        synced: followed?.conditions["synced"]?.reason,
+    }).toEqual({ here: 1, there: 1, writes: 1, synced: "Synced" });
+});
+
+test("take the later change of a conflict", async () => {
+    // edit the title on both sides
+    const seen: Record<string, readonly unknown[]> = {};
+    const ways = {
+        "ours later": { theirs: -1 },
+        "theirs later": { theirs: 1 },
+        "at once": { theirs: 0 },
+        "without a time": { theirs: undefined },
+        "ours before a pass": { theirs: 1, isRead: true },
+    } as const;
+    for (const [way, given] of Object.entries(ways)) {
+        const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+        await using _ = running;
+        const shared = { key: "a", isLocked: false };
+        api.set("a", { ...shared, values: { title: "One", notes: "", topic: "Work" }, version: 1 });
+        await connect();
+        const { entry: entries } = ada.client(agendaPackage);
+        const pass = async () => {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        };
+        lost.limited = "writes";
+        const one = nth(await entries.findMany({ scope }), 0);
+        const target = { spaceId: scope, id: one.id, revision: one.revision };
+        const edited = await entries.update({ ...target, title: "Ours" });
+        await settle();
+
+        // write a new value of the provider first
+        if ("isRead" in given) {
+            const values = { title: "One", notes: "", topic: "Home" };
+            api.set("a", { ...shared, values, version: 2 });
+            await pass();
+        }
+        const at = given.theirs === undefined ? {} : { updatedAt: edited.updatedAt + given.theirs };
+        const values = { title: "Theirs", notes: "", topic: "Home" };
+        api.set("a", { ...shared, values, version: 3, ...at });
+        lost.limited = "nothing";
+        await pass();
+        await pass();
+        const { title, topic } = nth(await entries.findMany({ scope }), 0);
+        seen[way] = [title, api.get("a")?.values.title, topic];
+    }
+    expect(seen).toEqual({
+        "ours later": ["Ours", "Ours", "Home"],
+        "theirs later": ["Theirs", "Theirs", "Home"],
+        "at once": ["Theirs", "Theirs", "Home"],
+        "without a time": ["Theirs", "Theirs", "Home"],
+        "ours before a pass": ["Theirs", "Theirs", "Home"],
+    });
+});
+
+test("record the lost value of a conflict", async () => {
+    // edit the topic on both sides
+    const seen: Record<string, unknown> = {};
+    for (const [way, offset] of Object.entries({ "ours later": -1, "theirs later": 1 })) {
+        const { running, connect, settle, simulation, api, lost, ada, scope, objects } =
+            await open();
+        await using _ = running;
+        const values = { title: "One", notes: "", topic: "Work" };
+        api.set("a", { key: "a", values, version: 1, isLocked: false });
+        await connect();
+        const { entry: entries } = ada.client(agendaPackage);
+        const one = nth(await entries.findMany({ scope }), 0);
+        lost.limited = "writes";
+        const target = { spaceId: scope, id: one.id, revision: one.revision };
+        const { updatedAt } = await entries.update({ ...target, topic: "Ours" });
+        await settle();
+        api.set("a", {
+            key: "a",
+            values: { ...values, topic: "Theirs" },
+            version: 2,
+            updatedAt: updatedAt + offset,
+            isLocked: false,
+        });
+        lost.limited = "nothing";
+        for (let hour = 0; hour < 2; hour += 1) {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        }
+
+        // read the revisions of the source
+        const revisions = await objects.database
+            .snapshot()
+            .read(history.table)
+            .findMany({ where: { parent: { id: one.id } }, orderBy: { startedAt: "asc" } });
+        seen[way] = revisions.map(({ kind, fields, actors }) => [
+            kind,
+            fields["topic"],
+            actors.length,
+        ]);
+    }
+    const shared = [
+        ["create", { before: null, after: "Work" }, 1],
+        ["update", { before: "Work", after: "Ours" }, 0],
+    ];
+    expect(seen).toEqual({
+        "ours later": [...shared, ["override", { before: "Theirs", after: "Ours" }, 1]],
+        "theirs later": [...shared, ["update", { before: "Ours", after: "Theirs" }, 1]],
+    });
+});
+
+test("send a change after a busy provider", async () => {
+    // edit an item while the provider is busy
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    const values = { title: "One", notes: "" };
+    api.set("a", { key: "a", values, version: 1, isLocked: false });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const { id, revision } = nth(await entries.findMany({ scope }), 0);
+    const state = async () => {
+        const { conditions, refusals } = nth(await sources.findMany({ scope }), 0);
+
+        return [api.get("a")?.values.title, conditions["synced"]?.reason, refusals];
+    };
+    const states: Record<string, unknown> = {};
+    lost.limited = "writes";
+    await entries.update({ spaceId: scope, id, revision, title: "Two" });
+    await settle();
+    states["writes"] = await state();
+    for (const limited of ["all", "nothing"] as const) {
+        lost.limited = limited;
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        states[limited] = await state();
+    }
+    expect(states).toEqual({
+        writes: ["One", "Busy", []],
+        all: ["One", "Busy", []],
+        nothing: ["Two", "Synced", []],
+    });
+});
+
+test("accept a new loan of the same account only", async () => {
+    // end the loan, then edit two entries
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    const given = { version: 1, isLocked: false };
+    api.set("a", { key: "a", values: { title: "One", notes: "" }, ...given });
+    api.set("b", { key: "b", values: { title: "Two", notes: "" }, ...given });
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const target = { spaceId: scope, id, loan: LOAN };
+    lost.isTaken = true;
+    const one = nth(
+        (await entries.findMany({ scope })).filter(({ title }) => title === "One"),
+        0,
+    );
+    await entries.update({ spaceId: scope, id: one.id, revision: one.revision, title: "First" });
+    await entries.create({ spaceId: scope, parent: { id: parent.id }, title: "Three", notes: [] });
+    const read = async () => {
+        await settle();
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const { conditions, title } = nth(await sources.findMany({ scope }), 0);
+        const here = (await entries.findMany({ scope })).map((each) => each.title ?? "");
+
+        return {
+            here: here.toSorted(),
+            there: [...api.values()].map(({ values }) => values.title).toSorted(),
+            synced: conditions["synced"]?.reason,
+            title,
+        };
+    };
+    const gone = await read();
+
+    // lend another account
+    const kept = [...api];
+    api.clear();
+    Object.assign(lost, { isTaken: false, account: "bob@example.org" });
+    await sources.connect(target);
+    const other = await read();
+
+    // lend the same account again
+    for (const [key, each] of kept) {
+        api.set(key, each);
+    }
+    lost.account = "ada@example.org";
+    await sources.connect(target);
+    const waiting = { here: ["First", "Three", "Two"], title: "ada@example.org" };
+    expect({ gone, other, again: await read() }).toEqual({
+        gone: { ...waiting, there: ["One", "Two"], synced: "Unauthorized" },
+        other: { ...waiting, there: [], synced: "Unauthorized" },
+        again: { ...waiting, there: ["First", "Three", "Two"], synced: "Synced" },
+    });
+});
+
+test("keep an account source on an account", async () => {
+    // follow an account and a public file
+    const { running, connect, follow, ada, scope } = await open();
+    await using _ = running;
+    await connect();
+    const file = await follow();
+    const { source: sources } = ada.client(bridgePackage);
+    const lent = nth(await sources.findMany({ scope, where: { address: "mine" } }), 0);
+
+    // refuse a change between account and file
+    const refusals = [
+        await refusal(sources.connect({ spaceId: scope, id: lent.id })),
+        await refusal(sources.connect({ spaceId: scope, id: file.id, loan: LOAN })),
+    ];
+    await sources.connect({ spaceId: scope, id: file.id });
+    const { loan: kept } = await sources.connect({ spaceId: scope, id: lent.id, loan: LOAN });
+    expect({ refusals: refusals.map(([, , message]) => message), kept }).toEqual({
+        refusals: [
+            `source '${lent.id}' is invalid: must keep reading with 'an account'`,
+            `source '${file.id}' is invalid: must keep reading with 'a public address'`,
+        ],
+        kept: LOAN,
+    });
+});
+
+test("poll an open source", async () => {
+    // follow an item, then change it at the provider
+    const { running, connect, settle, simulation, api, ada, scope, read } = await open();
+    await using _ = running;
+    const given = { key: "a", isLocked: false };
+    api.set("a", { ...given, values: { title: "One", notes: "" }, version: 1 });
+    await connect();
+    api.set("a", { ...given, values: { title: "Two", notes: "" }, version: 2 });
+    const { source: sources } = ada.client(bridgePackage);
+    const opened = async () => {
+        const [followed] = await sources.findMany({ scope });
+        await sources.poll({ spaceId: scope, id: present(followed, "the source").id });
+        await settle();
+
+        return (await read()).entries.map(([title]) => title);
+    };
+
+    // poll after half a minute
+    const early = await opened();
+    await simulation.jump(simulation.clock.now() + 30_000);
+    await settle();
+    const later = (await read()).entries.map(([title]) => title);
+    expect([early, later]).toEqual([["One"], ["Two"]]);
+});
+
+test("send corrected and restored entries", async () => {
+    // create an entry that fails, one refused, and one more
+    const { running, connect, settle, simulation, objects, api, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const add = async (title: string) =>
+        await entries.create({ spaceId: scope, parent: { id: parent.id }, title, notes: [] });
+    const titles = () => [...api.values()].map(({ values }) => values.title).toSorted();
+    const loud = await add("LOUD");
+    await add("Teapot");
+    const plain = await add("Plain");
+    await settle();
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    const added = titles();
+    const captured = worldTelemetry(objects.store.environment).take();
+
+    const seen = async () =>
+        (await ada.client(bridgePackage).record.findMany({ scope })).flatMap(
+            ({ parent: object, refusedAt, refusedReason }) =>
+                refusedAt === null ? [] : [[object.id === loud.id, refusedReason ?? null]],
+        );
+    const shown = await seen();
+
+    // edit the refused entry, and delete another
+    const target = { spaceId: scope, id: loud.id, revision: loud.revision };
+    await entries.update({ ...target, title: "Quiet" });
+    await entries.delete({ spaceId: scope, id: plain.id });
+    await settle();
+    const corrected = titles();
+
+    // restore the deleted entry
+    await entries.restore({ spaceId: scope, id: plain.id });
+    await settle();
+    expect({
+        added,
+        shown,
+        shownAfter: await seen(),
+        captured: captured.map(({ message }) => message),
+        corrected,
+        restored: titles(),
+    }).toEqual({
+        added: ["Plain"],
+        shown: [
+            [false, null],
+            [true, "Titles must not shout."],
+        ],
+        shownAfter: [[false, null]],
+        captured: ["source is unavailable: 'Invalid'"],
+        corrected: ["Quiet"],
+        restored: ["Plain", "Quiet"],
+    });
+});
+
+/** Sort entries by title and notes. */
+function sorted(all: readonly (readonly string[])[]): string[] {
+    return all.map((each) => each.join(": ")).toSorted();
+}
+
+test("synchronize random changes", async () => {
+    // follow five items
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent, objects } =
+        await open();
+    await using _ = running;
+    const { random } = simulation.environment("changes");
+    const chance = () => new DataView(random.bytes(4).buffer).getUint32(0) / 2 ** 32;
+    const pick = <Each>(all: readonly Each[]): Each | undefined =>
+        all[Math.floor(chance() * all.length)];
+    for (const key of ["a", "b", "c", "d", "e"]) {
+        const values = { title: `Item ${key}`, notes: "" };
+        api.set(key, { key, values, version: 1, isLocked: false });
+    }
+    await connect();
+
+    // apply random changes on both sides
+    const { entry: entries } = ada.client(agendaPackage);
+    const spaces = { spaceId: scope };
+    const here = async () =>
+        (await entries.findMany({ scope })).filter(({ deletedAt }) => deletedAt === null);
+    for (let step = 0; step < 60; step += 1) {
+        const own = pick(await here());
+        const theirs = pick([...api.values()]);
+        const title = `Title ${step}`;
+        const change = pick([
+            "create",
+            "add",
+            "add",
+            "update",
+            "update",
+            "edit",
+            "edit",
+            "delete",
+            "restore",
+            "drop",
+        ]);
+        if (change === "create") {
+            const notes = [PARAGRAPH, { text: `Notes ${step}.` }];
+            await entries.create({ ...spaces, parent: { id: parent.id }, title, notes });
+        } else if (change === "update" && own !== undefined) {
+            await entries.update({ ...spaces, id: own.id, revision: own.revision, title });
+        } else if (change === "delete" && own !== undefined) {
+            await entries.delete({ ...spaces, id: own.id });
+        } else if (change === "restore") {
+            const trashed = pick(await entries.findMany({ scope, phase: "trashed" }));
+            if (trashed !== undefined) {
+                await entries.restore({ ...spaces, id: trashed.id });
+            }
+        } else if (change === "add") {
+            const values = { title, notes: `Notes ${step}.` };
+            api.set(`there-${step}`, { key: `there-${step}`, values, version: 1, isLocked: false });
+        } else if (change === "edit" && theirs !== undefined) {
+            const { version, values } = theirs;
+            const edited = chance() < 0.5 ? { title } : { notes: `Edited ${step}.` };
+            api.set(theirs.key, {
+                ...theirs,
+                version: version + 1,
+                values: { ...values, ...edited },
+            });
+        } else if (change === "drop" && theirs !== undefined && api.size > 2) {
+            api.delete(theirs.key);
+        }
+        lost.answers = chance() < 0.1 ? 1 : 0;
+        if (chance() < 0.5) {
+            await settle();
+        }
+        if (chance() < 0.3) {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        }
+    }
+
+    // synchronize without further changes
+    lost.answers = 0;
+    for (let hour = 0; hour < 3; hour += 1) {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+    }
+
+    // compare both sides, without detached entries
+    const records = await objects.database.snapshot().read(record.table).findMany({});
+    const followed = (await here()).filter((each) => each.managerObject !== null);
+    const written = followed.map(({ title = "", notes }) => [
+        title,
+        Markdown.stringify(
+            present(entry.fields.notes.textSchema, "the text of notes").nest(
+                schema.array(TextSpan).parse(notes),
+            ),
+        ).trim(),
+    ]);
+    expect({
+        here: sorted(written),
+        waiting: records.filter(({ changedAt }) => changedAt !== null).length,
+    }).toEqual({
+        here: sorted(
+            [...api.values()].map(({ values }) => [values.title, values.notes.trim()] as const),
+        ),
+        waiting: 0,
+    });
+    expect(api.size).toBeGreaterThan(2);
+});

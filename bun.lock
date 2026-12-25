@@ -72,6 +72,33 @@
         "@destack/test",
       ],
     },
+    "@destack/bridge": {
+      "name": "@destack/bridge",
+      "dependencies": {
+        "@destack/access": "workspace:*",
+        "@destack/account": "workspace:*",
+        "@destack/connection": "workspace:*",
+        "@destack/db": "workspace:*",
+        "@destack/environment": "workspace:*",
+        "@destack/error": "workspace:*",
+        "@destack/installation": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/package": "workspace:*",
+        "@destack/schema": "workspace:*",
+        "@destack/sync": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/test": "workspace:*",
+        "@types/bun": "1.5.0",
+      },
+      "peerDependencies": {
+        "@destack/test": "workspace:*",
+      },
+      "optionalPeers": [
+        "@destack/test",
+      ],
+    },
     "@destack/bucket": {
       "name": "@destack/bucket",
       "dependencies": {
@@ -678,6 +705,7 @@
       "dependencies": {
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
+        "@destack/bridge": "workspace:*",
         "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/connection": "workspace:*",
@@ -1574,6 +1602,7 @@
       "dependencies": {
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
+        "@destack/bridge": "workspace:*",
         "@destack/bucket": "workspace:*",
         "@destack/build": "workspace:*",
         "@destack/check": "workspace:*",
@@ -1853,6 +1882,8 @@
     "@destack/access": ["@destack/access@workspace:@destack/access"],
 
     "@destack/account": ["@destack/account@workspace:@destack/account"],
+
+    "@destack/bridge": ["@destack/bridge@workspace:@destack/bridge"],
 
     "@destack/bucket": ["@destack/bucket@workspace:@destack/bucket"],
 

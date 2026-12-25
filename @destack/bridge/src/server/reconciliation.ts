@@ -1,0 +1,843 @@
+import { AccessContext, Grant, type Manager, principal } from "@destack/access";
+import { and, eq, inArray, isNotNull, type Row, Table } from "@destack/db";
+import type { Transaction } from "@destack/db/database";
+import { Failure } from "@destack/error";
+import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import { type JsonObject, nth } from "@destack/schema";
+import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
+import { type CollectionRecord, type Listing, RecordWrite } from "../declare/collection.ts";
+import { BridgeError } from "../error/error.ts";
+import type { SourceProblem } from "../object/problem.ts";
+import { record, type RecordRow } from "../object/record.ts";
+import {
+    BUSY,
+    LOADING,
+    type Source,
+    source,
+    type SourceListing,
+    type SourceReason,
+    SYNCED_CONDITION,
+} from "../object/source.ts";
+import { SourceDeclaration } from "./declaration.ts";
+import { RecordLookup } from "./lookup.ts";
+import { unavailable } from "./problem.ts";
+import { Provider, type ProviderEnvironment } from "./provider.ts";
+import { type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
+import { isTrashed, readRow } from "./row.ts";
+
+/** The records of one transaction: about 200 KB of rows and audit at 2 KB each. */
+const STEP_RECORDS = 100;
+
+/** The records that a source may lose without a question, a small calendar's worth. */
+const FEW_RECORDS = 10;
+
+/** The maximum pages of one listing: half a million records at 500 a page. */
+const MAX_PAGES = 1000;
+
+/** The maximum changes of one batch: ten seconds at ten a second. */
+const MAX_WRITES = 100;
+
+/** The first pause for a busy provider, which doubles each time (Google's recommendation). */
+const SHORTEST_PAUSE = 1000;
+
+/** The longest pause for a busy provider, as providers count requests by the minute. */
+const LONGEST_PAUSE = 64_000;
+
+/** The maximum refusals of a source, as many as a person reads. */
+const MAX_REFUSALS = 50;
+
+/** The shortest time between two listings: a public file changes a few times a day. */
+export const SHORTEST_INTERVAL = 15 * 60_000;
+
+/** The default time between two listings. */
+const INTERVAL = 60 * 60_000;
+
+/** The longest time between two listings. */
+const LONGEST_INTERVAL = 24 * 60 * 60_000;
+
+/** A record's row without its values, which are 20 MB for 10,000 events. */
+type RecordState = Pick<RecordRow, "id" | "key" | "goneAt" | "listedAt"> & {
+    readonly parentId: string;
+};
+
+/** The result of one page. */
+interface PageResult {
+    /** The progress of the source. */
+    readonly fields: SourceFields & Pick<Source, "listing" | "cursor">;
+    /** The milliseconds until the next listing. */
+    readonly interval: number;
+    /** The milliseconds that a busy provider needs, absent otherwise. */
+    readonly wait?: number;
+}
+
+/** The fields that a run writes on its source. */
+type SourceFields = Partial<
+    Pick<
+        Source,
+        "prunedAt" | "cursor" | "listing" | "count" | "refusals" | "title" | "readAt" | "dueAt"
+    >
+>;
+
+/** One run of a source, which synchronizes its records and objects. */
+export class SourceReconciliation {
+    /** The object store. */
+    readonly store: ObjectStore;
+    /** The source. */
+    readonly row: Source;
+    /** The current time. */
+    readonly now: number;
+    /** The reconciliation of the controller. */
+    readonly #reconciliation: ObjectReconciliation<typeof source>;
+    /** The access to providers. */
+    readonly #environment: ProviderEnvironment;
+    /** The records that wait for another record. */
+    readonly #waiting = new Set<RecordRow["id"]>();
+
+    /** Reconcile a due source. */
+    constructor(
+        reconciliation: ObjectReconciliation<typeof source>,
+        row: Source,
+        environment: ProviderEnvironment,
+    ) {
+        // store the run and its source
+        this.store = reconciliation.store;
+        this.row = row;
+        this.now = reconciliation.now;
+        this.#reconciliation = reconciliation;
+        this.#environment = environment;
+    }
+
+    /** Synchronize the source, or store its problem. */
+    async run(): Promise<void> {
+        // release the objects of an ended source
+        if (this.row.endedAt !== null) {
+            await this.#release();
+            await this.#observe(undefined, { dueAt: null });
+
+            return;
+        }
+
+        // stop without a parent
+        const parent = await this.#parent();
+        if (parent === undefined) {
+            return;
+        }
+
+        // synchronize, and catch a problem
+        try {
+            await this.#synchronize(parent);
+        } catch (error) {
+            // throw internal errors
+            const problem = SourceReconciliation.#problemOf(error);
+            if (problem === undefined) {
+                throw error;
+            }
+
+            // stop where the source or its parent changed
+            const isCurrent = await this.store.database.commit((transaction) =>
+                this.#isCurrent(transaction),
+            );
+            if (!isCurrent || (await this.#parent()) === undefined) {
+                return;
+            }
+
+            // store the problem
+            await this.#fail(problem);
+
+            // report errors of the bridge or the app
+            if (problem === "Invalid") {
+                this.store.instruments.captureException(error);
+            }
+        }
+    }
+
+    /** Write objects for the person, managed by the source. */
+    async write(step: RecordStep, calls: readonly Call[], manager: Manager): Promise<void> {
+        const mutation = { id: RequestId.create(this.store.environment), calls };
+        const { scope } = this.row;
+        await this.store.mutate(await step.authorize(), mutation, {
+            transaction: step.transaction,
+            scope,
+            manager,
+        });
+    }
+
+    /** Read the parent, absent while in the trash. */
+    async #parent(): Promise<Row | undefined> {
+        // return a parent outside the trash
+        const { parent } = this.row;
+        const type = this.store.requireType(parent);
+        const object = await readRow(this.store.database.snapshot(), type, parent.id);
+        if (object === undefined || !isTrashed(object)) {
+            return object;
+        }
+        await this.#observe(undefined, { dueAt: this.now + SHORTEST_INTERVAL });
+
+        return undefined;
+    }
+
+    /** Read one page, then send one batch of changes. */
+    async #synchronize(parent: Row): Promise<void> {
+        // check the access, and show the first load
+        await this.store.database.commit((transaction) => this.#authorize(transaction));
+        const declaration = await SourceDeclaration.open(this.store, this.row);
+        const failure = this.#failure();
+        if (this.row.readAt === null && failure === undefined) {
+            await this.#observe({ status: "unknown", reason: LOADING }, {});
+        }
+
+        // read a page, then send changes
+        const values = Table.json(this.store.requireType(this.row.parent).table, parent);
+        const provider = await this.#provider(declaration);
+        const page = await this.#receive(declaration, provider, values);
+        const sent = page.wait === undefined ? await this.#send(declaration, provider) : page;
+
+        // store the progress
+        await this.store.database.commit(async (transaction) => {
+            // skip a source that a person changed
+            if (!(await this.#isCurrent(transaction))) {
+                return;
+            }
+            const { fields } = page;
+            const isBusy = sent.wait !== undefined;
+            const changed = await this.#changed(this.#waiting.size + 1, transaction);
+            const isLeft = changed.some(({ id }) => !this.#waiting.has(id));
+
+            // continue at once with the next page or batch
+            const next = Math.max(this.store.clock.now(), this.now) + 1;
+            const dueAt = isBusy
+                ? next + this.#pause(sent.wait ?? 0)
+                : fields.listing !== null || isLeft
+                  ? next
+                  : this.now + page.interval;
+            const isRead = this.row.readAt !== null || fields.readAt !== undefined;
+            const reason = isBusy ? BUSY : fields.listing === null ? SYNCED : undefined;
+            const status = isRead ? ("true" as const) : ("unknown" as const);
+            await this.#observe(
+                reason === undefined
+                    ? failure === undefined
+                        ? undefined
+                        : { status: "unknown", reason: LOADING }
+                    : { status, reason },
+                { ...fields, dueAt },
+                transaction,
+            );
+        });
+    }
+
+    /** Read the next page of a listing. */
+    async #receive(
+        declaration: SourceDeclaration,
+        provider: Provider,
+        values: JsonObject,
+    ): Promise<PageResult> {
+        // continue the current listing
+        const { row, now } = this;
+        const isWhole = row.cursor === null;
+        const listing = row.listing ?? this.#listing(row.cursor);
+        const page = await provider.list({ cursor: listing.cursor, values });
+
+        // wait for a busy provider, and restart an expired listing
+        if ("kind" in page) {
+            return page.kind === "busy"
+                ? {
+                      fields: { listing: row.listing, cursor: row.cursor },
+                      interval: 0,
+                      wait: page.wait ?? 0,
+                  }
+                : {
+                      fields: { listing: this.#restart(listing), cursor: null, count: 0 },
+                      interval: 0,
+                  };
+        }
+
+        // refuse an endless listing
+        const isEndless =
+            page.hasMore &&
+            (page.cursor === null || page.cursor === listing.cursor || listing.page >= MAX_PAGES);
+        if (isEndless) {
+            throw BridgeError.of(
+                "RECORD_INVALID",
+                `listing is invalid: page '${listing.page}' must lead to another one or be the last`,
+            );
+        }
+
+        // remove missing records of a single page
+        const isMarked =
+            page.gone === "unseen" &&
+            (page.hasMore || listing.page > 1 || listing.againAt !== null);
+        const refused = page.refusals.flatMap(({ key }) => (key === null ? [] : [key]));
+        const keys = new Set([...page.records.map(({ key }) => key), ...refused]);
+        const isGone = ({ key, listedAt }: RecordState) =>
+            isMarked ? (listedAt ?? 0) < listing.startedAt : !keys.has(key);
+        if (!isMarked) {
+            await this.#remove(declaration, await this.#gone(page, isGone));
+        }
+        // mark unreadable records as listed
+        else {
+            await this.#mark(declaration, refused);
+        }
+
+        // write the records
+        let waiting = await this.#write(declaration, page.records, isMarked);
+        let count: number;
+        do {
+            count = waiting.length;
+            waiting = await this.#write(declaration, waiting, isMarked);
+        } while (waiting.length < count);
+
+        // store the next page
+        const named = new Set([...keys, ...(typeof page.gone === "string" ? [] : page.gone)]);
+        const before = listing.page === 1 && isWhole ? [] : row.refusals;
+        const refusals = [
+            ...before.filter(({ key }) => key === null || !named.has(key)),
+            ...page.refusals,
+        ];
+        const [first] = waiting;
+        const next = { ...listing, waiting: listing.waiting ?? first?.key ?? null };
+        const fields = {
+            cursor: row.cursor,
+            refusals: refusals.slice(-MAX_REFUSALS),
+            count: (row.count ?? 0) + page.records.length,
+        };
+        if (page.hasMore) {
+            const { cursor } = page;
+
+            return {
+                fields: { ...fields, listing: { ...next, cursor, page: listing.page + 1 } },
+                interval: 0,
+            };
+        }
+
+        // list again for waiting or missing records
+        const isEverything = page.gone === "unseen" || listing.isWhole;
+        const isWaiting = next.waiting !== null && isEverything;
+        const states = isMarked ? await this.#states() : [];
+        const isMissing = states.some((state) => state.goneAt === null && isGone(state));
+        if ((isWaiting || isMissing) && listing.page > 1 && listing.againAt === null) {
+            const again = { ...this.#listing(null), startedAt: listing.startedAt, againAt: now };
+
+            return {
+                fields: {
+                    ...fields,
+                    listing: { ...again, isExpired: listing.isExpired },
+                    count: 0,
+                },
+                interval: 0,
+            };
+        }
+        // refuse a record that still waits
+        else if (isWaiting) {
+            throw BridgeError.of(
+                "RECORD_INVALID",
+                `record '${next.waiting}' is invalid: needs a record that the listing does not have`,
+            );
+        }
+
+        // remove records missing from both listings
+        if (isMarked) {
+            await this.#remove(declaration, await this.#gone(page, isGone));
+        }
+        const { startedAt, againAt } = listing;
+        const isUnsure =
+            next.waiting !== null ||
+            (againAt !== null &&
+                states.some(
+                    ({ goneAt, listedAt }) =>
+                        goneAt === null &&
+                        listedAt !== null &&
+                        listedAt >= startedAt &&
+                        listedAt <= againAt,
+                ));
+        const usual = page.interval === null ? declaration.interval : undefined;
+        const wait = usual ?? interval(page.interval);
+
+        return {
+            fields: {
+                ...fields,
+                // list everything again where a record is uncertain
+                cursor: isUnsure ? null : page.cursor,
+                listing: null,
+                count: null,
+                readAt: now,
+                prunedAt: null,
+            },
+            interval: isUnsure ? Math.min(wait, SHORTEST_INTERVAL) : wait,
+        };
+    }
+
+    /** Start a listing at a cursor, null for a full listing. */
+    #listing(cursor: string | null): SourceListing {
+        return {
+            cursor,
+            startedAt: this.now,
+            page: 1,
+            isWhole: cursor === null,
+            waiting: null,
+            againAt: null,
+            isExpired: false,
+        };
+    }
+
+    /** Restart an expired listing once. */
+    #restart(listing: SourceListing): SourceListing {
+        // refuse a second restart
+        const { cursor, page, isWhole, isExpired, startedAt, againAt } = listing;
+        if (cursor === null || isExpired) {
+            throw BridgeError.of(
+                "RECORD_INVALID",
+                `listing is invalid: page '${page}' expired '${cursor === null ? "without a cursor" : "again"}'`,
+            );
+        }
+
+        // start a full listing
+        const whole = this.#listing(null);
+        const isFirst = page === 1 && !isWhole;
+
+        return againAt === null
+            ? { ...whole, isExpired: !isFirst }
+            : { ...whole, startedAt, againAt, isExpired: true };
+    }
+
+    /** Compute the pause for a busy provider, doubling up to a minute. */
+    #pause(wait: number): number {
+        const last = this.row.conditions[SYNCED_CONDITION];
+        const since = last?.reason === BUSY ? this.now - last.changedAt : 0;
+
+        return Math.max(wait, Math.min(Math.max(since, SHORTEST_PAUSE), LONGEST_PAUSE));
+    }
+
+    /** Mark records as listed. */
+    async #mark(declaration: SourceDeclaration, keys: readonly string[]): Promise<void> {
+        const states = keys.length === 0 ? [] : await this.#states(keys);
+        const { now: listedAt } = this;
+        for (const batch of steps(states)) {
+            await this.#step(declaration, async ({ transaction, calls }) => {
+                for (const row of await SourceReconciliation.#rows(transaction, batch)) {
+                    calls.push(record.call("replace", { ...record.target(row), listedAt }));
+                }
+            });
+        }
+    }
+
+    /** Write records in steps, and return the waiting records. */
+    async #write(
+        declaration: SourceDeclaration,
+        records: readonly CollectionRecord[],
+        isMarked: boolean,
+    ): Promise<readonly CollectionRecord[]> {
+        // skip unlisted types
+        const listed = records.filter(({ type }) => declaration.mapping(type) !== undefined);
+
+        // refuse duplicate keys
+        const keys = new Set(listed.map(({ key }) => key));
+        if (keys.size < listed.length) {
+            throw BridgeError.of("RECORD_INVALID", "listing is invalid: two records have one key");
+        }
+
+        // write each step in one transaction
+        const waiting: CollectionRecord[] = [];
+        for (const batch of steps(listed)) {
+            const outcomes = await this.#step(declaration, async (step) => {
+                // load the rows of the step
+                const { lookup } = step;
+                await lookup.load(batch.map(({ type: $type, key }) => ({ $type, key })));
+
+                // write each record
+                const outcome: string[] = [];
+                for (const item of batch) {
+                    const row = await lookup.row({ $type: item.type, key: item.key });
+                    const run = new RecordReconciliation(this, step, row);
+                    const how = await run.receive(item);
+                    outcome.push(how);
+
+                    // mark a skipped record as listed
+                    if (isMarked && how === "skipped" && row !== undefined) {
+                        const { now: listedAt } = this;
+                        step.calls.push(
+                            record.call("replace", { ...record.target(row), listedAt }),
+                        );
+                    }
+                }
+
+                return outcome;
+            });
+            waiting.push(...batch.filter((_, index) => outcomes[index] === "waiting"));
+        }
+
+        return waiting;
+    }
+
+    /**
+     * Send one batch of changes, oldest first.
+     *
+     * Each answer is stored at once, so a stopped run repeats few changes.
+     * Return the pause of a busy provider.
+     */
+    async #send(
+        declaration: SourceDeclaration,
+        provider: Provider,
+    ): Promise<{ readonly wait?: number }> {
+        // collect the changes, except waiting changes
+        this.#waiting.clear();
+        const changes: { readonly id: RecordRow["id"]; readonly change: RecordChange }[] = [];
+        const read = new Set<string>();
+        let left = await this.#changed(MAX_WRITES);
+        while (left.length > 0 && changes.length < MAX_WRITES) {
+            for (const { id } of left.slice(0, MAX_WRITES - changes.length)) {
+                read.add(id);
+                const change = await this.#reconcile(
+                    declaration,
+                    id,
+                    async (run) => await run.change(true),
+                );
+                if (change === "waiting") {
+                    this.#waiting.add(id);
+                } else if (change !== undefined) {
+                    changes.push({ id, change });
+                }
+            }
+
+            // read past waiting changes
+            const next = await this.#changed(read.size + MAX_WRITES);
+            left = next.filter(({ id }) => !read.has(id));
+        }
+        if (changes.length === 0) {
+            // refuse the oldest change of a cycle
+            const [oldest] = this.#waiting;
+            if (oldest !== undefined) {
+                this.#waiting.clear();
+                await this.#reconcile(declaration, oldest, async (run) => await run.change(false));
+            }
+
+            return {};
+        }
+
+        // send the batch, and store each answer
+        let wait: number | undefined;
+        await provider.write(
+            changes.map(({ change: { method, input } }) => RecordWrite.parse({ method, input })),
+            async (index, answer) => {
+                const { id, change } = nth(changes, index);
+                if (answer.kind === "busy") {
+                    wait = answer.wait ?? 0;
+                } else if (answer.kind === "changed") {
+                    wait ??= 0;
+                } else {
+                    this.#waiting.clear();
+                    await this.#reconcile(declaration, id, async (run) => {
+                        if (answer.kind === "written") {
+                            await run.accept(answer.record, change.values);
+                        } else {
+                            const reason = answer.kind === "refused" ? answer.reason : undefined;
+                            run.refuse(reason, change.values);
+                        }
+                    });
+                }
+            },
+            (error) => this.store.instruments.captureException(error),
+        );
+
+        return wait === undefined ? {} : { wait };
+    }
+
+    /**
+     * Find the deleted records.
+     *
+     * A listing without most records is probably wrong, so a person decides.
+     */
+    async #gone(
+        page: Listing,
+        isGone: (state: RecordState) => boolean,
+    ): Promise<readonly RecordState[]> {
+        // find the deleted records
+        const { gone } = page;
+        if (typeof gone !== "string") {
+            const states = gone.length === 0 ? [] : await this.#states(gone);
+
+            return states.filter(({ goneAt }) => goneAt === null);
+        } else if (gone === "unknown" || page.hasMore) {
+            return [];
+        }
+
+        // find missing records of a full listing
+        const isEmpty = page.records.length === 0 && (this.row.count ?? 0) === 0;
+        const states = (await this.#states()).filter(({ goneAt }) => goneAt === null);
+        const absent = states.filter((state) => isGone(state));
+        const isMost =
+            absent.length > 0 &&
+            (isEmpty || (absent.length > FEW_RECORDS && absent.length > states.length / 2));
+        if (isMost && this.row.prunedAt === null) {
+            throw unavailable("Emptied");
+        }
+
+        return absent;
+    }
+
+    /** Delete the objects of deleted records, parents first. */
+    async #remove(declaration: SourceDeclaration, states: readonly RecordState[]): Promise<void> {
+        const parents = new Set(states.map(({ parentId }) => parentId));
+        for (const batch of steps(states)) {
+            await this.#step(declaration, async (step) => {
+                for (const row of await SourceReconciliation.#rows(step.transaction, batch)) {
+                    await new RecordReconciliation(this, step, row).remove(parents);
+                }
+            });
+        }
+    }
+
+    /** Release all objects of the source to the space. */
+    async #release(): Promise<void> {
+        for (const batch of steps(await this.#states())) {
+            await this.store.database.commit(async (transaction) => {
+                for (const row of await SourceReconciliation.#rows(transaction, batch)) {
+                    await RecordReconciliation.release(this.store, transaction, row);
+                }
+            });
+        }
+    }
+
+    /** Reconcile one record with its current row. */
+    async #reconcile<Result>(
+        declaration: SourceDeclaration,
+        id: RecordRow["id"],
+        work: (run: RecordReconciliation) => Promise<Result>,
+    ): Promise<Result | undefined> {
+        return await this.#step(declaration, async (step) => {
+            const [row] = await SourceReconciliation.#rows(step.transaction, [{ id }]);
+
+            return row === undefined
+                ? undefined
+                : await work(new RecordReconciliation(this, step, row));
+        });
+    }
+
+    /** Read the rows of some records. */
+    static async #rows(
+        transaction: Transaction,
+        batch: readonly Pick<RecordRow, "id">[],
+    ): Promise<readonly RecordRow[]> {
+        return await transaction
+            .view()
+            .read(record.table)
+            .findMany({ where: { id: { in: batch.map(({ id }) => id) } } });
+    }
+
+    /** Run a step in one transaction, writing the record rows last. */
+    async #step<Result>(
+        declaration: SourceDeclaration,
+        work: (step: RecordStep) => Promise<Result>,
+    ): Promise<Result> {
+        return await this.store.database.commit(async (transaction) => {
+            // check the access once
+            const { crypto } = this.store.environment;
+            let caller: Promise<AccessContext> | undefined;
+            const step: RecordStep = {
+                transaction,
+                lookup: new RecordLookup(transaction.view(), this.row, declaration, crypto),
+                authorize: async () => await (caller ??= this.#authorize(transaction)),
+                calls: [],
+            };
+
+            // write the record rows last
+            const result = await work(step);
+            await this.#reconciliation.mutate(step.calls, { transaction });
+
+            return result;
+        });
+    }
+
+    /** Read the unsent changes, oldest first. */
+    async #changed(limit: number, transaction?: Transaction): Promise<readonly RecordRow[]> {
+        const { id, scope } = this.row;
+        const view = transaction?.view() ?? this.store.database.snapshot();
+
+        return await view.read(record.table).findMany({
+            where: { scope, source: { id }, changedAt: { isNotNull: true } },
+            orderBy: { changedAt: "asc", id: "asc" },
+            limit,
+        });
+    }
+
+    /** Read the records of the source, all or by key. */
+    async #states(keys?: readonly string[]): Promise<readonly RecordState[]> {
+        const { id, key, goneAt, listedAt, parentId, sourceId, values } = record.table;
+
+        return await this.store.database
+            .select({ id, key, goneAt, listedAt, parentId })
+            .from(record.table)
+            .where(
+                and(
+                    eq(sourceId, this.row.id),
+                    isNotNull(values),
+                    ...(keys === undefined ? [] : [inArray(key, [...keys])]),
+                ),
+            );
+    }
+
+    /** Authorize the app for the person who follows. */
+    async #authorize(transaction: Transaction): Promise<AccessContext> {
+        // stop where the source or its parent changed
+        const { scope, delegator, parent } = this.row;
+        const type = this.store.requireType(parent);
+        const object = await readRow(transaction.view(), type, parent.id);
+        const isStopped = object === undefined || isTrashed(object);
+        if (isStopped || !(await this.#isCurrent(transaction))) {
+            throw unavailable("Missing");
+        }
+
+        // read the grant of the app
+        const { now: at } = this;
+        const delegate = this.store.as(type, at).subject;
+        const grant = await Grant.find(
+            transaction.view(),
+            { delegator: principal.space.reference(Scope.universe.id, scope), delegate },
+            at,
+            "actors",
+        );
+        if (grant === undefined) {
+            throw unavailable("Forbidden");
+        }
+
+        // require write access to the parent
+        const subject = Subject.parse(delegator);
+        const caller = AccessContext.of(
+            Grant.caller({ subject, actors: [delegate] }, [grant], at),
+            at,
+        );
+        const authorization = await this.store.authorizeHere(transaction, scope, caller);
+        const { isAllowed } = await authorization.check(
+            type.permission("write"),
+            ObjectReference.parse(parent),
+        );
+        if (!isAllowed) {
+            throw unavailable("Forbidden");
+        }
+
+        return caller;
+    }
+
+    /** Report whether the source is unchanged since the run began. */
+    async #isCurrent(transaction: Transaction): Promise<boolean> {
+        const { id, generation } = this.row;
+        const row = await transaction
+            .view()
+            .read(source.table)
+            .findFirst({ where: { id: source.identifier(id) } });
+
+        return row !== undefined && row.generation === generation;
+    }
+
+    /** Open the provider with the source's account, or without one. */
+    async #provider(declaration: SourceDeclaration): Promise<Provider> {
+        // read a public address
+        const { loan: lent, collection, address, delegator } = this.row;
+        if (lent === null) {
+            return new Provider(
+                this.#environment,
+                collection,
+                address,
+                undefined,
+                declaration.limit,
+            );
+        }
+        const caller = this.store.as(source, this.now);
+        const { account, title } = await this.#environment.lease(
+            lent,
+            { personId: delegator.id, collection },
+            {
+                query: (call) => this.store.query(caller, call),
+                read: (table) => this.store.database.snapshot().read(table),
+            },
+        );
+
+        // store the account's name
+        if (this.row.title === null) {
+            await this.#observe(undefined, { title });
+        }
+        // refuse another account
+        else if (this.row.title !== title) {
+            throw unavailable("Unauthorized");
+        }
+
+        return new Provider(this.#environment, collection, address, account, declaration.limit);
+    }
+
+    /** Store a problem, and wait longer after each failure. */
+    async #fail(problem: SourceProblem): Promise<void> {
+        // count from the first failure
+        const { now: at } = this;
+        const last = this.#failure();
+        const since = last?.reason === problem ? last.changedAt : at;
+
+        // schedule the next try
+        const isOver = problem === "Invalid" || problem === "Emptied";
+        await this.#observe(
+            { status: "false", reason: problem },
+            {
+                dueAt: at + interval(at - since),
+                // restart a broken listing
+                ...(isOver ? { listing: null, count: null } : {}),
+            },
+        );
+    }
+
+    /** Read the last problem, absent after a change by a person. */
+    #failure(): Condition | undefined {
+        const { conditions, generation } = this.row;
+        const last = conditions[SYNCED_CONDITION];
+
+        return last?.status === "false" && last.observedGeneration === generation
+            ? last
+            : undefined;
+    }
+
+    /** Store the condition and the fields of a run. */
+    async #observe(
+        decision:
+            | { readonly status: "true" | "false" | "unknown"; readonly reason: SourceReason }
+            | undefined,
+        fields: SourceFields,
+        transaction?: Transaction,
+    ): Promise<void> {
+        const report = {
+            ...(decision === undefined ? {} : { decision: { ...decision, message: "" } }),
+            fields,
+        };
+        await this.#reconciliation.mutate(
+            [Report.call(source, this.row, report, SYNCED_CONDITION)],
+            transaction === undefined ? {} : { transaction },
+        );
+    }
+
+    /** Read the problem of an error, absent for an internal error. */
+    static #problemOf(error: unknown): SourceProblem | undefined {
+        // unavailable source
+        if (BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
+            return error.data.problem;
+        }
+        // invalid record
+        else if (BridgeError.is(error, "RECORD_INVALID")) {
+            return "Invalid";
+        }
+        // forbidden write
+        else if (Failure.of(error).code === "FORBIDDEN") {
+            return "Forbidden";
+        } else {
+            return undefined;
+        }
+    }
+}
+
+/** Limit a time between two listings. */
+function interval(wait: number | null): number {
+    return Math.min(Math.max(wait ?? INTERVAL, SHORTEST_INTERVAL), LONGEST_INTERVAL);
+}
+
+/** Split records into steps. */
+function* steps<Each>(all: readonly Each[]): Generator<readonly Each[]> {
+    for (let start = 0; start < all.length; start += STEP_RECORDS) {
+        yield all.slice(start, start + STEP_RECORDS);
+    }
+}

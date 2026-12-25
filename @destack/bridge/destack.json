@@ -1,0 +1,49 @@
+{
+    "$schema": "https://destack.app/schemas/destack.json",
+    "id": "package-01a2a8c0-9a19-7209-bdeb-e39cae5b975b",
+    "role": "builtin",
+    "language": "typescript",
+    "runtimes": ["browser", "bun", "workerd"],
+    "exports": {
+        "./inspect": {
+            "runtimes": ["bun"],
+            "internal": true
+        },
+        "./server": {
+            "runtimes": ["bun", "workerd"],
+            "internal": true
+        },
+        "./stack": {
+            "runtimes": ["bun", "workerd"]
+        }
+    },
+    "declarations": {
+        "defineCollection": {
+            "describes": [
+                {
+                    "kind": "collection",
+                    "function": "./inspect#describeCollection"
+                }
+            ]
+        },
+        "defineSource": {
+            "describes": [
+                {
+                    "kind": "source",
+                    "function": "./inspect#describeSource"
+                }
+            ]
+        }
+    },
+    "stamps": {
+        "defineRecord": {
+            "module": 1
+        },
+        "defineCollection": {
+            "module": 2
+        },
+        "defineSource": {
+            "module": 1
+        }
+    }
+}

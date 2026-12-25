@@ -1,0 +1,132 @@
+import type { ObjectType } from "@destack/object";
+import { defineKind, ModuleMetadata, PackageVersion } from "@destack/package";
+import { type Declaration, DeclarationReference } from "@destack/package/declare";
+import { schema } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
+import { BridgeError } from "../error/error.ts";
+import type { RecordType } from "../record/record.ts";
+
+/** The format of a field: a plain value or Markdown. */
+const FieldFormat = schema.enum(["same", "markdown"]);
+
+/** The mapping from a record type to an object type. */
+export const MappingDescription = schema.object({
+    /** The object type. */
+    object: ObjectTypeReference,
+    /** The record type. */
+    type: DeclarationReference,
+    /** The format of each field. */
+    fields: schema.record(schema.string().min(1), FieldFormat),
+});
+/** The mapping from a record type to an object type. */
+export type MappingDescription = schema.Infer<typeof MappingDescription>;
+
+/** A source in a manifest. */
+export const SourceDescription = MappingDescription.extend({
+    /** The declaring package. */
+    package: PackageVersion,
+    /** The name, unique in the package. */
+    name: schema.string().min(1),
+    /** The mappings, parents first. */
+    inside: schema.array(MappingDescription),
+});
+/** A source in a manifest. */
+export type SourceDescription = schema.Infer<typeof SourceDescription>;
+
+/** The declaration kind of sources. */
+export const SOURCE_KIND = defineKind({ name: "source", description: SourceDescription });
+
+/** A mapped field: its name, or its name and format. */
+type MappingField<Values extends schema.Schema> =
+    | (keyof schema.Infer<Values> & string)
+    | { readonly name: keyof schema.Infer<Values> & string; readonly format: "markdown" };
+
+/** The mapping that an app declares. */
+export interface MappingDefinition<Values extends schema.Schema = schema.Schema> {
+    /** The object type. */
+    readonly object: ObjectType;
+    /** The record type. */
+    readonly record: RecordType<Values>;
+    /** The mapped fields. */
+    readonly fields: readonly MappingField<Values>[];
+}
+
+/** The declaration that maps record types to an app's objects. */
+export class SourceType implements Declaration {
+    /** The declaring package. */
+    readonly package: PackageVersion;
+    /** The name, unique in the package. */
+    readonly name: string;
+    /** The description for manifests. */
+    readonly description: SourceDescription;
+
+    /** Create a source from its description. */
+    constructor(description: SourceDescription) {
+        this.package = description.package;
+        this.name = description.name;
+        this.description = description;
+    }
+
+    /** The reference to the declaration. */
+    get reference(): DeclarationReference {
+        return DeclarationReference.of(this.description);
+    }
+}
+
+/** Declare how records become objects of an app. */
+export function defineSource<
+    Values extends schema.Schema,
+    const Inside extends readonly schema.Schema[] = readonly [],
+>(
+    definition: MappingDefinition<Values> & {
+        /** The name, unique in the package. */
+        readonly name: string;
+        /** The mappings of nested objects, parents first. */
+        readonly inside?: {
+            readonly [Index in keyof Inside]: MappingDefinition<Inside[Index]>;
+        };
+    },
+    module?: ModuleMetadata,
+): SourceType {
+    // describe the root mapping, then the nested ones
+    const owner = ModuleMetadata.require(module, "defineSource").package;
+    const { name } = definition;
+    const inside: readonly MappingDefinition[] = definition.inside ?? [];
+
+    return new SourceType(
+        SourceDescription.parse({
+            package: owner,
+            name,
+            ...describe(name, definition),
+            inside: inside.map((each) => describe(name, each)),
+        }),
+    );
+}
+
+/** Describe a mapping, refusing an unknown field. */
+function describe(
+    source: string,
+    { object, record, fields }: MappingDefinition,
+): MappingDescription {
+    // read the format of each field
+    const formats = new Map<string, schema.Infer<typeof FieldFormat>>(
+        fields.map((field) =>
+            typeof field === "string" ? [field, "same"] : [field.name, field.format],
+        ),
+    );
+
+    // refuse an unknown field
+    const unknown = [...formats.keys()].find((field) => !object.declaredFields().has(field));
+    if (unknown !== undefined) {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: unknown field '${unknown}'`,
+        );
+    }
+
+    return {
+        object: object.typeReference,
+        type: record.reference,
+        fields: Object.fromEntries(formats),
+    };
+}

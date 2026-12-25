@@ -1,0 +1,281 @@
+# @destack/bridge
+
+Follow calendars, contacts and other records of external providers.
+
+## Overview
+
+`@destack/bridge` synchronizes objects with the records of external providers, like Airbyte with your own object types as the destination.
+A bridge connects one provider, and an app maps its records to objects.
+
+1. **Records**: define a shared type, such as an event, with `defineRecord`.
+2. **Collections**: list and change records at a provider with `defineCollection`.
+3. **Sources**: map records to objects with `defineSource`, and follow a calendar with `source`.
+
+For example, this source fills calendars and events from any provider.
+
+```ts
+import { defineSource } from "@destack/bridge/declare";
+import { CalendarRecord, EventRecord } from "@destack/bridge/record";
+import type { ObjectType } from "@destack/object";
+
+/** Map calendars and events. */
+export const follow = (calendar: ObjectType, event: ObjectType) =>
+    defineSource({
+        name: "calendar",
+        object: calendar,
+        record: CalendarRecord,
+        fields: ["name", "description", "timeZone"],
+        inside: [
+            {
+                object: event,
+                record: EventRecord,
+                fields: ["title", "when", "repeat", { name: "description", format: "markdown" }],
+            },
+        ],
+    });
+```
+
+## Reference
+
+### Records
+
+A record is one item at a provider, such as an event.
+Bridges and apps share its record type.
+
+```text
+@bridge/google             @destack/bridge             your app
+
+CollectionType  ───────►     RecordType     ◄───────  SourceType
+ what it lists               the shared type           what it fills
+
+ the calendar   ───────►       source       ◄───────  your calendar
+ an event there ───────►       record       ◄───────  your event
+```
+
+The package defines these record types.
+
+| Record           | What it is                            |
+| ---------------- | ------------------------------------- |
+| `CalendarRecord` | a calendar: its name and time zone    |
+| `EventRecord`    | an event, after JSCalendar (RFC 8984) |
+
+#### defineRecord
+
+Any package can define a record type.
+A `key` in a value refers to another record and becomes an object reference.
+
+```ts
+import { defineRecord } from "@destack/bridge/record";
+import { schema } from "@destack/schema";
+
+// define an invoice
+export const InvoiceRecord = defineRecord({
+    name: "invoice",
+    values: schema.object({ number: schema.string(), total: schema.number() }),
+});
+```
+
+### Collections
+
+#### defineCollection
+
+A collection lists the records of one type at a provider.
+The declaration belongs in `collection/holiday.ts`, the code in `collection/holiday.handler.ts`.
+
+```ts
+import { defineCollection } from "@destack/bridge/declare";
+import { EventRecord } from "@destack/bridge/record";
+import { schema } from "@destack/schema";
+
+// declare the collection and its file format
+const holiday = defineCollection({ name: "holiday", record: EventRecord }, (method) => ({
+    list: method.list(),
+}));
+const Holidays = schema.record(schema.string(), EventRecord.values);
+
+export const { list } = holiday.handle({
+    list: async ({ address }, { fetch }) => {
+        // read the file
+        const { body } = await fetch(address);
+        const holidays = Object.entries(Holidays.parse(JSON.parse(body)));
+
+        return {
+            root: null,
+            records: holidays.map(([key, values]) => holiday.record(key, values)),
+            gone: "unseen",
+            refusals: [],
+            cursor: null,
+            hasMore: false,
+            interval: null,
+        };
+    },
+});
+```
+
+The code runs in a sandbox, where `fetch` can only reach the provider.
+The server adds the account's credential to each request.
+
+| Field      | What it is                                                      |
+| ---------- | --------------------------------------------------------------- |
+| `root`     | the values of the calendar or list itself                       |
+| `records`  | the new and changed records                                     |
+| `gone`     | the deleted records                                             |
+| `refusals` | the unreadable records, with a reason                           |
+| `cursor`   | the start of the next listing, `null` for a full listing        |
+| `hasMore`  | whether another page follows                                    |
+| `interval` | the milliseconds until the next listing, `null` for the default |
+
+`gone` describes the deleted records.
+
+| `gone`         | What the provider reports | What happens to objects                    |
+| -------------- | ------------------------- | ------------------------------------------ |
+| a list of keys | the deleted records       | objects of these records go to the trash   |
+| `"unseen"`     | all existing records      | objects of missing records go to the trash |
+| `"unknown"`    | no deletions              | all objects stay                           |
+
+#### Writes
+
+Declare each change that the provider supports.
+The server sends the changes.
+
+| Method   | What the declaration means           |
+| -------- | ------------------------------------ |
+| `create` | new objects become records           |
+| `update` | changes of `fields` go to the record |
+| `delete` | deleted objects delete their records |
+
+For example, people can change the title and time of these events.
+
+```ts
+// declare the supported changes
+export const shift = defineCollection({ name: "shift", record: EventRecord }, (method) => ({
+    list: method.list(),
+    create: method.create(),
+    update: method.update({ fields: ["title", "when"] }),
+    delete: method.delete(),
+}));
+```
+
+Each method changes one record and returns one of these answers.
+The server runs six changes at once, and running changes finish after a person removes the access.
+
+| `kind`      | What happened                    | What the server does                    |
+| ----------- | -------------------------------- | --------------------------------------- |
+| `"written"` | the provider stored the change   | stores the new record                   |
+| `"changed"` | the provider has another version | reads the record and tries again        |
+| `"refused"` | the provider refused the change  | keeps the object and shows the `reason` |
+| `"busy"`    | the provider reached a limit     | tries again later                       |
+
+The later change wins a conflict.
+The history of the object shows both values.
+
+| Later change                         | Result               |
+| ------------------------------------ | -------------------- |
+| in the space                         | the space's value    |
+| at the provider, or at the same time | the provider's value |
+| unknown, without an `updatedAt`      | the provider's value |
+
+### Sources
+
+#### defineSource
+
+A source lists the fields that records fill, by their common name.
+Other fields belong to the space.
+
+| Format       | What the record has            |
+| ------------ | ------------------------------ |
+| a name       | the same value as the field    |
+| `"markdown"` | Markdown for a rich text field |
+
+#### source
+
+A `source` connects an address with an object, such as a calendar.
+Its records stay after `unfollow`, so a later `follow` creates no duplicates.
+
+| Method      | What it does                                          |
+| ----------- | ----------------------------------------------------- |
+| `providers` | lists the installed bridges and the person's accounts |
+| `preview`   | reads an address without storing it                   |
+| `follow`    | starts or continues a source                          |
+| `refresh`   | synchronizes now                                      |
+| `poll`      | synchronizes within 30 seconds, for an open view      |
+| `prune`     | accepts the deletion of most records                  |
+| `connect`   | continues with the caller's access                    |
+| `suspend`   | pauses the source until `resume`                      |
+| `unfollow`  | stops the source and keeps the objects                |
+
+#### Status
+
+The condition `synced` has one of these reasons.
+Objects stay unchanged during a problem, and the server waits longer after each failure.
+
+| Reason         | What happened                                | Who can solve it |
+| -------------- | -------------------------------------------- | ---------------- |
+| "Synced"       | the source is up to date                     |                  |
+| "Loading"      | the first listing is running                 | the server       |
+| "Busy"         | the provider reached a limit                 | the server       |
+| "Unreachable"  | the provider does not answer                 | the server       |
+| "Invalid"      | the provider sent an invalid answer          | the bridge       |
+| "Unauthorized" | the account needs a new sign-in              | a person         |
+| "Forbidden"    | the person cannot change the object any more | a person         |
+| "Missing"      | the address no longer exists                 | a person         |
+| "Emptied"      | most records are missing                     | a person         |
+| "Uninstalled"  | the bridge or the app is not installed       | a person         |
+
+## Conventions
+
+### Packages
+
+Name a bridge after its provider or format in the scope `@bridge`.
+Use one package for each sign-in.
+
+| Write         | Avoid                                  |
+| ------------- | -------------------------------------- |
+| `@bridge/ics` | `@bridge/ics-parser`, `@bridge/webcal` |
+
+### Files
+
+Give each collection its own files.
+
+| File                           | What it contains                           |
+| ------------------------------ | ------------------------------------------ |
+| `package.ts`                   | the package                                |
+| `collection/<name>.ts`         | a collection                               |
+| `collection/<name>.handler.ts` | the code of the collection                 |
+| `collection/<name>.test.ts`    | the tests with recorded answers            |
+| `api/`                         | the requests and responses of the provider |
+| `file/`                        | the parser of a file format                |
+
+### Listings
+
+Return the provider's records, and let the server compare them.
+
+| Rule                                              | Why                                     |
+| ------------------------------------------------- | --------------------------------------- |
+| Use the provider's stable identifier as the `key` | a renamed record stays the same object  |
+| Include parents and referenced records            | a record waits for these records        |
+| Refer only to records of the same source          | the server refuses other references     |
+| Return `"unseen"` only for a full listing         | missing records go to the trash         |
+| Return `"unknown"` without deletion reports       | an empty list means no deletions        |
+| Create a record under the given `key`             | a repeated request creates no duplicate |
+| Throw for an invalid answer                       | an empty listing would delete objects   |
+| Use a `cursor` if the provider supports one       | a full listing is expensive             |
+| Sort several pages in a stable order              | the server lists unstable pages twice   |
+| Return `{ kind: "expired" }` for an old cursor    | the server starts a full listing        |
+| Return `{ kind: "busy" }` at a limit              | the server tries again later            |
+| Declare the `limit` of requests a minute          | the server sends fewer requests         |
+
+## Comparison
+
+### Airbyte
+
+Airbyte copies records into a warehouse.
+A source fills objects that people can change.
+
+| Airbyte     | `@destack/bridge` | Difference              |
+| ----------- | ----------------- | ----------------------- |
+| connector   | bridge            | a package of your own   |
+| stream      | collection        |                         |
+| record      | record            | of a shared type        |
+| state       | `cursor`          |                         |
+| destination | your object types | with access and history |

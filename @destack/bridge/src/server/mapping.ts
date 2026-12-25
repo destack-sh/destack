@@ -1,0 +1,195 @@
+import { Chunk, type ObjectType, TextSpan } from "@destack/object";
+import { Markdown } from "@destack/object/markdown";
+import type { DeclarationReference } from "@destack/package/declare";
+import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
+import { type Row, Table } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
+import type { MappingDescription } from "../declare/source.ts";
+import { BridgeError } from "../error/error.ts";
+import { RecordKey } from "../record/record.ts";
+import type { RecordLookup } from "./lookup.ts";
+
+/** The mapping between a record type and an object type. */
+export class RecordMapping {
+    /** The record type. */
+    readonly record: DeclarationReference;
+    /** The object type. */
+    readonly object: ObjectType;
+    /** The format of each field. */
+    readonly formats: MappingDescription["fields"];
+    /** The fields that the provider can change. */
+    readonly #writable: readonly string[];
+
+    /** Map a record type to an object type. */
+    constructor(description: MappingDescription, object: ObjectType, writable: readonly string[]) {
+        // store both types and their fields
+        this.record = description.type;
+        this.object = object;
+        this.formats = description.fields;
+        this.#writable = writable;
+    }
+
+    /** The names of the fields. */
+    get fields(): readonly string[] {
+        return Object.keys(this.formats);
+    }
+
+    /** List the fields that people can change on both sides. */
+    writable(fields: readonly string[] | null): readonly string[] {
+        return this.fields.filter(
+            (name) => this.#writable.includes(name) && (fields?.includes(name) ?? true),
+        );
+    }
+
+    /** Convert the values of a record to values of its object. */
+    async objectValues(values: JsonObject, lookup: RecordLookup): Promise<JsonObject> {
+        return await this.#translate(values, async (name, value) =>
+            this.formats[name] === "markdown"
+                ? this.#text(name, value)
+                : await replace(value, async (each) => {
+                      const key = RecordKey.safeParse(each);
+
+                      return key.success ? await lookup.object(key.data) : undefined;
+                  }),
+        );
+    }
+
+    /** Convert the values of an object to values of its record. */
+    async recordValues(values: JsonObject, lookup: RecordLookup): Promise<JsonObject> {
+        return await this.#translate(values, async (name, value) =>
+            this.formats[name] === "markdown"
+                ? this.#markdown(name, value)
+                : await replace(value, async (each) => {
+                      // replace an object reference by a record key
+                      const reference = ObjectReference.safeParse(each);
+                      if (!reference.success) {
+                          return undefined;
+                      }
+                      const key = await lookup.key(reference.data.id);
+                      if (key === undefined) {
+                          throw BridgeError.of(
+                              "RECORD_INVALID",
+                              `value is invalid: refers to a ${reference.data.type} that the provider does not have`,
+                          );
+                      }
+
+                      return key;
+                  }),
+        );
+    }
+
+    /** List the records that some values refer to. */
+    async keys(values: JsonObject): Promise<readonly RecordKey[]> {
+        const keys: RecordKey[] = [];
+        await replace(pick(values, this.fields), async (each) => {
+            const key = RecordKey.safeParse(each);
+            if (key.success) {
+                keys.push(key.data);
+            }
+
+            return key.success ? null : undefined;
+        });
+
+        return keys;
+    }
+
+    /** List the identifiers of the objects that some values refer to. */
+    async objects(values: JsonObject): Promise<readonly string[]> {
+        const ids: string[] = [];
+        await replace(pick(values, this.fields), async (each) => {
+            const reference = ObjectReference.safeParse(each);
+            if (reference.success) {
+                ids.push(reference.data.id);
+            }
+
+            return reference.success ? null : undefined;
+        });
+
+        return ids;
+    }
+
+    /** Report whether two values of a field are equal. */
+    isEqual(name: string, one: JsonValue | undefined, other: JsonValue | undefined): boolean {
+        const read = (value: JsonValue) =>
+            this.object.text.includes(name) ? this.#markdown(name, value) : canonicalize(value);
+
+        return read(one ?? null) === read(other ?? null);
+    }
+
+    /** Convert the value of each field. */
+    async #translate(
+        values: JsonObject,
+        read: (name: string, value: JsonValue) => Promise<JsonValue>,
+    ): Promise<JsonObject> {
+        const translated: Record<string, JsonValue> = {};
+        for (const name of this.fields) {
+            const value = values[name];
+            if (value !== undefined) {
+                translated[name] = await read(name, value);
+            }
+        }
+
+        return translated;
+    }
+
+    /** Read a Markdown string as a text field. */
+    #text(name: string, value: JsonValue): JsonValue {
+        if (typeof value !== "string") {
+            throw BridgeError.of(
+                "RECORD_INVALID",
+                `text of '${name}' is invalid: must be Markdown`,
+            );
+        }
+
+        return JsonValue.of(this.#format(name).flatten(Markdown.parse(value)));
+    }
+
+    /** Write a text field as a stable Markdown string. */
+    #markdown(name: string, value: JsonValue): string {
+        const spans = schema.array(TextSpan).parse(value ?? []);
+
+        return Markdown.stringify(this.#format(name).nest(spans));
+    }
+
+    /** Read the format of a text field. */
+    #format(name: string): NonNullable<ObjectType["fields"][string]["textSchema"]> {
+        return present(this.object.fields[name]?.textSchema, `the text of '${name}'`);
+    }
+}
+
+/** Read the values of an object with its texts. */
+export async function readValues(view: Snapshot, type: ObjectType, row: Row): Promise<JsonObject> {
+    // read the texts from their own table
+    const scope = schema.string().parse(row["scope"]);
+    const id = schema.string().parse(row["id"]);
+    const texts = await Chunk.texts(view, type, scope, id, []);
+
+    return JsonValue.object(JsonValue.of({ ...Table.json(type.table, row), ...texts }));
+}
+
+/** Pick values by name, null for a missing value. */
+export function pick(values: JsonObject, names: readonly string[]): JsonObject {
+    return Object.fromEntries(names.map((name) => [name, values[name] ?? null]));
+}
+
+/** Replace nested values by a function. */
+async function replace(
+    value: JsonValue,
+    other: (value: JsonValue) => Promise<JsonValue | undefined>,
+): Promise<JsonValue> {
+    const replaced = await other(value);
+    if (replaced !== undefined) {
+        return replaced;
+    } else if (JsonValue.isArray(value)) {
+        return await Promise.all(value.map((each) => replace(each, other)));
+    } else if (JsonValue.isObject(value)) {
+        const parts = JsonValue.entries(value).map(
+            async ([name, each]) => [name, await replace(each, other)] as const,
+        );
+
+        return Object.fromEntries(await Promise.all(parts));
+    } else {
+        return value;
+    }
+}

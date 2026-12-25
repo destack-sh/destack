@@ -1,0 +1,481 @@
+import { defineKind, ModuleMetadata, PackageVersion } from "@destack/package";
+import { type Declaration, DeclarationReference } from "@destack/package/declare";
+import { Duration, type JsonObject, JsonValue, schema } from "@destack/schema";
+import { RecordKey, type RecordType } from "../record/record.ts";
+
+/** A record in a listing. */
+export const CollectionRecord = schema.object({
+    /** The type of the record. */
+    type: DeclarationReference,
+    /** The provider's stable identifier. */
+    key: schema.string().min(1),
+    /** The parent record, null at the top. */
+    parent: RecordKey.nullable(),
+    /** The values, where a missing value means unknown. */
+    values: schema.jsonObject(),
+    /** The provider's version, such as an etag, null for none. */
+    version: schema.string().min(1).nullable(),
+    /** The time of the last change in UTC epoch milliseconds, null for unknown. */
+    updatedAt: schema.number().int().nullable(),
+    /** The fields that the person may change, null for all. */
+    fields: schema.array(schema.string().min(1)).nullable(),
+    /** Whether the person may delete the record. */
+    isDeletable: schema.boolean(),
+});
+/** A record in a listing. */
+export type CollectionRecord = schema.Infer<typeof CollectionRecord>;
+
+/** A record that the collection cannot describe. */
+export const Refusal = schema.object({
+    /** The key of the record, null for none. */
+    key: schema.string().min(1).nullable(),
+    /** The title, empty for none. */
+    title: schema.string(),
+    /** The reason, as people read it. */
+    reason: schema.string().min(1),
+});
+/** A record that the collection cannot describe. */
+export type Refusal = schema.Infer<typeof Refusal>;
+
+/** The answer of `list`. */
+export const Listing = schema.object({
+    /** The values of the calendar or list itself, null for none. */
+    root: schema.jsonObject().nullable(),
+    /** The new and changed records. */
+    records: schema.array(CollectionRecord),
+    /**
+     * The keys of deleted records, or a word for the whole listing.
+     *
+     * - "unseen": every record that no page has is deleted.
+     * - "unknown": the provider does not report deletions.
+     */
+    gone: schema.union([schema.array(schema.string().min(1)), schema.enum(["unseen", "unknown"])]),
+    /** The records that the collection cannot describe. */
+    refusals: schema.array(Refusal),
+    /** The cursor of the next listing, null for a full listing. */
+    cursor: schema.string().nullable(),
+    /** Whether another page follows. */
+    hasMore: schema.boolean(),
+    /** The milliseconds until the next listing, null for the default. */
+    interval: schema.number().int().positive().nullable(),
+});
+/** The answer of `list`. */
+export type Listing = schema.Infer<typeof Listing>;
+
+/** The answer of a busy provider, for example over its limit. */
+export const Busy = schema.object({
+    kind: schema.literal("busy"),
+    /** The milliseconds to wait, absent for the default. */
+    wait: schema.number().int().positive().exactOptional(),
+});
+/** The answer of a busy provider. */
+export type Busy = schema.Infer<typeof Busy>;
+
+/** The answer of `list` to an expired cursor. */
+export const Expired = schema.object({ kind: schema.literal("expired") });
+/** The answer of `list` to an expired cursor. */
+export type Expired = schema.Infer<typeof Expired>;
+
+/** The input of `list`. */
+export const ListInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The cursor, null for a full listing. */
+    cursor: schema.string().nullable(),
+    /** The values of the object, such as a calendar's time zone. */
+    values: schema.jsonObject(),
+});
+/** The input of `list`. */
+export type ListInput = schema.Infer<typeof ListInput>;
+
+/** The input of `create`. */
+export const CreateInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The key of the new record, a stable hexadecimal digest. */
+    key: schema.string().min(1),
+    /** The parent record, null at the top. */
+    parent: RecordKey.nullable(),
+    /** The values. */
+    values: schema.jsonObject(),
+});
+/** The input of `create`. */
+export type CreateInput = schema.Infer<typeof CreateInput>;
+
+/** The input of `update`. */
+export const UpdateInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The key of the record. */
+    key: schema.string().min(1),
+    /** The changed values. */
+    values: schema.jsonObject(),
+    /** The version to replace, null for none. */
+    version: schema.string().min(1).nullable(),
+});
+/** The input of `update`. */
+export type UpdateInput = schema.Infer<typeof UpdateInput>;
+
+/** The input of `delete`. */
+export const DeleteInput = UpdateInput.omit({ values: true });
+/** The input of `delete`. */
+export type DeleteInput = schema.Infer<typeof DeleteInput>;
+
+/** The answer to a change. */
+export const Write = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** The provider stored the change. */
+        kind: schema.literal("written"),
+        /** The record, null after a deletion. */
+        record: CollectionRecord.nullable(),
+    }),
+    schema.object({
+        /** The provider has another version or a record with the same key. */
+        kind: schema.literal("changed"),
+    }),
+    schema.object({
+        /** The provider refused the change. */
+        kind: schema.literal("refused"),
+        /** The provider's reason. */
+        reason: schema.string().min(1),
+    }),
+]);
+/** The answer to a change. */
+export type Write = schema.Infer<typeof Write>;
+
+/** The methods of a collection in a manifest. */
+const CollectionMethods = schema.object({
+    /** List changes since a cursor. */
+    list: schema.object({}),
+    /** Create a record. */
+    create: schema.object({}).exactOptional(),
+    /** Update a record. */
+    update: schema
+        .object({
+            /** The fields that the provider can change. */
+            fields: schema.array(schema.string().min(1)).min(1),
+        })
+        .exactOptional(),
+    /** Delete a record. */
+    delete: schema.object({}).exactOptional(),
+});
+/** A change in a batch. */
+export const RecordWrite = schema.discriminatedUnion("method", [
+    schema.object({ method: schema.literal("create"), input: CreateInput.omit({ address: true }) }),
+    schema.object({ method: schema.literal("update"), input: UpdateInput.omit({ address: true }) }),
+    schema.object({ method: schema.literal("delete"), input: DeleteInput.omit({ address: true }) }),
+]);
+/** A change in a batch. */
+export type RecordWrite = schema.Infer<typeof RecordWrite>;
+
+/** The input of a batch. */
+const BatchInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The independent changes. */
+    changes: schema.array(RecordWrite),
+});
+
+/** The answer to a change in a batch. */
+export const BatchAnswer = schema.object({
+    /** The index of the change. */
+    index: schema.number().int().min(0),
+    /** The answer, null for an error. */
+    answer: schema.union([Write, Busy]).nullable(),
+    /** The error message, absent for an answer. */
+    message: schema.string().exactOptional(),
+});
+/** The answer to a change in a batch. */
+export type BatchAnswer = schema.Infer<typeof BatchAnswer>;
+
+/** The number of changes that run at once. */
+const MAX_AT_ONCE = 6;
+
+/** The methods of a collection in a manifest. */
+type CollectionMethods = schema.Infer<typeof CollectionMethods>;
+
+/** The name of the import that sends requests. */
+export const FETCH = "fetch";
+
+/** The name of the import that receives answers. */
+export const ANSWER = "answer";
+
+/** A request to a provider. */
+export const ProviderRequest = schema.object({
+    /** The URL. */
+    url: schema.string().min(1),
+    /** The HTTP method, GET by default. */
+    method: schema.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).exactOptional(),
+    /** The headers. */
+    headers: schema.record(schema.string(), schema.string()).exactOptional(),
+    /** The body as text. */
+    body: schema.string().exactOptional(),
+    /** The index of the change in a batch, absent for a listing. */
+    change: schema.number().int().min(0).exactOptional(),
+});
+/** A request to a provider. */
+export type ProviderRequest = schema.Infer<typeof ProviderRequest>;
+
+/** A response of a provider. */
+export const ProviderResponse = schema.object({
+    /** The HTTP status. */
+    status: schema.number().int(),
+    /** The headers, by lowercase name. */
+    headers: schema.record(schema.string(), schema.string()),
+    /** The body as text. */
+    body: schema.string(),
+});
+/** A response of a provider. */
+export type ProviderResponse = schema.Infer<typeof ProviderResponse>;
+
+/** The context of a method. */
+export interface CollectionContext {
+    /** Send a request to the provider with the account's credential. */
+    readonly fetch: (
+        url: string,
+        request?: Omit<ProviderRequest, "url" | "change">,
+    ) => Promise<ProviderResponse>;
+}
+
+/** The code of a collection's methods. */
+export interface CollectionHandler {
+    /** List changes since a cursor. */
+    readonly list: (
+        input: ListInput,
+        context: CollectionContext,
+    ) => Promise<Listing | Busy | Expired>;
+    /** Create a record, or return "changed" for an existing key. */
+    readonly create?: (input: CreateInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Update a record, or return "changed" for another version. */
+    readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Delete a record, or confirm that it is gone. */
+    readonly delete?: (input: DeleteInput, context: CollectionContext) => Promise<Write | Busy>;
+}
+
+/** A method that a module exports. */
+export type CollectionExport = (
+    input: JsonValue,
+    call: (name: string, input: JsonObject) => Promise<JsonValue>,
+) => Promise<JsonValue>;
+
+/** The account that a collection needs. */
+export const AccountNeed = schema.object({
+    /** The issuer of the sign-in server. */
+    issuer: schema.url({ protocol: /^https$/u }),
+    /** The base URL of the API. */
+    resource: schema.url({ protocol: /^https$/u }),
+    /** The scopes. */
+    scopes: schema.array(schema.string().min(1)).min(1),
+});
+/** The account that a collection needs. */
+export type AccountNeed = schema.Infer<typeof AccountNeed>;
+
+/** A collection in a manifest. */
+export const CollectionDescription = schema.object({
+    /** The declaring package. */
+    package: PackageVersion,
+    /** The name, unique in the package. */
+    name: schema.string().min(1),
+    /** The record type. */
+    type: DeclarationReference,
+    /** The account, null for public addresses. */
+    account: AccountNeed.nullable(),
+    /** The collection of the parent records, null for none. */
+    of: schema.string().min(1).nullable(),
+    /** The time between two listings, null for the default. */
+    interval: Duration.nullable(),
+    /** The limit of requests per person and minute, null for none. */
+    limit: schema.number().int().positive().nullable(),
+    /** The methods. */
+    methods: CollectionMethods,
+});
+/** A collection in a manifest. */
+export type CollectionDescription = schema.Infer<typeof CollectionDescription>;
+
+/** The declaration kind of collections. */
+export const COLLECTION_KIND = defineKind({
+    name: "collection",
+    description: CollectionDescription,
+});
+
+/** A collection of records at a provider. */
+export class CollectionType<Values extends schema.Schema = schema.Schema> implements Declaration {
+    /** The declaring package. */
+    readonly package: PackageVersion;
+    /** The name, unique in the package. */
+    readonly name: string;
+    /** The record type. */
+    readonly type: RecordType<Values>;
+    /** The description for manifests. */
+    readonly description: CollectionDescription;
+
+    /** Create a collection of a record type. */
+    constructor(type: RecordType<Values>, description: CollectionDescription) {
+        // store the description and the record type
+        this.package = description.package;
+        this.name = description.name;
+        this.type = type;
+        this.description = description;
+    }
+
+    /** Attach the code of the methods, in `<collection>.handler.ts`. */
+    handle(methods: CollectionHandler): CollectionExports {
+        // require code for exactly the declared methods
+        const { name, description } = this;
+        const refuse = () => Promise.reject(new TypeError(`'${name}' does not have the method`));
+        for (const method of ["create", "update", "delete"] as const) {
+            if ((description.methods[method] === undefined) !== (methods[method] === undefined)) {
+                throw new TypeError(
+                    `handler of '${name}' is invalid: '${method}' must be declared`,
+                );
+            }
+        }
+
+        // connect each method to the provider
+        const { list, create = refuse, update = refuse } = methods;
+        const writes = { create, update, delete: methods.delete ?? refuse };
+
+        return {
+            list: async (given, call) =>
+                JsonValue.of(
+                    schema
+                        .union([Listing, Busy, Expired])
+                        .parse(await list(ListInput.parse(given), contextOf(call))),
+                ),
+            write: async (given, call) => await writeBatch(writes, BatchInput.parse(given), call),
+        };
+    }
+
+    /** Build a record, refusing invalid values. */
+    record(
+        key: string,
+        values: schema.Infer<Values>,
+        given: Partial<
+            Pick<CollectionRecord, "parent" | "version" | "updatedAt" | "fields" | "isDeletable">
+        > = {},
+    ): CollectionRecord {
+        const read = JsonValue.object(this.type.values.parse(values));
+
+        return {
+            type: this.type.reference,
+            key,
+            parent: null,
+            version: null,
+            updatedAt: null,
+            fields: null,
+            isDeletable: true,
+            ...given,
+            values: read,
+        };
+    }
+}
+
+/** The exported code of a collection. */
+type CollectionExports = Readonly<Record<"list" | "write", CollectionExport>>;
+
+/** Create the context of a method from the caller's imports. */
+function contextOf(
+    call: (name: string, input: JsonObject) => Promise<JsonValue>,
+    index?: number,
+): CollectionContext {
+    const change = index === undefined ? {} : { change: index };
+
+    return {
+        fetch: async (url, request = {}) =>
+            ProviderResponse.parse(await call(FETCH, { url, ...request, ...change })),
+    };
+}
+
+/**
+ * Run a batch of changes and send each answer.
+ *
+ * An error affects one change, and a busy provider ends the batch.
+ */
+async function writeBatch(
+    writes: Required<Pick<CollectionHandler, "create" | "update" | "delete">>,
+    { address, changes }: schema.Infer<typeof BatchInput>,
+    call: (name: string, input: JsonObject) => Promise<JsonValue>,
+): Promise<null> {
+    // run one change
+    const write = async (change: RecordWrite, index: number): Promise<BatchAnswer> => {
+        const context = contextOf(call, index);
+        try {
+            const answer =
+                change.method === "create"
+                    ? await writes.create({ address, ...change.input }, context)
+                    : change.method === "update"
+                      ? await writes.update({ address, ...change.input }, context)
+                      : await writes.delete({ address, ...change.input }, context);
+
+            return BatchAnswer.parse({ index, answer });
+        } catch (error) {
+            return { index, answer: null, message: String(error) };
+        }
+    };
+
+    // run the next change until the provider is busy
+    const waiting = changes.entries();
+    let isBusy = false;
+    const work = async () => {
+        for (const [index, change] of waiting) {
+            const answered = await write(change, index);
+            isBusy ||= answered.answer?.kind === "busy";
+            await call(ANSWER, JsonValue.object(JsonValue.of(answered)));
+            if (isBusy) {
+                return;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: MAX_AT_ONCE }, work));
+
+    return null;
+}
+
+/** The methods of a collection. */
+const METHODS = {
+    /** List changes since a cursor. */
+    list: () => ({}),
+    /** Create a record. */
+    create: () => ({}),
+    /** Update a record. */
+    update: (options: NonNullable<CollectionMethods["update"]>) => options,
+    /** Delete a record. */
+    delete: () => ({}),
+};
+
+/** Declare a collection of records at a provider. */
+export function defineCollection<Values extends schema.Schema>(
+    definition: {
+        /** The name, unique in the package. */
+        readonly name: string;
+        /** The record type. */
+        readonly record: RecordType<Values>;
+        /** The account, absent for public addresses. */
+        readonly account?: AccountNeed;
+        /** The collection of the parent records, such as calendars for events. */
+        readonly of?: CollectionType;
+        /** The time between two listings, an hour by default. */
+        readonly interval?: Duration;
+        /** The limit of requests per person and minute, absent for none. */
+        readonly limit?: number;
+    },
+    methods: (method: typeof METHODS) => CollectionMethods,
+    module?: ModuleMetadata,
+): CollectionType<Values> {
+    const owner = ModuleMetadata.require(module, "defineCollection").package;
+    const { name, record } = definition;
+
+    return new CollectionType(
+        record,
+        CollectionDescription.parse({
+            package: owner,
+            name,
+            type: record.reference,
+            account: definition.account ?? null,
+            of: definition.of?.name ?? null,
+            interval: definition.interval ?? null,
+            limit: definition.limit ?? null,
+            methods: methods(METHODS),
+        }),
+    );
+}

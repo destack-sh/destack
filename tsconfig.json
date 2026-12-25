@@ -23,6 +23,7 @@
         "out",
         "@destack/access",
         "@destack/account",
+        "@destack/bridge",
         "@destack/bucket",
         "@destack/build",
         "@destack/check",
