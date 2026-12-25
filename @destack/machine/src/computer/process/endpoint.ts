@@ -32,19 +32,21 @@ export const ENDPOINT_FILE = "machine.json";
 /** The file a running machine locks, within its directory. */
 export const LOCK_FILE = "machine.lock";
 
-/** The authenticated loopback endpoint one machine process publishes. */
-export const LoopbackEndpoint = schema.object({
-    /** The file's format. */
-    format: ENDPOINT_FORMAT.field(),
-    /** The IPv4 loopback port the machine mounts its packages at. */
-    port: schema.number().int().min(1).max(65535),
-    /** The owner's credential, replaced after each restart. */
-    token: schema.string().regex(/^[0-9a-f]{64}$/u),
-    /** The machine the process runs, whose identifier its computer record has. */
-    machine: schema.identifier("machine"),
-    /** The computer's device, whose partition stores its computer record. */
-    device: schema.identifier("device"),
-});
+/** The loopback endpoint of one machine process, read without a later release's fields. */
+export const LoopbackEndpoint = schema
+    .object({
+        /** The file's format. */
+        format: ENDPOINT_FORMAT.field(),
+        /** The IPv4 loopback port the machine mounts its packages at. */
+        port: schema.number().int().min(1).max(65535),
+        /** The owner's credential, replaced after each restart. */
+        token: schema.string().regex(/^[0-9a-f]{64}$/u),
+        /** The machine the process runs, whose identifier its computer record has. */
+        machine: schema.identifier("machine"),
+        /** The computer's device, whose partition stores its computer record. */
+        device: schema.identifier("device"),
+    })
+    .strip();
 
 /** The authenticated loopback endpoint one machine process publishes. */
 export type LoopbackEndpoint = schema.Infer<typeof LoopbackEndpoint>;
