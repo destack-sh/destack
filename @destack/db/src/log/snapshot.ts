@@ -176,28 +176,41 @@ export class Snapshot {
         // read the live tables under the overlay
         const { position, database } = this;
         if (position === undefined) {
-            return await database.execute(await this.#over(build), shape);
+            const { statement } = await this.#over(build);
+
+            return await database.execute(statement, shape);
         }
 
         // read with the images since the position, again from the head a read finds later
         let { sequence } = position;
         for (;;) {
-            const statement = await this.#over(build, sequence);
+            const { statement, tables } = await this.#over(build, sequence);
             const read = await database.all(selectWithHead(statement, database.dialect));
             const { epoch, sequence: latest, rows } = splitWithHead(read);
             const head = this.#require(epoch, latest);
-            if (head === sequence) {
+
+            // take the rows once no commit since changed a table they are from
+            if (await this.#isUnchanged(tables, sequence, head)) {
                 return rows.map((row) => shape.parse(row));
             }
             sequence = head;
         }
     }
 
+    /** Report whether no commit between two sequences changed some tables. */
+    async #isUnchanged(tables: readonly Table[], after: number, upto: number): Promise<boolean> {
+        const changed = await Promise.all(
+            tables.map(async (table) => await this.#images(table, after, upto)),
+        );
+
+        return changed.every((images) => images.size === 0);
+    }
+
     /** Build a statement over the tables as the snapshot has them, by a read's sequence. */
     async #over(
         build: (source: (table: Table) => SQL) => Promise<SQL>,
         read?: number,
-    ): Promise<SQL> {
+    ): Promise<{ readonly statement: SQL; readonly tables: readonly Table[] }> {
         // build it over the live tables, noting which it reads
         const tables = new Set<Table>();
         const live = await build((table) => {
@@ -214,10 +227,10 @@ export class Snapshot {
                 changed.set(table, rowsWithImages(table, images));
             }
         }
+        const statement =
+            changed.size === 0 ? live : await build((table) => changed.get(table) ?? sql`${table}`);
 
-        return changed.size === 0
-            ? live
-            : await build((table) => changed.get(table) ?? sql`${table}`);
+        return { statement, tables: [...tables] };
     }
 
     /** Report whether some tables' rows are the live database's: no position and none overlaid. */
