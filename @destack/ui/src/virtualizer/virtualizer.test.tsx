@@ -132,6 +132,59 @@ test("remeasure after new estimates", () => {
     expect([before, list.totalSize()]).toEqual([50 + 99 * ITEM_HEIGHT, 50 + 99 * 30]);
 });
 
+test("measure an item that mounts as the list scrolls", () => {
+    // scroll twenty items down, then mount a taller item above the view before the scroll ends
+    const element = viewport();
+    const list = createList(element);
+    flush();
+    element.scrollTop = 20 * ITEM_HEIGHT;
+    element.dispatchEvent(new Event("scroll"));
+    flush();
+    const item = document.createElement("div");
+    Object.defineProperty(item, "offsetHeight", { value: 50 });
+    item.dataset["index"] = "15";
+    element.append(item);
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        list.measure(() => item);
+    });
+    flush();
+
+    // expect its size at once, and the view to stay at its items
+    expect({
+        isScrolling: list.isScrolling(),
+        size: list.sizeOf(15),
+        scrollTop: element.scrollTop,
+    }).toEqual({ isScrolling: true, size: 50, scrollTop: 21 * ITEM_HEIGHT + 10 });
+});
+
+test("leave an item unmeasured as the list scrolls smoothly past it", () => {
+    // scroll twenty items on the way to the fiftieth, then mount a taller item above the view
+    const element = viewport();
+    const list = createList(element);
+    flush();
+    list.scrollToIndex(50, { align: "start", behavior: "smooth" });
+    element.scrollTop = 20 * ITEM_HEIGHT;
+    element.dispatchEvent(new Event("scroll"));
+    flush();
+    const item = document.createElement("div");
+    Object.defineProperty(item, "offsetHeight", { value: 50 });
+    item.dataset["index"] = "15";
+    element.append(item);
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        list.measure(() => item);
+    });
+    flush();
+
+    // expect no size, and the scroll to stay on its way
+    expect({
+        isScrolling: list.isScrolling(),
+        size: list.sizeOf(15),
+        scrollTop: element.scrollTop,
+    }).toEqual({ isScrolling: true, size: undefined, scrollTop: 20 * ITEM_HEIGHT });
+});
+
 test("wait for the element", () => {
     // start without an element, then attach one and shrink the list
     const element = viewport();
@@ -283,6 +336,41 @@ test("reuse measurements", () => {
         first: 3 * ITEM_HEIGHT,
         height: 102 * ITEM_HEIGHT,
         restored: 3 * ITEM_HEIGHT,
+    });
+});
+
+test("shift the items while a touch pulls the list past its start", () => {
+    // pull the list down, then add ten items before the others
+    const element = viewport();
+    const [first, setFirst] = createSignal(10);
+    const list = createList(element, {
+        overscan: 0,
+        anchorTo: "end",
+        count: () => 110 - first(),
+        itemKey: () => {
+            const start = first();
+
+            return (index) => start + index;
+        },
+    });
+    flush();
+    element.scrollTop = -10;
+    element.dispatchEvent(new Event("scroll"));
+    flush();
+    const before = list.shift();
+    setFirst(0);
+    flush();
+    const pulled = { shift: list.shift(), scrollTop: element.scrollTop };
+
+    // let the list go
+    element.scrollTop = 0;
+    element.dispatchEvent(new Event("scroll"));
+    flush();
+
+    expect({ before, pulled, after: [list.shift(), element.scrollTop] }).toEqual({
+        before: 0,
+        pulled: { shift: 10 * ITEM_HEIGHT, scrollTop: -10 },
+        after: [0, 10 * ITEM_HEIGHT],
     });
 });
 
