@@ -366,7 +366,7 @@ export const task = defineObject({
 
 | Trait          | What it does                                                                | Example                                                     |
 | -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `shareable`    | shares objects through relationships and invitations                        | `shareable({})`                                             |
+| `shareable`    | shares objects through roles, starting open to those above or private       | `shareable({ access: "private" })`                          |
 | `nested`       | nests objects under a parent, or in a tree of their type                    | `nested({ in: notebook, delete: "cascade", add: "write" })` |
 | `searchable`   | finds objects by text, and filters and sorts them                           | `searchable({ text: ["title"], sort: ["title"] })`          |
 | `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`             |

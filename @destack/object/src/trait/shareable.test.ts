@@ -126,3 +126,25 @@ test("refuse a field that the sharing adds", () => {
         }),
     ).toThrow(new TypeError("object 'folder' cannot declare field 'access': its sharing adds it"));
 });
+
+test("refuse a private access on a scope and a tree", () => {
+    // declare each with the option
+    const definition = {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+        scope: space,
+        fields: {},
+    } as const;
+    const secret = shareable({ access: "private" });
+
+    expect(() => defineObject({ ...definition, container: "scope", traits: [secret] })).toThrow(
+        new TypeError("object 'folder' is a scope and cannot declare its access"),
+    );
+    expect(() =>
+        defineObject({
+            ...definition,
+            traits: [nested({ in: "self", optional: true, add: "write" }), secret],
+        }),
+    ).toThrow(new TypeError("object 'folder' is a tree and cannot declare its access"));
+});

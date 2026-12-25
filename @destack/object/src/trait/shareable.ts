@@ -40,7 +40,6 @@ const ACCESS = field
         open: { title: t.context("option")`Everyone with access above`, icon: "users" },
         private: { title: t.context("option")`Only people listed here`, icon: "lock" },
     })
-    .default("open")
     .guardWrite("manage")
     .labeled(t.context("label")`access`, "lock");
 
@@ -53,16 +52,18 @@ const OPEN = { access: { eq: "open" } } as const;
 /** The tree roots that take the access of their scopes. */
 const ROOTED = { "parent-id": { isNull: true }, access: { eq: "open" } } as const;
 
-/** Sharing through the share roles: owners, editors, commenters and viewers. */
-export interface ShareRoles {
+/** Sharing by role: owners, editors, commenters and viewers. */
+export interface Sharing {
     /** Whether anyone may have the roles below owner, as Drive's general access and links allow. */
     readonly isPublic?: true;
+    /** Whether new objects are open to everyone with access above, the default, or private. */
+    readonly access?: "open" | "private";
 }
 
 /** How callers share objects: through roles, or separate relations by permission. */
 export type ShareableDefinition<Permission extends string = string> =
     | TraitPermission<Permission>
-    | ShareRoles;
+    | Sharing;
 
 /** The options of the shareable trait: its permissions, and whether its objects are partitions. */
 export interface ShareableOptions {
@@ -75,20 +76,20 @@ export interface ShareableOptions {
 }
 
 /** The permissions the roles grant when objects are shared through them, none otherwise. */
-export type SharePermissionsOf<Sharing> = [Sharing] extends [TraitPermission]
+export type SharePermissionsOf<Definition> = [Definition] extends [TraitPermission]
     ? never
-    : [Sharing] extends [ShareRoles]
+    : [Definition] extends [Sharing]
       ? SharePermission
       : never;
 
 /** The fields the roles add to objects that are not scopes: an owner and the access. */
-export type ShareFieldsOf<Sharing, IsScope> = [SharePermissionsOf<Sharing>] extends [never]
+export type ShareFieldsOf<Definition, IsScope> = [SharePermissionsOf<Definition>] extends [never]
     ? {}
     : IsScope extends true
       ? {}
       : {
             readonly owner: ReturnType<ReturnType<typeof field.subject>["caller"]>;
-            readonly access: typeof ACCESS;
+            readonly access: ReturnType<(typeof ACCESS)["default"]>;
         };
 
 /** Objects callers share through relationships and invitations. */
@@ -137,7 +138,7 @@ export const Shareable = {
     },
 
     /** Read a definition's sharing roles, absent if it shares otherwise or not at all. */
-    of(definition: Pick<ObjectDefinition, "shareable">): ShareRoles | undefined {
+    of(definition: Pick<ObjectDefinition, "shareable">): Sharing | undefined {
         const sharing = definition.shareable;
 
         return sharing === undefined || "by" in sharing ? undefined : sharing;
@@ -193,15 +194,23 @@ export const Shareable = {
         const relations: Record<string, ObjectRelationInput> =
             definition.isScope === true ? { owner: { subjects } } : {};
 
-        // add the access field, which no type declares itself, except on a scope
+        // refuse the option on scopes and trees, which take the access around them
         const isTree = definition.nested?.in === "self";
         const isScope = definition.isScope === true;
+        if (roles.access !== undefined && (isScope || isTree)) {
+            const kind = isScope ? "scope" : "tree";
+            throw new TypeError(
+                `object '${definition.name}' is a ${kind} and cannot declare its access`,
+            );
+        }
+
+        // add the access field, which no type declares itself, except on a scope
         if (!isScope && Object.hasOwn(definition.fields ?? {}, "access")) {
             throw new TypeError(
                 `object '${definition.name}' cannot declare field 'access': its sharing adds it`,
             );
         }
-        const own = isScope ? {} : { access: ACCESS };
+        const own = isScope ? {} : { access: ACCESS.default(roles.access ?? "open") };
 
         return {
             ...definition,

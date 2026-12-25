@@ -69,8 +69,25 @@ const page = defineObject(
     { package: WIKI },
 );
 
-/** The app of the pages. */
-const wikiPackage = definePackage({ ...testIdentity, objects: [page] }, { package: WIKI });
+/** A diary, which starts private to whoever writes it. */
+const diary = defineObject(
+    {
+        name: "diary",
+        plural: "diaries",
+        title: t`Diary`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        traits: [shareable({ access: "private" })],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update({ permission: "manage" }),
+    }),
+    { package: WIKI },
+);
+
+/** The app of the pages and diaries. */
+const wikiPackage = definePackage({ ...testIdentity, objects: [page, diary] }, { package: WIKI });
 
 /** The platform's own types beside the installations of the space. */
 const hostPackage = definePackage({
@@ -136,7 +153,9 @@ async function openPrivate() {
         const caller = objects.as(users[user]);
         const { relationship, template } = caller.client(hostPackage);
 
-        return { page: caller.client(wikiPackage).page, relationship, template };
+        const { page: pages, diary: diaries } = caller.client(wikiPackage);
+
+        return { page: pages, diary: diaries, relationship, template };
     };
     const alice = as("alice");
     const { id } = await alice.page.create({ scope, title: "secret", access: "private" });
@@ -285,6 +304,34 @@ test("create a page only where the space or the parent page allows it", async ()
             "secret of carol alone",
         ),
     );
+});
+
+test("start a diary private to its writer", async () => {
+    const { objects, scope, as } = await openPrivate();
+    await using _objects = objects;
+
+    // write a diary as an editor of the space, and read it before and after opening it to the space
+    const see = async () =>
+        await Promise.all(
+            PEOPLE.map(async (user) => [
+                user,
+                (await as(user).diary.findMany({ scope })).map(({ title }) => title),
+            ]),
+        );
+    const { id } = await as("bob").diary.create({ scope, title: "Monday" });
+    const before = await see();
+    await as("bob").diary.update({ scope, id, access: "open" });
+
+    // expect the space's owner to see it always, and the others once it is open
+    expect([before, await see()]).toEqual([
+        [
+            ["alice", ["Monday"]],
+            ["carol", []],
+            ["dave", []],
+            ["bob", ["Monday"]],
+        ],
+        PEOPLE.map((user) => [user, ["Monday"]]),
+    ]);
 });
 
 test("check on a device whether its person may create a page", async () => {

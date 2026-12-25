@@ -213,7 +213,7 @@ import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
     type ShareFieldsOf,
     type SharePermissionsOf,
-    type ShareRoles,
+    type Sharing,
     shareable,
     Shareable,
     type ShareableDefinition,
@@ -886,7 +886,7 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     /** The parent of nested objects. */
     readonly parent: () => ObjectParent;
     /** The roles the objects are shared through. */
-    readonly roles: () => ShareRoles | undefined;
+    readonly roles: () => Sharing | undefined;
     /** How pickers, mentions and titles show the objects. */
     readonly presentation: () => Presentation;
     /** How the objects are ordered among their siblings. */
@@ -1188,7 +1188,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** The roles the objects are shared through, if they are shared through roles. */
-    get roles(): ShareRoles | undefined {
+    get roles(): Sharing | undefined {
         return this.derived.roles();
     }
 
@@ -5595,15 +5595,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return values;
         }
 
-        // leave out the owner the call fills in, and the access, open at first
-        return Object.fromEntries(
-            Object.entries(values).filter(([name]) => {
-                const own = this.fields[name];
-                const isOwner = own?.fill === "caller" && own.relationAt(name) === "owner";
+        // leave out the owner the call fills in
+        const entries = Object.entries(values).filter(([name]) => {
+            const own = this.fields[name];
 
-                return !isOwner && name !== "access";
-            }),
-        );
+            return !(own?.fill === "caller" && own.relationAt(name) === "owner");
+        });
+
+        // write the access, as a type may start private
+        const access = Object.hasOwn(this.fields, "access") ? { access: "open" } : {};
+
+        return { ...Object.fromEntries(entries), ...access };
     }
 
     /** Build the row of an object a caller would create, absent for one who creates none. */
