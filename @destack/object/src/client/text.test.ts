@@ -46,6 +46,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { nth, present, schema, type Identifier } from "@destack/schema";
 import { Environment, TaskGroup } from "@destack/environment";
+import { DEFAULT_PAGE_LIMIT } from "../method/page.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
@@ -996,6 +997,22 @@ test("read an earlier version and restore it", async () => {
         restored: [{ text: "Ship the " }, { text: "beta", marks: { bold: true } }],
         errors: [[], []],
     });
+});
+
+test("read a long text at an earlier version", async () => {
+    // serve a text of more chunks than a page lists
+    const world = testSimulation().environment("test");
+    const { connection, database } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const long = Array.from({ length: 200 }, (_, index) => `${index}: ${digits(1000)}\n`).join("");
+    const { id } = await alice.client.document.create({ title: "Long", body: [{ text: long }] });
+    const stored = await database.select().from(textChunkTable);
+    expect(stored.length).toBeGreaterThan(DEFAULT_PAGE_LIMIT);
+
+    // read all of it back
+    const at = await database.log.position();
+    const earlier = await TextDocument.read(alice.client, document, id, "body", { at });
+    expect(earlier.read().text()).toBe(long);
 });
 
 test("undo typing in bursts", async () => {
