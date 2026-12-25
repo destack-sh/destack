@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { asc, eq, TABLE, type Table } from "@destack/db";
+import { asc, defineTable, eq, json, TABLE, type Table, text } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Replica } from "../replica/replica.ts";
 import { replicaTables } from "../replica/table.ts";
@@ -1052,5 +1052,75 @@ test("confirm in place a page whose rows differ when no higher layer reads its t
         pending: [],
         layers: [],
         repredicted: 0,
+    });
+});
+
+/** Jobs whose source is a file, the one kind of this release. */
+const job = defineTable(
+    "job",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        title: text("title").notNull(),
+        source: json("source", schema.object({ kind: schema.enum(["file"]) })).notNull(),
+    },
+    { log: {} },
+);
+
+test("keep a row of a later kind while it has changes to send", async () => {
+    // replicate a job and rename it
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({ simulation, tables: [job, ...replicaTables, ...predictionTables] });
+    const rename = async (transaction: DatabaseConnection, { calls }: Mutation) => {
+        for (const { input } of calls) {
+            const { id, title } = NoteInput.parse(input);
+            await transaction.update(job).set({ title }).where(eq(job.id, id));
+        }
+    };
+    const prediction = predicting([job], rename);
+    const jobs = new Replica({ name: "jobs", scope: "inbox", tables: [job] });
+    const sent = (sequence: number, kind: string, title: string, reset = false): Page => ({
+        reset,
+        complete: true,
+        changes: [
+            {
+                table: job[TABLE].sqlName,
+                operation: "update",
+                row: { id: "a", scope: "inbox", title, source: { kind } },
+            },
+        ],
+        position: { log: LOG, epoch: EPOCH, sequence },
+    });
+    await replicate(jobs, client, [sent(1, "file", "Plan", true)], prediction);
+    const calls = [noteCall("a", "Mine")];
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
+        await rename(transaction, { id: IDS[0], calls });
+
+        return { kind: "add", calls, result: undefined };
+    });
+    const read = async () => ({
+        titles: (await client.select().from(job)).map(({ title }) => title),
+        pending: (await prediction.pending(client)).map((each) => each.calls),
+        gaps: (await jobs.inspect(client)).gaps,
+    });
+
+    // turn it into a later kind by a change, and by a snapshot
+    await replicate(jobs, client, [sent(2, "web", "Plan")], prediction);
+    const changed = await read();
+    await replicate(jobs, client, [sent(3, "web", "Plan", true)], prediction);
+    const snapshot = await read();
+
+    // execute the change at the home
+    await client.transaction(
+        (transaction) =>
+            prediction.acknowledge(transaction, IDS[0], { log: LOG, epoch: EPOCH, sequence: 4 }),
+        { constraints: "deferred" },
+    );
+    await replicate(jobs, client, [sent(4, "web", "Mine")], prediction);
+    const waiting = { titles: ["Mine"], pending: [calls], gaps: 1 };
+    expect({ changed, snapshot, executed: await read() }).toEqual({
+        changed: waiting,
+        snapshot: waiting,
+        executed: { titles: [], pending: [], gaps: 1 },
     });
 });

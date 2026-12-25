@@ -43,7 +43,12 @@ import {
 import { Subject } from "../call/subject.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import { Node } from "../query/node.ts";
-import type { Confirmation, Prediction, RebaseReason } from "../prediction/prediction.ts";
+import type {
+    ChangeCheck,
+    Confirmation,
+    Prediction,
+    RebaseReason,
+} from "../prediction/prediction.ts";
 import { EVERYONE } from "../feed/audience.ts";
 import { Dataflow } from "../dataflow/dataflow.ts";
 import { Filter } from "../dataflow/filter.ts";
@@ -64,6 +69,7 @@ import {
     replicaSubscription,
     replicaPage,
     replicaResult,
+    replicaGap,
     replicaKey,
     type ReplicaDirection,
 } from "./table.ts";
@@ -601,6 +607,7 @@ export class Replica {
             ...(subscription === undefined ? {} : { subscription }),
             staged: staged.pages,
             results: results.groups,
+            gaps: await this.#gaps(database),
         };
     }
 
@@ -850,6 +857,7 @@ export class Replica {
                     // drop its pages and results
                     await dropping.delete(replicaPage).where(this.#match(replicaPage));
                     await dropping.delete(replicaResult).where(this.#match(replicaResult));
+                    await dropping.delete(replicaGap).where(this.#match(replicaGap));
 
                     // drop every replica's keys of its rows, then its keys of tables it retired
                     const tables = this.tables.filter((each) => each[TABLE].sqlName !== scopes);
@@ -945,6 +953,7 @@ export class Replica {
                             await transaction
                                 .delete(replicaResult)
                                 .where(dropped.#match(replicaResult));
+                            await transaction.delete(replicaGap).where(dropped.#match(replicaGap));
                             await transaction
                                 .delete(replicaPage)
                                 .where(dropped.#match(replicaPage));
@@ -1517,11 +1526,14 @@ export class Replica {
                         (page.results ?? []).length > 0 ||
                         retired.length > 0 ||
                         !isRegistered;
-                    const write = async (): Promise<ReplicaPosition> => {
+                    const write = async (isChanged?: ChangeCheck): Promise<ReplicaPosition> => {
                         // write the run's rows as a replica when anything changed
                         const relayed = isWritten
                             ? await transaction.log.asReplica(() =>
-                                  this.#writeRun(transaction, page, run, record, options),
+                                  this.#writeRun(transaction, page, run, record, {
+                                      ...options,
+                                      ...(isChanged === undefined ? {} : { isChanged }),
+                                  }),
                               )
                             : undefined;
 
@@ -1591,11 +1603,12 @@ export class Replica {
         page: Page,
         run: Stage,
         record: ReplicaRecord | undefined,
-        options: ApplyOptions,
+        options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         // let go of every group on a snapshot past the first, and of rows of retired tables
         const isFirst = record === undefined || record.log === null;
         if (run.isSnapshot && !isFirst) {
+            await transaction.delete(replicaGap).where(this.#match(replicaGap));
             await transaction.delete(replicaResult).where(this.#match(replicaResult));
         }
         const retired = this.#retired(transaction, record);
@@ -1844,7 +1857,7 @@ export class Replica {
         staged: number,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
-        options: ApplyOptions,
+        options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         let relayed: LogPosition | undefined;
         for (let start = 0; start < staged; start += STAGED_BATCH) {
@@ -1909,7 +1922,7 @@ export class Replica {
         page: Page,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
-        options: ApplyOptions,
+        options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         return this.#writeBatch(transaction, [page], delivered, left, options);
     }
@@ -1920,7 +1933,7 @@ export class Replica {
         pages: readonly Page[],
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
-        { open }: ApplyOptions,
+        { open, isChanged }: WriteOptions,
     ): Promise<LogPosition | undefined> {
         // batch each table's writes across the pages
         const batches = new Map<Table, Batch>();
@@ -1940,7 +1953,14 @@ export class Replica {
 
             return batch === undefined ? [] : [[table, batch]];
         });
+        const hasGaps = ordered.length > 0 && (await this.#gaps(transaction)) > 0;
         for (const [table, batch] of ordered.toReversed()) {
+            if (hasGaps) {
+                await this.#closeGaps(transaction, table, batch);
+            }
+            if (batch.gaps.size > 0) {
+                await this.#writeGaps(transaction, table, batch, delivered, isChanged);
+            }
             if (batch.removed.size > 0) {
                 await this.#exclude(transaction, table, [...batch.removed.keys()]);
             }
@@ -1955,6 +1975,62 @@ export class Replica {
         await this.#storeResults(transaction, results);
 
         return origin;
+    }
+
+    /** Count the rows the replica leaves out. */
+    async #gaps(database: DatabaseConnection): Promise<number> {
+        const [left] = await database
+            .select({ rows: count() })
+            .from(replicaGap)
+            .where(this.#match(replicaGap));
+
+        return left?.rows ?? 0;
+    }
+
+    /** Forget the gaps of rows that a batch shows or lets go. */
+    async #closeGaps(transaction: DatabaseConnection, table: Table, batch: Batch): Promise<void> {
+        const keys = [...batch.shown.keys(), ...batch.removed.keys()];
+        for (let start = 0; start < keys.length; start += PRUNE_BATCH) {
+            await transaction
+                .delete(replicaGap)
+                .where(
+                    and(
+                        this.#match(replicaGap),
+                        eq(replicaGap.table, table[TABLE].sqlName),
+                        inArray(replicaGap.key, keys.slice(start, start + PRUNE_BATCH)),
+                    ),
+                );
+        }
+    }
+
+    /** Record the rows that this release cannot read, and take their earlier copies out. */
+    async #writeGaps(
+        transaction: DatabaseConnection,
+        table: Table,
+        batch: Batch,
+        delivered: ReadonlyMap<string, Set<string>> | undefined,
+        isChanged: ChangeCheck | undefined,
+    ): Promise<void> {
+        const name = table[TABLE].sqlName;
+        for (const [key, { row, error }] of batch.gaps) {
+            // keep the earlier copy of a row with changes to send
+            if (isChanged?.(table, row) === true) {
+                delivered?.get(name)?.add(key);
+            } else {
+                batch.removed.set(key, Key.parse(table, key));
+            }
+
+            // record and log it
+            await transaction
+                .insert(replicaGap)
+                .values({ name: this.name, scope: this.scope, table: name, key })
+                .onConflictDoNothing();
+            this.#scope(transaction).log.warn("destack.replica.gap", {
+                "destack.replica.table": name,
+                "destack.replica.key": key,
+                "error.message": schema.prettifyError(error),
+            });
+        }
     }
 
     /** Collect a page's changes into table batches, past those of the tables the run left. */
@@ -2429,7 +2505,8 @@ export class Replica {
             | typeof replicaPosition
             | typeof replicaPage
             | typeof replicaResult
-            | typeof replicaKey,
+            | typeof replicaKey
+            | typeof replicaGap,
     ): SQL {
         return and(eq(table.name, this.name), eq(table.scope, this.scope));
     }
@@ -2445,7 +2522,7 @@ export class Replica {
         return rows.map((row) => row.key);
     }
 
-    /** Collect a replicated row's change into its table's batch. */
+    /** Collect a replicated row's change into its table's batch, a gap for one it cannot read. */
     static async #collectBatched(
         batches: Map<Table, Batch>,
         table: Table,
@@ -2454,32 +2531,56 @@ export class Replica {
         open: ApplyOptions["open"],
     ): Promise<void> {
         // leave a predefined row to the database, which stores it identical everywhere
-        const decoded = Table.decode(table, change.row);
+        const { decoded, error } = Replica.#decode(table, change);
         if (Key.isPredefined(table, decoded)) {
             return;
         }
 
         // open the row and net its key in commit order for a snapshot's retractions
         const row =
-            open === undefined || change.operation === "delete"
+            open === undefined || change.operation === "delete" || error !== undefined
                 ? decoded
                 : await open(table, decoded);
         const key = Key.name(table, row);
         let batch = batches.get(table);
         if (batch === undefined) {
-            batch = { shown: new Map(), removed: new Map() };
+            batch = { shown: new Map(), removed: new Map(), gaps: new Map() };
             batches.set(table, batch);
         }
-        if (change.operation === "delete") {
+        if (error !== undefined) {
+            batch.shown.delete(key);
+            batch.removed.delete(key);
+            batch.gaps.set(key, { row: change.row, error });
+            delivered?.get(change.table)?.delete(key);
+        } else if (change.operation === "delete") {
+            batch.gaps.delete(key);
             batch.shown.delete(key);
             batch.removed.set(key, row);
             delivered?.get(change.table)?.delete(key);
         } else {
+            batch.gaps.delete(key);
             batch.removed.delete(key);
             batch.shown.set(key, { row, hidden: change.concealed ?? [] });
             if (delivered !== undefined) {
                 found(delivered, change.table).add(key);
             }
+        }
+    }
+
+    /** Decode a changed row, its key alone where this release cannot read it. */
+    static #decode(
+        table: Table,
+        change: RowChange,
+    ): { readonly decoded: Row; readonly error?: schema.Error } {
+        try {
+            return { decoded: Table.receive(table, change.row) };
+        } catch (error) {
+            if (!(error instanceof schema.Error)) {
+                throw error;
+            }
+            const decoded = Key.decode(table, change.row);
+
+            return change.operation === "delete" ? { decoded } : { decoded, error };
         }
     }
 
@@ -2726,12 +2827,20 @@ interface Stage {
 /** A group as predictions change it. */
 type GroupPrediction = Group & { rows: number };
 
+/** The options of a write inside an apply. */
+type WriteOptions = ApplyOptions & {
+    /** Whether a row has changes that its home has not executed, none when absent. */
+    readonly isChanged?: ChangeCheck;
+};
+
 /** A table's netted writes across a batch of pages. */
 interface Batch {
     /** The retained rows and their hidden columns, by row key. */
     readonly shown: Map<string, { readonly row: Row; readonly hidden: readonly string[] }>;
     /** The let go rows, by row key. */
     readonly removed: Map<string, Row>;
+    /** The rows in a shape this release lacks, by row key, with the reason. */
+    readonly gaps: Map<string, { readonly row: RowChange["row"]; readonly error: schema.Error }>;
 }
 
 /** A group's last change in one page. */
@@ -2792,6 +2901,8 @@ export interface ReplicaInspection {
     readonly staged: number;
     /** The aggregate groups it retains. */
     readonly results: number;
+    /** The rows it leaves out, as this release cannot read them. */
+    readonly gaps: number;
 }
 
 /** A value a condition matches a column by. */

@@ -1,5 +1,6 @@
 import { ReplicaSet } from "./set.ts";
 import { FOLLOWER_REVISION } from "../test/index.ts";
+import { TEST_SCOPE } from "@destack/db/test";
 import { expect, refusal, test, onTestFinished, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import {
@@ -9,6 +10,7 @@ import {
     defineTable,
     eq,
     Expression,
+    json,
     Key,
     TABLE,
     text,
@@ -794,7 +796,7 @@ test("capture small spaces in one page", async () => {
             pages: [[true, true, 24]],
             staged: 0,
             read: 42,
-            written: target.dialect === "sqlite" ? 60 : 59,
+            written: target.dialect === "sqlite" ? 61 : 60,
         },
         large: {
             pages: [
@@ -803,7 +805,7 @@ test("capture small spaces in one page", async () => {
             ],
             staged: 1,
             read: 43,
-            written: target.dialect === "sqlite" ? 59 : 58,
+            written: target.dialect === "sqlite" ? 61 : 60,
         },
     });
     expect(await target.select().from(head)).toHaveLength(INSERT_BATCH);
@@ -3393,4 +3395,86 @@ test("read the reflections in a transaction another read waits for", async () =>
     });
 
     expect({ outside: await outside, inside }).toEqual({ outside: [], inside: [] });
+});
+
+/** Define jobs whose source is of some kinds. */
+function jobsOf(kinds: readonly [string, ...string[]]) {
+    return defineTable(
+        "job",
+        {
+            /** The job's key. */
+            id: text("id").primaryKey(),
+            /** The folder the job lives in. */
+            scope: text("scope").notNull(),
+            /** Where the job reads. */
+            source: json("source", schema.object({ kind: schema.enum(kinds) })).notNull(),
+        },
+        { log: {} },
+    );
+}
+
+test("leave out rows of a later kind until an upgrade", async () => {
+    // replicate jobs in a release that lacks one kind
+    const simulation = testSimulation({ seed: 1, start: START });
+    const jobs = jobsOf(["file"]);
+    const local = await open({ simulation, tables: [jobs, ...replicaTables] });
+    const work = new Replica({ name: "work", scope: "inbox", tables: [jobs] });
+    let sequence = 0;
+    const page = (
+        rows: Readonly<Record<string, string>>,
+        options: Partial<Pick<Page, "reset">> & { readonly operation?: "delete" } = {},
+    ): Page => ({
+        reset: options.reset ?? false,
+        complete: true,
+        changes: Object.entries(rows).map(([id, kind]) => ({
+            table: jobs[TABLE].sqlName,
+            operation: options.operation ?? "update",
+            row: { id, scope: "inbox", source: { kind } },
+        })),
+        position: { log: LOG, epoch: LOG, sequence: (sequence += 1) },
+    });
+    const read = async (table: typeof jobs, replica: Replica) => {
+        const { gaps } = await replica.inspect(local);
+        const rows = await local.select().from(table).orderBy(asc(table.id));
+
+        return { shown: rows.map(({ id, source }) => `${id}: ${source.kind}`), gaps };
+    };
+
+    // read a snapshot with a job of that kind, then change jobs to it and back, and delete one
+    const states = [];
+    for (const each of [
+        page({ import: "file", export: "web", backup: "file" }, { reset: true }),
+        page({ import: "web", digest: "file" }),
+        page({ export: "file" }),
+        page({ import: "web" }, { operation: "delete" }),
+        page({ backup: "web" }),
+    ]) {
+        await replicate(work, local, [each]);
+        states.push(await read(jobs, work));
+    }
+    const { position } = await work.inspect(local);
+    expect({ states, position }).toEqual({
+        states: [
+            { shown: ["backup: file", "import: file"], gaps: 1 },
+            { shown: ["backup: file", "digest: file"], gaps: 2 },
+            { shown: ["backup: file", "digest: file", "export: file"], gaps: 1 },
+            { shown: ["backup: file", "digest: file", "export: file"], gaps: 0 },
+            { shown: ["digest: file", "export: file"], gaps: 1 },
+        ],
+        position: { log: LOG, epoch: LOG, sequence: 5 },
+    });
+
+    // read every job again once the release has the kind, though the columns stay the same
+    const later = jobsOf(["file", "web"]);
+    await local.migrate([later, ...replicaTables], { scope: TEST_SCOPE });
+    const upgraded = new Replica({ name: "work", scope: "inbox", tables: [later] });
+    const resumed = await upgraded.position(local);
+    await replicate(upgraded, local, [
+        page({ export: "file", backup: "web", digest: "file" }, { reset: true }),
+    ]);
+    expect({ resumed, ...(await read(later, upgraded)) }).toEqual({
+        resumed: undefined,
+        shown: ["backup: web", "digest: file", "export: file"],
+        gaps: 0,
+    });
 });

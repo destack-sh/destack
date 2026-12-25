@@ -200,6 +200,18 @@ export const replicaKey = defineTable(
     },
 );
 
+/** The rows that a replica leaves out, as a later release wrote them in a shape this one lacks. */
+export const replicaGap = defineTable("replica_gap", {
+    /** The replica's name. */
+    name: text("name").primaryKey(),
+    /** The replica's scope. */
+    scope: text("scope").primaryKey(),
+    /** The row's table, by SQL name. */
+    table: text("table").primaryKey(),
+    /** The row's key. */
+    key: text("key").primaryKey(),
+});
+
 /** The tables of a replica's record, whose commits decide whether it is current. */
 export const replicaRecordTables: readonly Table[] = [
     replica,
@@ -218,4 +230,5 @@ export const replicaTables: readonly Table[] = [
     replicaPage,
     replicaResult,
     replicaKey,
+    replicaGap,
 ];

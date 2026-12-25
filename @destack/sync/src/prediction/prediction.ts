@@ -90,6 +90,9 @@ export type ConfirmReason = "divergence" | "read";
 /** How a page differs from the predicted rows: another row, none, one's existence or its values. */
 type Difference = "unpredicted" | "absent" | "existence" | "values";
 
+/** Reports whether a row, given in JSON form, has changes that its home has not executed. */
+export type ChangeCheck = (table: Table, row: JsonObject) => boolean;
+
 /** Why predictions rebase. */
 export type RebaseReason =
     | ConfirmReason
@@ -599,7 +602,7 @@ export class Prediction {
             }
             if (
                 table[TABLE].predefined.length > 0 &&
-                Key.isPredefined(table, Table.decode(table, change.row))
+                Key.isPredefined(table, Key.decode(table, change.row))
             ) {
                 continue;
             }
@@ -878,10 +881,25 @@ export class Prediction {
         return false;
     }
 
+    /** Report whether some changes write a row, given in JSON form. */
+    static #changes(changes: readonly RowChange[], table: Table, row: JsonObject): boolean {
+        const { key, sqlName } = table[TABLE];
+
+        return changes.some((change) => {
+            const image = change.after ?? change.before;
+            const encoded = image === null ? undefined : change.table[TABLE].encode(image);
+
+            return (
+                change.table[TABLE].sqlName === sqlName &&
+                key.every((name) => JsonValue.equals(encoded?.[name] ?? null, row[name] ?? null))
+            );
+        });
+    }
+
     /** Revert active layers, apply server or queue updates, drop reflected ones and re-predict. */
     async rebase<Result>(
         transaction: DatabaseConnection,
-        apply: () => Promise<Result>,
+        apply: (isChanged: ChangeCheck) => Promise<Result>,
         options: {
             /** Why the predictions rebase. */
             readonly reason: RebaseReason;
@@ -922,7 +940,12 @@ export class Prediction {
 
                 // revert every active diff, then run the caller's update and drop unfollowed mutations
                 await transaction.log.asReplica(() => this.#revertAll(transaction, active));
-                const result = await apply();
+                const result = await apply((table, row) =>
+                    [...priorChanges].some(
+                        ([id, changes]) =>
+                            !this.#executed.has(id) && Prediction.#changes(changes, table, row),
+                    ),
+                );
                 const dropped: string[] = [];
                 if (options.drop !== undefined && options.drop.length > 0) {
                     for (const id of options.drop) {
