@@ -83,7 +83,7 @@ export const PolicyDescription = schema.object({
             onDelete: schema.literal("cascade").exactOptional(),
         }),
     ),
-    /** The permission a caller sees the objects' relationships with, `read` by default. */
+    /** The permission a caller sees the objects' relationships with, `grantedBy` by default. */
     relationships: schema.object({ read: AccessName }).exactOptional(),
     /** The scope types the objects live in, any scope when absent. */
     scopes: schema.array(schema.object({ packageId: PackageId, type: AccessName })).exactOptional(),

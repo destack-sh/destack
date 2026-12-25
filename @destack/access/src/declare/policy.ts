@@ -509,7 +509,7 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly permissions: Readonly<Record<Name, AccessExpression>>;
     /** The permission to bind roles on an object and grant relations without a separate one. */
     readonly grantedBy?: NoInfer<Name>;
-    /** The permission a caller sees the objects' relationships with, `read` by default. */
+    /** The permission a caller sees the objects' relationships with, `grantedBy` by default. */
     readonly relationships?: { readonly read: NoInfer<Name> };
     /** Permissions owner roles leave out, granted only by their expressions and listing roles. */
     readonly reserved?: readonly NoInfer<Name>[];

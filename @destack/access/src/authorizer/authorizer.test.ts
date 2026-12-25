@@ -2559,6 +2559,133 @@ test("allow remarks by parent access", async () => {
     expect(queried.map((row) => row.id)).toEqual(["r1", "r2"]);
 });
 
+/** Albums that their owner manages and their editor reads. */
+const album = new Policy(module1.package, {
+    name: "album",
+    relations: {
+        owner: { subjects: [principal.user], grantedBy: null },
+        editor: { subjects: [principal.user], grantedBy: null },
+    },
+    permissions: { read: union(relation("owner"), relation("editor")), manage: relation("owner") },
+    reserved: ["read", "manage"],
+    grantedBy: "manage",
+});
+
+/** Pictures in an album, read by a guest as well, that grant nothing of their own. */
+const picture = new Policy(module1.package, {
+    name: "picture",
+    relations: {
+        parent: { subjects: [album], grantedBy: null },
+        guest: { subjects: [principal.user], grantedBy: null },
+    },
+    permissions: { read: union(through("parent", "read"), relation("guest")) },
+    reserved: ["read"],
+});
+
+/** The album rows. */
+const albums = defineTable("visibility_album", {
+    id: text("id").primaryKey(),
+    scope: text("scope").notNull(),
+    owner: text("owner").notNull(),
+    editor: text("editor").notNull(),
+});
+/** The picture rows. */
+const pictures = defineTable("visibility_picture", {
+    id: text("id").primaryKey(),
+    scope: text("scope").notNull(),
+    parent: text("parent").notNull(),
+    guest: text("guest").notNull(),
+});
+
+test("show relationships by the grant of what an object is in", async () => {
+    // map albums, their pictures, and articles, which are in their scope alone
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "visibility",
+            tables: [...accessTables, spaceTable, albums, pictures, articles],
+        }),
+        { environment, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const people = { scope: Scope.universe.id };
+    const place = { id: "id", scope: "scope", attributes: {} };
+    const authorizer = new Authorizer(
+        [space, album, picture, article, remark],
+        [
+            ...mappings.filter((mapping) => mapping.policy === space),
+            {
+                ...place,
+                policy: album,
+                table: albums,
+                relations: {
+                    owner: { column: "owner", ...people },
+                    editor: { column: "editor", ...people },
+                },
+            },
+            {
+                ...place,
+                policy: picture,
+                table: pictures,
+                relations: { parent: { column: "parent" }, guest: { column: "guest", ...people } },
+            },
+            hostMapping(article, articles),
+        ],
+    );
+
+    // give ada an album that eve edits, with a picture that max is a guest of, and max articles
+    const access = new TestAccess(database, environment);
+    const personal = space.reference(Scope.universe.id, "personal");
+    await access.replicateScope(personal, space);
+    await access.replicateOwner(personal, userSubject("sam"), 0);
+    await database
+        .insert(albums)
+        .values([{ id: "album", scope: "personal", owner: "ada", editor: "eve" }]);
+    await database
+        .insert(pictures)
+        .values([{ id: "picture", scope: "personal", parent: "album", guest: "max" }]);
+    await database.insert(articles).values([
+        { id: "max", scope: "personal", owner: "max" },
+        { id: "sam", scope: "personal", owner: "sam" },
+        { id: "global", scope: Scope.universe.id, owner: "max" },
+    ]);
+
+    // ask each person whether they see who the others are
+    const snapshot = database.snapshot();
+    const ask = async (id: string, target: ObjectReference) => {
+        const caller = AccessContext.of(Caller.of(userSubject(id)), 1000);
+        const asking = await authorizer.resolve(snapshot, target.scope, caller);
+        const { isAllowed, missing } = await authorizer.checkVisibility(snapshot, target, asking);
+
+        return isAllowed ? "shown" : `${missing?.type}.${missing?.name}`;
+    };
+    const inAlbum = picture.reference("personal", "picture");
+    const answers = {
+        owner: await ask("ada", inAlbum),
+        editor: await ask("eve", inAlbum),
+        guest: await ask("max", inAlbum),
+        stranger: await ask("bob", inAlbum),
+        spaceOwner: await ask("sam", article.reference("personal", "sam")),
+        spaceOwnerUnread: await ask("sam", article.reference("personal", "max")),
+        reader: await ask("max", article.reference("personal", "max")),
+        nowhere: await ask("max", article.reference(Scope.universe.id, "global")),
+    };
+
+    // show them to whoever reads the object and may grant what it is in
+    expect(answers).toEqual({
+        owner: "shown",
+        editor: "album.manage",
+        guest: "album.manage",
+        stranger: "picture.read",
+        spaceOwner: "shown",
+        spaceOwnerUnread: "article.read",
+        reader: "space.manage",
+        nowhere: "universe.grant",
+    });
+});
+
 test("prefetch parent targets in bulk when filtering remarks", async () => {
     await using simulation = testSimulation();
     const environment = simulation.environment("access");

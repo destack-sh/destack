@@ -840,6 +840,55 @@ export class Authorizer {
         return decision;
     }
 
+    /** Decide whether a caller sees everyone's relationships on an object, else what it lacks. */
+    async checkVisibility(
+        snapshot: Snapshot,
+        target: ObjectReference,
+        access: Access,
+    ): Promise<{ readonly isAllowed: boolean; readonly missing?: PermissionReference }> {
+        // require to read each object up to the first whose type has the permission to see them
+        const seen = new Set<string>();
+        for (let object: ObjectReference | undefined = target; object !== undefined;) {
+            const policy = this.schema.find(object);
+            const key = ObjectReference.key(object);
+            const name = policy?.visibility ?? "read";
+            const permission = { packageId: object.packageId, type: object.type, name };
+            if (policy === undefined || seen.has(key) || !this.schema.declares(permission)) {
+                return { isAllowed: false };
+            } else if (!(await this.check(snapshot, permission, object, access)).isAllowed) {
+                return { isAllowed: false, missing: permission };
+            } else if (policy.visibility !== undefined) {
+                return { isAllowed: true };
+            }
+
+            // go on to what it is in
+            seen.add(key);
+            object = await this.#container(snapshot, object, access);
+        }
+
+        return { isAllowed: false };
+    }
+
+    /** Read what an object is in: its parent, else its scope, none in the universe. */
+    async #container(
+        snapshot: Snapshot,
+        object: ObjectReference,
+        access: Access,
+    ): Promise<ObjectReference | undefined> {
+        // read the parent its row refers to
+        const mapping = this.schema.requireMapping(object);
+        const [row] =
+            mapping.relations["parent"] === undefined
+                ? []
+                : await TableMapping.read(snapshot, mapping, object.scope, [object.id]);
+        const parent =
+            row === undefined
+                ? undefined
+                : await this.schema.related(snapshot, mapping, "parent", row);
+
+        return parent ?? access.scopes.find((scope) => scope.id === object.scope);
+    }
+
     /** Decide a permission on one object from its row. */
     async #check(
         snapshot: Snapshot,
