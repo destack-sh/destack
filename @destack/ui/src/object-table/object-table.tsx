@@ -1,7 +1,13 @@
-import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
+import {
+    type ActionInput,
+    creating,
+    Place,
+    type ObjectRow,
+    type ObjectType,
+} from "@destack/object";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
-import { nth, present } from "@destack/schema";
+import { JsonValue, nth, present } from "@destack/schema";
 import {
     type Accessor,
     createContext,
@@ -415,19 +421,27 @@ export interface ObjectTableValueProperties {
 
 /** Render a field's value as the select that sets it, or as it is where no menu asks for it. */
 export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.Element {
-    // leave a structure without a list, such as hours, to the inputs of the object's page
-    const isAsked = () => {
+    // find the input that sets it, none for a structure without a list, such as hours
+    const input = () => {
         const { object, row, name } = properties;
-        const input = object.isSettable(name, [row])
+        const found = object.isSettable(name, [row])
             ? object.setter(name).inputs.find((each) => each.name === name)
             : undefined;
 
-        return input?.isAsked === true;
+        return found?.isAsked === true ? found : undefined;
+    };
+
+    // take its value from the row
+    const values = (asked: ActionInput) => {
+        const { object, row, name } = properties;
+        const value = object.setter(name).call?.current(asked, JsonValue.object(row), object);
+
+        return value === undefined ? undefined : [value];
     };
 
     return (
         <Show
-            when={isAsked()}
+            when={input()}
             fallback={
                 <ObjectFieldValue
                     object={properties.object}
@@ -437,13 +451,16 @@ export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.El
                 />
             }
         >
-            <ActionSelect
-                action={properties.object.setter(properties.name)}
-                placeholder={ABSENT}
-                variant="ghost"
-                size="sm"
-                xstyle={[tableControl.cell, styles.value]}
-            />
+            {(asked) => (
+                <ActionSelect
+                    action={properties.object.setter(properties.name)}
+                    values={values(asked())}
+                    placeholder={ABSENT}
+                    variant="ghost"
+                    size="sm"
+                    xstyle={[tableControl.cell, styles.value]}
+                />
+            )}
         </Show>
     );
 }

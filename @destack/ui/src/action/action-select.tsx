@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import type { Action, ActionInputs, Choice } from "@destack/object";
 import type { IconName } from "@destack/icon";
+import type { JsonValue } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { color, weight } from "@destack/theme/tokens.stylex";
@@ -49,6 +50,8 @@ export interface ActionSelectProperties<Inputs extends ActionInputs = ActionInpu
 > {
     /** The action, which asks for one input. */
     readonly action: Action<Inputs>;
+    /** The values it has where the caller shows them, followed from its objects by default. */
+    readonly values?: readonly JsonValue[] | undefined;
     /** What it shows while it has no value, the action's title by default. */
     readonly placeholder?: string;
     /** The icon before a value without its own and before the placeholder, none by default. */
@@ -65,7 +68,15 @@ export function ActionSelect<Inputs extends ActionInputs>(
 ): JSX.Element {
     // follow the action where the button stands
     const locale = useLocale();
-    const rest = omit(properties, "action", "placeholder", "icon", "children", "finalFocus");
+    const rest = omit(
+        properties,
+        "action",
+        "values",
+        "placeholder",
+        "icon",
+        "children",
+        "finalFocus",
+    );
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
@@ -76,8 +87,11 @@ export function ActionSelect<Inputs extends ActionInputs>(
     });
     const own = useAction(() => {
         const element = button();
+        const { action, values } = properties;
 
-        return element === undefined ? undefined : { action: properties.action, element };
+        return element === undefined
+            ? undefined
+            : { action, element, ...(values === undefined ? {} : { values }) };
     });
 
     // show what it is set to, that its objects differ, else what stands for nothing
