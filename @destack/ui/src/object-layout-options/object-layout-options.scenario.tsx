@@ -1,6 +1,6 @@
 import { none } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, type Layout } from "@destack/object";
+import { defineObject, field, Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { schema } from "@destack/schema";
@@ -56,13 +56,13 @@ const note = defineObject(
 );
 
 /** The notes by priority, as a list, showing when each is due. */
-const VIEW: Layout = {
+const VIEW = Layout.of({
     name: "priorities",
     title: t.context("title")`Notes by priority`,
     groupBy: ["priority"],
     display: { kind: "list" },
     fields: ["dueOn"],
-};
+});
 
 /** A layout of notes the person arranged, its options open. */
 export const objectLayoutOptionsNotes = defineScenario({

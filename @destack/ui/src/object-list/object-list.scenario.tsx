@@ -1,3 +1,4 @@
+import { none } from "@destack/access";
 import * as style from "@destack/style";
 import { Icon } from "../icon/index.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -8,13 +9,13 @@ import {
     field,
     nested,
     orderable,
-    type Layout,
+    Layout,
 } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { color, radius, stroke } from "@destack/theme/tokens.stylex";
-import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/view";
+import { createSignal, type JSX, omit, onCleanup, useActions, useLocale } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
@@ -56,6 +57,7 @@ const styles = style.create({
         borderRadius: radius[4],
         overflow: "hidden",
     },
+    tall: { height: "44rem" },
     ends: { display: "flex", height: "7rem" },
     width: (width: string) => ({ width }),
 });
@@ -171,22 +173,22 @@ const MANY: readonly Note[] = Array.from({ length: 10_000 }, (_, index) => ({
 }));
 
 /** The notes by stage, as a list. */
-const VIEW: Layout = {
+const VIEW = Layout.of({
     name: "stages",
     title: t.context("title")`Notes by stage`,
     groupBy: ["stage"],
     hasEmptyGroups: true,
     children: "tree",
     display: { kind: "list" },
-};
+});
 
 /** The layout of one note's row, under its stage. */
-const ENDS_VIEW: Layout = {
+const ENDS_VIEW = Layout.of({
     name: "all",
     title: t.context("title")`Notes`,
     groupBy: ["stage"],
     display: { kind: "list" },
-};
+});
 
 /** Create a note, taking the values of the group it starts in. */
 const createNote = defineAction({
@@ -425,6 +427,104 @@ export const objectListMany = defineScenario({
     name: "many",
     layout: "padded",
     render: () => <OpenedNotes notes={MANY} />,
+});
+
+/** The day the chores are drawn on. */
+const TODAY = "2026-10-15";
+
+/** A chore due on a day. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            /** What the chore is. */
+            title: field.string().labeled(t.context("label")`title`),
+            /** When the chore is due. */
+            dueOn: field
+                .date()
+                .optional()
+                .labeled(t.context("label")`due`),
+        },
+        access: { permissions: { write: none() } },
+    },
+    (method) => ({ update: method.update({ fields: ["title", "dueOn"] }) }),
+);
+
+/** The chores grouped by due date. */
+const CHORES_VIEW = Layout.of({
+    name: "due",
+    title: t.context("title")`Chores`,
+    groupBy: [{ field: "dueOn", by: "relative" }],
+    orderBy: { dueOn: "asc" },
+    display: { kind: "list" },
+});
+
+/** The chores in due order. */
+const CHORES = [
+    ["Pay the rent", "2026-08-31"],
+    ["Order filters", "2026-10-03"],
+    ["Call the plumber", "2026-10-10"],
+    ["Water the plants", "2026-10-14"],
+    ["Take out the bins", "2026-10-15"],
+    ["Clean the oven", "2026-10-15"],
+    ["Return the books", "2026-10-16"],
+    ["Wash the car", "2026-10-19"],
+    ["Service the boiler", "2026-10-28"],
+    ["Paint the fence", "2027-04-12"],
+    ["Sort the attic", null],
+].map(([title, dueOn], index) => ({
+    id: `chore-${String(index)}`,
+    scope: Scope.universe.id,
+    title: present(title, "the title of a chore"),
+    dueOn: dueOn ?? null,
+}));
+
+/** Render the chores under the times they are due. */
+function Chores(): JSX.Element {
+    // split the chores by day
+    const locale = useLocale();
+    const list = new ObjectListState({
+        object: chore,
+        layout: () => CHORES_VIEW,
+        groups: () => Layout.split(CHORES_VIEW, CHORES, TODAY, locale()),
+        onLayoutChange: () => {},
+    });
+
+    return (
+        <div {...style.attrs(styles.frame, styles.tall)}>
+            <ObjectList state={list}>
+                <ObjectListViewport>
+                    <ObjectListRows
+                        state={list}
+                        heading={(section) => (
+                            <ObjectListGroupHeader state={list} {...section}>
+                                <ObjectListGroupTitle />
+                                <ObjectListGroupCount />
+                            </ObjectListGroupHeader>
+                        )}
+                    >
+                        {(cell) => (
+                            <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
+                                <ObjectListItemTitle>{cell.item.title}</ObjectListItemTitle>
+                                <ObjectListItemMeta>{cell.item.dueOn}</ObjectListItemMeta>
+                            </ObjectListItem>
+                        )}
+                    </ObjectListRows>
+                </ObjectListViewport>
+            </ObjectList>
+        </div>
+    );
+}
+
+/** Chores grouped by due date. */
+export const objectListPeriods = defineScenario({
+    of: ObjectList,
+    name: "periods",
+    layout: "padded",
+    render: Chores,
 });
 
 /** Fold the ideas, leaving their heading. */

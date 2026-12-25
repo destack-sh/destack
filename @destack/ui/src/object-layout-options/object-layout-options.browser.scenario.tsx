@@ -13,7 +13,11 @@ export const objectLayoutOptionsBoard = defineScenario({
     when: [
         { click: { role: "combobox", name: "Grouping" } },
         {
-            click: { role: "option", name: "No grouping" },
+            click: {
+                role: "option",
+                name: "No grouping",
+                within: { role: "combobox", name: "Grouping" },
+            },
             then: [
                 { texts: { css: "[data-slot=select-value]" }, is: ["No grouping", "No ordering"] },
             ],
@@ -39,13 +43,59 @@ export const objectLayoutOptionsOrdering = defineScenario({
     when: [
         { click: { role: "combobox", name: "Ordering" } },
         {
-            click: { role: "option", name: "Due" },
+            click: {
+                role: "option",
+                name: "Due",
+                within: { role: "combobox", name: "Ordering" },
+            },
             then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "Due"] }],
         },
         { click: { role: "combobox", name: "Ordering" } },
         {
-            click: { role: "option", name: "No ordering" },
+            click: {
+                role: "option",
+                name: "No ordering",
+                within: { role: "combobox", name: "Ordering" },
+            },
             then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "No ordering"] }],
+        },
+    ],
+});
+
+/** Group notes by their due week. */
+export const objectLayoutOptionsPeriod = defineScenario({
+    of: ObjectLayoutOptions,
+    interaction: viewInteraction,
+    name: "period",
+    from: objectLayoutOptionsNotes,
+    parameters: {},
+    when: [
+        { click: { role: "combobox", name: "Grouping" } },
+        {
+            click: {
+                role: "option",
+                name: "Due",
+                within: { role: "combobox", name: "Grouping" },
+            },
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Due", "Relative", "Due"] }],
+        },
+        { click: { role: "combobox", name: "Period" } },
+        {
+            click: {
+                role: "option",
+                name: "Week",
+                within: { role: "combobox", name: "Period" },
+            },
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Due", "Week", "Due"] }],
+        },
+        { click: { role: "combobox", name: "Ordering" } },
+        {
+            click: {
+                role: "option",
+                name: "Priority",
+                within: { role: "combobox", name: "Ordering" },
+            },
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["No grouping", "Priority"] }],
         },
     ],
 });

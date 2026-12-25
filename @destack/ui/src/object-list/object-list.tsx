@@ -245,8 +245,8 @@ const styles = style.create({
         marginInlineStart: space[6],
         backgroundColor: "transparent",
     },
-    // draw the letter without a band
-    letter: {
+    // draw a label without a band
+    label: {
         backgroundColor: "transparent",
         color: color.mutedForeground,
     },
@@ -489,12 +489,18 @@ export class ObjectListState<Row extends ObjectRow> {
                 : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
             onActiveChange: (row) => options.onActiveChange?.(row),
             onMove: move,
-            // allow a group only where the state machines reach it
-            isAllowed: (id, section) =>
-                options.object.allows(
-                    this.row(id),
-                    options.object.defaults(options.layout(), context(), this.group(section)),
-                ),
+            // require a group that accepts the object
+            isAllowed: (id, section) => {
+                const group = this.group(section);
+
+                return (
+                    options.object.isAssignable(options.layout(), group, context()) &&
+                    options.object.allows(
+                        this.row(id),
+                        options.object.defaults(options.layout(), context(), group),
+                    )
+                );
+            },
         });
     }
 
@@ -523,11 +529,18 @@ export class ObjectListState<Row extends ObjectRow> {
         return this.#groups().filter((group) => group.outer === undefined && this.isLetter(group));
     }
 
+    /** Report whether a group is a label. */
+    isLabel(group: ObjectGroup<Row>): boolean {
+        const { object, layout } = this;
+
+        return group.by !== null && object.grouping(layout, group.by).by !== "value";
+    }
+
     /** Report whether a group is a letter. */
     isLetter(group: ObjectGroup<Row>): boolean {
         const { object, layout } = this;
 
-        return group.by !== null && object.grouping(layout, group.by).kind === "initial";
+        return group.by !== null && object.grouping(layout, group.by).by === "initial";
     }
 
     /** Find an object by its identifier. */
@@ -1012,7 +1025,7 @@ interface ObjectListGroupHeaderValue {
         | "object"
         | "layout"
         | "count"
-        | "isLetter"
+        | "isLabel"
         | "isCollapsed"
         | "toggle"
         | "picked"
@@ -1058,7 +1071,7 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
                         bandMarker,
                         styles.band,
                         properties.group.outer !== undefined && styles.inner,
-                        properties.state.isLetter(properties.group) && styles.letter,
+                        properties.state.isLabel(properties.group) && styles.label,
                     )}
                 >
                     {properties.children}
@@ -1068,11 +1081,11 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
     );
 }
 
-/** Render part of a group's heading, hidden for letters. */
+/** Render part of a group's heading. */
 function GroupDetail(properties: { readonly children: JSX.Element }): JSX.Element {
     const heading = useHeading();
 
-    return <Show when={!heading.state.isLetter(heading.group)}>{properties.children}</Show>;
+    return <Show when={!heading.state.isLabel(heading.group)}>{properties.children}</Show>;
 }
 
 /** Render the button that hides a group's objects or shows them. */
@@ -1199,9 +1212,11 @@ export function ObjectListGroupCreate(properties: {
     const heading = useHeading();
     const defaults = () =>
         heading.state.object.defaults(heading.state.layout, context(), heading.group);
+    const isAssignable = () =>
+        heading.state.object.isAssignable(heading.state.layout, heading.group, context());
 
     return (
-        <GroupDetail>
+        <Show when={isAssignable()}>
             <span
                 {...style.attrs(styles.create)}
                 ref={place(() => new Place().with(creating(heading.state.object), defaults))}
@@ -1218,7 +1233,7 @@ export function ObjectListGroupCreate(properties: {
                     )}
                 />
             </span>
-        </GroupDetail>
+        </Show>
     );
 }
 

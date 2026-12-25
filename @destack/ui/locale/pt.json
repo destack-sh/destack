@@ -671,7 +671,11 @@
         "1acdhydrrl282": {
             "source": "Month",
             "context": "option",
-            "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
+            "locations": [
+                "src/event-calendar/state.ts",
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/timeline/header.tsx"
+            ],
             "translation": "Mês"
         },
         "1acil6alkgvws": {
@@ -2469,7 +2473,10 @@
         "204s2az0kx7bx": {
             "source": "Year",
             "context": "option",
-            "locations": ["src/event-calendar/state.ts"],
+            "locations": [
+                "src/event-calendar/state.ts",
+                "src/object-layout-options/object-layout-options.tsx"
+            ],
             "translation": "Ano"
         },
         "20auvhsz2od71": {
@@ -2838,6 +2845,12 @@
             "source": "Medium skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Pele morena"
+        },
+        "25udgzlev3y2e": {
+            "source": "Period",
+            "context": "label",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Período"
         },
         "25w1kqf9oyacd": {
             "source": "View transition",
@@ -3628,7 +3641,11 @@
         "2fxyw67s0obg6": {
             "source": "Day",
             "context": "option",
-            "locations": ["src/event-calendar/state.ts", "src/relative-time/relative-time.tsx"],
+            "locations": [
+                "src/event-calendar/state.ts",
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/relative-time/relative-time.tsx"
+            ],
             "translation": "Dia"
         },
         "2g7t3g6vmh6hq": {
@@ -4335,6 +4352,7 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
             ],
@@ -6066,7 +6084,10 @@
         },
         "3dylt52ardgim": {
             "source": [".input {$count :number}", ".match $count", "one {{chore}}", "* {{chores}}"],
-            "locations": ["src/inspector/list.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/list.browser.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
             "translation": ".input {$count :number} .match $count one {{tarefa}} * {{tarefas}}"
         },
         "3e2dedym5t3sh": {
@@ -7052,6 +7073,12 @@
             "source": "Added {$p0}",
             "locations": ["src/dropzone/dropzone.tsx", "src/tag-field/tag-field.tsx"],
             "translation": "Adicionado: {$p0}"
+        },
+        "3radihd6jccdo": {
+            "source": "Relative",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Relativo"
         },
         "3rap8yfqpaetg": {
             "source": "Second control point",
@@ -8704,7 +8731,10 @@
         "mtomqcfekac1": {
             "source": "Chores",
             "context": "title",
-            "locations": ["src/inspector/list.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/list.browser.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
             "translation": "Tarefas"
         },
         "mx0r1uhtkpn5": {
@@ -9192,7 +9222,11 @@
         "sjjp13y22q6o": {
             "source": "Week",
             "context": "option",
-            "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
+            "locations": [
+                "src/event-calendar/state.ts",
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/timeline/header.tsx"
+            ],
             "translation": "Semana"
         },
         "sp0tmc65t24f": {
