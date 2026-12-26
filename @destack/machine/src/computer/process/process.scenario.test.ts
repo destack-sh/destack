@@ -13,6 +13,9 @@ const READY = join(import.meta.dirname, "test/ready.ts");
 /** A machine program that takes longer to serve than its first caller waits. */
 const SLOW = join(import.meta.dirname, "test/slow.ts");
 
+/** A machine program that never serves and hears no end. */
+const STUCK = join(import.meta.dirname, "test/stuck.ts");
+
 /** A machine program that exits before it serves. */
 const EXIT = join(import.meta.dirname, "test/exit.ts");
 
@@ -139,12 +142,62 @@ test("join a machine that starts longer than its caller waits", async () => {
         first: [
             "INTERNAL_SERVER_ERROR",
             "START_BROKEN",
-            `machine is still starting${dialog}: its log '${machine.log}' ends with 'migrating'`,
+            `machine is still starting${dialog}: stop it with 'destack self stop', its log '${machine.log}' ends with 'migrating'`,
         ],
         starts: 1,
         status: "up",
     });
 
+    await files.remove(directory, { recursive: true });
+});
+
+test("end a machine that does not answer", async () => {
+    // wait shorter for a stop than a person's computer does
+    const host = testHost();
+    const { files, process } = host;
+    const clock = { ...host.clock, timeout: () => host.clock.timeout(STOPPING_MILLISECONDS) };
+    const environment = { ...host, clock };
+    const end = async (program: string) => {
+        // start it, leaving the file of an ended process beside it
+        const directory = await files.makeTemporaryDirectory("process-");
+        await files.writeTextFile(join(directory, `machine.${process.id}.lock`), "");
+        const machine = new MachineProcess(directory, environment);
+        const waiting = new AbortController();
+        const refused = refusal(machine.start(waiting.signal, program, process.executable, false));
+        while (!(await files.exists(join(directory, "started")))) {
+            await host.clock.sleep(POLL_MILLISECONDS);
+        }
+        waiting.abort();
+        await refused;
+
+        // end it, then look for one again
+        const ended = [await machine.end(), await machine.end()];
+        await files.remove(directory, { recursive: true });
+
+        return ended;
+    };
+
+    // expect the first end to stop one that migrates and one that hears nothing
+    expect([await end(SLOW), await end(STUCK)]).toEqual([
+        [true, false],
+        [true, false],
+    ]);
+});
+
+test("refuse to end a process that recorded no identifier", async () => {
+    // hold the lock as a machine of an earlier version does
+    const environment = testHost();
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("process-");
+    const lock = await files.lock(join(directory, LOCK_FILE), "exclusive");
+    const ended = await refusal(new MachineProcess(directory, environment).end());
+    expect(ended).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "STOP_BROKEN",
+        "cannot stop the machine: it does not answer, and its process is unknown",
+    ]);
+
+    await lock.close();
     await files.remove(directory, { recursive: true });
 });
 

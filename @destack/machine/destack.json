@@ -12,6 +12,7 @@
         "src/cloudflare/graph.ts",
         "src/computer/process/test/ready.ts",
         "src/computer/process/test/slow.ts",
+        "src/computer/process/test/stuck.ts",
         "src/computer/process/test/exit.ts"
     ],
     "exports": {

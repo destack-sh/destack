@@ -64,6 +64,9 @@ const LOG_FILE = "machine.log";
 /** The version of the program this process runs. */
 const VERSION = import.meta.destack.package.version;
 
+/** The file a machine locks beside its directory's lock, named by its process identifier. */
+const PROCESS_FILE = /^machine\.(\d+)\.lock$/u;
+
 /** How a machine's start stands once its caller stops waiting. */
 type StartOutcome = "serving" | "exited" | "starting";
 
@@ -182,9 +185,10 @@ export class MachineProcess {
         log: string | undefined,
         start: () => Promise<AbortSignal | undefined>,
     ): Promise<void> {
-        // stop the running machine once the startup lock is ours
+        // stop the running machine once the startup lock is ours, joining one that still starts
         await using _startup = await this.#startup(signal);
-        if ((await this.#running(signal)) !== undefined) {
+        const running = (await this.#running(signal)) ?? (await this.#join(signal));
+        if (running !== undefined) {
             await this.stop();
         }
 
@@ -255,9 +259,115 @@ export class MachineProcess {
         }
     }
 
-    /** Remove the endpoint file, which only a running process publishes. */
-    async unpublish(): Promise<void> {
-        await this.environment.files.remove(join(this.directory, ENDPOINT_FILE), { force: true });
+    /** End a machine that has its lock but does not answer, reporting whether there was one. */
+    async end(): Promise<boolean> {
+        // find none where the lock is free
+        if (await this.#isFree()) {
+            return false;
+        }
+
+        // pause the OS supervision, which would start it again
+        const autostart = await Autostart.of(this.directory, this.environment);
+        if (autostart.isSupervised && (await autostart.isRegistered())) {
+            await autostart.stop();
+        }
+
+        // refuse a machine of an earlier version, which recorded no process
+        const holder = await this.#holder();
+        if (holder === undefined && !(await this.#isFree())) {
+            throw MachineError.of(
+                "STOP_BROKEN",
+                "cannot stop the machine: it does not answer, and its process is unknown",
+            );
+        }
+
+        // ask its process to end
+        if (holder !== undefined) {
+            this.environment.process.kill(holder);
+        }
+        try {
+            await this.#awaitStop();
+        } catch (error) {
+            // kill it where it goes on, as one waiting on the system's keychain dialog hears nothing
+            const remaining = await this.#holder();
+            if (!MachineError.is(error, "STOP_BROKEN") || remaining === undefined) {
+                throw error;
+            }
+            this.environment.process.kill(remaining, "SIGKILL");
+            await this.#awaitStop();
+        }
+
+        return true;
+    }
+
+    /** Check whether no machine has the directory's lock. */
+    async #isFree(): Promise<boolean> {
+        // find it free where no machine ever ran
+        const { files } = this.environment;
+        const path = join(this.directory, LOCK_FILE);
+        if (!(await files.exists(path))) {
+            return true;
+        }
+
+        // take it and give it back
+        const lock = await files.tryLock(path, "exclusive");
+        await lock?.close();
+
+        return lock !== undefined;
+    }
+
+    /** Read the identifier of the process that has the directory, absent where none is recorded. */
+    async #holder(): Promise<number | undefined> {
+        for (const [path, id] of await this.#processes()) {
+            // skip a file whose process ended, as the system then freed its lock
+            const lock = await this.environment.files.tryLock(path, "exclusive");
+            if (lock === undefined) {
+                return id;
+            }
+            await lock.close();
+        }
+
+        return undefined;
+    }
+
+    /** List the files of the processes that took the directory, each with its identifier. */
+    async #processes(): Promise<(readonly [path: string, id: number])[]> {
+        const entries = await this.environment.files.readDirectory(this.directory);
+
+        return entries.flatMap(({ name }) => {
+            const id = PROCESS_FILE.exec(name)?.[1];
+
+            return id === undefined ? [] : [[join(this.directory, name), Number(id)] as const];
+        });
+    }
+
+    /** Take the directory for this process until the cleanup closes, refusing a second machine. */
+    async claim(cleanup: AsyncDisposableStack): Promise<void> {
+        // take the directory's lock
+        const { files, process } = this.environment;
+        await this.createDirectory();
+        const lock = await files.tryLock(join(this.directory, LOCK_FILE), "exclusive");
+        if (lock === undefined) {
+            throw MachineError.of(
+                "MACHINE_BLOCKED",
+                "cannot start the Destack machine: already running",
+            );
+        }
+        cleanup.defer(() => lock.close());
+
+        // lock a file with this process's identifier, so a stop finds the process while it lives
+        for (const [path] of await this.#processes()) {
+            await files.remove(path, { force: true });
+        }
+        const path = join(this.directory, `machine.${process.id}.lock`);
+        const identified = await files.lock(path, "exclusive");
+        cleanup.defer(async () => {
+            await identified.close();
+            await files.remove(path, { force: true });
+        });
+
+        // drop the endpoint a stopped process left
+        await files.remove(join(this.directory, ENDPOINT_FILE), { force: true });
     }
 
     /** Write the endpoint file atomically, removing it once the cleanup closes. */
@@ -459,7 +569,7 @@ export class MachineProcess {
             "START_BROKEN",
             outcome === "exited"
                 ? `machine exited while starting: ${output}`
-                : `machine is still starting${dialog}: ${output}`,
+                : `machine is still starting${dialog}: stop it with 'destack self stop', ${output}`,
             { cause },
         );
     }

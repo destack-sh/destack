@@ -1,7 +1,7 @@
 import { BunEnvironment } from "@destack/environment/bun";
 import { schema } from "@destack/schema";
 import { join } from "node:path";
-import { ENDPOINT_FORMAT, LOCK_FILE } from "../endpoint.ts";
+import { ENDPOINT_FORMAT } from "../endpoint.ts";
 import { MachineProcess } from "../process.ts";
 
 /** How long the fixture migrates before it serves, past its first caller's wait. */
@@ -19,13 +19,8 @@ const directory = schema.string().parse(environment.process.variables["DESTACK_D
 /** The endpoint's removal once the fixture ends. */
 await using cleanup = new AsyncDisposableStack();
 
-/** The directory's lock, which the fixture takes as a machine does. */
-const lock = await environment.files.tryLock(join(directory, LOCK_FILE), "exclusive");
-// fail while another machine holds it
-if (lock === undefined) {
-    throw new Error("cannot start the machine: already running");
-}
-cleanup.defer(() => lock.close());
+// take the directory as a machine does
+await new MachineProcess(directory, environment).claim(cleanup);
 
 // log and record the start, then migrate for a while
 environment.process.stderr.writeSync("migrating\n");

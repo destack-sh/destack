@@ -1264,24 +1264,13 @@ export class Computer implements AsyncDisposable {
         base: ComputerOptions["environment"],
         configuration = Computer.configure(base),
     ): Promise<void> {
-        // take the directory's database exclusively
+        // take the directory exclusively, so clients find no machine until this one publishes
         const { port } = configuration;
         const { files } = base;
         const machineProcess = new MachineProcess(configuration.directory, base);
-        await machineProcess.createDirectory();
-        const directory = await files.realPath(configuration.directory);
         await using cleanup = new AsyncDisposableStack();
-        const lock = await files.tryLock(join(directory, LOCK_FILE), "exclusive");
-        if (!lock) {
-            throw MachineError.of(
-                "MACHINE_BLOCKED",
-                "cannot start the Destack machine: already running",
-            );
-        }
-        cleanup.defer(() => lock.close());
-
-        // drop the endpoint a stopped process left, so clients find no machine until this one publishes
-        await machineProcess.unpublish();
+        await machineProcess.claim(cleanup);
+        const directory = await files.realPath(configuration.directory);
 
         // record the process's telemetry from its start: in its own log, and in its owner's home once enrolled
         let running: Computer | undefined;
