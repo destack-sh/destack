@@ -81,7 +81,7 @@ const SECOND_MILLISECONDS = 1000;
 /**
  * How long the machine may take in each state of a sign-in that waits for it, in milliseconds.
  *
- * Starting sends one request to the universe, of 30 seconds at most, with as much time again.
+ * Starting sends up to two requests that take seconds, and fails after 35 on a silent universe.
  * Finishing waits a minute for the machine to serve and one for the home's place.
  * The other two minutes are for its requests, about ten that take seconds together.
  */
