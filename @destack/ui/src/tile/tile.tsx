@@ -9,7 +9,7 @@ import { type ElementProperties, renderElement } from "../render/index.ts";
 import { plateFill } from "./plate.ts";
 import { plate } from "./plate.stylex.ts";
 
-/** The width of a tile: its media, with room for a title of about twelve characters. */
+/** The most width of a tile: its media, with room for a title of about twelve characters. */
 const TILE_WIDTH = `calc(2 * ${size[4]})`;
 
 /** The size of a tile's media: its icon with a fifth of the plate around it. */
@@ -20,13 +20,21 @@ const ICON_SIZE = `calc(${MEDIA_SIZE} * 3 / 5)`;
 
 /** The styles of a tile and its parts. */
 const styles = style.create({
-    // start the title at the icon's edge
+    // start each tile at a column of its own
+    group: {
+        display: "grid",
+        gridTemplateColumns: `repeat(auto-fill, ${TILE_WIDTH})`,
+        alignItems: "start",
+        justifyItems: "start",
+        gap: space[2],
+    },
+    // wrap the media and the title closely
     tile: {
         display: "grid",
         justifyItems: "start",
         gap: space[2],
         boxSizing: "border-box",
-        inlineSize: TILE_WIDTH,
+        maxInlineSize: TILE_WIDTH,
         padding: space[2],
         borderRadius: radius[4],
         color: color.foreground,
@@ -72,6 +80,11 @@ export type TileElementProperties<Element extends HTMLElement> = Omit<
 /** The properties of a tile, a link's attributes included. */
 export type TileProperties = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "class"> &
     ElementProperties;
+
+/** Render tiles in columns, wrapped into rows. */
+export function TileGroup(properties: TileElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "tile-group", properties, styles.group);
+}
 
 /** Render a tile that opens what it shows, such as an app: its media over its title. */
 export function Tile(properties: TileProperties): JSX.Element {
