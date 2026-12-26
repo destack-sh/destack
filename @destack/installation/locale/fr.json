@@ -161,11 +161,6 @@
             "locations": ["src/object/installation.ts"],
             "translation": "actuel"
         },
-        "1zo1knyriqlmy": {
-            "source": "Set the app's settings to open it.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Définis les réglages de l'app pour l'ouvrir."
-        },
         "23iohwd5fqpe5": {
             "source": "build",
             "context": "label",
@@ -198,6 +193,11 @@
             "source": "Could not uninstall {$objects}",
             "locations": ["src/object/installation.ts"],
             "translation": "Impossible de désinstaller {$objects}"
+        },
+        "2d79rasdetgmm": {
+            "source": "Fill in the app’s settings to open it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Remplis les réglages de l’app pour l’ouvrir."
         },
         "2deiqcpe4hxpd": {
             "source": "Uninstall",
@@ -296,6 +296,11 @@
             "locations": ["src/object/transfer.ts"],
             "translation": "Terminer"
         },
+        "2ujc11vbxrma1": {
+            "source": "The app could not be updated.",
+            "locations": ["src/error/error.ts"],
+            "translation": "L’app n’a pas pu être mise à jour."
+        },
         "2y7so7vemytqy": {
             "source": [
                 ".input {$count :number}",
@@ -305,6 +310,12 @@
             ],
             "locations": ["src/object/git.ts"],
             "translation": ".input {$count :number} .match $count one {{stockage Git}} * {{stockages Git}}"
+        },
+        "2yzwjflo7rhwc": {
+            "source": "Update itself",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Se mettre à jour"
         },
         "2z42all0lzufw": {
             "source": "Remove the files from {$objects}?",
@@ -522,11 +533,6 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{restauration}} * {{restaurations}}"
-        },
-        "eyddo8gp0r30": {
-            "source": "An update of the app is blocked.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Une mise à jour de l’application est bloquée."
         },
         "g0htjesqnk0y": {
             "source": [

@@ -161,11 +161,6 @@
             "locations": ["src/object/installation.ts"],
             "translation": "huidig"
         },
-        "1zo1knyriqlmy": {
-            "source": "Set the app's settings to open it.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Stel de instellingen van de app in om hem te openen."
-        },
         "23iohwd5fqpe5": {
             "source": "build",
             "context": "label",
@@ -198,6 +193,11 @@
             "source": "Could not uninstall {$objects}",
             "locations": ["src/object/installation.ts"],
             "translation": "{$objects} kon niet worden gedeïnstalleerd"
+        },
+        "2d79rasdetgmm": {
+            "source": "Fill in the app’s settings to open it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Vul de instellingen van de app in om die te openen."
         },
         "2deiqcpe4hxpd": {
             "source": "Uninstall",
@@ -296,6 +296,11 @@
             "locations": ["src/object/transfer.ts"],
             "translation": "Voltooien"
         },
+        "2ujc11vbxrma1": {
+            "source": "The app could not be updated.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De app kon niet worden bijgewerkt."
+        },
         "2y7so7vemytqy": {
             "source": [
                 ".input {$count :number}",
@@ -305,6 +310,12 @@
             ],
             "locations": ["src/object/git.ts"],
             "translation": ".input {$count :number} .match $count one {{Git-opslag}} * {{Git-opslagen}}"
+        },
+        "2yzwjflo7rhwc": {
+            "source": "Update itself",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Zichzelf bijwerken"
         },
         "2z42all0lzufw": {
             "source": "Remove the files from {$objects}?",
@@ -522,11 +533,6 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{herstel}} * {{herstellingen}}"
-        },
-        "eyddo8gp0r30": {
-            "source": "An update of the app is blocked.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Een update van de app is geblokkeerd."
         },
         "g0htjesqnk0y": {
             "source": [

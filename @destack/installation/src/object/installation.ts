@@ -50,6 +50,7 @@ import {
     presentable,
     Report,
     shareable,
+    StepText,
     SYNCED,
     type ObjectOf,
     type Resource,
@@ -73,7 +74,7 @@ import {
 import { DeclarationReference } from "@destack/package/declare";
 import { Plan } from "@destack/resource";
 import { Failure, type FamilyError } from "@destack/error";
-import { canonicalize, Digest, type Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { space, Space } from "@destack/account/object";
 import type { StackClient } from "../client/client.ts";
@@ -290,6 +291,14 @@ export const InstallationPlan = schema.object({
             state: schema.enum(APPROVAL_STATES),
         })
         .nullable(),
+    /** What it lets the application do, in words, absent from an earlier engine. */
+    requests: schema.array(StepText).exactOptional(),
+    /** What it deletes for good, in words, absent from an earlier engine. */
+    deletions: schema.array(StepText).exactOptional(),
+    /** The version it rolls out, absent for a build or from an earlier engine. */
+    version: Version.exactOptional(),
+    /** The version that serves now, absent before one does or from an earlier engine. */
+    current: Version.exactOptional(),
 });
 /** A plan waiting for approval on an installation. */
 export type InstallationPlan = schema.Infer<typeof InstallationPlan>;
@@ -445,7 +454,12 @@ export const installation = defineObject(
         },
         access: {
             represents: principal.installation,
-            attributes: { scope: "string", rollout: "string" },
+            attributes: {
+                scope: "string",
+                rollout: "string",
+                "version-type": "string",
+                "version-id": "string",
+            },
             permissions: {
                 read: union(through("scope", "read"), relation("machine")),
                 list: union(through("scope", "list"), member(), relation("machine")),
@@ -477,7 +491,10 @@ export const installation = defineObject(
                     "trust",
                 ],
             },
-            descriptions: { open: t.context("option")`Open apps` },
+            descriptions: {
+                open: t.context("option")`Open apps`,
+                apply: t.context("option")`Update itself`,
+            },
             reserved: ["replicate", "run"],
             elevated: { purge: sudo },
         },
