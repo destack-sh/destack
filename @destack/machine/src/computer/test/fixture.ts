@@ -15,7 +15,7 @@ export const NEXT_RELEASE = {
 } as const;
 
 /** The fixture packages only scenarios install, which no template ships. */
-export const SCENARIO_FIXTURES = ["binder", "journal", "mention", "regional"] as const;
+export const SCENARIO_FIXTURES = ["binder", "journal", "mention", "regional", "sticker"] as const;
 
 /** A fixture package below the machine's tests, which tests build, publish and import. */
 export class TestFixture {

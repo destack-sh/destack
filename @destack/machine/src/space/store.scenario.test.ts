@@ -201,6 +201,78 @@ test("refuse untracked reads", async () => {
     });
 });
 
+test("serve the others beside an app that breaks their types", async () => {
+    // install the journal in a team space, beside stickers that break the types of every app
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const login = await home.signIn(OWNER_EMAIL);
+    const space = await home.space(login.id, world.owner.account, "team");
+    const journal = await TestDistribution.fixture("journal");
+    const stickers = await TestDistribution.fixture("sticker");
+    await home.publish(TestDistribution.imageOf("journal"));
+    await home.publish(TestDistribution.imageOf("sticker"));
+    await home.install(login.id, space, journal, "journal");
+    await home.ready(space);
+    const installing = await refusal(home.install(login.id, space, stickers, "sticker"));
+
+    // read what the space serves of each app
+    const served = await home.machine.space(space);
+    const read = async () => {
+        const store = await served.store();
+        const rows = await served.database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { scope: space }, orderBy: { name: "asc" } });
+
+        return {
+            isServed: store.objects.some((type) => type.same(entry)),
+            reasons: rows
+                .filter(({ name }) => ["journal", "mention", "sticker"].includes(name))
+                .map((row) => [row.name, causeOf(installation, row).reason]),
+            health: served.health.status,
+        };
+    };
+    const beside = await read();
+    const captured = world.telemetry.take().length;
+
+    // install another app beside them, then uninstall the stickers
+    const mention = await TestDistribution.fixture("mention");
+    await home.publish(TestDistribution.imageOf("mention"));
+    await home.install(login.id, space, mention, "mention");
+    const next = await read();
+    const service = await home.installations(login.id, space);
+    const until = async (isDone: (state: Awaited<ReturnType<typeof read>>) => boolean) => {
+        const deadline = home.clock.timeout(READY_MILLISECONDS);
+        await world.simulation.wait(
+            served.database.log.waitUntil(async () => isDone(await read()), deadline),
+        );
+
+        return await read();
+    };
+    const rows = await service.installation.findMany({ scope: space });
+    const bad = present(
+        rows.find(({ name }) => name === "sticker"),
+        "the stickers' installation",
+    );
+    await service.installation.delete({ scope: space, id: bad.id });
+    const left = await until(({ reasons }) => reasons.length === 2);
+
+    // refuse the stickers alone, and serve the apps before and after them
+    const [journalServed, mentionServed] = [
+        ["journal", null],
+        ["mention", null],
+    ];
+    const refused = ["sticker", "Refused"];
+    const up = { isServed: true, health: "up" };
+    expect({ installing: installing[1], captured, beside, next, left }).toEqual({
+        installing: "INSTALLATION_BLOCKED",
+        captured: 1,
+        beside: { ...up, reasons: [journalServed, refused] },
+        next: { ...up, reasons: [journalServed, mentionServed, refused] },
+        left: { ...up, reasons: [journalServed, mentionServed] },
+    });
+});
+
 /** Read the revision an installation's rollout targets. */
 async function targeted(database: DatabaseConnection, id: Identifier<"installation">) {
     const row = await database

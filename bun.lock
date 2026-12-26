@@ -852,6 +852,19 @@
         "@destack/package": "workspace:*",
       },
     },
+    "@destack/machine/tests/fixture/sticker": {
+      "name": "@example/sticker",
+      "dependencies": {
+        "@destack/access": "workspace:*",
+        "@destack/account": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/schema": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/package": "workspace:*",
+      },
+    },
     "@destack/mcp": {
       "name": "@destack/mcp",
       "dependencies": {
@@ -2070,6 +2083,8 @@
     "@example/regional": ["@example/regional@workspace:@destack/machine/tests/fixture/regional"],
 
     "@example/starter": ["@example/starter@workspace:@destack/cli/tests/fixture/starter"],
+
+    "@example/sticker": ["@example/sticker@workspace:@destack/machine/tests/fixture/sticker"],
 
     "@example/viewer": ["@example/viewer@workspace:@destack/cli/tests/fixture/viewer"],
 

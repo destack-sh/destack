@@ -651,6 +651,10 @@
                     "name": "@destack/machine-start-fixture"
                 },
                 {
+                    "directory": "@destack/machine/tests/fixture/sticker",
+                    "name": "@example/sticker"
+                },
+                {
                     "directory": "@destack/cli/tests/fixture/greeter",
                     "name": "@example/greeter",
                     "description": "Say a greeting."
@@ -798,6 +802,7 @@
                 "@example/mention": "app",
                 "@example/regional": "app",
                 "@destack/machine-start-fixture": "app",
+                "@example/sticker": "app",
                 "@example/greeter": "app",
                 "@example/notebooks": "app",
                 "@example/starter": "app",
