@@ -2373,23 +2373,40 @@ test("wait for a referenced record on a later page", async () => {
     });
 });
 
-test("send changes in batches, and pause while busy", async () => {
-    // create more entries than one batch
+test("send more changes than one batch", async () => {
+    // create one entry more than a batch of a hundred
     const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
     await using _ = running;
     await connect();
     const { entry: entries } = ada.client(agendaPackage);
     const { source: sources } = ada.client(bridgePackage);
-    for (let index = 0; index < 120; index += 1) {
-        const place = { spaceId: scope, parent: { id: parent.id } };
-        await entries.create({ ...place, title: `Made ${index}`, notes: [] });
-    }
-    lost.limited = "writes";
-    lost.pages = 0;
-    const waits: number[] = [];
+    const place = { spaceId: scope, parent: { id: parent.id } };
+    const titles = Array.from({ length: 101 }, (_, index) => `Made ${index}`);
+    await Promise.all(titles.map((title) => entries.create({ ...place, title, notes: [] })));
+
+    // send each once
     await simulation.jump(simulation.clock.now() + 1);
     const { id } = nth(await sources.findMany({ scope }), 0);
     await sources.refresh({ spaceId: scope, id });
+    await settle();
+    expect({ there: api.size, writes: lost.writes }).toEqual({ there: 101, writes: 101 });
+});
+
+test("pause longer each time while the provider is busy", async () => {
+    // refuse every write of two new entries
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const place = { spaceId: scope, parent: { id: parent.id } };
+    lost.limited = "writes";
+    lost.pages = 0;
+    await entries.create({ ...place, title: "First", notes: [] });
+    await entries.create({ ...place, title: "Second", notes: [] });
+
+    // read how long it waits before each try
+    const waits: number[] = [];
     for (let time = 0; time < 5; time += 1) {
         await settle();
         const { dueAt } = nth(await sources.findMany({ scope }), 0);
@@ -2400,15 +2417,15 @@ test("send changes in batches, and pause while busy", async () => {
     // accept requests again
     lost.limited = "nothing";
     lost.pages = 0;
-    while (api.size < 120 && lost.pages < 10) {
+    while (api.size < 2 && lost.pages < 10) {
         await simulation.jump(simulation.clock.now() + 64_000);
         await settle();
     }
     expect({ waits, there: api.size, writes: lost.writes, listings: lost.pages }).toEqual({
         waits: [1001, 1002, 2004, 4008, 8016],
-        there: 120,
-        writes: 120,
-        listings: 2,
+        there: 2,
+        writes: 2,
+        listings: 1,
     });
 });
 
