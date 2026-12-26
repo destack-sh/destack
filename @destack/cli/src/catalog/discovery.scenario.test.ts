@@ -76,6 +76,45 @@ test("describe each space once", async () => {
     expect(reads).toEqual(["store", "listing", "listing"]);
 });
 
+test("list the commands on a computer nobody signed in on", async () => {
+    // sign the owner out of a computer whose partition refuses until its machine enrolls
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    await terminal.run(["logout"]);
+    const { loopback } = terminal.device;
+    const connect = loopback.connection.bind(loopback);
+    vi.spyOn(loopback, "connection").mockImplementation((path, scope, partition) => {
+        if (partition !== undefined) {
+            throw MachineError.unenrolled("storing checkouts");
+        }
+
+        return connect(path, scope);
+    });
+
+    // print the help, the first line a person runs
+    const { version } = import.meta.destack.package;
+    expect(await terminal.run(["--help"])).toEqual({
+        code: 0,
+        error: "",
+        output: [
+            `Destack ${version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
+            "",
+            "Usage: destack <command>",
+            "",
+            "  you       login  logout  whoami  status  mcp  self  completion",
+            "  spaces    switch  search  batch",
+            "  apps      open",
+            "  share     invitations",
+            "  build     new  add  remove  upgrade  dev  check  fix  test  build  publish",
+            "            git",
+            "  settings  setting",
+            "",
+            "  -h, --help              Show help",
+            "",
+        ].join("\n"),
+    });
+});
+
 test("close every store's connection after the machine's partition refuses", async () => {
     // describe the stores while the machine's partition refuses its connection
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
