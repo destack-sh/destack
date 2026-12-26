@@ -2,11 +2,10 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
-import type { SwatchName } from "@destack/style";
 import { type JSX, omit } from "@destack/view";
-import { icons, weights } from "../icon/icons.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { plateFill } from "./plate.ts";
+import { type PlateProperties, usePlate } from "./plate.ts";
 import { plate } from "./plate.stylex.ts";
 
 /** The most width of a tile: its media, with room for a title of about twelve characters. */
@@ -59,10 +58,6 @@ const styles = style.create({
         boxShadow: `inset 0 0 0 ${stroke.border} ${plate.ring}`,
         [icons.size]: ICON_SIZE,
     },
-    // thicken a glyph on a color
-    heavier: {
-        [icons.weight]: weights.tile,
-    },
     title: {
         maxInlineSize: "100%",
         overflow: "hidden",
@@ -92,18 +87,17 @@ export function Tile(properties: TileProperties): JSX.Element {
     return renderElement("a", "tile", properties, styles.tile);
 }
 
-/** The properties of a tile's media: its element's, and the hue its plate fills with. */
-export type TileMediaProperties = TileElementProperties<HTMLSpanElement> & {
-    /** The hue the plate fills with, such as its app's, else none. */
-    readonly color?: SwatchName | undefined;
-};
+/** The properties of a tile's media: its element's, and what its plate shows. */
+export type TileMediaProperties = Omit<TileElementProperties<HTMLSpanElement>, "color"> &
+    PlateProperties;
 
-/** Render a tile's icon on its plate, filled with its hue. */
+/** Render a tile's icon on its plate, filled with its hue or white for a logo. */
 export function TileMedia(properties: TileMediaProperties): JSX.Element {
-    return renderElement("span", "tile-media", omit(properties, "color"), () => [
+    const filled = usePlate(properties);
+
+    return renderElement("span", "tile-media", omit(properties, "color", "icon"), () => [
         styles.media,
-        plateFill(properties.color),
-        properties.color !== undefined && styles.heavier,
+        filled(),
     ]);
 }
 

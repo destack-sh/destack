@@ -1,7 +1,5 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import type { SwatchName } from "@destack/style";
-import { swatches } from "@destack/theme/swatch";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -17,7 +15,9 @@ import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
-import { icons, weights } from "../icon/icons.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
+import { plate } from "../tile/plate.stylex.ts";
+import { type PlateProperties, usePlate } from "../tile/plate.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { itemMarker } from "./marker.stylex.ts";
 import { surface } from "@destack/theme/surface";
@@ -328,15 +328,14 @@ const medias = style.create({
         width: size[2],
         height: size[2],
         borderRadius: radius[3],
-        backgroundColor: color.muted,
+        [plate.ground]: color.muted,
+        [plate.glyph]: "currentcolor",
+        [plate.ring]: "transparent",
+        backgroundColor: plate.ground,
+        color: plate.glyph,
+        boxShadow: `inset 0 0 0 ${stroke.border} ${plate.ring}`,
         [icons.size]: icon.lg,
     },
-    // fill the icon's plate with its hue, as an app's tile
-    filled: (background: string, foreground: string) => ({
-        backgroundColor: background,
-        color: foreground,
-        [icons.weight]: weights.tile,
-    }),
     // fill the frame with an image, or with an icon drawn as one
     image: {
         [icons.size]: size[3],
@@ -503,28 +502,18 @@ export const ItemMedia = defineComponent({
     properties: ITEM_MEDIA_PROPERTIES,
     render(
         properties: RenderProperties<
-            ItemElementProperties & {
-                /** The hue an icon's plate fills with, muted when absent. */
-                readonly color?: SwatchName | undefined;
-            },
+            Omit<ItemElementProperties, "color"> & PlateProperties,
             typeof ITEM_MEDIA_PROPERTIES
         >,
     ): JSX.Element {
-        const rest = omit(properties, "variant", "color");
+        const rest = omit(properties, "variant", "color", "icon");
+        const filled = usePlate(properties);
 
         return renderElement(
             "div",
             "item-media",
             rest,
-            () => [
-                styles.media,
-                medias[properties.variant],
-                properties.color !== undefined &&
-                    medias.filled(
-                        swatches[properties.color].solid,
-                        swatches[properties.color].label,
-                    ),
-            ],
+            () => [styles.media, medias[properties.variant], filled()],
             {
                 get "data-variant"() {
                     return properties.variant;
