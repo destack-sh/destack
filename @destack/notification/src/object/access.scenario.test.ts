@@ -4,7 +4,7 @@ import objectPackage from "@destack/object/package";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { draft, meeting, notesPackage } from "../test/notes.ts";
+import { draft, folder, meeting, notesPackage } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 import { notice } from "./notice.ts";
 
@@ -17,7 +17,12 @@ test("ask for an object one cannot see, and get it from the inbox", async () => 
     // open alice's draft as bob, who learns that it exists alone
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
-    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    const list = await fixture.call("alice", folder.call("create", { ...scope, title: "List" }));
+    const parent = folder.reference(scope.spaceId, list.id);
+    const plan = await fixture.call(
+        "alice",
+        draft.call("create", { ...scope, title: "Plan", parent }),
+    );
     const reference = draft.reference(scope.spaceId, plan.id);
     const bob = fixture.space.person(fixture.people.bob);
     const read = () => bob.client(notesPackage).draft.get({ scope: scope.spaceId, id: plan.id });

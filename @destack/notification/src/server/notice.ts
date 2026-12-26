@@ -491,10 +491,11 @@ export async function readPassage(
 
 /** Read the object a row is about: its parent, else the object its title refers to. */
 function readAbout(type: ObjectType, row: SelectRecord<Table>): object | undefined {
-    // take the parent first
+    // take the parent of a nested type first
     const record = Table.record(type.table, row);
     const { title } = type.presentation;
-    const about = record["parent"] ?? (title === undefined ? undefined : record[title]);
+    const parent = type.parent === undefined ? undefined : record["parent"];
+    const about = parent ?? (title === undefined ? undefined : record[title]);
 
     return typeof about === "object" && about !== null && "type" in about ? about : undefined;
 }
