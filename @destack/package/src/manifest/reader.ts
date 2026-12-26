@@ -445,17 +445,32 @@ export class BuildReader {
             const read = await this.read<JsonValue>(this.manifest.lists.declarations);
             const declarations = schema.array(Declaration).parse(read);
             const { manifest } = this;
+            if (!BuildManifest.isPackage(manifest)) {
+                return declarations;
+            }
 
-            return BuildManifest.isPackage(manifest)
-                ? declarations.map((declaration) => ({
-                      ...declaration,
-                      description: PackageVersion.identify(
-                          declaration.description,
-                          manifest.package,
-                          PackageVersion.of(manifest.package),
-                      ),
-                  }))
-                : declarations;
+            // refuse one stamped by another package, which only a build made by hand has
+            const { id, name } = manifest.package;
+            const foreign = declarations.find(({ description }) => {
+                const stamp = description["package"];
+
+                return stamp !== undefined && JsonValue.isObject(stamp) && stamp["id"] !== id;
+            });
+            if (foreign !== undefined) {
+                throw PackageError.of(
+                    "DEFINITION_INVALID",
+                    `declaration '${foreign.name}' is invalid: another package than '${name}' declares it`,
+                );
+            }
+
+            return declarations.map((declaration) => ({
+                ...declaration,
+                description: PackageVersion.identify(
+                    declaration.description,
+                    manifest.package,
+                    PackageVersion.of(manifest.package),
+                ),
+            }));
         });
     }
 

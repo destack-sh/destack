@@ -195,6 +195,30 @@ test("read lists once", async () => {
     expect([second[0] === first[0], second[1]]).toEqual([true, first[1]]);
 });
 
+test("refuse a declaration of another package", async () => {
+    // write a build by hand whose declaration another package stamps
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    const other = { ...app, id: "package-019f5530-8000-7000-8000-0000000000f8" };
+    const build = await MemoryBuild.of(
+        app,
+        [
+            {
+                kind: "feature",
+                kindPackageId: app.id,
+                name: "export",
+                description: { label: "Export", package: PackageVersion.parse(other) },
+            },
+        ],
+        crypto,
+    );
+    expect(await refusal(build.declarations())).toEqual([
+        "BAD_REQUEST",
+        "DEFINITION_INVALID",
+        `declaration 'export' is invalid: another package than '${app.name}' declares it`,
+    ]);
+});
+
 test("share frozen parsed lists", async () => {
     // open the same build twice over one cache, counting the loads of its file list
     await using simulation = testSimulation();
