@@ -1,4 +1,5 @@
-import { permission, principal, accessRelationship, Relationship } from "@destack/access";
+import { accessRelationship, Manager, permission, principal, Relationship } from "@destack/access";
+import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import type { MethodCall } from "../method/call.ts";
@@ -19,11 +20,13 @@ export const CONSUMER = "consumer";
 /** The permission binding consumers to the objects. */
 const BIND = "bind";
 
-/** The input binding an installation: the installation and all objects bound to it in scope. */
+/** The input declaring an installation's bindings: the installation and its bound objects. */
 const BindInput = schema.object({
     /** The bound installation. */
     consumer: Subject,
-    /** The objects of the type bound to it, every other one released. */
+    /** The package declaring the bindings. */
+    packageId: PackageId,
+    /** The objects of the type its bindings name, every other one of them released. */
     ids: schema.array(schema.string().min(1)),
 });
 
@@ -92,9 +95,9 @@ const bindableTrait: TraitBehavior<true | TraitPermission> = {
 /** Let installations and machines bind to and consume objects, such as secrets. */
 export const bindable = callableTrait("bindable", bindableTrait);
 
-/** The binding of objects to their consumers: all of a consumer's at once, or one at a time. */
+/** The binding of objects to their consumers: those a release declares, or one at a time. */
 export const Bindable = {
-    /** Bind exactly some objects of a type in a scope to an installation or machine as consumer. */
+    /** Bind exactly the declared objects of a type to an installation, leaving its other ones. */
     bind: defineMethod<{
         kind: "bind";
         permission: "bind";
@@ -115,21 +118,18 @@ export const Bindable = {
             output: schema.object({}),
         }),
         handler: async (context: MethodCall) => {
-            // replace the consumer's relationships with exactly those on the type's objects in the scope
-            const { consumer, ids } = BindInput.parse(context.input);
-            const { packageId } = context.object.policy.definition;
-            await Relationship.replace(
+            // declare the consumer's relationships as its package's
+            const { consumer, packageId, ids } = BindInput.parse(context.input);
+            const installationId = schema.identifier("installation").parse(consumer.id);
+            await Relationship.declare(
                 {
                     scope: context.scope,
-                    objects: [{ packageId, type: context.object.name }],
+                    type: context.object.typeReference,
+                    ids,
                     relation: CONSUMER,
                     subject: consumer,
+                    stack: { installationId, packageId },
                 },
-                ids.map((id) => ({
-                    object: context.object.reference(context.scope, id),
-                    relation: CONSUMER,
-                    subject: consumer,
-                })),
                 context.authorization,
             );
 
@@ -153,25 +153,22 @@ export const Bindable = {
                 isPredicted: false,
             })
             .handle(async (context) => {
-                // read the consumer's objects of the type in the scope
+                // read the consumer's relationship with the object
                 const { consumer } = context.input;
-                const { packageId } = context.object.policy.definition;
-                const rows = await context.read(accessRelationship).findMany({
-                    where: {
-                        scope: context.scope,
-                        object: { packageId, type: context.object.name },
-                        relation: CONSUMER,
-                        subject: consumer,
-                    },
+                const object = context.object.reference(context.scope, context.id);
+                const row = await context.read(accessRelationship).findFirst({
+                    where: { object, relation: CONSUMER, subject: consumer },
                 });
 
-                // bind exactly them with the target added or removed, as the store's work binds
-                const id = context.id;
-                const others = rows.map((row) => row.object.id).filter((each) => each !== id);
-                const ids = action === "bind" ? [...others, id] : others;
-                await context.mutate(context.caller, [
-                    context.object.call("bind", { consumer, ids }),
-                ]);
+                // bind an unbound object
+                if (action === "bind" && row === undefined) {
+                    const request = { object, relation: CONSUMER, subject: consumer };
+                    await Relationship.grant(request, context.authorization);
+                }
+                // release one no declaration binds
+                else if (action === "release" && row !== undefined && !Manager.isManaged(row)) {
+                    await Relationship.revoke(object, row.id, context.authorization);
+                }
 
                 return context.target;
             });
