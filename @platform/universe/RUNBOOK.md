@@ -36,6 +36,13 @@ Each step of a release can run again, and changes only what differs.
    Until then the home goes on serving the releases before, the sign-in page's among them.
 5. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
 
+Before release 2026.12.188, look for updates that wait or were rejected, as it deploys both without asking:
+
+- `destack approvals --space @destack` lists those of the platform's home, and rejecting one does not stop it.
+- Count the users in the account database, and look at the spaces of any person among them.
+
+Until Home is published, no page signs the operator in, so sign in with `destack login --email <email>`.
+
 `platform seed` refuses a changed price, which only archiving replaces.
 It registers the Google client of `@bridge/google` from `GOOGLE_BRIDGE_CLIENT_ID` and `GOOGLE_BRIDGE_CLIENT_SECRET`.
 Google accounts need this client.
