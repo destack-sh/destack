@@ -892,6 +892,35 @@ export class ObjectSource {
             return { queries: granted, refusals };
         };
 
+        // compile the queries that the replica's rows reflect, absent once one cannot be followed
+        const reflect = (parameters: JsonObject): Compilation["queries"] | undefined => {
+            // take the queries that the replica has rows of
+            const reflected = DurableParameters.safeParse(parameters).data;
+            const { queries, refusals = {} } = reflected ?? {};
+            const asked = Object.entries(queries ?? {}).filter(([name]) => !(name in refusals));
+            const isServed = asked.every(([, query]) =>
+                this.store.followed.objects.some(
+                    (object) => object.name === query.object && object.package.id === query.package,
+                ),
+            );
+            if (reflected === undefined || !isServed) {
+                return undefined;
+            }
+
+            // compile them, all allowed as before
+            const compiled = this.store.followed.queries(
+                queries === undefined ? undefined : Object.fromEntries(asked),
+                audience.chain,
+            );
+            const isAllowed = Object.values(compiled).every(
+                (query) => audience.refusal(query.table) === undefined,
+            );
+
+            return isAllowed ? compiled : undefined;
+        };
+        const reflected = previous === undefined ? undefined : reflect(previous);
+        const isFollowed = isResumed && (previous === undefined || reflected !== undefined);
+
         // end the stream once the store serves other types
         const recompile = new AbortController();
         let serving = this.store.serving;
@@ -925,8 +954,8 @@ export class ObjectSource {
                 generation,
                 compile,
                 reshaped: demand.take,
-                after: isResumed ? after : undefined,
-                previous: isResumed ? previous : undefined,
+                after: isFollowed ? after : undefined,
+                previous: reflected,
                 requested,
                 drain: AbortSignal.any([lifetime.drain, recompile.signal]),
                 signal: lifetime.signal,
@@ -1032,7 +1061,8 @@ export class ObjectSource {
             /** Follow a reshaped stream's queries at their homes, absent at their home. */
             readonly reshaped?: (parameters: JsonObject) => Promise<void>;
             readonly after: LogPosition | undefined;
-            readonly previous: JsonObject | undefined;
+            /** The queries the follower's rows reflect, absent for the requested ones. */
+            readonly previous: Compilation["queries"] | undefined;
             readonly requested: Recorded | undefined;
             readonly drain: AbortSignal;
             readonly signal: AbortSignal;
@@ -1045,16 +1075,18 @@ export class ObjectSource {
         let replicas = await new sync.ReplicaSet(database).tables(scope, subject);
         let parameters = subscription.parameters;
         let refusals: Compilation["refusals"] = {};
-        const queries = (requested: JsonObject) => {
-            const compiled = compile(requested);
-            refusals = compiled.refusals;
-
-            return Object.fromEntries(
-                Object.entries(compiled.queries).map(([name, query]) => [
+        const widen = (named: Compilation["queries"]) =>
+            Object.fromEntries(
+                Object.entries(named).map(([name, query]) => [
                     name,
                     sync.Node.widen(query, replicas),
                 ]),
             );
+        const queries = (requested: JsonObject) => {
+            const compiled = compile(requested);
+            refusals = compiled.refusals;
+
+            return widen(compiled.queries);
         };
 
         // reshape the stream when the reader's replicas or the scope's chain change
@@ -1117,7 +1149,7 @@ export class ObjectSource {
             ...(subscription.pending === undefined ? {} : { pending: subscription.pending }),
             drain: followed.drain,
             ...(request === undefined ? {} : { request }),
-            isMoved: previous !== undefined,
+            ...(previous === undefined ? {} : { previous: widen(previous) }),
             ...(subscription.refresh === undefined
                 ? {}
                 : { every: Duration.milliseconds(subscription.refresh.every) }),
@@ -1198,12 +1230,11 @@ export class ObjectSource {
                         {
                             requested,
                             compile,
-                            isMoved: previous !== undefined,
                         },
                     );
                     const pages = store.feed.subscribe(
                         compiled,
-                        isResumed ? after : undefined,
+                        isResumed && previous === undefined ? after : undefined,
                         signal,
                         options,
                     );
@@ -1262,11 +1293,12 @@ export class ObjectSource {
                     {
                         requested,
                         compile,
-                        isMoved: previous !== undefined,
                     },
                 );
 
-                return feed.subscribe(compiled, isResumed ? after : undefined, signal, options);
+                const from = isResumed && previous === undefined ? after : undefined;
+
+                return feed.subscribe(compiled, from, signal, options);
             },
         );
     }
@@ -1313,7 +1345,6 @@ export class ObjectSource {
                 const options = this.#feedOptions(subscription, dataflow.EVERYONE, [], lifetime, {
                     requested,
                     compile: () => queries,
-                    isMoved: false,
                 });
                 const pages = this.store.feed.subscribe(
                     queries,
@@ -1820,10 +1851,13 @@ export class ObjectSource {
         );
 
         // stream from the follower's position, snapshotting anew once it moved from other parameters
-        yield* this.store.feed.subscribe(replica.queries, subscription.after, signal, {
-            ...(request === undefined ? {} : { request }),
-            isMoved: subscription.previous !== undefined,
-        });
+        const after = subscription.previous === undefined ? subscription.after : undefined;
+        yield* this.store.feed.subscribe(
+            replica.queries,
+            after,
+            signal,
+            request === undefined ? {} : { request },
+        );
     }
 
     /** Read the scopes the store's replica of a scope reads, none for an unfollowed scope. */
@@ -1900,7 +1934,7 @@ export class ObjectSource {
             await replica.requireAcyclic(this.store.database, origin);
         }
 
-        // stream the replica from the parameters it reflects, publishing past commits in its follower's chain
+        // stream the replica from its position, or anew once it reflects other parameters
         const streamRequest = this.#streamRequest(
             serving.requested,
             request.parameters,
@@ -1909,13 +1943,13 @@ export class ObjectSource {
         );
         let stream: dataflow.Stream | undefined;
         const targeted = await this.#containing(request, follower);
-        const pages = this.store.feed.subscribe(replica.queries, after, signal, {
+        const from = previous === undefined ? after : undefined;
+        const pages = this.store.feed.subscribe(replica.queries, from, signal, {
             audience,
             scopes: [...new Set([replica.scope, ...replica.reads, ...targeted])],
             ...(request.pending === undefined ? {} : { pending: request.pending }),
             ...(serving.drain === undefined ? {} : { drain: serving.drain }),
             ...(streamRequest === undefined ? {} : { request: streamRequest }),
-            isMoved: previous !== undefined,
             opened: (opened) => {
                 stream = opened;
             },
@@ -2375,12 +2409,11 @@ export class ObjectSource {
         serving: {
             readonly requested: Recorded | undefined;
             readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
-            readonly isMoved: boolean;
         },
     ): dataflow.FeedOptions {
         // follow the request, draining with the request's close
         const { refresh } = subscription;
-        const { requested, compile, isMoved } = serving;
+        const { requested, compile } = serving;
         const request = this.#streamRequest(requested, subscription.parameters, compile);
 
         return {
@@ -2388,7 +2421,6 @@ export class ObjectSource {
             scopes,
             drain: lifetime.drain,
             ...(request === undefined ? {} : { request }),
-            isMoved,
             ...(refresh === undefined ? {} : { every: Duration.milliseconds(refresh.every) }),
         };
     }
