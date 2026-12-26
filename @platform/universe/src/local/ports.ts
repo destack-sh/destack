@@ -19,6 +19,8 @@ export interface LocalPorts {
     readonly worker: number;
     /** The port the local release client's OIDC issuer answers on. */
     readonly publisher: number;
+    /** The port of the machine of a packed distribution under check. */
+    readonly distribution: number;
 }
 
 /** The loopback ports of local universes. */
@@ -32,9 +34,16 @@ export const LocalPorts = {
             ...others.map((region, index) => [region.code, universe + 2 + index] as const),
         ]);
 
-        // put the Worker after the regions, and the release client's issuer after it
+        // put the Worker after the regions, then the release client's issuer and the distribution under check
         const worker = universe + 2 + others.length;
 
-        return { universe, machine: universe + 1, machines, worker, publisher: worker + 1 };
+        return {
+            universe,
+            machine: universe + 1,
+            machines,
+            worker,
+            publisher: worker + 1,
+            distribution: worker + 2,
+        };
     },
 };

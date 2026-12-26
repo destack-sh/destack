@@ -7,6 +7,9 @@ const deployment = () => import("./deployment/command.ts");
 /** Load the local universe's commands. */
 const local = () => import("./local/command.ts");
 
+/** Load the check of a packed distribution. */
+const check = () => import("./local/check.ts");
+
 /** Load the site's commands. */
 const site = () => import("./site/site.ts");
 
@@ -32,6 +35,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "local restart": Command.load(local, "restartLocal"),
     "local publish": Command.load(local, "publishLocal"),
     "local desktop": Command.load(local, "desktopLocal"),
+    "local check": Command.load(check, "checkLocal"),
 };
 
 // run the command the noun and verb select

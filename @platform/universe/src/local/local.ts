@@ -104,7 +104,7 @@ const DEFAULT_NAME = "local";
 /** A local universe's name, a PostgreSQL identifier's tail and a directory name. */
 const NAME = /^[a-z][a-z0-9_]*$/u;
 
-/** The ports between two local universes' universe ports: their five ports, rounded up. */
+/** The ports between two local universes' universe ports: their six ports, rounded up. */
 const PORT_BLOCK = 10;
 
 /** The suffix of the file beside the local profile's directory with each universe's port. */
@@ -913,7 +913,7 @@ export class LocalUniverse {
             const origin = this.deployment.machineOrigin(region);
             await Promise.all(
                 spaces.map(async (space) => {
-                    const refusal = await this.#refusal(SpaceMount.url(origin, space));
+                    const refusal = await this.refusal(SpaceMount.url(origin, space));
                     if (refusal !== undefined) {
                         refusals.set(space, refusal);
                     }
@@ -925,7 +925,7 @@ export class LocalUniverse {
     }
 
     /** Ask a space until it serves, answering why it does not by the deadline. */
-    async #refusal(url: string): Promise<string | undefined> {
+    async refusal(url: string): Promise<string | undefined> {
         // ask again while it starts, as a space starts on demand
         const { clock, network } = this.environment;
         const deadline = clock.now() + SPACE_MILLISECONDS;

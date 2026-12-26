@@ -1773,8 +1773,10 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20260917.1",
+        "@destack/locale": "workspace:*",
         "@destack/sandbox": "workspace:*",
         "@destack/test": "workspace:*",
+        "@destack/view": "workspace:*",
         "@types/bun": "1.5.0",
         "miniflare": "4.20260730.0",
       },

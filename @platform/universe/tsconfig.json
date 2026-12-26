@@ -15,5 +15,5 @@
         "types": ["bun"]
     },
     "include": ["**/*"],
-    "exclude": ["node_modules", "dist", "target", "coverage", "out"]
+    "exclude": ["node_modules", "dist", "target", "coverage", "out", "tests/fixture/hello"]
 }

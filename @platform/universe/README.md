@@ -100,3 +100,10 @@ bun run custody seal production
 just local universe
 just local reset
 ```
+
+`local check` uses a packed distribution as a new person at a running local universe.
+It signs in, restarts the machine, then publishes an app and calls its server.
+
+```sh
+bun run local check <archive> <toolchain> --universe check
+```
