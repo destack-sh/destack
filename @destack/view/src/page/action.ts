@@ -2615,12 +2615,13 @@ export class ActionRegistry {
         );
 
         // run what the press completes: an own action, else a forwarded one on its page
-        const isTaken = this.type(event, [...bindings, ...forwarding], part, (binding) => {
-            const action = this.find(binding.action);
-            if (forwarding.includes(binding)) {
+        const isTaken = this.type(event, [...bindings, ...forwarding], part, (completed) => {
+            const [binding] = completed;
+            const own = completed.filter((each) => !forwarding.includes(each));
+            if (own.length > 0) {
+                this.startFirst(own, focus);
+            } else if (binding !== undefined) {
                 forwarded?.run(binding);
-            } else if (action !== undefined) {
-                this.start(action, focus, binding.input);
             }
         });
 
@@ -2644,7 +2645,7 @@ export class ActionRegistry {
         event: KeyboardEvent,
         bindings: readonly Keybinding[],
         part: Element | undefined,
-        run: (binding: Keybinding) => void,
+        run: (completed: readonly Keybinding[]) => void,
     ): boolean {
         // leave what something took, and a button's own
         if (event.defaultPrevented || isPressing(event)) {
@@ -2662,7 +2663,7 @@ export class ActionRegistry {
 
         // read any other key that breaks them off anew
         const isEscaped = isBroken && event.key === "Escape";
-        const { binding, isTaken } =
+        const { bindings: completed, isTaken } =
             isBroken && !isEscaped
                 ? this.sequence.press(event, bindings, this.keyboard())
                 : pressed;
@@ -2672,11 +2673,44 @@ export class ActionRegistry {
 
         // take the press, and run what it completes
         event.preventDefault();
-        if (binding !== undefined) {
-            run(binding);
+        if (completed.length > 0) {
+            run(completed);
         }
 
         return true;
+    }
+
+    /** Start the first of the actions on one key that applies to the objects at an element. */
+    startFirst(bindings: readonly Keybinding[], element: Element | null): void {
+        // take the actions, the innermost first
+        const bound = bindings.flatMap((binding) => {
+            const action = this.find(binding.action);
+
+            return action === undefined ? [] : [{ action, input: binding.input }];
+        });
+        const [first, ...others] = bound;
+        if (first === undefined) {
+            return;
+        }
+
+        // start one alone at once, and one that runs on no object
+        if (others.length === 0 || first.action.call?.target === undefined) {
+            this.start(first.action, element, first.input);
+        }
+        // read which apply, and start the first of the key where none does, which tells why
+        else {
+            void this.at(element).then(
+                (listed) => {
+                    const { action, input } =
+                        bound.find((each) =>
+                            listed.some(({ name }) => name === each.action.name),
+                        ) ?? first;
+                    this.start(action, element, input);
+                },
+                (error: unknown) =>
+                    this.fail(ActionRegistry.change(first.action, first.input, null), error),
+            );
+        }
     }
 
     /** Run another page's keybindings on that page, after this page's own, until aborted. */
