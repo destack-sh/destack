@@ -141,6 +141,37 @@ onPostgresql("run every session's statements without JIT compilation", async () 
     expect(await session.values("SHOW jit", [])).toEqual([["off"]]);
 });
 
+onPostgresql("replace a connection that idled while the server's side went silent", async () => {
+    // reach the server through a relay, by a pool on its own clock
+    const relay = new Relay(new URL(TestDatabase.address()));
+    onTestFinished(() => relay.close());
+    const clock = new SimulatedClock(START);
+    const environment = environmentOn(clock);
+    const pool = new PostgresPool(
+        await relay.address(),
+        { ...testHost(), clock },
+        { connections: 1 },
+    );
+    onTestFinished(() => pool.end());
+    const session = async () =>
+        await pool.run(environment, async (sql) => {
+            const [row] = await sql<{ readonly pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+
+            return row?.pid;
+        });
+
+    // use the connection again within the idle time
+    const first = await session();
+    clock.advance(9999);
+    const again = await session();
+
+    // silence the open connection, then use the pool after the idle time
+    relay.silence();
+    clock.advance(10_000);
+    const replaced = await session();
+    expect([again === first, replaced === first, relay.accepted]).toEqual([true, false, 2]);
+});
+
 onPostgresql("store nothing once the connection of a transaction closed", async () => {
     // close the connection before the transaction begins, between two writes and before its commit
     const { pool, relay, insert, session, rows } = await openRelayed();
@@ -281,6 +312,8 @@ async function openRelayed() {
 class Relay {
     /** The server. */
     readonly #server: URL;
+    /** The number of connections accepted. */
+    accepted = 0;
     /** The listener. */
     readonly #listener: Promise<SocketListener>;
     /** The open connections of both sides. */
@@ -301,6 +334,7 @@ class Relay {
                 // connect to the server, passing the bytes both ways
                 const port = Number(server.port);
                 const far = network.connect({ hostname: server.hostname, port });
+                this.accepted += 1;
                 this.#answering.add(far);
                 this.#pass(near, far);
                 this.#pass(far, near);
