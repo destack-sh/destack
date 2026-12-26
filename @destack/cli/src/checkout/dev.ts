@@ -84,7 +84,11 @@ export const devCommand: CommandBody = {
 
         // link the engine's packages
         const { Project } = await context.module(() => import("@destack/check/project"));
-        const project = await Project.open(specifier.directory, context.environment);
+        const project = await Project.open(
+            specifier.directory,
+            context.environment,
+            await context.toolchain(),
+        );
         await project.link();
 
         // serve library packages directly through the computer's warm scenario server

@@ -1,4 +1,5 @@
 import type { Resolver } from "@destack/package/resolver";
+import type { Toolchain } from "@destack/package/toolchain";
 import type { SpaceAddress } from "@destack/account/address";
 import type { WorkspaceRegistry } from "@destack/build";
 import type { Address, ClaimLookup, Location, ObjectType, Package } from "@destack/object";
@@ -53,6 +54,8 @@ export class CommandContext implements AsyncDisposable {
     #session: Promise<Session<UserIdentity>> | undefined;
     /** The space the command line acts in, read once. */
     #space: Promise<Identifier<"space"> | undefined> | undefined;
+    /** The toolchain the command line builds with, found once. */
+    #toolchain: Promise<Toolchain> | undefined;
     /** The discovery, listed or described. */
     #discovery: Promise<Discovery> | undefined;
     /** The discovery described in this command. */
@@ -566,7 +569,7 @@ export class CommandContext implements AsyncDisposable {
             registry: await this.npm(),
         });
 
-        return Project.open(resolved, this.environment);
+        return Project.open(resolved, this.environment, await this.toolchain());
     }
 
     /** Open the npm registry of the universe the person signed in at. */
@@ -588,11 +591,21 @@ export class CommandContext implements AsyncDisposable {
         );
     }
 
-    /** Open the engine of the CLI's own toolchain for every package it reads. */
-    async engine(): Promise<Resolver> {
-        const { Toolchain } = await this.module(() => import("@destack/check/toolchain"));
+    /** Find the toolchain of the installed distribution, once. */
+    toolchain(): Promise<Toolchain> {
+        this.#toolchain ??= this.module(() => import("@destack/machine/process")).then(
+            ({ MachineHome }) =>
+                MachineHome.current(this.environment)
+                    .distribution(this.environment)
+                    .distribution.toolchain(),
+        );
 
-        return await Toolchain.workspace().engine(this.environment.files);
+        return this.#toolchain;
+    }
+
+    /** Open the engine of the toolchain for every package the command line reads. */
+    async engine(): Promise<Resolver> {
+        return await (await this.toolchain()).engine(this.environment.files);
     }
 
     /** Report whether the person confirms a question on a terminal or a pipe, if not approved. */

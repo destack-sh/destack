@@ -7,11 +7,11 @@ import { Bookmark } from "@destack/object/client";
 import { UpdateError } from "@destack/update";
 import { TEST_TIERS, TestCode, type TestTier } from "@destack/test/config";
 import { PackageName } from "@destack/package";
-import { Toolchain } from "@destack/package/toolchain";
 import { present } from "@destack/schema";
 import { ScenarioSpace } from "@destack/view/scenario";
 import { launchBrowser, ScenarioOrigin } from "@destack/view/scenario/origin";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { type CommandBody, CommandOption } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -226,9 +226,7 @@ async function runDirectBrowserScenarios(options: {
                 context.environment,
             ),
         );
-        const compilers = owned.use(
-            await CompilerPool.open(store, async () => Toolchain.workspace()),
-        );
+        const compilers = owned.use(await CompilerPool.open(store, () => context.toolchain()));
         const { origin } = owned.use(
             await ScenarioOrigin.open({
                 root: options.directory,
@@ -248,9 +246,12 @@ async function runDirectBrowserScenarios(options: {
         }
 
         // play the compiled scenarios directly in Bun without Vitest
-        const require = createRequire(import.meta.url);
-        const preload = require.resolve("@destack/package/bun/preload");
-        const runner = require.resolve("@destack/view/test/run");
+        const toolchain = await context.toolchain();
+        const view = createRequire(
+            join(toolchain.locate(["@destack/view"], import.meta.dirname), "package.json"),
+        );
+        const preload = view.resolve("@destack/package/bun/preload");
+        const runner = view.resolve("@destack/view/test/run");
         const { process } = context.environment;
         const child = process.spawn(
             [
