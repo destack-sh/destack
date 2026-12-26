@@ -18,14 +18,14 @@ import {
     type ResourceType,
     StepDescription,
 } from "@destack/object";
-import { type Message, t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { type Release, release } from "@destack/registry/object";
 import { Address, Plan, type Risk, type Step } from "@destack/resource";
-import { AccessContext, Caller, Grant, principal } from "@destack/access";
+import { AccessContext, Caller, Grant, type GrantPermission, principal } from "@destack/access";
 import { type ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
 import type { FamilyError } from "@destack/error";
-import { canonicalize, Digest, present, schema } from "@destack/schema";
+import { canonicalize, Digest, present } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 import type { SpacePartition } from "../space/partition.ts";
 
@@ -56,9 +56,6 @@ type RolloutPlan =
 
 /** The segments before an installation's own steps: its type, its name and its release. */
 const RELEASE_DEPTH = 4;
-
-/** The condition a rollout's grant binds to: the digest of the joined plan. */
-const RolloutCondition = schema.object({ rollout: Digest });
 
 /** An installation's rollout: the plans it and its managed, owned or bound resources wait on. */
 export class Rollout {
@@ -145,38 +142,59 @@ export class Rollout {
         return new Rollout(target, waiting, queue);
     }
 
-    /** Join the waiting plans into the one plan an approver reviews. */
+    /**
+     * Join the waiting plans into the one plan an approver reviews.
+     *
+     * The target's own steps leave out its release, which the grant's condition has.
+     */
     plan(): Plan {
         return {
             steps: this.plans.flatMap((entry) =>
-                entry.plan.steps.map((step) =>
-                    entry.kind === "resource"
-                        ? { ...step, target: Address.join(entry.address, step.target) }
-                        : step,
-                ),
+                entry.plan.steps.map((step) => {
+                    // address a resource's step below the resource
+                    if (entry.kind === "resource") {
+                        return { ...step, target: Address.join(entry.address, step.target) };
+                    }
+                    // address the target's own step below its name
+                    else if (entry.id === this.target.id) {
+                        const below = Address.below(step.target, RELEASE_DEPTH);
+
+                        return {
+                            ...step,
+                            target: Address.join("installation", this.target.name, below),
+                        };
+                    }
+                    // keep the release of an installation it manages
+                    else {
+                        return step;
+                    }
+                }),
             ),
         };
     }
 
     /** Ask the space to roll out the waiting plan, returning a plan it newly asks. */
     async request(call: MethodCall): Promise<Digest | undefined> {
-        // read the plan waiting and its digest, none when nothing waits
+        // read the plan waiting and its digest, none when nothing waits or its source is unresolved
         const plan = this.plan();
         const { crypto } = call.environment;
-        const digest = plan.steps.length === 0 ? undefined : await Plan.digest(plan, crypto);
+        const { source, version } = this.target;
+        const isResolved = version !== null || source.kind === "distribution";
+        const digest =
+            !isResolved || plan.steps.length === 0 ? undefined : await Plan.digest(plan, crypto);
         if (digest === undefined && this.target.rollout === null) {
             return undefined;
         }
 
         // read the installation's rollout requests, and those asking for this plan and version
         const requests = await this.requests(call);
-        const next = await this.release(call);
-        const reason = Rollout.#reason(next);
-        const isCurrent = (row: GrantRequest["row"]) => Rollout.#isAsking(row, digest, next);
+        const isCurrent = (row: GrantRequest["row"]) => this.#isAsking(row, digest);
         const current = requests.filter(isCurrent);
 
         // withdraw requests for other plans and versions, and ask for this one once
         const { target, installer } = this;
+        const app = target.title ?? target.name;
+        const next = await this.release(call);
         const acting = AccessContext.of(Caller.of(installer), call.now);
         const stale = requests.filter((row) => row.state === "open" && !isCurrent(row));
         const asking =
@@ -192,10 +210,19 @@ export class Rollout {
                                   permission: installation.permission("apply"),
                                   scope: target.scope,
                                   objectId: target.id,
-                                  where: { rollout: digest },
+                                  where: this.#condition(digest),
                               },
                           ],
-                          reason,
+                          reason:
+                              next === undefined
+                                  ? {
+                                        ...t`Update ${argument("app")} to your latest changes`,
+                                        values: { app },
+                                    }
+                                  : {
+                                        ...t`Update ${argument("app")} to ${argument("version")}`,
+                                        values: { app, version: next.version },
+                                    },
                       }),
                   ];
         const calls = [
@@ -206,8 +233,9 @@ export class Rollout {
             await call.mutate(acting, calls);
         }
 
-        // roll the plan out once granted, acting for the space
-        const isGranted = current.some((row) => row.state === "approved");
+        // roll the plan out once granted and not rejected, acting for the space
+        const isRejected = current.some((row) => row.state === "rejected");
+        const isGranted = !isRejected && current.some((row) => row.state === "approved");
         if (digest !== undefined && isGranted) {
             const delegator = principal.space.reference(Scope.universe.id, target.scope);
             const chain = { subject: delegator, actors: [installer] };
@@ -297,9 +325,8 @@ export class Rollout {
         // find a rejected request for the plan
         const digest = await Plan.digest(this.plan(), crypto);
         const requests = await this.requests(view);
-        const next = await this.release(view);
         const isRejected = requests.some(
-            (row) => row.state === "rejected" && Rollout.#isAsking(row, digest, next),
+            (row) => row.state === "rejected" && this.#isAsking(row, digest),
         );
 
         return isRejected
@@ -321,28 +348,29 @@ export class Rollout {
         });
     }
 
-    /** Read the plan digest a rollout request asks for. */
-    static digest(row: GrantRequest["row"]): string | undefined {
-        const [entry] = row.permissions;
+    /** Bind a plan's grant to the version now: a release, or any build, as each save makes one. */
+    #condition(digest: string): NonNullable<GrantPermission["where"]> {
+        const { version } = this.target;
 
-        return entry?.where === undefined ? undefined : RolloutCondition.parse(entry.where).rollout;
+        return {
+            rollout: digest,
+            "version-type": version === null ? { isNull: true } : version.type,
+            ...(version !== null && release.is(version) ? { "version-id": version.id } : {}),
+        };
     }
 
-    /** Report whether a request asks for a plan as the rollout of a release, or of a build. */
-    static #isAsking(
-        row: GrantRequest["row"],
-        digest: string | undefined,
-        next: Release | undefined,
-    ): boolean {
+    /** Report whether a request asks for a plan at the version now, a rejected one at any. */
+    #isAsking(row: GrantRequest["row"], digest: string | undefined): boolean {
+        // compare the plan, then the whole condition
+        const condition = row.permissions[0]?.where;
+        if (digest === undefined || condition?.["rollout"] !== digest) {
+            return false;
+        }
+
         return (
-            Rollout.digest(row) === digest &&
-            canonicalize(row.reason) === canonicalize(Rollout.#reason(next))
+            row.state === "rejected" ||
+            canonicalize(condition) === canonicalize(this.#condition(digest))
         );
-    }
-
-    /** Write why a rollout asks: to run a release, or to roll out a build's plan. */
-    static #reason(next: Release | undefined): Message {
-        return next === undefined ? t`Roll out the waiting plan` : t`Run version ${next.version}`;
     }
 
     /** Find the approval of a plan's request and its state, absent before the request opens. */
@@ -352,8 +380,7 @@ export class Rollout {
     ): Promise<InstallationPlan["approval"]> {
         // find the plan's one request, then the approval it asks
         const requests = await this.requests(reader);
-        const next = await this.release(reader);
-        const request = requests.find((row) => Rollout.#isAsking(row, digest, next));
+        const request = requests.find((row) => this.#isAsking(row, digest));
         const found =
             request === undefined
                 ? undefined

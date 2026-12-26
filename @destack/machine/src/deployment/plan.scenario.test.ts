@@ -1,6 +1,6 @@
 import { installation } from "@destack/installation/object";
 import { SpaceProjector } from "../space/placement.ts";
-import { approval, grantRequest, field, type StepText } from "@destack/object";
+import { approval, grant, grantRequest, field, type StepText } from "@destack/object";
 import { eq, Expression, sql, Table } from "@destack/db";
 import { PackageVersion, PackageId, type Sandbox } from "@destack/package";
 import { job } from "@destack/workflow";
@@ -13,12 +13,13 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
-import { canonicalize, nth, Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Digest, nth, Identifier, present, schema } from "@destack/schema";
 import { Entitlement, subscription } from "@destack/finance/object";
 import { TestPlan } from "@destack/finance/test/plan";
 import {
     AccessContext,
     accessGrant,
+    Grant,
     Caller,
     principal,
     accessRole,
@@ -27,7 +28,6 @@ import {
 import { space, assignment, placement } from "@destack/account/object";
 import * as object from "@destack/installation/object";
 import * as accountObject from "@destack/account/object";
-import { Rollout } from "../index.ts";
 import {
     readInstalled,
     ids,
@@ -490,7 +490,13 @@ test("grant held access on approval", async () => {
     const applied = await readInstalled(database, notes.id);
 
     // expect the plan to wait, the managers asked for it, and the plan applied once granted
-    const digest = await Plan.digest(plan, fixture.environment.crypto);
+    const joined = {
+        steps: plan.steps.map((step) => ({
+            ...step,
+            target: step.target.replace("/release/2026.10.0", ""),
+        })),
+    };
+    const digest = await Plan.digest(joined, fixture.environment.crypto);
     expect({
         held: [causeOf(installation, held).reason, plan],
         before,
@@ -521,7 +527,7 @@ test("grant held access on approval", async () => {
                     permission: installation.permission("apply"),
                     scope: ids.space,
                     objectId: notes.id,
-                    where: { rollout: digest },
+                    where: { rollout: digest, "version-type": "build" },
                 },
             ],
             digest,
@@ -537,7 +543,7 @@ const READING = { space: { space: [space.permission("read")] } };
 /** Follow the latest release of notes, run at its first one. */
 async function followNotes(declared: readonly Declaration[] = [main, requesting({})]) {
     // publish the first release, and install notes from its channel
-    const { fixture, approve } = await openSpace(TestRuntime);
+    const { fixture, approve, store } = await openSpace(TestRuntime);
     const { crypto } = fixture.environment;
     const build = async (next: readonly Declaration[], version: string) =>
         await notesBuild(next, crypto, {}, ["main"], {}, version);
@@ -552,7 +558,7 @@ async function followNotes(declared: readonly Declaration[] = [main, requesting(
     await fixture.simulation.idle();
     const first = await readInstalled(fixture.database, id);
 
-    return { fixture, approve, build, id, first };
+    return { fixture, approve, build, id, first, store };
 }
 
 /** Read what an installation waits for, the steps it asks, and the revisions it runs and serves. */
@@ -593,6 +599,172 @@ test("wait for approval on access a followed release adds", async () => {
         approved: { cause: null, steps: [], deployed: next.desired?.id, current: next.desired?.id },
     });
     expect(next.desired?.id).not.toBe(first.desired?.id);
+});
+
+test("ask again for a release with the same plan", async () => {
+    // publish a release asking to read the space, then a later one asking the same
+    const { fixture, approve, build, id, first } = await followNotes();
+    const asking = [main, requesting(READING)];
+    await fixture.publish(await build(asking, "2026.12.3"));
+    await fixture.simulation.idle();
+    const earlier = await readInstalled(fixture.database, id);
+    await fixture.publish(await build(asking, "2026.12.4"));
+    const held = await readHeld(fixture, id);
+    const later = await readInstalled(fixture.database, id);
+    const requests = await fixture.database.select().from(grantRequest.table);
+
+    // approve the later one
+    await approve(id);
+    const approved = await readHeld(fixture, id);
+    const asked = requests.map(({ state, permissions }) => ({
+        state,
+        where: permissions.map((each) => each.where),
+    }));
+
+    // expect one plan asked for each version, and only the later one open
+    const rollout = present(asked[0]?.where[0], "the condition")["rollout"];
+    expect({
+        held,
+        approved: approved.cause,
+        asked: asked.toSorted((left, right) => left.state.localeCompare(right.state)),
+    }).toEqual({
+        held: waitingAt(first),
+        approved: null,
+        asked: [
+            {
+                state: "open",
+                where: [{ rollout, "version-type": "release", "version-id": later.version?.id }],
+            },
+            {
+                state: "withdrawn",
+                where: [{ rollout, "version-type": "release", "version-id": earlier.version?.id }],
+            },
+        ],
+    });
+});
+
+test("ask again over the question of an earlier engine", async () => {
+    // wait on a release, its question bound to the plan alone as an earlier engine wrote it
+    const { fixture, build, id, first } = await followNotes();
+    const { database } = fixture;
+    const asking = [main, requesting(READING)];
+    await fixture.publish(await build(asking, "2026.12.3"));
+    await fixture.simulation.idle();
+    const [asked] = await database.select().from(grantRequest.table);
+    const { rollout } = present(
+        nth(present(asked, "the question").permissions, 0).where,
+        "its plan",
+    );
+    const permissions = present(asked, "the question").permissions.map((each) => ({
+        ...each,
+        where: { rollout: Digest.parse(rollout) },
+    }));
+    await database.transaction(async (transaction) => {
+        await transaction.update(grantRequest.table).set({ permissions });
+    });
+
+    // publish a later release
+    await fixture.publish(await build(asking, "2026.12.4"));
+    const held = await readHeld(fixture, id);
+    const requests = await database.select().from(grantRequest.table);
+
+    // expect the first question withdrawn, and the later release waiting on its own
+    expect({ held, states: requests.map((each) => each.state).toSorted() }).toEqual({
+        held: waitingAt(first),
+        states: ["open", "withdrawn"],
+    });
+});
+
+test("withdraw a question while the source names no release", async () => {
+    // wait on a release, then select one that nobody has published
+    const { fixture, build, id } = await followNotes();
+    const asking = [main, requesting(READING)];
+    await fixture.publish(await build(asking, "2026.12.3"));
+    await fixture.simulation.idle();
+    const states = async () => {
+        await fixture.simulation.idle();
+        const requests = await fixture.database.select().from(grantRequest.table);
+
+        return requests.map((each) => each.state).toSorted();
+    };
+    const waiting = await states();
+    const source = { kind: "release", version: "2026.12.4" } as const;
+    await installations(fixture).update({ scope: ids.space, id, source });
+    const unpublished = await states();
+
+    // follow the channel again, which asks anew
+    const followed = { kind: "channel", channel: "latest" } as const;
+    await installations(fixture).update({ scope: ids.space, id, source: followed });
+    const again = await states();
+
+    expect({ waiting, unpublished, again }).toEqual({
+        waiting: ["open"],
+        unpublished: ["withdrawn"],
+        again: ["open", "withdrawn"],
+    });
+});
+
+test("refuse the grant of a build's plan for a release", async () => {
+    // approve a build asking to read the space, then return to the channel
+    const { fixture, approve, build, id, store } = await followNotes();
+    const { database } = fixture;
+    const asking = await build([main, requesting(READING)], "2026.12.3");
+    await recordBuild(fixture, asking);
+    await approve(id);
+    const built = await readHeld(fixture, id);
+    const source = { kind: "channel", channel: "latest" } as const;
+    await installations(fixture).update({ scope: ids.space, id, source });
+    await fixture.simulation.idle();
+
+    // publish a release with the same plan
+    await fixture.publish(asking);
+    const held = await readHeld(fixture, id);
+    const requests = await database.select().from(grantRequest.table);
+    const rollouts = requests.map(({ permissions }) => permissions[0]?.where?.["rollout"]);
+    const plan = Digest.parse(rollouts[0]);
+
+    // grant the build's permission again, and apply by it as the installation acting for the space
+    const approved = single(requests.filter((each) => each.state === "approved"));
+    const delegator = principal.space.reference(Scope.universe.id, ids.space);
+    const delegate = principal.installation.reference(ids.space, id);
+    await store.mutate(AccessContext.of(Caller.of(delegator), store.clock.now()), {
+        id: RequestId.create(store.environment),
+        calls: [
+            grant.call("merge", {
+                ...grant.in(ids.space),
+                delegate,
+                permissions: approved.permissions,
+            }),
+        ],
+    });
+    const chain = { subject: delegator, actors: [delegate] };
+    const caller = await Grant.chain(database.snapshot(), chain, store.clock.now());
+    const refused = await refusal(
+        store.mutate(AccessContext.of(caller, store.clock.now()), {
+            id: RequestId.create(store.environment),
+            calls: [
+                installation.call("apply", {
+                    ...installation.target({ scope: ids.space, id }),
+                    plan,
+                }),
+            ],
+        }),
+    );
+
+    // expect the release to wait on the same plan under a question of its own
+    expect({
+        built: built.cause,
+        held: [held.cause, held.steps],
+        states: requests.map((each) => each.state).toSorted(),
+        isSamePlan: new Set(rollouts).size === 1,
+        refused: refused.slice(0, 2),
+    }).toEqual({
+        built: null,
+        held: ["AwaitingApproval", ["request read on space"]],
+        states: ["approved", "open"],
+        isSamePlan: true,
+        refused: ["FORBIDDEN", "GRANT_DENIED"],
+    });
 });
 
 test("rebind a running release while its update waits and once rejected", async () => {
@@ -790,7 +962,7 @@ test("fail a rejected plan", async () => {
     await decide("reject");
     await fixture.simulation.idle();
     const held = await readInstalled(database, notes.id);
-    const digest = present(Rollout.digest(opened), "the rollout's plan");
+    const digest = Digest.parse(nth(opened.permissions, 0).where?.["rollout"]);
 
     // fail the installation with the rejection, still running the revision applied before
     expect({
@@ -938,6 +1110,30 @@ test("keep a release whose update is rejected", async () => {
     const { read, before, decide } = await updateNotes(NARROWED);
     await decide("reject");
     expect(await read()).toEqual(before);
+});
+
+test("keep a rejection for a release that asks the same", async () => {
+    // reject the update, then publish a release with the same plan
+    const { fixture, read, before, decide } = await updateNotes(NARROWED);
+    await decide("reject");
+    const { crypto } = fixture.environment;
+    const third = await notesBuild(
+        [NARROWED, requesting(READING)],
+        crypto,
+        {},
+        ["main"],
+        {},
+        "2026.11.0",
+    );
+    await recordBuild(fixture, third);
+    const kept = await read();
+    const asked = await fixture.database.select().from(grantRequest.table);
+
+    // expect the first release to run, and no second question
+    expect({ kept, requests: asked.map((each) => each.state) }).toEqual({
+        kept: before,
+        requests: ["rejected"],
+    });
 });
 
 test("run a rejected update once asked again and approved", async () => {

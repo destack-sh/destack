@@ -42,11 +42,6 @@
             "locations": ["src/computer/checkout/object/checkout.ts"],
             "translation": "Listar membros"
         },
-        "1xqjdnoin6hvm": {
-            "source": "Run version {$p0}",
-            "locations": ["src/installation/rollout.ts"],
-            "translation": "Executar a versão {$p0}"
-        },
         "2a3bmwf4bebie": {
             "source": [
                 ".input {$count :number}",
@@ -90,11 +85,6 @@
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Parar"
         },
-        "3vx7jdyxsz8wz": {
-            "source": "Roll out the waiting plan",
-            "locations": ["src/installation/rollout.ts"],
-            "translation": "Implantar o plano em espera"
-        },
         "4dt8rkrx10on": {
             "source": "Answer",
             "context": "action",
@@ -106,6 +96,16 @@
             "context": "action",
             "locations": ["src/computer/device/object/computer.ts"],
             "translation": "Inscrever"
+        },
+        "gp92kgd7bhz0": {
+            "source": "Update {$app} to {$version}",
+            "locations": ["src/installation/rollout.ts"],
+            "translation": "Atualizar {$app} para {$version}"
+        },
+        "kvg3v74fpxyj": {
+            "source": "Update {$app} to your latest changes",
+            "locations": ["src/installation/rollout.ts"],
+            "translation": "Atualizar {$app} com as tuas últimas alterações"
         }
     }
 }
