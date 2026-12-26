@@ -114,6 +114,11 @@ export class ObjectLookup {
         return () => group.find(reference.id);
     }
 
+    /** Report whether a followed object is as its home has it, or its home is offline. */
+    isComplete(reference: ObjectReference): boolean {
+        return this.#group(reference).isComplete(reference.id);
+    }
+
     /** Read an object by reference once, failing when it is missing. */
     async read(reference: ObjectReference, signal: AbortSignal): Promise<LookupObject> {
         // read the row by id in the type's scope, in any phase
@@ -346,6 +351,11 @@ class LookupGroup {
         }
 
         return entry.read();
+    }
+
+    /** Report whether the read of a followed object is complete. */
+    isComplete(id: string): boolean {
+        return present(this.#queries.get(id), `the query of object '${id}'`).read().isComplete;
     }
 
     /** Open a query for the objects joining in this task, which starts once the task ends. */

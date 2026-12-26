@@ -6,7 +6,7 @@ import { ViewState } from "../declare/state.ts";
 import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { usePageVisibility } from "../primitives/page-visibility.ts";
 import { createEffect } from "../solid/effect.ts";
-import { type LookupObject, useObjects } from "./lookup.ts";
+import { type LookupObject, useLookup, useObjects } from "./lookup.ts";
 import { useActionContext } from "./query.ts";
 import { openTypes } from "./replica.ts";
 
@@ -14,6 +14,7 @@ import { openTypes } from "./replica.ts";
  * Mark each unread object a route opens as read, by the method its type presents.
  *
  * Each opening marks an object once, so one a person marks unread while it is open stays unread.
+ * One that something new makes unread meanwhile stays unread too, as the person may be away.
  */
 export function followUnread(objects: Accessor<readonly ObjectReference[]>): void {
     // follow the opened objects, each until the route leaves it
@@ -21,13 +22,15 @@ export function followUnread(objects: Accessor<readonly ObjectReference[]>): voi
     const isVisible = usePageVisibility();
     const context = useActionContext();
     const telemetry = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
+    const lookup = useLookup();
     const shown = useObjects(objects);
     const opened = mapArray(
         shown,
         (object) => {
-            // decide once the person first sees the page
+            // decide once the person sees the page and the object is as its home has it
+            const reference = untrack(() => referenceOf(object()));
             const seen = () => {
-                const isSeen = isVisible();
+                const isSeen = isVisible() && lookup.isComplete(reference);
 
                 return untrack(() => {
                     const { type, row } = object();
@@ -53,9 +56,14 @@ export function followUnread(objects: Accessor<readonly ObjectReference[]>): voi
                 }
             });
         },
-        { keyed: ({ type, row }) => ObjectReference.key(type.reference(row.scope, row.id)) },
+        { keyed: (object) => ObjectReference.key(referenceOf(object)) },
     );
     createEffect(opened, () => undefined);
+}
+
+/** Reference an object a route opens. */
+function referenceOf({ type, row }: LookupObject): ObjectReference {
+    return type.reference(row.scope, row.id);
 }
 
 /** Mark an unread object as read, where the person may. */
