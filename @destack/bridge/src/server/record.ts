@@ -10,6 +10,7 @@ import type {
     CreateInput,
     DeleteInput,
     UpdateInput,
+    WriteRefusal,
 } from "../declare/collection.ts";
 import { BridgeError } from "../error/error.ts";
 import { record, type RecordRow } from "../object/record.ts";
@@ -238,15 +239,22 @@ export class RecordReconciliation {
         }
         // refuse a change of an unreadable record
         else if (refusal !== undefined) {
-            this.refuse(refusal.reason, change.method === "delete" ? null : change.values);
+            this.refuse("unreadable", change.method === "delete" ? null : change.values);
 
             return undefined;
         } else if (change.method === "delete") {
             return { method: "delete", input: { key, version }, values: null };
         }
 
-        // wait for referenced records
+        // refuse a creation where the person may only read
         const { method, values, mapping, parentId } = change;
+        if (method === "create" && !owner.isCreatable) {
+            this.refuse("readonly", values);
+
+            return undefined;
+        }
+
+        // wait for referenced records
         const isInside = method === "create" && parentId !== owner.parent.id;
         const needed = [...(isInside ? [parentId] : []), ...(await mapping.objects(values))];
         for (const id of needed) {
@@ -254,7 +262,7 @@ export class RecordReconciliation {
                 if (mayWait && (await lookup.isChanged(id))) {
                     return "waiting";
                 }
-                this.refuse(undefined, values);
+                this.refuse("reference", values);
 
                 return undefined;
             }
@@ -349,12 +357,12 @@ export class RecordReconciliation {
         }
     }
 
-    /** Store a refusal of the provider. */
-    refuse(reason: string | undefined, sent: JsonObject | null): void {
+    /** Store a refusal. */
+    refuse(reason: WriteRefusal, sent: JsonObject | null): void {
         // store the refusal with the refused values
         const row = this.#requireRow();
         const { now: refusedAt } = this.#source;
-        const refusal = { refusedAt, refusedReason: reason ?? null, refusedValues: sent };
+        const refusal = { refusedAt, refusedReason: reason, refusedValues: sent };
         this.#step.calls.push(
             record.call("replace", { ...record.target(row), ...EQUAL, ...refusal }),
         );

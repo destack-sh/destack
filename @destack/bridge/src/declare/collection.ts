@@ -31,7 +31,7 @@ export const Refusal = schema.object({
     key: schema.string().min(1).nullable(),
     /** The title, empty for none. */
     title: schema.string(),
-    /** The reason, as people read it. */
+    /** The reason for the app's developer, which people do not read. */
     reason: schema.string().min(1),
 });
 /** A record that the collection cannot describe. */
@@ -52,6 +52,8 @@ export const Listing = schema.object({
     gone: schema.union([schema.array(schema.string().min(1)), schema.enum(["unseen", "unknown"])]),
     /** The records that the collection cannot describe. */
     refusals: schema.array(Refusal),
+    /** Whether the person may create records. */
+    isCreatable: schema.boolean(),
     /** The cursor of the next listing, null for a full listing. */
     cursor: schema.string().nullable(),
     /** Whether another page follows. */
@@ -121,6 +123,26 @@ export const DeleteInput = UpdateInput.omit({ values: true });
 /** The input of `delete`. */
 export type DeleteInput = schema.Infer<typeof DeleteInput>;
 
+/** Why a change is not at the provider. */
+export const WriteRefusal = schema.enum([
+    /** The person may only read there. */
+    "readonly",
+    /** The change is about one date of a series. */
+    "series",
+    /** A value is too long. */
+    "length",
+    /** The change refers to an object without a record. */
+    "reference",
+    /** The bridge cannot read the record. */
+    "unreadable",
+    /** The provider calls the values invalid. */
+    "invalid",
+    /** The provider gives another reason. */
+    "unknown",
+]);
+/** Why a change is not at the provider. */
+export type WriteRefusal = schema.Infer<typeof WriteRefusal>;
+
 /** The answer to a change. */
 export const Write = schema.discriminatedUnion("kind", [
     schema.object({
@@ -136,8 +158,10 @@ export const Write = schema.discriminatedUnion("kind", [
     schema.object({
         /** The provider refused the change. */
         kind: schema.literal("refused"),
-        /** The provider's reason. */
-        reason: schema.string().min(1),
+        /** The reason. */
+        reason: WriteRefusal,
+        /** The provider's text for the log, absent for none. */
+        message: schema.string().exactOptional(),
     }),
 ]);
 /** The answer to a change. */

@@ -175,7 +175,10 @@ const entry = defineObject(
                 .labeled(t.context("label")`follows`),
         },
         access: BELOW,
-        traits: [nested({ in: agenda, add: "write", delete: "trash" }), authored({ by: "write" })],
+        traits: [
+            nested({ in: agenda, add: "write", delete: "trash", move: "write" }),
+            authored({ by: "write" }),
+        ],
     },
     (method) => ({
         create: method.create({ permission: "write" }),
@@ -294,6 +297,7 @@ const { list } = events.handle({
                 gone: [],
                 refusals: [],
                 cursor,
+                isCreatable: true,
                 hasMore: false,
                 interval: null,
             };
@@ -328,6 +332,7 @@ const { list } = events.handle({
             gone: headers["etag"]?.startsWith('"unknown') === true ? "unknown" : "unseen",
             refusals: [],
             cursor: headers["etag"] ?? null,
+            isCreatable: true,
             hasMore: /^"(stuck|endless)/u.test(headers["etag"] ?? ""),
             interval: null,
         };
@@ -384,8 +389,10 @@ const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
         return { kind: "busy" };
     } else if (status === 409 || status === 412) {
         return { kind: "changed" };
+    } else if (status === 423) {
+        return { kind: "refused", reason: "readonly", message: body };
     } else if (status === 422) {
-        return { kind: "refused", reason: body };
+        return { kind: "refused", reason: "invalid", message: body };
     } else if (status === 204) {
         return { kind: "written", record: null };
     } else if (status === 200) {
@@ -420,6 +427,7 @@ const itemHandler = items.handle({
                 reason: "Nobody can read it.",
             })),
             cursor: next ?? null,
+            isCreatable: headers["access"] !== "reader",
             hasMore: next !== undefined,
             interval: null,
         };
@@ -535,6 +543,8 @@ async function open() {
         writes: number;
         /** Whether the loan ended. */
         isTaken: boolean;
+        /** Whether the person may only read. */
+        isReadonly: boolean;
         /** The title of the account. */
         account: string;
         /** The requests over the limit. */
@@ -557,6 +567,7 @@ async function open() {
         answers: 0,
         writes: 0,
         isTaken: false,
+        isReadonly: false,
         account: "ada@example.org",
         limited: "nothing",
         gone: "unseen",
@@ -596,7 +607,11 @@ async function open() {
                 }
 
                 return Response.json(listed.slice(0, lost.pageSize), {
-                    headers: { gone: lost.gone, ...(next === undefined ? {} : { next }) },
+                    headers: {
+                        gone: lost.gone,
+                        access: lost.isReadonly ? "reader" : "writer",
+                        ...(next === undefined ? {} : { next }),
+                    },
                 });
             }
 
@@ -606,6 +621,9 @@ async function open() {
             lost.writes += 1;
             const body: unknown = method === "DELETE" ? null : await request.json();
             await lost.onWrite?.(body);
+            if (lost.isReadonly) {
+                return new Response("Ask the owner for access.", { status: 423 });
+            }
             if (method === "DELETE" && known === undefined) {
                 return new Response(null, { status: 204 });
             } else if (method === "POST" ? known !== undefined : known === undefined) {
@@ -2236,7 +2254,7 @@ test.each(["unseen", "named"] as const)(
             changed: {
                 ...left,
                 here: ["Item a", "Item c", "Ours b"],
-                refused: "Nobody can read it.",
+                refused: "unreadable",
             },
             solved: {
                 here: ["Item a", "Item c", "Solved b"],
@@ -2820,13 +2838,58 @@ test("send corrected and restored entries", async () => {
     }).toEqual({
         added: ["Plain"],
         shown: [
-            [false, null],
-            [true, "Titles must not shout."],
+            [false, "unknown"],
+            [true, "invalid"],
         ],
-        shownAfter: [[false, null]],
+        shownAfter: [[false, "unknown"]],
         captured: ["source is unavailable: 'Invalid'"],
         corrected: ["Quiet"],
         restored: ["Plain", "Quiet"],
+    });
+});
+
+test("send new entries once a person may create them at the provider", async () => {
+    // follow one item, beside an agenda of the person's own
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    api.set("a", { key: "a", values: { title: "One", notes: "" }, version: 1, isLocked: false });
+    await connect();
+    const { entry: entries, agenda: agendas } = ada.client(agendaPackage);
+    const own = await agendas.create({ spaceId: scope, name: "Own" });
+    const add = async (title: string, id: string = parent.id) =>
+        await entries.create({ spaceId: scope, parent: { id }, title, notes: [] });
+    const mine = await add("Mine", own.id);
+    const state = async () => ({
+        there: [...api.values()].map(({ values }) => values.title).toSorted(),
+        reasons: (await ada.client(bridgePackage).record.findMany({ scope })).flatMap(
+            ({ refusedAt, refusedReason }) => (refusedAt === null ? [] : [refusedReason]),
+        ),
+    });
+    const listAgain = async () => {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+    };
+
+    // lose the access before a new entry
+    lost.isReadonly = true;
+    await add("Early");
+    await settle();
+    const early = await state();
+
+    // list again, then add one entry and move another
+    await listAgain();
+    await add("Late");
+    await entries.move({ spaceId: scope, id: mine.id, parent: { id: parent.id } });
+    await settle();
+    const readonly = await state();
+
+    // get the access back
+    lost.isReadonly = false;
+    await listAgain();
+    expect({ early, readonly, writable: await state() }).toEqual({
+        early: { there: ["One"], reasons: ["readonly"] },
+        readonly: { there: ["One"], reasons: ["readonly", "readonly", "readonly"] },
+        writable: { there: ["Early", "Late", "Mine", "One"], reasons: [] },
     });
 });
 

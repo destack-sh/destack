@@ -105,6 +105,7 @@ export const { list } = holiday.handle({
             gone: "unseen",
             refusals: [],
             cursor: null,
+            isCreatable: false,
             hasMore: false,
             interval: null,
         };
