@@ -38,6 +38,7 @@ export const compareDatabase: Comparator = (before, after) => {
                 dialect,
                 changed: changedTables(applied, later.tables[dialect]),
                 empty: new Set(),
+                values: "unknown",
             });
         } catch (error) {
             throw ResourceError.is(error, "PLAN_BLOCKED")

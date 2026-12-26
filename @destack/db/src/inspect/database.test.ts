@@ -1,9 +1,9 @@
 import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import { defineDatabase } from "../declare/database.ts";
 import { defineTable } from "../table/table.ts";
-import { text } from "../table/column.ts";
+import { json, text } from "../table/column.ts";
 import { compareDatabase, describeDatabase } from "./database.ts";
 
 /** Notes of the earlier release, with their titles. */
@@ -18,6 +18,15 @@ const laterNote = defineTable("note", {
     title: text("title"),
     body: text("body"),
 });
+
+/** Describe a database of messages with destinations of a schema. */
+const messages = (to: schema.Schema<JsonValue>) =>
+    describeDatabase(
+        defineDatabase({
+            name: "messages",
+            tables: [defineTable("message", { id: text("id").primaryKey(), to: json("to", to) })],
+        }),
+    );
 
 /** The package whose releases the entries declare. */
 const PACKAGE = {
@@ -54,6 +63,29 @@ test("plan table changes across dialects", () => {
             target: "database/notes/table/destack__db__draft",
             risk: "destructive",
             detail: "drop table",
+        },
+    ]);
+});
+
+test("refuse a narrower JSON column without a conversion", () => {
+    // declare the messages of both releases, the later one's destination without its address
+    const address = schema.object({ address: schema.string() });
+    const user = schema.object({ user: schema.string() });
+    const before = entry(messages(address), "2026.8.0");
+
+    // refuse the change for this package's release, and plan one that accepts the earlier values too
+    const { version } = import.meta.destack.package;
+    const later = entry(messages(user), "2026.9.0");
+    expect(() => compareDatabase(before, later)).toThrow(
+        `cannot reach the desired state: database/messages/table/destack__db__message/column/to: declare a conversion for ${version}`,
+    );
+    const wider = messages(schema.union([address, user]));
+    expect(compareDatabase(before, entry(wider, "2026.9.0")).steps).toEqual([
+        {
+            action: "update",
+            target: "database/messages/table/destack__db__message/column/to",
+            risk: "safe",
+            detail: "wider values",
         },
     ]);
 });

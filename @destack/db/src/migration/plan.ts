@@ -117,10 +117,20 @@ export interface PlanInput {
     readonly changed: ReadonlySet<string>;
     /** The applied tables with no rows, whose changes convert and fill nothing. */
     readonly empty: ReadonlySet<string>;
+    /** Whether the apply checks the stored values, which a comparison of releases cannot. */
+    readonly values?: "checked" | "unknown";
     /** The applied tables of other managers, kept valid as a declared table they use rebuilds. */
     readonly others?: readonly TableState[];
     /** The packages whose kept tables drop although no declaration names the package, by id. */
     readonly purged?: ReadonlySet<string>;
+}
+
+/** What a plan knows of a table's stored values. */
+interface StoredValues {
+    /** Whether the table has no rows. */
+    readonly isEmpty: boolean;
+    /** Whether the values are checked as the plan applies. */
+    readonly values: NonNullable<PlanInput["values"]>;
 }
 
 /** List the applied tables whose declared state differs, by applied name. */
@@ -429,14 +439,7 @@ function planDeclared(
         else if (input.changed.has(previous.table.name) || following.has(name)) {
             const isEmpty = input.empty.has(name);
             steps.push(
-                ...planChange(
-                    state,
-                    previous,
-                    isEmpty,
-                    problems,
-                    following.has(name),
-                    input.namespace,
-                ),
+                ...planChange(state, previous, isEmpty, problems, following.has(name), input),
             );
         }
     }
@@ -533,7 +536,7 @@ function planChange(
     isEmpty: boolean,
     problems: Problem[],
     isFollowing: boolean,
-    namespace: string | undefined,
+    { namespace, values = "checked" }: PlanInput,
 ): TableStep[] {
     // rename a moved table before changing it, with its state under the new name alone
     const name = state.table.name;
@@ -566,7 +569,7 @@ function planChange(
 
     // change the tables, convert rows, then run the changes that need the converted rows
     const changes = changed.filter((each) => each.phase === "tables");
-    changes.push(...convertSteps(state, previous, rendered, isEmpty, problems));
+    changes.push(...convertSteps(state, previous, rendered, { isEmpty, values }, problems));
     changes.push(...changed.filter((each) => each.phase === "rows"));
     changes.push(...changed.filter((each) => each.phase === "contract"));
 
@@ -598,7 +601,7 @@ function convertSteps(
     state: TableState,
     previous: TableState,
     rendered: Readonly<Record<string, Readonly<Record<string, string>>>>,
-    isEmpty: boolean,
+    stored: StoredValues,
     problems: Problem[],
 ): TableStep[] {
     // refuse a conversion the applied state has that the declared one changes
@@ -620,7 +623,7 @@ function convertSteps(
         convertRows(state, edition, rendered[edition] ?? {}),
     );
 
-    return [...updates, ...changeValues(previous, state, editions, isEmpty, problems)];
+    return [...updates, ...changeValues(previous, state, editions, stored, problems)];
 }
 
 /** Backfill the columns the declared state newly bridges from their previous names. */
@@ -1438,12 +1441,12 @@ function convertRows(
     };
 }
 
-/** Check retained columns' values: a JSON change checks its rows, another needs a conversion. */
+/** Check retained columns' values: a JSON change checks known rows, another needs a conversion. */
 function changeValues(
     previous: TableState,
     state: TableState,
     editions: readonly string[],
-    isEmpty: boolean,
+    { isEmpty, values }: StoredValues,
     problems: Problem[],
 ): TableStep[] {
     // compare each retained column's value schema, under its previous name when moved
@@ -1480,7 +1483,7 @@ function changeValues(
             }
 
             // check the stored JSON values as the change applies, else refuse it
-            if (old.kind === "json" && column.kind === "json") {
+            if (values === "checked" && old.kind === "json" && column.kind === "json") {
                 const target = Address.join("table", name, "column", column.name);
                 steps.push({
                     ...step("convert", target, "fallible", "check the stored values", [], "rows"),
