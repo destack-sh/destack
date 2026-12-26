@@ -144,13 +144,20 @@ interface Reads<Id extends string> {
     readonly get: (input: { readonly scope: string; readonly id: Id }) => PromiseLike<unknown>;
 }
 
-test("show who has access to those who may share", async () => {
-    // list every type as every person
-    const { objects, scope, client, plans } = await openPlans();
-    await using _objects = objects;
+/** Read who has access to the plans, by whose plan each row is. */
+async function readPlans(
+    reader: {
+        readonly [Name in keyof typeof TYPES]: ReturnType<
+            Awaited<ReturnType<typeof openPlans>>["client"]
+        >[Name];
+    },
+    scope: string,
+    plans: Awaited<ReturnType<typeof openPlans>>["plans"],
+) {
     const about = ({ id }: { readonly id: string }) =>
         id === plans.open.id ? "open" : id === plans.private.id ? "private" : "space";
-    const seen = async (reader: Pick<ReturnType<typeof client>, keyof typeof TYPES>) => ({
+
+    return {
         shares: (await reader.relationship.findMany({ scope }))
             .map(({ object }) => about(object))
             .filter((name) => name !== "space")
@@ -164,25 +171,45 @@ test("show who has access to those who may share", async () => {
         history: (await reader.revision.findMany({ scope }))
             .map(({ parent, kind }) => `${about(parent)} ${kind}`)
             .toSorted(),
-    });
-    const read = {
-        owner: await seen(client("owner")),
-        viewer: await seen(client("viewer")),
-        commenter: await seen(client("commenter")),
-        editor: await seen(client("editor")),
-        listed: await seen(client("listed")),
-        guest: await seen(client("guest")),
     };
+}
 
-    // read the rows of a viewer's device
+test("replicate who has access to a viewer's device", async () => {
+    // read the rows of the device
+    const { objects, scope, plans } = await openPlans();
+    await using _objects = objects;
     const device = await objects.replicate(TYPES, { scope, caller: subject("viewer") });
     await objects.simulation.idle();
-    const replicated = await seen(device);
+
+    expect(await readPlans(device, scope, plans)).toEqual({
+        shares: [],
+        invitations: [],
+        requests: 0,
+        branches: 0,
+        grants: 0,
+        history: ["open create"],
+    });
+});
+
+test("show who has access to those who may share", async () => {
+    // list every type as every person
+    const { objects, scope, client, plans } = await openPlans();
+    await using _objects = objects;
+    const seen = async (person: keyof typeof PEOPLE) =>
+        await readPlans(client(person), scope, plans);
+    const read = {
+        owner: await seen("owner"),
+        viewer: await seen("viewer"),
+        commenter: await seen("commenter"),
+        editor: await seen("editor"),
+        listed: await seen("listed"),
+        guest: await seen("guest"),
+    };
 
     // expect all for the owner, their own for the others
     const none = { shares: [], invitations: [], requests: 0, branches: 0, grants: 0 };
     const open = { ...none, history: ["open create"] };
-    expect({ ...read, replicated }).toEqual({
+    expect(read).toEqual({
         owner: {
             shares: ["open", "private"],
             invitations: ["open", "private"],
@@ -200,7 +227,6 @@ test("show who has access to those who may share", async () => {
             history: ["open create", "private create"],
         },
         guest: { ...open, invitations: ["open", "private"] },
-        replicated: open,
     });
 
     // expect a refusal for the stranger
