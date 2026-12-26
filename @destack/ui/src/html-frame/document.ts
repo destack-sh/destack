@@ -59,7 +59,7 @@ for (const named of root.querySelectorAll("[name]:not(map)")) {
 }
 
 // size nothing by the window's height, which follows the text's: a hundredth of it is a pixel
-const HEIGHTS = /(?<=[\\s:(,])(\\d*\\.?\\d+)[sld]?v(?:h|b|min|max)\\b/giu;
+const HEIGHTS = /(?<=[\\s:(,])(\\d+(?:\\.\\d+)?|\\.\\d+)[sld]?v(?:h|b|min|max)\\b/giu;
 for (const styled of root.querySelectorAll("style")) {
     styled.textContent = styled.textContent.replaceAll(HEIGHTS, "$1px");
 }
