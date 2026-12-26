@@ -308,6 +308,48 @@ test("create from a title and chips", async () => {
     });
 });
 
+/** Plan a day for something. */
+const book = defineAction({
+    name: "plan",
+    title: t`Plan`,
+    icon: "calendar",
+    input: { day: field.date().labeled(t`day`) },
+});
+
+test("pick the one day left on a calendar beside the button", async () => {
+    // press the button, and run what the person picks
+    stubPopovers();
+    const ran: unknown[] = [];
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(actions.handle(book, { run: ({ values }) => void ran.push(values) }));
+
+            return (
+                <>
+                    <ActionButton action={book} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions },
+    );
+    flush();
+    document.querySelector<HTMLButtonElement>("[data-action=plan]")?.click();
+    await wait(0);
+    flush();
+
+    // take the first day offered
+    const calendar = document.querySelector("[data-slot=date-picker-body]");
+    const forms = document.querySelectorAll("form").length;
+    const [first] =
+        calendar?.querySelectorAll<HTMLElement>("[data-slot=date-picker-presets] button") ?? [];
+    first?.click();
+    await wait(0);
+
+    expect({ forms, ran }).toEqual({ forms: 0, ran: [{ day: "2026-10-01" }] });
+});
+
 /** A trip to a place, in a time zone. */
 const trip = defineObject(
     {
