@@ -126,9 +126,10 @@ export const PRINCIPALS = [
 /** The relation of a group's members. */
 const MEMBER = "member";
 
-/** The kinds of input a menu takes in place, as a day or in a field. */
+/** The kinds of input a menu takes in place, on a calendar or in a field. */
 const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
     "date",
+    "time",
     "text",
     "number",
     "duration",
