@@ -38,7 +38,7 @@ export const OAuthError = defineErrorFamily(
             // invalid
             AUTHENTICATION_INVALID: {},
             AUTHORIZATION_INVALID: {},
-            CLIENT_INVALID: { description: t`This app may not sign you in with Destack.` },
+            CLIENT_INVALID: { description: t`This app cannot use Destack to sign you in.` },
             CONSENT_INVALID: {},
             GRANT_INVALID: {},
             GRANT_TYPE_INVALID: {},
