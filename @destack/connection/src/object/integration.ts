@@ -10,7 +10,7 @@ import { ConnectionError } from "../error/error.ts";
 import { Token } from "../credential/credential.ts";
 import { DeviceRequest, AuthorizationGrant, TokenRevocation } from "../oauth/grant.ts";
 import { DeviceAuthorization, RedirectUri } from "../oauth/server.ts";
-import { propagated } from "@destack/object";
+import { presentable, propagated } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** How a client authenticates at a token endpoint, with the method names of RFC 7591. */
@@ -107,17 +107,17 @@ export const integration = defineObject(
             /** The name of the provider, such as Google. */
             title: field.string(schema.string().min(1)).labeled(t.context("label")`provider`),
             /** Who issues the integration's tokens. */
-            issuer: field.json(IntegrationIssuer),
+            issuer: field.json(IntegrationIssuer).hidden(),
             /** The authorization server's endpoints. */
-            endpoints: field.json(AuthorizationEndpoints),
+            endpoints: field.json(AuthorizationEndpoints).hidden(),
             /** The client identifier the server assigned. */
-            clientId: field.string(schema.string().min(1)),
+            clientId: field.string(schema.string().min(1)).hidden(),
             /** How the client authenticates at the token endpoint. */
-            authentication: field.enum(CLIENT_AUTHENTICATIONS),
+            authentication: field.enum(CLIENT_AUTHENTICATIONS).hidden(),
             /** The redirect URIs the client registered. */
-            redirectUris: field.json(schema.array(RedirectUri)),
+            redirectUris: field.json(schema.array(RedirectUri)).hidden(),
             /** Whether the owner registered the client or a connection did (RFC 7591). */
-            registration: field.enum(["static", "dynamic"]).default("static"),
+            registration: field.enum(["static", "dynamic"]).default("static").hidden(),
         },
         convert: {
             2: {
@@ -146,7 +146,7 @@ export const integration = defineObject(
             },
             reserved: ["request"],
         },
-        traits: [propagated({})],
+        traits: [presentable({ title: "title", icon: true }), propagated({})],
     },
     (method) => ({
         list: method.list(),
@@ -167,7 +167,15 @@ export const integration = defineObject(
         /** Register an integration, storing the secret its client authenticates with. */
         create: method.create({
             permission: "manage",
-            fields: ["title", "issuer", "endpoints", "clientId", "authentication", "redirectUris"],
+            fields: [
+                "title",
+                "icon",
+                "issuer",
+                "endpoints",
+                "clientId",
+                "authentication",
+                "redirectUris",
+            ],
             input: schema.object({
                 /** The client secret or private key as JWK or PEM text, kept by the connections. */
                 secret: schema.sensitive(schema.string().min(1)).exactOptional(),
@@ -227,7 +235,7 @@ export const integration = defineObject(
         }),
         update: method.update({
             permission: "manage",
-            fields: ["title", "endpoints", "redirectUris"],
+            fields: ["title", "icon", "endpoints", "redirectUris"],
         }),
         delete: method.delete({ permission: "manage" }),
     }),
