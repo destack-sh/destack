@@ -295,21 +295,20 @@ export class PaletteState {
     /**
      * Rank the shown page's entries for the search: the recent first on an empty root search.
      *
-     * An entry that the palette ranks keeps its place while its title opens with the text.
+     * An entry keeps its place while its title opens with the text or its owner ranks it.
+     * One that only contains the text gives way to what an owner finds later.
      */
     results(last?: PaletteResults): PaletteResults {
-        // number the entries that a search shows already by their titles
+        // number the entries that a search shows already, by their titles or their owner
         const search = this.command.search.search();
         const text = this.command.search.value();
         const page = this.page().id;
         const isSame = !search.isEmpty && last?.text === text && last.page === page;
-        const before = isSame ? last.groups.filter(({ group }) => group.ranking !== "owner") : [];
-        const known = before
-            .flatMap(({ items }) => items)
-            .filter((item) => openingScore([item], search) > 0);
+        const known = (isSame ? last.groups : []).flatMap(({ group, items }) =>
+            items.filter((item) => group.ranking === "owner" || openingScore([item], search) > 0),
+        );
         const places = new Map(known.map((item, index) => [item.id, index]));
-        const placeOf = (item: PaletteItem | undefined) =>
-            (item === undefined ? undefined : places.get(item.id)) ?? places.size;
+        const placeOf = (item: PaletteItem) => places.get(item.id) ?? places.size;
 
         // rank each group's matching entries, lifting the frecent ones
         const ranked = this.#listed().map(({ group, items }) => ({
@@ -326,7 +325,9 @@ export class PaletteState {
                 group,
                 items: items
                     .filter((item) => !shown.has(item.id))
-                    .toSorted((left, right) => placeOf(left) - placeOf(right))
+                    .toSorted((left, right) =>
+                        group.ranking === "owner" ? 0 : placeOf(left) - placeOf(right),
+                    )
                     .slice(0, limit),
             }))
             // show a group on the empty search while it waits for its entries
@@ -336,7 +337,7 @@ export class PaletteState {
             )
             .map((result) => ({
                 result,
-                place: placeOf(result.items[0]),
+                place: Math.min(places.size, ...result.items.map(placeOf)),
                 score: openingScore(result.items, search),
             }))
             .toSorted((left, right) => left.place - right.place || right.score - left.score)

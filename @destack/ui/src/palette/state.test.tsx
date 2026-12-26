@@ -379,6 +379,46 @@ test("keep an entry that opens with the text above later ones until the text cha
     });
 });
 
+test("keep a found note above a command and a setting that come later", () => {
+    // find a note by its content, and list a command and a setting later
+    const [commands, setCommands] = createSignal<readonly string[]>([]);
+    const [settings, setSettings] = createSignal<readonly string[]>([]);
+    const root: PalettePage = {
+        id: "root",
+        title: "Launch",
+        groups: [
+            { ...groupOf("notes", () => ["Weekly plan"]), ranking: "owner" },
+            groupOf("commands", commands),
+            { ...groupOf("settings", settings), ranking: "owner" },
+        ],
+    };
+    const { result } = renderHook(() => {
+        const palette = new PaletteState({
+            command: new CommandState(new AutocompleteState({})),
+            root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
+            uses: () => [],
+            onUsesChange: () => undefined,
+            close: () => undefined,
+        });
+
+        return { palette, results: createMemo<PaletteResults>((last) => palette.results(last)) };
+    });
+    const read = () => result.results().groups.map(({ group }) => group.id);
+    result.palette.command.search.type("keyboard");
+    flush();
+    const first = read();
+    setCommands(["Keyboard shortcuts"]);
+    setSettings(["Keyboard"]);
+    flush();
+
+    expect({ first, later: read() }).toEqual({
+        first: ["notes"],
+        later: ["notes", "settings", "commands"],
+    });
+});
+
 test("list a found note above the command that creates one", () => {
     // offer a new note at once, and find a note later
     const [notes, setNotes] = createSignal<readonly string[]>([]);
