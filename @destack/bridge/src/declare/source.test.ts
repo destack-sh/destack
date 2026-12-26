@@ -68,6 +68,7 @@ test("describe a collection and a source of one record type", () => {
             type: EventRecord.reference,
             interval: null,
             limit: null,
+            paths: [],
             account,
             of: "calendar",
             methods: { list: {} },

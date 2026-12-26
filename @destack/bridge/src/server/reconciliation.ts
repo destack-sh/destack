@@ -778,13 +778,7 @@ export class SourceReconciliation {
         // read a public address
         const { loan: lent, collection, address, delegator } = this.row;
         if (lent === null) {
-            return new Provider(
-                this.#environment,
-                collection,
-                address,
-                undefined,
-                declaration.limit,
-            );
+            return new Provider(this.#environment, collection, address, undefined, declaration);
         }
         const caller = this.store.as(source, this.now);
         const { account, title } = await this.#environment.lease(
@@ -805,7 +799,7 @@ export class SourceReconciliation {
             throw unavailable("Unauthorized");
         }
 
-        return new Provider(this.#environment, collection, address, account, declaration.limit);
+        return new Provider(this.#environment, collection, address, account, declaration);
     }
 
     /** Store a problem, and wait longer after each failure. */

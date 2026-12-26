@@ -73,6 +73,8 @@ export class Provider {
 
     /** The limit of requests a minute, absent for none. */
     readonly #limit: number | undefined;
+    /** The paths that take changes. */
+    readonly #paths: readonly string[];
     /** The earliest time of the next request. */
     #nextAt = 0;
 
@@ -82,14 +84,18 @@ export class Provider {
         collection: DeclarationReference,
         address: string,
         account: SourceAccount | undefined,
-        limit?: number,
+        {
+            limit,
+            paths = [],
+        }: { readonly limit?: number | undefined; readonly paths?: readonly string[] } = {},
     ) {
-        // store the environment, the address and the account
+        // store the environment, the address, the account and what it may do
         this.#environment = environment;
         this.#collection = collection;
         this.#address = address;
         this.#account = account;
         this.#limit = limit;
+        this.#paths = paths;
     }
 
     /** List one page. */
@@ -157,20 +163,18 @@ export class Provider {
         // send requests and keep their problems
         const problems = new Map<number | undefined, SourceProblem | undefined>();
         const fetch = async (sent: JsonObject, signal: AbortSignal): Promise<ProviderResponse> => {
-            // require the account's API or the host of the address
-            const {
-                url,
-                headers = {},
-                method: verb = "GET",
-                body,
-                change,
-            } = ProviderRequest.parse(sent);
+            // require the account's API and paths, or the host of the address
+            const asked = ProviderRequest.parse(sent);
+            const { url, headers = {}, method: verb = "GET", body, change } = asked;
             const isCovered =
                 account === undefined
                     ? URL.parse(url)?.host === new URL(address).host && verb === "GET"
-                    : account.covers(url);
+                    : account.covers(asked, this.#paths);
             if (!isCovered) {
-                throw BridgeError.of("ADDRESS_INVALID", `address '${url}' is invalid: elsewhere`);
+                throw BridgeError.of(
+                    "ADDRESS_INVALID",
+                    `request '${verb}' '${url}' is invalid: must be inside the collection`,
+                );
             }
 
             // send the request within the limit

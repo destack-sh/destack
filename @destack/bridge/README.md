@@ -136,8 +136,8 @@ The server adds the account's credential to each request.
 
 #### Writes
 
-Declare each change that the provider supports.
-The server sends the changes.
+Declare each change that the provider supports, and with an account the `paths` below its API that take changes, such as `["/items/*"]`.
+The server sends the changes, and refuses a change of any other path before it adds the credential.
 
 | Method   | What the declaration means           |
 | -------- | ------------------------------------ |

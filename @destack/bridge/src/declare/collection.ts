@@ -310,6 +310,8 @@ export const CollectionDescription = schema.object({
     interval: Duration.nullable(),
     /** The limit of requests per person and minute, null for none. */
     limit: schema.number().int().positive().nullable(),
+    /** The paths below the API that take changes, where "*" is any one segment. */
+    paths: schema.array(schema.string().startsWith("/")),
     /** The methods. */
     methods: CollectionMethods,
 });
@@ -459,12 +461,24 @@ export function defineCollection<Values extends schema.Schema>(
         readonly interval?: Duration;
         /** The limit of requests per person and minute, absent for none. */
         readonly limit?: number;
+        /** The paths below the API that take changes, such as `/items/*`, absent for none. */
+        readonly paths?: readonly string[];
     },
     methods: (method: typeof METHODS) => CollectionMethods,
     module?: ModuleMetadata,
 ): CollectionType<Values> {
+    // read the package and the methods
     const owner = ModuleMetadata.require(module, "defineCollection").package;
-    const { name, record } = definition;
+    const { name, record, paths = [] } = definition;
+    const declared = methods(METHODS);
+
+    // require paths for the changes of an account
+    const isChanging = Object.keys(declared).some((method) => method !== "list");
+    if (definition.account !== undefined && isChanging !== paths.length > 0) {
+        throw new TypeError(
+            `collection '${name}' is invalid: changes need paths, and paths changes`,
+        );
+    }
 
     return new CollectionType(
         record,
@@ -476,7 +490,8 @@ export function defineCollection<Values extends schema.Schema>(
             of: definition.of?.name ?? null,
             interval: definition.interval ?? null,
             limit: definition.limit ?? null,
-            methods: methods(METHODS),
+            paths,
+            methods: declared,
         }),
     );
 }

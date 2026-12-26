@@ -354,6 +354,7 @@ const items = defineCollection(
         name: "item",
         record: EventRecord,
         account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+        paths: ["/items/*"],
     },
     (method) => ({
         list: method.list(),
@@ -434,7 +435,13 @@ const itemHandler = items.handle({
     },
     create: async ({ key, values }, { fetch }) =>
         writeOf(
-            await fetch(`${API}/items/${key}`, { method: "POST", body: JSON.stringify(values) }),
+            await fetch(
+                `${API}/${values["title"] === "Escape" ? "messages/send" : `items/${key}`}`,
+                {
+                    method: "POST",
+                    body: JSON.stringify(values),
+                },
+            ),
         ),
     update: async ({ key, values, version }, { fetch }) =>
         writeOf(
@@ -2845,6 +2852,33 @@ test("send corrected and restored entries", async () => {
         captured: ["source is unavailable: 'Invalid'"],
         corrected: ["Quiet"],
         restored: ["Plain", "Quiet"],
+    });
+});
+
+test("refuse a change outside the paths of the collection", async () => {
+    // create an entry that the bridge sends elsewhere, beside one more
+    const { running, connect, settle, objects, api, lost, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    for (const title of ["Escape", "Plain"]) {
+        await entries.create({ spaceId: scope, parent: { id: parent.id }, title, notes: [] });
+    }
+    await settle();
+
+    // expect one request, and the refusal of the other
+    const captured = worldTelemetry(objects.store.environment).take();
+    const records = await ada.client(bridgePackage).record.findMany({ scope });
+    expect({
+        writes: lost.writes,
+        there: [...api.values()].map(({ values }) => values.title),
+        reasons: records.flatMap(({ refusedReason }) => refusedReason ?? []),
+        captured: captured.map(({ message }) => message),
+    }).toEqual({
+        writes: 1,
+        there: ["Plain"],
+        reasons: ["unknown"],
+        captured: ["source is unavailable: 'Invalid'"],
     });
 });
 
