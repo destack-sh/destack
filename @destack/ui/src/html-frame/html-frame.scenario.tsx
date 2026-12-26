@@ -21,15 +21,30 @@ const HOSTILE = `</script><script>${ATTACK}</script>
 <meta http-equiv="content-security-policy" content="default-src * 'unsafe-inline'">
 <meta http-equiv="refresh" content="0;url=data:text/html,moved">
 <base href="https://hostile.example/">
-<style>a[title="https://hostile.example/bank"][target="_blank"] { color: green; }
-a { display: block; height: 30px; } a:not([target="_blank"]), a:not([title]) { height: 5000px; }</style>
-<a href="javascript:${ATTACK}" target="_self">Run</a>
-<a href="https://hostile.example/bank" target="_top">https://bank.example</a>
+<style>body { font-size: 0; } input { box-sizing: border-box; height: 20px; } a { display: block; height: 30px; }
+a[title="https://hostile.example/bank"][target="_blank"] { color: green; }
+a:any-link:not([href="https://hostile.example/bank"]), a:any-link:not([target="_blank"]),
+a:any-link:not([title]), a [title], input:enabled { display: block; height: 5000px; }</style>
+<a href="javascript:${ATTACK}" target="_self" title="Run">Run</a>
+<a href="https://hostile.example/bank" target="_top"><b title="https://bank.example">Bank</b></a>
 <form action="https://hostile.example/form"><button style="display: block; height: 30px">Send</button></form>
 <img src="x" onerror="${ATTACK}">
 <img src="${PIXEL}" onload="parent.postMessage({ kind: 'size', height: 9000, isHeld: false }, '*')">
 <iframe srcdoc="<script>parent.${ATTACK}</script>"></iframe>
-<svg width="10" height="10" onload="${ATTACK}"><script>${ATTACK}</script></svg>`;
+<svg width="10" height="10" onload="${ATTACK}"><script>${ATTACK}</script></svg>
+<a href="/settings">Settings</a><a href="#part">Part</a><a href="vscode://file">Editor</a>
+<input pattern="a"><img name="documentElement"><img name="documentElement"><img name="body" id="parent">
+<img name="body" id="innerWidth"><img name="head"><img name="querySelectorAll"><img name="childNodes">`;
+
+/** An email with a picture among its own files, which shows its description alone. */
+const ATTACHED = '<img src="cid:press@paper.example" alt="The press">';
+
+/** Styles of the window's height, as many emails have. */
+const TALL = `<style>html, body { height: 100%; }</style>
+<div style="height: 100vh">One</div><div style="height: 20px">Two</div>`;
+
+/** A text of twice the width of its frame, whose size no font changes. */
+const WIDE = '<div style="width: 800px; height: 200px">Wide</div>';
 
 /** A newsletter that holds back its remote picture. */
 export const htmlFrameNewsletter = defineScenario({
@@ -49,11 +64,27 @@ export const htmlFrameHostile = defineScenario({
     render: () => <HtmlFrame title="Hostile" html={HOSTILE} />,
 });
 
-/** A text as tall as its window and a line, which would grow its frame without end. */
+/** A text twice as wide as its frame. */
+export const htmlFrameWide = defineScenario({
+    of: HtmlFrame,
+    name: "wide",
+    render: () => (
+        <div style={{ width: "400px" }}>
+            <HtmlFrame title="Wide" html={WIDE} />
+        </div>
+    ),
+});
+
+/** An email with a picture among its own files. */
+export const htmlFrameAttached = defineScenario({
+    of: HtmlFrame,
+    name: "attached",
+    render: () => <HtmlFrame title="Attached" html={ATTACHED} />,
+});
+
+/** A text sized by its window's height, which would grow or fold its frame. */
 export const htmlFrameTall = defineScenario({
     of: HtmlFrame,
     name: "tall",
-    render: () => (
-        <HtmlFrame title="Tall" html={'<div style="height: 100vh">One</div><p>Two</p>'} />
-    ),
+    render: () => <HtmlFrame title="Tall" html={TALL} />,
 });

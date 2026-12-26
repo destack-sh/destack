@@ -6,7 +6,7 @@ import {
     createMemo,
     createSignal,
     type JSX,
-    onCleanup,
+    onSettled,
     Show,
     useEnvironment,
     useLocale,
@@ -74,11 +74,11 @@ export function HtmlFrame(properties: {
             }
         }
     };
-    const attach = (element: HTMLIFrameElement) => {
-        frame = element;
+    onSettled(() => {
         window.addEventListener("message", receive);
-    };
-    onCleanup(() => window.removeEventListener("message", receive));
+
+        return () => window.removeEventListener("message", receive);
+    });
 
     return (
         <div data-slot="html-frame">
@@ -94,7 +94,7 @@ export function HtmlFrame(properties: {
 
             {/* Text on an origin of its own */}
             <iframe
-                ref={attach}
+                ref={(element: HTMLIFrameElement) => (frame = element)}
                 title={properties.title}
                 srcdoc={source()}
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"

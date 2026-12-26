@@ -20,6 +20,9 @@ const ACTIVE = [
     "set",
 ].join(",");
 
+/** The protocols a link may have: the web, a mailbox and a telephone. */
+const PROTOCOLS = ["https:", "http:", "mailto:", "tel:"];
+
 /** What a frame of foreign HTML tells its page. */
 export const HtmlReport = schema.discriminatedUnion("kind", [
     schema.object({
@@ -43,37 +46,73 @@ export type HtmlReport = schema.Infer<typeof HtmlReport>;
 const SCRIPT = `
 // parse the text apart from the document, where nothing of it loads or runs
 const parsed = new DOMParser().parseFromString(TEXT, "text/html");
-for (const element of parsed.querySelectorAll(${JSON.stringify(ACTIVE)})) {
+
+// read its root by the prototype, as an element's name hides the properties of its document
+const root = Reflect.get(Document.prototype, "documentElement", parsed);
+for (const element of root.querySelectorAll(${JSON.stringify(ACTIVE)})) {
     element.remove();
 }
 
-// open each link in a new tab, and show its address
-for (const link of parsed.querySelectorAll("a, area")) {
+// take the names away, which hide the properties of the document, but not a picture map's
+for (const named of root.querySelectorAll("[name]:not(map)")) {
+    named.removeAttribute("name");
+}
+
+// size nothing by the window's height, which follows the text's: a hundredth of it is a pixel
+const HEIGHTS = /(?<=[\\s:(,])(\\d*\\.?\\d+)[sld]?v(?:h|b|min|max)\\b/giu;
+for (const styled of root.querySelectorAll("style")) {
+    styled.textContent = styled.textContent.replaceAll(HEIGHTS, "$1px");
+}
+for (const styled of root.querySelectorAll("[style]")) {
+    styled.setAttribute("style", styled.getAttribute("style").replaceAll(HEIGHTS, "$1px"));
+}
+
+// open each link to the web, a mailbox or a telephone in a new tab, and take the others away
+for (const link of root.querySelectorAll("a, area, math[href], math [href]")) {
     link.setAttribute("target", "_blank");
     link.setAttribute("rel", "noopener noreferrer");
-    const address = link.getAttribute("href") ?? link.getAttribute("xlink:href");
-    if (address !== null) {
-        link.setAttribute("title", address);
+    link.removeAttribute("title");
+    for (const name of ["xlink:href", "href"]) {
+        const address = URL.parse(link.getAttribute(name));
+        if (address !== null && ${JSON.stringify(PROTOCOLS)}.includes(address.protocol)) {
+            link.setAttribute(name, address.href);
+            link.setAttribute("title", address.href);
+        } else {
+            link.removeAttribute(name);
+        }
+    }
+
+    // show the link's address alone, not a title within it
+    for (const titled of link.querySelectorAll("[title]")) {
+        titled.removeAttribute("title");
+    }
+    for (const title of link.querySelectorAll("title")) {
+        title.remove();
     }
 }
 
-// hold back remote pictures, leaving those of its styles to the policy
+// disable the fields, whose content a style could tell by the picture it loads
+for (const control of root.querySelectorAll("input, textarea, select, button")) {
+    control.setAttribute("disabled", "");
+}
+
+// show inline pictures, hold back remote ones, and leave out others, such as the email's own files
 let isHeld = false;
-if (IS_HELD) {
-    for (const picture of parsed.querySelectorAll("img, source, video, input, image, [background]")) {
-        for (const name of ["src", "srcset", "poster", "background", "href", "xlink:href"]) {
-            const address = picture.getAttribute(name);
-            if (address !== null && !/^(?:data|cid):/iu.test(address.trim())) {
-                picture.removeAttribute(name);
-                isHeld = true;
-            }
+for (const picture of root.querySelectorAll("img, source, video, input, image, [background]")) {
+    for (const name of ["src", "srcset", "poster", "background", "href", "xlink:href"]) {
+        const address = picture.getAttribute(name)?.trim() ?? "data:";
+        const isRemote = /^https?:/iu.test(address);
+        if (isRemote ? IS_HELD : !/^data:/iu.test(address)) {
+            picture.removeAttribute(name);
+            isHeld ||= isRemote;
         }
     }
 }
 
 // report the height, and whether a picture was held back
 let height = 0;
-const measure = () => Math.ceil(document.documentElement.getBoundingClientRect().height);
+const page = document.documentElement;
+const measure = () => Math.ceil(page.getBoundingClientRect().height);
 const report = () => {
     // wait until the page gives the frame its width
     if (innerWidth === 0) {
@@ -82,8 +121,8 @@ const report = () => {
     height = measure();
     parent.postMessage({ kind: "size", height: Math.min(height, ${String(MAX_HEIGHT)}), isHeld }, "*");
 };
-addEventListener("securitypolicyviolation", ({ effectiveDirective }) => {
-    if (effectiveDirective === "img-src" && !isHeld) {
+addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) => {
+    if (effectiveDirective === "img-src" && !isHeld && !blockedURI.startsWith("cid")) {
         isHeld = true;
         report();
     }
@@ -97,19 +136,20 @@ addEventListener("click", () => {
 });
 
 // place the styles and the text
-document.head.append(...parsed.head.querySelectorAll("style"));
-document.body.replaceWith(parsed.body);
+const body = root.lastElementChild;
+document.head.append(...root.querySelectorAll("head style"));
+document.body.replaceWith(body);
 
 // scale a wide text down to the frame
 let width = 0;
 const fit = () => {
     width = innerWidth;
-    document.body.style.zoom = "1";
-    const scale = width / document.documentElement.scrollWidth;
-    document.body.style.zoom = String(Math.max(Math.min(scale, 1), ${String(MIN_SCALE)}));
+    body.style.zoom = "1";
+    const scale = width / page.scrollWidth;
+    body.style.zoom = String(Math.max(Math.min(scale, 1), ${String(MIN_SCALE)}));
 };
 
-// follow a new width, but only note what a new height makes: a text as tall as its window grows forever
+// follow a new width, but only note what a new height makes: a style by the window's height could grow forever
 addEventListener("resize", () => {
     if (innerWidth === width) {
         height = measure();
@@ -123,7 +163,7 @@ new ResizeObserver(() => {
     if (measure() !== height) {
         report();
     }
-}).observe(document.documentElement);
+}).observe(page);
 `;
 
 /** Write the document that shows foreign HTML, its policy and script before the text. */
@@ -144,9 +184,12 @@ export function writeDocument(html: string, isHeld: boolean, nonce: string): str
 
     return [
         "<!doctype html>",
+        // resolve no relative address, which would lead into the page's own site
+        '<base href="about:blank">',
         `<meta http-equiv="content-security-policy" content="${policy}">`,
         '<meta name="referrer" content="no-referrer">',
-        "<style>:root { color-scheme: light; height: auto; font: 14px/1.5 system-ui, sans-serif; ",
+        '<meta http-equiv="x-dns-prefetch-control" content="off">',
+        "<style>:root { color-scheme: light; height: auto !important; font: 14px/1.5 system-ui, sans-serif; ",
         "overflow-wrap: break-word; } body { margin: 0; }</style>",
         `<body><script type="module" nonce="${nonce}">`,
         `const TEXT = ${text}; const IS_HELD = ${String(isHeld)};${SCRIPT}</script>`,
