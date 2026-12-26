@@ -278,6 +278,7 @@ test("plan a widened condition", () => {
         asked: comparePackage(entry(first, "2026.8.0"), entry(earlier, RELEASE)).steps,
         same: comparePackage(entry(earlier, "2026.8.0"), entry(earlier, RELEASE)).steps,
         widened: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps,
+        narrowed: comparePackage(entry(later, "2026.8.0"), entry(earlier, RELEASE)).steps,
     }).toEqual({
         asked: [
             {
@@ -296,6 +297,7 @@ test("plan a widened condition", () => {
                 detail: "request write on task for each person",
             },
         ],
+        narrowed: [],
     });
 });
 

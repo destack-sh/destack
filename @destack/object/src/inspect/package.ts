@@ -153,37 +153,43 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                       ];
             }
 
-            // grant each new permission or condition
+            // read what the earlier release asks
             const asked = new Set(
                 earlier === WILDCARD ? [] : earlier.map((each) => PermissionSet.key(each)),
             );
 
+            // grant each other permission, but one asked without a condition before
+            const added = later.filter(
+                (each) =>
+                    !asked.has(PermissionSet.key(each)) &&
+                    (each === PRESENT ||
+                        !asked.has(PermissionSet.key(PermissionSet.permission(each)))),
+            );
+
             return earlier === WILDCARD
                 ? []
-                : later
-                      .filter((each) => !asked.has(PermissionSet.key(each)))
-                      .map((each) => {
-                          // request PRESENT
-                          if (each === PRESENT) {
-                              return {
-                                  action: "grant",
-                                  target: target(WILDCARD, PRESENT),
-                                  risk: "privileged",
-                                  detail: `request ${PRESENT} on every type${reach}`,
-                              };
-                          }
-
-                          // request one type's permission, with its condition
-                          const { packageId, type, name } = PermissionSet.permission(each);
-                          const where = "where" in each ? ` where ${canonicalize(each.where)}` : "";
-
+                : added.map((each) => {
+                      // request PRESENT
+                      if (each === PRESENT) {
                           return {
                               action: "grant",
-                              target: target(packageId, type, name),
+                              target: target(WILDCARD, PRESENT),
                               risk: "privileged",
-                              detail: `request ${name} on ${type}${where}${reach}`,
+                              detail: `request ${PRESENT} on every type${reach}`,
                           };
-                      });
+                      }
+
+                      // request one type's permission, with its condition
+                      const { packageId, type, name } = PermissionSet.permission(each);
+                      const where = "where" in each ? ` where ${canonicalize(each.where)}` : "";
+
+                      return {
+                          action: "grant",
+                          target: target(packageId, type, name),
+                          risk: "privileged",
+                          detail: `request ${name} on ${type}${where}${reach}`,
+                      };
+                  });
         }),
     );
 
