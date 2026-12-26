@@ -102,7 +102,7 @@ const REFUSED_RETRY_MILLISECONDS = 2000;
 /** How the page of a person without a session reads, apart from one whose session ended. */
 const SIGN_IN = {
     title: t.context("title")`Sign in`,
-    description: t`This page opens once you sign in.`,
+    description: t`Sign in to see this page.`,
 };
 
 /** The page a document shows in place of a view its server refused, which loads no module. */

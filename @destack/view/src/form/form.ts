@@ -810,7 +810,7 @@ function explain(problem: schema.Issue, value: unknown, locale: Localization): s
     }
     // choices, such as a yes
     else if (problem.code === "invalid_value" && problem.values.every((each) => each === true)) {
-        return locale.render(t`Check this to go on`);
+        return locale.render(t`Check this to continue`);
     } else if (problem.code === "invalid_value" && (value === undefined || value === null)) {
         return locale.render(t`Choose an option`);
     }

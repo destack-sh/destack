@@ -37,44 +37,44 @@ const STATES: Readonly<
         description: t`The app opens in a moment.`,
     },
     unavailable: {
-        title: t.context("title")`Unavailable`,
-        description: t`Destack should be back in a moment.`,
+        title: t.context("title")`Not available right now`,
+        description: t`Try again in a moment.`,
     },
     offline: {
-        title: t.context("title")`Space is offline`,
-        description: t`This page opens once the space is back. If the space runs on your computer, turn the computer on.`,
+        title: t.context("title")`This space is offline`,
+        description: t`If it runs on your computer, turn that computer on.`,
     },
     unreachable: {
         title: t.context("title")`Cannot reach Destack`,
-        description: t`Check your connection.`,
+        description: t`Check your internet connection.`,
     },
     "not-found": {
-        title: t.context("title")`Not found`,
-        description: t`No page has this address.`,
+        title: t.context("title")`Page not found`,
+        description: t`The link may be wrong, or the page was deleted.`,
     },
     forbidden: {
         title: t.context("title")`No access`,
         description: t`Ask the owner of this space for access.`,
     },
     unauthorized: {
-        title: t.context("title")`Session ended`,
+        title: t.context("title")`You are signed out`,
         description: t`Sign in to continue.`,
     },
     ungranted: {
-        title: t.context("title")`Approval required`,
-        description: t`Allow the app to continue.`,
+        title: t.context("title")`This app needs your permission`,
+        description: t`Allow it to open the page.`,
     },
     outdated: {
         title: t.context("title")`New version`,
-        description: t`Reload to open the new version.`,
+        description: t`Reload the page to get it.`,
     },
     unsupported: {
-        title: t.context("title")`Outdated app`,
-        description: t`This version of Destack cannot run the app.`,
+        title: t.context("title")`This app needs an update`,
+        description: t`The app was made for an older version of Destack.`,
     },
     failed: {
         title: t.context("title")`Something went wrong`,
-        description: t`Destack could not finish this.`,
+        description: t`Try again, or reload the page.`,
     },
 };
 

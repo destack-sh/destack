@@ -20,8 +20,8 @@ test("show a failure's state, loading the page again while it passes", () => {
             language: "en",
             refresh: undefined,
             role: "alert",
-            title: ["Not found", "Not found"],
-            description: "No page has this address.",
+            title: ["Page not found", "Page not found"],
+            description: "The link may be wrong, or the page was deleted.",
             link: [undefined, undefined],
         },
     ]);
@@ -40,7 +40,7 @@ test("link a signed-out person to sign in", () => {
     const ended = { ...refused, reason: "SESSION_UNAUTHENTICATED" };
     expect([refused, ended].map((each) => pageOf(each).title[1])).toEqual([
         "Sign in",
-        "Session ended",
+        "You are signed out",
     ]);
 });
 
@@ -53,10 +53,10 @@ test("write the page in the browser's language", () => {
         return [language, title[1]];
     };
     expect(["de-CH,de;q=0.9,en;q=0.8", "ja,fr;q=0.5", "ja", ""].map(read)).toEqual([
-        ["de", "Nicht gefunden"],
-        ["fr", "Introuvable"],
-        ["en", "Not found"],
-        ["en", "Not found"],
+        ["de", "Seite nicht gefunden"],
+        ["fr", "Page introuvable"],
+        ["en", "Page not found"],
+        ["en", "Page not found"],
     ]);
 });
 

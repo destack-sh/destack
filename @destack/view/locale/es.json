@@ -31,11 +31,6 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Búsqueda"
         },
-        "135ybm01y9cve": {
-            "source": "Reload to open the new version.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Recarga para abrir la nueva versión."
-        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -48,11 +43,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Color de acento"
         },
-        "1452notpu0dpv": {
-            "source": "Check this to go on",
-            "locations": ["src/form/form.ts"],
-            "translation": "Marca esto para continuar"
-        },
         "14fpaasfucfwp": {
             "source": "Sidebars open at the sizes you set.",
             "locations": ["src/setting/layout.ts"],
@@ -64,11 +54,21 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Normal"
         },
+        "1a32b0ux70od4": {
+            "source": "Sign in to see this page.",
+            "locations": ["src/static/failure.ts"],
+            "translation": "Inicia sesión para ver esta página."
+        },
         "1d4046ddwn8t7": {
             "source": "Display",
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Visualización"
+        },
+        "1d578qnwdmq3u": {
+            "source": "Allow it to open the page.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Permítela para abrir la página."
         },
         "1delqrekhmnuk": {
             "source": "Enter a whole number",
@@ -115,6 +115,11 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Enviar"
         },
+        "1liday2jsilsq": {
+            "source": "Try again, or reload the page.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Inténtalo de nuevo o recarga la página."
+        },
         "1lnv0erpsqsdv": {
             "source": "Huge",
             "context": "option",
@@ -143,11 +148,28 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Compacto muestra más en la pantalla."
         },
+        "1sc1ly2ehc2s6": {
+            "source": "Try again in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Inténtalo de nuevo en un momento."
+        },
         "1vd93sl80zmub": {
             "source": "Results",
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Resultados"
+        },
+        "1vvavu98cpjs9": {
+            "source": "Not available right now",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "No disponible ahora"
+        },
+        "1w1ez80k23m37": {
+            "source": "This app needs your permission",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Esta app necesita tu permiso"
         },
         "1x4bmhlbgvb41": {
             "source": "Enter a value",
@@ -170,11 +192,6 @@
             "context": "label",
             "locations": ["src/page/action.ts"],
             "translation": "Sin acceso"
-        },
-        "22tgryxt4lqj1": {
-            "source": "This version of Destack cannot run the app.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Esta versión de Destack no puede ejecutar la app."
         },
         "234g2p5d7nvp3": {
             "source": "Starting",
@@ -206,12 +223,6 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Editar"
         },
-        "28l37z3hmvha1": {
-            "source": "Approval required",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Se necesita aprobación"
-        },
         "29cs396xpu45w": {
             "source": "Largest",
             "context": "option",
@@ -224,6 +235,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Movimiento"
         },
+        "2a1wh41wyd9v4": {
+            "source": "This space is offline",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Este espacio está sin conexión"
+        },
         "2auvtmva36nvo": {
             "source": "Inspector",
             "context": "title",
@@ -235,11 +252,6 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Compacto"
-        },
-        "2ezceuabcdpe": {
-            "source": "Check your connection.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Comprueba tu conexión."
         },
         "2gt8jvvqrxj9n": {
             "source": "The command palette searches these.",
@@ -307,11 +319,6 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce un múltiplo de {$p0}"
         },
-        "2vc8skyeg0x5t": {
-            "source": "Destack could not finish this.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Destack no ha podido terminar esto."
-        },
         "2wmvxphpizhs6": {
             "source": "Enter a date and time",
             "locations": ["src/form/form.ts"],
@@ -322,17 +329,6 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Secciones"
-        },
-        "2z5rzoh3rknhf": {
-            "source": "Destack should be back in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Destack debería volver en un momento."
-        },
-        "30diom4s04k6g": {
-            "source": "Not found",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "No encontrado"
         },
         "31oipoblimnv9": {
             "source": "Sections open as you left them.",
@@ -345,23 +341,16 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Claro"
         },
-        "325g248wujmke": {
-            "source": "Space is offline",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "El espacio está desconectado"
-        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",
             "locations": ["src/scope/search.ts"],
             "translation": "app"
         },
-        "34q8vpeuqku4f": {
-            "source": "Unavailable",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "No disponible"
+        "3581p3hu7yes1": {
+            "source": "Check this to continue",
+            "locations": ["src/form/form.ts"],
+            "translation": "Marca esto para continuar"
         },
         "36ktv3q3vvzhh": {
             "source": "You cannot create {$objects} here.",
@@ -385,11 +374,6 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Teclado"
         },
-        "3futugq6ad2ov": {
-            "source": "This page opens once the space is back. If the space runs on your computer, turn the computer on.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Esta página se abre en cuanto vuelva el espacio. Si el espacio funciona en tu ordenador, enciende el ordenador."
-        },
         "3hn7e5z24b6o1": {
             "source": "This app could not sign you in.",
             "locations": ["src/error/error.ts"],
@@ -399,6 +383,11 @@
             "source": "Panels open at the widths you set.",
             "locations": ["src/setting/layout.ts"],
             "translation": "Los paneles se abren con el ancho que elegiste."
+        },
+        "3ix78pgqwfui5": {
+            "source": "The app was made for an older version of Destack.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "La app se hizo para una versión anterior de Destack."
         },
         "3j8x8vbr7wgby": {
             "source": "New windows open on this page.",
@@ -415,12 +404,6 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Completo"
-        },
-        "3khfr4kivztck": {
-            "source": "Outdated app",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "App obsoleta"
         },
         "3lgugfp3h3t7y": {
             "source": "IBM Plex Mono",
@@ -439,11 +422,6 @@
             "locations": ["src/setting/group.ts"],
             "translation": "Diseño"
         },
-        "3r3y00sxgn02k": {
-            "source": "Allow the app to continue.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Permite que la app continúe."
-        },
         "3rd3yhlnmhy0j": {
             "source": "Spacious",
             "context": "option",
@@ -454,11 +432,6 @@
             "source": "Works even with Destack in the background.",
             "locations": ["src/palette/setting.ts"],
             "translation": "Funciona incluso con Destack en segundo plano."
-        },
-        "3t2s5ge5inogz": {
-            "source": "This page opens once you sign in.",
-            "locations": ["src/static/failure.ts"],
-            "translation": "Esta página se abre cuando inicies sesión."
         },
         "3t3cw7iypayf7": {
             "source": "Small",
@@ -482,6 +455,11 @@
             "source": "Results for “{$p0}”",
             "locations": ["src/scope/search.ts"],
             "translation": "Resultados de «{$p0}»"
+        },
+        "3ty1xek7b5pv7": {
+            "source": "Check your internet connection.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Comprueba tu conexión a internet."
         },
         "3u593kvupkrx4": {
             "source": "Something went wrong",
@@ -509,6 +487,17 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Según el tema"
+        },
+        "5cvwryyz26fh": {
+            "source": "This app needs an update",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Esta app necesita una actualización"
+        },
+        "6leqsies2olu": {
+            "source": "If it runs on your computer, turn that computer on.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Si funciona en tu ordenador, enciéndelo."
         },
         "7ac0wt0fmxrb": {
             "source": "Sign in to continue.",
@@ -574,11 +563,22 @@
             "locations": ["src/setting/sidebar.ts"],
             "translation": "Barras laterales"
         },
+        "jobpc41pevyd": {
+            "source": "Page not found",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Página no encontrada"
+        },
         "kadp7j6451in": {
             "source": "Atkinson Hyperlegible",
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Atkinson Hyperlegible"
+        },
+        "m2zd4pdpnly4": {
+            "source": "The link may be wrong, or the page was deleted.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Puede que el enlace sea incorrecto o que la página se haya eliminado."
         },
         "m8xlw1qe8051": {
             "source": "Enter more than {$p0}",
@@ -620,6 +620,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Fuente"
         },
+        "q5wsp29vslvw": {
+            "source": "Reload the page to get it.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Recarga la página para obtenerla."
+        },
         "rweb7q2g1y90": {
             "source": "Enter a date",
             "locations": ["src/form/form.ts"],
@@ -655,6 +660,12 @@
             "locations": ["src/frame/shell.tsx"],
             "translation": "Copiar enlace"
         },
+        "uhc78lsa2b3o": {
+            "source": "You are signed out",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Has cerrado sesión"
+        },
         "up5n3w813uce": {
             "source": "Shortcuts",
             "context": "title",
@@ -678,17 +689,6 @@
             "context": "action",
             "locations": ["src/static/failure.ts"],
             "translation": "Continuar"
-        },
-        "wza72oypo2ml": {
-            "source": "Session ended",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Sesión terminada"
-        },
-        "ymw9s7cdhgc1": {
-            "source": "No page has this address.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Ninguna página tiene esta dirección."
         },
         "yzidyxnbu7ec": {
             "source": "Add at least {$p0}",
