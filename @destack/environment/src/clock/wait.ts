@@ -1,6 +1,11 @@
+import type { Clock } from "./clock.ts";
 import { abortTrace } from "./trace.ts";
+
 /** The runtime's `setImmediate` on Bun, Node and workerd, absent in browsers. */
 const SET_IMMEDIATE = loadSetImmediate();
+
+/** The longest a machine that slept past a time goes on waiting for it, in milliseconds. */
+const LONGEST_LATENESS = 60_000;
 
 /** Wait until the signal aborts, resolving at once for an aborted signal. */
 export function waitAborted(signal: AbortSignal): Promise<void> {
@@ -100,4 +105,16 @@ function loadSetImmediate(): ((callback: () => void) => unknown) | undefined {
 /** Report whether a value schedules a callback. */
 function isCallback(value: unknown): value is (callback: () => void) => unknown {
     return typeof value === "function";
+}
+
+/** Wait until a clock shows a time, also where the machine sleeps, as its timers stop meanwhile. */
+export async function waitUntil(
+    clock: Pick<Clock, "now" | "sleep">,
+    time: number,
+    signal: AbortSignal,
+): Promise<void> {
+    // read the clock again after each part of the wait
+    for (let rest = time - clock.now(); rest > 0; rest = time - clock.now()) {
+        await clock.sleep(Math.min(rest, LONGEST_LATENESS), signal);
+    }
 }
