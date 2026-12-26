@@ -243,14 +243,34 @@ test("publish a checkout again only once it changes", async () => {
         "change description",
     );
     const afterChange = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
+    const status = await git(directory, "status", "--porcelain", "--branch");
+
+    // publish again from a branch without the released commit
+    await git(directory, "reset", "--quiet", "--hard", "HEAD~1");
+    const behind = await terminal.run(["publish", directory, "--yes"]);
+    const author = ["-c", "user.name=Ada", "-c", "user.email=ada@destack.test"];
+    const empty = ["commit", "--quiet", "--allow-empty", "--message", "leave the branch"];
+    await git(directory, ...author, ...empty);
+    const refused = await terminal.run(["publish", directory, "--yes"]);
 
     // expect no release while the image matches, then the next versions after the yank and the change
     const versions = (output: typeof first) =>
         output.releases.map((release) => release.package.version);
-    expect([versions(first), versions(again), versions(afterYank), versions(afterChange)]).toEqual([
+    expect([first, again, afterYank, afterChange].map(versions)).toEqual([
         [NEXT_RELEASE],
         [],
         ["2026.10.1"],
         ["2026.10.2"],
     ]);
+
+    // expect the branch at the released commit, and a refusal once HEAD is behind it or left it
+    const [remote = ""] = (await git(directory, "remote")).split("\n");
+    const blocked = [
+        1,
+        `error  cannot release checkout '${directory}': branch 'main' at '${remote}' has other commits, so pull 'main' from '${remote}' first`,
+    ];
+    expect([
+        status,
+        ...[behind, refused].map(({ code, error }) => [code, error.split("\n")[0]]),
+    ]).toEqual([`## main...${remote}/main`, blocked, blocked]);
 });

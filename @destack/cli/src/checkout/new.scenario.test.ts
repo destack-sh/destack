@@ -59,7 +59,7 @@ test("make a package from a template", async () => {
         readme: await read("README.md"),
         origin: /url = (?<url>\S+)/u.exec(await read(".git/config"))?.groups?.["url"],
         commit: await git(created.directory, "log", "-1", "--format=%s"),
-        status: await git(created.directory, "status", "--porcelain"),
+        status: await git(created.directory, "status", "--porcelain", "--branch"),
     }).toEqual({
         code: [0, ""],
         name: "@example/notes",
@@ -94,6 +94,7 @@ test("make a package from a template", async () => {
         readme: "# @example/notes\n\nStart a package of Example's.\n",
         origin: `${universe.origin}/@example/notes.git`,
         commit: "Introduce @example/notes",
-        status: "",
+        // track the branch at the universe
+        status: `## main...${universe.origin.replace("https://", "")}/main`,
     });
 });

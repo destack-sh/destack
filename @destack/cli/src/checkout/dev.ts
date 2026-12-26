@@ -299,7 +299,8 @@ export const publishCommand: CommandBody = {
         yes: { type: "boolean", description: "Allow the account's home to publish as you" },
         dirty: {
             type: "boolean",
-            description: "Build and publish the uncommitted working tree instead of HEAD",
+            description:
+                "Publish the uncommitted working tree, as a commit on no branch, whatever its branch is at",
         },
         channel: {
             type: "string",
