@@ -75,6 +75,8 @@ export interface Audience {
     readonly readable: (table: Table, permission?: string, where?: Condition) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
+    /** Digest the access that decides now, which a replica records with its rows. */
+    readonly digest?: () => Promise<string>;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
     readonly visible: (
         table: Table,

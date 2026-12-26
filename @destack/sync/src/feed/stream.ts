@@ -718,6 +718,9 @@ export class Stream {
         const after = [...(earlier.after ?? []), ...(later.after ?? [])];
         const mutations = [...new Set([...(earlier.mutations ?? []), ...(later.mutations ?? [])])];
 
+        // take the access of the later page, else of the earlier one
+        const access = later.access ?? earlier.access;
+
         return {
             reset: earlier.reset,
             complete: later.complete,
@@ -725,6 +728,7 @@ export class Stream {
             ...(results.size === 0 ? {} : { results: [...results.values()] }),
             ...(after.length === 0 ? {} : { after }),
             ...(mutations.length === 0 ? {} : { mutations }),
+            ...(access === undefined ? {} : { access }),
             position: later.position,
         };
     }
