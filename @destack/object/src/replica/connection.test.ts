@@ -1,3 +1,4 @@
+import { Caller, principal } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
@@ -21,7 +22,7 @@ import {
 import { ObjectDescription } from "../object/description.ts";
 import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
 import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts";
-import { ObjectConnectionState } from "./remote.ts";
+import { ObjectConnectionState, type Signer } from "./remote.ts";
 import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
@@ -734,6 +735,34 @@ test("refuse pushes outside the scope", async () => {
         "SCOPE_OUTSIDE_REQUEST_NOT_FOUND",
         `scope '${OTHER_SPACE_ID}' in the request's scope not found`,
     ]);
+});
+
+test("connect a limited signer apart", async () => {
+    // connect to the notes' space, noting each signer a connection opens for
+    const served = await serveNotes();
+    const signers: Signer[] = [];
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        signing: (signer) => {
+            signers.push(signer);
+
+            return served.authorize(users.alice);
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // list notebooks as alice, limited to reading them, and as each again
+    const alice = Caller.of(principal.user.reference("universe", users.alice));
+    const limited = { ...alice, permissions: [{ permission: notebook.permission("read") }] };
+    const list = notebook.call("list", { spaceId });
+    for (const signer of [alice, limited, alice, limited]) {
+        await connection.call(spaceId, list, signer);
+    }
+
+    expect(signers).toEqual([alice, limited]);
 });
 
 test("answer the watermark of a home outside the chain", async () => {

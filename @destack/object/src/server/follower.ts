@@ -36,11 +36,10 @@ import {
     type LogPosition,
 } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
-import { canonicalize, Digest, present } from "@destack/schema";
+import { canonicalize, Digest } from "@destack/schema";
 import { Journal } from "../audit/journal.ts";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
-import { ObjectError } from "../error/error.ts";
 import { AccessDigest } from "./digest.ts";
 import type { ObjectStore } from "./store.ts";
 
@@ -285,7 +284,7 @@ export class Follower implements Audience {
         return await this.#authorization.candidates(object, listed, extent, required, scopes);
     }
 
-    /** Refuse a query of a type whose `list` the caller's grant does not give. */
+    /** Refuse a query of a type whose `list` the caller's permissions leave out. */
     requireListed(table: Table): void {
         const refusal = this.refusal(table);
         if (refusal !== undefined) {
@@ -293,7 +292,7 @@ export class Follower implements Audience {
         }
     }
 
-    /** Read the grant's refusal to list a table's type, none when it allows it. */
+    /** Read the refusal to list a table's type, none when the caller's permissions allow it. */
     refusal(table: Table): Error | undefined {
         // allow unlisted tables and grantable listings
         const listing = this.#listing(table);
@@ -302,17 +301,7 @@ export class Follower implements Audience {
             return undefined;
         }
 
-        // refuse the listing as outside the grant
-        const grant = present(access.context.grants.at(-1), "the grant of a limited caller");
-        const scope = this.#scope;
-
-        return ObjectError.of(
-            "GRANT_DENIED",
-            `'${listing.permission.name}' on ${listing.object.name} in '${scope}' is forbidden: outside grant '${grant}'`,
-            {
-                data: { permission: listing.permission, scope, objectId: null, grant },
-            },
-        );
+        return this.#authorization.denied(listing.permission, { scope: this.#scope });
     }
 
     /** Match exactly the rows the caller may list, for reads of related rows. */

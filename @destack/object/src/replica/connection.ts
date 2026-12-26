@@ -4,7 +4,7 @@ import { ScopePath } from "../declare/mount.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type * as sync from "@destack/sync";
 import { Failure } from "@destack/error";
-import { Subject, SyncError } from "@destack/sync";
+import { SyncError } from "@destack/sync";
 import { Bearer } from "@destack/access/token";
 import {
     type Digest,
@@ -56,7 +56,7 @@ import {
     ObjectRemote,
     type Push,
     type RoutedCall,
-    type Signer,
+    Signer,
 } from "./remote.ts";
 import { Observable } from "../client/observable.ts";
 import {
@@ -638,11 +638,7 @@ export class ObjectConnection implements ObjectRemote {
     #signed(signer: Signer): ObjectConnection {
         // reuse the signer's connection by its key
         const signing = present(this.#options.signing, "the connection's signers");
-        const key = JSON.stringify([
-            Subject.key(signer.subject),
-            signer.actors.map((actor) => Subject.key(actor)),
-            [...signer.grants],
-        ]);
+        const key = Signer.key(signer);
         const connected = this.#signers.get(key) ?? this.as(signing(signer));
         this.#signers.set(key, connected);
 

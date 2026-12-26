@@ -633,40 +633,61 @@ export class Authorization extends access.Authorization {
                 Access.object(scope, ObjectPolicy.mapping(object), row),
             );
         if (row !== undefined && !isOnApproval) {
-            throw ObjectError.of(
-                "GRANT_DENIED",
-                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant}'`,
-                { data: { permission, scope, objectId: id, grant } },
-            );
+            throw this.denied(permission, { scope, id });
         }
     }
 
-    /** Refuse a written row outside the caller's grant, in either mode. */
+    /** Refuse a written row outside the caller's permissions, in either mode. */
     async requireWrittenWithinGrant(
         permission: Permission,
         object: ObjectType,
         row: Row,
     ): Promise<void> {
-        // pass a caller under no grant
-        const grant = this.access.context.grants.at(-1);
-        if (grant === undefined) {
+        // pass an unlimited caller
+        if (!Caller.isLimited(this.access.context)) {
             return;
         }
 
-        // require the grant to allow the row, or an approval
+        // require the permissions to allow the row, or an approval
         const mapping = ObjectPolicy.mapping(object);
         const target = Access.object(this.access.scope, mapping, row);
-        const { id } = target;
         const isAllowed =
             (await this.authorizer.allows(this.snapshot, permission, mapping, row, this.access)) ||
             this.access.isGrantedOnApproval(permission, target);
         if (!isAllowed) {
-            throw ObjectError.of(
-                "GRANT_DENIED",
-                `'${permission.name}' on ${object.name} '${id}' is forbidden: outside grant '${grant}'`,
-                { data: { permission, scope: this.access.scope, objectId: id, grant } },
-            );
+            throw this.denied(permission, target);
         }
+    }
+
+    /** Describe the refusal of a permission the caller's permissions leave out. */
+    denied(
+        permission: access.PermissionReference,
+        target: { readonly scope: string; readonly id?: string },
+    ): Error {
+        // write it on the object, or in the scope
+        const { scope, id } = target;
+        const limit = this.#limit();
+        const message =
+            id === undefined
+                ? `'${permission.name}' on ${permission.type} in '${scope}' is forbidden: ${limit}`
+                : `'${permission.name}' on ${permission.type} '${id}' is forbidden: ${limit}`;
+
+        // add the grant the caller acts under, if any
+        const data = { permission, scope, objectId: id ?? null };
+        const grant = this.access.context.grants.at(-1);
+
+        return grant === undefined
+            ? ObjectError.of("PERMISSION_DENIED", message, { data })
+            : ObjectError.of("GRANT_DENIED", message, { data: { ...data, grant } });
+    }
+
+    /** Write what a refused call is outside of: the caller's last grant, or its permissions. */
+    #limit(): string {
+        const grant = this.access.context.grants.at(-1);
+
+        return grant === undefined
+            ? "outside the caller's permissions"
+            : `outside grant '${grant}'`;
     }
 
     /** Hide a refusal in a scope the caller cannot see behind the scope's absence. */
@@ -928,49 +949,54 @@ export class Authorization extends access.Authorization {
         }
     }
 
-    /** Refuse a method the caller's grants bind to other methods of its type. */
+    /** Refuse a method the caller's permissions bind to other methods of its type. */
     requireMethods(calls: readonly { readonly object: ObjectType; readonly name: string }[]): void {
-        // pass a caller under no grant
-        const grant = this.access.context.grants.at(-1);
-        if (grant === undefined) {
+        // pass an unlimited caller
+        if (!Caller.isLimited(this.access.context)) {
             return;
         }
 
-        // refuse the first method a grant entry on its type leaves out
-        const { scope, permissions } = this.access;
+        // refuse the first method the entries leave out, a person's on any type not listed
+        const { scope, permissions, context } = this.access;
+        const isPerson = context.grants.length === 0;
         const refused = calls.find(({ object, name }) => {
             const type = {
                 packageId: object.policy.definition.packageId,
                 type: object.policy.name,
             };
 
-            return !access.GrantPermission.allowsMethod(type, scope, name, permissions);
+            const isUnlisted =
+                isPerson && access.GrantPermission.of(type, scope, permissions).length === 0;
+
+            return (
+                isUnlisted || !access.GrantPermission.allowsMethod(type, scope, name, permissions)
+            );
         });
         if (refused !== undefined) {
+            const limit = this.#limit();
             throw ObjectError.of(
                 "GRANT_REFUSES_METHOD_DENIED",
-                `'${refused.object.name}.${refused.name}' in '${scope}' is forbidden: outside grant '${grant}'`,
+                `'${refused.object.name}.${refused.name}' in '${scope}' is forbidden: ${limit}`,
             );
         }
     }
 
-    /** Refuse a call the caller's grants do not give, for a home that checks only the subject. */
+    /** Refuse a call the caller's permissions leave out, where its home checks only the subject. */
     async requireGranted(call: {
         readonly object: ObjectType;
         readonly name: string;
         readonly id?: string;
-        /** The rows the grant must allow. */
+        /** The rows the permissions must allow. */
         readonly rows: readonly Row[];
     }): Promise<void> {
-        // require the grants to allow the method
+        // require the permissions to allow the method
         this.requireMethods([call]);
-        const grant = this.access.context.grants.at(-1);
         const { permission } = call.object.method(call.name);
-        if (grant === undefined || permission === undefined) {
+        if (!Caller.isLimited(this.access.context) || permission === undefined) {
             return;
         }
 
-        // require the grants to allow each row, else the scope
+        // require the permissions to allow each row, else the scope
         const { scope, permissions } = this.access;
         const mapping = ObjectPolicy.mapping(call.object);
         const reference = call.object.policy.permission(permission);
@@ -997,17 +1023,9 @@ export class Authorization extends access.Authorization {
 
         // refuse it on its object, or in its scope
         if (!isGranted) {
-            const message =
-                call.id === undefined
-                    ? `'${permission}' on ${call.object.name} in '${scope}' is forbidden: outside grant '${grant}'`
-                    : `'${permission}' on ${call.object.name} '${call.id}' is forbidden: outside grant '${grant}'`;
-            throw ObjectError.of("GRANT_DENIED", message, {
-                data: {
-                    permission: reference,
-                    scope,
-                    objectId: call.id ?? null,
-                    grant,
-                },
+            throw this.denied(reference, {
+                scope,
+                ...(call.id === undefined ? {} : { id: call.id }),
             });
         }
     }

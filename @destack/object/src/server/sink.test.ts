@@ -1,4 +1,4 @@
-import { ReplicaSet, RequestId, Scope } from "@destack/sync";
+import { predictionTables, ReplicaSet, RequestId, Scope } from "@destack/sync";
 import { TaskGroup, type Environment } from "@destack/environment";
 import {
     testSimulation,
@@ -17,7 +17,7 @@ import { defineDatabase, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { present, schema } from "@destack/schema";
 import { defineObject, Shape, field, DURABLE_PUBLICATION } from "../index.ts";
-import { ObjectStore } from "./index.ts";
+import { ObjectStore, type ObjectStoreOptions } from "./index.ts";
 import { tablesOf } from "../stack/db.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -114,8 +114,8 @@ async function delegated(
 /** The people the space reads, followed at the universe. */
 const PEOPLE = { scope: Scope.universe.id, queries: [person.query({})] };
 
-/** Serve ada at the universe, and a space store replicating her without serving people. */
-async function serveHome(world: Environment) {
+/** Serve ada at the universe, and a space store replicating her, with an outbox when given. */
+async function serveHome(world: Environment, options: Pick<ObjectStoreOptions, "outbox"> = {}) {
     // store ada at home, joined by the space
     const home = await TestDatabase.create(
         tablesOf({
@@ -131,7 +131,7 @@ async function serveHome(world: Environment) {
             ...tablesOf({
                 packages: [objectPackage, { objects: { label }, tables: [] }],
                 follows: [person],
-                tables: [],
+                tables: [...predictionTables],
             }),
         }),
         { environment: world, isMigrated: true },
@@ -186,6 +186,7 @@ async function serveHome(world: Environment) {
         callKey: testCallKey,
         events: await testEvents(replicating.database, world),
         origin: { package: person.package },
+        ...options,
     });
 
     // follow the universe's rows until the test ends
@@ -274,6 +275,66 @@ test("answer at the rows' home", async () => {
         renamed: "Ada L.",
         home: "Ada L.",
     });
+});
+
+test("refuse to forward a limited caller", async () => {
+    // limit the space to greeting ada and renaming her
+    const world = testSimulation().environment("test");
+    const { store, name } = await serveHome(world);
+    const permissions = (["read", "write"] as const).map((each) => ({
+        permission: person.permission(each),
+        objectId: adaId,
+    }));
+    const limited = AccessContext.of({ ...Caller.of(space), permissions }, world.clock.now());
+
+    // refuse sending either call home, where the limit would be lost
+    const read = await outcome(store.query(limited, person.call("greeting", { id: adaId })));
+    const written = await outcome(
+        store.mutate(limited, {
+            id: RequestId.create(store.environment),
+            calls: [person.call("update", { id: adaId, name: "Ada L." })],
+        }),
+    );
+    const refused = [
+        "FORBIDDEN",
+        "DELEGATE_DENIED",
+        "acting on behalf is forbidden: the caller is limited to its permissions",
+    ];
+    expect([read, written, await name()]).toEqual([refused, refused, "Ada"]);
+});
+
+test("refuse to queue a push outside the caller's authority", async () => {
+    // limit the space to renaming ada, and let its installation read her alone
+    const world = testSimulation().environment("test");
+    const { store, database } = await serveHome(world, { outbox: {} });
+    const permissions = [{ permission: person.permission("write"), objectId: adaId }];
+    const limited = { ...Caller.of(space), permissions };
+    const reader = await delegated(database, world, ["read"]);
+
+    // push a rename as each, to the store that queues it for her home
+    const push = (caller: Caller) => {
+        const id = RequestId.create(store.environment);
+        const calls = [person.call("update", { id: adaId, name: "Ada L." })];
+
+        return store
+            .asRemote(caller)
+            .push(Scope.universe.id, { mutations: [{ id, calls }], chain: [] });
+    };
+    const { outcomes, queued } = await push(limited);
+    const refused = outcomes.map((each) =>
+        "error" in each.outcome ? each.outcome.error.reason : "done",
+    );
+
+    // refuse the limited one's mutation, and the whole push a further grant would allow
+    expect([refused, queued, await outcome(push(reader))]).toEqual([
+        ["DELEGATE_DENIED"],
+        [],
+        [
+            "FORBIDDEN",
+            "GRANT_DENIED",
+            `'write' on person '${adaId}' is forbidden: outside grant '${GRANT_ID}'`,
+        ],
+    ]);
 });
 
 test("skip listing the requests for changes the last listing did not read", async () => {

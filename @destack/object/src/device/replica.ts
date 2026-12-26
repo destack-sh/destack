@@ -2489,11 +2489,11 @@ export class DeviceReplica<
         });
     }
 
-    /** Read the types among some whose listing the caller's grant gives, as its home decides. */
+    /** Read the types among some whose listing the caller's permissions allow. */
     async #listable(types: readonly ObjectType[]): Promise<readonly ObjectType[]> {
-        // list every type for a caller without a grant
+        // list every type for an unlimited caller
         const caller = await this.$store.callerContext(this.$scope, this.$database);
-        if (caller.grants.length === 0) {
+        if (!Caller.isLimited(caller)) {
             return types;
         }
 

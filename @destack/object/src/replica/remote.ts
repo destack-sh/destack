@@ -1,5 +1,6 @@
 import type * as sync from "@destack/sync";
 import type { Caller } from "@destack/access";
+import { Exchange } from "@destack/access/token";
 import {
     type JsonObject,
     type JsonValue,
@@ -16,7 +17,7 @@ import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult, StoreDescription, ObjectTypeRequest } from "./replica.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
-import type { Digest } from "@destack/schema";
+import { canonicalize, type Digest } from "@destack/schema";
 import type { graph, Kind } from "@destack/package";
 import { Observable } from "../client/observable.ts";
 
@@ -38,6 +39,27 @@ export interface RoutedCall {
 
 /** Whom a forwarding node signs as: a principal it holds keys for, or one acting under grants. */
 export type Signer = Pick<Caller, "subject" | "actors" | "grants" | "permissions">;
+
+/** A signer: whom a store signs as, the caller it is at a home, and its key. */
+export const Signer = {
+    /** Sign a store's calls to a home as a caller, refusing a limited one without grants. */
+    of(caller: Caller): Signer {
+        Exchange.require(caller);
+        const { subject, actors, grants, permissions } = caller;
+
+        return { subject, actors, grants, permissions };
+    },
+
+    /** Read the caller a signer signs as, without the groups and contacts its home verifies. */
+    caller({ subject, actors, grants, permissions }: Signer): Caller {
+        return { subject, actors, groups: [], contacts: [], grants, permissions };
+    },
+
+    /** Key a signer by all it signs with, its permissions among it. */
+    key({ subject, actors, grants, permissions }: Signer): string {
+        return canonicalize({ subject, actors, grants, permissions });
+    },
+};
 
 /** One home's mutations a follower pushes through its remote. */
 export interface Push {

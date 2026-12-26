@@ -176,7 +176,7 @@ import {
     type ObjectTypeIndex,
 } from "./catalog.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
-import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
+import { ObjectConnectionState, ObjectRemote, Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { ACTION_KIND } from "../declare/description.ts";
@@ -2077,14 +2077,8 @@ export class ObjectStore {
     /** View the store as a remote acting as a caller, as a connection does over the network. */
     asRemote(caller: Signer): ObjectRemote {
         // act as the caller, else as the one a forwarded verb names
-        const callerOf = (given: Signer | undefined) => {
-            const { subject, actors, grants, permissions } = given ?? caller;
-
-            return AccessContext.of(
-                { ...Caller.of(subject), actors, grants, permissions },
-                this.clock.now(),
-            );
-        };
+        const callerOf = (given: Signer | undefined) =>
+            AccessContext.of(Signer.caller(given ?? caller), this.clock.now());
 
         // trace each verb as a server call of the process, as a channel traces its own
         const trace = traceCalls("server", PROCESS_SYSTEM, this.environment);
@@ -2150,12 +2144,7 @@ export class ObjectStore {
             reconnect: async () => {},
             // NOTE #Suspicious: answers any scope as this store's own, refusing none it does not serve
             describe: () => trace(["present"], () => this.describe()),
-            caller: () =>
-                trace(["caller"], async () => {
-                    const { subject, actors, grants, permissions } = caller;
-
-                    return { ...Caller.of(subject), actors, grants, permissions };
-                }),
+            caller: () => trace(["caller"], async () => Signer.caller(caller)),
             declarations: (_scope, build, kind) =>
                 trace(["declarations"], () => this.declarations(build, kind)),
             types: (_scope, request) => trace(["types"], async () => this.types(request)),
@@ -3116,7 +3105,7 @@ export class ObjectStore {
         const isServed = found !== undefined && this.objects.some((served) => served.same(found));
         const home = isServed || at === undefined ? undefined : await this.#home(at);
         if (home !== undefined && at !== undefined) {
-            return home.call(at, call, caller);
+            return home.call(at, call, Signer.of(caller));
         }
 
         // resolve the call, reading only a method the caller's grant allows
@@ -3355,11 +3344,8 @@ export class ObjectStore {
         }
 
         // send a change to its home, or queue it
-        const home = (await this.#isForwarded(mutation)) ? await this.#homeOf(mutation) : undefined;
+        const home = await this.#remote(mutation, caller);
         if (home !== undefined) {
-            for (const call of mutation.calls) {
-                await this.#requireForwardable(caller, call);
-            }
             const sent = sync.Mutation.parse(mutation);
 
             if (this.outbox === undefined) {
@@ -3367,7 +3353,7 @@ export class ObjectStore {
                     home.remote,
                     home.home,
                     sent,
-                    caller,
+                    home.signer,
                     options.signal,
                 );
                 options.observed?.observe(watermark);
@@ -4086,9 +4072,7 @@ export class ObjectStore {
                 }
                 // queue a mutation of rows homed elsewhere, else run it here
                 const home =
-                    this.outbox !== undefined && (await this.#isForwarded(mutation))
-                        ? await this.#homeOf(mutation)
-                        : undefined;
+                    this.outbox === undefined ? undefined : await this.#remote(mutation, caller);
                 if (this.outbox !== undefined && home !== undefined) {
                     await this.outbox.queue(mutation, origin ?? Outbox.origin(caller.subject));
                     queued.push(mutation.id);
@@ -4216,9 +4200,32 @@ export class ObjectStore {
         return true;
     }
 
+    /** Find a forwarded mutation's home and signer, refusing calls the caller may not forward. */
+    async #remote(
+        mutation: { readonly calls: readonly sync.Call[] },
+        caller: AccessContext,
+    ): Promise<
+        | { readonly home: string; readonly remote: ObjectRemote; readonly signer: Signer }
+        | undefined
+    > {
+        // leave a mutation of rows stored here
+        const home = (await this.#isForwarded(mutation)) ? await this.#homeOf(mutation) : undefined;
+        if (home === undefined) {
+            return undefined;
+        }
+
+        // sign as the caller, and check each call
+        const signer = Signer.of(caller);
+        for (const call of mutation.calls) {
+            await this.#requireForwardable(caller, call);
+        }
+
+        return { ...home, signer };
+    }
+
     /** Refuse a forwarded call outside the caller's grants, before it leaves the store. */
     async #requireForwardable(caller: AccessContext, call: sync.Call): Promise<void> {
-        // check delegated calls on rows the store holds
+        // check a delegate's calls on rows the store holds
         const object = present(this.typeOf(call), `the type of ${call.method}`);
         const scope = this.#readScope(object, call.method, call.input);
         const isHeld = await this.isReplica(object, this.database.snapshot(), scope);
@@ -4286,7 +4293,7 @@ export class ObjectStore {
             );
         }
 
-        return home.call(scope, call, caller);
+        return home.call(scope, call, Signer.of(caller));
     }
 
     /** Report whether a call's type's rows replicate from their home instead of living here. */
@@ -5370,11 +5377,8 @@ export class ObjectStore {
         }
 
         // allow the caller, then commit the calls in order as the writer
-        const authorization = await this.authorizeHere(
-            Transaction.reading(this.database),
-            scope,
-            caller,
-        );
+        const reading = Transaction.reading(this.database);
+        const authorization = await this.authorizeHere(reading, scope, caller, { calls });
 
         return this.requireEphemeral().write(
             EphemeralStorage.writerKey(caller, writerId),
