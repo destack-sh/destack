@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { PackageError, Sandbox, SandboxName } from "@destack/package";
+import { PackageError } from "@destack/package";
 import { isContractProcedure } from "@orpc/contract";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { Address, Plan, type Comparator, type Step } from "@destack/resource";
@@ -28,9 +28,6 @@ const MOUNT_TARGET = "mount";
 
 /** The address of the permissions a package asks of the space in its release plans. */
 const ACCESS_TARGET = "access";
-
-/** The address of the sandbox abilities a package asks for in its release plans. */
-const SANDBOX_TARGET = "sandbox";
 
 /** The delegators a package asks, in plan order. */
 const DELEGATORS = ["space", "user"] as const;
@@ -112,7 +109,7 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
     });
 }
 
-/** Plan a package's caller, mount, access and sandbox changes between releases. */
+/** Plan a package's caller, mount and access changes between releases. */
 export const comparePackage: Comparator = (earlier, later) => {
     // read what the space approves at both releases
     const before = PackageDescription.parse(earlier.description);
@@ -124,7 +121,6 @@ export const comparePackage: Comparator = (earlier, later) => {
         () => compareSince(before.since, after.since),
         () => compareMounts(before.mounts, after.mounts),
         () => compareAccess(approved, approving),
-        () => compareSandbox(PackageDescription.sandbox(before), PackageDescription.sandbox(after)),
     ]);
 };
 
@@ -189,62 +185,6 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
     );
 
     return { steps };
-}
-
-/** Plan a grant for each new ability, host, variable and command a release asks for. */
-function compareSandbox(before: Sandbox, after: Sandbox): Plan {
-    const steps = SandboxName.options.flatMap((name): Step[] => {
-        const ask = (detail: string, ...path: string[]): Step => ({
-            action: "grant",
-            target: Address.join(SANDBOX_TARGET, name, ...path),
-            risk: "privileged",
-            detail: `request ${detail}`,
-        });
-
-        // ask for each host that the hosts before do not cover
-        if (name === "network") {
-            return (after.network?.connect ?? [])
-                .filter((host) => !isConnected(before, host))
-                .map((host) =>
-                    ask(`connections to ${host === WILDCARD ? "every host" : host}`, host),
-                );
-        }
-        // ask for each new variable
-        else if (name === "env") {
-            return (after.env?.names ?? [])
-                .filter((variable) => before.env?.names.includes(variable) !== true)
-                .map((variable) => ask(`environment variable ${variable}`, variable));
-        }
-        // ask for each new command
-        else if (name === "run") {
-            return (after.run?.commands ?? [])
-                .filter((command) => before.run?.commands.includes(command) !== true)
-                .map((command) => ask(`command ${command}`, command));
-        }
-        // ask for directories, and for writing them after reading
-        else if (name === "files") {
-            const access = after.files?.access;
-            const isAllowed = before.files?.access === "write" || before.files?.access === access;
-
-            return access === undefined || isAllowed
-                ? []
-                : [ask(`${access} on directories`, access)];
-        }
-        // ask for each other new ability
-        else {
-            return after[name] === undefined || before[name] !== undefined ? [] : [ask(name)];
-        }
-    });
-
-    return { steps };
-}
-
-/** Report whether a sandbox connects to every address of a host pattern. */
-function isConnected(sandbox: Sandbox, pattern: string): boolean {
-    // match a pattern for every port only with others for every port, as NaN is no port
-    const [hostname = "", port] = pattern.split(":");
-
-    return Sandbox.match(sandbox, { hostname, port: Number(port) }) !== undefined;
 }
 
 /** Plan raising the oldest caller release a package serves, which earlier callers lose. */
