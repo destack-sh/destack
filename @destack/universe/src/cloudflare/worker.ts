@@ -4,7 +4,7 @@ import { BucketBlobStorage } from "@destack/bucket/blob";
 import { S3Client, S3Location } from "@destack/bucket/s3";
 import { BuildLayer, type AssetBinding } from "@destack/package/manifest";
 import type { DurableObjectNamespace } from "@destack/db/cloudflare";
-import { connectPostgres } from "@destack/db/postgres";
+import { connectPostgres, PostgresPool } from "@destack/db/postgres";
 import { Envelope, EnvelopeConfiguration, UNIVERSE_OWNER } from "@destack/identity/aws";
 import { MailSender } from "@destack/email/sender";
 import { UniverseOrigin } from "@destack/account/address";
@@ -69,7 +69,7 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
         // open the migrated database, the root keys through their envelope and the universe's own mail sender
         const environment = WorkerdEnvironment.system;
         const database = await connectPostgres(
-            bindings.DATABASE.connectionString,
+            new PostgresPool(bindings.DATABASE.connectionString, environment, { idle: "close" }),
             Universe.database,
             {
                 writers: "sole",
