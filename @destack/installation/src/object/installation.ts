@@ -1144,23 +1144,6 @@ export const Installation = {
         return deployed ?? current ?? (inputs === null ? null : desired);
     },
 
-    // TODO #Cleanup: remove once no machine is left on release 2026.12.187, which targeted these
-    /** Report whether it targets a revision that still waits for approval. */
-    isUnapproved(
-        installed: Pick<
-            Installation,
-            "conditions" | "desired" | "deployed" | "current" | "inputs" | "plan"
-        >,
-    ): boolean {
-        // read the wait from the deploy's decision, where that release wrote it
-        const { conditions, desired, plan } = installed;
-        const reason = conditions[DEPLOYED_CONDITION]?.reason;
-        const isWaiting = reason === AWAITING_APPROVAL || reason === "PLAN_BLOCKED";
-        const running = Installation.revision(installed);
-
-        return isWaiting && plan !== null && running !== null && running.id !== desired?.id;
-    },
-
     /** Report whether deploy applied the latest change. */
     isApplied(installed: Pick<Installation, "conditions" | "generation">): boolean {
         // read the deploy's decision at the latest change, counting a wait for a plan as applied
