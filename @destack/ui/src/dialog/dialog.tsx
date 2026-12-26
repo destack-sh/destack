@@ -24,6 +24,7 @@ import {
     type JSX,
     omit,
     onCleanup,
+    onSettled,
     Show,
     untrack,
     useContext,
@@ -168,6 +169,8 @@ export class DialogState<Payload = unknown> {
     readonly #titles: CollectionBuilder<string>;
     /** The descriptions on screen. */
     readonly #descriptions: CollectionBuilder<string>;
+    /** Whether the state showed the dialog element. */
+    #isShown: boolean;
 
     /** Create the state of a dialog, open when its options ask for it. */
     constructor(options: DialogOptions = {}) {
@@ -183,6 +186,7 @@ export class DialogState<Payload = unknown> {
         this.isModal = () => options.modal !== false;
         this.#titles = new CollectionBuilder();
         this.#descriptions = new CollectionBuilder();
+        this.#isShown = false;
 
         // cover the app while the page behind it is dimmed
         createCover(
@@ -212,18 +216,34 @@ export class DialogState<Payload = unknown> {
         const isOpen = untrack(this.isOpen);
         this.state.mark(element);
         if (isOpen && !element.open && untrack(this.isModal)) {
+            this.#isShown = true;
             TopLayer.of(element).showModal(element);
             this.#dismissal.start(element);
         }
         // open it beside the page
         else if (isOpen && !element.open) {
+            this.#isShown = true;
             element.show();
             this.#dismissal.start(element);
         }
-        // close it
-        else if (!isOpen && element.open) {
+        // close it, unless the browser opened it
+        else if (!isOpen && element.open && this.#isShown) {
             TopLayer.of(element).close(element);
         }
+    }
+
+    /** Take over a dialog the browser opened before the page ran. */
+    adopt(element: HTMLDialogElement): void {
+        // leave a closed one
+        if (!element.open || this.#isShown) {
+            return;
+        }
+
+        // put it on the document's stack and open the state
+        this.#isShown = true;
+        TopLayer.of(element).showModal(element);
+        this.#dismissal.start(element);
+        this.state.adopt();
     }
 
     /** Close the dialog as the platform asks for, such as on Escape or a press outside. */
@@ -238,6 +258,7 @@ export class DialogState<Payload = unknown> {
     /** Follow the platform closing the dialog, showing it again where its owner refuses. */
     follow(element: HTMLDialogElement): void {
         // leave the modals
+        this.#isShown = false;
         TopLayer.of(element).close(element);
         const change = this.#dismissal.change(element, undefined);
         this.#dismissal.stop();
@@ -248,6 +269,7 @@ export class DialogState<Payload = unknown> {
 
     /** Forget an element that unmounts. */
     detach(element: HTMLDialogElement): void {
+        this.#isShown = false;
         this.#dismissal.stop();
         TopLayer.of(element).close(element);
     }
@@ -272,7 +294,7 @@ export interface DialogProperties<Payload = unknown> extends DialogOptions {
     readonly children?: OpenChildren<Payload>;
 }
 
-/** The properties of a dialog's buttons, a button's properties included. */
+/** The properties of a dialog's buttons, whose `command` the browser runs before the page does. */
 export type DialogButtonProperties = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style">;
 
@@ -337,6 +359,12 @@ export function DialogTrigger<Payload = unknown>(
 
     return renderElement("button", "dialog-trigger", rest, [], {
         type: "button",
+        get command() {
+            return properties.command;
+        },
+        get commandfor() {
+            return properties.command === undefined ? undefined : dialog.id;
+        },
         "aria-haspopup": "dialog",
         get "aria-expanded"() {
             return dialog.state.isFrom(element) ? "true" : "false";
@@ -344,6 +372,10 @@ export function DialogTrigger<Payload = unknown>(
         "aria-controls": dialog.id,
         ref: (target: HTMLElement) => (element = target),
         onClick: (event: MouseEvent & { readonly currentTarget: HTMLElement }) => {
+            // open it by the state alone
+            if (properties.command !== undefined) {
+                event.preventDefault();
+            }
             const trigger = { element: event.currentTarget, payload: properties.payload };
             dialog.open(new OpenChange("trigger-press", event, trigger));
         },
@@ -356,7 +388,19 @@ export function DialogClose(properties: DialogButtonProperties): JSX.Element {
 
     return renderElement("button", "dialog-close", properties, [], {
         type: "button",
-        onClick: (event: MouseEvent) => dialog.close(new OpenChange("close-press", event)),
+        get command() {
+            return properties.command;
+        },
+        get commandfor() {
+            return properties.command === undefined ? undefined : dialog.id;
+        },
+        onClick: (event: MouseEvent) => {
+            // close it by the state alone
+            if (properties.command !== undefined) {
+                event.preventDefault();
+            }
+            dialog.close(new OpenChange("close-press", event));
+        },
     });
 }
 
@@ -392,14 +436,19 @@ export const DialogContent = defineComponent({
 
         // rise from the bottom of a compact window
         const sheet = new OverlaySheet(
-            () => properties.placement !== "custom" && dialog.isModal(),
+            () =>
+                properties.placement !== "custom" && dialog.isModal() && !dialog.state.isAdopted(),
             () => dialog.state.isPresent(),
             () => dialog.close(),
         );
 
         // show or close the dialog element as the state changes
         createEffect(
-            () => ({ isOpen: dialog.isOpen(), isModal: dialog.isModal() }),
+            () => ({
+                isOpen: dialog.isOpen(),
+                isModal: dialog.isModal(),
+                isAdopted: dialog.state.isAdopted(),
+            }),
             () => {
                 // wait for the dialog element to mount
                 if (element !== undefined) {
@@ -407,6 +456,13 @@ export const DialogContent = defineComponent({
                 }
             },
         );
+
+        // take over an open dialog
+        onSettled(() => {
+            if (element !== undefined) {
+                dialog.adopt(element);
+            }
+        });
 
         return (
             <Overlay state={dialog.state}>

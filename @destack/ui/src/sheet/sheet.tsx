@@ -14,13 +14,13 @@ import {
     DialogHeader,
     DialogTitle,
     DialogTrigger,
-    useDialog,
     type DialogButtonProperties,
     type DialogContentAttributes,
     type DialogElementProperties,
     type DialogProperties,
     type DialogTriggerProperties,
 } from "../dialog/index.ts";
+import { slide } from "./slide.stylex.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -44,6 +44,11 @@ const SHEET_CONTENT_PROPERTIES = {
 const styles = style.create({
     sheet: {
         display: { default: "none", ":is([open])": "flex" },
+        // slide by its attribute
+        transform: {
+            default: slide.away,
+            ":is([open])": { default: "none", "@starting-style": slide.away },
+        },
         flexDirection: "column",
         maxWidth: "none",
         maxHeight: "none",
@@ -104,30 +109,12 @@ const sides = style.create({
     },
 });
 
-/** The slide of a sheet entering from each side. */
-const enters = style.create({
-    top: { transform: { default: "none", "@starting-style": "translateY(-100%)" } },
-    right: {
-        transform: {
-            default: "none",
-            "@starting-style": { default: "translateX(100%)", ":dir(rtl)": "translateX(-100%)" },
-        },
-    },
-    bottom: { transform: { default: "none", "@starting-style": "translateY(100%)" } },
-    left: {
-        transform: {
-            default: "none",
-            "@starting-style": { default: "translateX(-100%)", ":dir(rtl)": "translateX(100%)" },
-        },
-    },
-});
-
-/** The slide of a sheet leaving to each side. */
-const exits = style.create({
-    top: { transform: "translateY(-100%)" },
-    right: { transform: { default: "translateX(100%)", ":dir(rtl)": "translateX(-100%)" } },
-    bottom: { transform: "translateY(100%)" },
-    left: { transform: { default: "translateX(-100%)", ":dir(rtl)": "translateX(100%)" } },
+/** The place a closed sheet slides to on each side. */
+const slides = style.create({
+    top: { [slide.away]: "translateY(-100%)" },
+    right: { [slide.away]: { default: "translateX(100%)", ":dir(rtl)": "translateX(-100%)" } },
+    bottom: { [slide.away]: "translateY(100%)" },
+    left: { [slide.away]: { default: "translateX(-100%)", ":dir(rtl)": "translateX(100%)" } },
 });
 
 /** The properties of a sheet's content besides its declared ones: its dialog content's. */
@@ -157,8 +144,7 @@ export const SheetContent = defineComponent({
     render(
         properties: RenderProperties<SheetContentAttributes, typeof SHEET_CONTENT_PROPERTIES>,
     ): JSX.Element {
-        // read the dialog and the sheet's side
-        const state = useDialog();
+        // pass on the dialog's attributes
         const rest = omit(properties, "side", "xstyle", "style");
 
         return (
@@ -171,7 +157,7 @@ export const SheetContent = defineComponent({
                     transition.sheet,
                     styles.sheet,
                     sides[properties.side],
-                    state.isOpen() ? enters[properties.side] : exits[properties.side],
+                    slides[properties.side],
                     properties.xstyle,
                 ]}
             />

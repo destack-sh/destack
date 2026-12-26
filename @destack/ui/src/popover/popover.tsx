@@ -295,8 +295,9 @@ export const PopoverContent = defineComponent({
         );
 
         // rise from the bottom of a compact window where it takes the focus
+        const isFocusing = () => popover.isModal() || properties.popover === "auto";
         const sheet = new OverlaySheet(
-            () => popover.isModal() || properties.popover === "auto",
+            () => isFocusing() && !popover.state.isAdopted(),
             () => popover.state.isPresent(),
             () => popover.close(),
         );
@@ -315,6 +316,9 @@ export const PopoverContent = defineComponent({
         // mount the parts while on the page, and in server markup, which opens without scripts
         const [isServed, setServed] = createSignal(isServer || isHydrating(), { ownedWrite: true });
         onSettled(() => {
+            if (untrack(isServed)) {
+                popover.adopt();
+            }
             setServed(false);
         });
         const children = (): JSX.Element => (
@@ -339,8 +343,10 @@ export const PopoverContent = defineComponent({
                 : undefined;
 
         // show the popover once open and its content ready, and hide it as it closes
-        createEffect(popover.state.visibility(clock), (isOpen) =>
-            untrack(() => popover.sync(isOpen)),
+        const isVisible = popover.state.visibility(clock);
+        createEffect(
+            () => ({ isOpen: popover.state.isAdopted() ? popover.isOpen() : isVisible() }),
+            ({ isOpen }) => untrack(() => popover.sync(isOpen)),
         );
 
         return (

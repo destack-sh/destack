@@ -126,6 +126,10 @@ export class OpenState<Payload = unknown> {
     readonly #opens: Accessor<number>;
     /** Set the open whose exit motion ended, which takes its content off the page. */
     readonly #setExited: (opens: number) => void;
+    /** Whether the browser opened it before the page ran, until it closes. */
+    readonly isAdopted: Accessor<boolean>;
+    /** Set whether the browser opened it before the page ran. */
+    readonly #setAdopted: (isAdopted: boolean) => void;
     /** The trigger it last opened from, a root's own one until then. */
     readonly trigger: Accessor<OpenTrigger<Payload> | undefined>;
     /** Whether the keyboard opened or closed it last, which no motion follows. */
@@ -182,6 +186,11 @@ export class OpenState<Payload = unknown> {
             return this.isOpen() || exited() !== opens;
         };
         this.#setExited = setExited;
+
+        // follow whether the browser opened it
+        const [isAdopted, setAdopted] = createSignal(false, { ownedWrite: true });
+        this.isAdopted = isAdopted;
+        this.#setAdopted = (next) => void setAdopted(next);
     }
 
     /** Take the content off the page once its exit motion ends, unless it opened again. */
@@ -189,6 +198,7 @@ export class OpenState<Payload = unknown> {
         TopLayer.of(content).leave(content, () => {
             if (!untrack(this.isOpen)) {
                 this.#setExited(untrack(this.#opens));
+                this.#setAdopted(false);
             }
         });
     }
@@ -304,6 +314,12 @@ export class OpenState<Payload = unknown> {
         }
 
         return !change.isCanceled;
+    }
+
+    /** Take over an overlay the browser opened before the page ran, unless canceled. */
+    adopt(): void {
+        this.#setAdopted(true);
+        this.set(true, new OpenChange("trigger-press", undefined, untrack(this.trigger)));
     }
 
     /** Open or close the overlay as the platform does, reporting whether it stays so. */

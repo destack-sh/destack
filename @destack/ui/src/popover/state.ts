@@ -276,6 +276,24 @@ export class PopoverState<Payload = unknown> {
         }
     }
 
+    /** Take over a popover the browser opened before the page ran. */
+    adopt(): void {
+        // leave a closed one
+        const content = this.#content;
+        if (content?.matches(":popover-open") !== true || this.#isShown) {
+            return;
+        }
+
+        // place it beside its trigger and open the state
+        this.#isShown = true;
+        const anchor = this.#beside();
+        if (anchor !== undefined) {
+            this.#replace(content, anchor);
+        }
+        this.#dismissal.start(content);
+        this.state.adopt();
+    }
+
     /** Follow the platform opening or closing the popover, such as on Escape or a click outside. */
     follow(event: ToggleEvent): void {
         // leave one shown again since the platform closed it
