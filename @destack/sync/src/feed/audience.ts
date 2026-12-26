@@ -71,8 +71,17 @@ export interface Audience {
         permission?: string,
         scopes?: Query["scopes"],
     ) => Promise<"all" | SQL>;
-    /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
-    readonly readable: (table: Table, permission?: string, where?: Condition) => Promise<SQL>;
+    /**
+     * Match exactly the related rows the subscriber may have, where SQL reads them whole.
+     *
+     * The condition holds within the given scopes alone, which the caller matches too.
+     */
+    readonly readable: (
+        table: Table,
+        permission?: string,
+        scopes?: Query["scopes"],
+        where?: Condition,
+    ) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
     /** Digest the access that decides now, which a replica records with its rows. */
