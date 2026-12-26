@@ -15,14 +15,6 @@ const POOL_CONNECTIONS = 5;
 const RESERVE_WAIT_MILLISECONDS = 30_000;
 
 /**
- * How long a connection idles before the pool replaces it: 10 s.
- *
- * Hyperdrive documents no idle time, and a connection it closed fails its next statement.
- * A Durable Object hibernates after 10 s of inactivity, so a longer time outlasts its sleep.
- */
-const IDLE_MILLISECONDS = 10_000;
-
-/**
  * The settings every session of a Destack database starts with, as the database's defaults.
  *
  * Poolers such as Hyperdrive keep no startup settings, so the database keeps them.
@@ -49,13 +41,8 @@ const UNIQUE_VIOLATION = "23505";
 /** The PostgreSQL type identifiers of json and jsonb. */
 const JSON_TYPES = [114, 3802] as const;
 
-/** A connection no work has reserved. */
-interface IdleConnection {
-    /** The connection. */
-    readonly sql: postgres.Sql;
-    /** When its last work ended, in UTC epoch milliseconds. */
-    readonly since: number;
-}
+/** What a pool does with an idle connection, closing it before a pooler such as Hyperdrive. */
+export type PostgresIdleMode = "keep" | "close";
 
 /** A PostgreSQL pool of single connections, whose statements name their schema. */
 export class PostgresPool {
@@ -70,11 +57,11 @@ export class PostgresPool {
     /** The connections that closed, which their holders have yet to release. */
     readonly #closed = new Set<postgres.Sql>();
     /** The connections no work has reserved, the last used one last. */
-    readonly #idle: IdleConnection[];
+    readonly #idle: postgres.Sql[];
+    /** What the pool does with a connection no work needs. */
+    readonly #idleMode: PostgresIdleMode;
     /** Open a connection to the server, which connects at its first statement. */
     readonly #open: () => postgres.Sql;
-    /** The clock the idle times run at. */
-    readonly #clock: Environment["clock"];
     /** The reservations waiting for a connection, oldest first. */
     readonly #waiters: ((sql: postgres.Sql) => void)[] = [];
     /** The world each reserved connection serves, by its scheduler, until released. */
@@ -99,7 +86,7 @@ export class PostgresPool {
     /** Open a pool of a server, passing JSON as text and reporting the server's warnings. */
     constructor(
         address: string,
-        environment: Pick<Environment, "clock" | "telemetry">,
+        environment: Pick<Environment, "telemetry">,
         options: {
             /** The connections, five by default. */
             readonly connections?: number;
@@ -107,6 +94,8 @@ export class PostgresPool {
             readonly settings?: Readonly<Record<string, string>>;
             /** How long a reservation waits for an idle connection, 30 s by default. */
             readonly wait?: number;
+            /** What the pool does with a connection no work needs, kept open by default. */
+            readonly idle?: PostgresIdleMode;
         } = {},
     ) {
         // open the connections lazily, each starting with its database's defaults
@@ -128,7 +117,7 @@ export class PostgresPool {
             return sql;
         };
         const connections = options.connections ?? POOL_CONNECTIONS;
-        this.#clock = environment.clock;
+        this.#idleMode = options.idle ?? "keep";
         this.#open = () => {
             const sql: postgres.Sql = open(() => this.#lose(sql));
             this.#connections.add(sql);
@@ -163,8 +152,7 @@ export class PostgresPool {
             unit: "{timeout}",
             attributes: named,
         });
-        const since = this.#clock.now();
-        this.#idle = Array.from({ length: connections }, () => ({ sql: this.#open(), since }));
+        this.#idle = Array.from({ length: connections }, this.#open);
         this.listener = open(() => {
             for (const closing of this.#closings) {
                 closing();
@@ -422,19 +410,11 @@ export class PostgresPool {
         return sql;
     }
 
-    /** Take the idle connection used last, a new one in place of one that closed or may have. */
+    /** Take the idle connection used last, a new one in place of one that closed. */
     #takeIdle(): postgres.Sql | undefined {
-        // take the last used one, none while every one is reserved
-        const idle = this.#idle.pop();
-        if (idle === undefined) {
-            return undefined;
-        }
+        const sql = this.#idle.pop();
 
-        // replace it once it closed, or idled as long as the server may keep it
-        const { sql, since } = idle;
-        const isExpired = this.#clock.now() - since >= IDLE_MILLISECONDS;
-
-        return isExpired || this.#closed.has(sql) ? this.#replace(sql) : sql;
+        return sql !== undefined && this.#closed.has(sql) ? this.#replace(sql) : sql;
     }
 
     /** Wait for a released connection, failing once none comes within the wait. */
@@ -495,11 +475,14 @@ export class PostgresPool {
 
     /** Give a free connection to the oldest waiting reservation, else to the idle ones. */
     #handOn(sql: postgres.Sql): void {
+        // give it to the oldest waiting reservation
         const waiter = this.#waiters.shift();
-        if (waiter === undefined) {
-            this.#idle.push({ sql, since: this.#clock.now() });
-        } else {
+        if (waiter !== undefined) {
             waiter(sql);
+        }
+        // keep it open for the next one, or close it
+        else {
+            this.#idle.push(this.#idleMode === "keep" ? sql : this.#replace(sql));
         }
     }
 }

@@ -6,6 +6,7 @@
     "entrypoints": [
         "src/cloudflare/durable.ts",
         "src/cloudflare/test/scenario.ts",
+        "src/postgres/test/worker.ts",
         "src/test/write.ts"
     ],
     "runtimes": ["browser", "bun", "workerd"],

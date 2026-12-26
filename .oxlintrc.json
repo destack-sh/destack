@@ -696,6 +696,7 @@
                 "@destack/code/src/grammar/javascript/generate.ts",
                 "@destack/db/src/cloudflare/durable.ts",
                 "@destack/db/src/cloudflare/test/scenario.ts",
+                "@destack/db/src/postgres/test/worker.ts",
                 "@destack/db/src/test/write.ts",
                 "@destack/desktop/src/main.ts",
                 "@destack/desktop/src/machine.ts",
