@@ -1,6 +1,6 @@
 import { expect, refusal, test } from "@destack/test";
 import { UniverseOrigin } from "../address/address.ts";
-import { OAuthClient } from "./party.ts";
+import { DEVICE_CODE, EMAIL_CODE, OAuthClient } from "./party.ts";
 
 /** Test universe origin for OAuth client resolution tests. */
 const UNIVERSE = UniverseOrigin.of({
@@ -84,4 +84,28 @@ test("resolve a Client ID Metadata Document and enforce its redirects, grants, a
         badRedirect[1],
         badClientId[1],
     ]).toEqual(["Claude", "document", "TARGET_INVALID", "REQUEST_INVALID", "CLIENT_INVALID"]);
+});
+
+test("refuse an installation's origin a token that outlives its sign-in", async () => {
+    // find the client of a Home
+    const origin = "https://home--alice.destack.space";
+    const party = await OAuthClient.find(origin, EMPTY_DATABASE, UNIVERSE);
+    party.requireGrant("authorization_code");
+    party.requireScopes(["openid", "profile"]);
+
+    // ask to renew, and for each other way to a token
+    const grants = ["refresh_token", DEVICE_CODE, EMAIL_CODE];
+    const refused = [
+        await refusal(async () => party.requireScopes(["openid", "offline_access"])),
+        ...(await Promise.all(
+            grants.map((grant) => refusal(async () => party.requireGrant(grant))),
+        )),
+    ];
+    expect([party.registration.kind, ...refused.map((each) => each[1])]).toEqual([
+        "installation",
+        "SCOPE_INVALID",
+        "CLIENT_INVALID",
+        "CLIENT_INVALID",
+        "CLIENT_INVALID",
+    ]);
 });

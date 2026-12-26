@@ -17,7 +17,7 @@ import { CallError } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
-import { PartitionId, TokenVerifier } from "@destack/access/token";
+import { ANY_PARTITION, PartitionId, TokenVerifier } from "@destack/access/token";
 import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
@@ -345,6 +345,7 @@ class TokenExchange {
         const origin = new URL(this.options.issuer).origin;
         const verified = await this.verifier.verify(token, {
             audience: accountPackage.id,
+            partition: ANY_PARTITION,
             now: this.now,
             resource: [
                 PackageId.resource(accountPackage.id),
@@ -352,7 +353,13 @@ class TokenExchange {
                 `${origin}/mcp/readonly`,
             ],
         });
-        if (principal.machine.is(verified.caller.subject)) {
+        const { scope: bound } = verified.credential;
+        if (bound !== undefined && bound !== this.asked.partition) {
+            throw AccountError.of(
+                "PARTITION_DENIED",
+                `token request is forbidden: the subject token is bound to '${bound}'`,
+            );
+        } else if (principal.machine.is(verified.caller.subject)) {
             throw AccountError.of(
                 "MACHINE_ASSERTION_DENIED",
                 "token request is forbidden: a machine must request its tokens with its assertion",

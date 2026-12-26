@@ -1049,8 +1049,22 @@ export function codeGrant(
             environment.clock.now(),
         );
 
+        // bind the token of an installation's origin to its space, which alone exchanges it
+        const { registration } = party;
+        const bound =
+            registration.kind === "installation"
+                ? await new Directory(database.snapshot()).find(space, registration.space)
+                : undefined;
+        if (registration.kind === "installation" && bound === undefined) {
+            throw OAuthError.of("GRANT_INVALID", "grant is invalid: the client's space is gone");
+        }
+        const { credential } = authentication;
+
         return async () => ({
-            authentication,
+            authentication:
+                bound === undefined
+                    ? authentication
+                    : { ...authentication, credential: { ...credential, scope: bound.id } },
             clientId: party.clientId,
             scopes: row.scopes,
             ...(resource === undefined ? {} : { resource }),
