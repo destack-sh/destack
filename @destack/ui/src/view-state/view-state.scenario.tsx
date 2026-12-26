@@ -111,6 +111,23 @@ export const viewErroredUnavailable = defineScenario({
     ),
 });
 
+/** A page of a space whose machine is off. */
+export const pageErroredOffline = defineScenario({
+    of: PageErrored,
+    name: "offline",
+    render: () => (
+        <PageErrored
+            failure={{
+                code: "SERVICE_UNAVAILABLE",
+                reason: "MACHINE_UNAVAILABLE",
+                domain: "@destack/account",
+                message: "machine 'laptop' is unavailable: it is off or offline",
+            }}
+            retry={() => {}}
+        />
+    ),
+});
+
 /** A page that waits for its view. */
 export const viewLoadingWait = defineScenario({
     of: ViewLoading,
