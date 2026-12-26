@@ -7,7 +7,7 @@ import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
 import { TextEdit, TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
-import { ObjectReference, type Item, Subject, RequestId, SyncError } from "@destack/sync";
+import { ObjectReference, type Item, Subject, RequestId } from "@destack/sync";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
@@ -82,6 +82,7 @@ import {
     abortable,
     Backoff,
     Notify,
+    OUTAGE_RETRY,
     Pipe,
     RetryPolicy,
     TaskGroup,
@@ -374,15 +375,20 @@ export class DeviceReplica<
         // write the verified caller again whenever the remote comes online
         const stopCallerWrites = this.#remote.connection.listen((state) => {
             if (state.status === "online") {
-                const written = this.#callerWrite.then(() => this.#writeCaller());
+                const written = this.#callerWrite.then(async () => {
+                    // leave an outage to the next connection
+                    const caller = await this.#askCaller();
+                    if (caller !== undefined) {
+                        await this.#writeCaller(caller);
+                    }
+                });
                 this.#callerWrite = written.catch((error: unknown) => {
-                    // skip the connection's refusal and its loss, as the next one writes again
+                    // skip the connection's refusal
                     const isRefusal = ObjectConnectionState.isRefusal(
                         this.#remote.connection.value,
                         error,
                     );
-                    const isLost = SyncError.is(error, "CONNECTION_UNAVAILABLE");
-                    if (!Failure.isAbort(error) && !isRefusal && !isLost) {
+                    if (!Failure.isAbort(error) && !isRefusal) {
                         globalThis.reportError(error);
                     }
                 });
@@ -3172,10 +3178,23 @@ export class DeviceReplica<
         }
     }
 
-    /** Write the caller the scope's home verified for this device. */
-    async #writeCaller(): Promise<void> {
-        const verified = await this.#remote.caller(this.$scope, this.#closing.signal);
-        const caller = Caller.schema.parse(verified);
+    /** Ask the scope's home for the caller it verified for this device, absent in an outage. */
+    async #askCaller(): Promise<schema.Infer<typeof Caller.schema> | undefined> {
+        try {
+            const verified = await this.#remote.caller(this.$scope, this.#closing.signal);
+
+            return Caller.schema.parse(verified);
+        } catch (error) {
+            if (!Failure.isOutage(Failure.of(error))) {
+                throw error;
+            }
+
+            return undefined;
+        }
+    }
+
+    /** Write the caller the scope's home verified. */
+    async #writeCaller(caller: schema.Infer<typeof Caller.schema>): Promise<void> {
         await this.$database.transaction(async (transaction) => {
             await transaction
                 .insert(replicaCaller)
@@ -3184,9 +3203,16 @@ export class DeviceReplica<
         });
     }
 
-    /** Wait until a verified caller is written, asking the home while the remote is online. */
+    /** Wait until a verified caller is written, asking the home again after an outage. */
     async #requireCaller(): Promise<void> {
+        // space the questions of an outage by the party
         const signal = this.#closing.signal;
+        const { clock, network } = this.$environment;
+        const losses = new Backoff(OUTAGE_RETRY, clock, network, (failures) =>
+            RetryPolicy.draw(`${this.$party} caller ${failures}`),
+        );
+
+        // ask until the caller is written
         while (!signal.aborted) {
             // take a caller written before, as an offline start does
             const [recorded] = await this.$database
@@ -3197,14 +3223,20 @@ export class DeviceReplica<
                 return;
             }
 
-            // ask the home, waiting for the remote once the connection is unavailable
-            try {
-                await this.#writeCaller();
-            } catch (error) {
-                if (!SyncError.is(error, "CONNECTION_UNAVAILABLE")) {
-                    throw error;
-                }
-                await this.#remote.connection.until((state) => state.status === "online", signal);
+            // write the home's answer
+            const { connection } = this.#remote;
+            const caller = await this.#askCaller();
+            if (caller !== undefined) {
+                await this.#writeCaller(caller);
+            }
+            // wait before the next question to a home behind an online connection
+            else if (connection.value.status === "online") {
+                losses.fail();
+                await losses.wait(signal);
+            }
+            // ask at once when the connection is back
+            else {
+                await connection.until((state) => state.status === "online", signal);
             }
         }
         signal.throwIfAborted();

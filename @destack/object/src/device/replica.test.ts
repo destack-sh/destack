@@ -155,6 +155,9 @@ function noteOf(id: string, name: string) {
 /** The longest wait to reopen a lost socket, the sync replica's loss retry cap. */
 const OUTAGE_WAIT_MILLISECONDS = 5000;
 
+/** The failure of a home whose machine is off. */
+const HOME_OFF = ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is off");
+
 test("key same-named types apart", () => {
     const notes = noteOf("package-01996ab0-0000-7000-8000-0000000000a1", "@example/notes");
     const journal = noteOf("package-01996ab0-0000-7000-8000-0000000000a2", "@example/journal");
@@ -668,6 +671,83 @@ test("fail follows once the remote refuses the connection for good", async () =>
     ];
     expect([await refusal(open.ready), await refusal(later.ready)]).toEqual([refused, refused]);
     await Promise.all([open.close(), later.close()]);
+});
+
+/** Open a new device of alice's space, whose home fails its first questions for the caller. */
+async function openOutage(connection: Observable<ObjectConnectionState>, outages: number) {
+    // serve alice's space, counting the questions
+    const alice = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000a01");
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { environment, scope } = objects;
+    const served = objects.store.asRemote(Caller.of(caller));
+    const counts = { questions: 0 };
+    const remote: typeof served = {
+        ...served,
+        connection,
+        caller: async (asked, signal) => {
+            counts.questions += 1;
+            if (counts.questions <= outages) {
+                throw HOME_OFF;
+            }
+
+            return await served.caller(asked, signal);
+        },
+    };
+
+    // open the device, and follow it
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { notebook, note });
+    const notes = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope,
+        caller,
+        remote,
+    });
+    onTestFinished(() => notes.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => notes.$follow(signal));
+
+    return { objects, notes, counts };
+}
+
+test("open a scope once its home is back", async () => {
+    // read on a new device while the home is off
+    const connection = new Observable(ObjectConnectionState.offline(HOME_OFF));
+    const { objects, notes, counts } = await openOutage(connection, 1);
+    const found = notes.notebook.findMany().subscribe();
+    onTestFinished(() => found.close());
+    await objects.simulation.sleep(OUTAGE_WAIT_MILLISECONDS);
+    const asked = counts.questions;
+
+    // turn the home on
+    connection.set(ObjectConnectionState.online);
+    await found.ready;
+
+    // expect one question while off, and the same read to complete
+    expect({ asked, rows: await found.read() }).toEqual({ asked: 1, rows: [] });
+});
+
+test("ask a home that is down behind its connection again", async () => {
+    // read on a new device whose home fails twice
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const { objects, notes, counts } = await openOutage(connection, 2);
+    const found = notes.notebook.findMany().subscribe();
+    onTestFinished(() => found.close());
+    await objects.simulation.sleep(2 * OUTAGE_WAIT_MILLISECONDS);
+    await found.ready;
+
+    // expect a third question to answer
+    expect({ asked: counts.questions, rows: await found.read() }).toEqual({ asked: 3, rows: [] });
 });
 
 test("follow a refused scope again for a later query", async () => {
