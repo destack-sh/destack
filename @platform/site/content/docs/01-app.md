@@ -57,14 +57,7 @@ The screenshots are in `.destack/test`.
 ## Publish
 
 Your app is a Git repository at `https://destack.app/@florian/reading.git`.
-Let `git` sign in as you, and push your first commit:
-
-```sh
-destack git setup
-git push -u destack.app HEAD
-```
-
-Publish your last commit:
+Publish your last commit, which also pushes it:
 
 ```sh
 destack publish
