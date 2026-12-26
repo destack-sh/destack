@@ -49,6 +49,14 @@ const parsed = new DOMParser().parseFromString(TEXT, "text/html");
 
 // read its root by the prototype, as an element's name hides the properties of its document
 const root = Reflect.get(Document.prototype, "documentElement", parsed);
+
+// put what a form holds in its place, as its fields hide the methods of the form
+for (const form of root.querySelectorAll("form")) {
+    const children = Reflect.get(Node.prototype, "childNodes", form);
+    Reflect.apply(Element.prototype.replaceWith, form, [...children]);
+}
+
+// remove what loads, moves or scripts a document
 for (const element of root.querySelectorAll(${JSON.stringify(ACTIVE)})) {
     element.remove();
 }
@@ -59,7 +67,8 @@ for (const named of root.querySelectorAll("[name]:not(map)")) {
 }
 
 // size nothing by the window's height, which follows the text's: a hundredth of it is a pixel
-const HEIGHTS = /(?<=[\\s:(,])(\\d+(?:\\.\\d+)?|\\.\\d+)[sld]?v(?:h|b|min|max)\\b/giu;
+const HEIGHTS =
+    /(?<=[\\s:(,*/+][-+]?)(\\d+(?:\\.\\d+)?|\\.\\d+)(?:[sld]?v|cq)(?:h|b|min|max)\\b/giu;
 for (const styled of root.querySelectorAll("style")) {
     styled.textContent = styled.textContent.replaceAll(HEIGHTS, "$1px");
 }
@@ -67,13 +76,16 @@ for (const styled of root.querySelectorAll("[style]")) {
     styled.setAttribute("style", styled.getAttribute("style").replaceAll(HEIGHTS, "$1px"));
 }
 
+// complete the addresses that leave out their protocol, those of a picture's sizes too
+const complete = (address) => address?.trim().replaceAll(/(?<=^|\\s)\\/\\//gu, "https://");
+
 // open each link to the web, a mailbox or a telephone in a new tab, and take the others away
 for (const link of root.querySelectorAll("a, area, math[href], math [href]")) {
     link.setAttribute("target", "_blank");
     link.setAttribute("rel", "noopener noreferrer");
     link.removeAttribute("title");
     for (const name of ["xlink:href", "href"]) {
-        const address = URL.parse(link.getAttribute(name));
+        const address = URL.parse(complete(link.getAttribute(name)));
         if (address !== null && ${JSON.stringify(PROTOCOLS)}.includes(address.protocol)) {
             link.setAttribute(name, address.href);
             link.setAttribute("title", address.href);
@@ -100,11 +112,13 @@ for (const control of root.querySelectorAll("input, textarea, select, button")) 
 let isHeld = false;
 for (const picture of root.querySelectorAll("img, source, video, input, image, [background]")) {
     for (const name of ["src", "srcset", "poster", "background", "href", "xlink:href"]) {
-        const address = picture.getAttribute(name)?.trim() ?? "data:";
+        const address = complete(picture.getAttribute(name)) ?? "data:";
         const isRemote = /^https?:/iu.test(address);
         if (isRemote ? IS_HELD : !/^data:/iu.test(address)) {
             picture.removeAttribute(name);
             isHeld ||= isRemote;
+        } else if (isRemote) {
+            picture.setAttribute(name, address);
         }
     }
 }

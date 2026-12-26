@@ -93,7 +93,7 @@ export const htmlFrameEndGrowth = defineScenario({
     name: "endGrowth",
     from: htmlFrameTall,
     parameters: {},
-    when: [{ wait: 1000, then: [{ style: "height", of: FRAME, is: "120px" }] }],
+    when: [{ wait: 1000, then: [{ style: "height", of: FRAME, is: "150px" }] }],
 });
 
 /** Scale a text twice as wide as its frame to half its height. */

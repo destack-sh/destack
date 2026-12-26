@@ -8,13 +8,16 @@ const PIXEL = "data:image/gif;base64,R0lGODlhAQABAPAAAP8AAAAAACwAAAAAAQABAAACAkQ
 const NEWSLETTER = `<html><head><style>.button { background: #1f6f5c; color: white; padding: 10px 16px;
 border-radius: 6px; text-decoration: none; display: inline-block; }</style></head>
 <body style="background: #f3efe6"><table width="640" align="center" cellpadding="24" style="background: white">
-<tr><td><img src="https://pictures.example/press.png" width="592" height="160" alt="The press">
+<tr><td><img src="//pictures.example/press.png" width="592" height="160" alt="The press">
 <h1 style="font: 28px Georgia, serif">The autumn paper list</h1>
 <p>Twelve new papers came in this week, among them a heavy cotton in four whites.</p>
 <p><a class="button" href="https://paper.example/autumn">See the papers</a></p></td></tr></table></body></html>`;
 
 /** The script each attack runs, which makes the text far taller where it works. */
 const ATTACK = "document.body.style.height = '5000px'";
+
+/** A run of digits, and one of spaces, which a careless pattern reads for minutes. */
+const RUNS = { digits: "1".repeat(200_000), spaces: " ".repeat(200_000) };
 
 /** HTML that tries every way out. */
 const HOSTILE = `</script><script>${ATTACK}</script>
@@ -28,6 +31,9 @@ a:any-link:not([title]), a [title], input:enabled { display: block; height: 5000
 <a href="javascript:${ATTACK}" target="_self" title="Run">Run</a>
 <a href="https://hostile.example/bank" target="_top"><b title="https://bank.example">Bank</b></a>
 <form action="https://hostile.example/form"><button style="display: block; height: 30px">Send</button></form>
+<style>i { --width: ${RUNS.digits}; }</style><i style="--width: ${RUNS.digits}"></i>
+<img srcset="a.png 1x,${RUNS.spaces}b.png 2x"><form name="one"><input name="removeAttribute" type="hidden"></form>
+<form style="color: red"><input id="getAttribute" type="hidden"></form>
 <img src="x" onerror="${ATTACK}">
 <img src="${PIXEL}" onload="parent.postMessage({ kind: 'size', height: 9000, isHeld: false }, '*')">
 <iframe srcdoc="<script>parent.${ATTACK}</script>"></iframe>
@@ -41,7 +47,8 @@ const ATTACHED = '<img src="cid:press@paper.example" alt="The press">';
 
 /** Styles of the window's height, as many emails have. */
 const TALL = `<style>html, body { height: 100%; }</style>
-<div style="height: 100vh">One</div><div style="height: 20px">Two</div>`;
+<div style="height: 100vh">One</div><div style="height: calc(20px + 1.5*20vh)">Two</div>
+<div style="margin-top: -10vh; height: 10cqh">Three</div>`;
 
 /** A text of twice the width of its frame, whose size no font changes. */
 const WIDE = '<div style="width: 800px; height: 200px">Wide</div>';
