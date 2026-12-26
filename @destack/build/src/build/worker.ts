@@ -599,6 +599,20 @@ export class CompilerWorker implements AsyncDisposable {
         );
         this.#serving = { vite, directories: [written, sockets] };
 
+        // resolve the page's npm modules, which Vite then bundles once
+        const { pluginContainer } = present(vite.environments[CLIENT_ENVIRONMENT], "its client");
+        for (const [name, { runtime }] of opened.planned) {
+            const { tree } = found(opened.projects, name);
+            const imports =
+                runtime === "browser" ? await tree.imports(runtime, this.environment) : [];
+            for (const [directory, specifiers] of imports) {
+                const importer = join(directory, "package.json");
+                await Promise.all(
+                    specifiers.map((each) => pluginContainer.resolveId(each, importer)),
+                );
+            }
+        }
+
         return { socket, modules };
     }
 

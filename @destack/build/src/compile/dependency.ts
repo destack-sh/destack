@@ -29,6 +29,12 @@ type ModuleImports = Pick<ModuleInfo, "importedIds" | "dynamicallyImportedIds">;
 /** A bare import, which a package resolves from its tree: neither relative nor virtual. */
 const BARE_IMPORT = { id: { exclude: [/^(?:\.|\/|\0|#|virtual:|node:)/u] } };
 
+/** The directory of installed packages within a module's path. */
+const INSTALLED_PATH = "/node_modules/";
+
+/** A JavaScript module by its extension. */
+const SCRIPT_PATTERN = /\.[cm]?js$/u;
+
 /** A dynamic import, the one import whose source a module can compute. */
 const DYNAMIC_IMPORT = /\bimport\s*\(/u;
 
@@ -554,7 +560,14 @@ export function resolutionPlugin(source: Project): Plugin {
         resolveId: {
             filter: BARE_IMPORT,
             async handler(specifier, importer) {
-                return await resolveImport(this, source, specifier, importer);
+                const resolved = await resolveImport(this, source, specifier, importer);
+
+                // bundle an npm package for a page, leaving Destack builds as they are
+                const isNpm = !source.tree.ids.has(DependencyName.of(specifier));
+
+                return resolved !== null && importer !== undefined && isNpm
+                    ? { ...resolved, id: bundleImport(this, resolved.id, specifier, importer) }
+                    : resolved;
             },
         },
     };
@@ -578,6 +591,36 @@ async function resolveImport(
     const from = placed !== undefined && isOwn ? join(placed, "package.json") : importer;
 
     return await context.resolve(specifier, from, { skipSelf: true });
+}
+
+/** Bundle an npm module a live page imports, which Vite skips for importers in node_modules. */
+function bundleImport(
+    context: Rollup.PluginContext,
+    resolved: string,
+    specifier: string,
+    importer: string,
+): string {
+    // keep modules outside a page, bundled ones, sources and other files
+    const { environment } = context;
+    const optimizer = environment.mode === "dev" ? environment.depsOptimizer : undefined;
+    const path = modulePath(resolved);
+    if (
+        optimizer === undefined ||
+        optimizer.options.noDiscovery === true ||
+        optimizer.isOptimizedDepFile(resolved) ||
+        !path.includes(INSTALLED_PATH) ||
+        !SCRIPT_PATTERN.test(path)
+    ) {
+        return resolved;
+    }
+
+    // name it below its importer's package, which picks its version
+    const [, below] = importer.split(INSTALLED_PATH).slice(-2);
+    const owner = below === undefined ? "" : `${DependencyName.of(below)} > `;
+
+    return optimizer.getOptimizedDepId(
+        optimizer.registerMissingImport(`${owner}${specifier}`, path),
+    );
 }
 
 /** Report whether the package itself authored a module, outside its dependencies. */
