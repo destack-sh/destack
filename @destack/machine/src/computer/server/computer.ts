@@ -44,9 +44,6 @@ import { job } from "@destack/workflow";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 
-/** The longest machine name taken from a computer's name: a DNS label (RFC 1035 2.3.4). */
-const NAME_LENGTH = 63;
-
 /** How long a lookup waits for the directory to sync after the machine enrolls: a minute. */
 const DIRECTORY_SYNC_MILLISECONDS = 60_000;
 
@@ -538,7 +535,7 @@ export class ComputerServer {
             await session.credential.issuer.universe(),
             {
                 accountId: schema.identifier("account").parse(input.accountId),
-                name: input.name ?? ComputerServer.#label(this.platform.hostname),
+                name: input.name ?? accountObject.MachineName.slug(this.platform.hostname),
                 version: target.version,
                 platform: ComputerServer.platform(this.platform.os),
                 architecture: this.platform.architecture,
@@ -616,15 +613,5 @@ export class ComputerServer {
         const kept = machine.slice(0, SPACE_NAME_LENGTH - suffix.length - 1).replace(/-+$/u, "");
 
         return `${kept}-${suffix}`;
-    }
-
-    /** Make a computer's name into a machine name of 63 characters at most. */
-    static #label(name: string): string {
-        // leave lowercase letters and digits and turn other runs into one hyphen
-        return name
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/gu, "-")
-            .slice(0, NAME_LENGTH)
-            .replace(/^-+|-+$/gu, "");
     }
 }
