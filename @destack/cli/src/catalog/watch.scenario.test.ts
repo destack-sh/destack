@@ -1,3 +1,4 @@
+import { LOSS_WAIT } from "@destack/environment";
 import { boardHome } from "../test/home.ts";
 import { card } from "@example/board/object";
 import { DEFAULT_PAGE_LIMIT } from "@destack/object";
@@ -142,9 +143,11 @@ test("change a watched card with keys, through a lost connection", async () => {
     await watching.waitOutput(() => screen().some((each) => each.startsWith("▎")));
     const changed = screen();
 
-    // lose the computer, reach it again, and quit
-    const { network } = terminal.computer.world.simulation;
+    // lose the computer for longer than a loss waits, reach it again, and quit
+    const { simulation } = terminal.computer.world;
+    const { network } = simulation;
     network.isolate(terminal.computer.node);
+    await simulation.sleep(LOSS_WAIT);
     await shows("  Cards  Table  ● offline");
     network.rejoin(terminal.computer.node);
     await shows("  Cards  Table  ● live");
