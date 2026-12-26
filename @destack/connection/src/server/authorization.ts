@@ -11,7 +11,12 @@ import { canonicalize, Duration, present, schema } from "@destack/schema";
 import type { Token } from "../credential/credential.ts";
 import type { FamilyFailure } from "@destack/error";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
-import { type Integration, integration, IntegrationIssuer } from "../object/integration.ts";
+import {
+    type Integration,
+    integration,
+    IntegrationIssuer,
+    type Registration,
+} from "../object/integration.ts";
 import { AuthorizationRequest, authorizationRequest } from "../object/authorization-request.ts";
 import {
     ACCOUNT_DEFINITION,
@@ -535,7 +540,7 @@ export class ConnectionAuthorization {
         context: AuthorizationCall,
         target: AuthorizationTarget,
         redirectUri: string,
-    ): Promise<Integration> {
+    ): Promise<Registration & Pick<Integration, "scope" | "id">> {
         // read the resource whose server registers the client
         const resource = present(
             target.spec.resource,
@@ -686,7 +691,7 @@ function refuseError(parameters: Readonly<Record<string, string>>): void {
 }
 
 /** Require a redirect URI an integration registered. */
-function requireRedirect(registered: Integration, redirectUri: string): void {
+function requireRedirect(registered: Registration, redirectUri: string): void {
     if (!registered.redirectUris.includes(redirectUri)) {
         throw ConnectionError.of(
             "REDIRECT_URI_INVALID",

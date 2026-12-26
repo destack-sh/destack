@@ -197,6 +197,12 @@ export const integration = defineObject(
             prepared: Registration,
             isPredicted: false,
         }),
+        /** Read the client that a connection of another space registered. */
+        registration: method.query({
+            title: t.context("action")`Read registration`,
+            permission: "request",
+            output: Registration,
+        }),
         /** Start a device authorization for another space's connection (RFC 8628 3.1). */
         authorizeDevice: method.query({
             title: t.context("action")`Authorize device`,
