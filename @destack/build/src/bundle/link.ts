@@ -465,6 +465,13 @@ class BuildLink {
             ),
         };
 
+        // take the version of each package a static link bundles, whose package module has it
+        const versions = [...this.#ids.keys()]
+            .map((build) => found(this.#readers, build).manifest)
+            .filter((manifest) => BuildManifest.isPackage(manifest))
+            .map(({ package: { name, version } }) => `${name}@${version}`)
+            .toSorted((left, right) => Ordinal.compare(left, right));
+
         // digest it with how it links the engine
         return await Digest.json(
             {
@@ -474,6 +481,7 @@ class BuildLink {
                 linkage: this.linkage,
                 hosted: [...this.hosted].toSorted((left, right) => Ordinal.compare(left, right)),
                 read,
+                ...(this.linkage === "static" ? { versions } : {}),
             },
             this.store.environment.crypto,
         );
