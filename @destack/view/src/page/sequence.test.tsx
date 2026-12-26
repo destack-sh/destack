@@ -25,8 +25,8 @@ function bind(key: string, name: string): Keybinding {
 }
 
 /** Name the action a press runs, if any. */
-function ran(pressed: { readonly binding?: Keybinding; readonly isTaken: boolean }) {
-    return { action: pressed.binding?.action.name, isTaken: pressed.isTaken };
+function ran(pressed: { readonly bindings: readonly Keybinding[]; readonly isTaken: boolean }) {
+    return { action: pressed.bindings[0]?.action.name, isTaken: pressed.isTaken };
 }
 
 /** Press a key at a time, with the command key held where asked. */
@@ -103,4 +103,12 @@ test("prefer longer shortcuts", () => {
         { action: undefined, isTaken: true },
         { action: "inbox", isTaken: true },
     ]);
+});
+
+test("complete each shortcut on one key", () => {
+    const sequence = new ShortcutSequence();
+    const bindings = [bind("u", "read"), bind("u", "unread")];
+    const pressed = sequence.press(press("u"), bindings, COMMAND);
+
+    expect(pressed).toEqual({ bindings, isTaken: true });
 });

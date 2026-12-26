@@ -1636,12 +1636,18 @@ export class MemorySpace {
             ...(scope === Scope.universe.id ? replicated : []),
         ];
 
+        // serve with its code each other type that has one
+        const coded = served.filter(
+            (type) =>
+                Object.keys(type.phases).length > 0 && !implemented.some((each) => each.same(type)),
+        );
+
         // serve each package with its build, the first following the scope's rows
         const servers = await Promise.all(
             packages.map(async (each, index): Promise<PackageSource> => ({
                 kind: "builtin",
                 implementation: defineServer(each, {
-                    types: implemented.filter((type) =>
+                    types: [...implemented, ...coded].filter((type) =>
                         Object.values(each.objects).some((declared) => declared.same(type)),
                     ),
                     ...(index === 0 ? follow : {}),

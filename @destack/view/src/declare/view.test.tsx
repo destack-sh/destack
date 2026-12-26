@@ -242,6 +242,22 @@ test("title a route by its listed type, else by its own title", () => {
     ]);
 });
 
+test("refuse layouts on a route listing no type", async () => {
+    const refused = await refusal(() =>
+        defineRoute("/archive", {
+            title: t`Archive`,
+            layouts: "sidebar",
+            component: async () => ({ default: () => null }),
+        }),
+    );
+
+    expect(refused).toEqual([
+        "BAD_REQUEST",
+        "ROUTE_INVALID",
+        "route '/archive' is invalid: lists no type, so it has no layouts to show",
+    ]);
+});
+
 test("title the phase route by the phase its address picks", () => {
     const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const phases = definePhaseRoute(async () => ({ default: () => null }));

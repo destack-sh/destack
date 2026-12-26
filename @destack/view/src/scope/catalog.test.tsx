@@ -33,10 +33,12 @@ import { openSettingStore } from "@destack/setting/test";
 import { arrangements } from "../setting/arrangement.ts";
 import { Scope } from "@destack/sync";
 import type { JSX } from "@solidjs/web";
-import { expect, onTestFinished, test } from "@destack/test";
-import { defineRoute, defineView } from "../declare/view.ts";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { defineRoute, defineRoutes, defineView } from "../declare/view.ts";
+import { ShellContext } from "../frame/shell.tsx";
+import { frameShell } from "../test/shell.ts";
 import { Outlet, useLocation } from "../location/index.ts";
-import { ActionRegistry } from "../page/action.ts";
+import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { Boundary } from "../page/boundary.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
@@ -311,6 +313,78 @@ test("place a saved layout as current once it loads", async () => {
         loading: [],
         loaded: [layout.reference(SPACE_ID, id)],
     });
+});
+
+/** The view of the cards, each layout a place of its own. */
+const sidebar = defineView({
+    name: "sidebar",
+    title: t`Places`,
+    objects: [card, layout, property],
+    routes: [
+        defineRoute("/", { title: t`Start`, component: async () => ({ default: () => null }) }),
+        defineRoutes(card, { list: async () => ({ default: Cards }), layouts: "sidebar" }).list,
+    ],
+    component: async () => ({ default: () => <Outlet view={sidebar} /> }),
+});
+
+test("title a place as the sidebar does, the first where the address picks none", async () => {
+    // save a second layout of the space's cards
+    const { simulation, tab } = testWorld();
+    const environment = simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    await using served = await openSettingStore({
+        settings: [arrangements],
+        scope: USER,
+        simulation,
+    });
+    const person = await served.replicate(
+        { setting, deviceSetting },
+        { scope: USER.id, caller: USER },
+    );
+    await space.layout.create({
+        of: card.typeReference,
+        name: "done",
+        title: t`Done`,
+        layout: { display: { kind: "list" }, where: { state: "done" } },
+    }).predicted;
+    const clients = new Map<string, ObjectReplica>([
+        [SPACE_ID, space],
+        [USER.id, person],
+    ]);
+
+    // open the first place, the saved one, one nobody saved, and the trash
+    const titles: string[][] = [];
+    for (const query of ["", "?layout=done", "?layout=gone", "?phase=trashed"]) {
+        const { shell, documents } = await frameShell("/cards");
+        tab.navigation.assign(new URL(`/cards${query}`, tab.navigation.currentEntry.url).href);
+        const closing = new AbortController();
+        onTestFinished(() => closing.abort());
+        const actions = new ActionRegistry();
+        actions.attach(
+            {
+                open: ActionHost.closed,
+                clients,
+                scope: SPACE_ID,
+                installation: "installation-1",
+                person: USER,
+            },
+            closing.signal,
+        );
+        renderPage(
+            () => (
+                <ShellContext value={shell}>
+                    <Outlet view={sidebar} />
+                </ShellContext>
+            ),
+            actions,
+            clients,
+            tab,
+        );
+        await vi.waitFor(() => expect(documents.length > 0).toBe(true));
+        titles.push([...new Set(documents.map((each) => each.title))]);
+    }
+
+    expect(titles).toEqual([["Open"], ["Done"], ["Open"], ["Cards"]]);
 });
 
 /** List titles. */

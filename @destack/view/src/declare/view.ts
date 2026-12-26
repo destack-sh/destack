@@ -257,12 +257,17 @@ type RouteComponent<Declared extends RouteParameters> = () => Promise<{
     readonly default: Component<RouteProperties<Declared>>;
 }>;
 
+/** How a route shows its listed type's layouts: as tabs, or in the sidebar. */
+export type RouteLayouts = "tabs" | "sidebar";
+
 /** A route as a view defines it: its parameters' schemas or types, priority and component. */
 export type RouteDefinition<Path extends string, Declared extends RouteParameters> = {
     /** How strongly the view shows the route's objects, as its default route by default. */
     readonly priority?: ViewRoutePriority;
     /** Who reads the search, the view by default. */
     readonly search?: ViewRouteSearch;
+    /** How the listed type's layouts show, as tabs of one list by default. */
+    readonly layouts?: RouteLayouts;
     /** The scope its objects are looked up in, by default the one their types live in. */
     readonly scope?: string;
     /** Load the module whose default export shows the route's parameters. */
@@ -311,6 +316,8 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
     readonly collection: ObjectType | null;
     /** The scope its objects are looked up in, undefined for the one their types live in. */
     readonly scope: string | undefined;
+    /** How the listed type's layouts show. */
+    readonly layouts: RouteLayouts;
     /** The declared title, null for a route its object or its listed type titles. */
     readonly #title: Message | null;
     /** The component, loaded as it first draws. */
@@ -326,6 +333,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         title: Message | null,
         component: RouteComponent<Declared>,
         scope?: string,
+        layouts: RouteLayouts = "tabs",
     ) {
         // copy the definition
         this.path = path;
@@ -334,6 +342,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         this.priority = priority;
         this.collection = collection;
         this.scope = scope;
+        this.layouts = layouts;
         this.#title = title;
         this.component = lazyModule<never>(component);
     }
@@ -529,6 +538,14 @@ export function defineRoute<
         );
     }
 
+    // require a listed type of layouts to show
+    if (definition.layouts !== undefined && collection === null) {
+        throw ViewError.of(
+            "ROUTE_INVALID",
+            `route '${path}' is invalid: lists no type, so it has no layouts to show`,
+        );
+    }
+
     return new Route(
         path,
         definition.search ?? "view",
@@ -538,6 +555,7 @@ export function defineRoute<
         title,
         definition.component,
         definition.scope,
+        definition.layouts,
     );
 }
 
@@ -551,17 +569,21 @@ export type RoutesDefinition<Type extends ObjectType> =
           readonly list: RouteComponent<{}>;
           /** Load the page of one object. */
           readonly object?: RouteComponent<ObjectParameters<Type>>;
+          /** How the list shows the type's layouts, as tabs by default. */
+          readonly layouts?: RouteLayouts;
       }
     | {
           /** Load the list of the type's objects. */
           readonly list?: RouteComponent<{}>;
           /** Load the page of one object. */
           readonly object: RouteComponent<ObjectParameters<Type>>;
+          /** No layouts to show without a list. */
+          readonly layouts?: never;
       };
 
 /** A type's routes: the list at its plural, an object's page below it by its key. */
 export type Routes<Type extends ObjectType, Definition extends RoutesDefinition<Type>> = {
-    readonly [Key in keyof Definition]: Key extends "list"
+    readonly [Key in keyof Definition as Exclude<Key, "layouts">]: Key extends "list"
         ? Route<{}>
         : Route<ObjectParameters<Type>>;
 };
@@ -592,7 +614,13 @@ export function defineRoutes<
     const list =
         definition.list === undefined
             ? {}
-            : { list: defineRoute(path, { collection: type, component: definition.list }) };
+            : {
+                  list: defineRoute(path, {
+                      collection: type,
+                      component: definition.list,
+                      ...(definition.layouts === undefined ? {} : { layouts: definition.layouts }),
+                  }),
+              };
 
     // show one object below the list, under the type's name
     const name = Casing.camel(type.name);

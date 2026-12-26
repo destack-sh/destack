@@ -181,6 +181,14 @@ export class LayoutCatalog {
         );
     }
 
+    /** Find the layout an address shows: the one it picks, else the first. */
+    shown(picked: string | undefined): Layout {
+        const layouts = this.layouts();
+        const found = layouts.find((each) => each.name === picked);
+
+        return present(found ?? layouts[0], `a layout of '${this.type.name}'`);
+    }
+
     /** Report whether the person arranged a layout their own way. */
     isArranged(name: string): boolean {
         return this.#arrangements()[this.#keyOf(name)] !== undefined;
@@ -486,12 +494,9 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Read the name of the layout shown: the address's, else the catalog's first. */
     name(): string {
-        // take the address's layout, else the first, which every type declares at least one of
         const [location] = this.#outlet;
-        const layouts = this.catalog.layouts();
-        const picked = layouts.find((each) => each.name === location().query.layout);
 
-        return present(picked ?? layouts[0], `a layout of '${this.catalog.type.name}'`).name;
+        return this.catalog.shown(location().query.layout).name;
     }
 
     /** Read the lifecycle phase whose objects alone it shows, none for the live. */
