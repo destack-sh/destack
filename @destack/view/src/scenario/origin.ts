@@ -13,7 +13,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { Catalog, SOURCE_LOCALE } from "@destack/locale";
 import { join } from "node:path";
 import { OriginPath, PackageModule, PackageName } from "@destack/package";
-import { Resolver } from "@destack/package/resolver";
+import type { Resolver } from "@destack/package/resolver";
 import { MediaType, type PackageFile } from "@destack/package/file";
 import {
     BuildImage,
@@ -319,7 +319,7 @@ class ScenarioWorkspace {
     readonly #environment: ScenarioEnvironment;
     /** The progress callback, absent outside a watchdog-tracked run. */
     readonly #onProgress: ((phase: string) => void) | undefined;
-    /** The cached host resolver. */
+    /** The resolver of the toolchain's engine, opened once. */
     #resolver: Promise<Resolver> | undefined;
     /** Opened workspaces for the current build wave, reused across sibling fixture apps. */
     readonly #opened: Workspace[] = [];
@@ -346,9 +346,9 @@ class ScenarioWorkspace {
             return existing;
         }
 
-        // open the shared host resolver
+        // open the engine of the compilers' toolchain
         const { files } = this.#environment;
-        this.#resolver ??= Resolver.host(files, import.meta.destack.package.version);
+        this.#resolver ??= this.#compilers.toolchain().then((toolchain) => toolchain.engine(files));
         const resolver = await this.#resolver;
 
         // refuse a package of another engine, whose dependencies would come from this one
