@@ -521,6 +521,145 @@ test("grant held access on approval", async () => {
     });
 });
 
+/** The access a later release of notes asks for: to read the space. */
+const READING = { space: { space: [space.permission("read")] } };
+
+/** Follow the latest release of notes, run at its first one. */
+async function followNotes(declared: readonly Declaration[] = [main, requesting({})]) {
+    // publish the first release, and install notes from its channel
+    const { fixture, approve } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const build = async (next: readonly Declaration[], version: string) =>
+        await notesBuild(next, crypto, {}, ["main"], {}, version);
+    await fixture.publish(await build(declared, "2026.12.2"));
+    const { id } = await installations(fixture).create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
+    });
+    await fixture.simulation.idle();
+    const first = await readInstalled(fixture.database, id);
+
+    return { fixture, approve, build, id, first };
+}
+
+/** Read what an installation waits for, the steps it asks, and the revisions it runs and serves. */
+async function readHeld(fixture: TestSpace, id: Identifier<"installation">) {
+    await fixture.simulation.idle();
+    const held = await readInstalled(fixture.database, id);
+
+    return {
+        cause: causeOf(installation, held).reason,
+        steps: held.plan?.steps.map((step) => step.detail) ?? [],
+        deployed: object.Installation.revision(held)?.id,
+        current: held.current?.id,
+    };
+}
+
+/** Expect an installation to wait for its access while it runs and serves its first revision. */
+function waitingAt(first: object.Installation) {
+    return {
+        cause: "AwaitingApproval",
+        steps: ["request read on space"],
+        deployed: first.desired?.id,
+        current: first.desired?.id,
+    };
+}
+
+test("wait for approval on access a followed release adds", async () => {
+    // publish a release asking to read the space, then approve it
+    const { fixture, approve, build, id, first } = await followNotes();
+    await fixture.publish(await build([main, requesting(READING)], "2026.12.3"));
+    const held = await readHeld(fixture, id);
+    await approve(id);
+    const approved = await readHeld(fixture, id);
+    const next = await readInstalled(fixture.database, id);
+
+    // run the first release until the approval
+    expect({ held, approved }).toEqual({
+        held: waitingAt(first),
+        approved: { cause: null, steps: [], deployed: next.desired?.id, current: next.desired?.id },
+    });
+    expect(next.desired?.id).not.toBe(first.desired?.id);
+});
+
+test("wait for approval on access added to an unserved release", async () => {
+    // deploy the first release without serving it
+    const { fixture, build, id, first } = await followNotes();
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set({ currentId: null })
+            .where(eq(installation.table.id, id));
+    });
+
+    // publish a release asking to read the space
+    await fixture.publish(await build([main, requesting(READING)], "2026.12.3"));
+
+    expect(await readHeld(fixture, id)).toEqual(waitingAt(first));
+});
+
+test("wait for approval on access added to a release an earlier engine deployed", async () => {
+    // read the first release's row as an earlier engine wrote it
+    const { fixture, build, id, first } = await followNotes();
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set({ deployedId: null })
+            .where(eq(installation.table.id, id));
+    });
+
+    // publish a release asking to read the space
+    await fixture.publish(await build([main, requesting(READING)], "2026.12.3"));
+
+    expect(await readHeld(fixture, id)).toEqual(waitingAt(first));
+});
+
+test("wait for approval on access of a revision an earlier engine targeted", async () => {
+    // hold a release asking to read the space
+    const { fixture, build, id, first } = await followNotes();
+    await fixture.publish(await build([main, requesting(READING)], "2026.12.3"));
+    await fixture.simulation.idle();
+    const { generation } = await readInstalled(fixture.database, id);
+
+    // write its row as an earlier engine left it, before and after a change of its settings
+    const held: unknown[] = [];
+    for (const next of [generation, generation + 1]) {
+        await fixture.database.transaction(async (transaction) => {
+            await transaction
+                .update(installation.table)
+                .set({
+                    deployedId: null,
+                    plan: null,
+                    generation: next,
+                    conditions: first.conditions,
+                })
+                .where(eq(installation.table.id, id));
+        });
+        held.push(await readHeld(fixture, id));
+    }
+
+    expect(held).toEqual([waitingAt(first), waitingAt(first)]);
+});
+
+test("run a release until the next one deploys", async () => {
+    // publish a release declaring a mount, built without any workload
+    const { fixture, id, first } = await followNotes();
+    const { crypto } = fixture.environment;
+    const mounts = { inbox: { path: "/inbox" } };
+    const asked = requesting({});
+    const mounted = { ...asked, description: { ...asked.description, mounts } };
+    await fixture.publish(await notesBuild([main, mounted], crypto, {}, [], {}, "2026.12.3"));
+    const held = await readHeld(fixture, id);
+
+    expect({ held, refused: fixture.takeRefusals().length }).toEqual({
+        held: { ...waitingAt(first), cause: "MOUNT_BLOCKED", steps: [] },
+        refused: 1,
+    });
+});
+
 test("fail a rejected plan", async () => {
     // hold a revision asking to read the space, then reject its plan as a manager
     const { fixture, database, notes, opened, decide } = await holdForAccess();

@@ -1356,15 +1356,19 @@ export class InstallationController {
                 }),
             );
 
-            // target the revision without the last one's waits
+            // target the revision without the last one's waits and deploy decision
             if (revision.id !== target.desired?.id) {
                 isRetargeted = true;
                 const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
                 const desired = installationRevision.reference(target.scope, revision.id);
+                const deployed = Installation.revision(target);
                 await call.observe(
                     installation,
                     call.target,
-                    { fields: { ...pending, desired, waits: null, ...hosted } },
+                    {
+                        ...Installation.waiting("WaitingForMachine", "deploying its revision"),
+                        fields: { ...pending, desired, deployed, waits: null, ...hosted },
+                    },
                     DEPLOYED_CONDITION,
                 );
 
@@ -1932,7 +1936,14 @@ export class InstallationController {
             this.#target,
             {
                 decision,
-                fields: { plan: null, approvedPlan: null, inputs, ...wait, ...presentation },
+                fields: {
+                    plan: null,
+                    approvedPlan: null,
+                    deployed: this.#target.desired,
+                    inputs,
+                    ...wait,
+                    ...presentation,
+                },
             },
             DEPLOYED_CONDITION,
         );
