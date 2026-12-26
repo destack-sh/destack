@@ -347,7 +347,12 @@ function ConnectionDialogAccount(properties: {
 
             {/* Its records */}
             <Switch>
-                <Match when={isRefused()}>
+                <Match when={problem() === "Forbidden"}>
+                    <p role="alert" {...style.attrs(text.sm, styles.title)}>
+                        {locale().render(t`This app cannot use this account.`)}
+                    </p>
+                </Match>
+                <Match when={problem() === "Unauthorized"}>
                     <p role="alert" {...style.attrs(text.sm, styles.title)}>
                         {locale().render(t`This account needs a new sign-in.`)}{" "}
                         <Button

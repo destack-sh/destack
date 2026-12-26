@@ -5471,6 +5471,11 @@
             ],
             "translation": "Tutti"
         },
+        "33q0cydryio6n": {
+            "source": "This app cannot use this account.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Questa app non può usare questo account."
+        },
         "340ahzvt4m1st": {
             "source": "Display",
             "context": "action",
