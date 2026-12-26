@@ -213,6 +213,7 @@ export const WaitingReason = schema.enum([
     "WaitingForReplica",
     "WaitingForChannel",
     "WaitingForRelease",
+    "WaitingForEngine",
     "WaitingForPlan",
     "WaitingForFinalizers",
     "WaitingForTypes",
@@ -226,6 +227,7 @@ const STALLS: ReadonlyMap<string, "PLAN_BLOCKED" | "RELEASE_UNAVAILABLE" | "SETT
         [AWAITING_APPROVAL, "PLAN_BLOCKED"],
         ["WaitingForChannel", "RELEASE_UNAVAILABLE"],
         ["WaitingForRelease", "RELEASE_UNAVAILABLE"],
+        ["WaitingForEngine", "RELEASE_UNAVAILABLE"],
         ["WaitingForSettings", "SETTINGS_BLOCKED"],
     ]);
 
@@ -758,6 +760,14 @@ export const Installation = {
         return Installation.waiting(
             "WaitingForRelease",
             `waiting for release '${version}' to be published`,
+        );
+    },
+
+    /** Describe an installation waiting for an engine that runs its release. */
+    waitingForEngine(version: string, destack: string): Report {
+        return Installation.waiting(
+            "WaitingForEngine",
+            `release '${version}' does not run on Destack '${destack}'`,
         );
     },
 
