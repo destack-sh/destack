@@ -52,8 +52,9 @@ const root = Reflect.get(Document.prototype, "documentElement", parsed);
 
 // put what a form holds in its place, as its fields hide the methods of the form
 for (const form of root.querySelectorAll("form")) {
-    const children = Reflect.get(Node.prototype, "childNodes", form);
-    Reflect.apply(Element.prototype.replaceWith, form, [...children]);
+    const range = new Range();
+    range.selectNodeContents(form);
+    Reflect.apply(Element.prototype.replaceWith, form, [range.extractContents()]);
 }
 
 // remove what loads, moves or scripts a document

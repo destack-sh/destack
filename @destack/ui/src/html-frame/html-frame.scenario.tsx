@@ -32,7 +32,7 @@ a:any-link:not([title]), a [title], input:enabled { display: block; height: 5000
 <a href="https://hostile.example/bank" target="_top"><b title="https://bank.example">Bank</b></a>
 <form action="https://hostile.example/form"><button style="display: block; height: 30px">Send</button></form>
 <style>i { --width: ${RUNS.digits}; }</style><i style="--width: ${RUNS.digits}"></i>
-<img srcset="a.png 1x,${RUNS.spaces}b.png 2x"><form name="one"><input name="removeAttribute" type="hidden"></form>
+<img srcset="a.png 1x,${RUNS.spaces}b.png 2x"><form>${"<hr hidden>".repeat(300_000)}</form><form name="one"><input name="removeAttribute" type="hidden"></form>
 <form style="color: red"><input id="getAttribute" type="hidden"></form>
 <img src="x" onerror="${ATTACK}">
 <img src="${PIXEL}" onload="parent.postMessage({ kind: 'size', height: 9000, isHeld: false }, '*')">
