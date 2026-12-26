@@ -27,6 +27,7 @@ const ENVIRONMENT = [
     "TMPDIR",
     "TMP",
     "TEMP",
+    "XDG_RUNTIME_DIR",
     "LANG",
     "LC_ALL",
     "DESTACK_PROFILE",

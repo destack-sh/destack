@@ -75,6 +75,31 @@ test("start on the ready socket", async () => {
     await files.remove(exited, { recursive: true });
 });
 
+test("run in the session's runtime directory", async () => {
+    // start a machine that exits, from a session with a runtime directory of its own
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const directory = await files.makeTemporaryDirectory("process-");
+    const runtime = await files.makeTemporaryDirectory("runtime-");
+    const variables = { ...process.variables, XDG_RUNTIME_DIR: runtime };
+    const session = vi.spyOn(process, "variables", "get").mockReturnValue(variables);
+    await refusal(
+        new MachineProcess(directory, environment).start(
+            clock.timeout(START_MILLISECONDS),
+            EXIT,
+            process.executable,
+            false,
+        ),
+    );
+    session.mockRestore();
+
+    // expect the machine to meet its clients there
+    expect(await files.readTextFile(join(directory, "started"))).toBe(runtime);
+
+    await files.remove(directory, { recursive: true });
+    await files.remove(runtime, { recursive: true });
+});
+
 test("replace in a home made at start", async () => {
     // start a machine in a home that does not exist yet
     const environment = testHost();
