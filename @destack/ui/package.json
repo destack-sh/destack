@@ -101,6 +101,7 @@
         "./page": "./src/page/index.ts",
         "./peek": "./src/peek/index.ts",
         "./permission": "./src/permission/index.ts",
+        "./plain-text": "./src/plain-text/index.ts",
         "./pagination": "./src/pagination/index.ts",
         "./paint-picker": "./src/paint-picker/index.ts",
         "./pane": "./src/pane/index.ts",
