@@ -735,7 +735,7 @@ test("sign a visitor in to a checkout's view", async () => {
         {
             greeting: {
                 entrypoint: "browser/greeting.js",
-                stylesheets: [],
+                stylesheets: ["browser/greeting.css"],
                 sandbox: {},
                 routes: [],
                 panels: [],
@@ -747,13 +747,15 @@ test("sign a visitor in to a checkout's view", async () => {
                 render: { mode: "client", module: "browser/greeting-module.js" },
             },
         },
-        {},
+        {
+            files: new Map([["browser/greeting.css", new TextEncoder().encode(".greeting {}\n")]]),
+        },
         crypto,
     );
     const opened = await openHome();
     const { computer, spaceId } = opened;
     const { id } = await install(opened, greeting, "greeting");
-    const { origin } = await openPage(
+    const { origin, fetch } = await openPage(
         opened,
         ViewAddress.of({ space: opened.address, installation: "greeting", path: "/" }),
     );
@@ -777,6 +779,18 @@ test("sign a visitor in to a checkout's view", async () => {
                 .where(eq(table.id, id)),
     );
     expect({ released, checkout: await load() }).toEqual({ released: 200, checkout: 303 });
+
+    // link the live module over the stylesheets of the last build
+    const page = await (await fetch(new Request(`${origin}/`))).text();
+    const linked = [
+        ...page.matchAll(
+            /<(?:script type="module" src|link rel="stylesheet"[^>]* href)="([^"]+)"/gu,
+        ),
+    ];
+    expect(linked.map((match) => match[1]?.replace(/[0-9a-f]{64}/u, "<digest>"))).toEqual([
+        "/.destack/chunk/asset/<digest>/browser/greeting.css",
+        "/.destack/development/@id/virtual:@destack/view/view/greeting",
+    ]);
 });
 
 test("serve development scenario pages", async () => {

@@ -2016,7 +2016,9 @@ export class Origin {
         const staticView = ViewDescription.site(reader.manifest.outputs, routed);
         const isLive = found.source.kind === "checkout" && staticView !== undefined;
         if (isLive && (resolved !== undefined || !isMounted)) {
-            return await this.#site(request, url, page, staticView.name, siteHeaders);
+            const described = present(views[staticView.name], `view '${staticView.name}'`);
+
+            return await this.#site(request, url, page, staticView.name, described, siteHeaders);
         }
 
         // link a released site's prerendered page to its view's bundle
@@ -2221,7 +2223,7 @@ export class Origin {
         // link the live module or the bundle, preloading what a client view's entry starts
         const isLive = found.source.kind === "checkout";
         const head = isLive
-            ? OriginView.live(base, name)
+            ? await this.#views.live(page.image, shown, base, name)
             : await this.#views.head(
                   page.image,
                   shown.entrypoint,
@@ -2336,6 +2338,7 @@ export class Origin {
         url: URL,
         page: Page,
         name: string,
+        view: ViewDescription,
         headers: Readonly<Record<string, string>>,
     ): Promise<Response> {
         // render the path with the view's live module
@@ -2343,7 +2346,7 @@ export class Origin {
         const rendered = await this.#gateway.render(page.installation.id, {
             view: name,
             url: url.href,
-            head: OriginView.live(base, name),
+            head: await this.#views.live(page.image, view, base, name),
         });
 
         // send a moved path below the mount's base, under the site's headers

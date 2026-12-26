@@ -10,6 +10,7 @@ import {
     FrameFailure,
     HOST_PARAMETER,
     type PageHead,
+    type ViewDescription,
     ViewEntry,
     ViewState,
 } from "@destack/view/declare";
@@ -89,11 +90,18 @@ export class OriginView {
         });
     }
 
-    /** Link a checkout's view to its live development module. */
-    static live(base: string, name: string): PageHead {
+    /** Link a checkout's view to its live module, over the stylesheets of its last build. */
+    async live(
+        image: Digest,
+        view: Pick<ViewDescription, "entrypoint">,
+        base: string,
+        name: string,
+    ): Promise<PageHead> {
+        const { stylesheets } = await this.head(image, view.entrypoint, base, "static");
+
         return {
             script: `${base}${OriginPath.development}/@id/${ViewEntry.entrypoint(name)}`,
-            stylesheets: [],
+            stylesheets,
             preloads: [],
         };
     }
