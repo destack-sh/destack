@@ -1,0 +1,123 @@
+{
+    "format": "destack.tunnel.session/1",
+    "frames": {
+        "types": {
+            "data": 0,
+            "window": 1,
+            "ping": 2,
+            "goAway": 3
+        },
+        "flags": {
+            "syn": 1,
+            "ack": 2,
+            "fin": 4,
+            "rst": 8
+        },
+        "codes": {
+            "normal": 0,
+            "protocol": 1
+        },
+        "encoded": "0005000000070000000901",
+        "limits": [65546, 262144, 16777216, 16777216, 1000],
+        "liveness": ["ping", "pong"],
+        "opcodes": {
+            "text": 1,
+            "binary": 2,
+            "close": 8
+        }
+    },
+    "messages": {
+        "request": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+                "method": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "url": {
+                    "type": "string",
+                    "format": "uri"
+                },
+                "headers": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                    }
+                },
+                "protocol": {
+                    "type": "string",
+                    "const": "websocket"
+                }
+            },
+            "required": ["headers", "method", "url"]
+        },
+        "response": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "integer",
+                    "minimum": 200,
+                    "maximum": 599
+                },
+                "headers": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                    }
+                }
+            },
+            "required": ["headers", "status"]
+        },
+        "renewal": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "lapsesAt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                }
+            },
+            "required": ["lapsesAt", "name"]
+        },
+        "metadata": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+                "resource": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": ["resource"]
+        }
+    }
+}
