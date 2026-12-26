@@ -226,7 +226,7 @@ export class Stream {
                         throw error;
                     }
                     const head = await this.#feed.database.log.position();
-                    await this.#leave(head);
+                    await this.#renew(head);
                     epoch = head.epoch;
                     after = undefined;
                     sequence = undefined;
@@ -241,7 +241,7 @@ export class Stream {
                     ? { "destack.stream.reason": Failure.of(ended.reason).message }
                     : {}),
             });
-            if (!this.#feed.leave(this.#evaluation)) {
+            if (!this.#feed.leave(this, this.#evaluation)) {
                 this.#evaluation.disarm();
             }
             following.abort();
@@ -357,7 +357,7 @@ export class Stream {
             }
 
             // join the shared evaluation, taking its advances from the position afresh once it is another
-            this.#evaluation = this.#feed.join(this.#evaluation, position);
+            this.#evaluation = this.#feed.join(this, this.#evaluation, position);
             const beats = this.#feed.beats.rounds;
             const isBeaten = this.#isBeaten;
             this.#isBeaten = false;
@@ -367,7 +367,7 @@ export class Stream {
             // catch up alone once the shared evaluation moved on
             if (advance === undefined) {
                 this.#isBeaten ||= isBeaten;
-                const isSame = (await this.#leave(position)) === access;
+                const isSame = (await this.#renew(position)) === access;
                 const next = await this.#audience.next(position);
                 const isLapsed = next !== undefined && next <= this.#feed.clock.now();
                 const sequence =
@@ -446,9 +446,13 @@ export class Stream {
         access: string | undefined,
         signal: AbortSignal,
     ): AsyncGenerator<Page, number> {
-        // take an evaluation of its own where others share it, under the access at the position
-        const isShared = this.#feed.leave(this.#evaluation);
-        const isSame = !isShared || (await this.#renew(position)) === access;
+        // take a new evaluation under the access at the position, unless its own stands there
+        const at = this.#evaluation.position;
+        const isOwn =
+            !this.#feed.isShared(this.#evaluation) &&
+            at !== undefined &&
+            LogPosition.same(at, position);
+        const isSame = isOwn || (await this.#renew(position)) === access;
         const reshaped = parameters === undefined ? {} : { parameters };
 
         // start over with the queries where another access decided the position
@@ -458,15 +462,11 @@ export class Stream {
             return yield* this.#snapshot(signal, reshaped);
         }
 
-        // collect a new evaluation's rows at the position, where the stream's own one stands already
-        if (isShared) {
+        // leave the own evaluation to this stream, or collect a new one's rows at the position
+        if (isOwn) {
+            this.#feed.leave(this, this.#evaluation);
+        } else {
             await this.#evaluation.collect(position);
-        }
-        const at = this.#evaluation.position;
-        if (at === undefined || !LogPosition.same(at, position)) {
-            throw new TypeError(
-                `a stream's own evaluation stands at ${JSON.stringify(at)}, not at its position ${JSON.stringify(position)}`,
-            );
         }
 
         // send what entered and left at the position
@@ -630,19 +630,15 @@ export class Stream {
         return mutations;
     }
 
-    /** Leave the evaluation for a new one at a position, returning the access deciding there. */
-    async #leave(position: LogPosition): Promise<string | undefined> {
-        // disarm the evaluation, unless other streams still share it
-        if (!this.#feed.leave(this.#evaluation)) {
-            this.#evaluation.disarm();
-        }
-
-        return await this.#renew(position);
-    }
-
     /** Take a new evaluation under the access at a position, returning that access. */
     async #renew(position: LogPosition): Promise<string | undefined> {
+        // read the access first, as a failure leaves the stream on its evaluation
         await this.#audience.refresh(position);
+
+        // disarm the evaluation, unless other streams still share it
+        if (!this.#feed.leave(this, this.#evaluation)) {
+            this.#evaluation.disarm();
+        }
         this.#evaluation = new Evaluation(this.#feed, this.#queries, this.#audience);
 
         return await this.#evaluation.access();

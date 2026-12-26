@@ -67,6 +67,8 @@ export class Evaluation {
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
     #position: LogPosition | undefined;
+    /** The position an advance starts from while it is decided, absent between advances. */
+    #from: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
     /** The shared feed wait at a sequence, absent while no stream waits. */
@@ -90,6 +92,7 @@ export class Evaluation {
         // start with empty state
         this.#advances = [];
         this.#idle = undefined;
+        this.#from = undefined;
         this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
@@ -150,9 +153,9 @@ export class Evaluation {
         return [...this.#dataflows.values()].map((dataflow) => dataflow.inspect());
     }
 
-    /** The current log position, absent before the first hydration. */
+    /** The log position its rows are complete at, absent before the first or after a failure. */
     get position(): LogPosition | undefined {
-        return this.#position;
+        return this.#from ?? this.#position;
     }
 
     /** Every node of the queries. */
@@ -219,7 +222,8 @@ export class Evaluation {
 
     /** Decide the next advance from a position, keeping a few recent ones for sharing streams. */
     #decide(position: LogPosition): Promise<Advance> {
-        // decide the pages in order
+        // decide the pages in order, one advance at a time
+        this.#from = position;
         this.#index += 1;
         const decided = {
             index: this.#index,
@@ -232,11 +236,14 @@ export class Evaluation {
         // note the last advance once it went no further, and forget a failed one
         decided.advance.then(
             (advance) => {
+                this.#from = undefined;
                 if (advance.sequence === advance.from && this.#advances.at(-1) === decided) {
                     this.#idle = advance;
                 }
             },
             () => {
+                this.#from = undefined;
+                this.#position = undefined;
                 this.#advances = this.#advances.filter((each) => each !== decided);
             },
         );
