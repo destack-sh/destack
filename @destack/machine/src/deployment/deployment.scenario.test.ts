@@ -973,13 +973,23 @@ test("refuse undeployable builds", async () => {
     );
     const mounts = await refusedNow();
 
+    // move it to a build listing a page type, which it does not export
+    const listed = declaring({ pages: { packageId: ids.package, type: "page" } }, {});
+    await recordBuild(fixture, await notesBuild([main, listed], fixture.environment.crypto));
+    const objects = await refusedNow();
+
     // refuse each, deploying nothing and reporting why on the installation
     const of = (at: typeof databases) => ({
         deployments: at.deployments,
         refused: at.refused,
         synced: Object.values(causeOf(installation, at.installed)),
     });
-    expect({ databases: of(databases), handlers: of(handlers), mounts: of(mounts) }).toEqual({
+    expect({
+        databases: of(databases),
+        handlers: of(handlers),
+        mounts: of(mounts),
+        objects: of(objects),
+    }).toEqual({
         databases: refusedAs(
             "DATABASE_BLOCKED",
             `${ids.package} declares the databases archive: the space's main database keeps every installation's tables`,
@@ -991,6 +1001,10 @@ test("refuse undeployable builds", async () => {
         mounts: refusedAs(
             "MOUNT_BLOCKED",
             `${notesPackage.name} declares mounts, but its build's workloads do not answer them`,
+        ),
+        objects: refusedAs(
+            "BUILD_BLOCKED",
+            `cannot deploy '${notesPackage.name}': missing export of object 'page'`,
         ),
     });
 });

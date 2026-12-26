@@ -41,6 +41,7 @@ import {
     type MethodCall,
     type MethodCallOf,
     HANDLER_KIND,
+    OBJECT_KIND,
     PACKAGE_KIND,
     PackageDescription,
     RelationGraph,
@@ -53,7 +54,7 @@ import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { Condition, DatabaseKind, TABLE } from "@destack/db";
-import { ReleaseTypes } from "../space/storage.ts";
+import { ENGINE_TYPES, ReleaseTypes } from "../space/storage.ts";
 import type { Reconciliation, Snapshot, Watch } from "@destack/db/database";
 import { type ObjectStore } from "@destack/object/server";
 import { grantRequest, ResourceState } from "@destack/object";
@@ -1981,6 +1982,27 @@ export class InstallationController {
             const message = `${build.manifest.package.name} declares mounts, but its build's workloads do not answer them`;
 
             return InstallationError.of("MOUNT_BLOCKED", message);
+        }
+
+        // refuse an object type of its own the package does not export, besides the engine's
+        const owner = BuildManifest.package(build.manifest);
+        const engine = ENGINE_TYPES.filter((type) => type.package.id === owner.id);
+        const exported = new Set([
+            ...engine.map((type) => type.name),
+            ...(await build.declarations())
+                .filter((each) => OBJECT_KIND.has(each))
+                .filter((each) => graph.Moniker.packageId(each.symbol) === owner.id)
+                .map((each) => each.name),
+        ]);
+        const missing = Object.values(description?.objects ?? {})
+            .filter(({ packageId }) => packageId === owner.id)
+            .map(({ type }) => type)
+            .find((type) => !exported.has(type));
+        if (missing !== undefined) {
+            return InstallationError.of(
+                "BUILD_BLOCKED",
+                `cannot deploy '${owner.name}': missing export of object '${missing}'`,
+            );
         }
 
         // refuse allowing a capability or granting a directory the build does not declare
