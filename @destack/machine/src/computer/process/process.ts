@@ -439,9 +439,10 @@ export class MachineProcess {
         // start the machine, which goes on starting where its caller stops waiting
         const output = { file: this.log };
         await this.#listen(signal, this.log, async () => {
-            // spawn it writing its output to its log, independently of the launching terminal
+            // spawn it in its own directory, writing to its log, independently of the terminal
             const spawned = process.spawn([executable, ...runArguments], {
                 isDetached: true,
+                workingDirectory: this.directory,
                 stdin: "ignore",
                 stdout: output,
                 stderr: output,

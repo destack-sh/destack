@@ -16,7 +16,7 @@ const SLOW = join(import.meta.dirname, "test/slow.ts");
 /** A machine program that never serves and hears no end. */
 const STUCK = join(import.meta.dirname, "test/stuck.ts");
 
-/** A machine program that exits before it serves. */
+/** A machine program that records its start where it runs, and exits before it serves. */
 const EXIT = join(import.meta.dirname, "test/exit.ts");
 
 /** How long a test machine may take to start, in milliseconds. */
@@ -48,9 +48,10 @@ test("start on the ready socket", async () => {
         await machine.loopback.probe(deadline),
     ];
 
-    // leave no ready socket behind, and report the exit with the machine's log
+    // run in the home, leave no ready socket behind, and report the exit with the machine's log
     expect({
         readiness,
+        isHome: await files.exists(join(exited, "started")),
         sockets: [
             await files.exists(join(started, "ready.sock")),
             await files.exists(join(exited, "ready.sock")),
@@ -61,6 +62,7 @@ test("start on the ready socket", async () => {
             { status: "down", reason: "space space-1 failed" },
             { status: "up", reason: "ok" },
         ],
+        isHome: true,
         sockets: [false, false],
         refused: [
             "INTERNAL_SERVER_ERROR",
