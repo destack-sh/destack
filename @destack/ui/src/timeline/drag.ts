@@ -11,7 +11,7 @@ import {
 } from "../drag/index.ts";
 import type { Selection } from "../selection/index.ts";
 import type { TimelineOptions, TimelineRowPoint } from "./state.ts";
-import { INDENT } from "../disclosure/index.ts";
+import { TRAVEL } from "../disclosure/index.ts";
 import { TreeDroppable } from "../tree/index.ts";
 import { TimelineItem, type TimelineTree } from "./tree.ts";
 import type { TimelineWindow } from "./window.ts";
@@ -283,7 +283,7 @@ export class TimelineDrag {
                 type: ROW_TYPE,
                 projection: tree.projection,
                 element: scroller,
-                indent: INDENT,
+                travel: TRAVEL,
                 gapAt,
                 label: (key) => tree.item(key).label,
                 onMove: (move) => options.onRowMove?.(move),
