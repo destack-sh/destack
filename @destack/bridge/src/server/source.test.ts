@@ -1975,12 +1975,13 @@ test.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
             const { id, revision } = own;
             await entries.update({ spaceId: scope, id, revision, title: "Ours d" });
 
+            // fail a commit of the pass that brings the changes, then recover
             const stop = stopAt(objects.database, at);
             await pass();
+            isStopped = stop.isReached;
             await pass();
             await pass();
             worldTelemetry(objects.store.environment).take();
-            isStopped = stop.isReached;
             const here = (await entries.findMany({ scope })).map(({ title }) => title);
             const there = [...api.values()].map(({ values }) => values.title);
             const [followed] = await sources.findMany({ scope });
