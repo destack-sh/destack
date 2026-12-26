@@ -4,7 +4,6 @@ import { BATCH_LIMIT } from "@destack/object";
 import type { TestCaller } from "@destack/object/test";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
-import { Installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { ids } from "@destack/machine/test";
 import {
@@ -435,12 +434,7 @@ test("group failures into issues", async () => {
         .installation.get({ scope: ids.space, id: fixture.notes });
 
     // read the served revision
-    const revision = Installation.revision({
-        desired: present(notes.desired, "the installation's desired revision"),
-        current: present(notes.current, "the installation's current revision"),
-        conditions: present(notes.conditions, "the installation's conditions"),
-        generation: present(notes.generation, "the installation's generation"),
-    });
+    const revision = present(notes.current, "the installation's current revision");
     expect({
         opened: {
             title: opened.title,
@@ -466,7 +460,7 @@ test("group failures into issues", async () => {
             level: "error",
             count: 4,
             people: 2,
-            firstRevision: revision?.id,
+            firstRevision: revision.id,
         },
         people: ["dana", "erin"],
         before: { logs: [opened.id, opened.id, opened.id, null], spans: [opened.id, null] },
