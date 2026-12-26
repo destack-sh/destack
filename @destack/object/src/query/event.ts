@@ -107,7 +107,12 @@ export const EventLog = {
             read.events.map((event) => kind.row(event)),
             (row) => EventCursor.parse({ time: row["time"], id: row["id"] }),
         );
-        const { rows } = await context.authorization.filter(context.object, permission, page.items);
+        const { rows } = await context.authorization.filter(
+            context.object,
+            permission,
+            page.items,
+            { snapshot: context.authorization.snapshot },
+        );
 
         return { items: rows, cursor: page.cursor };
     },

@@ -58,6 +58,7 @@ import {
     Shape,
     type CallableName,
     type MethodOutput,
+    type ObjectQueryInput,
 } from "../index.ts";
 import { defineServer, ObjectStore } from "./index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -695,8 +696,9 @@ test.for([
                 ]),
             );
 
-            // end at the page with the replicas, or at the mark
-            if (replicas.length > 0 || elsewhere.length < rows.length) {
+            // end at the mention with the replicas, or at the mark without one to send
+            const isReplicated = replicas.length > 0 && (!isSent || changes.length > 0);
+            if (isReplicated || (!isSent && elsewhere.length < rows.length)) {
                 return { changes, replicas };
             }
         }
@@ -1623,6 +1625,24 @@ const GRANT_MILLISECONDS = 300;
 /** A grant of every permission in the space. */
 const EVERYTHING: GrantPermission = { permission: WILDCARD, scope: spaceId };
 
+/** Open the space's store of tasks, as each start of its server does. */
+async function openTaskStore(
+    database: TestDatabase["database"],
+    world: Environment,
+): Promise<ObjectStore> {
+    return await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, team, remark, taskVersion, folder, relationship]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+}
+
 /** Serve two tasks of the first user and follow them as the second, or an app acting for them. */
 async function serveTasks(world: Environment, approved?: readonly GrantPermission[]) {
     const storage = await TestDatabase.create(objectDatabase, {
@@ -1660,17 +1680,7 @@ async function serveTasks(world: Environment, approved?: readonly GrantPermissio
     const second = await insert("Second");
 
     // serve methods as each user and follow the tasks the second user sees
-    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        chain: async () => undefined,
-        environment: world,
-        principal: spacePrincipal(spaceId),
-        servers: serversOf([task, team, remark, taskVersion, folder, relationship]),
-        callKey: testCallKey,
-        events: await testEvents(database, world),
-        origin: {
-            package: task.package,
-        },
-    });
+    const store = await openTaskStore(database, world);
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
 
@@ -2073,6 +2083,128 @@ test("take a task back that is lost as the space changes", async () => {
     expect(device.has(served.first)).toBe(false);
 });
 
+/** The queries that read a replica's task: change by change, and as a whole. */
+const REPLICA_QUERIES = {
+    plain: task.query(),
+    limited: task.query({ limit: 10 }),
+    related: task.query({ with: { taskVersions: true } }),
+};
+
+/** The moments at which a task leaves a replica, as a device follows it. */
+const MOMENTS = ["connected", "away", "restarted"] as const;
+
+test.each(
+    Object.entries(REPLICA_QUERIES).flatMap(([name, query]) =>
+        MOMENTS.map((moment) => [moment, name, query] as const),
+    ),
+)("drop a replica's task while %s from a %s query", async (moment, _name, query) => {
+    // read the task on two devices
+    const world = testSimulation().environment("test");
+    const { database, store } = await serveTasks(world);
+    const { id, insert, include, exclude } = await openReplicaTask(database, world);
+    await insert();
+    await include();
+    const devices = [new TaskDevice(store, query), new TaskDevice(store, query)];
+    await Promise.all(devices.map((device) => device.follow()));
+    const before = devices.map((device) => device.has(id));
+
+    // delete it as the replica does, before a new server when it restarts
+    if (moment === "connected") {
+        await nth(devices, 0).follow(exclude);
+        await nth(devices, 1).follow();
+    } else {
+        await exclude();
+        if (moment === "restarted") {
+            const restarted = await openTaskStore(database, world);
+            devices.forEach((device) => device.move(restarted));
+        }
+        await Promise.all(devices.map((device) => device.follow()));
+    }
+    expect([before, devices.map((device) => device.has(id))]).toEqual([
+        [true, true],
+        [false, false],
+    ]);
+});
+
+test.each(Object.entries(REPLICA_QUERIES))(
+    "send a task once its key arrives to a %s query",
+    async (_name, query) => {
+        // store the task without its key
+        const world = testSimulation().environment("test");
+        const { database, store } = await serveTasks(world);
+        const { id, insert, include } = await openReplicaTask(database, world);
+        await insert();
+        const device = new TaskDevice(store, query);
+        await device.follow();
+        const before = device.has(id);
+
+        // write the key while the device follows
+        await device.follow(include);
+        expect([before, device.has(id)]).toEqual([false, true]);
+    },
+);
+
+/** Open a replica for a person, with ways to store another space's task in it and to drop it. */
+async function openReplicaTask(database: TestDatabase["database"], world: Environment) {
+    // record the replica with its subscription
+    const other = Identifier.create("space", world);
+    const id = Identifier.create("task", world);
+    const reader = principal.user.reference(Scope.universe.id, users.grace);
+    const now = world.clock.now();
+    const table = task.table[TABLE].sqlName;
+    const record = { name: "tasks", scope: other };
+    const key = JSON.stringify([table, id]);
+    await database.transaction(async (transaction) => {
+        await transaction.upsert(replica, [{ ...record, tables: [table] }]);
+        await transaction.upsert(replicaScope, [{ ...record, table, living: other }]);
+        await transaction.insert(replicaSubscription).values(
+            ReplicaSet.subscriptionColumns(
+                record,
+                {
+                    ...record,
+                    publication: DURABLE_PUBLICATION,
+                    target: spaceId,
+                    subject: reader,
+                    parameters: {},
+                },
+                "caller",
+                "pull",
+            ),
+        );
+    });
+
+    // write the task, and its key
+    const row = Table.completeRow(
+        task.table,
+        Table.values(task.table, {
+            id,
+            scope: other,
+            owner: principal.user.reference(Scope.universe.id, users.frank),
+            title: "Elsewhere",
+            createdAt: now,
+            updatedAt: now,
+        }),
+    );
+    const insert = async () =>
+        await database.transaction(
+            async (transaction) => await transaction.upsert(task.table, [row]),
+        );
+    const include = async () =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.upsert(replicaKey, [{ ...record, table, key, concealed: [] }]),
+        );
+
+    // drop the task with its key
+    const exclude = async () =>
+        await database.transaction(async (transaction) => {
+            await transaction.delete(replicaKey).where(eq(replicaKey.key, key));
+            await transaction.delete(task.table).where(eq(task.table.id, id));
+        });
+
+    return { id, insert, include, exclude };
+}
+
 /** Open two teams of the space, with ways to join each and to share the first task with it. */
 async function openTeams(
     served: Awaited<ReturnType<typeof serveTasks>>,
@@ -2177,7 +2309,9 @@ async function openWay(
 /** A device of a person following the tasks of a space, as it records its position and access. */
 class TaskDevice {
     /** The store it follows. */
-    readonly #store: ObjectStore;
+    #store: ObjectStore;
+    /** The query it follows. */
+    readonly #query: ObjectQueryInput;
     /** The identifiers of its tasks. */
     readonly #tasks: Set<string>;
     /** The pages of an unfinished run. */
@@ -2190,9 +2324,10 @@ class TaskDevice {
     resets: number;
 
     /** Start without a task. */
-    constructor(store: ObjectStore) {
+    constructor(store: ObjectStore, query = task.query()) {
         // take the store with nothing recorded
         this.#store = store;
+        this.#query = query;
         this.#tasks = new Set();
         this.#after = undefined;
         this.access = undefined;
@@ -2202,6 +2337,11 @@ class TaskDevice {
     /** Report whether it has a task. */
     has(id: string): boolean {
         return this.#tasks.has(id);
+    }
+
+    /** Follow another store from here on, as the server started again. */
+    move(store: ObjectStore): void {
+        this.#store = store;
     }
 
     /** Connect until a task arrives, or the head of the log, doing some work once connected. */
@@ -2216,7 +2356,8 @@ class TaskDevice {
 
     /** Read pages until a task is there, or up to the head of the log. */
     async read(pages: AsyncGenerator<Page>, until?: string): Promise<void> {
-        // wait until the feed read the head
+        // start the stream, then wait until its feed read the head
+        let page = nextPage(pages);
         const { feed, database } = this.#store;
         const { sequence } = await database.log.position();
         await feed.next(sequence - 1, AbortSignal.timeout(REPLICA_MILLISECONDS));
@@ -2225,10 +2366,13 @@ class TaskDevice {
         const isRead = () =>
             this.#staged.length === 0 &&
             (until === undefined ? (this.#after?.sequence ?? 0) >= sequence : this.has(until));
-        do {
+        feed.beat();
+        this.#take(await page);
+        while (!isRead()) {
+            page = nextPage(pages);
             feed.beat();
-            this.#take(await nextPage(pages));
-        } while (!isRead());
+            this.#take(await page);
+        }
     }
 
     /** Open a stream from the recorded position. */
@@ -2240,7 +2384,7 @@ class TaskDevice {
                 name: "objects",
                 scope: spaceId,
                 target: spaceId,
-                parameters: { queries: { tasks: task.query() } },
+                parameters: { queries: { tasks: this.#query } },
             }),
             revision: FOLLOWER_REVISION,
             ...(this.#after === undefined ? {} : { after: this.#after }),

@@ -1326,7 +1326,10 @@ test("keep the chain rows while a follower becomes the home", async () => {
     await serve("follower");
 
     // promote the space's row as a move does, then serve the space as its home
-    await new ReplicaSet(installed.database).release(Scope.table, [{ scope: spaceId }]);
+    await installed.database.transaction(
+        async (transaction) =>
+            await new ReplicaSet(transaction).release(Scope.table, [{ scope: spaceId }]),
+    );
     const position = await installed.database.log.position();
     await serve("home");
 
@@ -1873,13 +1876,16 @@ test("skip via for subject rows", async () => {
                 ),
             ),
     );
-    await database.insert(sync.replicaKey).values({
-        name,
-        scope: spaceId,
-        table: accountSpace.table[TABLE].sqlName,
-        key: Key.name(accountSpace.table, { id: spaceId, scope: accountId }),
-        concealed: [],
-    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(sync.replicaKey).values({
+                name,
+                scope: spaceId,
+                table: accountSpace.table[TABLE].sqlName,
+                key: Key.name(accountSpace.table, { id: spaceId, scope: accountId }),
+                concealed: [],
+            }),
+    );
 
     // list the installation's chains below its space
     const store = new ObjectStore({

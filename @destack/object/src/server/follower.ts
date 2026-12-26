@@ -5,6 +5,7 @@ import {
     SyncError,
     ObjectTypeReference,
     replica,
+    replicaKey,
     replicaPosition,
 } from "@destack/sync";
 import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
@@ -26,6 +27,7 @@ import {
     DatabaseError,
     sql,
     Condition,
+    Key,
     type Row,
     type SQL,
     TABLE,
@@ -595,16 +597,20 @@ export class Follower implements Audience {
 
         // find the other rows from every change's objects and scopes at once
         const seeds = changes.flatMap((change) => this.#seed(change) ?? []);
+        const included = this.#included(changes);
         const rows =
-            seeds.length === 0
+            seeds.length === 0 && included.size === 0
                 ? undefined
-                : this.#rows({
-                      objects: seeds.flatMap((seed) => seed.objects),
-                      keys: seeds.flatMap((seed) => seed.keys),
-                      scopes: seeds
-                          .flatMap((seed) => seed.scopes)
-                          .filter((scope) => !createdScopes.has(scope)),
-                  });
+                : this.#rows(
+                      {
+                          objects: seeds.flatMap((seed) => seed.objects),
+                          keys: seeds.flatMap((seed) => seed.keys),
+                          scopes: seeds
+                              .flatMap((seed) => seed.scopes)
+                              .filter((scope) => !createdScopes.has(scope)),
+                      },
+                      included,
+                  );
 
         return { access, all, rows };
     }
@@ -755,9 +761,37 @@ export class Follower implements Audience {
         return { objects, keys, scopes };
     }
 
+    /** Match the rows whose replica keys some changes write or delete without the rows. */
+    #included(changes: readonly Change[]): Map<Table, Condition> {
+        // take the changes of keys, as most changes have none
+        const keyed = changes.filter((change) => change.table === replicaKey);
+        if (keyed.length === 0) {
+            return new Map();
+        }
+
+        // leave out the rows that change too, which are decided by their own change
+        const tables = new Map(
+            this.#store.durable.map(({ table }) => [table[TABLE].sqlName, table] as const),
+        );
+        const changed = new Set(changes.map((change) => Key.name(change.table, change.key)));
+        const found = new Map<Table, Set<string>>();
+        for (const change of keyed) {
+            const row = Change.after(change) ?? Change.before(change);
+            const table = row === null ? undefined : tables.get(Follower.#identifier(row, "table"));
+            const name = row === null ? undefined : Follower.#identifier(row, "key");
+            if (table !== undefined && name !== undefined && !changed.has(name)) {
+                const ids = found.get(table) ?? new Set();
+                found.set(table, ids.add(Follower.#identifier(Key.parse(table, name), "id")));
+            }
+        }
+
+        return new Map([...found].map(([table, ids]) => [table, { id: { in: [...ids] } }]));
+    }
+
     /** Find some objects, the objects granting their sets, and the rows reading through them. */
     #rows(
         related: Related,
+        included: ReadonlyMap<Table, Condition>,
     ): (snapshots: readonly Snapshot[]) => Promise<ReadonlyMap<Table, Condition>> {
         return async (snapshots) => {
             // add the objects granting the related objects' sets
@@ -767,6 +801,7 @@ export class Follower implements Audience {
 
             // read their rows, what reads through them, and the rows within the scopes
             return Condition.union([
+                included,
                 await this.#dependents(snapshots, objects),
                 await this.#scopedRows(snapshots, scopes),
             ]);
@@ -1030,7 +1065,7 @@ export class Follower implements Audience {
         return [...this.#deciding(tables), ...this.#via.flatMap((relay) => relay.watches)];
     }
 
-    /** List the rows deciding what the caller lists: the chain's access rows and mapped rows. */
+    /** List the rows deciding what the caller lists: access, mapped rows and replicas' keys. */
     #deciding(tables?: Iterable<Table>): Watch[] {
         // watch nothing for another storage, which decides as of one position
         if (this.#storage !== "durable") {
@@ -1049,7 +1084,13 @@ export class Follower implements Audience {
                 : authorizer.schema.dependencyTables(tables);
         const mapped = mappedTables.map((table): Watch => ({ table, scopes: "every" }));
 
-        return [...access, ...mapped];
+        // watch the replicas' keys of the followed tables
+        const followed = [...(tables ?? this.#store.durable.map((object) => object.table))];
+        const keys = Watch.of(replicaKey, "every", {
+            table: { in: followed.map((table) => table[TABLE].sqlName) },
+        });
+
+        return [...access, ...mapped, keys];
     }
 
     /** The caller's access, resolved again once access changes. */

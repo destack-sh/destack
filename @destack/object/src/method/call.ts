@@ -1089,12 +1089,15 @@ export class MethodCall<
         object: ObjectType,
         permission: Permission,
         records: readonly Recorded[],
-        options: Parameters<Authorization["filter"]>[3] = {},
+        options: Omit<Parameters<Authorization["filter"]>[3], "snapshot"> = {},
     ): Promise<readonly Recorded[]> {
         // check the records as their rows store them
         const table = object.table[TABLE];
         const rows = records.map((record) => table.row(record));
-        const permitted = await authorization.filter(object, permission, rows, options);
+        const permitted = await authorization.filter(object, permission, rows, {
+            ...options,
+            snapshot: authorization.snapshot,
+        });
         const ids = new Set(permitted.rows.map((row) => row["id"]));
 
         return records.filter((record) => ids.has(record["id"]));

@@ -197,12 +197,10 @@ export class Authorization extends access.Authorization {
             visible: {
                 candidates,
                 decide: async (decided) => {
-                    const { rows: kept } = await this.filter(
-                        object,
-                        permission,
-                        decided,
-                        required === undefined ? {} : { required },
-                    );
+                    const { rows: kept } = await this.filter(object, permission, decided, {
+                        snapshot: this.snapshot,
+                        ...(required === undefined ? {} : { required }),
+                    });
                     const shown = new Set<Row>(kept);
 
                     return new Set(
@@ -231,12 +229,12 @@ export class Authorization extends access.Authorization {
         rows: readonly Filtered[],
         options: {
             readonly scope?: string;
-            /** The snapshot to decide at, the call's own by default. */
-            readonly snapshot?: Snapshot;
+            /** The snapshot that decides. */
+            readonly snapshot: Snapshot;
             readonly required?: Permission;
             /** How replicas of other scopes pass: included ones by default. */
             readonly replicas?: ReplicaDecision;
-        } = {},
+        },
     ): Promise<{
         readonly rows: Filtered[];
         readonly until?: number;
@@ -280,7 +278,7 @@ export class Authorization extends access.Authorization {
         object: ObjectType,
         permission: Permission,
         rows: readonly Filtered[],
-        options: { readonly scope?: string; readonly snapshot?: Snapshot },
+        options: { readonly scope?: string; readonly snapshot: Snapshot },
         replicas: ReplicaDecision,
     ): Promise<{
         readonly rows: Filtered[];
@@ -309,6 +307,7 @@ export class Authorization extends access.Authorization {
                       object,
                       others.map((entry) => entry.row),
                       scope,
+                      snapshot,
                   )
                 : new Map<string, readonly string[]>();
         const mapping = ObjectPolicy.mapping(object);
@@ -389,6 +388,7 @@ export class Authorization extends access.Authorization {
         object: ObjectType,
         rows: readonly Row[],
         scope: string,
+        snapshot: Snapshot,
     ): Promise<ReadonlyMap<string, readonly string[]>> {
         // leave propagated rows and rows of the scope to their checks
         const others = rows.filter((row) => ObjectType.scopeOf(row) !== scope);
@@ -401,7 +401,8 @@ export class Authorization extends access.Authorization {
         }
 
         // NOTE #Security: replica keys match the reader's exact subject, not the groups it is in
-        return await new ReplicaSet(this.transaction.database).keysIncluded(
+        return await ReplicaSet.keysIncluded(
+            snapshot,
             object.table,
             others,
             scope,
@@ -427,7 +428,8 @@ export class Authorization extends access.Authorization {
         const row = await context.load(id, snapshot, audience);
         const isVisible =
             row !== undefined &&
-            (await this.filter(object, permission, [row], { scope })).rows.length > 0;
+            (await this.filter(object, permission, [row], { scope, snapshot: this.snapshot })).rows
+                .length > 0;
 
         // decide the permission as of a position too
         const reference = object.reference(scope, id);
@@ -839,7 +841,7 @@ export class Authorization extends access.Authorization {
 
         // decide it once on a row of the scope alone
         const row = { id: object.generateId(this.environment), scope: this.access.scope };
-        const { rows } = await this.filter(object, permission, [row]);
+        const { rows } = await this.filter(object, permission, [row], { snapshot: this.snapshot });
 
         return rows.length > 0;
     }
@@ -1049,7 +1051,7 @@ export class Authorization extends access.Authorization {
     async editable(object: ObjectType, record: Row): Promise<string[]> {
         // leave out the texts hidden from the caller
         const row = object.table[TABLE].row(record);
-        const hidden = nth((await this.concealed(object, [row])).hidden, 0);
+        const hidden = nth((await this.concealed(object, [row], this.snapshot)).hidden, 0);
         const texts: string[] = [];
         for (const name of object.text.filter((each) => !hidden.includes(each))) {
             // take those without a write permission, or with one the caller has
@@ -1150,7 +1152,7 @@ export class Authorization extends access.Authorization {
     async concealed(
         object: ObjectType,
         rows: readonly Row[],
-        snapshot?: Snapshot,
+        snapshot: Snapshot,
     ): Promise<{ readonly hidden: string[][]; readonly until?: number }> {
         // group the guarded fields by read permission
         const hidden = rows.map((): string[] => []);
@@ -1162,7 +1164,7 @@ export class Authorization extends access.Authorization {
         // take the columns a source concealed on the rows the caller's replicas include
         const table = object.table;
         const scope = this.access.scope;
-        const replicaKeys = await this.#replicaKeys(object, rows, scope);
+        const replicaKeys = await this.#replicaKeys(object, rows, scope, snapshot);
         for (const [position, row] of rows.entries()) {
             hidden[position]?.push(...(replicaKeys.get(Key.name(table, row)) ?? []));
         }
@@ -1225,7 +1227,7 @@ export class Authorization extends access.Authorization {
         const hidden =
             guarded.length === 0
                 ? rows.map((): string[] => [])
-                : (await this.concealed(object, rows)).hidden;
+                : (await this.concealed(object, rows, this.snapshot)).hidden;
 
         return {
             rows: zip(rows, hidden).map(([row, fields]) =>

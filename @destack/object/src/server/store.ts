@@ -5967,7 +5967,7 @@ export class ObjectStore {
                           types.object,
                           permission,
                           [types.object.table[TABLE].row(row)],
-                          { scope },
+                          { scope, snapshot: authorization.snapshot },
                       )
                   ).rows;
         if (allowed.length === 0) {
