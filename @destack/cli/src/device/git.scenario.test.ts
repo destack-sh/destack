@@ -34,7 +34,7 @@ test("register the git credential helper", async () => {
         },
         listed: [
             "credential.https://universe.test.helper=",
-            "credential.https://universe.test.helper=!'destack' '--cwd' '/' 'destack.js' git credential",
+            "credential.https://universe.test.helper=!env DESTACK_PROFILE='local' 'destack' '--cwd' '/' 'destack.js' git credential",
             "",
         ].join("\n"),
     });

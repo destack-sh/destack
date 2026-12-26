@@ -19,9 +19,7 @@ async function output(terminal: TestCli, words: readonly string[]): Promise<stri
 
 test("open a link", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
-        DESTACK_PROFILE: "local",
-    });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
     const link = "destack-local:@example/home/home/inbox";
 
@@ -52,9 +50,7 @@ test("open a link", async () => {
 test("open an object", async () => {
     // create a card in the board installed in the owner's home
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
-        DESTACK_PROFILE: "local",
-    });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     await terminal.publish("board");
     await terminal.install("board", "work");
     const created = await terminal.run([
@@ -95,9 +91,7 @@ test("open an object", async () => {
 test("open a view", async () => {
     // open Home's start in the shell of a work space of the owner's
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
-        DESTACK_PROFILE: "local",
-    });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     await terminal.space("work");
     const start = SpaceOrigin.format(SpaceAddress.origin(terminal.address("work")));
     const address = ViewAddress.of({

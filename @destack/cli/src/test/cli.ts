@@ -98,7 +98,8 @@ export class TestCli {
             throw new TypeError(`the computer's device has no login of '${person.email}'`);
         }
 
-        return new TestCli(computer, device, login, variables);
+        // run as the local profile, as each program has one
+        return new TestCli(computer, device, login, { DESTACK_PROFILE: "local", ...variables });
     }
 
     /** Read the address of one of the owner's spaces by its name. */
