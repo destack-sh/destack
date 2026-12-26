@@ -357,6 +357,11 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "e mais {$count}"
         },
+        "14y7j3y2r47qq": {
+            "source": "Pictures are not loaded.",
+            "locations": ["src/html-frame/html-frame.tsx"],
+            "translation": "As imagens não foram carregadas."
+        },
         "152cgb4zunq4a": {
             "source": "Bottom right",
             "context": "label",
@@ -4845,6 +4850,12 @@
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Longo"
         },
+        "2vu9deshwhogn": {
+            "source": "Show pictures",
+            "context": "action",
+            "locations": ["src/html-frame/html-frame.tsx"],
+            "translation": "Mostrar imagens"
+        },
         "2vv94j0bjuh1o": {
             "source": "Rotate right",
             "context": "action",
@@ -5613,6 +5624,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "amarelo"
+        },
+        "37e9maio3cgqr": {
+            "source": "Later today",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Mais tarde hoje"
         },
         "37edrmi4fj97l": {
             "source": "Planned {$p0}",
@@ -7989,6 +8006,12 @@
                 "src/value-field/design.scenario.tsx"
             ],
             "translation": "Opacidade"
+        },
+        "by2rlb6www4n": {
+            "source": "Next week",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Próxima semana"
         },
         "c05k55td13y2": {
             "source": [".input {$count :number}", ".match $count", "one {{draft}}", "* {{drafts}}"],
