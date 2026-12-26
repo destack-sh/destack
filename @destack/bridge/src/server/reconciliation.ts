@@ -303,6 +303,14 @@ export class SourceReconciliation {
             (page.hasMore || listing.page > 1 || listing.againAt !== null);
         const refused = page.refusals.flatMap(({ key }) => (key === null ? [] : [key]));
         const keys = new Set([...page.records.map(({ key }) => key), ...refused]);
+        const named = typeof page.gone === "string" ? [] : page.gone;
+        const torn = named.find((key) => keys.has(key));
+        if (torn !== undefined) {
+            throw BridgeError.of(
+                "RECORD_INVALID",
+                `listing is invalid: record '${torn}' is both listed and deleted`,
+            );
+        }
         const isGone = ({ key, listedAt }: RecordState) =>
             isMarked ? (listedAt ?? 0) < listing.startedAt : !keys.has(key);
         if (!isMarked) {
@@ -322,10 +330,10 @@ export class SourceReconciliation {
         } while (waiting.length < count);
 
         // store the next page
-        const named = new Set([...keys, ...(typeof page.gone === "string" ? [] : page.gone)]);
+        const read = new Set([...keys, ...named]);
         const before = listing.page === 1 && isWhole ? [] : row.refusals;
         const refusals = [
-            ...before.filter(({ key }) => key === null || !named.has(key)),
+            ...before.filter(({ key }) => key === null || !read.has(key)),
             ...page.refusals,
         ];
         const [first] = waiting;

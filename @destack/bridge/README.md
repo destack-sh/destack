@@ -267,6 +267,7 @@ Return the provider's records, and let the server compare them.
 | Sort several pages in a stable order              | the server lists unstable pages twice   |
 | Return `{ kind: "expired" }` for an old cursor    | the server starts a full listing        |
 | Return `{ kind: "busy" }` at a limit              | the server tries again later            |
+| Leave out a record whose answer `isTooLarge`      | the other records still arrive          |
 | Declare the `limit` of requests a minute          | the server sends fewer requests         |
 
 ## Comparison

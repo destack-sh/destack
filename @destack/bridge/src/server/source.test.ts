@@ -348,6 +348,9 @@ const LOAN = loan.reference(
     "loan-01996ab0-0000-7000-8000-000000000441",
 );
 
+/** One byte more than the server reads of an answer. */
+const HUGE_BYTES = 8 * 1024 * 1024 + 1;
+
 /** The items of an account, changed on both sides. */
 const items = defineCollection(
     {
@@ -406,10 +409,22 @@ const writeOf = ({ status, body }: ProviderResponse): Write | Busy => {
 /** The code for items. */
 const itemHandler = items.handle({
     list: async ({ cursor }, { fetch }) => {
-        const { status, headers, body } = await fetch(`${API}/items`, {
+        const answer = await fetch(`${API}/items`, {
             headers: cursor === null ? {} : { page: cursor },
         });
-        if (status === 403) {
+        const { status, headers, body, isTooLarge = false } = answer;
+        if (isTooLarge) {
+            return {
+                root: null,
+                records: [],
+                gone: "unknown",
+                refusals: [{ key: null, title: "Every item", reason: "The answer is too large." }],
+                cursor: null,
+                isCreatable: true,
+                hasMore: false,
+                interval: null,
+            };
+        } else if (status === 403) {
             return { kind: "busy" };
         } else if (status === 410) {
             return { kind: "expired" };
@@ -417,11 +432,12 @@ const itemHandler = items.handle({
         const { next, gone } = headers;
         const listed = schema.array(ApiItem).parse(JSON.parse(body));
         const isRiddle = ({ values }: ApiItem) => values.title.startsWith("Riddle");
+        const isTorn = ({ values }: ApiItem) => values.title === "Torn";
 
         return {
             root: null,
             records: listed.filter((each) => !isRiddle(each)).map(entryOf),
-            gone: gone === "named" ? [] : "unseen",
+            gone: gone === "named" ? listed.filter(isTorn).map(({ key }) => key) : "unseen",
             refusals: listed.filter(isRiddle).map(({ key, values: { title } }) => ({
                 key,
                 title,
@@ -552,6 +568,8 @@ async function open() {
         isTaken: boolean;
         /** Whether the person may only read. */
         isReadonly: boolean;
+        /** Whether each listing is over the limit of an answer. */
+        isHuge: boolean;
         /** The title of the account. */
         account: string;
         /** The requests over the limit. */
@@ -575,6 +593,7 @@ async function open() {
         writes: 0,
         isTaken: false,
         isReadonly: false,
+        isHuge: false,
         account: "ada@example.org",
         limited: "nothing",
         gone: "unseen",
@@ -597,6 +616,9 @@ async function open() {
             } else if (key === undefined) {
                 const at = request.headers.get("page") ?? "";
                 lost.pages += 1;
+                if (lost.isHuge) {
+                    return new Response(new Uint8Array(HUGE_BYTES));
+                }
                 await lost.onPage?.(at);
                 if (lost.isExpired === "always" || (lost.isExpired && at !== "")) {
                     lost.isExpired &&= lost.isExpired === "always" && "always";
@@ -651,7 +673,12 @@ async function open() {
                     given.title === given.title?.toUpperCase() &&
                     /[A-Z]/u.test(given.title ?? "")
                 ) {
-                    return new Response("Titles must not shout.", { status: 422 });
+                    const isLoudest = given.title === "LOUDEST";
+
+                    return new Response(
+                        isLoudest ? new Uint8Array(HUGE_BYTES) : "Titles must not shout.",
+                        { status: 422 },
+                    );
                 }
                 if (given.title === "Teapot") {
                     return new Response(null, { status: 418 });
@@ -2855,6 +2882,40 @@ test("send corrected and restored entries", async () => {
     });
 });
 
+test("keep every entry through a listing that contradicts itself, or is too large", async () => {
+    // list an item, then report it as listed and deleted at once
+    const { running, connect, settle, simulation, objects, api, lost, ada, scope } = await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect();
+    const { source: sources } = ada.client(bridgePackage);
+    const { entry: entries } = ada.client(agendaPackage);
+    const listAgain = async () => {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+        const [row] = await sources.findMany({ scope });
+
+        return {
+            entries: (await entries.findMany({ scope })).length,
+            reason: row?.conditions["synced"]?.reason,
+            refusals: row?.refusals?.map(({ title }) => title),
+            captured: worldTelemetry(objects.store.environment).take().length,
+        };
+    };
+    const known = present(api.get("a"), "the item");
+    api.set("a", { ...known, values: { ...known.values, title: "Torn" } });
+    lost.gone = "named";
+    const torn = await listAgain();
+
+    // answer with more than the server reads
+    lost.isHuge = true;
+    const huge = await listAgain();
+    expect({ torn, huge }).toEqual({
+        torn: { entries: 1, reason: "Invalid", refusals: [], captured: 1 },
+        huge: { entries: 1, reason: "Synced", refusals: ["Every item"], captured: 0 },
+    });
+});
+
 test("refuse a change outside the paths of the collection", async () => {
     // create an entry that the bridge sends elsewhere, beside one more
     const { running, connect, settle, objects, api, lost, ada, scope, parent } = await open();
@@ -2880,6 +2941,25 @@ test("refuse a change outside the paths of the collection", async () => {
         reasons: ["unknown"],
         captured: ["source is unavailable: 'Invalid'"],
     });
+});
+
+test("refuse a change by its status, however large the answer is", async () => {
+    // create an entry that the provider refuses with more than the server reads
+    const { running, connect, settle, api, ada, scope, parent } = await open();
+    await using _ = running;
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    await entries.create({
+        spaceId: scope,
+        parent: { id: parent.id },
+        title: "LOUDEST",
+        notes: [],
+    });
+    await settle();
+    const records = await ada.client(bridgePackage).record.findMany({ scope });
+    const reasons = records.map(({ refusedReason }) => refusedReason ?? null);
+
+    expect({ there: api.size, reasons }).toEqual({ there: 0, reasons: ["invalid"] });
 });
 
 test("send new entries once a person may create them at the provider", async () => {

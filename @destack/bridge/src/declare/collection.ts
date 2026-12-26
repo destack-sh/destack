@@ -246,8 +246,10 @@ export const ProviderResponse = schema.object({
     status: schema.number().int(),
     /** The headers, by lowercase name. */
     headers: schema.record(schema.string(), schema.string()),
-    /** The body as text. */
+    /** The body as text, empty for one over the limit. */
     body: schema.string(),
+    /** Whether the body is over the limit of 8 MB, absent for any other. */
+    isTooLarge: schema.literal(true).exactOptional(),
 });
 /** A response of a provider. */
 export type ProviderResponse = schema.Infer<typeof ProviderResponse>;

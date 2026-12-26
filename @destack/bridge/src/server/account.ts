@@ -8,13 +8,9 @@ import {
     type Network,
 } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { RequestBody } from "@destack/object";
 import type { Call, ObjectReference } from "@destack/sync";
 import type { ProviderRequest } from "../declare/collection.ts";
 import { unavailable } from "./problem.ts";
-
-/** The maximum response size: 2500 events of about 3 KB. */
-const ANSWER_BYTES = 8 * 1024 * 1024;
 
 /** The headers that replace the method of a request at some providers, such as Google. */
 const OVERRIDE = /^x-(?:http-)?method(?:-override)?$/iu;
@@ -121,15 +117,10 @@ export class SourceAccount {
         const signed = await ConnectionRequest.of(protocol, credential, request, now, crypto);
         const sent = new Request(signed.request, { redirect: "manual", signal: deadline.signal });
         const { certificate } = signed;
-        const response = await HttpTransport.sourceOf(environment.network).fetch(sent, {
+
+        return await HttpTransport.sourceOf(environment.network).fetch(sent, {
             isPublicOnly: true,
             ...(certificate === undefined ? {} : { certificate }),
         });
-
-        // read the response up to the limit
-        const bytes = await RequestBody.bytes(response, "the answer of the provider", ANSWER_BYTES);
-        const { status, headers } = response;
-
-        return new Response(bytes.length === 0 ? null : bytes, { status, headers });
     }
 }

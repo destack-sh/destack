@@ -5,7 +5,7 @@ import type { Snapshot } from "@destack/db/database";
 import type { Clock, Crypto, Network } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { installation } from "@destack/installation/object";
-import type { MethodCall, MethodCallOf } from "@destack/object";
+import { type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
@@ -32,6 +32,9 @@ import type { ProviderDescription, source } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
 import { problemOf, unavailable } from "./problem.ts";
+
+/** The maximum response size: 2500 events of about 3 KB. */
+const ANSWER_BYTES = 8 * 1024 * 1024;
 
 /** A minute in milliseconds. */
 const MINUTE = 60_000;
@@ -191,14 +194,25 @@ export class Provider {
                     ? PublicFile.fetch(url, request, this.#environment)
                     : account.fetch(request, this.#environment));
                 const { status } = response;
+                const answered = { status, headers: Object.fromEntries(response.headers) };
+
+                // read the body up to the limit, and answer without one over it
+                const text = await RequestBody.text(response, "the answer", ANSWER_BYTES).catch(
+                    (error: unknown) => {
+                        if (Failure.of(error).reason !== "BODY_INVALID") {
+                            throw error;
+                        }
+
+                        return undefined;
+                    },
+                );
                 problems.set(change, problemOf(status));
 
-                return {
-                    status,
-                    headers: Object.fromEntries(response.headers),
-                    body: await response.text(),
-                };
+                return text === undefined
+                    ? { ...answered, body: "", isTooLarge: true }
+                    : { ...answered, body: text };
             } catch (error) {
+                // note the problem
                 const isAway = BridgeError.is(error, "FILE_UNAVAILABLE");
                 problems.set(change, isAway ? "Unreachable" : "Invalid");
                 throw error;
