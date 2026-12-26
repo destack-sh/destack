@@ -373,12 +373,16 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
     if (scenario.of instanceof View) {
         const part = scenario.render;
 
-        // open the packages' types and the view's own, which a fixture view declares outside them
+        // prefer a view's own types that the packages lack
         const packaged = present(frame.objects, "the object types of the page's packages");
-        const others = scenario.of.objects.filter(
-            (object) => !packaged.some((each) => each.same(object)),
-        );
-        const objects = [...packaged, ...others];
+        const own = scenario.of.objects.filter((object) => {
+            const known = packaged.find((each) => each.same(object));
+            const handled = Object.keys(object.phases);
+
+            return known === undefined || handled.some((name) => !(name in known.phases));
+        });
+        const others = packaged.filter((object) => !own.some((each) => each.same(object)));
+        const objects = [...others, ...own];
 
         return createComponent(MemoryView, {
             view: scenario.of,
