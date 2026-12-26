@@ -453,7 +453,7 @@ test("provision each person's spaces on one machine", async () => {
         )
         .where(ne(accountObject.space.table.role, "regular"));
 
-    // keep one local and one sandbox space per person, each in their account on this machine
+    // keep one sandbox space per person, each in their account on this machine
     expect({
         spaces: spaces
             .map((each) => [each.account === owner.account, each.role, each.machine])
@@ -461,9 +461,7 @@ test("provision each person's spaces on one machine", async () => {
         captured: opened.captured(),
     }).toEqual({
         spaces: [
-            [false, "local", machine.id],
             [false, "sandbox", machine.id],
-            [true, "local", machine.id],
             [true, "sandbox", machine.id],
         ],
         captured: [],
