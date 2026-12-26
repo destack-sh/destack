@@ -45,6 +45,9 @@ import type { ObjectStore } from "./store.ts";
 /** The principals whose stores serve others, which keep rows whole: spaces and machines. */
 const SERVING = [principal.space, principal.machine];
 
+/** The next ends of relationships read at once, a few milliseconds of an index range. */
+const ENDING_ROWS = 1000;
+
 /** What a guard conceals: whole rows from a store serving others, guarded fields from a caller. */
 type Concealment = "rows" | "fields";
 /** A follower of a scope's stream: the rows and fields its access gives it. */
@@ -490,6 +493,31 @@ export class Follower implements Audience {
         return this.#until;
     }
 
+    /** Read the first end of a relationship that may alter the caller's access after a position. */
+    async next(after: LogPosition): Promise<number | undefined> {
+        // start at the position's time, or at the first end for another storage's log
+        const { log } = this.#store.database;
+        const since = this.#storage === "durable" ? ((await log.time(after)) ?? 0) : 0;
+
+        // read the next ends as of the position, as the log has every change since
+        const ending = await log
+            .at(this.#decided ?? after)
+            .read(accessRelationship)
+            .findMany({
+                where: { expiresAt: { gt: since } },
+                orderBy: { expiresAt: "asc" },
+                limit: ENDING_ROWS,
+            });
+
+        // take the first one of the caller, else the last one read when more follow
+        const related = ending.find((row) =>
+            this.#isRelatedBy(row.subject, row.relation, row.object),
+        );
+        const next = related ?? (ending.length < ENDING_ROWS ? undefined : ending.at(-1));
+
+        return next?.expiresAt ?? undefined;
+    }
+
     /** Resolve the caller's access again. */
     async refresh(): Promise<void> {
         await this.#authorize();
@@ -925,20 +953,24 @@ export class Follower implements Audience {
                 ...(relation === null ? {} : { relation }),
             });
 
-            // take every subject set, the caller's identities and arrows, as one run may add the caller
-            const via = row["relation"];
-            const type = { packageId: row["objectPackageId"], type: row["objectType"] };
+            // decide by the subject, the relation and the object's type
+            const type = ObjectTypeReference.parse({
+                packageId: row["objectPackageId"],
+                type: row["objectType"],
+            });
 
-            return (
-                subject.relation !== undefined ||
-                this.#authorization.access.authority.matches(subject) ||
-                (typeof via === "string" &&
-                    this.#authorization.authorizer.schema.isArrow(
-                        ObjectTypeReference.parse(type),
-                        via,
-                    ))
-            );
+            return this.#isRelatedBy(subject, row["relation"], type);
         });
+    }
+
+    /** Decide whether a relationship to a subject on an object of a type may alter the access. */
+    #isRelatedBy(subject: Subject, via: unknown, type: ObjectTypeReference): boolean {
+        // take every subject set, the caller's identities and arrows, as one run may add the caller
+        return (
+            subject.relation !== undefined ||
+            this.#authorization.access.authority.matches(subject) ||
+            (typeof via === "string" && this.#authorization.authorizer.schema.isArrow(type, via))
+        );
     }
 
     /** Resolve the caller's access again and reset derived state. */

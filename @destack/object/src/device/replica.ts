@@ -3355,6 +3355,7 @@ export class DeviceReplica<
             },
             invalidates: (changes) => follower.invalidates(changes),
             until: () => follower.until(),
+            next: (after) => follower.next(after),
             refresh: async () => {
                 follower = await follow();
             },
