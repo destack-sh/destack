@@ -122,6 +122,7 @@ export function TopBar(properties: { readonly path: string }) {
                                     </PopoverContent>
                                 </Popover>
                                 <SheetTrigger
+                                    command="show-modal"
                                     render={(attributes) => (
                                         <Button
                                             isIconOnly
@@ -141,6 +142,7 @@ export function TopBar(properties: { readonly path: string }) {
                 </div>
                 <SheetContent
                     side="right"
+                    keepMounted
                     aria-label="Site navigation"
                     showCloseButton={false}
                     xstyle={styles.menu}
@@ -159,6 +161,7 @@ export function TopBar(properties: { readonly path: string }) {
                                 <LookMenu />
                             </span>
                             <SheetClose
+                                command="close"
                                 render={(attributes) => (
                                     <Button isIconOnly {...attributes} variant="ghost" />
                                 )}
