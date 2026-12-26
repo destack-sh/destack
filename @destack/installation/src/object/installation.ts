@@ -62,7 +62,6 @@ import {
     DirectoryGrant,
     PackageId,
     PackageVersion,
-    Sandbox,
 } from "@destack/package";
 import {
     type BuildReader,
@@ -882,15 +881,6 @@ export const Installation = {
         }
 
         return ordered;
-    },
-
-    /** Join the sandbox abilities a package's capabilities unlock. */
-    sandbox(description: PackageDescription | undefined): Sandbox {
-        return Sandbox.merge(
-            ...Object.values(description?.capabilities ?? {}).map(
-                (capability) => capability.sandbox ?? {},
-            ),
-        );
     },
 
     /** Grant a set in the context's scopes and describe each permission as a person reads it. */
