@@ -105,6 +105,53 @@ test("isolate the workload", async () => {
     });
 });
 
+test("write below a readable folder", async () => {
+    // write a readable folder with a writable folder in it, and a writable file in another
+    const { simulation, environment, directory } = await world("destack-sandbox-nested-");
+    await using _simulation = simulation;
+    const { files, process } = environment;
+    const notes = join(directory, "notes");
+    const cache = join(notes, "cache");
+    const database = join(notes, "data", "notes.db");
+    await files.mkdir(cache, { recursive: true });
+    await files.mkdir(join(notes, "data"));
+    await files.writeTextFile(join(notes, "readme.txt"), "read");
+    await files.writeTextFile(database, "old");
+
+    // read the readable folder, and write each writable path in it
+    await using sandbox = await Sandbox.start(
+        {
+            executable: process.executable,
+            arguments: [
+                "--no-env-file",
+                "-e",
+                `
+                import { readFile, writeFile } from "node:fs/promises";
+                await writeFile(${JSON.stringify(join(cache, "written.txt"))}, "written");
+                await writeFile(${JSON.stringify(database)}, "new");
+                console.log(await readFile(${JSON.stringify(join(notes, "readme.txt"))}, "utf8"));
+            `,
+            ],
+            directory,
+            environment: {},
+            read: [notes],
+            write: [cache, database],
+            network: [],
+            sockets: [],
+            listening: "denied",
+        },
+        environment,
+    );
+    const output = text(sandbox.stdout);
+    const error = text(sandbox.stderr);
+    expect(await sandbox.exited, await error).toEqual({ code: 0, signal: null });
+    expect([
+        await output,
+        await files.readTextFile(join(cache, "written.txt")),
+        await files.readTextFile(database),
+    ]).toEqual(["read\n", "written", "new"]);
+});
+
 test("drop the parent connection", async () => {
     // report from inside the sandbox whether descriptor 3 takes a write
     const { simulation, environment, directory } = await world("destack-sandbox-descriptor-");

@@ -1,3 +1,4 @@
+import { dirname, sep } from "node:path";
 import { SandboxManager, getDefaultWritePaths } from "@anthropic-ai/sandbox-runtime";
 import { getApplySeccompBinaryPath } from "@anthropic-ai/sandbox-runtime/dist/sandbox/generate-seccomp-filter.js";
 import {
@@ -37,6 +38,12 @@ export const RUNTIME_PATHS: Partial<Record<OperatingSystem, readonly string[]>> 
         "/etc/ld.so.conf.d",
     ],
 };
+
+/** The ports upstream's relays listen at inside the Linux sandbox, HTTP then SOCKS. */
+const RELAY_PORTS = [3128, 1080] as const;
+
+/** The checks of the relays before a start fails, one each 10 ms: 10 s, past any loaded host. */
+const RELAY_CHECKS = 1000;
 
 /** Run one sandbox manager under a private parent connection. */
 export async function runLauncher(
@@ -103,25 +110,26 @@ export async function runLauncher(
         const ripgrep = SandboxTool.path("ripgrep", process, host.os);
         const socat = SandboxTool.path("socat", process, host.os);
 
+        // list the folders and files the process reads and writes
+        const read = [
+            ...runtime,
+            ...(helper === undefined ? [] : [helper]),
+            ...(socat === undefined ? [] : [socat]),
+            options.executable,
+            ...options.read,
+        ];
+        const write = [...options.write, temporary];
+        const nested = host.os === "linux" ? await nestedFolders(read, write, environment) : [];
+
         // configure a fresh manager with no access to other application state
         await SandboxManager.initialize(
             {
                 ...(ripgrep === undefined ? {} : { ripgrep: { command: ripgrep } }),
                 ...(socat === undefined ? {} : { socatPath: socat }),
                 filesystem: {
-                    denyRead: ["/"],
-                    allowRead: [
-                        ...runtime,
-                        ...(helper === undefined ? [] : [helper]),
-                        ...(socat === undefined ? [] : [socat]),
-                        options.executable,
-                        ...options.read,
-                        ...options.write,
-                        temporary,
-                    ],
-                    // TODO #Cleanup: drop patches/@anthropic-ai%2Fsandbox-runtime@0.0.77.patch once upstream keeps
-                    //  writes below read grants on Linux, which it mounts read-only over them
-                    allowWrite: [...options.write, temporary],
+                    denyRead: ["/", ...nested],
+                    allowRead: [...read, ...write],
+                    allowWrite: write,
                     denyWrite: getDefaultWritePaths().filter((path) => !path.startsWith("/dev/")),
                 },
                 network: {
@@ -143,7 +151,8 @@ export async function runLauncher(
 
         // quote each argument before upstream embeds the command in its shell invocation
         const quoted = [options.executable, ...options.arguments].map(quote).join(" ");
-        const command = `export NO_PROXY= no_proxy=; exec ${quoted}`;
+        const waiting = host.os === "linux" ? relayWait() : "";
+        const command = `${waiting}export NO_PROXY= no_proxy=; exec ${quoted}`;
         const wrapped = await SandboxManager.wrapWithSandbox(
             command,
             "/bin/sh",
@@ -209,6 +218,74 @@ export async function runLauncher(
             }
         }
     }
+}
+
+/**
+ * List the folders to deny on Linux for the writable paths below readable folders.
+ *
+ * Upstream mounts readable folders over the writable paths below them, and mounts what it allows
+ *  in a denied folder after both.
+ */
+export async function nestedFolders(
+    read: readonly string[],
+    write: readonly string[],
+    environment: Environment<"files">,
+): Promise<string[]> {
+    // look at each writable path once
+    const { files } = environment;
+    const folders = new Set<string>();
+    for (const path of write) {
+        // skip a path outside every readable folder, and a missing one, which upstream skips
+        const isNested = read.some((folder) => path.startsWith(`${folder}${sep}`));
+        if (!isNested || !(await files.exists(path))) {
+            continue;
+        }
+
+        // deny a folder itself, and the folder around a file
+        const { kind } = await files.stat(path);
+        const folder = kind === "directory" ? path : dirname(path);
+        if (folder !== path && read.includes(folder)) {
+            throw SandboxError.of(
+                "START_BROKEN",
+                `cannot write file '${path}' in the readable folder '${folder}' on Linux`,
+            );
+        }
+        folders.add(folder);
+    }
+
+    return [...folders];
+}
+
+/** Write the shell command that waits until upstream's relays listen, else fails. */
+export function relayWait({
+    tables = ["/proc/net/tcp", "/proc/net/tcp6"],
+    checks = RELAY_CHECKS,
+}: {
+    readonly tables?: readonly string[];
+    readonly checks?: number;
+} = {}): string {
+    // write each port as the kernel's socket tables do, whose state of a listening socket is 0A
+    const ports = RELAY_PORTS.map((port) => port.toString(16).toUpperCase().padStart(4, "0"));
+
+    return `listens() {
+    for table in ${tables.map(quote).join(" ")}; do
+        [ -r "$table" ] || continue
+        while read -r _ local _ state _; do
+            case "$local $state" in *":$1 0A") return 0 ;; esac
+        done < "$table"
+    done
+    return 1
+}
+checks=0
+until ${ports.map((port) => `listens ${port}`).join(" && ")}; do
+    checks=$((checks + 1))
+    if [ "$checks" -gt ${checks} ]; then
+        echo "sandbox relays do not listen" >&2
+        exit 1
+    fi
+    /bin/sleep 0.01
+done
+`;
 }
 
 /** Ask the workload itself to stop: its process group on macOS, its processes on Linux. */
