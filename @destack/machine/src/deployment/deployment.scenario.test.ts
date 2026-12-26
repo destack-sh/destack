@@ -11,6 +11,7 @@ import {
 import { BucketKind } from "@destack/bucket/declare";
 import { DatabaseKind, eq, isNotNull, sql, Table } from "@destack/db";
 import { ReleaseTypes } from "../space/storage.ts";
+import { SpaceStore } from "../space/store.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
@@ -541,8 +542,14 @@ test("serve the earlier revision of a release the store refuses", async () => {
     const captured = fixture.takeRefusals().length;
     const applied = applies() - before;
 
-    // restart the space, which serves the first release again
+    // restart the space, which serves the first release from its opening
+    const opening = vi.spyOn(SpaceStore.prototype, "open");
     await fixture.restart({});
+    const [, clients] = nth(opening.mock.calls, 0);
+    const opened = clients
+        .flatMap(({ declarations }) => declarations.filter(({ kind }) => kind === "object"))
+        .map(({ description }) => description["name"]);
+    opening.mockRestore();
     const restarted = await read();
 
     // deploy a release without them
@@ -557,11 +564,12 @@ test("serve the earlier revision of a release the store refuses", async () => {
 
     // expect the first release to serve until the next, the refused one applied once
     const unchanged = { ...first, deployed: refused.id, ready: "Refused" };
-    expect({ first, held, captured, applied, restarted, next: await read() }).toEqual({
+    expect({ first, held, captured, applied, opened, restarted, next: await read() }).toEqual({
         first: { ...first, current: first.deployed, ready: "Synced", types: ["note"] },
         held: unchanged,
         captured: 1,
         applied: 2,
+        opened: ["note"],
         restarted: unchanged,
         next: { deployed: next.id, current: next.id, ready: "Synced", types: ["note"] },
     });

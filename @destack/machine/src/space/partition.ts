@@ -643,6 +643,11 @@ export class SpacePartition {
                 // prepare the start, then serve the store and route the installations' calls through the gateway
                 const start = await this.prepare(context);
                 try {
+                    // take the build served before in place of one refused before this start
+                    start.installed = start.installed.map((each) =>
+                        Installation.isRefused(each.installation) ? (each.previous ?? each) : each,
+                    );
+
                     // start the installations whose builds the machine stores
                     const { servers, handlerClients, serving } = await this.#servers(
                         start.installed,
