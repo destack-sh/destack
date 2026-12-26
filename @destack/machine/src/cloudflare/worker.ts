@@ -630,7 +630,7 @@ export class MachineWorker {
                 CallError.response(error, telemetry),
             ),
         );
-        const refused = await SocketRefusal.of(given, response);
+        const refused = await SocketRefusal.of(WebSocketUpgrade.of(given), response);
         if (refused === undefined) {
             return response;
         }

@@ -359,9 +359,11 @@ export class SocketRefusal {
     }
 
     /** Read an answer's refusal of an upgrade, absent for one that switches or accepts a socket. */
-    static async of(request: Request, answer: Response): Promise<SocketRefusal | undefined> {
+    static async of(
+        upgrade: WebSocketUpgrade | undefined,
+        answer: Response,
+    ): Promise<SocketRefusal | undefined> {
         // refuse an upgrade the response neither switches nor accepts
-        const upgrade = WebSocketUpgrade.of(request);
         if (
             upgrade === undefined ||
             answer.status === SWITCHING_STATUS ||
@@ -513,14 +515,14 @@ export class HibernationHost {
                 const answer = await fetch(request).catch((error: unknown) =>
                     CallError.response(error, this.#telemetry),
                 );
-                const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
-                const refusal = await SocketRefusal.of(request, answer);
+                const upgrade = WebSocketUpgrade.of(request);
+                const refusal = await SocketRefusal.of(upgrade, answer);
                 // open a refused upgrade's socket to state its refusal
                 if (refusal !== undefined) {
                     return { attachment: refusal, headers: refusal.headers };
                 }
                 // keep the socket of an upgrade, passing an acceptance a plain call answers on to its caller
-                else if (isUpgrade && answer.headers.has(SOCKET_HEADER)) {
+                else if (upgrade !== undefined && answer.headers.has(SOCKET_HEADER)) {
                     return this.accept(answer);
                 }
 
@@ -636,7 +638,7 @@ export class HibernationHost {
             .catch((error: unknown) => CallError.response(error, this.#telemetry))
             .then(async (answer) => {
                 // open a socket the instance refused to state its refusal
-                const refusal = await SocketRefusal.of(upgrade.request, answer);
+                const refusal = await SocketRefusal.of(upgrade, answer);
                 if (refusal !== undefined) {
                     client.opened(refusal.headers["sec-websocket-protocol"] ?? "");
                     await refusal.send({
