@@ -28,6 +28,7 @@ import { MailSender } from "@destack/email/sender";
 import { mailConnector } from "@destack/email/transport";
 import { CallKey, type Fetch, PackageMount, tablesOf } from "@destack/object";
 import { principal } from "@destack/access";
+import { Failure } from "@destack/error";
 import { RelayHost } from "@destack/relay/server";
 import { Scope } from "@destack/sync";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -462,15 +463,39 @@ export class CloudflareMachine {
         });
     }
 
-    /** Read the object running the relay's root, or a tunnel's partition below it. */
+    /** Reach an object by its name, unavailable while Cloudflare restarts it. */
+    static object(
+        bindings: Pick<MachineBindings, "PARTITION" | "DESTACK_JURISDICTION">,
+        name: string,
+    ): { readonly fetch: Fetch } {
+        const objects = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
+
+        return {
+            fetch: async (request) => {
+                // take a stub for each request, as a failed one stays broken
+                try {
+                    return await objects.get(objects.idFromName(name)).fetch(request);
+                } catch (error) {
+                    // pass on a request that its caller ended
+                    if (Failure.isAbort(error)) {
+                        throw error;
+                    }
+
+                    throw MachineError.of(
+                        "MACHINE_UNAVAILABLE",
+                        `object '${name}' is unavailable: Cloudflare restarts it`,
+                        { cause: error },
+                    );
+                }
+            },
+        };
+    }
+
+    /** Reach the object running the relay's root, or a tunnel's partition below it. */
     relayObject(partition: string | undefined): { readonly fetch: Fetch } {
-        const objects = Jurisdiction.narrow(
-            this.bindings.PARTITION,
-            this.bindings.DESTACK_JURISDICTION,
-        );
         const name = partition === undefined ? RELAY_OBJECT : `${partition}--${RELAY_OBJECT}`;
 
-        return objects.get(objects.idFromName(name));
+        return CloudflareMachine.object(this.bindings, name);
     }
 
     /** Read the partition a relay object runs, the root's as absent, nothing for another object. */
