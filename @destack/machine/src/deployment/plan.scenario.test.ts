@@ -914,6 +914,23 @@ test("keep a release whose update is rejected", async () => {
     expect(await read()).toEqual(before);
 });
 
+test("run a rejected update once asked again and approved", async () => {
+    // reject the update, then ask for it again
+    const { read, before, decide } = await updateNotes(NARROWED);
+    await decide("reject");
+    await decide("request");
+    const asked = await read();
+
+    // approve it, which runs the second release
+    await decide("approve");
+    const approved = await read();
+    expect({
+        asked,
+        isImageKept: approved.image === before.image,
+        servers: approved.servers.map(([, status]) => status),
+    }).toEqual({ asked: before, isImageKept: false, servers: ["retired", "active"] });
+});
+
 test("withdraw the question of an update that a release replaces", async () => {
     // go back to the running release while the update waits
     const { fixture, read, before, first } = await updateNotes(NARROWED);
