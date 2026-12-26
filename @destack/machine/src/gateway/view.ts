@@ -105,8 +105,11 @@ export class OriginView {
         };
     }
 
-    /** Read the origins that may frame a page: its own, and its host in the same space. */
-    static ancestors(url: URL): string {
+    /** Read the origins that may frame a page: its own and its host's, none at the universe's. */
+    static ancestors(url: URL, universe: string): string {
+        if (url.origin === universe) {
+            return "'none'";
+        }
         const host = OriginView.#host(url);
 
         return host === undefined ? "'self'" : `'self' ${host.origin}`;
@@ -126,7 +129,8 @@ export class OriginView {
         const url = new URL(request.url);
         const host = OriginView.#host(url);
         const headers = new Headers(refusal.headers);
-        headers.set("content-security-policy", `frame-ancestors ${OriginView.ancestors(url)}`);
+        const ancestors = host === undefined ? "'self'" : `'self' ${host.origin}`;
+        headers.set("content-security-policy", `frame-ancestors ${ancestors}`);
 
         // answer a document with the failure's page
         headers.set("content-type", "text/html; charset=utf-8");

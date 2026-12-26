@@ -2287,7 +2287,7 @@ export class Origin {
         // let the page's own origin frame it, and another installation of its space that it names as its host
         document.headers.set(
             "content-security-policy",
-            `frame-ancestors ${OriginView.ancestors(url)}`,
+            `frame-ancestors ${OriginView.ancestors(url, this.#space.universe.origin)}`,
         );
 
         return request.method === "HEAD" ? new Response(null, document) : document;
