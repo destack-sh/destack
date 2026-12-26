@@ -1,4 +1,5 @@
 import { principal } from "@destack/access";
+import accountPackage from "@destack/account/package";
 import { IconName } from "@destack/icon";
 import { type Localization, Message } from "@destack/locale";
 import { Condition, type JsonCondition, Now, type TableCondition } from "@destack/db";
@@ -14,6 +15,8 @@ import {
     TITLE_LINE,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
+import installationPackage from "@destack/installation/package";
+import objectPackage from "@destack/object/package";
 import { defineKind, PackageId, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, Duration, JsonValue, present, schema, zip } from "@destack/schema";
@@ -513,6 +516,46 @@ export class NotificationType {
         this.name = description.name;
         this.description = description;
         this.reference = DeclarationReference.of(this);
+    }
+
+    /** Read a package's notification, refusing one that names another package's types. */
+    static of(description: NotificationDescription): NotificationType {
+        // list the types it tells of and calls
+        const { name, on, while: state, actions } = description;
+        const types = [
+            ...[on?.object, state?.object].filter((type) => type !== "any"),
+            state?.parent?.object,
+            state?.rows?.object,
+            ...actions.map((action) => action.call),
+        ];
+
+        // refuse one of another package, which only a build made by hand has
+        const followed = NotificationType.packages(description.package.id);
+        const foreign = types.find(
+            (type) => type !== undefined && !followed.includes(type.packageId),
+        );
+        if (foreign !== undefined) {
+            const key = ObjectTypeReference.key(foreign);
+            throw NotificationError.of(
+                "NOTIFICATION_INVALID",
+                `notification '${name}' is invalid: names '${key}' of another package`,
+            );
+        }
+
+        return new NotificationType(description);
+    }
+
+    /** List the packages whose types a package's notifications tell of and call. */
+    static packages(owner: PackageId): readonly PackageId[] {
+        return owner === subscription.package.id
+            ? [
+                  owner,
+                  principal.user.package.id,
+                  accountPackage.id,
+                  installationPackage.id,
+                  objectPackage.id,
+              ]
+            : [owner];
     }
 
     /** Serialise the notification as its reference. */

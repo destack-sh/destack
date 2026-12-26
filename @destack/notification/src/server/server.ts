@@ -119,7 +119,7 @@ export class NotificationServer {
             );
         }
 
-        return new NotificationType(declared.description);
+        return NotificationType.of(declared.description);
     }
 
     /** Read the rules on an object type, the ones naming people first. */
@@ -127,7 +127,7 @@ export class NotificationServer {
         context: Pick<MethodCall, "declarations">,
         type: ObjectType,
     ): Promise<NotificationType[]> {
-        // read the package's declarations, then add the engine's rules
+        // read the declarations unchecked, as a refusal would stop writes, and `act` checks them
         const declared = await context.declarations(NOTIFICATION_KIND, type.package.id);
         const rules = [
             ...declared.map((each) => new NotificationType(each.description)),
@@ -135,7 +135,6 @@ export class NotificationServer {
         ];
 
         // list the type's rules, those naming people first
-
         return rules
             .filter(
                 ({ description: { on } }) =>
@@ -192,7 +191,7 @@ export class NotificationServer {
                     controllers: (store, description) =>
                         controlState(
                             store,
-                            new NotificationType(NotificationDescription.parse(description)),
+                            NotificationType.of(NotificationDescription.parse(description)),
                         ),
                 },
             ],

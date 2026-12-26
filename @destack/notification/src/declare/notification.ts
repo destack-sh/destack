@@ -1,9 +1,5 @@
 import type { ObjectType } from "@destack/object";
-import accountPackage from "@destack/account/package";
-import installationPackage from "@destack/installation/package";
-import objectPackage from "@destack/object/package";
 import { ModuleMetadata } from "@destack/package";
-import { subscription } from "../object/subscription.ts";
 import { NotificationActionDescription } from "../notification/content.ts";
 import {
     NotificationMetadata,
@@ -28,10 +24,7 @@ export function defineNotification<
     // validate the metadata
     const { actions = [], on, while: state, collapse, content, summary, ...metadata } = definition;
     const { name } = NotificationMetadata.parse(metadata);
-    const followed =
-        owner.id === subscription.package.id
-            ? [owner.id, objectPackage.id, accountPackage.id, installationPackage.id]
-            : [owner.id];
+    const followed = NotificationType.packages(owner.id);
 
     // require a rule or a state, and describe it
     if ((on === undefined) === (state === undefined)) {
