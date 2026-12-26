@@ -190,7 +190,7 @@ test("call cards from the command line", async () => {
         folder: (await send("--cover", directory)).error,
         wrong: (await send("--cover", text)).error,
         root,
-        journeys: root.output.split("\n").slice(0, 14),
+        journeys: root.output.split("\n").slice(0, 15),
         card: (await line(terminal, ["card", "--help"])).output,
         create: (await line(terminal, ["card", "create", "--help"])).output,
     }).toEqual({
@@ -287,6 +287,7 @@ test("call cards from the command line", async () => {
             "  build          new  add  remove  upgrade  dev  check  fix  test  build",
             "                 publish  git",
             "  settings       setting",
+            "  connection     integrations",
             "  forge          repositories  packages",
             "  notification   notices  reminders",
             "  observability  issues  alerts  logs  spans  metrics  visits  actions",
