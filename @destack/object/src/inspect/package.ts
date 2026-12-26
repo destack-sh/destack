@@ -19,6 +19,7 @@ import { revision } from "../history/revision.ts";
 import { ObjectType } from "../object/object.ts";
 import { preview } from "../preview/preview.ts";
 import type { Package, PackageIdentity } from "../declare/package.ts";
+import { compareSandbox } from "./sandbox.ts";
 
 /** The address of the oldest caller release a package serves in its release plans. */
 const SINCE_TARGET = "since";
@@ -109,7 +110,7 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
     });
 }
 
-/** Plan a package's caller, mount and access changes between releases. */
+/** Plan a package's caller, mount, access and sandbox changes between releases. */
 export const comparePackage: Comparator = (earlier, later) => {
     // read what the space approves at both releases
     const before = PackageDescription.parse(earlier.description);
@@ -121,6 +122,7 @@ export const comparePackage: Comparator = (earlier, later) => {
         () => compareSince(before.since, after.since),
         () => compareMounts(before.mounts, after.mounts),
         () => compareAccess(approved, approving),
+        () => compareSandbox(PackageDescription.sandbox(before), PackageDescription.sandbox(after)),
     ]);
 };
 
