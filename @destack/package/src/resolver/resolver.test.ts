@@ -197,3 +197,37 @@ test("resolve source packages at a distribution's versions, else the source's", 
     // expect notes at its version, and tasks at the source's
     expect(versions).toEqual([version, SOURCE]);
 });
+
+test("resolve an installed engine at a distribution's versions, else at its own", async () => {
+    // install an engine package, and a release of an app below another package
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("test");
+    const root = await files.realPath(await files.makeTemporaryDirectory("resolver-"));
+    const theme = join(root, "toolchain", "node_modules", "@destack", "theme");
+    const tasks = join(root, "app", "node_modules", "@destack", "tasks");
+    for (const [directory, name] of [
+        [theme, "@destack/theme"],
+        [tasks, "@destack/tasks"],
+    ] as const) {
+        await files.mkdir(directory, { recursive: true });
+        await files.writeTextFile(
+            join(directory, "package.json"),
+            JSON.stringify({ name, version: "2026.12.3" }),
+        );
+    }
+
+    // ship both at another version than their installations wrote
+    const version = Version.parse("2026.12.1");
+    const packages = new Map([["@destack/theme", theme]]);
+    const versions = { "@destack/theme": version, "@destack/tasks": version };
+    const read = async (resolver: Resolver) =>
+        await Promise.all(
+            [theme, tasks].map(async (each) => (await resolver.package(each))?.version),
+        );
+
+    // expect the engine at the distribution's version, and the app's release at its own
+    expect({
+        shipped: await read(new Resolver(files, { packages, versions, source: SOURCE })),
+        alone: await read(new Resolver(files, { packages, source: SOURCE })),
+    }).toEqual({ shipped: [version, "2026.12.3"], alone: ["2026.12.3", "2026.12.3"] });
+});

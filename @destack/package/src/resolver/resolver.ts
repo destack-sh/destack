@@ -263,9 +263,12 @@ export class Resolver {
             return await this.package(dirname(directory));
         }
 
-        // take an installation's version, which its release wrote, else the one given its source
+        // take the version given an engine package or a source, else the one its installation wrote
         const isInstalled = directory.split(sep).includes("node_modules");
-        const version = isInstalled ? manifest.version : this.version(manifest.name);
+        const isEngine =
+            this.packages.get(manifest.name) === directory &&
+            this.versions[manifest.name] !== undefined;
+        const version = isInstalled && !isEngine ? manifest.version : this.version(manifest.name);
         if (version === undefined) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
