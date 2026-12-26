@@ -42,6 +42,9 @@ export const ModuleMetadata = Object.assign(moduleMetadataSchema, {
     },
 });
 
+/** The path of a TypeScript source module, before any query. */
+const SOURCE_MODULE = /\.[cm]?tsx?(?:\?.*)?$/u;
+
 /** The prefix of the specifier a module imports its package from, before the package id. */
 const PACKAGE_SPECIFIER = "#destack/package/";
 
@@ -97,9 +100,9 @@ export const PackageModule = {
         return specifier.startsWith(PACKAGE_SPECIFIER);
     },
 
-    /** Report whether a module belongs to a built dependency. */
-    isBuilt(path: string): boolean {
-        return path.split(/[\\/]/u).includes("node_modules");
+    /** Report whether a module is source: outside node_modules, or in TypeScript. */
+    isSource(path: string): boolean {
+        return !path.split(/[\\/]/u).includes("node_modules") || SOURCE_MODULE.test(path);
     },
 
     /** Write the module a loader answers the specifier with, the package at its version. */

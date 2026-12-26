@@ -40,7 +40,7 @@ export function modulePlugin(
             else if (
                 PackageModule.isSpecifier(specifier) &&
                 importer !== undefined &&
-                !PackageModule.isBuilt(importer) &&
+                PackageModule.isSource(importer) &&
                 resolution === "release"
             ) {
                 return { id: specifier, external: true };
@@ -49,7 +49,7 @@ export function modulePlugin(
             else if (
                 PackageModule.isSpecifier(specifier) &&
                 importer !== undefined &&
-                !PackageModule.isBuilt(importer)
+                PackageModule.isSource(importer)
             ) {
                 const isGenerated = importer.startsWith("\0");
                 const path = isGenerated
