@@ -16,7 +16,8 @@ import {
     type DialogTriggerProperties,
     useDialog,
 } from "../dialog/index.ts";
-import { TileMedia, type TileMediaProperties } from "../tile/index.ts";
+import { type IconTileProperties } from "../icon/index.ts";
+import { TileMedia } from "../tile/index.ts";
 
 /** Hold the open state of a dialog that asks to confirm an action. */
 export function AlertDialog<Payload = unknown>(properties: DialogProperties<Payload>): JSX.Element {
@@ -61,7 +62,7 @@ export function AlertDialogFooter(
 }
 
 /** Render the icon of what the action changes, on a plate in its color. */
-export function AlertDialogMedia(properties: TileMediaProperties): JSX.Element {
+export function AlertDialogMedia(properties: IconTileProperties): JSX.Element {
     return <TileMedia data-slot="alert-dialog-media" aria-hidden="true" {...properties} />;
 }
 

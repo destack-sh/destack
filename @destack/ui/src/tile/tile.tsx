@@ -1,18 +1,16 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
-import type { SwatchName } from "@destack/style";
-import { type JSX, omit } from "@destack/view";
-import { icons, weights } from "../icon/icons.stylex.ts";
+import { color, radius, size, space } from "@destack/theme/tokens.stylex";
+import type { JSX } from "@destack/view";
+import { IconTile, type IconTileProperties } from "../icon/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { plateFill } from "./plate.ts";
-import { plate } from "./plate.stylex.ts";
 
 /** The most width of a tile: its media, with room for a title of about twelve characters. */
 const TILE_WIDTH = `calc(2 * ${size[4]})`;
 
-/** The size of a tile's media: its icon with a fifth of the plate around it. */
+/** The size of a tile's media: its icon with a fifth of the square around it. */
 const MEDIA_SIZE = `calc(${size[4]} + ${space[2]})`;
 
 /** The size of a tile's icon: three fifths of its media. */
@@ -45,23 +43,11 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
         },
     },
-    // set the icon on a flat plate
     media: {
-        display: "grid",
-        placeItems: "center",
         inlineSize: MEDIA_SIZE,
         blockSize: MEDIA_SIZE,
         borderRadius: radius[6],
-        [plate.ground]: color.muted,
-        [plate.ring]: "transparent",
-        backgroundColor: plate.ground,
-        color: plate.glyph,
-        boxShadow: `inset 0 0 0 ${stroke.border} ${plate.ring}`,
         [icons.size]: ICON_SIZE,
-    },
-    // thicken a glyph on a color
-    heavier: {
-        [icons.weight]: weights.tile,
     },
     title: {
         maxInlineSize: "100%",
@@ -92,19 +78,15 @@ export function Tile(properties: TileProperties): JSX.Element {
     return renderElement("a", "tile", properties, styles.tile);
 }
 
-/** The properties of a tile's media: its element's, and the hue its plate fills with. */
-export type TileMediaProperties = TileElementProperties<HTMLSpanElement> & {
-    /** The hue the plate fills with, such as its app's, else none. */
-    readonly color?: SwatchName | undefined;
-};
-
-/** Render a tile's icon on its plate, filled with its hue. */
-export function TileMedia(properties: TileMediaProperties): JSX.Element {
-    return renderElement("span", "tile-media", omit(properties, "color"), () => [
-        styles.media,
-        plateFill(properties.color),
-        properties.color !== undefined && styles.heavier,
-    ]);
+/** Render a tile's icon on its square. */
+export function TileMedia(properties: IconTileProperties): JSX.Element {
+    return (
+        <IconTile
+            data-slot="tile-media"
+            {...properties}
+            xstyle={[styles.media, properties.xstyle]}
+        />
+    );
 }
 
 /** Render a tile's title, cut short to its width. */

@@ -12,8 +12,8 @@ import {
 import { brand } from "@destack/theme/brand.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
-import { plateFill } from "../tile/plate.ts";
-import { edges, plate } from "../tile/plate.stylex.ts";
+import { tileFill } from "../icon/tile.tsx";
+import { edges, tile } from "../icon/tile.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
@@ -86,7 +86,7 @@ const GAP = space[2];
 const FACE_SHARE = 0.55;
 
 /** The hairline around a tile. */
-const TILE_RING = `inset 0 0 0 ${stroke.border} ${plate.ring}`;
+const TILE_RING = `inset 0 0 0 ${stroke.border} ${tile.ring}`;
 
 /** The clear layer over a resting tile. */
 const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
@@ -107,9 +107,9 @@ const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${edges.filled}`;
 export const railTile = style.create({
     // stand as a place of Destack's own: the planet's orange on its deep space
     brand: {
-        [plate.ground]: brand.space,
-        [plate.glyph]: brand.signal,
-        [plate.ring]: edges.filled,
+        [tile.ground]: brand.space,
+        [tile.glyph]: brand.signal,
+        [tile.ring]: edges.filled,
     },
     fill: {
         inlineSize: "100%",
@@ -197,8 +197,8 @@ const styles = style.create({
         height: size[3],
         // stand a tile as a squircle on its plate
         borderRadius: radius[5],
-        backgroundColor: plate.ground,
-        color: plate.glyph,
+        backgroundColor: tile.ground,
+        color: tile.glyph,
         // fade the selected fill in under the pointer
         boxShadow: {
             default: `${TILE_RING}, ${TILE_CLEAR}`,
@@ -237,10 +237,10 @@ const styles = style.create({
     // grow the pill to the tile's whole height while shown
     shown: {
         backgroundColor: {
-            default: plate.ground,
+            default: tile.ground,
             [media.forcedColors]: "Highlight",
         },
-        color: { default: plate.glyph, [media.forcedColors]: "HighlightText" },
+        color: { default: tile.glyph, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
         "::before": {
             blockSize: {
@@ -251,9 +251,9 @@ const styles = style.create({
     },
     // draw a quiet glyph on the rail's own ground
     action: {
-        [plate.ground]: "transparent",
-        [plate.glyph]: color.mutedForeground,
-        [plate.ring]: "transparent",
+        [tile.ground]: "transparent",
+        [tile.glyph]: color.mutedForeground,
+        [tile.ring]: "transparent",
     },
     // stand a tile and what sits on its corners, such as its status
     tile: {
@@ -352,8 +352,8 @@ const styles = style.create({
     }),
     // head an open group with its folder alone, lower than a place
     folder: (solid: string) => ({
-        [plate.ground]: "transparent",
-        [plate.ring]: "transparent",
+        [tile.ground]: "transparent",
+        [tile.ring]: "transparent",
         height: size[2],
         color: solid,
     }),
@@ -373,8 +373,8 @@ const styles = style.create({
         placeItems: "center",
         overflow: "hidden",
         borderRadius: radius[2],
-        backgroundColor: plate.ground,
-        color: plate.glyph,
+        backgroundColor: tile.ground,
+        color: tile.glyph,
         [icons.size]: "9px",
     },
     // stand a list's places in a column, as far apart as the rail's
@@ -386,8 +386,8 @@ const styles = style.create({
     },
     // tint a closed group's tile in its color, behind the marks of its places
     closed: (solid: string) => ({
-        [plate.ground]: `color-mix(in oklab, ${solid} 22%, ${color.sidebar})`,
-        [plate.ring]: "transparent",
+        [tile.ground]: `color-mix(in oklab, ${solid} 22%, ${color.sidebar})`,
+        [tile.ring]: "transparent",
     }),
     // fold a group's places while it is closed
     folded: {
@@ -536,7 +536,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         data-drag-face=""
                         xstyle={[
                             styles.item,
-                            plateFill(properties.color),
+                            tileFill(properties.color),
                             properties.active === true && styles.shown,
                             properties.active === true &&
                                 properties.color === undefined &&
@@ -652,7 +652,7 @@ export type RailGroupMarkProperties = RailElementProperties<HTMLSpanElement> & {
 export function RailGroupMark(properties: RailGroupMarkProperties): JSX.Element {
     return renderElement("span", "rail-group-mark", omit(properties, "color"), () => [
         styles.mark,
-        plateFill(properties.color),
+        tileFill(properties.color),
     ]);
 }
 

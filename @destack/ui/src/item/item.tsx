@@ -1,12 +1,18 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import type { SwatchName } from "@destack/style";
-import { swatches } from "@destack/theme/swatch";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type Accessor, createContext, type JSX, omit, untrack, useContext } from "@destack/view";
+import {
+    type Accessor,
+    createContext,
+    type JSX,
+    omit,
+    untrack,
+    useContext,
+    Show,
+} from "@destack/view";
 import {
     type ComponentProperties,
     type DeclaredProperties,
@@ -17,7 +23,8 @@ import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
-import { icons, weights } from "../icon/icons.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
+import { IconTile, type IconTileProperties } from "../icon/index.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { itemMarker } from "./marker.stylex.ts";
 import { surface } from "@destack/theme/surface";
@@ -204,9 +211,9 @@ const styles = style.create({
         color: color.mutedForeground,
         textWrap: "balance",
     },
-    // set an inset row's words whole, and move its actions below when both do not fit on a line
+    // move an inset row's actions below its whole words, and wrap words beside media
     insetContent: {
-        flexBasis: "auto",
+        flexBasis: { default: "auto", ":is([data-slot=item-media] ~ *)": 0 },
     },
     insetDescription: {
         display: "block",
@@ -323,20 +330,13 @@ const sizes = style.create({
 /** The frame of each media variant. */
 const medias = style.create({
     default: {},
-    // set the icon on a flat plate, as a tile's media at row size
+    // set the icon's tile at row size
     icon: {
         width: size[2],
         height: size[2],
         borderRadius: radius[3],
-        backgroundColor: color.muted,
         [icons.size]: icon.lg,
     },
-    // fill the icon's plate with its hue, as an app's tile
-    filled: (background: string, foreground: string) => ({
-        backgroundColor: background,
-        color: foreground,
-        [icons.weight]: weights.tile,
-    }),
     // fill the frame with an image, or with an icon drawn as one
     image: {
         [icons.size]: size[3],
@@ -502,34 +502,33 @@ export const ItemMedia = defineComponent({
     name: "itemMedia",
     properties: ITEM_MEDIA_PROPERTIES,
     render(
-        properties: RenderProperties<
-            ItemElementProperties & {
-                /** The hue an icon's plate fills with, muted when absent. */
-                readonly color?: SwatchName | undefined;
-            },
-            typeof ITEM_MEDIA_PROPERTIES
-        >,
+        properties: RenderProperties<IconTileProperties, typeof ITEM_MEDIA_PROPERTIES>,
     ): JSX.Element {
-        const rest = omit(properties, "variant", "color");
-
-        return renderElement(
-            "div",
-            "item-media",
-            rest,
-            () => [
-                styles.media,
-                medias[properties.variant],
-                properties.color !== undefined &&
-                    medias.filled(
-                        swatches[properties.color].solid,
-                        swatches[properties.color].label,
-                    ),
-            ],
-            {
-                get "data-variant"() {
-                    return properties.variant;
+        // render a picture or an avatar as it is
+        const rest = omit(properties, "variant", "color", "icon");
+        const plain = () =>
+            renderElement(
+                "span",
+                "item-media",
+                rest,
+                () => [styles.media, medias[properties.variant]],
+                {
+                    get "data-variant"() {
+                        return properties.variant;
+                    },
                 },
-            },
+            );
+
+        // render an icon on its tile
+        return (
+            <Show when={properties.variant === "icon"} fallback={plain()}>
+                <IconTile
+                    data-slot="item-media"
+                    data-variant="icon"
+                    {...omit(properties, "variant")}
+                    xstyle={[styles.media, medias.icon, properties.xstyle]}
+                />
+            </Show>
         );
     },
 });
