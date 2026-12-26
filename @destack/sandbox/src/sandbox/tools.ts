@@ -1,13 +1,17 @@
 import { dirname, join } from "node:path";
 import type { OperatingSystem, Process } from "@destack/environment";
 
-/** The tools the Linux sandbox runs beside bubblewrap, ripgrep and socat. */
-export const SANDBOX_TOOLS = ["ripgrep", "socat"] as const;
+/** The tools the Linux sandbox runs beside bubblewrap. */
+export const SANDBOX_TOOLS = ["ripgrep", "socat", "seccomp"] as const;
 
 /** The file name a Linux release ships each tool under, beside its launcher. */
-const FILES: Readonly<Record<SandboxTool, string>> = { ripgrep: "rg", socat: "socat" };
+const FILES: Readonly<Record<SandboxTool, string>> = {
+    ripgrep: "rg",
+    socat: "socat",
+    seccomp: "apply-seccomp",
+};
 
-/** A tool the Linux sandbox runs: ripgrep finds denied files, socat reaches the proxy. */
+/** A tool of the Linux sandbox: to find denied files, reach the proxy or filter system calls. */
 export type SandboxTool = (typeof SANDBOX_TOOLS)[number];
 
 /** A tool the Linux sandbox runs beside bubblewrap. */

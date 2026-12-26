@@ -95,20 +95,21 @@ export async function runLauncher(
         }
     });
     try {
-        // require the system files of this platform, and on Linux the seccomp helper bwrap runs
+        // find a release's own tools
         const options = await request.promise;
+        const ripgrep = SandboxTool.path("ripgrep", process, host.os);
+        const socat = SandboxTool.path("socat", process, host.os);
+        const seccomp = SandboxTool.path("seccomp", process, host.os);
+
+        // require the system files of this platform, and on Linux the seccomp helper bwrap runs
         const runtime = RUNTIME_PATHS[host.os];
-        const helper = host.os === "linux" ? getApplySeccompBinaryPath() : undefined;
+        const helper = host.os === "linux" ? getApplySeccompBinaryPath(seccomp) : undefined;
         if (runtime === undefined || helper === null) {
             throw SandboxError.of(
                 "HOST_UNSUPPORTED",
                 `sandboxing on host '${host.os}' is not supported`,
             );
         }
-
-        // find a release's own tools
-        const ripgrep = SandboxTool.path("ripgrep", process, host.os);
-        const socat = SandboxTool.path("socat", process, host.os);
 
         // list the folders and files the process reads and writes
         const read = [
@@ -126,6 +127,7 @@ export async function runLauncher(
             {
                 ...(ripgrep === undefined ? {} : { ripgrep: { command: ripgrep } }),
                 ...(socat === undefined ? {} : { socatPath: socat }),
+                ...(seccomp === undefined ? {} : { seccomp: { applyPath: seccomp } }),
                 filesystem: {
                     denyRead: ["/", ...nested],
                     allowRead: [...read, ...write],

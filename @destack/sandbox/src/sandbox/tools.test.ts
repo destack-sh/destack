@@ -20,5 +20,6 @@ test("find sandbox tools", () => {
     ).toEqual([
         ["/opt/destack/helpers/rg", undefined, undefined],
         ["/opt/destack/helpers/socat", undefined, undefined],
+        ["/opt/destack/helpers/apply-seccomp", undefined, undefined],
     ]);
 });
