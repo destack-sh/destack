@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { TestDatabase } from "@destack/package";
+import { Toolchain } from "../toolchain/index.ts";
 import { Project } from "./project.ts";
 import { packageDigests } from "../workspace/index.ts";
 import type { Environment } from "@destack/environment";
@@ -135,7 +136,11 @@ export class Schedule {
         const { TestPlan } = await import("@destack/test/plan");
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
             // list the package's unit, scenario and browser files alongside their databases
-            const project = await Project.open(join(root, name), environment);
+            const project = await Project.open(
+                join(root, name),
+                environment,
+                Toolchain.workspace(),
+            );
             const planned = await TestPlan.of(project.directory, environment.files, "dom");
             const {
                 files: durations,

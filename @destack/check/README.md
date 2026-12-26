@@ -16,9 +16,11 @@ For example, this is how you check a package, then run its tests.
 ```ts
 import { Project } from "@destack/check";
 import { BunEnvironment } from "@destack/environment/bun";
+import { Toolchain } from "@destack/package/toolchain";
 
 // open the package with the workspace's toolchain
-const project = await Project.open("/work/site", BunEnvironment.system);
+const toolchain = Toolchain.workspace();
+const project = await Project.open("/work/site", BunEnvironment.system, toolchain);
 
 // check it, and run its tests once the check is clean
 const result = await project.check();
@@ -31,7 +33,7 @@ export const code = result.diagnostics.length === 0 ? await project.test() : 1;
 
 #### Project
 
-`Project.open(directory, environment)` opens a package with the toolchain the CLI resolved from it.
+`Project.open(directory, environment, toolchain)` opens a package with the toolchain its tools run from.
 `Project.check` runs every check and returns one list of findings.
 
 | Verb                    | What it does                                                                            |

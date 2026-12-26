@@ -3,6 +3,7 @@ import { MemoryBucket } from "@destack/bucket";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { Toolchain } from "../toolchain/index.ts";
 import { Project } from "./project.ts";
 import { Schedule } from "./schedule.ts";
 import { TestStore } from "./store.ts";
@@ -31,6 +32,7 @@ test("schedule a package by its recorded durations", async () => {
     const project = await Project.open(
         fileURLToPath(new URL("../../", import.meta.url)),
         testHost(),
+        Toolchain.workspace(),
     );
     const { TestPlan } = await import("@destack/test/plan");
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
@@ -147,6 +149,7 @@ test("shard a heavy scenario package across multiple runners", async () => {
     const project = await Project.open(
         fileURLToPath(new URL("../../../../@destack/finance", import.meta.url)),
         testHost(),
+        Toolchain.workspace(),
     );
     const { TestPlan } = await import("@destack/test/plan");
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
@@ -174,6 +177,7 @@ test("shard a heavy unit package across multiple runners", async () => {
     const project = await Project.open(
         fileURLToPath(new URL("../../../../@destack/check", import.meta.url)),
         testHost(),
+        Toolchain.workspace(),
     );
     const { TestPlan } = await import("@destack/test/plan");
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");

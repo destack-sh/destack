@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestCode } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
+import { Toolchain } from "../toolchain/index.ts";
 import { Project } from "./project.ts";
 
 /** The workspace's installed packages, which a scratch package links to resolve its types. */
@@ -60,7 +61,7 @@ test("report diagnostics as one list", async () => {
     const directory = await scratchPackage({
         "src/count.ts": "export const count: number =  'one'\n",
     });
-    const project = await Project.open(directory, testHost());
+    const project = await Project.open(directory, testHost(), Toolchain.workspace());
     await project.configure();
     const { diagnostics } = await project.check();
 
@@ -75,7 +76,7 @@ test("report diagnostics as one list", async () => {
 test("format and leave findings", async () => {
     // fix a package with an unformatted, undocumented export
     const directory = await scratchPackage({ "src/count.ts": "export const count =  1\n" });
-    const project = await Project.open(directory, testHost());
+    const project = await Project.open(directory, testHost(), Toolchain.workspace());
     const { diagnostics } = await project.fix();
     const { files } = testHost();
 
@@ -93,7 +94,7 @@ test("link engine packages before checking an app on the engine", async () => {
         { "src/count.ts": "/** The count. */\nexport const count = 1;\n" },
         { engines: { destack: ">=2026.12.0" } },
     );
-    const project = await Project.open(directory, testHost());
+    const project = await Project.open(directory, testHost(), Toolchain.workspace());
     await project.configure();
     await files.remove(join(directory, "node_modules"), { recursive: true });
 
@@ -108,7 +109,7 @@ test("refuse a package declaration a host cannot load", async () => {
         { "src/package.ts": 'throw new TypeError("the declaration is invalid");\n' },
         { engines: { destack: ">=2026.12.0" } },
     );
-    const project = await Project.open(directory, testHost());
+    const project = await Project.open(directory, testHost(), Toolchain.workspace());
     await project.configure();
     const { diagnostics } = await project.check();
 
@@ -128,7 +129,7 @@ test("tell a pattern without a test from a passed run", async () => {
     const directory = await scratchPackage({
         "src/count.test.ts": countTest(1),
     });
-    const project = await Project.open(directory, testHost());
+    const project = await Project.open(directory, testHost(), Toolchain.workspace());
 
     // run it by a pattern that matches, then by one that does not
     expect([await project.test({ grep: "count" }), await project.test({ grep: "add" })]).toEqual([
@@ -155,7 +156,7 @@ test("run tests by file and folder", async () => {
         "src/count.test.ts": countTest(1),
         "src/add/add.test.ts": countTest(2),
     });
-    const project = await Project.open(directory, testHost());
+    const project = await Project.open(directory, testHost(), Toolchain.workspace());
     const run = async (...files: readonly string[]) =>
         await project.test({ files }).catch((error: unknown) => String(error));
 

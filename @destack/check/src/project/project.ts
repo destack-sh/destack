@@ -148,7 +148,7 @@ export class Project {
     static async open(
         directory: string,
         environment: Environment<"files" | "process" | "host">,
-        toolchain: Toolchain = Toolchain.workspace(),
+        toolchain: Toolchain,
     ): Promise<Project> {
         // read the manifest of the package's real directory
         const absolute = await environment.files.realPath(resolve(directory));
