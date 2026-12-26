@@ -304,15 +304,18 @@ test("color by first condition", () => {
 
 test("report an object unread by the condition of its type", () => {
     // define parcels unread while they have an unread note
-    const parcel = defineObject({
-        name: "parcel",
-        plural: "parcels",
-        title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
-        scope: space,
-        fields: { title: field.string(), unreadCount: field.rollup("count", "notes") },
-        access: { permissions: { read: through("scope", "read") } },
-        traits: [presentable({ unread: { unreadCount: { gt: 0 } } })],
-    });
+    const parcel = defineObject(
+        {
+            name: "parcel",
+            plural: "parcels",
+            title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
+            scope: space,
+            fields: { title: field.string(), unreadCount: field.rollup("count", "notes") },
+            access: { permissions: { read: through("scope", "read") } },
+            traits: [presentable({ unread: { when: { unreadCount: { gt: 0 } }, read: "open" } })],
+        },
+        (method) => ({ open: method.mutation({ title: t`Open`, permission: "read" }) }),
+    );
     const rows = [0, 2].map((unreadCount) => ({ id: "parcel-1", title: "Books", unreadCount }));
 
     // read a type without a condition as read
@@ -320,6 +323,22 @@ test("report an object unread by the condition of its type", () => {
         parcels: rows.map((row) => parcel.isUnread(row, CONTEXT)),
         project: project.isUnread(PROJECT, CONTEXT),
     }).toEqual({ parcels: [false, true], project: false });
+});
+
+test("refuse to mark as read by a method the type lacks", () => {
+    const parcel = defineObject({
+        name: "parcel",
+        plural: "parcels",
+        title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
+        scope: space,
+        fields: { title: field.string(), isRead: field.boolean() },
+        access: { permissions: { read: through("scope", "read") } },
+        traits: [presentable({ unread: { when: { isRead: false }, read: "open" } })],
+    });
+
+    expect(() => parcel.requireValid()).toThrow(
+        new TypeError("object 'parcel' marks as read by 'open', which is not a method of it"),
+    );
 });
 
 test("leave a subtitle of a related object to lists", () => {

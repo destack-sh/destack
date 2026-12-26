@@ -3464,7 +3464,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     isUnread(this: ObjectType, row: JsonObject, context: ActionContext): boolean {
         const { unread } = this.presentation;
 
-        return unread !== undefined && ActionContext.matches(unread, this, row, context);
+        return unread !== undefined && ActionContext.matches(unread.when, this, row, context);
     }
 
     /** Write a condition on the type's objects as JSON. */
@@ -6366,6 +6366,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
         }
 
+        // require the method that marks an object as read
+        const { unread } = type.presentation;
+        if (unread !== undefined && !Object.hasOwn(methods, unread.read)) {
+            throw new TypeError(
+                `object '${type.name}' marks as read by '${unread.read}', which is not a method of it`,
+            );
+        }
+
         // require a permission for each description
         const described = Object.keys(type.declared.descriptions ?? {});
         const undescribable = described.find((name) => !type.permissions.includes(name));
@@ -7593,6 +7601,21 @@ type Fitting<Options> = [TraitOptionKeys<Options>] extends [never]
         : { readonly access: { readonly [Key in UnknownAccessKeys<Options>]: never } }
     : { readonly [Key in TraitOptionKeys<Options>]: "declare it in traits" };
 
+/** The methods a type's presentation calls, which the type declares or a state field has. */
+type PresentedMethods<Options> =
+    TraitDefinition<Options> extends {
+        readonly presentable: { readonly unread: { readonly read: infer Name extends string } };
+    }
+        ? {
+              readonly [
+                  Each in Exclude<
+                      Name,
+                      keyof TransitionMethodMap<NonNullable<DefinitionFrom<Options>["fields"]>>
+                  >
+              ]: Method;
+          }
+        : unknown;
+
 /** The keys of an access block that it does not take. */
 type UnknownAccessKeys<Options> = Exclude<keyof AccessDefinition<Options>, keyof ObjectAccess>;
 
@@ -7717,7 +7740,7 @@ export function defineObject<
     const Methods extends Readonly<Record<string, Method | false>> = {},
 >(
     options: Options & Fitting<Options>,
-    methods?: (method: MethodsOf<DefinitionFrom<Options>>) => Methods,
+    methods?: (method: MethodsOf<DefinitionFrom<Options>>) => Methods & PresentedMethods<Options>,
     module?: ModuleMetadata,
 ): ObjectTypeOf<DefinitionFrom<Options>, Methods>;
 /** Declare an object type, its type computed from its options by the signature above. */

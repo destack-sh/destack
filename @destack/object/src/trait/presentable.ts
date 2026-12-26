@@ -89,8 +89,8 @@ export interface PresentableOptions {
         | true
         | readonly { readonly where: OpenCondition; readonly swatch: Hue }[]
         | PresentableChoice;
-    /** What an object meets while it is unread, such as a thread with an unread email. */
-    readonly unread?: OpenCondition;
+    /** When an object is unread for everyone, and the method that marks it as read. */
+    readonly unread?: PresentableUnread;
     /** Each object's cover: a file field the type declares, or a stored image within limits. */
     readonly cover?: { readonly field: string } | { readonly limits: ObjectFileLimits };
     /** The fields a card shows beside the chip. */
@@ -117,6 +117,19 @@ export interface PresentableProperty {
     readonly members?: Readonly<Record<string, OpenCondition>>;
     /** What an object meets for the value to show in a tone, such as danger once it is overdue. */
     readonly tone?: Readonly<Partial<Record<ValueTone, OpenCondition>>>;
+}
+
+/**
+ * When an object is unread for everyone, and how opening it changes that.
+ *
+ * Take this where one person reads for all, such as a shared mailbox.
+ * A `receipt` marks what each person read for themselves, for every type.
+ */
+export interface PresentableUnread {
+    /** What an object meets while it is unread, such as a thread with an unread email. */
+    readonly when: OpenCondition;
+    /** The method that marks an object as read, called once each time a person opens it. */
+    readonly read: string;
 }
 
 /** The field whose current choice gives each object its icon or color. */
@@ -198,8 +211,8 @@ const PresentationSchema = schema.object({
             }),
         ])
         .exactOptional(),
-    /** What an object meets while it is unread. */
-    unread: Condition.schema.exactOptional(),
+    /** What an object meets while it is unread, and the method that marks it as read. */
+    unread: schema.object({ when: Condition.schema, read: schema.string().min(1) }).exactOptional(),
     /** The field storing each object's cover, and the limits of a stored cover's image. */
     cover: schema
         .object({ field: schema.string().min(1), limits: ObjectFileLimits.exactOptional() })
@@ -451,7 +464,14 @@ export const Presentable = {
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
             ...(color === undefined ? {} : { color: Presentable.color(color) }),
-            ...(options.unread === undefined ? {} : { unread: Condition.json(options.unread) }),
+            ...(options.unread === undefined
+                ? {}
+                : {
+                      unread: {
+                          when: Condition.json(options.unread.when),
+                          read: options.unread.read,
+                      },
+                  }),
             ...(cover === undefined
                 ? {}
                 : "field" in cover
