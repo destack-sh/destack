@@ -159,7 +159,8 @@ async function arrowExtent(
         expression.kind === "through" &&
         containers.length === 1 &&
         containers[0] === expression.relation;
-    const extents: Extent[] = [];
+
+    // stop at the first type with an allowed object
     for (const arrow of rule.schema.graph.leading(mapping, expression)) {
         const { target, permission, type, link } = arrow;
         const isBeside = arrow.scope === undefined && type === undefined && link === undefined;
@@ -169,10 +170,12 @@ async function arrowExtent(
             isOpen: isOpen || !isContainer,
         };
         const named = target.policy.permission(permission);
-        extents.push(await permissionExtent(named, other, rule, known, found));
+        if ((await permissionExtent(named, other, rule, known, found)) !== "none") {
+            return "some";
+        }
     }
 
-    return extents.some((each) => each !== "none") ? "some" : "none";
+    return "none";
 }
 
 /** Find how many objects of an area live in some scopes. */
