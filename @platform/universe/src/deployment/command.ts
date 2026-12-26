@@ -3,7 +3,9 @@ import { Backoff, type Environment, type HostCapability, RetryPolicy } from "@de
 import { IssuerCredential, Session } from "@destack/account/client";
 import { Bookmark } from "@destack/object/client";
 import { ComputerDevice } from "@destack/machine/device";
+import { MachineHome } from "@destack/machine/home";
 import { TelemetryScope } from "@destack/telemetry";
+import { Profile } from "@destack/update/release";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -140,9 +142,17 @@ export async function seedPlatform(
         throw new Error(`platform seed takes a universe, then nothing more: '${rest.join(" ")}'`);
     }
 
-    // seed as the person the device signed in, after the release workflow publishes
+    // open the released machine's device at the deployment's universe
     const deployment = Deployment.cloudflare(name, environment);
-    await using device = await ComputerDevice.current(environment);
+    const { origin } = deployment.universe;
+    const home = new MachineHome(new Profile("release"), origin, environment.host.home);
+    await using device = await ComputerDevice.open({
+        home: home.directory,
+        environment,
+        universe: home.universe,
+    });
+
+    // seed as its person, after the release workflow publishes
     await deployment.seed(device, environment.process.variables);
 }
 
