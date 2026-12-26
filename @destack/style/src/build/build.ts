@@ -134,8 +134,8 @@ function stylePlugin(
     return {
         name: "destack:style",
         enforce: "pre",
-        configResolved({ command }) {
-            isServed = command === "serve" && runtime === "browser";
+        configureServer() {
+            isServed = runtime === "browser";
         },
         resolveId: (id) => (withoutQuery(id) === SHEET_ID ? `\0${id}` : undefined),
         // load a module's sheet, and the document's empty, whose rules the bundle appends
