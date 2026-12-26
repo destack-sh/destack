@@ -11,6 +11,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
 import { type Call, type ObjectReference, Subject } from "@destack/sync";
 import {
+    CollectionAccount,
     ANSWER,
     BatchAnswer,
     Busy,
@@ -288,12 +289,13 @@ export class Provider {
                 (need) => need !== undefined && need !== null,
             );
             const [need = null] = needs;
-            const scopes = needs.flatMap((each) => each.scopes);
+            const scopes = [...new Set(needs.flatMap((each) => each.scopes))];
+            const account = need === null ? null : { ...need, scopes };
             providers.set(bridge.id, {
                 installation: bridge,
                 borrower,
                 publisher: nth(description.package.name.slice(1).split("/"), 0),
-                account: need === null ? null : { ...need, scopes: [...new Set(scopes)] },
+                account,
                 collections: [
                     ...(known?.collections ?? []),
                     {
@@ -304,9 +306,10 @@ export class Provider {
                 ],
                 loans: lent.items
                     .filter(
-                        ({ object, scopes: granted }) =>
-                            object.id === bridge.id &&
-                            scopes.every((each) => granted.includes(each)),
+                        (each) =>
+                            each.object.id === bridge.id &&
+                            account !== null &&
+                            CollectionAccount.matches(account, each),
                     )
                     .map((each) => ({
                         loan: loan.reference(each.scope, each.id),

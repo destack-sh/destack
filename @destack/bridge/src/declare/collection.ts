@@ -285,14 +285,28 @@ export type CollectionExport = (
 ) => Promise<JsonValue>;
 
 /** The account that a collection needs. */
-export const CollectionAccount = schema.object({
-    /** The issuer of the sign-in server. */
-    issuer: schema.url({ protocol: /^https$/u }),
-    /** The base URL of the API. */
-    resource: schema.url({ protocol: /^https$/u }),
-    /** The scopes. */
-    scopes: schema.array(schema.string().min(1)).min(1),
-});
+export const CollectionAccount = Object.assign(
+    schema.object({
+        /** The issuer of the sign-in server. */
+        issuer: schema.url({ protocol: /^https$/u }),
+        /** The base URL of the API. */
+        resource: schema.url({ protocol: /^https$/u }),
+        /** The scopes. */
+        scopes: schema.array(schema.string().min(1)).min(1),
+    }),
+    {
+        /** Report whether a loan is for the API, with all scopes. */
+        matches(
+            { resource, scopes }: CollectionAccount,
+            loan: { readonly resource: string | null; readonly scopes: readonly string[] },
+        ): boolean {
+            // take a loan without an API of its own, whose lease has the connection's
+            const isSame = loan.resource === null || loan.resource === resource;
+
+            return isSame && scopes.every((each) => loan.scopes.includes(each));
+        },
+    },
+);
 /** The account that a collection needs. */
 export type CollectionAccount = schema.Infer<typeof CollectionAccount>;
 

@@ -13,6 +13,15 @@ const LOAN = loan.reference(
 /** The address of a mail API. */
 const MAIL = "https://mail.example.org/v1/me";
 
+/** Open an account that is lent for one API. */
+function open(resource: string): SourceAccount {
+    return new SourceAccount({
+        protocol: { kind: "key", header: "authorization" },
+        credential: { material: { kind: "key", key: "key-of-ada" } },
+        resource,
+    });
+}
+
 /** Read the problem of a failed lease. */
 async function lease(error: Error): Promise<string | undefined> {
     const [, , message] = await refusal(SourceAccount.lease(LOAN, () => Promise.reject(error)));
@@ -22,11 +31,7 @@ async function lease(error: Error): Promise<string | undefined> {
 
 test("allow changes at the paths of a collection only", () => {
     // change labels at a mail API, whose permission also covers sending
-    const account = new SourceAccount({
-        protocol: { kind: "key", header: "authorization" },
-        credential: { material: { kind: "key", key: "key-of-ada" } },
-        resource: MAIL,
-    });
+    const account = open(MAIL);
     const covers = (method: "GET" | "POST" | "DELETE", url: string, headers = {}) =>
         account.covers({ url, method, headers }, ["/threads/*/modify"]);
 
@@ -54,6 +59,18 @@ test("allow changes at the paths of a collection only", () => {
         empty: false,
         replaced: false,
         elsewhere: false,
+    });
+});
+
+test("refuse each API but the one of the loan", () => {
+    // lend one account for its mail and for its calendars
+    const calendar = "https://mail.example.org/calendar/v3";
+    const reads = (resource: string) =>
+        [`${MAIL}/messages`, `${calendar}/events`].map((url) => open(resource).covers({ url }, []));
+
+    expect({ mail: reads(MAIL), calendar: reads(calendar) }).toEqual({
+        mail: [true, false],
+        calendar: [false, true],
     });
 });
 
