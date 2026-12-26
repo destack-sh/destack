@@ -444,27 +444,36 @@ test("provision each person's spaces on one machine", async () => {
         .select({
             account: accountObject.space.table.scope,
             role: accountObject.space.table.role,
+            title: accountObject.space.table.title,
             machine: accountObject.placement.table.machineId,
+            name: accountObject.machine.table.name,
         })
         .from(accountObject.space.table)
         .innerJoin(
             accountObject.placement.table,
             eq(accountObject.placement.table.spaceId, accountObject.space.table.id),
         )
+        .innerJoin(
+            accountObject.machine.table,
+            eq(accountObject.machine.table.id, accountObject.placement.table.machineId),
+        )
         .where(ne(accountObject.space.table.role, "regular"));
 
-    // keep one local and one sandbox space per person, each in their account on this machine
+    // keep one sandbox space per person, each in their account on this machine
     expect({
         spaces: spaces
-            .map((each) => [each.account === owner.account, each.role, each.machine])
+            .map((each) => [
+                each.account === owner.account,
+                each.role,
+                each.title === `Sandbox on ${each.name}`,
+                each.machine,
+            ])
             .toSorted((left, right) => String(left).localeCompare(String(right))),
         captured: opened.captured(),
     }).toEqual({
         spaces: [
-            [false, "local", machine.id],
-            [false, "sandbox", machine.id],
-            [true, "local", machine.id],
-            [true, "sandbox", machine.id],
+            [false, "sandbox", true, machine.id],
+            [true, "sandbox", true, machine.id],
         ],
         captured: [],
     });

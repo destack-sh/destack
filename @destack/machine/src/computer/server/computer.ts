@@ -1,12 +1,6 @@
 import type { Environment, OperatingSystem } from "@destack/environment";
 import { principal, StepUp, type TableMapping } from "@destack/access";
-import {
-    assignment,
-    placement,
-    Platform,
-    SPACE_ROLES,
-    type SpaceRole,
-} from "@destack/account/object";
+import { assignment, placement, Platform, type SpaceRole } from "@destack/account/object";
 import { SPACE_NAME_LENGTH, SpaceAddress } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
@@ -549,7 +543,7 @@ export class ComputerServer {
         );
     }
 
-    /** Host the person's account and create their local and sandbox spaces it lacks. */
+    /** Host the person's account and create their sandbox space once. */
     async #provision(context: MethodCallOf<typeof computer, "provision", unknown>): Promise<{}> {
         // refuse an unenrolled or managed machine, and wait until the machine serves to place spaces on it
         const { target, input } = context;
@@ -575,17 +569,16 @@ export class ComputerServer {
         const home = accountObject.Account.home(personal.id);
         await this.machine.directory.waitPlaced(home, clock, clock.timeout(SERVE_MILLISECONDS));
 
-        // create each missing one
-        const machine = await this.machine.record();
-        const accounts = session.client(accountPackage);
-        for (const role of SPACE_ROLES.filter((each) => each !== "regular" && !placed.has(each))) {
-            const name = ComputerServer.#spaceName(machine.name, role);
-            await accounts.space.create({
+        // create the sandbox once
+        if (!placed.has("sandbox")) {
+            const machine = await this.machine.record();
+            const name = ComputerServer.#spaceName(machine.name, "sandbox");
+            await session.client(accountPackage).space.create({
                 accountId: personal.id,
                 name,
-                title: name,
+                title: `Sandbox on ${machine.name}`,
                 machine: this.machine.id,
-                role,
+                role: "sandbox",
             });
         }
 
