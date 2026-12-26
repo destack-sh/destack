@@ -55,7 +55,7 @@ import {
     type ProcedureRouter,
     Provisioned,
     ResourceState,
-    type Signer,
+    Signer,
     SpaceMount,
 } from "@destack/object";
 import {
@@ -1569,21 +1569,16 @@ export class SpacePartition {
         const permissions = await Promise.all(calls.map((call) => this.permission(call)));
         const requested = await this.requested(permissions);
 
-        // key the person, their actors and grants, and the request
-        const { subject, actors, grants } = signer;
-        const key = JSON.stringify([
-            Subject.key(subject),
-            actors.map((actor) => Subject.key(actor)),
-            grants,
-            requested,
-        ]);
+        // key the signer and the request
+        const { actors, grants } = signer;
+        const key = JSON.stringify([Signer.key(signer), requested]);
 
         // exchange as the last grant's actor, or else as the space
         const acting =
             grants.length === 0
                 ? this.principal
                 : present(actors[grants.length - 1], "the actor of the last grant");
-        const caller = this.#subject({ ...Caller.of(subject), actors, grants });
+        const caller = this.#subject(Signer.caller(signer));
 
         return { key, credential: this.identityOf(acting).onBehalfOf(caller, requested) };
     }

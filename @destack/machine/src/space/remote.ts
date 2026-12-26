@@ -188,13 +188,13 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     }
 
     /** Connect as a signer: the space or an installation by its keys, else a person by a grant. */
-    async #signer(calls: readonly sync.Call[], signer: Signer | undefined): Promise<ObjectRemote> {
+    async #signer(
+        calls: readonly sync.Call[],
+        signer: Signer = Caller.of(this.#space.principal),
+    ): Promise<ObjectRemote> {
         // sign as the space or an installation by its own keys
         const space = this.#space;
-        const subject = signer?.subject ?? space.principal;
-        const actors = signer?.actors ?? [];
-        const grants = signer?.grants ?? [];
-        const permissions = signer?.permissions ?? [];
+        const { subject, grants } = signer;
         const isSpace = Subject.same(subject, space.principal);
         const packageId = PartitionRemote.#packageOf(calls);
         if (grants.length === 0 && (isSpace || principal.installation.is(subject))) {
@@ -206,10 +206,7 @@ export class PartitionRemote implements ObjectRemote, Disposable {
         }
 
         // act on behalf of a person or a delegate under the grant the calls need
-        const { key, credential } = await space.represent(
-            { subject, actors, grants, permissions },
-            calls,
-        );
+        const { key, credential } = await space.represent(signer, calls);
 
         return this.#connect(key, credential, packageId);
     }

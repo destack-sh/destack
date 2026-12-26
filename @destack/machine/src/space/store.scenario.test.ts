@@ -357,6 +357,30 @@ test("serve the account partition once the home's row arrives", async () => {
     });
 });
 
+test("refuse to act for a limited person", async () => {
+    // act for the home's owner at the universe, and for the owner limited to reading themselves
+    const { home } = await TestPartition.open();
+    const partition = await home.space;
+    const owner = Caller.of(home.owner.subject);
+    const limited = {
+        ...owner,
+        permissions: [{ permission: user.permission("read"), objectId: owner.subject.id }],
+    };
+    const calls = [user.call("get", { id: owner.subject.id })];
+
+    expect([
+        await refusal(partition.represent(owner, calls)),
+        await refusal(partition.represent(limited, calls)),
+    ]).toEqual([
+        "done",
+        [
+            "FORBIDDEN",
+            "DELEGATE_DENIED",
+            "acting on behalf is forbidden: the caller is limited to its permissions",
+        ],
+    ]);
+});
+
 test("follow home installations", async () => {
     // open a device replica of the home for its owner
     const { home } = await TestPartition.open();
