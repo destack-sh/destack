@@ -1,5 +1,4 @@
 import {
-    databaseState,
     DEPLOYED_CONDITION,
     DEPLOY_CONTROLLER,
     PLANNED_CONDITION,
@@ -861,7 +860,6 @@ export class InstallationController {
                     failed.has(row.id) ||
                     tried.has(row.id) ||
                     !Installation.isPlanned(row) ||
-                    Installation.isUnapproved(row) ||
                     row.released.includes(DEPLOY_CONTROLLER) ||
                     (mainState !== undefined && !settledMain.has(mainState)) ||
                     (await InstallationController.#isWaiting(store, binder, row))
@@ -1329,7 +1327,7 @@ export class InstallationController {
 
         // wait for the approval of another build, going on with the last one that may run
         const waiting =
-            chosen === undefined || (isCurrent && !Installation.isUnapproved(target))
+            chosen === undefined || isCurrent
                 ? undefined
                 : await this.#span("upgrade", () => this.#waitForApproval(call, chosen));
         const next = waiting === undefined ? chosen : await this.#findApproved(call, targeted);
@@ -1405,27 +1403,23 @@ export class InstallationController {
         });
     }
 
-    /** Find the last build that may run, none where the data has left the one it runs. */
+    /** Find the targeted build, none once this machine no longer has it. */
     async #findApproved(
         call: InstallationCall,
         targeted: InstallationRevision | undefined,
     ): Promise<Omit<ChosenBuild, "source"> | undefined> {
-        // take the targeted revision, or the running one where nobody approved the targeted
-        const isUnapproved = Installation.isUnapproved(this.#target);
-        const revision = isUnapproved ? await this.#findRestorable(call) : targeted;
-        if (revision === undefined) {
+        // leave a missing revision, or a build this machine no longer has
+        if (targeted === undefined) {
             return undefined;
         }
-
-        // leave a build this machine no longer has
         const { image } = await Build.require(
             call,
             Installation.space(this.#target),
-            revision.build.id,
+            targeted.build.id,
         );
         const isLoadable = await this.#options.space.isLoadable(image);
 
-        return isLoadable ? { ...revision, build: revision.build.id, image } : undefined;
+        return isLoadable ? { ...targeted, build: targeted.build.id, image } : undefined;
     }
 
     /** Refuse a build of another package, or one whose required space settings are unset. */
@@ -2251,25 +2245,6 @@ export class InstallationController {
         const message = `${this.#target.packageId} declares the databases ${names}: the space's main database keeps every installation's tables`;
 
         return InstallationError.of("DATABASE_BLOCKED", message);
-    }
-
-    /** Read the running revision where the databases still have every state it requires. */
-    async #findRestorable(call: InstallationCall): Promise<InstallationRevision | undefined> {
-        // read the states the running revision requires
-        const running = present(Installation.revision(this.#target), "the running revision");
-        const found = await call
-            .read(installationRevision.table)
-            .findFirst({ where: { id: running.id } });
-        const revision = present(found, `revision ${running.id}`);
-        const required = Object.values(revision.states);
-
-        // find each among the applied states of the space's databases
-        const states = await call.read(databaseState.table).findMany({
-            where: { scope: Installation.space(this.#target), state: { in: required } },
-        });
-        const applied = ResourceState.applied(states);
-
-        return required.every((digest) => applied.includes(digest)) ? revision : undefined;
     }
 
     /** Describe the wait for an approval of the upgrade to a build, none for a first deploy. */
