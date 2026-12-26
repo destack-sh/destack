@@ -1,0 +1,371 @@
+import { SpaceAddress } from "@destack/account/address";
+import { account, space } from "@destack/account/object";
+import { source } from "@destack/bridge/object";
+import * as connections from "@destack/connection/object";
+import { installation } from "@destack/installation/object";
+import { argument, type Message, t } from "@destack/locale";
+import {
+    defineAction,
+    definePlaceKey,
+    EVERY_SCOPE,
+    type ObjectAppearance,
+    Place,
+} from "@destack/object";
+import * as style from "@destack/style";
+import { ObjectReference, Scope } from "@destack/sync";
+import {
+    createContext,
+    For,
+    type JSX,
+    omit,
+    onCleanup,
+    place,
+    Show,
+    useActions,
+    useAppearance,
+    useClient,
+    useContext,
+    useEnvironment,
+    useLocale,
+    useObject,
+    useQuery,
+    useView,
+} from "@destack/view";
+import { ActionButton, MenuAction } from "../action/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
+import { Button } from "../button/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { Icon } from "../icon/index.ts";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    type ItemElementProperties,
+    ItemMedia,
+    type ItemProperties,
+    ItemTitle,
+} from "../item/index.ts";
+import { ObjectCondition } from "../object-condition/index.ts";
+import { contentOr } from "../render/index.ts";
+
+/** The text of each reason that keeps an account from working. */
+const REASONS: Readonly<Record<string, Message>> = {
+    Pending: t.context("label")`Not signed in`,
+    Expired: t.context("label")`Signed out`,
+    Denied: t.context("label")`Sign-in failed`,
+    Failing: t.context("label")`Not responding. Retrying…`,
+};
+
+/** The reasons that a sign-in ends. */
+const SIGN_IN_REASONS: ReadonlySet<string> = new Set(["Pending", "Expired", "Denied"]);
+
+/** The least width of the text beside the mark, before the buttons go below it. */
+const CONTENT_WIDTH = "12rem";
+
+/** The styles of a connection. */
+const styles = style.create({
+    content: { flexBasis: CONTENT_WIDTH, minInlineSize: 0 },
+});
+
+/** The account to sign in to. */
+const target = definePlaceKey({ name: "connection.target", schema: ObjectReference });
+
+/** Open the sign-in page of an account's provider. */
+export const signIn = defineAction({
+    name: "connection.signIn",
+    title: t.context("action")`Sign in`,
+    icon: "log-in",
+    category: t.context("title")`Connections`,
+    input: { target },
+});
+
+/** The connection of the nearest container, null outside one. */
+const ConnectionContext = createContext<(() => connections.Connection) | null>(null);
+
+/** The properties of a connection. */
+export type ConnectionProperties = Omit<ItemProperties, "children"> & {
+    /** The connection. */
+    readonly connection: connections.Connection;
+    /** Its parts. */
+    readonly children: JSX.Element;
+};
+
+/** Render a connected account around its parts. */
+export function Connection(properties: ConnectionProperties): JSX.Element {
+    const rest = omit(properties, "connection", "children");
+
+    return (
+        <ConnectionContext value={() => properties.connection}>
+            <Item size="sm" {...rest}>
+                <AsyncBoundary fallback={<ItemMedia variant="icon" />}>
+                    <ConnectionMedia />
+                </AsyncBoundary>
+                {properties.children}
+            </Item>
+        </ConnectionContext>
+    );
+}
+
+/** Render the logo of the provider in its color, a key for an account without one. */
+function ConnectionMedia(): JSX.Element {
+    const current = useConnection();
+    const provider = useProvider();
+
+    return (
+        <ItemMedia variant="icon" icon={provider()?.icon}>
+            <Show when={current().integration ?? undefined} fallback={<Icon icon="key" />}>
+                {(reference) => <ObjectIcon reference={reference()} appearance={provider()} />}
+            </Show>
+        </ItemMedia>
+    );
+}
+
+/** Render the text of a connection beside its mark. */
+export function ConnectionContent(properties: ItemElementProperties): JSX.Element {
+    return <ItemContent {...properties} xstyle={[styles.content, properties.xstyle]} />;
+}
+
+/** Render the account as people know it. */
+export function ConnectionTitle(): JSX.Element {
+    const current = useConnection();
+
+    return <ItemTitle>{current().title ?? current().name}</ItemTitle>;
+}
+
+/** The properties of a connection's description. */
+export interface ConnectionDescriptionProperties {
+    /** What uses the account, the apps with a loan by default. */
+    readonly children?: JSX.Element;
+}
+
+/** Render the provider, then what keeps the account from working, else what uses it. */
+export function ConnectionDescription(properties: ConnectionDescriptionProperties): JSX.Element {
+    const current = useConnection();
+    const isWorking = () =>
+        !connections.connection.lifecycle.isDeleting(current()) &&
+        connections.connection.progress(current()) === "current";
+
+    return (
+        <ItemDescription>
+            <AsyncBoundary fallback={null}>
+                <ConnectionProvider />
+            </AsyncBoundary>
+            <Show
+                when={isWorking()}
+                fallback={
+                    <ObjectCondition
+                        object={connections.connection}
+                        row={current()}
+                        reasons={REASONS}
+                    />
+                }
+            >
+                {contentOr(properties, () => (
+                    <AsyncBoundary fallback={null}>
+                        <ConnectionUses />
+                    </AsyncBoundary>
+                ))}
+            </Show>
+        </ItemDescription>
+    );
+}
+
+/** Render the provider before the rest of a line, nothing for a key. */
+function ConnectionProvider(): JSX.Element {
+    const provider = useProvider();
+
+    return <Show when={provider()?.title}>{(title) => <>{title()} · </>}</Show>;
+}
+
+/** Render the apps that use the account, by space. */
+function ConnectionUses(): JSX.Element {
+    // read the loans of the account
+    const current = useConnection();
+    const locale = useLocale();
+    const client = useClient({ loan: connections.loan }, { scope: () => current().scope });
+    const loans = useQuery(() => client.loan.findMany({ where: { parent: { id: current().id } } }));
+
+    // read the spaces of their borrowers, addressed by the handles of their accounts
+    const universe = useClient({ space, account }, { scope: () => Scope.universe.id });
+    const spaces = useQuery(() =>
+        universe.space.findMany({
+            scope: EVERY_SCOPE,
+            permission: "read",
+            where: { id: { in: loans().map((each) => space.identifier(each.borrower.scope)) } },
+        }),
+    );
+    const accounts = useQuery(() =>
+        universe.account.findMany({
+            scope: EVERY_SCOPE,
+            where: { id: { in: spaces().map((each) => account.identifier(each.scope)) } },
+        }),
+    );
+    const addressOf = (row: { readonly name: string; readonly scope: string }) => {
+        const handle = accounts().find((each) => each.id === row.scope)?.handle;
+
+        return handle === undefined ? row.name : SpaceAddress.of({ space: row.name, handle });
+    };
+
+    return (
+        <Show
+            when={spaces().length > 0}
+            fallback={<>{locale().render(t.context("label")`Not used`)}</>}
+        >
+            <For each={spaces()} keyed={(each) => each.id}>
+                {(row, index) => (
+                    <>
+                        <Show when={index() > 0}>, </Show>
+                        <ConnectionSpaceUses
+                            scope={row().id}
+                            address={addressOf(row())}
+                            loans={loans()
+                                .filter((each) => each.borrower.scope === row().id)
+                                .map((each) => each.id)}
+                        />
+                    </>
+                )}
+            </For>
+        </Show>
+    );
+}
+
+/** Render the apps of one space that use the account. */
+function ConnectionSpaceUses(properties: {
+    /** The space. */
+    readonly scope: string;
+    /** The address of the space. */
+    readonly address: string;
+    /** The loans to the space. */
+    readonly loans: readonly connections.Loan["id"][];
+}): JSX.Element {
+    // read the apps whose sources read with the loans
+    const locale = useLocale();
+    const client = useClient({ source, installation }, { scope: () => properties.scope });
+    const sources = useQuery(() =>
+        client.source.findMany({
+            where: { loan: { id: { in: [...properties.loans] } }, endedAt: { isNull: true } },
+        }),
+    );
+    const installations = useQuery(() => client.installation.findMany());
+    const appearance = useAppearance(installation);
+    const apps = () => {
+        const using = new Set(sources().map((each) => each.definition.packageId));
+
+        return installations()
+            .filter((each) => using.has(each.packageId))
+            .map((each) => appearance(each).title);
+    };
+
+    return (
+        <>
+            {apps().length === 0
+                ? locale().render(t`Not used in ${argument("space")}`, {
+                      space: properties.address,
+                  })
+                : locale().render(t`${argument("apps")} in ${argument("space")}`, {
+                      apps: locale().list(apps()),
+                      space: properties.address,
+                  })}
+        </>
+    );
+}
+
+/** Render the button to sign in again where it helps, and the menu of the account. */
+export function ConnectionActions(): JSX.Element {
+    // place the menu on the account
+    const locale = useLocale();
+    const current = useConnection();
+    const at = () => Place.current(connections.connection.reference(current().scope, current().id));
+
+    // offer nothing on an account being removed
+    const isDeleting = () => connections.connection.lifecycle.isDeleting(current());
+    const isDeletable = () =>
+        !isDeleting() && connections.connection.isChangeable(current(), { method: "delete" });
+
+    return (
+        <ItemActions ref={place(at)}>
+            <Show when={!isDeleting() && needsSignIn(current())}>
+                <ConnectionSignIn />
+            </Show>
+            <Show when={isDeletable()}>
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button {...attributes} size="sm" variant="ghost" isIconOnly />
+                        )}
+                        aria-label={locale().render(t.context("label")`More actions`)}
+                    >
+                        <Icon icon="ellipsis" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <MenuAction action={connections.connection.action("delete")} />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Show>
+        </ItemActions>
+    );
+}
+
+/** Render the button that opens the sign-in page of the provider. */
+function ConnectionSignIn(): JSX.Element {
+    // open the page of the provider, which returns to Home
+    const current = useConnection();
+    const view = useView();
+    const actions = useActions();
+    const { navigation } = useEnvironment();
+    const client = useClient(
+        { connection: connections.connection },
+        { scope: () => current().scope },
+    );
+    const stop = actions.handle(signIn, {
+        run: async ({ values }) => {
+            const { url } = await client.connection.authorize({
+                scope: values.target.scope,
+                id: connections.connection.identifier(values.target.id),
+                redirectUri: connections.Connection.redirectUri(view().universe),
+            });
+            navigation.assign(url);
+        },
+    });
+    onCleanup(stop);
+
+    return (
+        <ActionButton
+            action={signIn}
+            size="sm"
+            variant="outline"
+            given={{ target: connections.connection.reference(current().scope, current().id) }}
+        />
+    );
+}
+
+/** Report whether a person must sign in for the account to work. */
+function needsSignIn(row: connections.Connection): boolean {
+    return SIGN_IN_REASONS.has(row.conditions[connections.AUTHORIZED_CONDITION]?.reason ?? "");
+}
+
+/** Follow how the provider of the nearest connection appears, nothing for a key. */
+function useProvider(): () => ObjectAppearance | undefined {
+    // read the integration at its home
+    const current = useConnection();
+    const found = useObject(() => current().integration ?? undefined);
+    const appearance = useAppearance(connections.integration);
+
+    return () => {
+        const row = found()?.row;
+
+        return row === undefined ? undefined : appearance(row);
+    };
+}
+
+/** Read the nearest connection, failing outside one. */
+function useConnection(): () => connections.Connection {
+    const current = useContext(ConnectionContext);
+    if (current === null) {
+        throw new TypeError("connection parts need a connection around them");
+    }
+
+    return current;
+}

@@ -651,6 +651,12 @@
             "locations": ["src/board/board.tsx"],
             "translation": "{$p0} einklappen"
         },
+        "19r64qhrveqv1": {
+            "source": "Not used",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Nicht genutzt"
+        },
         "19sgbkzj5oj1n": {
             "source": "Space between",
             "context": "label",
@@ -1023,6 +1029,11 @@
             "locations": ["src/data-list/data-list.tsx"],
             "translation": "Wie die Beschriftung zu ihrem Wert ausgerichtet ist."
         },
+        "1f0ytkim6rfgb": {
+            "source": "{$title} is not there any more.",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "{$title} gibt es nicht mehr."
+        },
         "1f5vsbqdgwj7u": {
             "source": "Laser pointer",
             "context": "option",
@@ -1079,6 +1090,12 @@
             "context": "label",
             "locations": ["src/object-filter/object-filter.scenario.tsx"],
             "translation": "Angeheftet"
+        },
+        "1fpio6vffv5ju": {
+            "source": "Another {$provider} account",
+            "context": "action",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Weiteres {$provider}-Konto"
         },
         "1fx3jci7zwmx3": {
             "source": "grip",
@@ -1261,6 +1278,16 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Code"
+        },
+        "1ir6pg23244fl": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Only the first one shows.}}",
+                "* {{Only the first {$count} show.}}"
+            ],
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Nur der erste Eintrag ist zu sehen.}} * {{Nur die ersten {$count} sind zu sehen.}}"
         },
         "1j5tgxsqjjxux": {
             "source": "Insert column before",
@@ -1472,6 +1499,11 @@
             "source": "How long the words are.",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Wie lang die Wörter sind."
+        },
+        "1m647hkc94iii": {
+            "source": "{$title} does not answer. Trying again…",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "{$title} antwortet nicht. Neuer Versuch…"
         },
         "1m6m1ygj0zw1n": {
             "source": "Does not repeat",
@@ -2662,6 +2694,12 @@
             ],
             "translation": "Linie"
         },
+        "22gz15wvfomx4": {
+            "source": "Removing…",
+            "context": "label",
+            "locations": ["src/object-condition/object-condition.tsx"],
+            "translation": "Wird entfernt …"
+        },
         "22idsr4xi8l4c": {
             "source": "Embed",
             "context": "title",
@@ -2829,7 +2867,12 @@
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/view-state/view-state.tsx"],
+            "locations": [
+                "src/connection/accounts.tsx",
+                "src/connection/connection.tsx",
+                "src/connection/status.tsx",
+                "src/view-state/view-state.tsx"
+            ],
             "translation": "Anmelden"
         },
         "2575t1621vcn0": {
@@ -2841,6 +2884,12 @@
             "source": "The space between the stacked elements.",
             "locations": ["src/stack/stack.tsx"],
             "translation": "Der Abstand zwischen den gestapelten Elementen."
+        },
+        "25d7hfmelqn7": {
+            "source": "Added",
+            "context": "label",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Hinzugefügt"
         },
         "25gm1i5jk4sr3": {
             "source": "Whether the popover takes a form's width or fits its content.",
@@ -3179,6 +3228,11 @@
             "context": "title",
             "locations": ["src/setting/setting.scenario.tsx"],
             "translation": "Bewegung"
+        },
+        "29xkftylwf63l": {
+            "source": "First add the app of your provider.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Füge zuerst die App deines Anbieters hinzu."
         },
         "2a0in1sasthsx": {
             "source": "Up",
@@ -3576,6 +3630,12 @@
             "locations": ["src/inspector/inspector.tsx"],
             "translation": "Datei hinzufügen"
         },
+        "2ey3gk45h85rm": {
+            "source": "Failed",
+            "context": "label",
+            "locations": ["src/object-condition/object-condition.tsx"],
+            "translation": "Fehlgeschlagen"
+        },
         "2f0rsv5q9guco": {
             "source": "Plain",
             "context": "option",
@@ -3956,6 +4016,12 @@
             "context": "option",
             "locations": ["src/value-field/bezier.tsx", "src/value-field/repeat.tsx"],
             "translation": "Eigene"
+        },
+        "2k0mm4a5enyf3": {
+            "source": "Not signed in",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Nicht angemeldet"
         },
         "2k2ztvksi8sdm": {
             "source": "Remove all",
@@ -4439,6 +4505,11 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Der Rand, über dem sie stehen."
         },
+        "2q0mc4yez4cpv": {
+            "source": "This account needs a new sign-in.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Dieses Konto braucht eine neue Anmeldung."
+        },
         "2q5uuyuf49v5z": {
             "source": "Whether the conditions sit beside each other, or below with how they combine before each.",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -4734,6 +4805,11 @@
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "Plätze"
         },
+        "2ugcb2yrp449h": {
+            "source": "Your browser blocked the window",
+            "locations": ["src/connection/accounts.tsx", "src/connection/status.tsx"],
+            "translation": "Dein Browser hat das Fenster blockiert"
+        },
         "2ujiei0acqrta": {
             "source": "purple",
             "context": "option",
@@ -4779,6 +4855,11 @@
             "source": "No more events until {$p0}",
             "locations": ["src/event-calendar/month.tsx"],
             "translation": "Keine weiteren Termine bis {$p0}"
+        },
+        "2v366v96gpoqg": {
+            "source": "{$apps} in {$space}",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "{$apps} in {$space}"
         },
         "2v36gcas6foeu": {
             "source": "orange",
@@ -5339,6 +5420,11 @@
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "An einem Datum"
         },
+        "332tnbtr2fdrg": {
+            "source": "{$title} needs a new sign-in.",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "{$title} braucht eine neue Anmeldung."
+        },
         "3387rlvrdfip9": {
             "source": "Remove access",
             "context": "action",
@@ -5590,6 +5676,16 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Erhöhen"
         },
+        "36w7wea34i83s": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Reading {$title}: {$count} item so far}}",
+                "* {{Reading {$title}: {$count} items so far}}"
+            ],
+            "locations": ["src/connection/status.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$title} wird gelesen: bisher {$count} Eintrag}} * {{{$title} wird gelesen: bisher {$count} Einträge}}"
+        },
         "36xbvz3mio3yd": {
             "source": "Hint",
             "context": "option",
@@ -5675,6 +5771,12 @@
             "context": "label",
             "locations": ["src/cover/cover.tsx"],
             "translation": "kein Innenabstand"
+        },
+        "381vbvu7dit11": {
+            "source": "Browse apps",
+            "context": "action",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Apps ansehen"
         },
         "383h8vbks936t": {
             "source": "Previous slide",
@@ -5987,6 +6089,11 @@
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Tag}} * {{{$p0} Tage}}"
         },
+        "3celvjciqub5c": {
+            "source": "Ask a manager of this space to add the app of your provider.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Bitte jemanden, der diesen Space verwaltet, die App deines Anbieters hinzuzufügen."
+        },
         "3cguokvzxr1sv": {
             "source": [
                 ".input {$p0 :number}",
@@ -6115,6 +6222,12 @@
             "locations": ["src/timeline/row.tsx"],
             "translation": "{$p0} verschieben"
         },
+        "3dozig0ghm98h": {
+            "source": "Not responding. Retrying…",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Antwortet nicht. Neuer Versuch…"
+        },
         "3dro5anonr7xk": {
             "source": "Hidden columns",
             "context": "title",
@@ -6153,6 +6266,11 @@
             "context": "label",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Auto-Layout"
+        },
+        "3e6qyky57ktgo": {
+            "source": "Most of {$title} is gone at its provider. Nothing was removed here.",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "Das meiste von {$title} fehlt beim Anbieter. Hier wurde nichts entfernt."
         },
         "3e96egg7aeslb": {
             "source": "Drawn around in its color, for the least weight.",
@@ -6895,6 +7013,12 @@
             "locations": ["src/copy-button/copy-button.tsx"],
             "translation": "Nicht kopiert"
         },
+        "3o8jlabf3ak3u": {
+            "source": "Add {$type}",
+            "context": "action",
+            "locations": ["src/connection/dialog.tsx"],
+            "translation": "{$type} hinzufügen"
+        },
         "3oan3vezamxzs": {
             "source": "brown",
             "context": "option",
@@ -6950,6 +7074,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/connection/accounts.tsx",
                 "src/overlay-failure/overlay-failure.tsx",
                 "src/player/player.tsx",
                 "src/status/sync.tsx",
@@ -7193,7 +7318,11 @@
         "3soo5h4y214wt": {
             "source": "More actions",
             "context": "label",
-            "locations": ["src/action/action-bar.tsx", "src/action/action-menu.tsx"],
+            "locations": [
+                "src/action/action-bar.tsx",
+                "src/action/action-menu.tsx",
+                "src/connection/connection.tsx"
+            ],
             "translation": "Weitere Aktionen"
         },
         "3ssnk9lw8it9j": {
@@ -7525,6 +7654,11 @@
             "locations": ["src/text/media.tsx"],
             "translation": "Zentrieren"
         },
+        "43r22scm68ti": {
+            "source": "Not used in {$space}",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Nicht genutzt in {$space}"
+        },
         "45v44gudp4gs": {
             "source": "Timeline",
             "context": "label",
@@ -7675,6 +7809,12 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Gegenstände und Arbeit"
         },
+        "7331nmem26oi": {
+            "source": "Setting up…",
+            "context": "label",
+            "locations": ["src/object-condition/object-condition.tsx"],
+            "translation": "Wird eingerichtet …"
+        },
         "74u8f0ngbhxl": {
             "source": "The month's name.",
             "locations": ["src/calendar/calendar.tsx"],
@@ -7756,6 +7896,11 @@
             "context": "action",
             "locations": ["src/glyph-picker/glyph-picker.tsx"],
             "translation": "Symbol ändern"
+        },
+        "8dewmld7bahb": {
+            "source": "Only you and managers of this space can open it.",
+            "locations": ["src/connection/dialog.tsx"],
+            "translation": "Nur du und wer diesen Space verwaltet, könnt es öffnen."
         },
         "8g625h9dy4z6": {
             "source": "columns",
@@ -7891,6 +8036,12 @@
             "locations": ["src/object-presence/object-presence.tsx"],
             "translation": "Abwesend"
         },
+        "9zna879mhjpf": {
+            "source": "Signed out",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Abgemeldet"
+        },
         "a0l4ue52c7rb": {
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
             "locations": ["src/drag/announcer.tsx"],
@@ -7930,6 +8081,11 @@
             "source": "An icon on a muted tile.",
             "locations": ["src/empty/empty.tsx", "src/item/item.tsx"],
             "translation": "Ein Symbol auf einer gedämpften Kachel."
+        },
+        "arp5i0xgh8w4": {
+            "source": "The app that reads {$title} is not installed.",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "Die App, die {$title} liest, ist nicht installiert."
         },
         "ax40317svu26": {
             "source": [
@@ -8037,6 +8193,11 @@
             "source": "Take back {$p0}",
             "locations": ["src/event-calendar/time.tsx"],
             "translation": "{$p0} zurücknehmen"
+        },
+        "c5cwumx9qwwg": {
+            "source": "Continue in the other window",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Mach im anderen Fenster weiter"
         },
         "c6u2k9hoi6wa": {
             "source": "This and following",
@@ -8517,6 +8678,11 @@
             "locations": ["src/object-phase/object-phase.tsx"],
             "translation": "Papierkorb leeren"
         },
+        "i1k716blwv9k": {
+            "source": "This account does not answer.",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Dieses Konto antwortet nicht."
+        },
         "i1m2lbirzuvo": {
             "source": "Drop to add",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -8562,6 +8728,12 @@
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Letztes Datum"
         },
+        "jb24mzu9x3i3": {
+            "source": "Another account",
+            "context": "action",
+            "locations": ["src/connection/accounts.tsx"],
+            "translation": "Weiteres Konto"
+        },
         "jddzdqoezctn": {
             "source": "Both",
             "context": "option",
@@ -8590,6 +8762,11 @@
             "context": "option",
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Millisekunden"
+        },
+        "jwr4sis3z8z7": {
+            "source": "{$title} gives an answer that cannot be read.",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "{$title} gibt eine Antwort, die nicht lesbar ist."
         },
         "jy068w89b8te": {
             "source": "Close those after",
@@ -8715,11 +8892,28 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Aufgabenliste"
         },
+        "lraducrjwdyx": {
+            "source": "The person who connected {$title} can no longer change it here.",
+            "locations": ["src/connection/status.tsx"],
+            "translation": "Wer {$title} verbunden hat, kann es hier nicht mehr ändern."
+        },
+        "lyiwi59n3dx4": {
+            "source": "Connections",
+            "context": "title",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Verbindungen"
+        },
         "m2hjagjh42ne": {
             "source": "Panes",
             "context": "title",
             "locations": ["src/pane/actions.ts", "src/pane/pane.tsx"],
             "translation": "Bereiche"
+        },
+        "m43k3asgmehe": {
+            "source": "Needs action",
+            "context": "label",
+            "locations": ["src/object-condition/object-condition.tsx"],
+            "translation": "Braucht eine Aktion"
         },
         "m4f2pk5d73yn": {
             "source": "How large the switch is beside its label.",
@@ -9211,6 +9405,7 @@
             "context": "action",
             "locations": [
                 "src/action/action-dialog.tsx",
+                "src/connection/dialog.tsx",
                 "src/editable/editable.tsx",
                 "src/object-header/object-header.tsx"
             ],
@@ -9709,6 +9904,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "Objekt hinzufügen"
+        },
+        "y8sc0qjj3j9v": {
+            "source": "Sign-in failed",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Anmeldung fehlgeschlagen"
         },
         "ycaer1nw60od": {
             "source": "Pin to the bottom",
