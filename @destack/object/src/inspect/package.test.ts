@@ -272,11 +272,22 @@ test("plan a widened condition", () => {
         MODULE,
     );
 
-    // plan a step only for the dropped condition
+    // plan a step with the condition, and one without it once dropped
+    const first = definePackage(testIdentity, MODULE);
     expect({
+        asked: comparePackage(entry(first, "2026.8.0"), entry(earlier, RELEASE)).steps,
         same: comparePackage(entry(earlier, "2026.8.0"), entry(earlier, RELEASE)).steps,
         widened: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps,
+        narrowed: comparePackage(entry(later, "2026.8.0"), entry(earlier, RELEASE)).steps,
     }).toEqual({
+        asked: [
+            {
+                action: "grant",
+                target: `access/user/space/${other.id}/task/write`,
+                risk: "privileged",
+                detail: 'request write on task where {"installation":{"placeholder":"installation"}} for each person',
+            },
+        ],
         same: [],
         widened: [
             {
@@ -286,6 +297,7 @@ test("plan a widened condition", () => {
                 detail: "request write on task for each person",
             },
         ],
+        narrowed: [],
     });
 });
 

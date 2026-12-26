@@ -203,6 +203,17 @@ export const PackageDescription = Object.assign(packageDescription, {
         );
     },
 
+    /** Merge the sandbox abilities the capabilities unlock, none for a library. */
+    sandbox(
+        description: Pick<schema.Infer<typeof packageDescription>, "capabilities"> | undefined,
+    ): Sandbox {
+        return Sandbox.merge(
+            ...Object.values(description?.capabilities ?? {}).map(
+                (capability) => capability.sandbox ?? {},
+            ),
+        );
+    },
+
     /** Merge the grants of the capabilities asked at a moment, none for a library. */
     grants(
         description: Pick<schema.Infer<typeof packageDescription>, "capabilities"> | undefined,
