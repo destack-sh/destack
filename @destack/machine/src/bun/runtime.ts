@@ -262,6 +262,9 @@ export class BunRuntime implements Runtime {
 
     /** List the program's modules that an export of an image's root imports, through its builds. */
     async #imports(image: BuildImage, subpath: string): Promise<ReadonlySet<string>> {
+        // link the builtins to the host's builds, as the placed tree does
+        const host = await this.#packages.host(image);
+
         // follow each export once, from the root's
         const modules = new Set<string>();
         const keys = new Set<string>();
@@ -284,7 +287,7 @@ export class BunRuntime implements Runtime {
 
             // take the program's modules, and follow the others to the builds the image links
             for (const specifier of imports) {
-                const build = BuildImage.resolve(image, next.build, DependencyName.of(specifier));
+                const build = BuildImage.resolve(host, next.build, DependencyName.of(specifier));
                 if (this.#program.shares(specifier)) {
                     modules.add(specifier);
                 } else if (build !== undefined) {

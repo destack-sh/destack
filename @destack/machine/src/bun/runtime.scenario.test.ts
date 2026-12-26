@@ -1,5 +1,6 @@
 import { Deadline, waitAborted } from "@destack/environment";
-import { BuildImage } from "@destack/package/manifest";
+import { LocalBuildStore } from "@destack/build";
+import { BuildImage, BuildLayer } from "@destack/package/manifest";
 import type { InstanceExit } from "../runtime/runtime.ts";
 import { Program } from "@destack/package/bun";
 import { testHost } from "@destack/test/host";
@@ -850,6 +851,93 @@ test("call a shared package's export", async () => {
         true,
         "own",
     ]);
+});
+
+test("share the modules that a placed builtin imports", async () => {
+    // write a package whose server imports one module and exports it
+    const world = testSimulation().environment("runtime");
+    const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
+    onTestFinished(() => world.files.remove(directory, { recursive: true }));
+    const written = async (role: "app" | "builtin", name: string, index: number, from: string) => {
+        const id = PackageId.parse(`package-01996ab0-0000-7000-8000-0000000001b${index}`);
+        const requires = { [from.split("/").slice(0, 2).join("/")]: "2026.9.0" };
+        const script = `export { shared } from "${from}";\n`;
+
+        return await MemoryBuild.write(
+            new Map([["bun/server.js", new TextEncoder().encode(script)], authored(name)]),
+            {
+                role,
+                package: { id, name, version: "2026.9.0" },
+                requires: role === "app" ? requires : {},
+                outputs: {
+                    bun: {
+                        runtime: "bun",
+                        emit: true,
+                        workloads: {},
+                        views: {},
+                        directory: "bun",
+                        exports: {
+                            "./server": {
+                                path: "bun/server.js",
+                                imports: [from],
+                                stylesheets: [],
+                                assets: [],
+                            },
+                        },
+                        peers: {},
+                    },
+                },
+            },
+            world.crypto,
+        );
+    };
+
+    // ship a builtin that the program does not share in a layer, and an app that requires it
+    await using distributor = await LocalBuildStore.temporary(world);
+    const builtin = await distributor.put(
+        await written("builtin", "@example/builtin", 1, "@example/shared/server"),
+    );
+    const shipped = join(directory, "shipped");
+    const release = await distributor.putImage(BuildImage.of(builtin));
+    await distributor.writeLayer([release], [], shipped, "computer");
+    await using store = await testStore(world);
+    const path = join(directory, "store");
+    await using packages = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment: world,
+        layer: await BuildLayer.open(shipped, world),
+    });
+    const root = await packages.put(
+        await written("app", "@example/app", 2, "@example/builtin/server"),
+    );
+    const app = await packages.putImage(BuildImage.of(root, {}, ["@example/builtin"]));
+
+    // import the app's server, whose builtin takes the program's own module
+    const shared = { marker: "own" };
+    await using runtime = new AsyncDisposableStack();
+    const loading = runtime.adopt(
+        new BunRuntime({
+            isolation: "sandbox",
+            program: Program.of(
+                { "@example/shared/server": async () => ({ shared }) },
+                world.process.loader,
+            ),
+            environment: world,
+            identity: async () => testKeys(world),
+            directory,
+            packages,
+            egress: () => "http://127.0.0.1:7470/.destack/workload/egress",
+            workloadTelemetry: { delay: 5000 },
+            url: async () => "http://127.0.0.1:7470/installation",
+            universe: async () => "https://destack.test",
+            output: outputOf(),
+        }),
+        (each) => each.close(),
+    );
+    const server = await loading.import(app, "./server");
+    expect(schema.looseObject({ shared: schema.unknown() }).parse(server).shared).toBe(shared);
 });
 
 test("load native addons on hosts only", async () => {
