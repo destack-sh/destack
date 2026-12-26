@@ -7,6 +7,11 @@ export const Address = Object.assign(schema.string().regex(/^[^/\s]+(?:\/[^/\s]+
         return segments.join("/");
     },
 
+    /** Read the address below its first segments. */
+    below(address: string, depth: number): string {
+        return Address.join(...Address.split(address).slice(depth));
+    },
+
     /** Split an address into its segments. */
     split(address: string): string[] {
         return address.split("/");
