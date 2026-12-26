@@ -34,11 +34,38 @@ export function Disclosure(properties: {
     );
 }
 
+/** Show a count in an element of its own. */
+function Count(properties: { readonly count: number }) {
+    return <b>{properties.count}</b>;
+}
+
+/** Choose an option, whose content counts clicks. */
+export function Choice() {
+    const [count, setCount] = createSignal(1);
+
+    return (
+        <section>
+            <select>
+                <button>
+                    <selectedcontent />
+                </button>
+                <option>
+                    <Count count={count()} />
+                </option>
+            </select>
+            <button onClick={() => setCount(count() + 1)}>More</button>
+        </section>
+    );
+}
+
 /** The counter as an island of its module. */
 const CounterIsland = island(Counter, "/src/islands/counter.tsx");
 
 /** The disclosure as an island of its module. */
 const DisclosureIsland = island(Disclosure, "/src/islands/disclosure.tsx");
+
+/** The choice as an island of its module. */
+const ChoiceIsland = island(Choice, "/src/islands/choice.tsx");
 
 /** Render a page whose counter alone hydrates. */
 export function Page() {
@@ -54,6 +81,17 @@ export function Page() {
                         </p>
                     </DisclosureIsland>
                 </main>
+            </IslandContext>
+        </NoHydration>
+    );
+}
+
+/** Render a page of a select. */
+export function ChoicePage() {
+    return (
+        <NoHydration>
+            <IslandContext value={new IslandPage(PAGE_PACKAGE)}>
+                <ChoiceIsland />
             </IslandContext>
         </NoHydration>
     );

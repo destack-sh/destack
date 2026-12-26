@@ -171,8 +171,10 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
     properties: Properties,
     page: Omit<ViewRootProperties, "children" | "mount">,
 ): () => void {
+    // prepare the page and the root for Solid
     const telemetry = TelemetryScope.of(page.package, page.environment.telemetry);
     reopenHydration();
+    releaseCopies(root);
 
     return hydrate(
         () =>
@@ -190,13 +192,20 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
     );
 }
 
-/** Let Solid claim one more root's elements, as it ends the page's hydration after each round. */
+/** Let Solid claim one more root: `hydrate` renders anew once a finished round set `done`. */
 function reopenHydration(): void {
     const bootstrap: unknown = Reflect.get(globalThis, "_$HY");
     if (typeof bootstrap !== "object" || bootstrap === null) {
         throw ViewError.of("ISLAND_INVALID", "page is invalid: missing hydration script");
     }
     Reflect.set(bootstrap, "done", false);
+}
+
+/** Take the keys off the browser's copies of chosen options, which Solid finds before them. */
+function releaseCopies(root: HTMLElement): void {
+    for (const copy of root.querySelectorAll("selectedcontent [_hk]")) {
+        copy.removeAttribute("_hk");
+    }
 }
 
 /** Read the hydration id the server rendered an island root under. */

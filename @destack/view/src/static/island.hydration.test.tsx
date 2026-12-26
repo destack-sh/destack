@@ -11,7 +11,7 @@ import { hydrateIsland, islandSlot } from "./hydrate.ts";
 import { present } from "@destack/schema";
 import { renderOnServer } from "../test/hydration.ts";
 import { PackageVersion } from "@destack/package";
-import { Counter, Disclosure } from "./island.fixture.tsx";
+import { Choice, Counter, Disclosure } from "./island.fixture.tsx";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The package the island records its telemetry for. */
@@ -21,8 +21,10 @@ const PAGE_PACKAGE = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-/** The server's HTML of the page whose counter alone hydrates. */
-const { Page: html = "" } = await renderOnServer("src/static/island.fixture.tsx");
+/** The server's HTML of the page whose counter alone hydrates, and of the page of a select. */
+const { Page: html = "", ChoicePage: choice = "" } = await renderOnServer(
+    "src/static/island.fixture.tsx",
+);
 
 test("hydrate an island alone", async () => {
     // collect the warnings hydration gives for nodes it misses
@@ -188,4 +190,45 @@ test("hydrate an island after another", async () => {
         text: "StaticCount: 4More: closed",
         warnings: [],
     });
+});
+
+test("hydrate a select's option past the browser's copy of it", async () => {
+    // copy the chosen option as a browser does while it parses the page
+    const container = document.createElement("div");
+    container.innerHTML = choice;
+    document.body.append(container);
+    const root = present(
+        container.querySelector<HTMLElement>('[data-island="/src/islands/choice.tsx"]'),
+        "the choice's root",
+    );
+    const option = present(root.querySelector("option b"), "the option's content");
+    const copies = present(root.querySelector("selectedcontent"), "the select's copy");
+    copies.append(option.cloneNode(true));
+
+    // hydrate the select, then change the option's content
+    const uninstall = installHydration(container);
+    const dispose = hydrateIsland(
+        root,
+        Choice,
+        {},
+        {
+            isOutdated: () => false,
+            package: PAGE_PACKAGE,
+            environment: testBrowser(),
+            actions: new ActionRegistry(),
+            theme: destackTheme,
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        },
+    );
+    await wait(0);
+    flush();
+    present(root.querySelector<HTMLElement>("section > button"), "the button").click();
+    flush();
+    const texts = [option.textContent, option.isConnected, copies.textContent];
+    dispose();
+    uninstall();
+    container.remove();
+
+    expect(texts).toEqual(["2", true, "1"]);
 });
