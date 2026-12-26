@@ -380,6 +380,12 @@ export const installation = defineObject(
             inputs: field.json(InstallationInputs).optional(),
             /** The changes its deploy waits for, all before it runs, absent while none. */
             waits: field.json(schema.array(InstallationWait)).optional(),
+            /** The revision it deployed last, absent before the first deploy. */
+            deployed: field
+                .reference(() => installationRevision)
+                .local()
+                .optional()
+                .labeled(t.context("label")`deployed`),
             /** The revision that takes traffic now, absent before the space serves one. */
             current: field
                 .reference(() => installationRevision)
@@ -422,6 +428,12 @@ export const installation = defineObject(
             desiredInstallation: {
                 kind: "foreignKey",
                 on: ["id", "desired"],
+                references: { object: () => installationRevision, on: ["installation", "id"] },
+                onDelete: "no action",
+            },
+            deployedInstallation: {
+                kind: "foreignKey",
+                on: ["id", "deployed"],
                 references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
@@ -1130,11 +1142,14 @@ export const Installation = {
         return deployed?.observedGeneration === installed.generation && isReached;
     },
 
-    /** Read the revision it runs: the desired one once deployed, else the current one. */
+    /** Read the revision it runs: the one it deployed last. */
     revision(
-        installed: Pick<Installation, "generation" | "conditions" | "desired" | "current">,
-    ): Installation["desired"] {
-        return Installation.isApplied(installed) ? installed.desired : installed.current;
+        installed: Pick<Installation, "desired" | "deployed" | "current" | "inputs">,
+    ): Installation["deployed"] {
+        // derive it for a row an earlier release deployed, which records its inputs
+        const { desired, deployed, current, inputs } = installed;
+
+        return deployed ?? current ?? (inputs === null ? null : desired);
     },
 
     /** Report whether deploy applied the latest change. */
