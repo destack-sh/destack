@@ -651,6 +651,10 @@
                     "name": "@destack/machine-start-fixture"
                 },
                 {
+                    "directory": "@destack/machine/tests/fixture/sticker",
+                    "name": "@example/sticker"
+                },
+                {
                     "directory": "@destack/cli/tests/fixture/greeter",
                     "name": "@example/greeter",
                     "description": "Say a greeting."
@@ -673,7 +677,11 @@
                     "directory": "@destack/view/tests/fixture/notebook",
                     "name": "@example/notebook"
                 },
-                { "directory": "@destack/view/tests/fixture/notes", "name": "@example/notes" }
+                {
+                    "directory": "@destack/view/tests/fixture/notes",
+                    "name": "@example/notes",
+                    "description": "Keep notebooks."
+                }
             ],
             "entrypoints": [
                 "@destack/package/src/bun/preload.ts",
@@ -798,6 +806,7 @@
                 "@example/mention": "app",
                 "@example/regional": "app",
                 "@destack/machine-start-fixture": "app",
+                "@example/sticker": "app",
                 "@example/greeter": "app",
                 "@example/notebooks": "app",
                 "@example/starter": "app",
