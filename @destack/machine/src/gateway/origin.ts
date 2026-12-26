@@ -66,6 +66,7 @@ import {
     ViewContext,
     ViewState,
 } from "@destack/view/declare";
+import { FailurePage } from "@destack/view/static/failure";
 import { PARTITION_HEADER, PARTITION_PARAMETER } from "@destack/object/workload";
 import { ScopePrimary } from "./primary.ts";
 import { MachineError } from "../error/index.ts";
@@ -2274,7 +2275,13 @@ export class Origin {
                 : undefined;
 
         // send the document the view renders into
-        const rendered = PageHead.document(context, head, domain, embedded);
+        const rendered = PageHead.document(
+            context,
+            head,
+            FailurePage.templates(language.locale),
+            domain,
+            embedded,
+        );
         const document = new Response(rendered.body, rendered);
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);
