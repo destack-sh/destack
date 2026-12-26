@@ -743,6 +743,7 @@ export class CompilerWorker implements AsyncDisposable {
             options.directory,
             options.dependencies,
             options.tree,
+            options.engine,
             options.versions ?? {},
             options.members ?? [],
         ]);
