@@ -285,7 +285,7 @@ export type CollectionExport = (
 ) => Promise<JsonValue>;
 
 /** The account that a collection needs. */
-export const AccountNeed = schema.object({
+export const CollectionAccount = schema.object({
     /** The issuer of the sign-in server. */
     issuer: schema.url({ protocol: /^https$/u }),
     /** The base URL of the API. */
@@ -294,7 +294,7 @@ export const AccountNeed = schema.object({
     scopes: schema.array(schema.string().min(1)).min(1),
 });
 /** The account that a collection needs. */
-export type AccountNeed = schema.Infer<typeof AccountNeed>;
+export type CollectionAccount = schema.Infer<typeof CollectionAccount>;
 
 /** A collection in a manifest. */
 export const CollectionDescription = schema.object({
@@ -305,7 +305,7 @@ export const CollectionDescription = schema.object({
     /** The record type. */
     type: DeclarationReference,
     /** The account, null for public addresses. */
-    account: AccountNeed.nullable(),
+    account: CollectionAccount.nullable(),
     /** The collection of the parent records, null for none. */
     of: schema.string().min(1).nullable(),
     /** The time between two listings, null for the default. */
@@ -456,7 +456,7 @@ export function defineCollection<Values extends schema.Schema>(
         /** The record type. */
         readonly record: RecordType<Values>;
         /** The account, absent for public addresses. */
-        readonly account?: AccountNeed;
+        readonly account?: CollectionAccount;
         /** The collection of the parent records, such as calendars for events. */
         readonly of?: CollectionType;
         /** The time between two listings, an hour by default. */

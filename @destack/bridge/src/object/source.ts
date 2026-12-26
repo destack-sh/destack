@@ -7,7 +7,7 @@ import { controlled, defineObject, field, nested, suspendable, SYNCED } from "@d
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { AccountNeed, CollectionRecord, Listing, Refusal } from "../declare/collection.ts";
+import { CollectionAccount, CollectionRecord, Listing, Refusal } from "../declare/collection.ts";
 import type { SourceProblem } from "./problem.ts";
 
 /** Whether a source is up to date. */
@@ -34,7 +34,7 @@ export const ProviderDescription = schema.object({
     /** The handle of the integration for sign-in. */
     publisher: schema.string().min(1),
     /** The account, null for public addresses. */
-    account: AccountNeed.nullable(),
+    account: CollectionAccount.nullable(),
     /** The collections. */
     collections: schema.array(
         schema.object({
