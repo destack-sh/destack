@@ -370,6 +370,8 @@ export interface AuthorizeOptions {
     readonly now?: number;
     /** The signal that stops a wait for stale access replicas. */
     readonly signal?: AbortSignal;
+    /** The position of the log whose access decides, the transaction's when absent. */
+    readonly at?: LogPosition;
 }
 
 /** How a store authorizes a caller for work it serves, beyond its authorization. */
@@ -4972,7 +4974,7 @@ export class ObjectStore {
         options: AuthorizeOptions = {},
     ): Promise<Authorization> {
         // place the caller in its request's scopes, at the work's time
-        const { request, within } = options;
+        const { request, within, at } = options;
         const now = options.now ?? this.clock.now();
         const placed: AccessContext = {
             ...caller,
@@ -4984,7 +4986,7 @@ export class ObjectStore {
         };
 
         // resolve its access, reading the scopes its principal's row places it inside unless given
-        const snapshot = transaction.view();
+        const snapshot = at === undefined ? transaction.view() : this.database.log.at(at);
         const reader =
             within === undefined
                 ? (view: Snapshot) => this.source.within(caller.subject, view)
@@ -5965,7 +5967,7 @@ export class ObjectStore {
                           types.object,
                           permission,
                           [types.object.table[TABLE].row(row)],
-                          { scope },
+                          { scope, snapshot: authorization.snapshot },
                       )
                   ).rows;
         if (allowed.length === 0) {

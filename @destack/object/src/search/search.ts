@@ -221,7 +221,7 @@ export class SearchIndex {
             orderBy: { id: "asc" },
             limit: ids.length,
         });
-        const { hidden } = await authorization.concealed(object, rows);
+        const { hidden } = await authorization.concealed(object, rows, snapshot);
         const hiddenById = new Map<unknown, readonly string[]>(
             zip(rows, hidden).map(([row, names]) => [row["id"], names]),
         );
