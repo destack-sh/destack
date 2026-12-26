@@ -261,7 +261,7 @@ test("select unread messages", () => {
         sentMessage("message-019f5530-8000-7000-8000-000000000014", unread, other),
         sentMessage("message-019f5530-8000-7000-8000-000000000015", unread, {
             channel: "email",
-            address: "ada@example.test",
+            user: Identifier.create("user", world),
         }),
     ];
 
