@@ -184,6 +184,22 @@ test("configure social sign-in", async () => {
     });
 });
 
+test("refuse a device of another universe", () => {
+    // accept the issuer of the deployment's universe
+    const production = Deployment.cloudflare(
+        "production",
+        testSimulation().environment("operator"),
+    );
+    production.requireIssuer("https://destack.app/oauth");
+
+    // refuse the issuer of a local universe
+    expect(() => production.requireIssuer("http://destack.localhost:4100/oauth")).toThrow(
+        new Error(
+            "cannot seed 'https://destack.app': the device is signed in at 'http://destack.localhost:4100'",
+        ),
+    );
+});
+
 test("read the Google client of the bridges", () => {
     // read no client, half a client and a whole client
     const host = testSimulation().environment("deployment");

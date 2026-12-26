@@ -262,6 +262,16 @@ export class Deployment {
         return present(this.jurisdictions[region.code], `the jurisdiction of ${region.code}`);
     }
 
+    /** Refuse the issuer of another universe. */
+    requireIssuer(issuer: string): void {
+        const { origin } = new URL(issuer);
+        if (origin !== this.universe.origin) {
+            throw new Error(
+                `cannot seed '${this.universe.origin}': the device is signed in at '${origin}'`,
+            );
+        }
+    }
+
     /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
     async seed(
         device: ComputerDevice<LoopbackCredential>,
@@ -269,6 +279,7 @@ export class Deployment {
     ): Promise<void> {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
+        this.requireIssuer(login.issuer);
         const session = await device.session(login.id);
 
         // set up the organization's home at the machine serving it

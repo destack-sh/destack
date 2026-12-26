@@ -35,6 +35,7 @@ Each step of a release can run again, and changes only what differs.
 4. **Approve the platform's updates**: `destack approvals --space @destack` lists what waits in the platform's home, and `destack approvals <id> approve --space @destack` approves it, signed in as the operator.
    Until then the home goes on serving the releases before, the sign-in page's among them.
 5. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
+   It runs on the operator's computer, which needs Destack installed, running and signed in at `https://destack.app`.
 
 Before release 2026.12.188, look for updates that wait or were rejected, as it deploys both without asking:
 
