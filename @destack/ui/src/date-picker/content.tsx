@@ -287,10 +287,15 @@ function presetsOf(
             label: t.context("option")`Tomorrow`,
             instant: TimeZone.instant(zone, PlainDate.add(today, { days: 1 }), DAY_START),
         },
-        {
-            label: t.context("option")`Next week`,
-            instant: TimeZone.instant(zone, monday, DAY_START),
-        },
+        // leave out a Monday that is tomorrow
+        ...(PlainDate.dayOfWeek(today) === 7
+            ? []
+            : [
+                  {
+                      label: t.context("option")`Next week`,
+                      instant: TimeZone.instant(zone, monday, DAY_START),
+                  },
+              ]),
     ];
 
     return instants.map(({ label, instant }) => ({
