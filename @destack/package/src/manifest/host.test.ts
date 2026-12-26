@@ -123,6 +123,14 @@ test("refuse to link an app outside its engine range", async () => {
         "BUILD_INVALID",
         `build '${app}' is invalid: requires '@example/icon' at '~2026.1.0', the host ships '2026.2.0'`,
     ]);
+
+    // refuse the same range for a builtin the image leaves to the host
+    const builtin = BuildImage.of(app, { [app]: {} }, ["@example/icon"]);
+    expect(await refusal(host.link(builtin, read))).toEqual([
+        "BAD_REQUEST",
+        "BUILD_INVALID",
+        `build '${app}' is invalid: requires '@example/icon' at '~2026.1.0', the host ships '2026.2.0'`,
+    ]);
 });
 
 /** Write builds of packages in memory, recording each manifest by digest. */

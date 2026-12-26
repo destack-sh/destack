@@ -87,7 +87,7 @@ export class BuildHost {
             const required = Object.keys(manifest.requires);
             const builtins = required.filter((name) => image.builtins.includes(name));
             for (const name of builtins.filter((each) => own[each] === undefined)) {
-                const provided = this.builds.get(name);
+                const provided = await this.#resolve(digest, manifest, name, read);
                 if (provided === undefined) {
                     throw PackageError.of(
                         "BUILD_INVALID",
