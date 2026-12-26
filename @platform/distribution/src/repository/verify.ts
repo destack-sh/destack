@@ -7,7 +7,9 @@ import { join, resolve } from "node:path";
 import { type Environment, FileSystemError, type HostCapability } from "@destack/environment";
 import { RepositoryConfiguration } from "./index.ts";
 import { print } from "../distribution/output.ts";
+import { R2ReleaseBucket } from "./bucket.ts";
 import { MetadataDocument } from "./document.ts";
+import { ReleaseRepository } from "@destack/update/publish";
 
 /** How long downloading one published target may take, in milliseconds. */
 const DOWNLOAD_TIMEOUT_MILLISECONDS = 120_000;
@@ -56,6 +58,13 @@ export async function verifyUpdate(
         for (const target of Object.values(targets.signed.targets)) {
             await verifyTarget(directory, target, configuration, environment);
         }
+
+        // require every blob of the releases and toolchains this job signed
+        const blobs = await ReleaseRepository.list(directory, targets.signed, environment);
+        if (blobs.size > 0) {
+            await new R2ReleaseBucket(environment).require(blobs);
+        }
+
         const revision = Metadata.fromJSON(MetadataKind.Timestamp, actualDocument).signed.version;
         print(`Verified published update revision ${revision}.`, environment);
     } finally {

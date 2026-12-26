@@ -15,8 +15,7 @@ import { RepositoryConfiguration } from "./index.ts";
 import { RepositoryRenewal } from "./renewal.ts";
 import { R2ReleaseBucket } from "./bucket.ts";
 import { downloadNameOf } from "../distribution/catalog.ts";
-import { ReleaseRepository } from "@destack/update/publish";
-import { Manifest } from "@destack/update";
+import { BLOBS, ReleaseRepository } from "@destack/update/publish";
 import { MetadataDocument } from "./document.ts";
 import { PUBLIC_PATH } from "./layout.ts";
 
@@ -25,9 +24,6 @@ const TIMESTAMP = "metadata/timestamp.json";
 
 /** The files a publication replaces in place, the timestamp first. */
 const MUTABLE_FILES = [TIMESTAMP, "downloads.json", "install"];
-
-/** The directory of the blobs a release's manifest lists, each at its digest. */
-const BLOBS = "targets/blobs/";
 
 /** The uploads a publication runs at once. */
 const UPLOAD_CONCURRENCY = 16;
@@ -63,27 +59,28 @@ export async function publish(
 
     // authenticate the signed repository, each target it lists and each manifest's blobs
     const verified = await ReleaseRepository.read(directory, configuration.root(), environment);
-    const referenced = new Set([
+    const blobs = await ReleaseRepository.list(directory, verified.targets.signed, environment);
+    const references = new Set([
+        ...blobs,
         `metadata/${verified.snapshot.signed.version}.snapshot.json`,
         `metadata/${verified.targets.signed.version}.targets.json`,
     ]);
     for (const target of Object.values(verified.targets.signed.targets)) {
         const path = targetPath(target);
-        referenced.add(path);
+        references.add(path);
         if (files.includes(path)) {
             await using file = await environment.files.open(join(directory, path), { read: true });
             await target.verify(Readable.from(file.readable()));
         }
+    }
 
-        // reference the blobs of a release's manifest
-        if (target.path.endsWith(".json") && files.includes(path)) {
-            const manifest = Manifest.parse(
-                await environment.files.readTextFile(join(directory, path)),
-            );
-            for (const file of manifest.files) {
-                referenced.add(`${BLOBS}${file.digest}`);
-            }
-        }
+    // refuse files that nothing references, which no client would find
+    const orphans = files.filter((path) => isOrphan(path, references));
+    const [first] = orphans;
+    if (first !== undefined) {
+        throw new Error(
+            `release directory is invalid: nothing references ${orphans.length} files, such as '${first}'`,
+        );
     }
 
     // continue the published repository or require every file of the first one
@@ -93,11 +90,11 @@ export async function publish(
         verified.timestamp,
         verified.targets,
         files,
-        referenced,
+        references,
     );
 
     // upload the files under the read timestamp revision
-    await upload(bucket, directory, files, referenced, revision);
+    await upload(bucket, directory, files, blobs, revision);
 }
 
 /** Require the files to continue the published repository or form a complete first publication. */
@@ -107,7 +104,7 @@ async function requirePublishable(
     timestamp: Metadata<Timestamp>,
     targets: Metadata<Targets>,
     files: string[],
-    referenced: ReadonlySet<string>,
+    references: ReadonlySet<string>,
 ): Promise<string | undefined> {
     // read the current timestamp and its revision
     const { environment } = bucket;
@@ -124,7 +121,7 @@ async function requirePublishable(
     }
     // require every file of the first publication
     else {
-        const missing = [...referenced].find((path) => !files.includes(path));
+        const missing = [...references].find((path) => !files.includes(path));
         if (missing !== undefined) {
             throw new Error(`release file is missing: '${missing}'`);
         }
@@ -138,7 +135,7 @@ async function upload(
     bucket: R2ReleaseBucket,
     directory: string,
     files: string[],
-    referenced: ReadonlySet<string>,
+    required: ReadonlySet<string>,
     revision: string | undefined,
 ): Promise<void> {
     // read the revisions of the mutable files before any write
@@ -148,8 +145,7 @@ async function upload(
     }
 
     // upload immutable objects a few at a time, skipping blobs the feed has at their digest
-    const pending = files.filter((file) => isImmutable(file, referenced));
-    const blobs = pending.filter((path) => path.startsWith(BLOBS)).length;
+    const pending = files.filter((file) => !MUTABLE_FILES.includes(file));
     const uploads: number[] = [];
     const uploader = async (): Promise<void> => {
         for (let path = pending.shift(); path !== undefined; path = pending.shift()) {
@@ -179,10 +175,13 @@ async function upload(
 
     // record how much of the release the feed lacked
     log.info("platform.release.uploaded", {
-        "platform.blob.count": blobs,
+        "platform.blob.count": required.size,
         "platform.upload.count": uploads.length,
         "platform.upload.bytes": uploads.reduce((total, size) => total + size, 0),
     });
+
+    // require every blob before the timestamp makes the release current
+    await bucket.require(required);
 
     // replace the mutable files at their read revisions
     for (const path of MUTABLE_FILES.filter((file) => files.includes(file))) {
@@ -302,11 +301,12 @@ function isSameFile(first: TargetFile, second: TargetFile): boolean {
     return first.hashes["sha256"] === second.hashes["sha256"] && first.length === second.length;
 }
 
-/** Report whether a file is an immutable object: referenced metadata, a target or a root. */
-function isImmutable(path: string, referenced: ReadonlySet<string>): boolean {
+/** Report whether no client finds a file: no fixed name, no reference and no root. */
+function isOrphan(path: string, references: ReadonlySet<string>): boolean {
     return (
         !MUTABLE_FILES.includes(path) &&
-        (referenced.has(path) || /^metadata\/\d+\.root\.json$/u.test(path))
+        !references.has(path) &&
+        !/^metadata\/\d+\.root\.json$/u.test(path)
     );
 }
 

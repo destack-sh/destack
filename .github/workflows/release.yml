@@ -422,8 +422,11 @@ jobs:
               env:
                   CLOUDFLARE_RELEASE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_RELEASE_ACCESS_KEY_ID }}
                   CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY }}
-            - name: Verify published metadata and archives
+            - name: Verify published metadata, archives and blobs
               run: bun run src/main.ts update verify
+              env:
+                  CLOUDFLARE_RELEASE_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_RELEASE_ACCESS_KEY_ID }}
+                  CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_RELEASE_SECRET_ACCESS_KEY }}
             - name: Remove update signing keys
               if: always()
               run: bun run src/main.ts github credential remove

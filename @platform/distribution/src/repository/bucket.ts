@@ -1,5 +1,8 @@
+import * as S3 from "@destack/bucket/s3";
+import type { Bucket } from "@destack/bucket";
 import { S3Client } from "bun";
 import type { Environment } from "@destack/environment";
+import { BLOBS } from "@destack/update/publish";
 import { RepositoryConfiguration } from "./configuration.ts";
 
 /** The Cloudflare account keeping the release buckets. */
@@ -17,10 +20,15 @@ const READ_TIMEOUT_MILLISECONDS = 15_000;
 /** Ask for an object's stored bytes, whose strong validator a conditional replacement matches. */
 const STORED_BYTES = { "accept-encoding": "identity" } as const;
 
+/** The first digits of the digests, whose blobs a listing reads side by side. */
+const DIGITS = "0123456789abcdef".split("");
+
 /** Bucket-scoped release transport with conditional object replacement. */
 export class R2ReleaseBucket {
     /** Native S3 signer configured for one bucket. */
     readonly client: S3Client;
+    /** The bucket's listing, which runs on the environment's network. */
+    readonly #objects: Pick<Bucket, "list">;
     /** The host the transfers run on. */
     readonly environment: Environment<"files" | "process">;
 
@@ -55,6 +63,13 @@ export class R2ReleaseBucket {
             endpoint: endpoint.href,
             region: "auto",
         });
+        this.#objects = S3.S3Client.of(
+            {
+                location: { endpoint, bucket, region: "auto" },
+                credentials: { accessKeyId, secretAccessKey },
+            },
+            environment,
+        );
         this.environment = environment;
     }
 
@@ -70,6 +85,48 @@ export class R2ReleaseBucket {
                 signal: clock.timeout(READ_TIMEOUT_MILLISECONDS),
             }),
         );
+    }
+
+    /** List the paths of the objects with a prefix. */
+    async #list(prefix: string): Promise<string[]> {
+        // read each page after the one before
+        const paths: string[] = [];
+        let cursor: string | undefined;
+        do {
+            const page = await this.#objects.list({
+                prefix,
+                ...(cursor === undefined ? {} : { cursor }),
+            });
+            paths.push(...page.files.map(({ key }) => key));
+            cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor !== undefined);
+
+        return paths;
+    }
+
+    /** List the paths of the blobs in the bucket. */
+    async list(): Promise<ReadonlySet<string>> {
+        const paths = await Promise.all(DIGITS.map((digit) => this.#list(`${BLOBS}${digit}`)));
+
+        return new Set(paths.flat());
+    }
+
+    /** Refuse a bucket without some blobs, with their number and one of them. */
+    async require(blobs: ReadonlySet<string>): Promise<void> {
+        // leave a publication without a release alone
+        if (blobs.size === 0) {
+            return;
+        }
+
+        // compare them with the bucket's
+        const paths = await this.list();
+        const missing = [...blobs].filter((path) => !paths.has(path));
+        const [first] = missing;
+        if (first !== undefined) {
+            throw new Error(
+                `release storage lacks ${missing.length} of ${blobs.size} blobs, such as '${first}'`,
+            );
+        }
     }
 
     /** Read the authoritative object revision before a conditional replacement. */
