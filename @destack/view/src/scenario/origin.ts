@@ -32,6 +32,7 @@ import {
 } from "../declare/context.ts";
 import { FrameFailure, PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
+import { FailurePage } from "../static/failure.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
 import { VIEW_PARAMETER } from "./page/address.ts";
 import { ViewError } from "../error/error.ts";
@@ -770,7 +771,12 @@ export class ScenarioServer {
 
         // answer the document
         if (pathname === OriginPath.scenario) {
-            return PageHead.document(build.context, build.head, null);
+            return PageHead.document(
+                build.context,
+                build.head,
+                FailurePage.templates(build.context.locale),
+                null,
+            );
         }
         // share serialized post-setup memory space snapshots across tabs of this build
         else if (pathname.startsWith(SNAPSHOT_PATH)) {

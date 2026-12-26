@@ -19,6 +19,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Newsreader"
         },
+        "11wz3802021qm": {
+            "source": "Cannot reach Destack",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "No se puede conectar con Destack"
+        },
         "122kwm62zbqsz": {
             "source": "Search",
             "context": "title",
@@ -137,11 +143,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Compacto muestra más en la pantalla."
         },
-        "1sc1ly2ehc2s6": {
-            "source": "Try again in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Vuelve a intentarlo en un momento."
-        },
         "1vd93sl80zmub": {
             "source": "Results",
             "context": "title",
@@ -235,6 +236,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Compacto"
         },
+        "2ezceuabcdpe": {
+            "source": "Check your connection.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Comprueba tu conexión."
+        },
         "2gt8jvvqrxj9n": {
             "source": "The command palette searches these.",
             "locations": ["src/palette/setting.ts"],
@@ -301,6 +307,11 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduce un múltiplo de {$p0}"
         },
+        "2vc8skyeg0x5t": {
+            "source": "Destack could not finish this.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Destack no ha podido terminar esto."
+        },
         "2wmvxphpizhs6": {
             "source": "Enter a date and time",
             "locations": ["src/form/form.ts"],
@@ -311,6 +322,11 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Secciones"
+        },
+        "2z5rzoh3rknhf": {
+            "source": "Destack should be back in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Destack debería volver en un momento."
         },
         "30diom4s04k6g": {
             "source": "Not found",
@@ -362,12 +378,6 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Teclado"
-        },
-        "3e5zvjon9sj2r": {
-            "source": "Error",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Error"
         },
         "3hn7e5z24b6o1": {
             "source": "This app could not sign you in.",
@@ -462,6 +472,12 @@
             "locations": ["src/scope/search.ts"],
             "translation": "Resultados de «{$p0}»"
         },
+        "3u593kvupkrx4": {
+            "source": "Something went wrong",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Algo ha ido mal"
+        },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",
             "locations": ["src/form/form.ts"],
@@ -532,7 +548,7 @@
         "h7bkqtw0nf4k": {
             "source": "Reload",
             "context": "action",
-            "locations": ["src/declare/action.ts"],
+            "locations": ["src/declare/action.ts", "src/static/failure.ts"],
             "translation": "Recargar"
         },
         "i1z95uz37vvm": {

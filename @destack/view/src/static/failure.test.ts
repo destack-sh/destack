@@ -60,6 +60,36 @@ test("write the page in the browser's language", () => {
     ]);
 });
 
+test("write what a page shows when its files stay away, in the person's language", () => {
+    expect([words("de"), words("ja")]).toEqual([
+        [
+            "destack-unreachable",
+            "Destack ist nicht erreichbar",
+            "Neu laden",
+            "destack-outdated",
+            "Neue Version",
+            "Neu laden",
+        ],
+        [
+            "destack-unreachable",
+            "Cannot reach Destack",
+            "Reload",
+            "destack-outdated",
+            "New version",
+            "Reload",
+        ],
+    ]);
+});
+
+/** Read the names and words of a page's templates. */
+function words(locale: "de" | "ja") {
+    const pattern = /id="(.*?)"|<h1 .*?>(.*?)<|<button>(.*?)</gu;
+
+    return [...FailurePage.templates(locale).matchAll(pattern)].map(([, ...found]) =>
+        found.find((each) => each !== undefined),
+    );
+}
+
 /** Read the refresh, role and words of a failure's page. */
 function pageOf(failure: Failure, path = "/", language = "en") {
     const request = new Request(new URL(path, "http://notes.localhost"), {

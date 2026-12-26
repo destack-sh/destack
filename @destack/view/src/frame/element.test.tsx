@@ -1,15 +1,17 @@
 import { RelationGraph } from "@destack/object";
 import { principal } from "@destack/access";
+import { OUTAGE_RETRY } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { createSignal, flush } from "../solid/reactive.ts";
+import { testWorld } from "../test/browser.ts";
 import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
@@ -167,18 +169,114 @@ test("link a mounted view's styles with CORS, for the page to read their rules",
         answers: [Response.json({ access_token: "session", head })],
         attach: async (script) => void attached.push(script),
     });
-    await expect.poll(() => attached).toEqual([head.script]);
+    await expect.poll(() => document.head.querySelectorAll("link").length).toBe(3);
 
     // read the links it added to the page
-    const links = [...document.head.querySelectorAll("link")].map((link) => ({
-        rel: link.rel,
-        href: link.href,
-        crossOrigin: link.crossOrigin,
-    }));
-    expect(links).toEqual([
+    const links = [...document.head.querySelectorAll("link")];
+    expect(
+        links.map((link) => ({ rel: link.rel, href: link.href, crossOrigin: link.crossOrigin })),
+    ).toEqual([
         { rel: "stylesheet", href: `${origin}/board.css`, crossOrigin: "anonymous" },
+        { rel: "modulepreload", href: `${origin}/board.js`, crossOrigin: "anonymous" },
         { rel: "modulepreload", href: `${origin}/chunk.js`, crossOrigin: "anonymous" },
     ]);
+
+    // import the script once every file loads
+    const before = [...attached];
+    links.forEach((link) => link.dispatchEvent(new Event("load")));
+    await expect.poll(() => attached).toEqual([head.script]);
+    expect(before).toEqual([]);
+});
+
+test("load a mounted view again after its server lost a file, without an import", async () => {
+    // lose the board's chunk while the server is down
+    const { simulation, tab } = testWorld();
+    const fetched: string[] = [];
+    let isDown = true;
+    vi.spyOn(tab.network, "fetch").mockImplementation(async (request) => {
+        fetched.push(new Request(request).url);
+        if (isDown) {
+            throw new TypeError("load failed");
+        }
+
+        return new Response("");
+    });
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const attached: string[] = [];
+    const head = {
+        script: `${origin}/board.js`,
+        stylesheets: [],
+        preloads: [`${origin}/chunk.js`],
+        context: { ...CONTEXT, view: "board" },
+    };
+    const answer = () => Response.json({ access_token: "session", head });
+    const { frame } = showBoard({
+        answers: [answer(), answer()],
+        attach: async (script) => void attached.push(script),
+    });
+    const chunk = () =>
+        document.head.querySelector<HTMLLinkElement>(`link[href="${origin}/chunk.js"]`);
+    await expect.poll(chunk).not.toBe(null);
+    chunk()?.dispatchEvent(new Event("error"));
+    await expect.poll(() => frame.wait()?.reason).toBe("MODULE_UNREACHABLE");
+    const waiting = { attached: [...attached], failure: frame.failure() };
+
+    // lose the chunk again on the next try, as WebKit does, and fetch it from the server
+    isDown = false;
+    await simulation.jump(tab.clock.now() + OUTAGE_RETRY.maximumInterval);
+    await expect.poll(chunk).not.toBe(null);
+    chunk()?.dispatchEvent(new Event("error"));
+    await expect.poll(() => fetched).toEqual([`${origin}/chunk.js`, `${origin}/chunk.js`]);
+    document.head.querySelectorAll("link").forEach((link) => link.dispatchEvent(new Event("load")));
+    await expect.poll(() => attached).toEqual([head.script]);
+    expect(waiting).toEqual({ attached: [], failure: null });
+});
+
+test("keep an app that shows while its update waits for a lost server", async () => {
+    // show the board, then lose its server before the next revision
+    const { simulation, tab } = testWorld();
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+    const attached: string[] = [];
+    const answer = (script: string, link: string) => {
+        const context = { ...CONTEXT, view: "board", link: Digest.parse(link.repeat(64)) };
+        const head = { script: `${origin}/${script}`, stylesheets: [], preloads: [], context };
+
+        return Response.json({ access_token: "session", head });
+    };
+    const lost = Response.json(Failure.http("SERVICE_UNAVAILABLE", "the server is down"), {
+        status: 503,
+    });
+    const { container, frame, revise } = showBoard({
+        answers: [answer("board.js", "a"), lost, answer("next.js", "b")],
+        attach: async (script) => void attached.push(script),
+    });
+    const load = async (script: string) => {
+        const link = () => document.head.querySelector(`link[href="${origin}/${script}"]`);
+        await expect.poll(link).not.toBe(null);
+        link()?.dispatchEvent(new Event("load"));
+        await expect.poll(() => attached.at(-1)).toBe(`${origin}/${script}`);
+    };
+    revise("revision-1");
+    await load("board.js");
+    frame.reveal();
+    flush();
+    const region = container.querySelector("[role=region]");
+    revise("revision-2");
+    await expect.poll(() => frame.wait()?.code).toBe("SERVICE_UNAVAILABLE");
+    const waiting = {
+        isShown: frame.isShown(),
+        failure: frame.failure(),
+        isSame: container.querySelector("[role=region]") === region,
+    };
+
+    // open the revision once the server is back
+    await simulation.jump(tab.clock.now() + OUTAGE_RETRY.maximumInterval);
+    await load("next.js");
+    expect({ waiting, isShown: frame.isShown(), attached }).toEqual({
+        waiting: { isShown: true, failure: null, isSame: true },
+        isShown: false,
+        attached: [`${origin}/board.js`, `${origin}/next.js`],
+    });
 });
 
 test("frame another space's view through its universe", async () => {
@@ -245,6 +343,8 @@ test("leave a mounted view in place at a revision the page cannot mount", async 
         ],
         attach: async (_script, _options, signal) => void attached.push(signal),
     });
+    await expect.poll(() => document.head.querySelector("link")).not.toBe(null);
+    document.head.querySelector("link")?.dispatchEvent(new Event("load"));
     await expect.poll(() => attached.length).toBe(1);
     revise("revision-1");
     flush();

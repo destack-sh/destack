@@ -15,6 +15,7 @@ export const LOWEST_ASSURANCE = 1;
 export type ViewState =
     | "starting"
     | "unavailable"
+    | "unreachable"
     | "not-found"
     | "forbidden"
     | "unauthorized"
@@ -36,7 +37,11 @@ const STATES: Readonly<
     },
     unavailable: {
         title: t.context("title")`Unavailable`,
-        description: t`Try again in a moment.`,
+        description: t`Destack should be back in a moment.`,
+    },
+    unreachable: {
+        title: t.context("title")`Cannot reach Destack`,
+        description: t`Check your connection.`,
     },
     "not-found": {
         title: t.context("title")`Not found`,
@@ -63,8 +68,8 @@ const STATES: Readonly<
         description: t`This version of Destack cannot run the app.`,
     },
     failed: {
-        title: t.context("title")`Error`,
-        description: t`Try again in a moment.`,
+        title: t.context("title")`Something went wrong`,
+        description: t`Destack could not finish this.`,
     },
 };
 
@@ -198,6 +203,13 @@ export const ViewState = {
         // an unavailable service names when to retry
         else if (failure.code === "SERVICE_UNAVAILABLE" && failure.retryAfter !== undefined) {
             return "starting";
+        }
+        // the page itself got no answer from its server
+        else if (
+            failure.reason === "MODULE_UNREACHABLE" ||
+            failure.reason === "FETCH_UNAVAILABLE"
+        ) {
+            return "unreachable";
         }
         // a service or a precondition waits on something else
         else if (failure.code === "SERVICE_UNAVAILABLE" || failure.code === "PRECONDITION_FAILED") {
