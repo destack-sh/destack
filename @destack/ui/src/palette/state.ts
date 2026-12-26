@@ -125,6 +125,10 @@ export interface PaletteResult {
 
 /** The shown page's entries as a search ranks them: the recent ones, then each group's. */
 export interface PaletteResults {
+    /** The page's id. */
+    readonly page: string;
+    /** The typed text. */
+    readonly text: string;
     /** The most frecent entries, listed first on an empty root search. */
     readonly recent: readonly PaletteItem[];
     /** Each group with other matching entries or a wait for them, the best title match first. */
@@ -288,10 +292,26 @@ export class PaletteState {
         await running;
     }
 
-    /** Rank the shown page's entries for the search: the recent first on an empty root search. */
-    results(): PaletteResults {
-        // rank each group's matching entries, lifting the frecent ones
+    /**
+     * Rank the shown page's entries for the search: the recent first on an empty root search.
+     *
+     * An entry that the palette ranks keeps its place while its title opens with the text.
+     */
+    results(last?: PaletteResults): PaletteResults {
+        // number the entries that a search shows already by their titles
         const search = this.command.search.search();
+        const text = this.command.search.value();
+        const page = this.page().id;
+        const isSame = !search.isEmpty && last?.text === text && last.page === page;
+        const before = isSame ? last.groups.filter(({ group }) => group.ranking !== "owner") : [];
+        const known = before
+            .flatMap(({ items }) => items)
+            .filter((item) => openingScore([item], search) > 0);
+        const places = new Map(known.map((item, index) => [item.id, index]));
+        const placeOf = (item: PaletteItem | undefined) =>
+            (item === undefined ? undefined : places.get(item.id)) ?? places.size;
+
+        // rank each group's matching entries, lifting the frecent ones
         const ranked = this.#listed().map(({ group, items }) => ({
             group,
             items: group.ranking === "owner" ? items : this.#rank(items, search),
@@ -304,18 +324,25 @@ export class PaletteState {
         const groups = ranked
             .map(({ group, items }) => ({
                 group,
-                items: items.filter((item) => !shown.has(item.id)).slice(0, limit),
+                items: items
+                    .filter((item) => !shown.has(item.id))
+                    .toSorted((left, right) => placeOf(left) - placeOf(right))
+                    .slice(0, limit),
             }))
             // show a group on the empty search while it waits for its entries
             .filter(
                 ({ group, items }) =>
                     items.length > 0 || (search.isEmpty && group.status() === "pending"),
             )
-            .map((result) => ({ result, score: openingScore(result.items, search) }))
-            .toSorted((left, right) => right.score - left.score)
+            .map((result) => ({
+                result,
+                place: placeOf(result.items[0]),
+                score: openingScore(result.items, search),
+            }))
+            .toSorted((left, right) => left.place - right.place || right.score - left.score)
             .map(({ result }) => result);
 
-        return { recent, groups };
+        return { page, text, recent, groups };
     }
 
     /** Read whether the entries of the shown groups are whole. */

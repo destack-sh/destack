@@ -122,7 +122,7 @@ const RESULTS = t.context(
 )`${plural(argument("count"), { one: "# result", other: "# results" })}`;
 
 /** The results of a palette that never opened. */
-const NONE: PaletteResults = { recent: [], groups: [] };
+const NONE: PaletteResults = { page: "", text: "", recent: [], groups: [] };
 
 /** The properties of a command palette. */
 export interface CommandPaletteProperties {
@@ -243,7 +243,7 @@ export function Palette(properties: PaletteProperties): JSX.Element {
     // rank the entries once there are any
     const isOpen = useContext(OpenContext);
     const results = createMemo<PaletteResults>((last) =>
-        isOpen() && !state.isOpening() ? state.results() : (last ?? NONE),
+        isOpen() && !state.isOpening() ? state.results(last) : (last ?? NONE),
     );
     const entries = createMemo(
         () => [...results().recent, ...results().groups.flatMap((result) => result.items)],
