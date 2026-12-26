@@ -9,6 +9,7 @@ import {
     type Timestamp,
 } from "@tufjs/models";
 import { Version } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { Target, TargetCustom } from "@destack/update/release";
 import { RepositoryConfiguration } from "./index.ts";
 import { RepositoryRenewal } from "./renewal.ts";
@@ -148,6 +149,8 @@ async function upload(
 
     // upload immutable objects a few at a time, skipping blobs the feed has at their digest
     const pending = files.filter((file) => isImmutable(file, referenced));
+    const blobs = pending.filter((path) => path.startsWith(BLOBS)).length;
+    const uploads: number[] = [];
     const uploader = async (): Promise<void> => {
         for (let path = pending.shift(); path !== undefined; path = pending.shift()) {
             const isStored = path.startsWith(BLOBS) && (await bucket.revision(path)) !== undefined;
@@ -159,10 +162,27 @@ async function upload(
                     downloadName(path),
                     true,
                 );
+                uploads.push((await bucket.environment.files.stat(join(directory, path))).size);
             }
         }
     };
-    await Promise.all(Array.from({ length: UPLOAD_CONCURRENCY }, uploader));
+    const { log, span } = TelemetryScope.of(
+        import.meta.destack.package,
+        bucket.environment.telemetry,
+    );
+    await span(
+        "platform.release.upload",
+        {},
+        () => Promise.all(Array.from({ length: UPLOAD_CONCURRENCY }, uploader)),
+        { level: "info" },
+    );
+
+    // record how much of the release the feed lacked
+    log.info("platform.release.uploaded", {
+        "platform.blob.count": blobs,
+        "platform.upload.count": uploads.length,
+        "platform.upload.bytes": uploads.reduce((total, size) => total + size, 0),
+    });
 
     // replace the mutable files at their read revisions
     for (const path of MUTABLE_FILES.filter((file) => files.includes(file))) {
