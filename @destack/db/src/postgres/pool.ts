@@ -50,9 +50,13 @@ export class PostgresPool {
     /** How long a reservation waits for an idle connection before failing, in milliseconds. */
     readonly #wait: number;
     /** The pool's connections. */
-    readonly #connections: readonly postgres.Sql[];
-    /** The connections no work has reserved. */
+    readonly #connections = new Set<postgres.Sql>();
+    /** The connections that closed, which their holders have yet to release. */
+    readonly #closed = new Set<postgres.Sql>();
+    /** The connections no work has reserved, the last used one last. */
     readonly #idle: postgres.Sql[];
+    /** Open a connection to the server, which connects at its first statement. */
+    readonly #open: () => postgres.Sql;
     /** The reservations waiting for a connection, oldest first. */
     readonly #waiters: ((sql: postgres.Sql) => void)[] = [];
     /** The world each reserved connection serves, by its scheduler, until released. */
@@ -88,16 +92,14 @@ export class PostgresPool {
         } = {},
     ) {
         // open the connections lazily, each starting with its database's defaults
-        const open = (closed?: () => void) => {
+        const open = (closed: () => void) => {
             const sql: postgres.Sql = postgres(address, {
                 max: 1,
                 // prepare named statements, as Hyperdrive's transaction pooling requires of postgres.js
                 prepare: true,
                 connection: { ...options.settings },
                 onnotice: reportNotices(environment.telemetry),
-                onclose: () => {
-                    closed?.();
-                },
+                onclose: closed,
             });
 
             // pass JSON columns' text to the server as it is, since columns encode JSON themselves
@@ -108,7 +110,12 @@ export class PostgresPool {
             return sql;
         };
         const connections = options.connections ?? POOL_CONNECTIONS;
-        this.#connections = Array.from({ length: connections }, open);
+        this.#open = () => {
+            const sql: postgres.Sql = open(() => this.#lose(sql));
+            this.#connections.add(sql);
+
+            return sql;
+        };
         this.#pool = poolName(address);
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
         this.#telemetry = environment.telemetry;
@@ -137,7 +144,7 @@ export class PostgresPool {
             unit: "{timeout}",
             attributes: named,
         });
-        this.#idle = [...this.#connections];
+        this.#idle = Array.from({ length: connections }, this.#open);
         this.listener = open(() => {
             for (const closing of this.#closings) {
                 closing();
@@ -170,6 +177,28 @@ export class PostgresPool {
         this.#connectionStates.add(1, { ...pool, "db.client.connection.state": "idle" });
     }
 
+    /**
+     * End a connection the server or the driver closed.
+     *
+     * The driver sends a client's next statement over a new connection, outside its transaction.
+     * An ended client refuses every statement, queued ones too.
+     */
+    #lose(sql: postgres.Sql): void {
+        this.#closed.add(sql);
+        sql.end({ timeout: 0 }).catch(reportError);
+    }
+
+    /** Open a connection in place of one, closing that one without a wait. */
+    #replace(sql: postgres.Sql): postgres.Sql {
+        // end the replaced one unless it closed
+        if (!this.#closed.delete(sql)) {
+            sql.end({ timeout: 0 }).catch(reportError);
+        }
+        this.#connections.delete(sql);
+
+        return this.#open();
+    }
+
     /** Give back a reserved connection to the oldest waiting reservation, else to the idle ones. */
     release(sql: postgres.Sql): void {
         // refuse a connection the pool did not reserve or took back
@@ -178,8 +207,8 @@ export class PostgresPool {
         }
         this.#release();
 
-        // hand it on
-        this.#handOn(sql);
+        // hand it on, or a new one in place of one that closed
+        this.#handOn(this.#closed.has(sql) ? this.#replace(sql) : sql);
     }
 
     /** Run work that reads and writes no table, such as a notification, in any schema. */
@@ -365,12 +394,19 @@ export class PostgresPool {
     ): Promise<postgres.Sql> {
         // take an idle connection or wait for one, counting it used
         const sql = await this.#measureWait(
-            async () => this.#idle.pop() ?? (await this.#waitReleased(environment)),
+            async () => this.#takeIdle() ?? (await this.#waitReleased(environment)),
         );
         this.#holders.set(sql, environment.scheduler);
         this.#use();
 
         return sql;
+    }
+
+    /** Take the idle connection used last, a new one in place of one that closed. */
+    #takeIdle(): postgres.Sql | undefined {
+        const sql = this.#idle.pop();
+
+        return sql !== undefined && this.#closed.has(sql) ? this.#replace(sql) : sql;
     }
 
     /** Wait for a released connection, failing once none comes within the wait. */

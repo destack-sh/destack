@@ -3,7 +3,7 @@ import type { Scheduler, WaitOptions } from "@destack/environment";
 import type postgres from "postgres";
 import type { Dialect } from "../dialect/dialect.ts";
 import { literal, quote } from "../dialect/quote.ts";
-import { DatabaseError } from "../error/error.ts";
+import { DatabaseError, isDisconnected } from "../error/error.ts";
 import type { PostgresPool } from "../postgres/pool.ts";
 import type { DriverValue } from "../table/column.ts";
 import type { SqliteConnectionClient, SqliteQueryClient, SqliteTurn } from "../sqlite/client.ts";
@@ -406,6 +406,10 @@ async function block<Value>(
     try {
         await send(statements.rollback);
     } catch (cleanup) {
+        // leave the rollback to the server where the connection closed
+        if (isDisconnected(cleanup)) {
+            throw failure;
+        }
         throw new AggregateError([failure, cleanup], "transaction and rollback failed", {
             cause: cleanup,
         });

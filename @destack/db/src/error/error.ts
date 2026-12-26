@@ -1,6 +1,13 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
 import { schema } from "@destack/schema";
 
+/** The codes PostgreSQL's driver fails statements with once their connection closed. */
+const CLOSED_CODES: ReadonlySet<string> = new Set([
+    "CONNECTION_CLOSED",
+    "CONNECTION_DESTROYED",
+    "CONNECTION_ENDED",
+]);
+
 /** The refusal of a logged write outside a transaction, as the change triggers word it. */
 const OUTSIDE_TRANSACTION =
     /a logged write of .+? runs outside a transaction: run it in a transaction/u;
@@ -177,6 +184,11 @@ export function errorCode(error: unknown): string | undefined {
     return error instanceof Error && "code" in error && typeof error.code === "string"
         ? error.code
         : undefined;
+}
+
+/** Report whether a driver failure says that its connection closed. */
+export function isDisconnected(failure: unknown): boolean {
+    return CLOSED_CODES.has(errorCode(failure) ?? "");
 }
 
 /** Report whether a failure, or one it wraps, reports a transaction already aborted. */

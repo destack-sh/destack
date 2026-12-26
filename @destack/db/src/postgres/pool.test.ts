@@ -3,9 +3,11 @@ import { expect, onTestFinished, refusal, testOn } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestDatabase } from "../test/database.ts";
 import { environmentOn } from "../test/environment.ts";
-import { PostgresSession } from "../database/session.ts";
+import { PostgresSession, type Session } from "../database/session.ts";
+import { isDisconnected } from "../error/error.ts";
 import { PostgresPool } from "./pool.ts";
-import { Uuid } from "@destack/schema";
+import { schema, Uuid } from "@destack/schema";
+import type { Socket, SocketListener } from "@destack/environment";
 import postgres from "postgres";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
@@ -138,6 +140,234 @@ onPostgresql("run every session's statements without JIT compilation", async () 
 
     expect(await session.values("SHOW jit", [])).toEqual([["off"]]);
 });
+
+onPostgresql("store nothing once the connection of a transaction closed", async () => {
+    // close the connection before the transaction begins, between two writes and before its commit
+    const { pool, relay, insert, session, rows } = await openRelayed();
+    const cuts = {
+        begin: async () => {
+            await pool.run(TIMED, answer);
+            await relay.cut();
+            await session.transaction((open) => insert(open, "begin"), WRITING);
+        },
+        between: () =>
+            session.transaction(async (open) => {
+                await insert(open, "before");
+                await relay.cut();
+                await insert(open, "after").catch(() => undefined);
+                await insert(open, "last").catch(() => undefined);
+            }, WRITING),
+        queued: () =>
+            session.transaction(async (open) => {
+                await insert(open, "before");
+                relay.silence();
+                const queued = ["first", "second", "third"].map((name) => insert(open, name));
+                await relay.cut();
+                await Promise.allSettled(queued);
+            }, WRITING),
+        commit: () =>
+            session.transaction(async (open) => {
+                await insert(open, "only");
+                await relay.cut();
+            }, WRITING),
+        savepoint: () =>
+            session.transaction(async (open) => {
+                await insert(open, "outer");
+                await open
+                    .transaction(async (nested) => {
+                        await insert(nested, "nested");
+                        await relay.cut();
+                    }, WRITING)
+                    .catch(() => undefined);
+                await insert(open, "outer again").catch(() => undefined);
+            }, WRITING),
+    };
+
+    // read each outcome with the rows another connection sees, then use the pool again
+    const seen: Record<string, unknown> = {};
+    for (const [name, run] of Object.entries(cuts)) {
+        const outcome = await run().then(
+            () => "stored",
+            (error: unknown) => (isDisconnected(error) ? "failed" : error),
+        );
+        seen[name] = [outcome, await rows(), await pool.run(TIMED, answer)];
+    }
+
+    // expect each failed without a row, and the pool usable at once
+    const nothing = ["failed", [], 1];
+    expect(seen).toEqual({
+        begin: nothing,
+        between: nothing,
+        queued: nothing,
+        commit: nothing,
+        savepoint: nothing,
+    });
+});
+
+onPostgresql("fail a transaction whose begin finds the connection silently closed", async () => {
+    // silence the open connection, begin on it, and close it while its body waits
+    const { pool, relay, insert, session, rows } = await openRelayed();
+    await pool.run(TIMED, answer);
+    relay.silence();
+    const running = session.transaction(async (open) => {
+        await insert(open, "first").catch(() => undefined);
+        await insert(open, "second");
+    }, WRITING);
+    await relay.cut();
+    const failed = await running.catch(isDisconnected);
+
+    expect([failed, await rows()]).toEqual([true, []]);
+});
+
+onPostgresql("fail a commit whose answer never came, though the server stored it", async () => {
+    // pass the commit on, but none of the server's answers
+    const { relay, insert, session, rows } = await openRelayed();
+    const running = session
+        .transaction(async (open) => {
+            await insert(open, "only");
+            relay.mute();
+        }, WRITING)
+        .then(() => "stored", isDisconnected);
+
+    // close the connection once the row is there
+    await expect.poll(rows).toEqual([["only"]]);
+    await relay.cut();
+    expect([await running, await rows()]).toEqual([true, [["only"]]]);
+});
+
+/** The world of the tests over a relay, whose time stands still. */
+const TIMED = environmentOn(new SimulatedClock(START));
+
+/** A transaction that writes. */
+const WRITING = { isReadOnly: false, isolationLevel: "read committed" } as const;
+
+/** Read one through a connection. */
+async function answer(sql: postgres.Sql): Promise<number | undefined> {
+    const [row] = await sql<{ readonly one: number }[]>`SELECT 1 AS one`;
+
+    return row?.one;
+}
+
+/** Open a pool of one connection through a relay, with a table read beside it. */
+async function openRelayed() {
+    // reach the server through a relay
+    const relay = new Relay(new URL(TestDatabase.address()));
+    const pool = new PostgresPool(await relay.address(), testHost(), { connections: 1 });
+    onTestFinished(async () => {
+        await pool.end();
+        await relay.close();
+    });
+
+    // create a table beside it
+    const direct = openPool();
+    const table = `public.pool_${Uuid.v4(TIMED.random).replaceAll("-", "")}`;
+    await direct.run(TIMED, (sql) => sql.unsafe(`CREATE TABLE ${table} (name text)`));
+    onTestFinished(async () => {
+        await direct.run(TIMED, (sql) => sql.unsafe(`DROP TABLE ${table}`));
+    });
+    const insert = async (open: Session, name: string) =>
+        void (await open.run(`INSERT INTO ${table} VALUES ($1)`, [name]));
+    const rows = async () =>
+        await direct.run(TIMED, async (sql) => [
+            ...(await sql.unsafe(`SELECT name FROM ${table} ORDER BY name`).values()),
+        ]);
+
+    const session = new PostgresSession({ pool }, "public", TIMED);
+
+    return { pool, relay, session, insert, rows };
+}
+
+/** A relay between a pool and its server. */
+class Relay {
+    /** The server. */
+    readonly #server: URL;
+    /** The listener. */
+    readonly #listener: Promise<SocketListener>;
+    /** The open connections of both sides. */
+    readonly #sockets = new Set<Socket>();
+    /** The connections to the server. */
+    readonly #answering = new Set<Socket>();
+    /** The connections that pass no more bytes. */
+    readonly #silent = new Set<Socket>();
+
+    /** Relay each connection to a server, from a free port. */
+    constructor(server: URL) {
+        const { network, server: host } = testHost();
+        this.#server = server;
+        this.#listener = host.socket({
+            hostname: "127.0.0.1",
+            port: 0,
+            accept: (near) => {
+                // connect to the server, passing the bytes both ways
+                const port = Number(server.port);
+                const far = network.connect({ hostname: server.hostname, port });
+                this.#answering.add(far);
+                this.#pass(near, far);
+                this.#pass(far, near);
+            },
+        });
+    }
+
+    /** Read the server's address through the relay. */
+    async address(): Promise<string> {
+        const { address: listening } = await this.#listener;
+        const { port } = schema.looseObject({ port: schema.number() }).parse(listening);
+        const address = new URL(this.#server);
+        address.host = `127.0.0.1:${port}`;
+
+        return address.href;
+    }
+
+    /** Pass one side's bytes to the other until either closes. */
+    #pass(from: Socket, to: Socket): void {
+        this.#sockets.add(from);
+        const passing = async () => {
+            const writer = to.writable.getWriter();
+            for await (const bytes of from.readable) {
+                if (!this.#silent.has(from)) {
+                    await writer.write(bytes);
+                }
+            }
+        };
+        passing()
+            .catch(() => undefined)
+            .then(() => this.#drop([from, to]))
+            .catch(() => undefined);
+    }
+
+    /** Close some connections. */
+    async #drop(sockets: readonly Socket[]): Promise<void> {
+        for (const socket of sockets) {
+            this.#sockets.delete(socket);
+        }
+        await Promise.allSettled(sockets.map((socket) => socket.close()));
+    }
+
+    /** Pass no more bytes of the open connections, and leave them open. */
+    silence(): void {
+        for (const socket of this.#sockets) {
+            this.#silent.add(socket);
+        }
+    }
+
+    /** Pass no more of the server's bytes on the open connections. */
+    mute(): void {
+        for (const socket of this.#answering) {
+            this.#silent.add(socket);
+        }
+    }
+
+    /** Close the open connections. */
+    async cut(): Promise<void> {
+        await this.#drop([...this.#sockets]);
+    }
+
+    /** Close the connections and the listener. */
+    async close(): Promise<void> {
+        await this.cut();
+        await (await this.#listener).stop();
+    }
+}
 
 /** Read who finishes each work in flight. */
 function kinds(pending: readonly string[]): string[] {
