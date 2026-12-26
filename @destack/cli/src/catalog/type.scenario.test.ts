@@ -699,7 +699,7 @@ Usage: destack bucket ${BUCKET} open
                                           The http metadata cache expiry
       --if-none-match <*>                 The if none match: *
       --input <json>                      The method's input as a JSON object, - for stdin, @path for a file
-      --wait                              Wait until it is current, showing what it waits on
+      --wait                              Wait until it is current, an app until it is served
 `,
         error: "",
     });

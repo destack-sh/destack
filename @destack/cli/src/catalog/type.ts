@@ -146,7 +146,7 @@ const YES_OPTION = {
 
 /** The option to wait until a controlled object is current, or gone after a delete. */
 const WAIT_OPTION = {
-    wait: { type: "boolean", description: "Wait until it is current, showing what it waits on" },
+    wait: { type: "boolean", description: "Wait until it is current, an app until it is served" },
 } as const;
 
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
@@ -381,7 +381,10 @@ export class DiscoveryType {
         // follow it through the type's replica
         const objects = await this.replica(context, remote);
 
-        return new ObjectWatch(this.type, objects, id, context);
+        // read the page it returned, such as a sign-in
+        const { data: opened } = schema.looseObject({ url: schema.httpUrl() }).safeParse(result);
+
+        return new ObjectWatch(this.type, objects, id, context, opened?.url);
     }
 
     /** Read who runs a command's action, where and when. */

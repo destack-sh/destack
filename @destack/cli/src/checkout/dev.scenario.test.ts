@@ -1,8 +1,9 @@
 import { templatesHome } from "../test/home.ts";
 import { Installation, installation } from "@destack/installation/object";
 import { checkout } from "@destack/machine/checkout";
+import { approval } from "@destack/object";
 import { join } from "node:path";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { TestWorld } from "@destack/machine/test";
@@ -90,6 +91,59 @@ test("develop a checkout", async () => {
     });
 });
 
+/** A folder whose access rules lack the reservation a space asks for. */
+const FOLDER = `import { principal, relation } from "@destack/access";
+import { space } from "@destack/account/object";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field } from "@destack/object";
+
+/** A folder. */
+export const folder = defineObject({
+    name: "folder",
+    plural: "folders",
+    title: t\`\${plural(argument("count"), { one: "folder", other: "folders" })}\`,
+    scope: space,
+    fields: { owner: field.reference(principal.user).caller() },
+    access: { permissions: { read: relation("owner") } },
+});
+`;
+
+test("report why the space refuses a build", async () => {
+    // develop a package that declares nothing
+    const world = await TestWorld.open(templatesHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.open("laptop"), world.owner, { NO_COLOR: "1" });
+    const directory = join(terminal.device.home, "notes");
+    const name = `@${terminal.computer.world.owner.handle}/notes`;
+    const made = await terminal.run(["new", name, directory, "--template", "@example/starter"]);
+    expect([made.code, made.error]).toEqual([0, ""]);
+
+    // add a type the space refuses, and export it
+    const { files } = terminal.computer.environment;
+    await files.writeTextFile(join(directory, "src/object.ts"), FOLDER);
+    const manifest = join(directory, "package.json");
+    const exported = (await files.readTextFile(manifest)).replace(
+        '"exports": {',
+        '"exports": {\n        "./object": "./src/object.ts",',
+    );
+    await files.writeTextFile(manifest, exported);
+    const source = join(directory, "src/package.ts");
+    const listed = (await files.readTextFile(source))
+        .replace("import { t }", 'import { folder } from "./object.ts";\nimport { t }')
+        .replace('color: "gray",', 'color: "gray",\n    objects: [folder],');
+    await files.writeTextFile(source, listed);
+
+    // develop it, and expect the space's refusal
+    const developed = await terminal.run(["dev", directory]);
+    const refused = terminal.computer.takeRefusals().map(([code, reason]) => [code, reason]);
+    const message =
+        "cannot wait on installation 'notes': 'ready' failed: roles cannot grant permissions of one actor: reserve 'folder.read through owner', 'folder.list through owner'";
+    expect({ code: developed.code, error: developed.error, refused }).toEqual({
+        code: 1,
+        error: `error  ${message}\n`,
+        refused: [["PRECONDITION_FAILED", "SERVING_BLOCKED"]],
+    });
+});
+
 test("wait for approval on access that a save adds", async () => {
     // develop a package that asks for nothing until it runs
     const world = await TestWorld.open(templatesHome, { localObjects: DESKTOP_OBJECTS });
@@ -122,12 +176,38 @@ test("wait for approval on access that a save adds", async () => {
         space,
     );
 
+    // read the approval it asks for
+    const { database } = await terminal.computer.machine.space(space);
+    const asked = await database
+        .snapshot()
+        .read(approval.table)
+        .findFirst({ where: { state: "requested" } });
+
     // develop it again without an answer, then answer no, then yes
     const size = { columns: 100, rows: 40 };
     const unanswered = await terminal.run(["dev", directory, "--json"]);
     const refused = await terminal.run(["dev", directory], { stdin: "no\n", terminal: size });
     const approved = await terminal.run(["dev", directory], { stdin: "yes\n", terminal: size });
     const served = await terminal.installation(id, () => true, space);
+
+    // ask for more, and reject that
+    await files.writeTextFile(
+        source,
+        asking.replace(
+            'space.permission("read")',
+            'space.permission("read"), space.permission("manage")',
+        ),
+    );
+    await terminal.installation(id, (row) => row.desired?.id !== served.desired?.id, space);
+    await terminal.run(["dev", directory, "--json"]);
+    const more = await database
+        .snapshot()
+        .read(approval.table)
+        .findFirst({ where: { state: "requested" } });
+    const decision = ["approval", present(more, "the second approval").id, "reject"];
+    const rejecting = await terminal.run(["--space", space, ...decision]);
+    const rejected = await terminal.run(["dev", directory]);
+    const refusals = terminal.computer.takeRefusals().map(([, reason]) => reason);
 
     // expect it to wait while the first build runs and serves
     expect({
@@ -145,7 +225,12 @@ test("wait for approval on access that a save adds", async () => {
     // expect the question with its step, and the installation current once approved
     const blocked =
         "cannot wait on installation 'notes': waiting for approval of 1 step, so approve it with 'destack approvals'";
-    const failure = { code: "PRECONDITION_FAILED", message: blocked, causes: [] };
+    const failure = {
+        code: "PRECONDITION_FAILED",
+        message: blocked,
+        causes: [],
+        data: { approval: asked?.id },
+    };
     const question =
         "         ?  installation 'notes' waits for approval:\n  - request read on space\nApprove it? yes/no: ";
     expect({
@@ -153,11 +238,20 @@ test("wait for approval on access that a save adds", async () => {
         refused: [refused.code, refused.error],
         approved: [approved.code, approved.error, approved.output.split("\n").at(-2)],
         progress: installation.progress(served),
+        rejecting: [rejecting.code, rejecting.error],
+        rejected: [rejected.code, rejected.error.replace(/[0-9a-f]{64}/u, "<digest>")],
+        refusals: [...new Set(refusals)],
     }).toEqual({
         unanswered: [1, `${JSON.stringify({ error: failure })}\n`],
         refused: [1, `${question}     error  ${blocked}\n`],
         approved: [0, question, "     Ready  installation 'notes'"],
         progress: "current",
+        rejecting: [0, ""],
+        rejected: [
+            1,
+            "error  cannot wait on installation 'notes': 'deployed' failed: @destack/installation PLAN_BLOCKED: cannot approve plan '<digest>': was rejected, so change the installation for another plan\n",
+        ],
+        refusals: ["PLAN_BLOCKED"],
     });
 });
 

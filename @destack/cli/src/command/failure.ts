@@ -158,6 +158,9 @@ export class CommandFailure {
                 ...(reason === undefined ? {} : { reason }),
                 message: this.message,
                 causes: this.causes,
+                ...(CliError.is(this.cause) && failure?.data !== undefined
+                    ? { data: failure.data }
+                    : {}),
             };
             const lines = [
                 terminal.event("error", "failed", reported.message),
