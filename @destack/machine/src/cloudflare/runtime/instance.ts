@@ -53,7 +53,9 @@ export interface WorkerLoader {
             readonly mainModule: string;
             readonly modules: Readonly<Record<string, { readonly js: string }>>;
             readonly env: Readonly<Record<string, unknown>>;
-            readonly globalOutbound: { readonly fetch: (request: Request) => Promise<Response> };
+            readonly globalOutbound: {
+                readonly fetch: (request: Request) => Promise<Response>;
+            } | null;
         }>,
     ) => {
         /** Read a Durable Object class the code exports. */

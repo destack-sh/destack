@@ -183,6 +183,9 @@ export async function leave(call) {
     await call("greet", { name: "Ada" });
     return "left";
 }
+export async function compute() {
+    return await fetch("https://host/anything").then(() => "sent", () => "refused");
+}
 export async function wait(call) { return await call("write", {}); }
 `;
 
@@ -215,6 +218,9 @@ test("call imports from a run", async () => {
         },
         settled: [],
     });
+
+    // send nothing from a run without imports
+    expect(await run("compute", 10_000)).toEqual({ result: "refused", settled: [] });
 
     // settle a running call before its run ends
     expect(await run("leave", 10_000)).toEqual({ result: "left", settled: ["write"] });
