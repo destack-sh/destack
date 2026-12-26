@@ -62,7 +62,7 @@ test("ask for an object one cannot see, and get it from the inbox", async () => 
     ]).toEqual([
         true,
         [fixture.space.owner.id, fixture.subject("alice").id]
-            .map((id) => [id, "bob requests access to Plan", "Can view"])
+            .map((id) => [id, "bob wants access to Plan", "Can view"])
             .toSorted(byRecipient),
         [reference, reference],
     ]);

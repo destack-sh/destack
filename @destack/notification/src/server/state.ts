@@ -60,8 +60,11 @@ const ObjectRow = schema.looseObject({
 /** A permission that ends, as people read it. */
 const ENDING = t`${argument("permission")} until ${argument("time")}`;
 
+/** The headline of a request to act on its own object, which its reason tells. */
+const QUESTION = t`${argument("title")}?`;
+
 /** How long permissions without an end hold. */
-const LASTING = t`Until you take it back`;
+const LASTING = t`Until you remove it`;
 
 /** What an access request asks for. */
 const AccessRow = schema.looseObject({
@@ -131,11 +134,15 @@ export async function tell(
     const { host, title } = await ObjectHeading.of(call, type, row);
     const [field] = host === undefined ? [] : type.text;
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
-    const asked = type.same(grantRequest)
-        ? readPermissions(call, row)
-        : type.same(accessRequest)
-          ? readAccess(row)
-          : undefined;
+    const request = type.same(grantRequest)
+        ? new GrantRequest(Table.record(grantRequest.table, row))
+        : undefined;
+    const asked =
+        request !== undefined
+            ? readPermissions(call, request)
+            : type.same(accessRequest)
+              ? readAccess(row)
+              : undefined;
     const body = (locale: Localization) => asked?.(locale) ?? passage;
 
     // tell each person, naming whoever came last and counting the others
@@ -167,6 +174,7 @@ export async function tell(
                 host: about,
                 recipients: [person],
                 reason,
+                ...(request?.isAct === true ? { title: QUESTION } : {}),
                 change: (locale) => ({ title: title(locale), text: body(locale) }),
                 count: Math.max(1, first.size),
                 ...(emoji === undefined ? {} : { emoji }),
@@ -185,11 +193,12 @@ export async function tell(
 /** Read what a grant request asks for and for how long, as people read each permission. */
 function readPermissions(
     call: MethodCall,
-    row: SelectRecord<Table>,
+    request: GrantRequest,
 ): (locale: Localization) => string {
-    // describe each permission, and see whether one has no end
-    const asked = new GrantRequest(Table.record(grantRequest.table, row)).describe(call);
-    const isLasting = asked.some(({ until }) => until === undefined);
+    // describe each permission but of an act, and see whether one has neither an end nor a condition
+    const asked = request.isAct ? [] : request.describe(call);
+    const isBound = request.row.permissions.every(({ where }) => where !== undefined);
+    const isLasting = !isBound && asked.some(({ until }) => until === undefined);
 
     return (locale) => {
         // write each permission once, with its end where it has one

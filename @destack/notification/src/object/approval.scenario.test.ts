@@ -4,13 +4,11 @@ import { principal, Role, type StepUp } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { nth, present } from "@destack/schema";
+import { nth } from "@destack/schema";
 import { draft } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
-import notificationPackage from "../package.ts";
-import { notice } from "./notice.ts";
 
-test("ask for an approval in the inbox, and approve it there", async () => {
+test("ask for an approval in the inbox until it is approved", async () => {
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
 
@@ -48,20 +46,12 @@ test("ask for an approval in the inbox, and approve it there", async () => {
             row.reason,
             row.actions.map((action) => action.title),
         ]),
-    ).toEqual([
-        [
-            fixture.subject("bob"),
-            "alice asks you to approve Plan",
-            "",
-            "requested",
-            ["Approve", "Reject"],
-        ],
-    ]);
+    ).toEqual([[fixture.subject("bob"), "alice needs your OK for Plan", "", "requested", []]]);
 
-    // approve it from the notice, which leaves
+    // approve it, which withdraws the notice
     await fixture.call(
         "bob",
-        notice.call("act", { ...scope, id: nth(waiting, 0).id, action: "approval.approve" }),
+        approval.call("approve", { ...approval.in(scope.spaceId), id: asked.id }),
     );
     await fixture.simulation.idle();
     const decided = await fixture.call(
@@ -154,41 +144,35 @@ test("approve the one asked, not one that came since", async () => {
 
         return asked.id;
     };
-    const told = async () => (await fixture.notices()).filter((row) => row.name === "approval");
+    const told = async () =>
+        (await fixture.notices()).filter((row) => row.name === "approval").map((row) => row.thread);
     const first = await ask({
         ...principal.space.reference(Scope.universe.id, scope.spaceId),
         relation: "manage",
     });
-    const [seen] = await told();
     const second = await ask(fixture.space.owner.subject, { assurance: 2 });
+    const waiting = await told();
 
-    // approve the first from its notice, once the second came
-    const act = (id: string) =>
-        fixture.space
-            .person(fixture.space.owner)
-            .client(notificationPackage)
-            .notice.act({ ...notice.in(scope.spaceId), id, action: "approval.approve" });
-    await act(present(seen, "the first notice").id);
+    // approve the first, once the second came
+    const approve = (id: string) => owner.approval.approve({ ...spaceScope, id });
+    await approve(first);
     await fixture.simulation.idle();
     const stateOf = async (id: string) => (await owner.approval.get({ ...spaceScope, id })).state;
-    const left = await told();
-    expect([await stateOf(first), await stateOf(second), left.map((row) => row.thread)]).toEqual([
-        "approved",
+    expect([waiting.toSorted(), await stateOf(first), await stateOf(second), await told()]).toEqual(
+        [[first, second].toSorted(), "approved", "requested", [second]],
+    );
+
+    // refuse the second, which asks for a stronger sign-in, and keep asking
+    const refused = await refusal(Promise.resolve(approve(second)));
+    await fixture.simulation.idle();
+    expect([refused[1], await stateOf(second), await told()]).toEqual([
+        "ASSURANCE_UNAUTHENTICATED",
         "requested",
         [second],
     ]);
-
-    // refuse the second, which asks for a stronger sign-in, and keep asking
-    const refused = await refusal(Promise.resolve(act(nth(left, 0).id)));
-    await fixture.simulation.idle();
-    expect([refused[1], await stateOf(second), (await told()).length]).toEqual([
-        "ASSURANCE_UNAUTHENTICATED",
-        "requested",
-        1,
-    ]);
 });
 
-test("ask the managers for access, and grant it from the inbox", async () => {
+test("ask the managers for access, and grant it once approved", async () => {
     // ask to edit the space's drafts as alice, whose role may ask
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
@@ -226,22 +210,19 @@ test("ask the managers for access, and grant it from the inbox", async () => {
     ).toEqual([
         [
             fixture.space.owner.subject,
-            "alice asks you to approve Publish the plan",
-            `See drafts · Change drafts until ${time} · Until you take it back`,
+            "alice needs your OK for Publish the plan",
+            `See drafts · Change drafts until ${time} · Until you remove it`,
             grantRequest.name,
         ],
     ]);
 
-    // approve it from the notice, which grants the access
+    // approve it, which grants the access
     const { owner } = fixture.space;
+    const { thread } = nth(waiting, 0);
     await fixture.space
         .person(owner)
-        .client(notificationPackage)
-        .notice.act({
-            ...notice.in(scope.spaceId),
-            id: nth(waiting, 0).id,
-            action: "approval.approve",
-        });
+        .client(objectPackage)
+        .approval.approve({ ...approval.in(scope.spaceId), id: thread });
     await fixture.simulation.idle();
     const { state } = await fixture.space
         .person(owner)

@@ -679,7 +679,7 @@ export class NotificationType {
         const { content, summary, actions, icon, interruption } = this.description;
         const { change, body, locale } = occurrence;
         const linked = Mention.link(input.parent, TITLE_LINE.plain(change.title));
-        const headline = locale.render(content.title, {
+        const headline = locale.render(input.title ?? content.title, {
             title: linked,
             actor: input.actor(locale),
             change: input.kind ?? "changed",
@@ -1161,6 +1161,8 @@ export interface NotifyInput {
     readonly recipients: readonly Subject[];
     /** Why they receive it. */
     readonly reason: Reason;
+    /** The headline in place of the notification's own. */
+    readonly title?: Message<"title" | "actor" | "change">;
     /** Render its change in a recipient's locale. */
     readonly change: (locale: Localization) => Change;
     /** The revision it is about, absent for a state. */

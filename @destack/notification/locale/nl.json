@@ -205,6 +205,11 @@
             "locations": ["src/object/thread.ts"],
             "translation": "Antwoorden"
         },
+        "1u8m9jg938dm5": {
+            "source": "Someone wants access to something you share.",
+            "locations": ["src/object/access.ts"],
+            "translation": "Iemand wil toegang tot iets dat je deelt."
+        },
         "1v24vxdbr6vz0": {
             "source": "interruption",
             "context": "label",
@@ -220,6 +225,11 @@
             ],
             "locations": ["src/object/reaction.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} reactie}} * {{{$count} reacties}}"
+        },
+        "1vu1rysvt5df6": {
+            "source": "{$title}?",
+            "locations": ["src/server/state.ts"],
+            "translation": "{$title}?"
         },
         "1vz54iur6pir8": {
             "source": "Someone comments on something you follow.",
@@ -266,6 +276,12 @@
             "locations": ["src/object/summary.ts", "src/object/thread.ts"],
             "translation": "Verzenden"
         },
+        "27pzk1pfk5lqw": {
+            "source": "Don't allow",
+            "context": "action",
+            "locations": ["src/object/access.ts"],
+            "translation": "Niet toestaan"
+        },
         "2cdoy5oi5hny": {
             "source": "Reminders",
             "context": "title",
@@ -281,12 +297,6 @@
             ],
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{melding}} * {{meldingen}}"
-        },
-        "2gmij8ln3bty1": {
-            "source": "Approvals",
-            "context": "title",
-            "locations": ["src/object/approval.ts"],
-            "translation": "Goedkeuringen"
         },
         "2h4jfrw2jbc8w": {
             "source": "before",
@@ -321,12 +331,6 @@
                 "* {{{$count} vermeldingen}}"
             ]
         },
-        "2jy5ki9a87vky": {
-            "source": "Approve",
-            "context": "action",
-            "locations": ["src/object/access.ts", "src/object/approval.ts"],
-            "translation": "Goedkeuren"
-        },
         "2lnavznz0shkm": {
             "source": "time",
             "context": "label",
@@ -339,10 +343,11 @@
             "locations": ["src/object/reminder.ts"],
             "translation": "Uitbreiden"
         },
-        "2nkmj7zq3co79": {
-            "source": "Until you take it back",
-            "locations": ["src/server/state.ts"],
-            "translation": "Totdat je het intrekt"
+        "2mcvnx54tvetb": {
+            "source": "Needs your OK",
+            "context": "title",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Heeft je akkoord nodig"
         },
         "2nymegg7hvh3t": {
             "source": "Shared with you",
@@ -350,30 +355,10 @@
             "locations": ["src/object/share.ts"],
             "translation": "Met jou gedeeld"
         },
-        "2o5kzxrdtgtco": {
-            "source": "Someone asks you to approve something.",
-            "locations": ["src/object/approval.ts"],
-            "translation": "Iemand vraagt je iets goed te keuren."
-        },
         "2omk3kqkcxkc2": {
             "source": "Applies only to this device.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Geldt alleen voor dit apparaat."
-        },
-        "2rvxgybx7r1hu": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} approval}}",
-                "* {{{$count} approvals}}"
-            ],
-            "locations": ["src/object/approval.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} goedkeuring}}",
-                "* {{{$count} goedkeuringen}}"
-            ]
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -400,6 +385,11 @@
             "source": "Was “{$title}”",
             "locations": ["src/server/notice.ts"],
             "translation": "Eerst “{$title}”"
+        },
+        "31iaxl7apyz0r": {
+            "source": "Someone needs your OK.",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Iemand heeft je akkoord nodig."
         },
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
@@ -438,16 +428,16 @@
             "locations": ["src/object/reaction.ts"],
             "translation": "{$actor} heeft gereageerd in {$title}"
         },
+        "39td2dez1i2r": {
+            "source": "Until you remove it",
+            "locations": ["src/server/state.ts"],
+            "translation": "Tot je het verwijdert"
+        },
         "3aes35ykw49rx": {
             "source": "After 15 minutes",
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Na 15 minuten"
-        },
-        "3blty6djvrdod": {
-            "source": "{$actor} requests access to {$title}",
-            "locations": ["src/object/access.ts"],
-            "translation": "{$actor} vraagt toegang tot {$title}"
         },
         "3c2ajcp6cf3ou": {
             "source": "Summaries also go to these places.",
@@ -490,6 +480,21 @@
             "locations": ["src/server/notice.ts"],
             "translation": "{$field} verwijderd"
         },
+        "3h6727b3ecn55": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} thing needs your OK}}",
+                "* {{{$count} things need your OK}}"
+            ],
+            "locations": ["src/object/approval.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} item heeft je akkoord nodig}}",
+                "* {{{$count} items hebben je akkoord nodig}}"
+            ]
+        },
         "3hlsquraqwcb8": {
             "source": "Schedule",
             "context": "action",
@@ -507,12 +512,6 @@
             "context": "title",
             "locations": ["src/object/change.ts"],
             "translation": "Wijzigingen"
-        },
-        "3j575ncxao69q": {
-            "source": "Reject",
-            "context": "action",
-            "locations": ["src/object/access.ts", "src/object/approval.ts"],
-            "translation": "Afwijzen"
         },
         "3js31jscmw91t": {
             "source": "Replies",
@@ -547,6 +546,11 @@
             "context": "title",
             "locations": ["src/object/access.ts"],
             "translation": "Toegangsverzoeken"
+        },
+        "3s8j3hc210vi2": {
+            "source": "{$actor} wants access to {$title}",
+            "locations": ["src/object/access.ts"],
+            "translation": "{$actor} wil toegang tot {$title}"
         },
         "3sejrhcy0p0lj": {
             "source": "Summary times",
@@ -596,11 +600,6 @@
             "locations": ["src/object/share.ts"],
             "translation": "{$actor} heeft {$title} met je gedeeld"
         },
-        "73fmcoxh8sqf": {
-            "source": "{$actor} asks you to approve {$title}",
-            "locations": ["src/object/approval.ts"],
-            "translation": "{$actor} vraagt je om goedkeuring: {$title}"
-        },
         "7gzit9hh5fvm": {
             "source": "Immediately",
             "context": "option",
@@ -613,11 +612,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Waarschuwen tijdens stille uren"
         },
-        "97hxo67s50zc": {
-            "source": "Someone requests access to something you share.",
-            "locations": ["src/object/access.ts"],
-            "translation": "Iemand vraagt toegang tot iets wat je deelt."
-        },
         "98jouda88jdp": {
             "source": "Archive",
             "context": "action",
@@ -629,6 +623,12 @@
             "context": "title",
             "locations": ["src/object/reaction.ts"],
             "translation": "Reacties"
+        },
+        "acscamzt2p96": {
+            "source": "Allow",
+            "context": "action",
+            "locations": ["src/object/access.ts"],
+            "translation": "Toestaan"
         },
         "ay56bf8ka9ts": {
             "source": "text",
@@ -673,12 +673,6 @@
                 "* {{{$count} wijzigingen}}"
             ]
         },
-        "l8zdpvrq6wps": {
-            "source": "anonymous",
-            "context": "label",
-            "locations": ["src/server/notice.ts"],
-            "translation": "anoniem"
-        },
         "lr8lu4757qcg": {
             "source": "Spaces shared with you",
             "context": "title",
@@ -695,12 +689,6 @@
             "source": "Your summary arrives at these times.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Je samenvatting komt op deze tijden."
-        },
-        "n394p9fnxt9x": {
-            "source": "anyone",
-            "context": "label",
-            "locations": ["src/server/notice.ts"],
-            "translation": "iedereen"
         },
         "n5wzr2pt5m9q": {
             "source": "{$actor} replied in {$title}",
@@ -722,6 +710,11 @@
             "source": "Urgent notifications come through during quiet hours.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Dringende meldingen komen door tijdens stille uren."
+        },
+        "u31lcncm8npt": {
+            "source": "{$actor} needs your OK for {$title}",
+            "locations": ["src/object/approval.ts"],
+            "translation": "{$actor} heeft je akkoord nodig voor {$title}"
         },
         "u35anx08nmcf": {
             "source": "Summary delivery",
