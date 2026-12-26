@@ -1,21 +1,12 @@
-import { REFUSAL_PROTOCOL } from "@destack/environment";
-import {
-    compareJsonSchemas,
-    type JsonSchema,
-    nth,
-    schema,
-    type SchemaComparison,
-} from "@destack/schema";
+import { compareJsonSchemas, type JsonSchema, nth, type SchemaComparison } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { CONNECTION_SCOPE_PARAMETER } from "../client/index.ts";
-import { type PayloadDescription, ProcedureDescription } from "../declare/description.ts";
-import { describeProcedures } from "../inspect/procedure.ts";
+import type { PayloadDescription, ProcedureDescription } from "../declare/description.ts";
+import { ObjectConnectionDescription, describeObjectConnection } from "../inspect/connection.ts";
 import { ProcedureMetadata } from "../procedure/procedure.ts";
-import { CONNECTION_PING, CONNECTION_PONG, STORE_FORMAT } from "./connection.ts";
-import { objectStoreProcedures } from "./replica.ts";
+import { STORE_FORMAT } from "./connection.ts";
 
 /** The directory of the store connection of each release people still run. */
 const RELEASES = new URL("../../tests/fixture/release/", import.meta.url);
@@ -23,30 +14,8 @@ const RELEASES = new URL("../../tests/fixture/release/", import.meta.url);
 /** The requests that an earlier release people run does not read, by procedure and input. */
 const UNREAD_REQUESTS: readonly string[] = [];
 
-/** A store's connection as a release describes it. */
-const Connection = schema.object({
-    /** The tag of the connection's format. */
-    format: schema.string(),
-    /** The subprotocol of a refusal. */
-    refusal: schema.string(),
-    /** The frames of a liveness probe and its answer. */
-    liveness: schema.array(schema.string()),
-    /** The query parameter of the scope a socket is confined to. */
-    scope: schema.string(),
-    /** The procedures the store answers. */
-    procedures: schema.array(ProcedureDescription),
-});
-/** A store's connection as a release describes it. */
-type Connection = schema.Infer<typeof Connection>;
-
 /** The connection this engine serves and opens. */
-const CONNECTION: Connection = {
-    format: STORE_FORMAT.tag,
-    refusal: REFUSAL_PROTOCOL,
-    liveness: [CONNECTION_PING, CONNECTION_PONG],
-    scope: CONNECTION_SCOPE_PARAMETER,
-    procedures: describeProcedures(objectStoreProcedures),
-};
+const CONNECTION = describeObjectConnection();
 
 test("talk to the stores and clients of earlier releases", async () => {
     // read each release's connection
@@ -57,7 +26,9 @@ test("talk to the stores and clients of earlier releases", async () => {
         names.map(async (name) => {
             const bytes = await files.readFile(fileURLToPath(new URL(name, RELEASES)));
 
-            return Connection.parse(JSON.parse(new TextDecoder().decode(gunzipSync(bytes))));
+            return ObjectConnectionDescription.parse(
+                JSON.parse(new TextDecoder().decode(gunzipSync(bytes))),
+            );
         }),
     );
 
@@ -84,7 +55,9 @@ test("talk to the stores and clients of earlier releases", async () => {
 });
 
 /** List how this engine's procedures differ from a release's, by procedure and payload. */
-function compareProcedures(release: Connection): { name: string; change: string }[] {
+function compareProcedures(
+    release: ObjectConnectionDescription,
+): { name: string; change: string }[] {
     // find the procedures the release lacks
     const known = new Map(release.procedures.map((each) => [each.name.join("."), each]));
     const later = CONNECTION.procedures
