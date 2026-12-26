@@ -670,7 +670,7 @@ test("wait for approval on access of a release's first package declaration", asy
 
     expect(await readHeld(fixture, id)).toEqual({
         ...waitingAt(first),
-        steps: ["add package", "request read on space"],
+        steps: ["add package 'notes'", "request read on space"],
     });
 });
 
