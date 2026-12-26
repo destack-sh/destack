@@ -336,9 +336,12 @@ const START = new RegExp(
 function rangeOf({ places }: FoldedText, start: number, length: number): SearchRange {
     // end before the next character of the text folded to others
     const last = places[start + length - 1];
-    const end = places.slice(start + length).find((place) => place !== last);
+    let end = start + length;
+    while (end < places.length && places[end] === last) {
+        end += 1;
+    }
 
-    return [places[start] ?? 0, end ?? places.at(-1) ?? 0];
+    return [places[start] ?? 0, places[end] ?? places.at(-1) ?? 0];
 }
 
 /** Join ranges that overlap, in order. */
