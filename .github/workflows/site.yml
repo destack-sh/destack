@@ -1,0 +1,54 @@
+name: Site
+
+on:
+    # deploy each push to main that passed the check workflow
+    workflow_run:
+        workflows: [Check]
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+permissions: {}
+
+env:
+    DESTACK_CACHE_DIRECTORY: ${{ github.workspace }}/target/cache
+
+jobs:
+    deploy:
+        name: Deploy site
+        if: >-
+            github.event_name == 'workflow_dispatch'
+            || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        environment: production
+        permissions:
+            contents: read
+        concurrency:
+            group: deploy-site
+            cancel-in-progress: false
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+                  # fetch every tag, as source derives its version from the last release tag
+                  fetch-depth: 0
+            - name: Set up the toolchain the site build compiles in
+              uses: ./.github/actions/setup-toolchain
+            - name: Restore the release store
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  # the whole store, without its temporary files and locks
+                  path: |
+                      target/cache/builds/v*
+                      !target/cache/builds/v*/tmp
+                      !target/cache/builds/v*/*.lock
+                  key: release-store-${{ github.event.workflow_run.head_sha || github.sha }}
+                  restore-keys: release-store-
+            - name: Deploy site
+              working-directory: "@platform/universe"
+              run: bun run src/main.ts site deploy
+              env:
+                  CLOUDFLARE_COMPANY_API_TOKEN: ${{ secrets.CLOUDFLARE_COMPANY_API_TOKEN }}
