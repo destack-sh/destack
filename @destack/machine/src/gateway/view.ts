@@ -1,7 +1,7 @@
 import { BuildBundle } from "@destack/build/bundle";
 import { copyRequest, type Telemetry } from "@destack/environment";
 import { OriginPath } from "@destack/package";
-import { BuildManifest } from "@destack/package/manifest";
+import { BuildManifest, type ViewDescription } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
@@ -89,11 +89,18 @@ export class OriginView {
         });
     }
 
-    /** Link a checkout's view to its live development module. */
-    static live(base: string, name: string): PageHead {
+    /** Link a checkout's view to its live module, over the stylesheets of its last build. */
+    async live(
+        image: Digest,
+        view: Pick<ViewDescription, "entrypoint">,
+        base: string,
+        name: string,
+    ): Promise<PageHead> {
+        const { stylesheets } = await this.head(image, view.entrypoint, base, "static");
+
         return {
             script: `${base}${OriginPath.development}/@id/${ViewEntry.entrypoint(name)}`,
-            stylesheets: [],
+            stylesheets,
             preloads: [],
         };
     }
