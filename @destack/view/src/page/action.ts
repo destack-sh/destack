@@ -3576,7 +3576,7 @@ export class ActionRegistry {
     /** Tell the person a change failed, and report a failure nothing declares. */
     fail(change: ActionChange, error: unknown): void {
         // leave a change a closing client still queues
-        if (error instanceof DOMException && error.name === "AbortError") {
+        if (Failure.isAbort(error)) {
             return;
         }
 
