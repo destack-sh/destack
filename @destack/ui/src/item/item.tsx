@@ -204,9 +204,9 @@ const styles = style.create({
         color: color.mutedForeground,
         textWrap: "balance",
     },
-    // set an inset row's words whole, and move its actions below when both do not fit on a line
+    // move an inset row's actions below its whole words, and wrap words beside media
     insetContent: {
-        flexBasis: "auto",
+        flexBasis: { default: "auto", ":is([data-slot=item-media] ~ *)": 0 },
     },
     insetDescription: {
         display: "block",
