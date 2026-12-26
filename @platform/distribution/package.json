@@ -30,6 +30,7 @@
         "miniflare": "4.20260730.0"
     },
     "dependencies": {
+        "@anthropic-ai/sandbox-runtime": "0.0.84",
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
         "@destack/bridge": "workspace:*",

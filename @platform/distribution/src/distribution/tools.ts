@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { Digest } from "@destack/schema";
+import { getApplySeccompBinaryPath } from "@anthropic-ai/sandbox-runtime/dist/sandbox/generate-seccomp-filter.js";
+import { Digest, present } from "@destack/schema";
 import { SandboxTool } from "@destack/sandbox";
 import type { Environment, HostCapability } from "@destack/environment";
 import { run } from "./command.ts";
@@ -60,4 +61,8 @@ export async function buildSandboxTools(
     await run("./configure", options, environment, source);
     await run("make", ["socat"], environment, source);
     await files.rename(join(source, "socat"), join(helpers, SandboxTool.file("socat")));
+
+    // copy the seccomp helper of the sandbox's runtime
+    const seccomp = present(getApplySeccompBinaryPath(), "the seccomp helper");
+    await files.copy(seccomp, join(helpers, SandboxTool.file("seccomp")));
 }

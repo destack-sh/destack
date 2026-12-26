@@ -1619,6 +1619,7 @@
     "@platform/distribution": {
       "name": "@platform/distribution",
       "dependencies": {
+        "@anthropic-ai/sandbox-runtime": "0.0.84",
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
         "@destack/bridge": "workspace:*",
