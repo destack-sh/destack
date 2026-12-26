@@ -155,7 +155,7 @@ export function installationServer(
                     // resolve the row its source names and pull a release it follows onto the machine
                     const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
                     const selected = new InstallationTarget(call.target, options.space);
-                    const resolved = await selected.resolve(reader);
+                    const { target: resolved, waiting } = await selected.resolve(reader);
                     const pulled = await options.space.machine.scope.span(
                         "destack.installation.pull",
                         selected.attributes,
@@ -169,6 +169,7 @@ export function installationServer(
                     return {
                         isSynced,
                         resolved: resolved === undefined ? null : { version: resolved.row.version },
+                        waiting: waiting?.decision ?? null,
                         pulled: pulled?.image ?? null,
                     };
                 },
@@ -197,7 +198,7 @@ export function installationServer(
                             ? await new InstallationTarget(call.target, options.space).select(
                                   call,
                                   resolved,
-                                  prepared.isSynced,
+                                  prepared,
                                   pending,
                               )
                             : call.target;
@@ -212,11 +213,12 @@ export function installationServer(
                         await application.reconcile(call, runs, pending);
                     }
 
-                    // record the installation planned in the same mutation
+                    // record the plan with its wait for the engine
+                    const { reason, message } = prepared.waiting ?? { reason: SYNCED, message: "" };
                     await call.observe(
                         installation,
                         call.target,
-                        { decision: { status: "true", reason: SYNCED, message: "" } },
+                        { decision: { status: "true", reason, message } },
                         PLANNED_CONDITION,
                     );
 

@@ -575,17 +575,28 @@ export class InstallationController {
         }
 
         // check moving sources even after a prior plan or failure
+        const isWaitingForEngine = planned.reason === "WaitingForEngine";
         if (row.source.kind === "channel") {
-            const followed = await snapshot.read(channel.table).findFirst({
-                where: { parent: { id: row.packageId }, name: row.source.channel },
-            });
-            if (followed !== undefined && followed.release.id !== row.version?.id) {
+            const target = new InstallationTarget(row, served);
+            const followed = await target.latestRelease(snapshot);
+            if (
+                followed !== undefined &&
+                (isWaitingForEngine
+                    ? !target.isWaitingForEngine(followed.version)
+                    : followed.id !== row.version?.id)
+            ) {
                 return true;
             }
 
             // plan again once the replica arrived without the channel
-            const target = new InstallationTarget(row, served);
             if (followed === undefined && target.isWaitingForReplica && (await target.isSynced())) {
+                return true;
+            }
+        }
+        // plan a waiting pinned release on another engine
+        else if (row.source.kind === "release") {
+            const target = new InstallationTarget(row, served);
+            if (isWaitingForEngine && !target.isWaitingForEngine(row.source.version)) {
                 return true;
             }
         }
@@ -639,6 +650,7 @@ export class InstallationController {
             return (
                 row.source.kind === "distribution" ||
                 (row.source.kind === "release" &&
+                    !isWaitingForEngine &&
                     row.conditions[DEPLOYED_CONDITION]?.reason !== "WaitingForRelease")
             );
         }
