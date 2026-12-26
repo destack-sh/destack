@@ -44,6 +44,53 @@ test("refuse frozen installs without locks", async () => {
     });
 });
 
+test("install a release without its devDependencies", async () => {
+    // write a package with a library of its own, and a sibling app only its checkout has
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-release-"));
+    const library = join(root, "library");
+    await files.mkdir(library, { recursive: true });
+    await files.writeTextFile(
+        join(library, "package.json"),
+        JSON.stringify({ name: "@ada/library", version: "1.0.0" }),
+    );
+    const manifest = {
+        name: "@ada/calendar",
+        dependencies: { "@ada/library": "link:./library" },
+        devDependencies: { "@ada/tasks": "link:../tasks" },
+    };
+    await files.writeTextFile(join(root, "package.json"), JSON.stringify(manifest));
+    const lock = {
+        lockfileVersion: 2,
+        configVersion: 1,
+        workspaces: { "": manifest },
+        packages: {
+            "@ada/library": ["@ada/library@link:./library", {}],
+            "@ada/tasks": ["@ada/tasks@link:../tasks", {}],
+        },
+    };
+    await files.writeTextFile(join(root, "bun.lock"), JSON.stringify(lock));
+
+    // install it as a release's build and as a checkout
+    const registry = new WorkspaceRegistry(() => Promise.reject(new Error("unrouted")), fetch);
+    const { signal } = new AbortController();
+    const install = (isFrozen: boolean) =>
+        Workspace.install(root, environment, { isFrozen, signal, registry });
+    const released = await install(true);
+    const installed = await files.readDirectory(join(root, "node_modules", "@ada"));
+    const [status, code] = await refusal(install(false));
+
+    // expect the release's library alone, and the checkout's install refused
+    expect({ released, installed: installed.map((entry) => entry.name), status, code }).toEqual({
+        released: join(root, "bun.lock"),
+        installed: ["library"],
+        status: "BAD_REQUEST",
+        code: "DEPENDENCY_INVALID",
+    });
+});
+
 test("resolve routed scopes from the registry", async () => {
     // serve a registry that records what Bun asks it for and has nothing
     const asked: string[] = [];

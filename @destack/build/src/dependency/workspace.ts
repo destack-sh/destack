@@ -251,6 +251,7 @@ export class Workspace {
         directory: string,
         environment: Environment<"files" | "process">,
         options: {
+            /** Whether to install a release: by its lock, without devDependencies. */
             readonly isFrozen: boolean;
             readonly signal: AbortSignal;
             /** The universe's registry, which only a bunfig routing Destack scopes asks. */
@@ -287,7 +288,9 @@ export class Workspace {
             await Workspace.#requireRouted(Workspace.#declared(manifest), scopes, registry);
         }
         const dependencies =
-            lockfile === undefined ? [] : await Workspace.#dependencies(lockfile, files);
+            lockfile === undefined
+                ? []
+                : await Workspace.#dependencies(lockfile, files, options.isFrozen);
         const scoped = dependencies.filter((dependency) =>
             scopes.some((scope) => dependency.startsWith(`${scope}/`)),
         );
@@ -323,7 +326,10 @@ export class Workspace {
                 ...(options.isFrozen ? ["--frozen-lockfile", "--prefer-offline"] : []),
             ];
         }
-        await Workspace.#run(command, root, environment, options);
+
+        // leave out the devDependencies of a release, such as the sibling apps a checkout links
+        const omitted = options.isFrozen ? ["--omit=dev"] : [];
+        await Workspace.#run([...command, ...omitted], root, environment, options);
 
         // answer the lockfile, none without dependencies
         const written = join(root, LOCKFILE);
@@ -515,7 +521,11 @@ export class Workspace {
     }
 
     /** Read the names each member of a locked workspace declares, less the members themselves. */
-    static async #dependencies(lockfile: BunLockfile, files: FileSystem): Promise<string[]> {
+    static async #dependencies(
+        lockfile: BunLockfile,
+        files: FileSystem,
+        isFrozen: boolean,
+    ): Promise<string[]> {
         const declared = await Promise.all(
             Object.keys(lockfile.workspaces).map(async (member) => {
                 const path = join(lockfile.directory, member, "package.json");
@@ -523,7 +533,7 @@ export class Workspace {
 
                 return [
                     ...Object.keys(manifest.dependencies ?? {}),
-                    ...Object.keys(manifest.devDependencies ?? {}),
+                    ...Object.keys(isFrozen ? {} : (manifest.devDependencies ?? {})),
                     ...Object.keys(manifest.optionalDependencies ?? {}),
                 ];
             }),

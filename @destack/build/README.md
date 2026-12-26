@@ -110,6 +110,7 @@ export class Workspace {
         directory: string,
         environment: Environment<"files" | "process">,
         options: {
+            /** Whether to install a release: by its lock, without devDependencies. */
             readonly isFrozen: boolean;
             readonly signal: AbortSignal;
             /** The universe's registry, which only a bunfig routing Destack scopes asks. */
