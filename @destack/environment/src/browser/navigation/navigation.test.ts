@@ -56,6 +56,31 @@ test("go back to the earlier entry and forward again, none past either end", () 
     ]);
 });
 
+test("refuse another origin, and load it as a document", () => {
+    // go to another origin in the history, which stays where it is
+    const navigation = new MemoryNavigation("https://tasks.example.test/views/all");
+    const navigate = (): unknown => {
+        try {
+            return navigation.navigate("https://home.example.test/");
+        } catch (error) {
+            return error;
+        }
+    };
+    const refused = navigate();
+    const kept = navigation.currentEntry.url;
+
+    // load it instead
+    navigation.assign("https://home.example.test/");
+    expect([refused, kept, navigation.currentEntry.url]).toEqual([
+        new DOMException(
+            "cannot navigate to 'https://home.example.test/': it is outside 'https://tasks.example.test'",
+            "SecurityError",
+        ),
+        "https://tasks.example.test/views/all",
+        "https://home.example.test/",
+    ]);
+});
+
 test("tell each load of a new document until disposed", () => {
     // assign, replace and reload, then reload once more after disposing
     const navigation = new MemoryNavigation("https://tasks.example.test/views/all");

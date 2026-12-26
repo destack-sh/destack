@@ -376,14 +376,32 @@ export class MemoryNavigation implements Navigation {
         return { ...entry, index: this.#index, previous };
     }
 
-    /** Go to a URL, adding or replacing an entry. */
+    /** Go to a URL of the current origin, adding or replacing an entry. */
     navigate(url: string, options: NavigateOptions = {}): void {
+        // refuse another origin, as the browser's history does
+        const current = new URL(this.currentEntry.url);
+        const resolved = new URL(url, current);
+        if (resolved.origin !== current.origin) {
+            throw new DOMException(
+                `cannot navigate to '${resolved.href}': it is outside '${current.origin}'`,
+                "SecurityError",
+            );
+        }
+
+        // go there
+        this.#enter(resolved.href, options);
+    }
+
+    /** Make a URL the current entry, adding or replacing an entry. */
+    #enter(url: string, options: NavigateOptions = {}): void {
         // resolve the URL against the current entry, then replace it keeping its key, or add one
         const resolved = new URL(url, this.currentEntry.url).href;
         if (options.history === "replace") {
             const { key } = this.currentEntry;
             this.#entries[this.#index] = { url: resolved, key, state: options.state };
-        } else {
+        }
+        // drop the entries ahead
+        else {
             this.#index += 1;
             const entry = { url: resolved, key: this.#key(), state: options.state };
             this.#entries.splice(this.#index, Infinity, entry);
@@ -400,13 +418,13 @@ export class MemoryNavigation implements Navigation {
 
     /** Load a URL as a new document: a new entry, recorded among the loads. */
     assign(url: string): void {
-        this.navigate(url);
+        this.#enter(url);
         this.#load();
     }
 
     /** Load a URL as a new document in place of the current entry, recorded among the loads. */
     replace(url: string): void {
-        this.navigate(url, { history: "replace" });
+        this.#enter(url, { history: "replace" });
         this.#load();
     }
 
