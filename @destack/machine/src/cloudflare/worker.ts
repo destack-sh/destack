@@ -461,8 +461,7 @@ export class PartitionObject {
     async #startSpace(space: Identifier<"space">): Promise<void> {
         // ask the space's object at the start path, as the machine's own host
         const bindings = this.#bindings;
-        const namespace = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
-        const object = namespace.get(namespace.idFromName(PartitionName.of({ space })));
+        const object = CloudflareMachine.object(bindings, PartitionName.of({ space }));
         const request = new Request(`${bindings.DESTACK_ORIGIN}${CloudflarePath.start}`, {
             method: "POST",
             headers: { [SPACE_HEADER]: space },
@@ -722,10 +721,9 @@ export class MachineWorker {
 
         // attribute the invocation to the space, and forward the request to its partition's object
         Attribution.publish({ scope: routed.space });
-        const namespace = Jurisdiction.narrow(bindings.PARTITION, bindings.DESTACK_JURISDICTION);
         const name = PartitionName.of({ space: routed.space });
 
-        return namespace.get(namespace.idFromName(name)).fetch(routed.request);
+        return CloudflareMachine.object(bindings, name).fetch(routed.request);
     }
 
     /** Read the isolate's managed machine, deriving it again after a failed derivation. */
