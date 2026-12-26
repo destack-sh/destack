@@ -1,17 +1,13 @@
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { configDefaults, type ViteUserConfig } from "vitest/config";
+import type { ViteUserConfig } from "vitest/config";
 import type { Environment, FileSystem } from "@destack/environment";
 import { PackageDefinition, TestDatabase, type TestSettings } from "@destack/package";
 import type { TransformContext } from "@destack/package/build";
 import type { PluginOption } from "vite";
 import { Resolver } from "@destack/package/resolver";
 import { present, schema, Version } from "@destack/schema";
-import {
-    defineConfiguration,
-    type ProjectConfiguration,
-    scenarioPlugin,
-} from "../config/config.ts";
+import type { defineConfiguration, ProjectConfiguration } from "../config/config.ts";
 import type { TestTier } from "../config/tier.ts";
 
 /** The directories a package's tests live in. */
@@ -249,6 +245,12 @@ export class TestPlan {
         runtime: TestRuntime = "bun",
         options: { readonly isWatch?: boolean } = {},
     ): Promise<ViteUserConfig> {
+        // load Vitest, which a plan of targets alone runs without
+        const [{ configDefaults }, { defineConfiguration, scenarioPlugin }] = await Promise.all([
+            import("vitest/config"),
+            import("../config/config.ts"),
+        ]);
+
         // play scenario modules through the test kit's drivers, refusing a package without one
         const hasModules = this.targets.some(
             (target) => target.tier === "bench" && target.kind === "bun",
