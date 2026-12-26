@@ -174,6 +174,13 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return this.phases.includes("template") && mark !== undefined && mark !== null;
     }
 
+    /** Report whether a deleted row waits for its finalizers. */
+    isDeleting(row: Readonly<Record<string, unknown>>): boolean {
+        const mark = row[MARKS.deleting];
+
+        return this.phases.includes("deleting") && mark !== undefined && mark !== null;
+    }
+
     /** Read the phase of a row, with the fields its expiry rules compare: the first it is in. */
     phase(row: Readonly<Record<string, unknown>>, now: number): ObjectPhase {
         const found = this.phases.find((phase) => this.#is(phase, row, now));
