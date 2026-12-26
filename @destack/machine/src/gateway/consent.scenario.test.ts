@@ -1,5 +1,9 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
+import { Issuer } from "@destack/account/client";
+import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
+import { TestBrowser } from "@destack/account/test";
+import { TEST_UNIVERSE } from "@destack/universe/test";
 import { accessGrant, ANONYMOUS, anyone, Role } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
@@ -19,13 +23,13 @@ import { DeviceReplica } from "@destack/object/device";
 import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { OriginPath, PackageId } from "@destack/package";
-import { Digest, nth, present, schema } from "@destack/schema";
+import { Digest, type Identifier, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
 import { TaskGroup } from "@destack/environment";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
 import { OriginCookie } from "./cookie.ts";
 import { LINK_COOKIE } from "./origin.ts";
@@ -41,6 +45,9 @@ import {
     article,
     articlesBuild,
     openHome,
+    openWork,
+    spaceOriginOf,
+    DOCUMENT,
     openShared,
     install,
     installTasks,
@@ -53,6 +60,11 @@ import {
     TestHome,
     launch,
 } from "./test/origin.ts";
+
+/** The token of a code a machine redeemed. */
+const Redeemed = schema.looseObject({
+    tokens: schema.looseObject({ accessToken: schema.string() }),
+});
 
 test("ask for consent at Home", async () => {
     // install notes in the owner's work space, and sign the person they shared it with in at its Home
@@ -131,6 +143,74 @@ test("ask for consent at Home", async () => {
         permissions: ["write", "write"],
         returned: "/editor",
         consented: [{ app: merged.packageId }],
+    });
+});
+
+test("give a foreign Home a token of its own space alone", async () => {
+    // serve a space, and sign in a browser of a person who has nothing to do with it
+    const opened = await openWork(await openHome());
+    const { world } = opened.computer;
+    const { universe } = world;
+    const stranger = await universe.signIn("stranger@example.test");
+    const environment = world.simulation.environment("browser");
+    const send = (request: Request) => environment.network.fetch(request);
+    const { issuer: address, origin: universeOrigin } = TEST_UNIVERSE;
+    const browser = new TestBrowser(address, send, "en", environment, world.simulation);
+    await browser.signIn(
+        "stranger@example.test",
+        async () => present((await universe.mail.codes()).at(-1), "the mailed code").otp,
+    );
+
+    // open its Home, noting the token its machine redeems
+    const redeemed = vi.spyOn(Issuer.prototype, "redeem");
+    onTestFinished(() => redeemed.mockRestore());
+    const origin = await spaceOriginOf(opened);
+    const listener = opened.computer.computer;
+    const first = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+    const back = await browser.navigate(header(first, "location"));
+    const cookie = firstCookie(first);
+    await listener.fetch(new Request(header(back, "location"), { headers: { cookie } }));
+    const [result] = redeemed.mock.results;
+    const { tokens } = Redeemed.parse(await result?.value);
+    const token = tokens.accessToken;
+
+    // call as the stranger with it, and exchange it for each space
+    const accounts = ObjectCollection.http(
+        accountPackage,
+        {
+            url: PackageMount.url(universeOrigin, accountPackage.id),
+            headers: { authorization: `Bearer ${token}` },
+            fetch: send,
+        },
+        environment,
+    );
+    const issuer = new Issuer(address, send, environment, new Bookmark());
+    const exchange = (partition: Identifier<"space">) =>
+        issuer.exchange({ token, type: ACCESS_TOKEN_TYPE }, objectPackage.id, { partition });
+    const attempts = {
+        accounts: () => accounts.account.findMany({ scope: stranger.id }),
+        rename: () => accounts.user.update({ id: stranger.id, name: "Taken" }),
+        clients: () => accounts.client.findMany({ scope: stranger.id }),
+        spaces: () => accounts.space.findMany({ scope: stranger.account }),
+        unbound: () => issuer.exchange({ token, type: ACCESS_TOKEN_TYPE }, objectPackage.id, {}),
+        home: () => exchange(stranger.home),
+        own: () => exchange(opened.spaceId),
+    };
+    const outcomes: Record<string, unknown> = {};
+    for (const [name, attempt] of Object.entries(attempts)) {
+        const outcome = await refusal(Promise.resolve(attempt()));
+        outcomes[name] = outcome === "done" ? outcome : outcome[1];
+    }
+
+    // expect the machine to reach its own space alone
+    expect(outcomes).toEqual({
+        accounts: "TOKEN_UNAUTHENTICATED",
+        rename: "TOKEN_UNAUTHENTICATED",
+        clients: "TOKEN_UNAUTHENTICATED",
+        spaces: "TOKEN_UNAUTHENTICATED",
+        unbound: "CLIENT_INVALID",
+        home: "CLIENT_INVALID",
+        own: "done",
     });
 });
 

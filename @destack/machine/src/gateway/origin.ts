@@ -1116,6 +1116,7 @@ export class Origin {
         // read the person's sign-in session
         const verified = await machine.verifier.verify(signedIn.tokens.accessToken, {
             audience: accountPackage.id,
+            partition: this.#space.id,
             now: environment.clock.now(),
         });
         const person: VisitorPerson = {

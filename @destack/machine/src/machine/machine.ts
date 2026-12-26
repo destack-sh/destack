@@ -70,7 +70,13 @@ import {
     TunnelClient,
     type TunnelStatus,
 } from "@destack/tunnel";
-import { Bearer, type PartitionId, SPACE_KEY, TokenVerifier } from "@destack/access/token";
+import {
+    ANY_PARTITION,
+    Bearer,
+    type PartitionId,
+    SPACE_KEY,
+    TokenVerifier,
+} from "@destack/access/token";
 import { ReplicaSet, Scope, type Publisher, type Subject } from "@destack/sync";
 import { type EphemeralHost, HibernationHost, type SocketDelivery } from "@destack/object/workload";
 import { ProcessRelay, Tunnel } from "@destack/relay/server";
@@ -925,6 +931,7 @@ export class Machine {
         // verify the token toward the package or RFC 8707 resource
         const verified = await this.verifier.authenticate(request, {
             audience,
+            partition: ANY_PARTITION,
             now: this.clock.now(),
             ...(resource === undefined ? {} : { resource }),
         });

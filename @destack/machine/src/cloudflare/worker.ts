@@ -1,6 +1,6 @@
 import { Health } from "@destack/object/server";
 import { OtlpExporter } from "@destack/telemetry/otlp";
-import { Bearer } from "@destack/access/token";
+import { ANY_PARTITION, Bearer } from "@destack/access/token";
 import { CloudflareMachine, type MachineBindings } from "./machine.ts";
 import { CLOUD_RUNTIMES } from "@destack/package/runtime";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
@@ -573,6 +573,7 @@ export class PartitionObject {
                     verifier,
                     {
                         audience,
+                        ...(partition === undefined ? {} : { partition: ANY_PARTITION }),
                         now: cloud.environment.clock.now(),
                         ...(resource === undefined ? {} : { resource }),
                     },

@@ -1,3 +1,4 @@
+import { ANY_PARTITION } from "@destack/access/token";
 import { ObjectListing } from "./listing.ts";
 import {
     Installation,
@@ -1521,6 +1522,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 machine.verifier,
                 {
                     audience,
+                    ...(partition === undefined ? {} : { partition: ANY_PARTITION }),
                     now: machine.clock.now(),
                     ...(resource === undefined ? {} : { resource }),
                 },

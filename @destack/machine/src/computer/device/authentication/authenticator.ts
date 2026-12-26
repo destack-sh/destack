@@ -195,18 +195,13 @@ export class Authenticator {
         // require a space's token bound to it, or to the account the space is the home of
         else if (
             credential.scope !== undefined &&
-            credential.kind !== "installation" &&
             partition !== undefined &&
             space.identifies(partition)
         ) {
             (await this.#machine.space(space.identifier(partition))).requirePartition(verified);
         }
         // require a machine's or a device's token bound to it
-        else if (
-            credential.scope !== undefined &&
-            credential.kind !== "installation" &&
-            credential.scope !== partition
-        ) {
+        else if (credential.scope !== undefined && credential.scope !== partition) {
             throw MachineError.of(
                 "PARTITION_TOKEN_DENIED",
                 "universe token is forbidden: bound to another partition",
