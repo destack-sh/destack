@@ -18,6 +18,7 @@ import {
     type MethodCallOf,
     ObjectController,
     type ObjectControllerSet,
+    ObjectDescription,
     ObjectHeading,
     type ObjectType,
     type ResultOf,
@@ -196,7 +197,9 @@ function readPermissions(
     request: GrantRequest,
 ): (locale: Localization) => string {
     // describe each permission but of an act, and see whether one has neither an end nor a condition
-    const asked = request.isAct ? [] : request.describe(call);
+    const asked = request.isAct
+        ? []
+        : request.row.permissions.map((entry) => ObjectDescription.asked(entry, call));
     const isBound = request.row.permissions.every(({ where }) => where !== undefined);
     const isLasting = !isBound && asked.some(({ until }) => until === undefined);
 
