@@ -86,6 +86,9 @@ await write({ result: (await exported(...input, call)) ?? null });
 process.exit(0);
 `;
 
+/** A place in the code within the errors of a run, such as "at list (server.js:3:9)". */
+const FRAME = /^\s+at (?:async )?[\w.<> ]*\(?[^\s()]+:\d+:\d+\)?$/u;
+
 /** A line of a sandboxed run: a call of an import, or its result. */
 const RunLine = schema.union([
     schema.object({
@@ -494,6 +497,10 @@ export class BunRuntime implements Runtime {
             // refuse one that ended early, by the limit it exceeds or by its exit
             run.signal.throwIfAborted();
             if (exit.code !== 0 || result === undefined) {
+                this.#scope.log.warn("destack.run.failed", {
+                    "destack.run.export": name,
+                    "code.stacktrace": BunRuntime.#frames(errors, layout.build),
+                });
                 throw MachineError.of(
                     "RUNTIME_UNREACHABLE",
                     `could not run '${name}' of '${module}': exit ${exit.signal ?? exit.code} '${errors.trim()}'`,
@@ -506,6 +513,15 @@ export class BunRuntime implements Runtime {
             run.signal.removeEventListener("abort", end);
             await kill();
         }
+    }
+
+    /** List the places in a build that an error passed, without its message. */
+    static #frames(errors: string, build: string): string {
+        return errors
+            .split("\n")
+            .filter((line) => FRAME.test(line))
+            .map((line) => line.trim().replaceAll(`${build}/`, ""))
+            .join("\n");
     }
 
     /** Run a sandboxed run's calls until its end, with its result and lost outcomes. */

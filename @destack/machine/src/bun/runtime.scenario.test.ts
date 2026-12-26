@@ -332,7 +332,8 @@ const RUNS_PATH = "bun/index.js";
 /** Serve a build whose exports call imports, each run in a sandbox. */
 async function openRuns() {
     // keep the builds in a store
-    const world = testSimulation().environment("runtime");
+    const simulation = testSimulation();
+    const world = simulation.environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
     onTestFinished(() => world.files.remove(directory, { recursive: true }));
     const packages = await testStore(world);
@@ -413,6 +414,7 @@ async function openRuns() {
         export async function crowd(call) {
             return await Promise.all(Array.from({ length: 40 }, () => call("count", {})));
         }
+        export async function misread() { throw new TypeError("cannot read 'Dentist on Monday'"); }
         export async function shout() { process.stdout.write("hello\\n"); return null; }
         export async function flood() {
             for (;;) { await new Promise((resolve) => process.stdout.write("x".repeat(1024 * 1024), resolve)); }
@@ -443,6 +445,7 @@ async function openRuns() {
     onTestFinished(() => runtime.close());
 
     return {
+        simulation,
         world,
         run: async (
             name: string,
@@ -533,6 +536,25 @@ test("end a run that calls or writes without end, or writes over its calls", asy
             "module of 'shout' is invalid: must not write to its standard output",
         ],
     ]);
+});
+
+test("log where a run failed, without its message", async () => {
+    // fail with a message that has content
+    const { simulation, run } = await openRuns();
+    const [code, reason] = await refusal(run("misread"));
+    const { logs } = simulation.telemetry;
+    const failed = logs.filter(({ eventName }) => eventName === "destack.run.failed");
+
+    expect({ code, reason, logged: failed.map(({ attributes }) => attributes) }).toEqual({
+        code: "BAD_GATEWAY",
+        reason: "RUNTIME_UNREACHABLE",
+        logged: [
+            {
+                "destack.run.export": "misread",
+                "code.stacktrace": "at misread (bun/index.js:24:53)\nat [eval]:33:30",
+            },
+        ],
+    });
 });
 
 test("settle a call before its run ends", async () => {
