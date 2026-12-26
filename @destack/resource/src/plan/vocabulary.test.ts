@@ -38,7 +38,7 @@ test("advance a vocabulary", () => {
             action: "delete",
             risk: "backward-incompatible",
             target: "object/note/relation/editor",
-            detail: "remove: data stored under it no longer applies",
+            detail: "remove: data stored under it stays, unused",
         },
     ]);
     const second = Vocabulary.advance(

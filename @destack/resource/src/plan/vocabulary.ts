@@ -53,7 +53,7 @@ function plan(
     // remove the terms the release no longer declares
     for (const [term, entry] of Object.entries(vocabulary)) {
         if (entry.removed === undefined && !declared.has(term)) {
-            const detail = "remove: data stored under it no longer applies";
+            const detail = "remove: data stored under it stays, unused";
             steps.push({ action: "delete", target: term, risk: "backward-incompatible", detail });
         }
     }
