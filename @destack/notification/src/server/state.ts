@@ -1,4 +1,4 @@
-import { GrantPermission, principal, Role, type RoleName } from "@destack/access";
+import { principal, Role, type RoleName } from "@destack/access";
 import {
     Condition,
     type JsonCondition,
@@ -13,11 +13,12 @@ import { argument, type Localization, type Message, plural, t } from "@destack/l
 import {
     accessRequest,
     grantRequest,
+    GrantRequest,
     type MethodCall,
     type MethodCallOf,
     ObjectController,
     type ObjectControllerSet,
-    ObjectDescription,
+    ObjectHeading,
     type ObjectType,
     type ResultOf,
 } from "@destack/object";
@@ -33,7 +34,7 @@ import {
 import { notice } from "../object/notice.ts";
 import { Recipient } from "../message/recipient.ts";
 import type { Reason } from "../object/subscription.ts";
-import { readHost, readHeading, readPassage, readTitle } from "./notice.ts";
+import { readPassage } from "./notice.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** The people read at once, a page of the lookup of who has a permission. */
@@ -61,12 +62,6 @@ const ENDING = t`${argument("permission")} until ${argument("time")}`;
 
 /** How long permissions without an end hold. */
 const LASTING = t`Until you take it back`;
-
-/** What a grant request asks for. */
-const GrantRow = schema.looseObject({
-    /** The permissions. */
-    permissions: schema.array(GrantPermission.schema),
-});
 
 /** What an access request asks for. */
 const AccessRow = schema.looseObject({
@@ -132,8 +127,8 @@ export async function tell(
 
     // read what every notice of it says
     const { type, row, source, parent } = found;
-    const about = state.parent === undefined ? await readHost(call, type, row) : parent;
-    const { host, title } = await readHeading(call, type, row);
+    const about = state.parent === undefined ? await ObjectHeading.host(call, type, row) : parent;
+    const { host, title } = await ObjectHeading.of(call, type, row);
     const [field] = host === undefined ? [] : type.text;
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
     const asked = type.same(grantRequest)
@@ -158,7 +153,8 @@ export async function tell(
         const last = [...first.values()].at(-1);
         const by = state.rows === undefined ? creatorOf(type, row) : last?.by;
         const actor = by ?? Subject.object(call.caller.subject);
-        const named = by === undefined ? "" : Mention.link(by, await readTitle(call, by));
+        const named =
+            by === undefined ? "" : Mention.link(by, await ObjectHeading.principal(call, by));
         const others = first.size - 1;
         const marked = state.rows?.emoji;
         const emoji =
@@ -192,17 +188,7 @@ function readPermissions(
     row: SelectRecord<Table>,
 ): (locale: Localization) => string {
     // describe each permission, and see whether one has no end
-    const { permissions } = GrantRow.parse(row);
-    const asked = permissions.map(({ permission, until }) => {
-        // describe it by its type, else by its name
-        const description = ObjectDescription.explain(permission, (reference) => {
-            const type = call.type(reference);
-
-            return type === undefined ? undefined : ObjectDescription.of(type);
-        });
-
-        return { description: description ?? GrantPermission.name(permission), until };
-    });
+    const asked = new GrantRequest(Table.record(grantRequest.table, row)).describe(call);
     const isLasting = asked.some(({ until }) => until === undefined);
 
     return (locale) => {

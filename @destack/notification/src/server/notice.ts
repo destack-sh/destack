@@ -1,12 +1,12 @@
-import { Contact, type RoleName, principal, Role } from "@destack/access";
-import { Row, type SelectRecord, Table, TABLE } from "@destack/db";
-import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { Role, type RoleName } from "@destack/access";
+import { TABLE } from "@destack/db";
+import { argument, type Localization, type Message, t } from "@destack/locale";
 import {
     Chunk,
     type MethodCall,
     type MethodCallOf,
-    ObjectAppearance,
     ObjectError,
+    ObjectHeading,
     type ObjectServer,
     type ObjectType,
     Property,
@@ -16,7 +16,7 @@ import {
     textChunk,
 } from "@destack/object";
 import { InlineIcon, Mention } from "@destack/object/markdown";
-import { type JsonObject, PlainDate, present, schema } from "@destack/schema";
+import { PlainDate, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { notice, type Position } from "../object/notice.ts";
 import { reminder } from "../object/reminder.ts";
@@ -169,7 +169,7 @@ async function notify(
     }
 
     // wait for the profile
-    const actorTitle = await findTitle(call, author);
+    const actorTitle = await ObjectHeading.findPrincipal(call, author);
     if (actorTitle === undefined) {
         return { isWaiting: true };
     }
@@ -189,10 +189,10 @@ async function notify(
 
     // read how the object is titled
     const record = type.table[TABLE].encode(row);
-    const { host, title } = await readHeading(call, type, row);
+    const { host, title } = await ObjectHeading.of(call, type, row);
 
     // find the object it is about
-    const about = await readHost(call, type, row);
+    const about = await ObjectHeading.host(call, type, row);
 
     // render when a reminder's object starts, and the lines
     const date = type.same(reminder) ? PlainDate.nullable().parse(record["date"] ?? null) : null;
@@ -222,7 +222,8 @@ async function notify(
     const titles = new Map(
         await Promise.all(
             subjects.map(
-                async (subject) => [Subject.key(subject), await readTitle(call, subject)] as const,
+                async (subject) =>
+                    [Subject.key(subject), await ObjectHeading.principal(call, subject)] as const,
             ),
         ),
     );
@@ -385,57 +386,6 @@ async function notify(
     return {};
 }
 
-/** Read how an object is titled: by itself, else by its parent, as a comment is by its page. */
-export async function readHeading(
-    call: MethodCall,
-    type: ObjectType,
-    row: SelectRecord<Table>,
-): Promise<{
-    readonly host: Awaited<ReturnType<typeof readObject>> | undefined;
-    readonly title: (locale: Localization) => string;
-}> {
-    // read the host of an untitled object under a parent
-    const record = type.table[TABLE].encode(row);
-    const parent = readAbout(type, row);
-    const isHosted =
-        parent !== undefined &&
-        ObjectAppearance.titled(type, record, SOURCE_LOCALIZATION) === undefined;
-    const host = isHosted
-        ? await readObject(
-              call,
-              ObjectReference.parse(Object.assign({ scope: call.scope }, parent)),
-          )
-        : undefined;
-
-    // title one that has a title itself, else its parent
-    const { type: titled, record: shown } = host ?? { type, record };
-
-    return { host, title: (locale) => ObjectAppearance.title(titled, shown, locale) };
-}
-
-/** Read an object's type, its stored row and its field values in the space. */
-async function readObject(
-    call: MethodCall,
-    reference: ObjectReference,
-): Promise<{
-    readonly type: ObjectType;
-    readonly record: JsonObject;
-    readonly values: JsonObject;
-}> {
-    // read its type in the space, then its row
-    const type = call.requireType(reference);
-    const row = present(
-        await call.read(type.table).findFirst({ where: { id: reference.id } }),
-        `the object '${reference.id}'`,
-    );
-
-    return {
-        type,
-        record: type.table[TABLE].encode(row),
-        values: Table.json(type.table, Row.parse(row)),
-    };
-}
-
 /** Read the start of an object's text, its mentions by their subjects' titles, empty if guarded. */
 export async function readPassage(
     call: MethodCall,
@@ -468,7 +418,7 @@ export async function readPassage(
             else {
                 return subject === undefined
                     ? { text: "" }
-                    : { text: `@${await readTitle(call, subject)}`, subject };
+                    : { text: `@${await ObjectHeading.principal(call, subject)}`, subject };
             }
         }),
     );
@@ -487,74 +437,4 @@ export async function readPassage(
     }
 
     return passage.join("");
-}
-
-/** Read the object a row is about: its parent, else the object its title refers to. */
-function readAbout(type: ObjectType, row: SelectRecord<Table>): object | undefined {
-    // take the parent of a nested type first
-    const record = Table.record(type.table, row);
-    const { title } = type.presentation;
-    const parent = type.parent === undefined ? undefined : record["parent"];
-    const about = parent ?? (title === undefined ? undefined : record[title]);
-
-    return typeof about === "object" && about !== null && "type" in about ? about : undefined;
-}
-
-/** Read the nearest object from a row up that is not attached to another. */
-export async function readHost(
-    call: MethodCall,
-    type: ObjectType,
-    row: SelectRecord<Table>,
-): Promise<ObjectReference> {
-    // stop at an object that is no attachment, such as the page of a comment
-    const { id } = Table.record(type.table, row);
-    const parent = readAbout(type, row);
-    if (parent === undefined || (type.parent !== undefined && !type.isAttachment)) {
-        return type.reference(call.scope, schema.string().parse(id));
-    }
-
-    // go on from the object it is attached to, or stop once that left
-    const host = ObjectReference.parse(Object.assign({ scope: call.scope }, parent));
-    const outer = call.requireType(host);
-    const found = await call.read(outer.table).findFirst({ where: { id: host.id } });
-
-    return found === undefined ? host : await readHost(call, outer, found);
-}
-
-/** Read a principal's title, refusing one whose row has yet to arrive. */
-export async function readTitle(call: MethodCall, subject: Subject): Promise<string> {
-    const title = await findTitle(call, subject);
-    if (title === undefined) {
-        throw ObjectError.of(
-            "REPLICA_UNAVAILABLE",
-            `principal '${subject.id}' is unavailable: its row has not replicated yet`,
-        );
-    }
-
-    return title;
-}
-
-/** Read a principal's title from its row, or name one without a row, absent before it arrives. */
-async function findTitle(call: MethodCall, subject: Subject): Promise<string | undefined> {
-    // name a caller without identity
-    if (principal.anonymous.is(subject)) {
-        return SOURCE_LOCALIZATION.render(t.context("label")`anonymous`);
-    }
-    // name every caller of a kind as anyone
-    else if (Subject.isWildcard(subject)) {
-        return SOURCE_LOCALIZATION.render(t.context("label")`anyone`);
-    }
-    // name a contact by its address
-    else if (principal.contact.is(subject)) {
-        return Contact.read(subject.id).address;
-    }
-
-    // read its row
-    const reference = Subject.object(subject);
-    const type = call.requireType(reference);
-    const row = await call.read(type.table).findFirst({ where: { id: reference.id } });
-
-    return row === undefined
-        ? undefined
-        : ObjectAppearance.title(type, type.table[TABLE].encode(row), SOURCE_LOCALIZATION);
 }
