@@ -40,7 +40,6 @@ target/
 **/target/
 !client/typescript/src/_generated/repository/config/target/
 !client/typescript/src/_generated/repository/config/target/**
-Cargo.lock
 *.trace
 
 # Tauri generated schemas
