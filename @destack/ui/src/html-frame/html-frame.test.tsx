@@ -12,15 +12,18 @@ test("take only reports of the frame, in its shape and range", () => {
     flush();
     const frame = container.querySelector("iframe");
     const heights = [
-        { source: frame?.contentWindow, data: { height: 120, isHeld: false } },
-        { source: window, data: { height: 500, isHeld: false } },
-        { source: null, data: { height: 500, isHeld: false } },
-        { source: frame?.contentWindow, data: { height: 50_001, isHeld: false } },
-        { source: frame?.contentWindow, data: { height: -1, isHeld: false } },
-        { source: frame?.contentWindow, data: { height: Number.POSITIVE_INFINITY, isHeld: false } },
-        { source: frame?.contentWindow, data: { height: "500", isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: 120, isHeld: false } },
+        { source: window, data: { kind: "size", height: 500, isHeld: false } },
+        { source: null, data: { kind: "size", height: 500, isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: 50_001, isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: -1, isHeld: false } },
+        {
+            source: frame?.contentWindow,
+            data: { kind: "size", height: Number.POSITIVE_INFINITY, isHeld: false },
+        },
+        { source: frame?.contentWindow, data: { kind: "size", height: "500", isHeld: false } },
         { source: frame?.contentWindow, data: "500" },
-        { source: frame?.contentWindow, data: { height: 200, isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: 200, isHeld: false } },
     ].map(({ source, data }) => {
         window.dispatchEvent(new MessageEvent("message", { source: source ?? null, data }));
         flush();
@@ -46,7 +49,7 @@ test("load remote pictures once asked, with a new nonce", () => {
     window.dispatchEvent(
         new MessageEvent("message", {
             source: frame?.contentWindow ?? null,
-            data: { height: 20, isHeld: true },
+            data: { kind: "size", height: 20, isHeld: true },
         }),
     );
     flush();

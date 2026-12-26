@@ -19,6 +19,29 @@ export const htmlFrameHoldPictures = defineScenario({
     when: [{ wait: 300, then: [{ count: { text: "Pictures are not loaded." }, is: 1 }] }],
 });
 
+/** Give the keyboard back to the page after a click, but not while text is selected. */
+export const htmlFrameRelease = defineScenario({
+    of: HtmlFrame,
+    interaction: viewInteraction,
+    name: "release",
+    from: htmlFrameNewsletter,
+    parameters: {},
+    when: [
+        // click beside the words
+        { pointerMove: FRAME, position: { x: 300, y: 20 } },
+        { pointerDown: {} },
+        { pointerUp: {} },
+        { wait: 300, then: [{ focused: {}, is: null }] },
+
+        // select a part of the title
+        { pointerMove: FRAME, position: { x: 80, y: 82 } },
+        { pointerDown: {} },
+        { pointerMove: FRAME, position: { x: 260, y: 82 } },
+        { pointerUp: {} },
+        { wait: 300, then: [{ focused: {}, is: "The autumn paper list" }] },
+    ],
+});
+
 /** Run nothing of a hostile text, not on a click either, and set each link's tab and title. */
 export const htmlFrameRefuse = defineScenario({
     of: HtmlFrame,

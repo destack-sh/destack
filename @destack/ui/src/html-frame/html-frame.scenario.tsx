@@ -27,7 +27,7 @@ a { display: block; height: 30px; } a:not([target="_blank"]), a:not([title]) { h
 <a href="https://hostile.example/bank" target="_top">https://bank.example</a>
 <form action="https://hostile.example/form"><button style="display: block; height: 30px">Send</button></form>
 <img src="x" onerror="${ATTACK}">
-<img src="${PIXEL}" onload="parent.postMessage({ height: 9000, isHeld: false }, '*')">
+<img src="${PIXEL}" onload="parent.postMessage({ kind: 'size', height: 9000, isHeld: false }, '*')">
 <iframe srcdoc="<script>parent.${ATTACK}</script>"></iframe>
 <svg width="10" height="10" onload="${ATTACK}"><script>${ATTACK}</script></svg>`;
 

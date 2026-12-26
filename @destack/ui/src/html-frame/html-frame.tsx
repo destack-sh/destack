@@ -60,13 +60,17 @@ export function HtmlFrame(properties: {
     );
 
     // take the reports of this frame alone
-    const [report, setReport] = createSignal<HtmlReport>({ height: 0, isHeld: false });
+    const [report, setReport] = createSignal({ height: 0, isHeld: false });
     let frame: HTMLIFrameElement | undefined;
     const receive = (event: MessageEvent) => {
         if (event.source !== null && event.source === frame?.contentWindow) {
             const parsed = HtmlReport.safeParse(event.data);
-            if (parsed.success) {
+            if (parsed.data?.kind === "size") {
                 setReport(parsed.data);
+            }
+            // take the keyboard back for the page's shortcuts
+            else if (parsed.data?.kind === "release") {
+                frame.blur();
             }
         }
     };

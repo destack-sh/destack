@@ -21,12 +21,20 @@ const ACTIVE = [
 ].join(",");
 
 /** What a frame of foreign HTML tells its page. */
-export const HtmlReport = schema.object({
-    /** The height of the text in CSS pixels. */
-    height: schema.number().int().min(0).max(MAX_HEIGHT),
-    /** Whether the frame held back a remote picture. */
-    isHeld: schema.boolean(),
-});
+export const HtmlReport = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** The text has another size, or held back a picture. */
+        kind: schema.literal("size"),
+        /** The height of the text in CSS pixels. */
+        height: schema.number().int().min(0).max(MAX_HEIGHT),
+        /** Whether the frame held back a remote picture. */
+        isHeld: schema.boolean(),
+    }),
+    schema.object({
+        /** The person clicked without selecting text, so the page takes the keyboard back. */
+        kind: schema.literal("release"),
+    }),
+]);
 
 /** What a frame of foreign HTML tells its page. */
 export type HtmlReport = schema.Infer<typeof HtmlReport>;
@@ -72,12 +80,19 @@ const report = () => {
         return;
     }
     height = measure();
-    parent.postMessage({ height: Math.min(height, ${String(MAX_HEIGHT)}), isHeld }, "*");
+    parent.postMessage({ kind: "size", height: Math.min(height, ${String(MAX_HEIGHT)}), isHeld }, "*");
 };
 addEventListener("securitypolicyviolation", ({ effectiveDirective }) => {
     if (effectiveDirective === "img-src" && !isHeld) {
         isHeld = true;
         report();
+    }
+});
+
+// give the keyboard back after a click, leaving it for a selection to copy
+addEventListener("click", () => {
+    if (getSelection().isCollapsed) {
+        parent.postMessage({ kind: "release" }, "*");
     }
 });
 
