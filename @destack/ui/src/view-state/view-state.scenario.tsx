@@ -2,6 +2,7 @@ import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
+import { ViewError } from "@destack/view/error";
 import { PageErrored, ViewErrored, ViewLoading } from "./view-state.tsx";
 
 /** The styles of the scenarios: the room of a whole page. */
@@ -24,6 +25,36 @@ export const pageErroredStarting = defineScenario({
                             retryAfter: 60_000,
                         },
                     ),
+                )}
+                retry={() => {}}
+            />
+        </div>
+    ),
+});
+
+/** A page that broke, with a reload. */
+export const pageErroredFailed = defineScenario({
+    of: PageErrored,
+    name: "failed",
+    render: () => (
+        <div {...style.attrs(styles.page)}>
+            <PageErrored
+                failure={Failure.http("INTERNAL_SERVER_ERROR", "internal server error")}
+                retry={() => {}}
+            />
+        </div>
+    ),
+});
+
+/** A page whose files did not load. */
+export const pageErroredUnreachable = defineScenario({
+    of: PageErrored,
+    name: "unreachable",
+    render: () => (
+        <div {...style.attrs(styles.page)}>
+            <PageErrored
+                failure={Failure.of(
+                    ViewError.of("MODULE_UNREACHABLE", "could not load '/board.js'"),
                 )}
                 retry={() => {}}
             />

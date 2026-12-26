@@ -153,6 +153,7 @@ function showBoard(
                                 () => "expanded",
                                 () => 0,
                             ),
+                            testBrowser(),
                         )
                     }
                 >
@@ -280,7 +281,7 @@ test("load an app again once its first release arrives", async () => {
         undefined,
         installation,
     );
-    await expect.poll(() => frame.failure()?.reason).toBe("RELEASE_UNAVAILABLE");
+    await expect.poll(() => frame.wait()?.reason).toBe("RELEASE_UNAVAILABLE");
 
     // apply the installation's first revision, asking the page's origin again
     setInstallation({ trust: "trusted", revision: "installation-revision-1" });

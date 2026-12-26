@@ -117,6 +117,7 @@
             "context": "title",
             "locations": [
                 "src/frame/frame.browser.scenario.tsx",
+                "src/frame/pane.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -5039,6 +5040,11 @@
             "context": "label",
             "locations": ["src/text-editor/bubble.tsx"],
             "translation": "Incolla o digita un link"
+        },
+        "2z6z3vyh4c30w": {
+            "source": "Waiting for Destack…",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "In attesa di Destack…"
         },
         "2z72wgfvup7ai": {
             "source": "Person",

@@ -4,13 +4,13 @@ import { space } from "@destack/theme/tokens.stylex";
 import { back, createEffect, type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { ViewError } from "@destack/view/error";
-import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
+import { FrameElement, type FrameElementProperties, useFrames } from "@destack/view/frame";
 import { createBack } from "../layer/index.ts";
 import { Loader } from "../loader/index.ts";
 import { bands, bar } from "../shell/bands.stylex.ts";
 import { useShellMaybe } from "../shell/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
-import { PageErrored, ViewErrored } from "../view-state/index.ts";
+import { PageErrored, PageWaiting, ViewErrored } from "../view-state/index.ts";
 import { FrameActionMenu } from "./menu.tsx";
 
 /** The styles of a frame's pane: the frame and its loading indicator in one cell. */
@@ -33,8 +33,14 @@ const styles = style.create({
 
 /** Render an app's frame, its loading indicator, its failure and its menu. */
 export function FramePane(properties: FrameElementProperties): JSX.Element {
-    // show the indicator until the frame shows or fails
-    const isLoading = () => !properties.frame.isShown() && properties.frame.failure() === null;
+    // show the indicator until the frame shows or fails, and leave an app that shows as it waits
+    const isWaiting = () => properties.frame.wait() !== null && !properties.frame.isShown();
+    const isLoading = () =>
+        !properties.frame.isShown() && properties.frame.failure() === null && !isWaiting();
+
+    // leave a panel empty beside its app's own wait or failure
+    const frames = useFrames();
+    const isBeside = () => frames().isBesideFailure(properties.frame);
 
     // go back in the app first while its dialog or sheet covers it
     createBack(
@@ -56,8 +62,10 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
 
     // show a failure, except one the panel settles
     const failure = () => {
-        // read the frame's failure, one of code a new version replaced as such, and its state
-        const thrown = properties.frame.failure();
+        // read the frame's failure, or its wait for code a new version replaced
+        const wait = properties.frame.wait();
+        const isReplaced = isOutdated() && wait?.reason === "MODULE_UNREACHABLE";
+        const thrown = properties.frame.failure() ?? (isReplaced ? wait : null);
         const failed =
             thrown === null
                 ? null
@@ -111,7 +119,9 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             <FrameElement {...properties} xstyle={styles.layer} />
 
             {/* Lines while a panel loads, as the tab's content has the one indicator */}
-            <Show when={isLoading() && properties.panel !== undefined}>
+            <Show
+                when={(isLoading() || isWaiting()) && properties.panel !== undefined && !isBeside()}
+            >
                 <div {...style.attrs(styles.layer, styles.skeleton)}>
                     <SkeletonText lines={3} />
                 </div>
@@ -122,8 +132,15 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
                 <Loader xstyle={styles.layer} />
             </Show>
 
+            {/* Wait for a server without an answer */}
+            <Show when={isWaiting() && failure() === null && properties.panel === undefined}>
+                <div {...style.attrs(styles.layer)}>
+                    <PageWaiting />
+                </div>
+            </Show>
+
             {/* Failure */}
-            <Show when={failure()} keyed>
+            <Show when={isBeside() ? null : failure()} keyed>
                 {(failed) => (
                     <div {...style.attrs(styles.layer)}>
                         <Show

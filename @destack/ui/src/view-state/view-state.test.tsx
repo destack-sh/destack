@@ -58,7 +58,7 @@ test("draw each state's text and way out", () => {
         ["Session endedSign in to continue.Sign in", "alert", null],
         ["New versionReload to open the new version.Reload", "alert", null],
         ["StartingThe app opens in a moment.", "status", "true"],
-        ["UnavailableTry again in a moment.Try again", "alert", null],
+        ["UnavailableDestack should be back in a moment.Try again", "alert", null],
         ["Not foundDeleted, or no longer shared with you.Go to start", "alert", null],
     ]);
 });
