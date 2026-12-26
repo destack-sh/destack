@@ -356,7 +356,11 @@ export class ActionRegistry {
     async on(element: Element | null): Promise<Action[]>;
     /** Find the nearest target of actions around an element, undefined for none. */
     targetAt(element: Element | null): ActionTarget | undefined;
-    /** Prompt the person for missing inputs through a part of the page until it stops. */
+    /**
+     * Prompt the person for missing inputs through a part of the page until it stops.
+     *
+     * An action's own form opens for missing inputs only: a run with every value given skips it.
+     */
     prompt(prompt: ActionPrompt, questions: ActionQuestions = "all"): () => void;
     /** Report results to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void;
