@@ -1,28 +1,14 @@
-import { AWAITING_APPROVAL, Controlled, ObjectAppearance, type ObjectType } from "@destack/object";
+import { AWAITING_APPROVAL, ObjectAppearance, type ObjectType } from "@destack/object";
 import { type Row, Table } from "@destack/db";
 import { Installation, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
-import { type JsonObject, present, schema } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { type JsonObject, schema } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
 import { TelemetryScope } from "@destack/telemetry";
-
-/** A reference to a revision of an installation. */
-const REVISION = ObjectReference.extend({
-    type: schema.literal("installation-revision"),
-    scope: schema.identifier("space"),
-    id: schema.identifier("installation-revision"),
-});
-
-/** The revision an installation targets and the one its space serves. */
-const REVISIONS = schema.looseObject({
-    desired: REVISION.nullable(),
-    current: REVISION.nullable(),
-});
 
 /** One object of a controlled type as the person watches it, until current or removed. */
 export class ObjectWatch {
@@ -159,9 +145,14 @@ export class ObjectWatch {
         if (!this.type.same(installation) || row["status"] === "suspended") {
             return true;
         }
-        const { conditions, generation } = present(Controlled.status(row), "its status");
 
-        return Installation.isServed({ ...REVISIONS.parse(row), conditions, generation });
+        // read what its space serves
+        const served = Table.selectSchema(installation.table)
+            .pick({ desired: true, current: true, conditions: true, generation: true })
+            .loose()
+            .parse(row);
+
+        return Installation.isServed(served);
     }
 
     /** Ask the person to open the call's page in their browser, reporting whether it opened. */
