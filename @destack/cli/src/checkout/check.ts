@@ -235,7 +235,7 @@ async function runDirectBrowserScenarios(options: {
                 store,
                 compilers,
                 environment: context.environment,
-                isOpen: true,
+                isEager: true,
                 ...(scenarios === undefined ? {} : { scenarios }),
             }),
         );
