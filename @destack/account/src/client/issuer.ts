@@ -59,11 +59,7 @@ import type { SignUp } from "../better-auth/sign-up.ts";
 import { AccountError } from "../error/error.ts";
 import { UniverseOrigin } from "../address/address.ts";
 
-/**
- * The longest to wait for an issuer's answer, in milliseconds.
- *
- * Its server ends a request after `REQUEST_TIMEOUT_MILLISECONDS`, and five seconds bring the answer.
- */
+/** The longest wait for an answer, in milliseconds: the server's limit and 5 s for the way back. */
 const ANSWER_TIMEOUT_MILLISECONDS = REQUEST_TIMEOUT_MILLISECONDS + 5000;
 
 /** The default wait between device polls, in seconds (RFC 8628 3.2). */
