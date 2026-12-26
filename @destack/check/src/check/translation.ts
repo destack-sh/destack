@@ -1,6 +1,5 @@
 import type { FileSystem } from "@destack/environment";
 import { CatalogSource, Message, MESSAGE_CONTEXTS, type MessageContext } from "@destack/locale";
-import { schema } from "@destack/schema";
 import { join, relative, resolve, sep } from "node:path";
 import type { Diagnostic } from "../diagnostic/index.ts";
 import { MESSAGE_SEPARATOR } from "../lint/no-missing-translations.ts";
@@ -11,12 +10,6 @@ import { formatSource } from "./format.ts";
 
 /** The directory of a package's catalogs. */
 const CATALOG_DIRECTORY = "locale";
-
-/** The languages every package with messages ships catalogs for, as the platform's packages do. */
-const CATALOG_LANGUAGES = ["de", "es", "fr", "it", "nl", "pt"] as const;
-
-/** The file declaring a package, which holds its identifier. */
-const PACKAGE_FILE = "destack.json";
 
 /** The directory of a package's sources. */
 const SOURCE_DIRECTORY = "src";
@@ -124,20 +117,11 @@ export async function applyTranslations(
         const isSelectedWhole = isSelected(join(root, owner, SOURCE_DIRECTORY), options);
         const isWhole = isSelectedWhole && !unparsed.has(owner);
         if (own.length > 0 || isSelectedWhole) {
-            // refuse a package with messages but no catalogs, or write them on a fix
-            const read = await readCatalogs(join(root, owner), files);
-            const [first] = own;
-            if (read.size === 0 && first !== undefined && !options.isFix) {
-                findings.push({
-                    ...first.diagnostic,
-                    message: "write the package's catalogs: run destack fix",
-                });
+            // leave a package without catalogs in its source language
+            const catalogs = await readCatalogs(join(root, owner), files);
+            if (catalogs.size === 0) {
                 continue;
             }
-            const catalogs =
-                read.size === 0 && first !== undefined
-                    ? await createCatalogs(join(root, owner), files)
-                    : read;
 
             // require each message in each language, with the code's source, context and note
             findings.push(...own.flatMap((phrase) => missing(phrase, catalogs)));
@@ -359,33 +343,6 @@ function isSelected(path: string, { directory, selection }: TranslationOptions):
     return selection
         .map((entry) => resolve(directory, entry))
         .some((entry) => path === entry || path.startsWith(`${entry}${sep}`));
-}
-
-/** Write an empty catalog for each language of a package, by file. */
-async function createCatalogs(
-    directory: string,
-    files: FileSystem,
-): Promise<ReadonlyMap<string, CatalogSource>> {
-    // read the package's identifier
-    const declared = schema
-        .looseObject({ id: schema.string() })
-        .parse(JSON.parse(await files.readTextFile(join(directory, PACKAGE_FILE))));
-
-    // write an empty catalog for each language
-    const catalogs = join(directory, CATALOG_DIRECTORY);
-    await files.mkdir(catalogs, { recursive: true });
-    const pairs = await Promise.all(
-        CATALOG_LANGUAGES.map(async (locale): Promise<[string, CatalogSource]> => {
-            // write the language's catalog without messages
-            const path = join(catalogs, `${locale}.json`);
-            const catalog = CatalogSource.parse({ package: declared.id, locale, messages: {} });
-            await files.writeTextFile(path, `${JSON.stringify(CatalogSource.json(catalog))}\n`);
-
-            return [path, catalog];
-        }),
-    );
-
-    return new Map(pairs);
 }
 
 /** Read the catalogs of a package's own messages by file, none for a package without them. */
