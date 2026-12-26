@@ -120,9 +120,10 @@ const RESPONSE_HEADERS = [
     "vary",
 ];
 
-/** The headers of every home's answer: a document that loads and runs nothing, in no frame. */
+/** The headers of every home's answer: a download that loads and runs nothing, in no frame. */
 const INERT_HEADERS = {
     "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    "content-disposition": "attachment",
     "x-content-type-options": "nosniff",
 };
 

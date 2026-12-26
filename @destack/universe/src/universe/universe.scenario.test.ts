@@ -362,6 +362,7 @@ test("exchange listed headers with a home", async () => {
         authorization?.startsWith("Bearer ") === true && !authorization.includes(account),
     ]);
     const inert = {
+        "content-disposition": "attachment",
         "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
         "content-type": "text/html",
         etag: '"1"',
