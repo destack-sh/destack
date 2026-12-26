@@ -919,8 +919,9 @@ class ObjectConnectionSocket {
             throw error;
         });
         const token = Bearer.token(credential["authorization"] ?? null);
+        const formats: readonly string[] = STORE_FORMAT.tokens;
         const protocols = [
-            STORE_FORMAT.token,
+            ...formats,
             REFUSAL_PROTOCOL,
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
@@ -943,7 +944,7 @@ class ObjectConnectionSocket {
         socket.addEventListener("message", (event) => {
             // read a refused socket's one frame as its refusal, take a liveness answer, and hand any other frame to the peer
             const frame = String(event.data);
-            if (socket.protocol !== STORE_FORMAT.token) {
+            if (!formats.includes(socket.protocol)) {
                 refused = ObjectConnectionSocket.#refused(frame);
             } else if (frame === CONNECTION_PONG) {
                 isAnswered = true;
@@ -959,7 +960,7 @@ class ObjectConnectionSocket {
             "open",
             () => {
                 // probe only a socket that speaks the store's protocol
-                if (socket.protocol !== STORE_FORMAT.token) {
+                if (!formats.includes(socket.protocol)) {
                     return;
                 }
                 void (async () => {
@@ -1010,7 +1011,7 @@ class ObjectConnectionSocket {
             socket.addEventListener(
                 "open",
                 () => {
-                    if (socket.protocol === STORE_FORMAT.token) {
+                    if (formats.includes(socket.protocol)) {
                         resolve({ url: located, socket, peer });
                     }
                 },
