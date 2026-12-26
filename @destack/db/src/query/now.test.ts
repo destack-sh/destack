@@ -48,6 +48,24 @@ test("round now by zone", () => {
     });
 });
 
+test("read when a time changes next", () => {
+    expect({
+        exact: now.minus({ days: 7 }).next(VIENNA),
+        day: now.start("day").next(VIENNA),
+        week: now.start("week").minus({ days: 1 }).next(VIENNA),
+        date: now.date().next(VIENNA),
+        dateAhead: now.plus({ days: 1, hours: 1 }).date().next(VIENNA),
+        spring: now.date().next({ now: Date.UTC(2026, 2, 28, 23), timeZone: "Europe/Zurich" }),
+    }).toEqual({
+        exact: undefined,
+        day: Date.UTC(2026, 10, 19, 23),
+        week: Date.UTC(2026, 10, 19, 23),
+        date: Date.UTC(2026, 10, 19, 23),
+        dateAhead: Date.UTC(2026, 10, 19, 22),
+        spring: Date.UTC(2026, 2, 29, 22),
+    });
+});
+
 test("read times by placeholder", () => {
     const time = now.start("week").minus({ days: 1 }).microseconds();
 

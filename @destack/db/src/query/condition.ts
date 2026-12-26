@@ -200,6 +200,9 @@ type OpenEntry =
     | OpenCondition
     | readonly OpenCondition[];
 
+/** Read a placeholder by its name: its value, or the placeholder in JSON form for a later read. */
+export type ConditionReader = (name: string) => Comparable | { readonly placeholder: string };
+
 /** A condition on a row of unknown fields, its placeholders in memory or in JSON form. */
 export type OpenCondition = { readonly [name: string]: OpenEntry };
 
@@ -317,13 +320,13 @@ function encoded(entry: unknown): unknown {
     return entry;
 }
 
-/** Bind each placeholder of a condition, its times among them, to the value a reader gives. */
-function bind(condition: OpenCondition, read: (name: string) => Comparable): JsonCondition {
+/** Bind each placeholder of a condition to what a reader gives, which may leave it as it is. */
+function bind(condition: OpenCondition, read: ConditionReader): JsonCondition {
     return conditionSchema.parse(bound(condition, read));
 }
 
 /** Bind the placeholders in a condition's entry to the values a reader gives. */
-function bound(entry: unknown, read: (name: string) => Comparable): unknown {
+function bound(entry: unknown, read: ConditionReader): unknown {
     // read a placeholder in memory or in its JSON form by its name
     const name: string | undefined =
         entry instanceof Placeholder
