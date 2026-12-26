@@ -194,9 +194,9 @@ export class Stream {
                         });
                     }
 
-                    // publish the opened position at once when the opening sent nothing, then what follows
+                    // publish the opened position when the opening arrived there without sending a page
                     const start = { log, epoch, sequence };
-                    if (!isSent) {
+                    if (!isSent && !signal.aborted) {
                         isSent = true;
                         yield { reset: false, complete: true, changes: [], position: start };
                     }

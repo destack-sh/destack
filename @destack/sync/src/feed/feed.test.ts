@@ -1602,6 +1602,43 @@ async function boardsQueries(parameters: JsonObject) {
     };
 }
 
+test("stop a stream that catches up without completing", async () => {
+    // follow the inbox's notes to their snapshot, then write one more
+    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+    const feed = new Feed(database, [note]);
+    const queries = { notes: { table: note, scopes: ["inbox"] } };
+    const snapshots = feed.subscribe(queries, undefined, new AbortController().signal);
+    let snapshot = await nextValue(snapshots);
+    while (!snapshot.complete) {
+        snapshot = await nextValue(snapshots);
+    }
+    await snapshots.return(undefined);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values({ ...first, id: "later", scope: "inbox" }),
+    );
+
+    // resume, stopping once the stream reads the change
+    const stopping = new AbortController();
+    const audience: Audience = {
+        ...EVERYONE,
+        invalidates: (changes) => {
+            stopping.abort();
+
+            return EVERYONE.invalidates(changes);
+        },
+    };
+    const read: Page[] = [];
+    for await (const page of feed.subscribe(queries, snapshot.position, stopping.signal, {
+        audience,
+    })) {
+        read.push(page);
+    }
+
+    // complete no position whose rows were not sent
+    expect(read).toEqual([]);
+});
+
 test("resume without resending", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const source = await open({ simulation });
