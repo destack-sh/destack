@@ -10,7 +10,7 @@ import {
     WILDCARD,
     PRESENT,
 } from "@destack/access";
-import { Version } from "@destack/schema";
+import { canonicalize, Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
 import { invitation } from "../access/invitation.ts";
 import { relationship } from "../access/relationship.ts";
@@ -173,14 +173,15 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                               };
                           }
 
-                          // request one type's permission
+                          // request one type's permission, with its condition
                           const { packageId, type, name } = PermissionSet.permission(each);
+                          const where = "where" in each ? ` where ${canonicalize(each.where)}` : "";
 
                           return {
                               action: "grant",
                               target: target(packageId, type, name),
                               risk: "privileged",
-                              detail: `request ${name} on ${type}${reach}`,
+                              detail: `request ${name} on ${type}${where}${reach}`,
                           };
                       });
         }),
