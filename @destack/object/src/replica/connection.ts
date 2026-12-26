@@ -21,6 +21,7 @@ import {
     BearerProtocol,
     type ClientSocket,
     type Environment,
+    NetworkError,
     REFUSAL_PROTOCOL,
     Outage,
     Telemetry,
@@ -768,10 +769,13 @@ class ObjectConnectionSocket {
             return;
         }
 
-        // go offline at a refusal, or once the outage goes on
+        // go offline at an answer that names no return, or once the outage goes on
         const isLasting = this.#outage.fail();
         const isRefused = ObjectConnectionState.refusal(offline) !== undefined;
-        const isOffline = isRefused || this.#outage.elapsed >= OUTAGE_WAIT;
+        const { retryAfter } = Failure.of(error);
+        const isAnswered = !SyncError.is(error, "CONNECTION_UNAVAILABLE");
+        const isFinal = isRefused || (isAnswered && retryAfter === undefined);
+        const isOffline = isFinal || this.#outage.elapsed >= OUTAGE_WAIT;
         this.#change(isOffline ? offline : ObjectConnectionState.connecting, url);
 
         // report the outage once it lasts
@@ -895,7 +899,17 @@ class ObjectConnectionSocket {
         // open where the store is now, offering its protocol and the caller's bearer token
         this.#requireOpen();
         const { environment } = this.#options;
-        const located = await this.#locate();
+        const located = await this.#locate().catch((error: unknown) => {
+            // read a question lost on the network as a lost connection
+            if (NetworkError.is(error, "FETCH_UNAVAILABLE")) {
+                throw SyncError.of(
+                    "CONNECTION_UNAVAILABLE",
+                    "connection is unavailable: the store's address did not arrive",
+                    { cause: error },
+                );
+            }
+            throw error;
+        });
         const credential = await ObjectConnectionSocket.#credential(
             located,
             this.#options.authorize,

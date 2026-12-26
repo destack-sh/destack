@@ -2,6 +2,7 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
     type MemoryWebSocket,
+    NetworkError,
     REFUSAL_PROTOCOL,
     WebSocketClosure,
     WebSocketUpgrade,
@@ -561,6 +562,66 @@ test("outlive a lapsed credential", async () => {
         sockets: 1,
         state: 1,
         log: first.done === true ? undefined : first.value.position.log,
+    });
+});
+
+test("go offline at once at an answer without a wait", async () => {
+    // connect alice to a gateway whose machine is off
+    const served = await serveNotes();
+    const off = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "MACHINE_UNAVAILABLE",
+        domain: "@destack/account",
+        message: "machine 'laptop' is unavailable: it is off or offline",
+    });
+    const host = new HibernationHost(
+        async () => new Response(null, { status: 204 }),
+        served.environment.telemetry,
+    );
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        websocket: (url, protocols) =>
+            host.open(
+                async () => Response.json(off.toJSON(), { status: off.status }),
+                WebSocketUpgrade.to(url, protocols),
+            ),
+        environment: served.environment,
+    });
+
+    // call once, then read the state
+    await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
+    const state = connection.connection.value;
+    connection.close("the test finished");
+
+    // expect the answer as the state's failure
+    expect(state).toEqual(ObjectConnectionState.offline(off));
+});
+
+test("connect again after a lost question for the address", async () => {
+    // lose the question for the store's address on the network
+    const served = await serveNotes();
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        locate: async () => {
+            throw NetworkError.of("FETCH_UNAVAILABLE", "fetch is unavailable: the network is lost");
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // call once, then read the state
+    const failed = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    const state = connection.connection.value;
+    connection.close("the test finished");
+
+    // expect a lost connection, not an answer
+    expect({ failed, state }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            "connection is unavailable: the store's address did not arrive",
+        ],
+        state: ObjectConnectionState.connecting,
     });
 });
 
