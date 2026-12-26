@@ -1220,13 +1220,20 @@ export class BuildTree {
             return undefined;
         }
 
-        // resolve the link, absent for a package the source does not install
-        return await files.realPath(join(source, "node_modules", name)).catch((error: unknown) => {
-            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                return undefined;
+        // look below the source, then beside it where an installation hoists its packages
+        const beside = source.lastIndexOf(`${sep}${NODE_MODULES}${sep}`);
+        const places = [
+            join(source, NODE_MODULES, name),
+            ...(beside < 0 ? [] : [join(source.slice(0, beside), NODE_MODULES, name)]),
+        ];
+        for (const place of places) {
+            const real = await files.realPath(place).catch(FileSystemError.absent);
+            if (real !== undefined) {
+                return real;
             }
-            throw error;
-        });
+        }
+
+        return undefined;
     }
 
     /** Find an npm release among a Bun store's entries, failing for an absent required one. */
