@@ -1,4 +1,4 @@
-import type { GitAuthor } from "@destack/git";
+import { type GitAuthor, GitReference } from "@destack/git";
 import { Uuid } from "@destack/schema";
 import { dirname, isAbsolute, join } from "node:path";
 import { FileSystemError } from "@destack/environment";
@@ -177,7 +177,7 @@ export class Git {
         // create the directory and the repository in it
         Git.#requireAbsolute(directory);
         await this.host.files.mkdir(directory, { recursive: true });
-        await this.#git(directory, "init", "--quiet");
+        await this.#git(directory, "init", "--quiet", `--initial-branch=${GitReference.initial}`);
         if (remote !== undefined) {
             await this.#git(directory, "remote", "add", name, remote);
         }

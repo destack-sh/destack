@@ -331,6 +331,7 @@ test("initialize clone and relocate", async () => {
         undefined,
         REMOTE,
     );
+    const branch = await git(initialized.root, "symbolic-ref", "HEAD");
     const cloned = await new Git(host).clone(join(scratch, "clone"), remote, "first", REMOTE);
     const commit = await git(cloned.root, "rev-parse", "HEAD");
 
@@ -340,12 +341,14 @@ test("initialize clone and relocate", async () => {
         .catch((error: unknown) => error);
     await files.rename(cloned.root, join(scratch, "moved"));
     const moved = await new Git(host).relocated(cloned.root, join(scratch, "moved"), REMOTE);
-    expect([initialized, commit, still, moved]).toEqual([
+    expect([initialized, branch, commit, still, moved]).toEqual([
         {
             directory: join(scratch, "new", "notes"),
             root: join(scratch, "new", "notes"),
             remote: null,
         },
+        // start on the branch of a new repository's HEAD at the server
+        "refs/heads/main",
         tagged,
         MachineError.of(
             "TREE_BLOCKED",
