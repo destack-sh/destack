@@ -566,7 +566,7 @@ test("redeploy on binding change", async () => {
     );
     await selectBinding(fixture, notes.id, "files", { type: "bucket", id: second.id });
 
-    // redeploy with the new target, after the revision for the provisioned bucket
+    // redeploy with the new target and retire the old deployment
     await fixture.simulation.idle();
     const deployed = await deployments(fixture);
     const bound = await Promise.all(
@@ -581,11 +581,10 @@ test("redeploy on binding change", async () => {
         deployments: deployed.map((entry) => entry.status),
         captures: bound,
     }).toEqual({
-        deployments: ["retired", "retired", "active"],
+        deployments: ["retired", "active"],
         captures: [
             [nth(deployed, 0).id, owned.id],
-            [nth(deployed, 1).id, owned.id],
-            [nth(deployed, 2).id, second.id],
+            [nth(deployed, 1).id, second.id],
         ],
     });
 });
