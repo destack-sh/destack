@@ -78,10 +78,12 @@ test("check a toolchain out once", async () => {
     const { files, process } = repository.environment;
     const runtime = { ...process.runtime, isStandalone: true };
     const environment = { ...repository.environment, process: Process.with(process, { runtime }) };
-    const home = await files.makeTemporaryDirectory("destack-distribution-");
+    const home = await files.realPath(await files.makeTemporaryDirectory("destack-distribution-"));
     const resources = join(home, "bin");
+    const link = join(home, "link");
+    await files.symlink(home, link);
     const distribution = new Install({
-        home,
+        home: link,
         repository: repository.options.repository,
         root: ReleaseRepository.encode(repository.root).toString(),
         running: new Release("2026.9.0", repository.target),

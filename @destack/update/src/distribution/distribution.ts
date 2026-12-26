@@ -512,12 +512,15 @@ export class Install {
             return Toolchain.workspace();
         }
 
-        // read the host's toolchain manifest from the resources, its digest naming its directory
+        // read the host's toolchain manifest from the resources
         const resources = Install.resources(executable);
         const { files, crypto, host } = environment;
         const manifest = join(resources, Install.toolchainManifest(host.architecture));
         const text = await files.readTextFile(manifest);
-        const root = join(home, TOOLCHAIN_DIRECTORY);
+
+        // find its directory by its digest, resolving links as its modules load by their real paths
+        await files.mkdir(join(home, TOOLCHAIN_DIRECTORY), { recursive: true });
+        const root = await files.realPath(join(home, TOOLCHAIN_DIRECTORY));
         const directory = join(root, await Digest.of(text, crypto));
 
         // reuse a checked-out toolchain
@@ -532,7 +535,6 @@ export class Install {
         }
 
         // check out into a temporary directory beside the others, copying their unchanged files, then move it in
-        await files.mkdir(root, { recursive: true });
         const others = await Install.#toolchains(root, files);
         const staging = await files.makeTemporaryDirectory(".toolchain-", { directory: root });
         try {
