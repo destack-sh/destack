@@ -35,6 +35,8 @@ interface CacheEntry<Value extends { readonly until?: number | undefined }> {
     readonly reads: ReadSet;
     /** The earliest and latest positions it is current at, absent while the watch knew none. */
     readonly positions: readonly [from: LogPosition, through: LogPosition] | undefined;
+    /** Whether it was read without a position. */
+    readonly isLive: boolean;
 }
 
 /** Why a resolution read its access again instead of taking a cached one, with a changed table. */
@@ -219,6 +221,7 @@ export class AuthorizerCache {
             versions,
             reads,
             positions: head === undefined ? undefined : [from ?? head, head],
+            isLive: snapshot.position === undefined,
         });
 
         // drop the oldest past the limit
@@ -265,8 +268,8 @@ export class AuthorizerCache {
         else if (!isComparable && snapshot.position === undefined) {
             return { miss: { kind: "version", table: nth(changed, 0) } };
         }
-        // miss one at a position without comparable positions
-        else if (!isComparable) {
+        // miss one the position cannot take
+        else if (!isComparable || (known.isLive && snapshot.position !== undefined)) {
             return { miss: { kind: "position" } };
         }
         // take one inside its positions as it is
@@ -295,18 +298,19 @@ export class AuthorizerCache {
                 ? { ...known, versions, positions: [positions[0], target] }
                 : { miss: { kind: "version", table: nth(changed, 0) } };
         }
-        // take one at a later position no change since touched in a changed table
+        // take one the log left alone since
         else {
-            const tables = reads.tables.filter((table) => changed.includes(table[TABLE].sqlName));
             const isUntouched = await this.#isUntouched(
                 reads,
-                tables,
+                reads.tables,
                 positions[1],
                 target,
                 database,
             );
 
-            return isUntouched ? known : { miss: { kind: "position" } };
+            return isUntouched
+                ? { ...known, positions: [positions[0], target] }
+                : { miss: { kind: "position" } };
         }
     }
 

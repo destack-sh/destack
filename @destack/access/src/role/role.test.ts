@@ -1,9 +1,9 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Scope } from "@destack/sync";
-import { and, asc, eq, ne, Table } from "@destack/db";
-import { Transaction } from "@destack/db/database";
+import { and, asc, eq, type LogPosition, ne, Table, TABLE } from "@destack/db";
+import { type Snapshot, Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { present, schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
 import {
     AccessContext,
     Caller,
@@ -141,6 +141,126 @@ async function openRoleFixture() {
 
     return { ...fixture, query, readable, defineRole, relate };
 }
+
+/** Open carol's role without permissions, with ways to let it read and to decide a read. */
+async function openReadingRole() {
+    const { database, query, defineRole, relate } = await openRoleFixture();
+    const reader = await defineRole(1, []);
+    const personal = space.reference(Scope.universe.id, "personal");
+    await relate({ object: personal, role: reader, subject: carol.subject });
+
+    // let the role read
+    const permit = async () =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(accessRolePermission).values({
+                    id: schema
+                        .identifier("role-permission")
+                        .parse("role-permission-01996ab0-0000-7000-8000-000000000210"),
+                    roleId: reader,
+                    scope: "personal",
+                    ...node.permission("read"),
+                }),
+        );
+
+    // decide whether carol reads a node
+    const decide = async (snapshot: Snapshot) => {
+        const access = await query.resolve(snapshot, "personal", carol);
+        const target = node.reference("personal", "a");
+
+        return (await query.check(snapshot, node.permission("read"), target, access)).isAllowed;
+    };
+
+    return { database, permit, decide };
+}
+
+test("decide at a position before its commit wakes the watch", async () => {
+    // decide twice at the head, which caches the role
+    const { database, permit, decide } = await openReadingRole();
+    const atHead = async () => await decide(database.log.at(await database.log.position()));
+    const before = [await atHead(), await atHead()];
+
+    // keep the versions of the tables from before the next commit
+    const { commits, tables } = database.state;
+    const names = tables.map((table) => table[TABLE].sqlName);
+    const versions = new Map(names.map((name) => [name, nth(commits.versions([name]), 0)]));
+    const read = commits.versions.bind(commits);
+    commits.versions = (asked) => asked.map((name) => versions.get(name) ?? nth(read([name]), 0));
+
+    // let the role read, and decide at the new head
+    await permit();
+    expect([before, await atHead()]).toEqual([[false, false], true]);
+});
+
+test.each(["now", "in a transaction"])(
+    "decide at a position after a read %s saw a later commit",
+    async (moment) => {
+        // let the role read after a position
+        const { database, permit, decide } = await openReadingRole();
+        const position = await database.log.position();
+        await permit();
+
+        // read the role while the watch still has the position
+        const { commits } = database.state;
+        Object.defineProperty(commits, "position", { configurable: true, get: () => position });
+        const live =
+            moment === "now" ? database.snapshot() : new Transaction(database, position).view();
+        const later = await decide(live);
+        Reflect.deleteProperty(commits, "position");
+
+        // refuse at the position
+        const earlier = await decide(database.log.at(position));
+        expect([later, earlier]).toEqual([true, false]);
+    },
+);
+
+test("decide as of a snapshot", async () => {
+    // give carol a role reading the whole space
+    const { database, query, defineRole, relate, environment } = await openRoleFixture();
+    const reader = await defineRole(1, [node.permission("read")]);
+    const personal = space.reference(Scope.universe.id, "personal");
+    await relate({ object: personal, role: reader, subject: carol.subject });
+
+    // decide one node and its row at a position, or now
+    const decide = async (position?: LogPosition) =>
+        await Authorization.run(
+            query,
+            database,
+            () => carol,
+            environment,
+            async (authorization) => {
+                const snapshot =
+                    position === undefined ? authorization.snapshot : database.log.at(position);
+                const reading = node.permission("read");
+                const target = node.reference("personal", "a");
+                const rows = await snapshot.read(item).findMany({ where: { id: "a" } });
+                const { isAllowed } = await authorization.check(reading, target, snapshot);
+                const checked = await authorization.checkRows(reading, "personal", rows, snapshot);
+
+                return [isAllowed, checked.permitted.size];
+            },
+        );
+    const given = await database.log.position();
+    const before = await decide();
+
+    // take the role away, and decide at both positions in turn
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.roleId, reader)),
+    );
+    const taken = [await decide(given), await decide(), await decide(given), await decide()];
+    expect([before, taken]).toEqual([
+        [true, 1],
+        [
+            [true, 1],
+            [false, 0],
+            [true, 1],
+            [false, 0],
+        ],
+    ]);
+});
 
 test("bind roles on ancestors", async () => {
     const { database, readable, defineRole, relate } = await openRoleFixture();
