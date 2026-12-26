@@ -142,43 +142,86 @@ onPostgresql("run every session's statements without JIT compilation", async () 
     expect(await session.values("SHOW jit", [])).toEqual([["off"]]);
 });
 
-onPostgresql("close a connection no work needs", async () => {
-    // open pools of one connection through a relay, one that keeps it and one that closes it
+/** Read the backend a pool's work runs on, waiting for something before it ends. */
+function backendOf(pool: PostgresPool, waited?: Promise<void>): Promise<number | undefined> {
+    return pool.run(TIMED, async (sql) => {
+        const [row] = await sql<{ readonly pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        await waited;
+
+        return row?.pid;
+    });
+}
+
+/** Open a pool of two connections through a relay counting the open ones. */
+async function openCounted(): Promise<{ readonly pool: PostgresPool; readonly relay: Relay }> {
     const relay = new Relay(new URL(TestDatabase.address()));
     onTestFinished(() => relay.close());
-    const address = await relay.address();
-    const seen: Record<string, unknown> = {};
-    for (const idle of ["keep", "close"] as const) {
-        const pool = new PostgresPool(address, testHost(), { connections: 1, idle });
-        const session = () =>
-            pool.run(TIMED, async (sql) => {
-                const [row] = await sql<{ readonly pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+    const pool = new PostgresPool(await relay.address(), testHost(), { connections: 2 });
+    onTestFinished(() => pool.end());
 
-                return row?.pid;
-            });
+    return { pool, relay };
+}
 
-        // use it for two waiting works in a row, then for a later one
-        const [first, waited] = await Promise.all([session(), session()]);
-        await expect.poll(() => relay.open).toBe(idle === "keep" ? 1 : 0);
-        const later = await session();
-        seen[idle] = { isShared: first === waited, isKept: later === first };
-        await pool.end();
-        await expect.poll(() => relay.open).toBe(0);
-    }
+onPostgresql("close the connections once nothing uses the pool", async () => {
+    // read on its own, then twice in a work, then on its own again
+    const { pool, relay } = await openCounted();
+    const alone = await backendOf(pool);
+    await expect.poll(() => relay.open).toBe(0);
+    const together = await pool.closeAfter(async () => [
+        await backendOf(pool),
+        await backendOf(pool),
+    ]);
+    await expect.poll(() => relay.open).toBe(0);
 
-    // expect both to share the open connection, and one to keep it
-    expect(seen).toEqual({
-        keep: { isShared: true, isKept: true },
-        close: { isShared: true, isKept: false },
+    // expect one connection for the work, also when it fails
+    const failing = pool.closeAfter(async () => {
+        await backendOf(pool);
+        throw new TypeError("the work fails");
+    });
+    await expect(failing).rejects.toThrow("the work fails");
+    await expect.poll(() => relay.open).toBe(0);
+    expect({
+        together: new Set(together).size,
+        backends: new Set([alone, ...together]).size,
+    }).toEqual({ together: 1, backends: 2 });
+});
+
+onPostgresql("keep the connections until the last use ends", async () => {
+    // read in two works at once, which wait
+    const { pool, relay } = await openCounted();
+    const [first, second, third] = [0, 1, 2].map(() => Promise.withResolvers<void>());
+    const [one, two] = [first, second].map((ending) =>
+        pool.closeAfter(async () => {
+            await backendOf(pool);
+            await ending?.promise;
+        }),
+    );
+    await expect.poll(() => relay.open).toBe(2);
+
+    // end one of them, then the other during a reservation
+    first?.resolve();
+    await one;
+    const afterOne = relay.open;
+    const reading = backendOf(pool, third?.promise);
+    second?.resolve();
+    await two;
+    const afterTwo = relay.open;
+
+    // end the reservation, which reads its backend, and work again while the connections close
+    third?.resolve();
+    const read = await reading;
+    const next = await pool.closeAfter(() => backendOf(pool));
+    await expect.poll(() => relay.open).toBe(0);
+    expect({ afterOne, afterTwo, isNew: read !== undefined && read !== next }).toEqual({
+        afterOne: 2,
+        afterTwo: 2,
+        isNew: true,
     });
 });
 
 onPostgresql("forget the connections it closed", async () => {
     // run works in a row, each on a connection closed after it, referring to each weakly
-    const pool = new PostgresPool(TestDatabase.address(), testHost(), {
-        connections: 1,
-        idle: "close",
-    });
+    const pool = new PostgresPool(TestDatabase.address(), testHost(), { connections: 1 });
     onTestFinished(() => pool.end());
     const works = 50;
     const used: WeakRef<postgres.Sql>[] = [];
@@ -307,9 +350,10 @@ async function answer(sql: postgres.Sql): Promise<number | undefined> {
 
 /** Open a pool of one connection through a relay, with a table read beside it. */
 async function openRelayed() {
-    // reach the server through a relay
+    // reach the server through a relay, on a connection that stays open
     const relay = new Relay(new URL(TestDatabase.address()));
     const pool = new PostgresPool(await relay.address(), testHost(), { connections: 1 });
+    pool.use();
     onTestFinished(async () => {
         await pool.end();
         await relay.close();

@@ -21,6 +21,7 @@ export async function connectPostgres<
 
     // open a pool of the database's own for a URL, closing it should binding fail
     const pool = new PostgresPool(connection, options.environment);
+    pool.use();
     try {
         await pool.requireDatabase(options.environment);
 

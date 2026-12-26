@@ -30,9 +30,11 @@ export class PostgresDatabaseHost implements DatabaseCluster {
 
     /** Store databases in the cluster a PostgreSQL URL selects, in the machine's environment. */
     constructor(cluster: URL, environment: DatabaseEnvironment) {
+        // connect to the cluster, and keep the pool's connections until the host closes
         this.connector = new PostgresConnector(cluster);
         this.environment = environment;
         this.pool = new PostgresPool(cluster.href, environment);
+        this.pool.use();
     }
 
     /** Close the pool at the end of the host's scope. */

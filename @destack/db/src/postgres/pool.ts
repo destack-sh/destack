@@ -41,10 +41,11 @@ const UNIQUE_VIOLATION = "23505";
 /** The PostgreSQL type identifiers of json and jsonb. */
 const JSON_TYPES = [114, 3802] as const;
 
-/** What a pool does with an idle connection, closing it before a pooler such as Hyperdrive. */
-export type PostgresIdleMode = "keep" | "close";
-
-/** A PostgreSQL pool of single connections, whose statements name their schema. */
+/**
+ * A PostgreSQL pool of single connections, whose statements name their schema.
+ *
+ * It closes its connections once nothing uses it.
+ */
 export class PostgresPool {
     /** The connection listening for every database on the pool. */
     readonly listener: postgres.Sql;
@@ -56,8 +57,10 @@ export class PostgresPool {
     readonly #connections = new Set<postgres.Sql>();
     /** The connections no work has reserved, the last used one last. */
     readonly #idle: postgres.Sql[];
-    /** What the pool does with a connection no work needs. */
-    readonly #idleMode: PostgresIdleMode;
+    /** The number of reservations and works that use the pool. */
+    #users = 0;
+    /** The connections reserved since the pool last closed them. */
+    readonly #used = new Set<postgres.Sql>();
     /** Open a connection to the server, which connects at its first statement. */
     readonly #open: () => postgres.Sql;
     /** The reservations waiting for a connection, oldest first. */
@@ -92,8 +95,6 @@ export class PostgresPool {
             readonly settings?: Readonly<Record<string, string>>;
             /** How long a reservation waits for an idle connection, 30 s by default. */
             readonly wait?: number;
-            /** What the pool does with a connection no work needs, kept open by default. */
-            readonly idle?: PostgresIdleMode;
         } = {},
     ) {
         // open the connections lazily, each starting with its database's defaults
@@ -117,7 +118,6 @@ export class PostgresPool {
             return sql;
         };
         const connections = options.connections ?? POOL_CONNECTIONS;
-        this.#idleMode = options.idle ?? "keep";
         this.#open = () => {
             const sql: postgres.Sql = open(() => this.#lose(sql));
             this.#connections.add(sql);
@@ -172,14 +172,14 @@ export class PostgresPool {
     }
 
     /** Count an idle connection as used. */
-    #use(): void {
+    #countUsed(): void {
         const pool = { "db.client.connection.pool.name": this.#pool };
         this.#connectionStates.add(-1, { ...pool, "db.client.connection.state": "idle" });
         this.#connectionStates.add(1, { ...pool, "db.client.connection.state": "used" });
     }
 
     /** Count a used connection as idle. */
-    #release(): void {
+    #countIdle(): void {
         const pool = { "db.client.connection.pool.name": this.#pool };
         this.#connectionStates.add(-1, { ...pool, "db.client.connection.state": "used" });
         this.#connectionStates.add(1, { ...pool, "db.client.connection.state": "idle" });
@@ -212,10 +212,35 @@ export class PostgresPool {
         if (!this.#holders.delete(sql)) {
             throw new TypeError("the connection is not reserved from this pool");
         }
-        this.#release();
+        this.#countIdle();
 
         // hand it on, or a new one in place of one that closed
         this.#handOn(this.#connections.has(sql) ? sql : this.#replace(sql));
+        this.#leave();
+    }
+
+    /** Run work, then close the connections it opened, unless something else uses the pool. */
+    async closeAfter<Value>(work: () => Promise<Value>): Promise<Value> {
+        using _ = this.use();
+
+        return await work();
+    }
+
+    /** Use the pool until disposed, or for good, as a server does. */
+    use(): Disposable {
+        this.#users += 1;
+
+        return { [Symbol.dispose]: () => this.#leave() };
+    }
+
+    /** End a use, closing the connections after the last one. */
+    #leave(): void {
+        this.#users -= 1;
+        if (this.#users === 0) {
+            const idle = this.#idle.splice(0);
+            this.#idle.push(...idle.map((sql) => (this.#used.has(sql) ? this.#replace(sql) : sql)));
+            this.#used.clear();
+        }
     }
 
     /** Run work that reads and writes no table, such as a notification, in any schema. */
@@ -400,11 +425,16 @@ export class PostgresPool {
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<postgres.Sql> {
         // take an idle connection or wait for one, counting it used
+        this.#users += 1;
         const sql = await this.#measureWait(
             async () => this.#takeIdle() ?? (await this.#waitReleased(environment)),
-        );
+        ).catch((error: unknown) => {
+            this.#leave();
+            throw error;
+        });
+        this.#used.add(sql);
         this.#holders.set(sql, environment.scheduler);
-        this.#use();
+        this.#countUsed();
 
         return sql;
     }
@@ -479,9 +509,9 @@ export class PostgresPool {
         if (waiter !== undefined) {
             waiter(sql);
         }
-        // keep it open for the next one, or close it
+        // keep it for the next one
         else {
-            this.#idle.push(this.#idleMode === "keep" ? sql : this.#replace(sql));
+            this.#idle.push(sql);
         }
     }
 }

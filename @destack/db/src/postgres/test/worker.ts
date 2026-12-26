@@ -25,26 +25,23 @@ export class PoolObject {
         this.#bindings = bindings;
     }
 
-    /** Add two numbers in a transaction. */
+    /** Read the backends of two transactions, within one use of the pool. */
     async fetch(request: Request): Promise<Response> {
         // open the pool, its connections marked by the request's application name
         const environment = WorkerdEnvironment.system;
         const { searchParams } = new URL(request.url);
         this.#pool ??= new PostgresPool(this.#bindings.DATABASE.connectionString, environment, {
             connections: 1,
-            idle: "close",
             settings: { application_name: searchParams.get("name") ?? "" },
         });
 
-        // read in a transaction
+        // read in two transactions
         const session = new PostgresSession({ pool: this.#pool }, "public", environment);
         const options = { isReadOnly: true, isolationLevel: "read committed" } as const;
-        const rows = await session.transaction(
-            (open) => open.values("SELECT 1 + $1::int", [1]),
-            options,
-        );
+        const read = () =>
+            session.transaction((open) => open.values("SELECT pg_backend_pid()", []), options);
 
-        return Response.json(rows);
+        return await this.#pool.closeAfter(async () => Response.json([await read(), await read()]));
     }
 }
 

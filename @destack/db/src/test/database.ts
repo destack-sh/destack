@@ -727,6 +727,8 @@ class TestServer {
                 client_connection_check_interval: String(CLIENT_CHECK_MILLISECONDS),
             },
         });
+        this.pool.use();
+
         // open one session for the process's claims, as its advisory locks end with its connection
         this.session = postgres(address, {
             max: 1,
