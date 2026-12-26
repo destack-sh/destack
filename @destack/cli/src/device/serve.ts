@@ -4,7 +4,7 @@ import {
     NdjsonEncoderStream,
     type Output,
     Pipe,
-    type Process,
+    Process,
 } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { ComputerDevice } from "@destack/machine/device";
@@ -144,11 +144,10 @@ export class DaemonServer {
             return { isTerminal, columns, rows, write, writeSync: (chunk) => void write(chunk) };
         };
 
-        // overlay the machine's process with the caller's
+        // run in the machine's process, as its caller
         const { process } = this.#environment;
 
-        return {
-            ...process,
+        return Process.with(process, {
             arguments: command.words,
             workingDirectory: command.workingDirectory,
             variables: { ...process.variables, ...command.variables },
@@ -172,7 +171,7 @@ export class DaemonServer {
 
                 return { [Symbol.dispose]: () => subscription.abort() };
             },
-        };
+        });
     }
 
     /** Read the caller's input, asking for it once the command reads. */
