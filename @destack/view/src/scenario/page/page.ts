@@ -330,13 +330,13 @@ export class SyntheticScreen {
         else if ("call" in step) {
             await this.#frame.memory().call(step);
         }
-        // cut the device's link to the homes
+        // take the device offline, or turn a space's machine off
         else if ("isolate" in step) {
-            this.#frame.memory().isolate(step.isolate);
+            await this.#frame.memory().isolate(step.isolate);
         }
-        // join the device's link again
+        // bring it back
         else if ("rejoin" in step) {
-            this.#frame.memory().rejoin(step.rejoin);
+            await this.#frame.memory().rejoin(step.rejoin);
         }
         // go back with the browser
         else if ("goBack" in step) {

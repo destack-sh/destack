@@ -997,16 +997,14 @@ export class MemorySpace {
         }
     }
 
-    /** Take the person's device offline, refusing a node other than the device. */
-    isolate(node: string): void {
-        MemorySpace.#require(node);
-        this.machine.isolate();
+    /** Take the person's device offline, or turn off the machine of a space by its name. */
+    async isolate(node: string): Promise<void> {
+        this.machine.isolate(node === MEMORY_DEVICE ? undefined : await this.#spaceOf(node));
     }
 
-    /** Bring the person's device back online, refusing a node other than the device. */
-    rejoin(node: string): void {
-        MemorySpace.#require(node);
-        this.machine.rejoin();
+    /** Bring the person's device back online, or turn on the machine of a space by its name. */
+    async rejoin(node: string): Promise<void> {
+        this.machine.rejoin(node === MEMORY_DEVICE ? undefined : await this.#spaceOf(node));
     }
 
     /** Go back as the person does with their browser. */
@@ -1422,7 +1420,22 @@ export class MemorySpace {
             : await present(this.homes.get(MemorySpace.space), "the space's home").find(type, text);
     }
 
-    /** Require the one node of a memory space a step can cut: the person's device. */
+    /** Read the space of the person's account by its name. */
+    async #spaceOf(name: string): Promise<Identifier<"space">> {
+        // refuse a framed page, as the framing page homes the universe
+        const { universe } = this;
+        if (universe instanceof MemoryPort) {
+            throw new TypeError(`space '${name}' is invalid: a framed page homes none`);
+        }
+        const row = await universe.database
+            .snapshot()
+            .read(space.table)
+            .findFirst({ where: { scope: MemorySpace.#account, name } });
+
+        return present(row, `the space '${name}'`).id;
+    }
+
+    /** Require the one node of a memory space the person signs out on: their device. */
     static #require(node: string): void {
         if (node !== MEMORY_DEVICE) {
             throw new TypeError(

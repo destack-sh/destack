@@ -74,8 +74,10 @@ export class MemoryMachine {
     >();
     /** The port to the framing page, which homes the space, or null on that page. */
     readonly #host: MemoryPort | null;
-    /** The device's open sockets, which going offline closes. */
-    readonly #open = new Set<ClientSocket>();
+    /** The device's open sockets by the scope they reach, which going offline closes. */
+    readonly #open = new Map<ClientSocket, string>();
+    /** The scopes whose machine is off, which answer nothing. */
+    readonly #off = new Set<string>();
     /** Whether the device is offline, refusing new sockets until it joins again. */
     #isOffline = false;
     /** Whether the device's person signed out. */
@@ -130,6 +132,9 @@ export class MemoryMachine {
         const scoped = present(ScopePath.parse(url.pathname), `the scope of '${url.pathname}'`);
         const home = present(this.#homes.get(scoped.scope), `the home of '${scoped.scope}'`);
 
+        // refuse a scope whose machine is off
+        this.#requireOn(scoped.scope);
+
         // refuse an unserved package
         url.pathname = scoped.path;
         const mounted = present(PackageMount.of(new Request(url, request)), "the package mount");
@@ -168,8 +173,21 @@ export class MemoryMachine {
         });
     }
 
-    /** Take the device offline: close its sockets and refuse new ones until it rejoins. */
-    isolate(): void {
+    /** Take the device offline, or turn off the machine of a scope, until it rejoins. */
+    isolate(scope?: string): void {
+        // close the scope's sockets, as the relay does once its machine leaves
+        if (scope !== undefined) {
+            this.#off.add(scope);
+            for (const [socket, reached] of this.#open) {
+                if (reached === scope) {
+                    this.#open.delete(socket);
+                    socket.close(WebSocketClosure.goingAway, "");
+                }
+            }
+
+            return;
+        }
+
         // refuse taking an offline device offline
         if (this.#isOffline) {
             throw new TypeError("device is invalid: it is offline already");
@@ -177,7 +195,7 @@ export class MemoryMachine {
         this.#isOffline = true;
 
         // drop its sockets without a close frame, as a lost network does
-        for (const socket of this.#open) {
+        for (const socket of this.#open.keys()) {
             socket.close(WebSocketClosure.abnormal, "");
         }
         this.#open.clear();
@@ -192,14 +210,21 @@ export class MemoryMachine {
         this.#isSignedOut = true;
 
         // close its sockets
-        for (const socket of this.#open) {
+        for (const socket of this.#open.keys()) {
             socket.close(WebSocketClosure.goingAway, "");
         }
         this.#open.clear();
     }
 
-    /** Bring the device back online, telling the waits on its link. */
-    rejoin(): void {
+    /** Bring the device back online, telling the waits on its link, or turn a machine on again. */
+    rejoin(scope?: string): void {
+        // answer for the scope again
+        if (scope !== undefined) {
+            this.#off.delete(scope);
+
+            return;
+        }
+
         // refuse bringing an online device online
         if (!this.#isOffline) {
             throw new TypeError("device is invalid: it is online already");
@@ -274,15 +299,15 @@ export class MemoryMachine {
         }
 
         // open the socket on the framing page
+        const { scope } = present(ScopePath.parse(new URL(url).pathname), `the scope of '${url}'`);
         if (this.#host !== null) {
             const relayed = this.#host.socket(url, protocols);
-            this.#track(relayed);
+            this.#track(relayed, scope);
 
             return relayed;
         }
 
         // confine the upgrade to the scope its path names, as a machine's gateway does
-        const { scope } = present(ScopePath.parse(new URL(url).pathname), `the scope of '${url}'`);
         const { servers, sockets } = present(this.#homes.get(scope), `the home of '${scope}'`);
         const [first] = servers.values();
         const server = present(first, `the connecting server of '${scope}'`);
@@ -293,21 +318,33 @@ export class MemoryMachine {
         // accept it at the home as the world's task, which the world settles before each step
         const socket = sockets.open(
             async () =>
-                this.#environment.scheduler.task(async () =>
-                    MemoryMachine.#accepted(await server.accept(upgrade)),
-                ),
+                this.#environment.scheduler.task(async () => {
+                    this.#requireOn(scope);
+
+                    return MemoryMachine.#accepted(await server.accept(upgrade));
+                }),
             WebSocketUpgrade.to(url, protocols),
         );
 
         // track the socket
-        this.#track(socket);
+        this.#track(socket, scope);
 
         return socket;
     }
 
+    /** Refuse a scope whose machine is off, as the machine asked for it does. */
+    #requireOn(scope: string): void {
+        if (this.#off.has(scope)) {
+            throw AccountError.of(
+                "MACHINE_UNAVAILABLE",
+                `machine '${scope}' is unavailable: it is off or offline`,
+            );
+        }
+    }
+
     /** Track an open socket until it closes, so that going offline closes it. */
-    #track(socket: ClientSocket): void {
-        this.#open.add(socket);
+    #track(socket: ClientSocket, scope: string): void {
+        this.#open.set(socket, scope);
         socket.addEventListener("close", () => this.#open.delete(socket), { once: true });
     }
 
