@@ -104,6 +104,8 @@ export class PostgresPool {
                 max: 1,
                 // prepare named statements, as Hyperdrive's transaction pooling requires of postgres.js
                 prepare: true,
+                // skip the query for array types on each connection, as no result has an array
+                fetch_types: false,
                 connection: { ...options.settings },
                 onnotice: reportNotices(environment.telemetry),
                 onclose: closed,
@@ -320,17 +322,17 @@ export class PostgresPool {
         await sql.begin(async (transaction) => {
             // read the defaults set, under the lock
             await transaction`SELECT pg_advisory_xact_lock(${DEFAULTS_LOCK}, hashtext(${name}))`;
-            const [read] = await transaction<{ readonly settings: string[] | null }[]>`
-                SELECT setting.setconfig AS settings FROM pg_database AS database
-                LEFT JOIN pg_db_role_setting AS setting
+            const rows = await transaction<{ readonly setting: string }[]>`
+                SELECT unnest(setting.setconfig) AS setting FROM pg_database AS database
+                JOIN pg_db_role_setting AS setting
                     ON setting.setdatabase = database.oid AND setting.setrole = 0
                 WHERE database.datname = ${name}`;
-            const settings = read?.settings ?? [];
+            const settings = new Set(rows.map(({ setting }) => setting));
 
             // set each one missing
             const quoted = quoteDatabaseIdentifier(name);
             for (const { name: setting, value, shown } of SESSION_DEFAULTS) {
-                if (!settings.includes(`${setting}=${shown}`)) {
+                if (!settings.has(`${setting}=${shown}`)) {
                     await transaction.unsafe(`ALTER DATABASE ${quoted} SET ${setting} = ${value}`);
                 }
             }
