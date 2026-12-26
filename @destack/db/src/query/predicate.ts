@@ -1,3 +1,4 @@
+import { schema } from "@destack/schema";
 import type { Search } from "../search/search.ts";
 import {
     Parameter,
@@ -10,6 +11,7 @@ import {
     type SQLWrapper,
 } from "../sql/index.ts";
 import { Column } from "../table/column.ts";
+import { Now } from "./now.ts";
 import type { Row } from "../table/row.ts";
 import { TABLE, type Table } from "../table/table.ts";
 import { Order } from "./order.ts";
@@ -94,6 +96,7 @@ export type Match = (binding: Binding<unknown, boolean | undefined>) => boolean 
 export const Predicate = {
     all,
     fields,
+    times,
     relations,
     rename,
     size,
@@ -168,6 +171,25 @@ function fields(predicate: Predicate): Set<string> {
     });
 
     return names;
+}
+
+/** List the fields a predicate compares to the time, with the operator and the time of each. */
+function times(
+    predicate: Predicate,
+): { readonly name: string; readonly operator: Operator; readonly time: Now }[] {
+    const found: { readonly name: string; readonly operator: Operator; readonly time: Now }[] = [];
+    visit(predicate, (visited) => {
+        // read a placeholder as a time by its name
+        const time =
+            visited.kind === "compare" && visited.value instanceof Placeholder
+                ? Now.parse(schema.string().parse(visited.value.placeholder))
+                : undefined;
+        if (visited.kind === "compare" && time !== undefined) {
+            found.push({ name: visited.name, operator: visited.operator, time });
+        }
+    });
+
+    return found;
 }
 
 /** List the relations a predicate follows, with their conditions. */
