@@ -324,6 +324,48 @@ test("list the people a value of a related object refers to", () => {
     ]);
 });
 
+test("print the members of a group as the group", () => {
+    // ask a person and the members of a group for a review
+    const review = defineObject({
+        name: "review",
+        plural: "reviews",
+        title: t`${plural(argument("count"), { one: "review", other: "reviews" })}`,
+        scope: space,
+        fields: { approver: field.subject().open() },
+    });
+    const ada = principal.user.reference("universe", "user-1");
+    const group = { ...ada, type: "group", id: "group-1" };
+    const rows = [
+        { id: "review-1", approver: ada },
+        { id: "review-2", approver: { ...group, relation: "member" } },
+    ];
+
+    // refer to the person and the group
+    const references = References.rows(review, rows, new RelationGraph([review]));
+    expect(references).toEqual(
+        [ada, group].map(({ packageId, type, id }) => ({
+            column: "approver",
+            packageId,
+            type,
+            ids: new Map([[id, "universe"]]),
+            isKey: false,
+        })),
+    );
+
+    // print each review
+    const frame = new Frame(
+        TestCli.terminal(TerminalSize.VT100),
+        CONTEXT,
+        new Map(),
+        RELATIONS,
+        {},
+    );
+    expect(rows.map((row) => frame.record(row, review))).toEqual([
+        "  Approver  user-1",
+        "  Approver  group-1",
+    ]);
+});
+
 test("show a person by their address", () => {
     // write a memo owned by a person whose address the frame knows
     const memo = defineObject({

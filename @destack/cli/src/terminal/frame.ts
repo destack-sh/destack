@@ -1255,10 +1255,10 @@ export class References {
                 const value = row[column];
                 if (value === null || value === undefined) {
                     return [];
-                } else if (field.isObjectReference) {
-                    return [{ column, reference: ObjectReference.parse(value) }];
                 } else if (valueType.kind === "person") {
                     return [{ column, reference: Subject.object(Subject.parse(value)) }];
+                } else if (field.isObjectReference) {
+                    return [{ column, reference: ObjectReference.parse(value) }];
                 } else if (valueType.kind === "text" && valueType.form === "spans") {
                     return References.#spanned(schema.array(TextSpan).parse(value)).map(
                         (reference) => ({
