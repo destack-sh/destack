@@ -1488,7 +1488,7 @@ function takesProperties(type: ObjectType, method: string): boolean {
 /** Build the command that calls one method, on an object or on the collection. */
 function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
     // describe a transition by the states it leaves and enters, else the method by its title
-    const title = noun.type.actionTitle(method, []) ?? noun.type.method(method).title;
+    const title = noun.type.actionTitle(method) ?? noun.type.method(method).title;
     const fallback =
         noun.type.method(method).kind === "create"
             ? `New ${noun.name}`
