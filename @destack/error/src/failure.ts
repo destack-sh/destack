@@ -263,6 +263,13 @@ export const Failure = Object.assign(failureSchema, {
         }
     },
 
+    /** Report whether a service or its connection is down for now, by the failure's condition. */
+    isOutage(failure: Pick<Failure, "code" | "reason" | "domain">): boolean {
+        const condition = Failure.condition(failure);
+
+        return condition === "UNAVAILABLE" || condition === "UNREACHABLE";
+    },
+
     /** Create a failure without a package reason, with the code as the reason. */
     http(code: CallErrorCode, message: string): Failure {
         return { code, reason: code, domain: HTTP_DOMAIN, message };
