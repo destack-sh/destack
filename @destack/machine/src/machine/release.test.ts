@@ -103,5 +103,23 @@ test("read the declarations of earlier releases", async () => {
             .filter((each) => !pool.objects.has(ObjectDescription.key(each)));
         const declared = pool.declare(described);
         expect(declared.map(({ name }) => name)).toEqual(described.map(({ name }) => name));
+
+        // call the engine's methods at editions the release serves, as it refuses a later one
+        const earlier = new Map(
+            ObjectTypePool.of([])
+                .declare(OBJECT_KIND.select(declarations).map(({ description }) => description))
+                .map((type) => [type.key, type]),
+        );
+        const raised = ENGINE_TYPES.flatMap((type) => {
+            const before = earlier.get(type.key);
+            const methods = Object.keys(before?.methods ?? {}).filter((name) =>
+                Object.hasOwn(type.methods, name),
+            );
+
+            return methods
+                .filter((name) => type.inputEdition(name) > (before?.inputEdition(name) ?? 0))
+                .map((name) => `${type.name}.${name}`);
+        });
+        expect([earlier.size > 0, raised]).toEqual([true, []]);
     }
 });
