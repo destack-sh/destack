@@ -348,8 +348,10 @@ export class Authorization extends access.Authorization {
         const outside = under.filter((entry) => replicas === "checked" && !below.has(entry.scope));
         const decisions = await Promise.all(
             outside.map(async (entry) => {
+                // decide as of the snapshot
                 const id = schema.string().parse(entry.row["id"]);
-                const decision = await this.check(permission, object.reference(entry.scope, id));
+                const reference = object.reference(entry.scope, id);
+                const decision = await this.check(permission, reference, snapshot);
 
                 return { entry, decision };
             }),
@@ -432,19 +434,10 @@ export class Authorization extends access.Authorization {
                 .length > 0;
 
         // decide the permission as of a position too
-        const reference = object.reference(scope, id);
-        const governing = this.authorizer.chain.governingScope(reference);
         const isAllowed =
             isVisible &&
             (snapshot.position === undefined ||
-                (
-                    await this.authorizer.check(
-                        snapshot,
-                        permission,
-                        reference,
-                        await this.resolve(governing, snapshot),
-                    )
-                ).isAllowed);
+                (await this.check(permission, object.reference(scope, id), snapshot)).isAllowed);
 
         // hide a missing row and a row the caller may not read
         if (row === undefined || !isAllowed) {

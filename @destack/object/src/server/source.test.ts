@@ -2144,8 +2144,46 @@ test.each(Object.entries(REPLICA_QUERIES))(
     },
 );
 
+test.each(["connected", "away"])(
+    "drop a replica's task its person may no longer write while %s",
+    async (moment) => {
+        // store another space's task of the person, following the tasks they may write
+        const world = testSimulation().environment("test");
+        const { database, store } = await serveTasks(world);
+        const { id, other, insert, include } = await openReplicaTask(database, world, users.grace);
+        await openSpace(database, world, other);
+        await insert();
+        await include();
+        const device = new TaskDevice(store, task.query({ permission: "write" }));
+        await device.follow();
+        const before = device.has(id);
+
+        // give the task to another person, who alone may write it
+        const owner = principal.user.reference(Scope.universe.id, users.frank);
+        const give = async () =>
+            await database.transaction(
+                async (transaction) =>
+                    await transaction
+                        .update(task.table)
+                        .set(Table.values(task.table, { owner }))
+                        .where(eq(task.table.id, id)),
+            );
+        if (moment === "connected") {
+            await device.follow(give);
+        } else {
+            await give();
+            await device.follow();
+        }
+        expect([before, device.has(id), device.resets]).toEqual([true, false, 1]);
+    },
+);
+
 /** Open a replica for a person, with ways to store another space's task in it and to drop it. */
-async function openReplicaTask(database: TestDatabase["database"], world: Environment) {
+async function openReplicaTask(
+    database: TestDatabase["database"],
+    world: Environment,
+    owner = users.frank,
+) {
     // record the replica with its subscription
     const other = Identifier.create("space", world);
     const id = Identifier.create("task", world);
@@ -2179,7 +2217,7 @@ async function openReplicaTask(database: TestDatabase["database"], world: Enviro
         Table.values(task.table, {
             id,
             scope: other,
-            owner: principal.user.reference(Scope.universe.id, users.frank),
+            owner: principal.user.reference(Scope.universe.id, owner),
             title: "Elsewhere",
             createdAt: now,
             updatedAt: now,
@@ -2202,7 +2240,7 @@ async function openReplicaTask(database: TestDatabase["database"], world: Enviro
             await transaction.delete(task.table).where(eq(task.table.id, id));
         });
 
-    return { id, insert, include, exclude };
+    return { id, other, insert, include, exclude };
 }
 
 /** Open two teams of the space, with ways to join each and to share the first task with it. */
