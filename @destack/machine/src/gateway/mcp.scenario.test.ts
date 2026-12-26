@@ -5,6 +5,58 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestSpace } from "../test/index.ts";
 
+/** Serve a space whose MCP endpoint takes calls of its owner with a credential. */
+async function serve(access?: "read") {
+    const fixture = await TestSpace.open();
+    const space = await fixture.space;
+    const gateway = await space.gateway();
+    const now = fixture.machine.clock.now();
+    const authentication: Authentication = {
+        caller: Caller.of(fixture.owner.subject),
+        credential: {
+            kind: "session",
+            id: "fixture",
+            audience: installationPackage.id,
+            ...(access === undefined ? {} : { access }),
+            verifiedAt: now,
+            expiresAt: now + 60_000,
+        },
+    };
+
+    return { gateway, authentication };
+}
+
+/** The answer of an MCP tool call. */
+const ToolAnswer = schema.looseObject({
+    result: schema.looseObject({ isError: schema.boolean().exactOptional() }),
+});
+
+/** Create a tag at a space's MCP endpoint, reporting whether it is refused. */
+async function isTagRefused(access?: "read"): Promise<boolean> {
+    // call the tool with the owner's credential
+    const { gateway, authentication } = await serve(access);
+    const calls = [{ object: "tag", method: "create", input: { name: "Red" } }];
+    const answer = await gateway.serve(
+        new Request(`https://home--alice.destack.space${MCP_PATH}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method: "tools/call",
+                params: { name: "call", arguments: { calls } },
+            }),
+        }),
+        async () => authentication,
+    );
+
+    return ToolAnswer.parse(await answer.json()).result.isError ?? false;
+}
+
+test("refuse a write by a credential that reads alone at the MCP endpoint", async () => {
+    expect([await isTagRefused("read"), await isTagRefused()]).toEqual([true, false]);
+});
+
 test("serve RFC 9728 metadata, 401 challenge, and authenticated MCP calls on a space gateway", async () => {
     // open a space and its gateway
     const fixture = await TestSpace.open();
