@@ -1,5 +1,5 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
-import { present, schema, Version } from "@destack/schema";
+import { nth, present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
 import { BuildLinker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
 import { testStore, testSimulation } from "@destack/build/test";
@@ -14,6 +14,7 @@ import { viewExtension } from "./build.ts";
 import { viewPlugins } from "./plugin.ts";
 import { Toolchain } from "@destack/check/toolchain";
 import { join } from "node:path";
+import { parseSync } from "rolldown/utils";
 import { testHost } from "@destack/test/host";
 
 // @vitest-environment node
@@ -26,6 +27,16 @@ const DEVELOPMENT = "/.destack/development";
 
 /** The token Vite's client sends when it opens its hot update socket. */
 const TOKEN_PATTERN = /const wsToken = "([^"]+)"/u;
+
+/** How many modules a page loads at once, below the 128 connections a socket queues. */
+const LOADED_MODULES = 32;
+
+/** A file a module names by its address, such as a worker's module. */
+const MODULE_ADDRESS =
+    /new URL\(\s*(?:\/\*.*?\*\/\s*)?(["'])([^"']+)\1\s*,[^)]*?import\.meta\.url\s*\)/gu;
+
+/** A quoted string, as a dynamic import names its module. */
+const STRING_LITERAL = /^(["'])(.*)\1$/u;
 
 /** A message on Vite's hot update socket, by its type. */
 const HotMessage = schema.looseObject({
@@ -67,6 +78,139 @@ function invoke(
     }
 
     return Reflect.apply(hook.handler, undefined, parameters);
+}
+
+/** A module a page loads: the names it exports, and those it imports by URL. */
+interface PageModule {
+    /** The names it exports itself. */
+    readonly exports: ReadonlySet<string>;
+    /** The URLs whose every export it exports. */
+    readonly stars: readonly string[];
+    /** The names it imports from each URL. */
+    readonly imports: ReadonlyMap<string, readonly string[]>;
+}
+
+/** Read a module's exports and imports from its code. */
+function readModule(url: URL, code: string): PageModule {
+    // parse the module, reading an import's URL as the browser does
+    const parsed = parseSync(url.pathname, code, { lang: "js", sourceType: "module" });
+    const { staticImports, staticExports, dynamicImports } = parsed.module;
+    const imports = new Map<string, string[]>();
+    const add = (specifier: string, names: readonly string[]): string => {
+        const from = new URL(specifier, url).href;
+        imports.set(from, [...(imports.get(from) ?? []), ...names]);
+
+        return from;
+    };
+
+    // read its exports, its own and other modules'
+    const exports = new Set<string>();
+    const stars: string[] = [];
+    for (const { exportName, importName, moduleRequest } of staticExports.flatMap(
+        ({ entries }) => entries,
+    )) {
+        const names = importName.kind === "Name" ? [present(importName.name, "its name")] : [];
+        const from = moduleRequest === null ? undefined : add(moduleRequest.value, names);
+        if (from !== undefined && exportName.kind === "None") {
+            stars.push(from);
+        } else {
+            exports.add(exportName.name ?? "default");
+        }
+    }
+
+    // read its imports, static and dynamic
+    for (const { moduleRequest, entries } of staticImports) {
+        const named = entries.filter(({ importName }) => importName.kind !== "NamespaceObject");
+        add(
+            moduleRequest.value,
+            named.map(({ importName }) => importName.name ?? "default"),
+        );
+    }
+    for (const { moduleRequest } of dynamicImports) {
+        const literal = STRING_LITERAL.exec(code.slice(moduleRequest.start, moduleRequest.end));
+        if (literal?.[2] !== undefined) {
+            add(literal[2], []);
+        }
+    }
+
+    // read what it loads by address, such as a worker
+    for (const [, , address] of code.matchAll(MODULE_ADDRESS)) {
+        add(present(address, "its address"), []);
+    }
+
+    return { exports, stars, imports };
+}
+
+/** Report whether an answer is JavaScript. */
+function isScript({ headers }: Response): boolean {
+    return headers.get("content-type")?.includes("javascript") === true;
+}
+
+/** Load a page's modules by URL, each once, or the status refusing one. */
+async function loadModules(
+    entry: string,
+    fetch: (url: URL) => Promise<Response>,
+): Promise<Map<string, PageModule | number>> {
+    // load the entry, then the modules loaded ones import, a few at a time
+    const loaded = new Map<string, PageModule | number>();
+    const pending = new Set([new URL(entry, "http://localhost").href]);
+    while (pending.size > 0) {
+        const batch = [...pending].slice(0, LOADED_MODULES);
+        const modules = await Promise.all(
+            batch.map(async (href) => {
+                const response = await fetch(new URL(href));
+                const code = await response.text();
+
+                return response.ok
+                    ? readModule(new URL(href), isScript(response) ? code : "")
+                    : response.status;
+            }),
+        );
+
+        // record them and find the modules still to load
+        for (const [index, href] of batch.entries()) {
+            pending.delete(href);
+            loaded.set(href, nth(modules, index));
+        }
+        for (const module of modules) {
+            for (const from of typeof module === "number" ? [] : module.imports.keys()) {
+                if (!loaded.has(from)) {
+                    pending.add(from);
+                }
+            }
+        }
+    }
+
+    return loaded;
+}
+
+/** List the imports of loaded modules a browser refuses: failed modules and absent names. */
+function brokenImports(loaded: ReadonlyMap<string, PageModule | number>): string[] {
+    // find a name among a module's exports and the modules it exports from
+    const has = (url: string, name: string, seen: ReadonlySet<string> = new Set()): boolean => {
+        const module = loaded.get(url);
+        if (typeof module !== "object" || seen.has(url)) {
+            return false;
+        }
+
+        return (
+            module.exports.has(name) ||
+            (name !== "default" &&
+                module.stars.some((each) => has(each, name, new Set([...seen, url]))))
+        );
+    };
+
+    return [...loaded].flatMap(([url, module]) =>
+        typeof module === "number"
+            ? [`${url} answers ${module}`]
+            : [...module.imports].flatMap(([from, names]) =>
+                  typeof loaded.get(from) === "number"
+                      ? []
+                      : names
+                            .filter((name) => !has(from, name))
+                            .map((name) => `${url} imports '${name}' from ${from}`),
+              ),
+    );
 }
 
 /** The checkout's test store, shared across the file's build tests. */
@@ -515,6 +659,33 @@ test("refuse server functions in browsers", async () => {
         "SERVER_FUNCTION_INVALID",
         "source '/package/src/note.ts' at offset 0 is invalid: solid server functions are unsupported",
     ]);
+});
+
+test("load every module of a live page", async () => {
+    // serve the notes package
+    await using _simulation = testSimulation();
+    const resolver = await Toolchain.workspace().engine(store.environment.files);
+    const workspace = await Workspace.open(NOTES, compilers, { resolver });
+    await using server = await (
+        await workspace.package(workspace.directory, "development")
+    ).serve();
+    const { network } = testHost();
+
+    // load its entry and every module below it
+    const entry = `${DEVELOPMENT}/@id/virtual:@destack/view/view/notebooks`;
+    const loaded = await loadModules(entry, (url) =>
+        network.fetch(new Request(url), { unix: server.socket }),
+    );
+    const paths = [...loaded.keys()].map((each) => new URL(each).pathname);
+    const repeated = paths.filter((path, index) => paths.indexOf(path) !== index);
+
+    // expect every import to load, each module once, and the device's module among them
+    const device = `${DEVELOPMENT}/@id/virtual:@destack/view/device`;
+    expect({
+        broken: brokenImports(loaded),
+        repeated,
+        hasDevice: paths.includes(device),
+    }).toEqual({ broken: [], repeated: [], hasDevice: true });
 });
 
 // NOTE #Robustness: failed once among 24 parallel files, passing alone and its file whole
