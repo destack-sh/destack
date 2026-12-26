@@ -37,6 +37,7 @@ const ENVIRONMENT = [
     "DESTACK_RELAY",
     "DESTACK_ROLES",
     "DESTACK_DISTRIBUTION",
+    "DESTACK_UPDATE_URL",
 ];
 
 /** The permissions of the machine's private state directory: the person's alone. */
