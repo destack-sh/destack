@@ -4,7 +4,7 @@ import type { ConnectOptions, Socket, SocketAddress } from "./socket/socket.ts";
 import { copyRequest } from "./request.ts";
 import { WebSocketUpgrade } from "./websocket.ts";
 import { waitAborted } from "../clock/wait.ts";
-import { connectSocket, resolveHostname } from "./socket/bun.ts";
+import { connectError, connectSocket, resolveHostname } from "./socket/bun.ts";
 
 /** Bun's network: the web's, with client certificates, Unix sockets, TCP and proxied WebSockets. */
 export class BunNetwork implements Network {
@@ -32,7 +32,7 @@ export class BunNetwork implements Network {
             ...(protocol === undefined ? {} : { protocol }),
         };
         if (isPublicOnly !== true) {
-            return fetch(request, { ...sent, tls: presented });
+            return await this.#send(request, { ...sent, tls: presented });
         }
 
         // send a public host's request to the address checked, under its name for the host header and the certificate
@@ -43,7 +43,7 @@ export class BunNetwork implements Network {
         const headers = new Headers(request.headers);
         headers.set("host", url.host);
 
-        return fetch(copyRequest(request, { headers }, pinned.href), {
+        return await this.#send(copyRequest(request, { headers }, pinned.href), {
             ...sent,
             tls: {
                 ...presented,
@@ -51,6 +51,16 @@ export class BunNetwork implements Network {
                 checkServerIdentity: (_host, peer) => checkServerIdentity(url.hostname, peer),
             },
         });
+    }
+
+    /** Send a request through Bun's fetch, refused where nothing listens. */
+    async #send(request: Request, options: BunFetchRequestInit): Promise<Response> {
+        try {
+            return await fetch(request, options);
+        } catch (error) {
+            const address = options.unix ?? new URL(request.url).host;
+            throw error instanceof Error ? connectError(error, address) : error;
+        }
     }
 
     /** Connect a TCP socket to an address. */

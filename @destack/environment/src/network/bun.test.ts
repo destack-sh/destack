@@ -32,6 +32,30 @@ test("fetch over Unix sockets", async () => {
     }
 });
 
+test("refuse a request where nothing listens", async () => {
+    // free a port, and name a socket nobody opened
+    const listener = BunServer.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => new Response(),
+    });
+    const { host } = listener.url;
+    await listener.stop(true);
+    const unix = "/tmp/destack-missing.sock";
+
+    // read both refusals as the simulated network gives them
+    const request = () => new Request(`http://${host}/`, { method: "POST", body: "hello" });
+    const refusals = await Promise.all(
+        [NETWORK.fetch(request()), NETWORK.fetch(request(), { unix })].map((response) =>
+            response.catch((error: Error) => [error.message, "code" in error && error.code]),
+        ),
+    );
+    expect(refusals).toEqual([
+        [`connection refused: nothing listens at '${host}'`, "ConnectionRefused"],
+        [`connection refused: nothing listens at '${unix}'`, "ConnectionRefused"],
+    ]);
+});
+
 test("refuse an untraced handler's failure", async () => {
     // serve a handler that fails on an untraced server
     const failure = new TypeError("the database is gone");

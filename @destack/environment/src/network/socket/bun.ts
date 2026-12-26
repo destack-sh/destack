@@ -15,6 +15,20 @@ import {
     type Socket,
 } from "./socket.ts";
 
+/** Read a failed connect to an address as the simulated network tells it. */
+export function connectError(error: Error, address: string): Error {
+    // read a missing or unserved address as a refusal naming it
+    const code = "code" in error ? error.code : undefined;
+    if (code !== "ECONNREFUSED" && code !== "ENOENT") {
+        return error;
+    }
+
+    return Object.assign(new TypeError(`connection refused: nothing listens at '${address}'`), {
+        code: "ConnectionRefused",
+        cause: error,
+    });
+}
+
 /** One end of a connection over a Bun socket, read and written as web streams. */
 class BunSocketEnd implements Socket {
     /** The bytes the peer sends. */
@@ -113,20 +127,8 @@ class BunSocketEnd implements Socket {
 
     /** Fail a connect as the simulated network does, refused where nothing listens. */
     refuse(error: Error): void {
-        // read a missing or unserved address as a refusal naming it
-        const code = "code" in error ? error.code : undefined;
         const address = this.#target?.address;
-        const isRefused = code === "ECONNREFUSED" || code === "ENOENT";
-        this.settle(
-            isRefused && address !== undefined
-                ? Object.assign(
-                      new TypeError(
-                          `connection refused: nothing listens at '${socketName(address)}'`,
-                      ),
-                      { code: "ConnectionRefused", cause: error },
-                  )
-                : error,
-        );
+        this.settle(address === undefined ? error : connectError(error, socketName(address)));
     }
 
     /** Settle the close once the socket closed. */
