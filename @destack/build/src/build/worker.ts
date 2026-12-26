@@ -15,7 +15,15 @@ import {
     type SideEffects,
     TEST_EXPORT,
 } from "@destack/package";
-import { Digest, found, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import {
+    Digest,
+    found,
+    type JsonObject,
+    JsonValue,
+    present,
+    schema,
+    Version,
+} from "@destack/schema";
 import type {
     BuildExtension,
     BundleMode,
@@ -500,11 +508,13 @@ export class CompilerWorker implements AsyncDisposable {
 
         // write the manifest
         const source = opened.primary.packageJson.package;
+        const destack = options.versions?.[TOOLCHAIN.name] ?? options.engine.version;
         const requires = CompilerWorker.#requires(
             opened.packageJson,
             compiled.outputs,
             opened.primary.tree,
-            opened.primary.engine,
+            BuildEngine.resolver(options.engine, this.environment.files, options.versions),
+            destack,
         );
         const described = DeclarationGraph.describe(
             source,
@@ -521,7 +531,7 @@ export class CompilerWorker implements AsyncDisposable {
             options.tree,
         );
         await files.finish({
-            destack: options.versions?.[TOOLCHAIN.name] ?? TOOLCHAIN.version,
+            destack,
             package: source,
             role: opened.packageJson.definition.role,
             ...metadata,
@@ -1032,7 +1042,8 @@ export class CompilerWorker implements AsyncDisposable {
         packageJson: PackageJson,
         outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
         tree: BuildTree,
-        engine: ReadonlyMap<string, string>,
+        engine: Resolver,
+        destack: string,
     ): Record<string, string> {
         // take the imports of every output but the prerender one, which never ships
         const imported = new Set(
@@ -1054,7 +1065,7 @@ export class CompilerWorker implements AsyncDisposable {
             range === undefined
                 ? []
                 : [...imported]
-                      .filter((name) => engine.has(name))
+                      .filter((name) => engine.packages.has(name))
                       .map((name) => [name, range] as const);
 
         // add the fixture apps the scenario page imports
@@ -1062,7 +1073,22 @@ export class CompilerWorker implements AsyncDisposable {
             ([name]) => imported.has(name) && tree.ids.has(name),
         );
 
-        return Object.fromEntries([...engined, ...declared, ...fixtures]);
+        // refuse a range without the building engine
+        if (range !== undefined && !Version.meets(destack, range)) {
+            throw BuildError.of(
+                "MANIFEST_INVALID",
+                `package '${packageJson.package.name}' is invalid: requires Destack '${range}', built with '${destack}'`,
+            );
+        }
+
+        // require each engine package at the version built with or later
+        const required = [...engined, ...declared, ...fixtures].map(([name, spec]) => {
+            const isEngined = range !== undefined && engine.packages.has(name);
+
+            return [name, isEngined ? Version.narrow(spec, engine.version(name)) : spec] as const;
+        });
+
+        return Object.fromEntries(required);
     }
 
     /** Compile a module output with the extensions' plugins and write its files. */

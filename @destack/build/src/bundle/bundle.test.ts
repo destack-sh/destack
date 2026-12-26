@@ -642,7 +642,7 @@ test("link again only when browser code changes", async () => {
     });
 });
 
-test("link again only when code changes, not when the version does", async () => {
+test("link an app again only when code changes, the platform at each version too", async () => {
     // link a platform and an app over it at one version, then at the next
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
@@ -666,14 +666,14 @@ test("link again only when code changes, not when the version does", async () =>
         .filter((span) => span.name === "destack.build.link")
         .map((span) => span.attributes["destack.build.link.cache"]);
 
-    // reuse both bundles at the next version
+    // reuse the app's bundle at the next version, and link the platform that bundles its versions
     const [first, next] = [nth(linked, 0), nth(linked, 1)];
     expect({
         outcomes,
         chunks: [next.base, next.top].map((each) => [...each.chunks.keys()].toSorted()),
         isRebound: next.base.digest !== first.base.digest,
     }).toEqual({
-        outcomes: ["linked", "linked", "cached", "cached"],
+        outcomes: ["linked", "linked", "linked", "cached"],
         chunks: [first.base, first.top].map((each) => [...each.chunks.keys()].toSorted()),
         isRebound: true,
     });
