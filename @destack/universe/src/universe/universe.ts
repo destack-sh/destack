@@ -791,7 +791,9 @@ export class Universe implements AsyncDisposable {
         const reading = Transaction.reading(this.store.database);
         const authorization = await this.store.authorize(reading, row.scope, caller);
         const type = this.store.requireType(space.typeReference);
-        const { rows: listed } = await authorization.filter(type, type.permission("list"), [row]);
+        const { rows: listed } = await authorization.filter(type, type.permission("list"), [row], {
+            snapshot: authorization.snapshot,
+        });
         if (listed.length === 0) {
             return Universe.#missing(request);
         }
