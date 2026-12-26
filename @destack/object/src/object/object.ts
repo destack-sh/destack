@@ -2016,7 +2016,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Narrow a list query to what a layout shows where it runs, in its group order. */
+    /** Narrow a list query to what a layout shows, in its group order, for each read to time. */
     narrow<Query extends { readonly where?: object; readonly orderBy?: object }>(
         layout: Layout,
         query: Query,
@@ -2026,7 +2026,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // meet the layout's condition, show a tree's top objects or the asked children,
         //  and hide the finished objects the layout hides
         const bound =
-            layout.where === undefined ? undefined : ActionContext.bind(layout.where, context);
+            layout.where === undefined
+                ? undefined
+                : ActionContext.bindVariables(layout.where, () => context);
         const { tree } = this;
         const asked = Object.keys(query.where ?? {});
         const isParented =
@@ -2039,7 +2041,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             layout.completed === undefined || layout.completed === "all"
                 ? []
                 : this.unfinished(COMPLETED_WINDOWS[layout.completed]).map((each) =>
-                      ActionContext.bind(each, context),
+                      ActionContext.bindVariables(each, () => context),
                   );
         const conditions = [query.where, bound, ...top, ...unfinished].filter(
             (each) => each !== undefined,

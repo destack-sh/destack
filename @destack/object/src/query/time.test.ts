@@ -1,0 +1,160 @@
+import { principal, through } from "@destack/access";
+import { now } from "@destack/db";
+import { connectBunSqlite } from "@destack/db/bun";
+import { argument, plural, t } from "@destack/locale";
+import { Identifier, present, TimeZone } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import { ObjectRemote, Subscription } from "../client/index.ts";
+import { DeviceReplica } from "../device/index.ts";
+import { field } from "../field/field.ts";
+import { device } from "../object/device.ts";
+import { defineObject } from "../object/index.ts";
+import { testSimulation } from "../test/index.ts";
+
+/** The milliseconds of an hour. */
+const HOUR = 3_600_000;
+
+/** Tasks with the time they start at and the day they are due on. */
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            title: field.string(),
+            startsAt: field.time().optional(),
+            dueOn: field.date().optional(),
+        },
+        access: {
+            permissions: {
+                read: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+            },
+        },
+    },
+    (method) => ({
+        create: method.create(),
+    }),
+);
+
+test("add a task to an open list as its time comes", async () => {
+    // follow the started tasks, and those yet to start
+    const { client, simulation, at } = await openClient();
+    await client.task.create({ title: "Plan", startsAt: at(1) }).predicted;
+    await client.task.create({ title: "Ship", startsAt: at(2) }).predicted;
+    const started = titles(
+        client.task
+            .findMany({ where: { startsAt: { lte: now } }, orderBy: { title: "asc" } })
+            .subscribe(),
+    );
+    const upcoming = titles(
+        client.task
+            .findMany({ where: { startsAt: { gt: now } }, orderBy: { title: "asc" } })
+            .subscribe(),
+    );
+
+    // move the time, then the start of the last task
+    const seen = [[await started.next(0), await upcoming.next(2)]];
+    await simulation.jump(at(1));
+    seen.push([await started.next(1), await upcoming.next(1)]);
+    await client.task.create({ title: "Test", startsAt: at(0.5) }).predicted;
+    seen.push([await upcoming.next(2)]);
+    await simulation.jump(at(0.5));
+    seen.push([await started.next(2), await upcoming.next(1)]);
+
+    expect(seen).toEqual([
+        [[], ["Plan", "Ship"]],
+        [["Plan"], ["Ship"]],
+        [["Ship", "Test"]],
+        [["Plan", "Test"], ["Ship"]],
+    ]);
+});
+
+test("add a task to an open list as its day passes", async () => {
+    // follow the tasks due before today
+    const { client, simulation, environment, at } = await openClient();
+    const today = TimeZone.date(environment.timeZone, environment.clock.now());
+    await client.task.create({ title: "Plan", dueOn: today }).predicted;
+    const overdue = titles(
+        client.task.findMany({ where: { dueOn: { lt: now.date() } } }).subscribe(),
+    );
+    const before = await overdue.next(0);
+    await simulation.jump(at(24));
+
+    expect({ before, after: await overdue.next(1) }).toEqual({ before: [], after: ["Plan"] });
+});
+
+test("read an open list again once for many tasks of one time", async () => {
+    // start many tasks at one time, counting the lists read
+    const { client, simulation, at } = await openClient();
+    const startsAt = at(1);
+    for (let index = 0; index < 50; index++) {
+        await client.task.create({ title: `Task ${String(index)}`, startsAt }).predicted;
+    }
+    const started = titles(client.task.findMany({ where: { startsAt: { lte: now } } }).subscribe());
+    await started.next(0);
+    await simulation.jump(at(1));
+    await started.next(50);
+    await simulation.jump(at(1));
+
+    expect(started.lengths).toEqual([0, 50]);
+});
+
+/** Open a device's client of its tasks over a simulated clock. */
+async function openClient() {
+    const simulation = testSimulation();
+    const environment = simulation.environment("device");
+    const database = await connectBunSqlite(":memory:", [], { environment });
+    onTestFinished(() => database.close());
+    const caller = principal.device.reference(
+        Scope.universe.id,
+        Identifier.create("device", environment),
+    );
+    await DeviceReplica.migrate(database, caller.id, { task });
+    const client = await DeviceReplica.open({
+        environment,
+        database,
+        objects: { task },
+        scope: caller.id,
+        caller,
+        device: caller,
+        remote: ObjectRemote.local(() => new TypeError("a device's own objects call no server")),
+    });
+    onTestFinished(() => client.$close());
+
+    return {
+        client,
+        simulation,
+        environment,
+        at: (hours: number) => environment.clock.now() + hours * HOUR,
+    };
+}
+
+/** Follow the titles of a list, waiting for each length it takes. */
+function titles(live: Subscription<readonly { readonly title: string }[]>) {
+    // keep each length the list takes
+    const lengths: number[] = [];
+    const values = Subscription.values(live, new AbortController().signal);
+    onTestFinished(() => live.close());
+
+    return {
+        lengths,
+        next: async (length: number) => {
+            // read each change until the list has the length
+            for (;;) {
+                const result = await values.next();
+                const rows = present(result.done === true ? undefined : result.value, "a list");
+                if (lengths.at(-1) !== rows.length) {
+                    lengths.push(rows.length);
+                }
+                if (rows.length === length) {
+                    return rows.map((row) => row.title);
+                }
+            }
+        },
+    };
+}

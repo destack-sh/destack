@@ -41,6 +41,8 @@ type LevelItem = {
 
 /** Follow queries over a call's view, which stays the same through the call: one read each. */
 export class ViewSource implements ObjectSource {
+    /** A call's view shows one moment. */
+    readonly clock = undefined;
     /** Online: a call's view is whole as it is. */
     readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
     /** The relations between the object types the queries reach. */
