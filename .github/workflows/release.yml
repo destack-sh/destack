@@ -215,14 +215,27 @@ jobs:
                   # start a universe with the release's builds, then sign in, restart, publish and call an app
                   bun run src/main.ts local universe --universe check > "$RUNNER_TEMP/universe.log" 2>&1 &
                   universe=$!
+                  # print its phases, and wait four minutes for it to serve
+                  tail -n +1 -F "$RUNNER_TEMP/universe.log" | grep --line-buffered -E '^(phase|waiting|failed|ready) ' &
                   until [ -f "$STARTED" ]; do
                       kill -0 "$universe"
+                      if [ "$SECONDS" -gt 240 ]; then
+                          echo "::error::universe did not serve within 240 seconds"
+                          exit 1
+                      fi
                       sleep 1
                   done
                   bun run src/main.ts local check "$DIST/destack-$DESTACK_VERSION-$TARGET.tar.gz" "$DIST/$TARGET/toolchain" --universe check
             - name: Print the universe's log
               if: failure()
               run: tail -n 300 "$RUNNER_TEMP/universe.log"
+            - name: Upload the universe's log
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: universe-log-${{ matrix.target }}
+                  retention-days: 7
+                  path: ${{ runner.temp }}/universe.log
             - name: Upload unsigned distribution
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
