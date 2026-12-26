@@ -576,7 +576,7 @@ export class ComputerServer {
             await session.client(accountPackage).space.create({
                 accountId: personal.id,
                 name,
-                title: name,
+                title: `Sandbox on ${machine.name}`,
                 machine: this.machine.id,
                 role: "sandbox",
             });
