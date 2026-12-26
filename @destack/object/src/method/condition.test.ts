@@ -116,3 +116,49 @@ test("meet a method's condition on a count of related objects", async () => {
         shipped: [[[], []], refused],
     });
 });
+
+test("measure objects by a count of related objects", async () => {
+    // serve crates with two, one and no closed parcels
+    const cratePackage = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), crate, parcel],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [cratePackage],
+        handlers: [crateHandler],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope } = objects;
+    const alice = objects.as(users.alice).client(cratePackage);
+    for (const count of [2, 1, 0]) {
+        const { id } = await alice.crate.create({ scope });
+        for (let index = 0; index < count; index += 1) {
+            await alice.parcel.create({ scope, crate: crate.reference(scope, id), isOpen: false });
+        }
+    }
+
+    // measure them by the count in a condition, a group and a measure
+    const crates = { function: "count" } as const;
+    const filled = await alice.crate.aggregate({
+        scope,
+        where: { closedCount: { gt: 0 } },
+        values: { crates },
+    });
+    const grouped = await alice.crate.aggregate({
+        scope,
+        groupBy: ["closedCount"],
+        values: { crates },
+    });
+    const total = await alice.crate.aggregate({
+        scope,
+        values: { closed: { function: "sum", column: "closedCount" } },
+    });
+    expect({ filled, grouped, total }).toEqual({
+        filled: [{ group: {}, values: { crates: 2 } }],
+        grouped: [0, 1, 2].map((closedCount) => ({
+            group: { closedCount },
+            values: { crates: 1 },
+        })),
+        total: [{ group: {}, values: { closed: 3 } }],
+    });
+});
