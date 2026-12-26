@@ -1,0 +1,81 @@
+import { expect, test } from "@destack/test";
+import { flush } from "@destack/view";
+import { render } from "@destack/view/test";
+import { HtmlFrame } from "./index.ts";
+
+/** The part of a frame's policy on pictures. */
+const PICTURES = /img-src [^;]*/u;
+
+test("take only reports of the frame, in its shape and range", () => {
+    // draw a text in its frame
+    const { container } = render(() => <HtmlFrame title="Terms" html="<p>Terms</p>" />);
+    flush();
+    const frame = container.querySelector("iframe");
+    const heights = [
+        { source: frame?.contentWindow, data: { height: 120, isHeld: false } },
+        { source: window, data: { height: 500, isHeld: false } },
+        { source: null, data: { height: 500, isHeld: false } },
+        { source: frame?.contentWindow, data: { height: 50_001, isHeld: false } },
+        { source: frame?.contentWindow, data: { height: -1, isHeld: false } },
+        { source: frame?.contentWindow, data: { height: Number.POSITIVE_INFINITY, isHeld: false } },
+        { source: frame?.contentWindow, data: { height: "500", isHeld: false } },
+        { source: frame?.contentWindow, data: "500" },
+        { source: frame?.contentWindow, data: { height: 200, isHeld: false } },
+    ].map(({ source, data }) => {
+        window.dispatchEvent(new MessageEvent("message", { source: source ?? null, data }));
+        flush();
+
+        return frame?.style.cssText;
+    });
+
+    // follow the first and the last report alone
+    expect(heights.map((each) => each?.match(/\d+px/u)?.[0])).toEqual([
+        ...Array.from({ length: 8 }, () => "120px"),
+        "200px",
+    ]);
+});
+
+test("load remote pictures once asked, with a new nonce", () => {
+    // report a picture held back
+    const { container } = render(() => (
+        <HtmlFrame title="News" html={'<img src="https://pictures.example/press.png">'} />
+    ));
+    flush();
+    const frame = container.querySelector("iframe");
+    const held = frame?.srcdoc ?? "";
+    window.dispatchEvent(
+        new MessageEvent("message", {
+            source: frame?.contentWindow ?? null,
+            data: { height: 20, isHeld: true },
+        }),
+    );
+    flush();
+
+    // ask for the pictures
+    container.querySelector("button")?.click();
+    flush();
+    const shown = frame?.srcdoc ?? "";
+    const nonces = [held, shown].map((each) => /'nonce-([0-9a-f]{32})'/u.exec(each)?.[1]);
+
+    expect({
+        pictures: [held, shown].map((each) => PICTURES.exec(each)?.[0]),
+        nonces: new Set(nonces).size,
+        button: container.querySelector("button"),
+        sandbox: frame?.getAttribute("sandbox"),
+    }).toEqual({
+        pictures: ["img-src data:", "img-src data: https:"],
+        nonces: 2,
+        button: null,
+        sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    });
+});
+
+test("write a text that ends no element of its document", () => {
+    const { container } = render(() => (
+        <HtmlFrame title="Hostile" html={"</script><script>alert(1)</script>"} />
+    ));
+    flush();
+    const written = container.querySelector("iframe")?.srcdoc ?? "";
+
+    expect(written.match(/<\/?script/gu)).toEqual(["<script", "</script"]);
+});

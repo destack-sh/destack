@@ -357,6 +357,11 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "y {$count} más"
         },
+        "14y7j3y2r47qq": {
+            "source": "Pictures are not loaded.",
+            "locations": ["src/html-frame/html-frame.tsx"],
+            "translation": "Las imágenes no se han cargado."
+        },
         "152cgb4zunq4a": {
             "source": "Bottom right",
             "context": "label",
@@ -4844,6 +4849,12 @@
             "context": "option",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Largo"
+        },
+        "2vu9deshwhogn": {
+            "source": "Show pictures",
+            "context": "action",
+            "locations": ["src/html-frame/html-frame.tsx"],
+            "translation": "Mostrar imágenes"
         },
         "2vv94j0bjuh1o": {
             "source": "Rotate right",

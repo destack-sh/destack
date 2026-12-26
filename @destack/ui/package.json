@@ -80,6 +80,7 @@
         "./history": "./src/history/index.ts",
         "./header": "./src/header/index.ts",
         "./highlight": "./src/highlight/index.ts",
+        "./html-frame": "./src/html-frame/index.ts",
         "./line-text": "./src/line-text/index.ts",
         "./hover-card": "./src/hover-card/index.ts",
         "./icon-picker": "./src/icon-picker/index.ts",
