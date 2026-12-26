@@ -75,6 +75,12 @@ export const RetryPolicy = {
     },
 };
 
+/** How a client waits out an outage of its server: from 1 s, at most 5 s apart, jittered. */
+export const OUTAGE_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
+
+/** How long an outage stays untold: 10 s, by Nielsen's response times. */
+export const OUTAGE_WAIT = 10_000;
+
 /** The waits of one failing operation under a retry policy. */
 export class Backoff {
     /** The policy the waits follow. */
@@ -188,11 +194,14 @@ export class Outage {
         return this.#failures;
     }
 
+    /** How long the failures go on, in milliseconds, zero after a success. */
+    get elapsed(): number {
+        return this.#start === null ? 0 : this.#clock.now() - this.#start;
+    }
+
     /** Whether the failures last past their time and attempts. */
     get isLasting(): boolean {
-        const elapsed = this.#start === null ? 0 : this.#clock.now() - this.#start;
-
-        return elapsed >= this.#lastingFor && this.#failures >= LASTING_FAILURE_ATTEMPTS;
+        return this.elapsed >= this.#lastingFor && this.#failures >= LASTING_FAILURE_ATTEMPTS;
     }
 
     /** Count a failure, returning true for the first one that lasts. */
