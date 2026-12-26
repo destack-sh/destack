@@ -289,7 +289,11 @@ export class Provider {
                     },
                 ],
                 loans: lent.items
-                    .filter(({ object }) => object.id === bridge.id)
+                    .filter(
+                        ({ object, scopes: granted }) =>
+                            object.id === bridge.id &&
+                            scopes.every((each) => granted.includes(each)),
+                    )
                     .map((each) => ({
                         loan: loan.reference(each.scope, each.id),
                         title: each.title,
