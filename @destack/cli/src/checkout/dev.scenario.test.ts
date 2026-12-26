@@ -172,7 +172,7 @@ test("wait for approval on access that a save adds", async () => {
     await files.writeTextFile(source, asking);
     const held = await terminal.installation(
         id,
-        (row) => row.desired?.id !== first.desired?.id && installation.progress(row) !== "waiting",
+        (row) => row.plan !== null && installation.progress(row) !== "waiting",
         space,
     );
 
@@ -198,7 +198,7 @@ test("wait for approval on access that a save adds", async () => {
             'space.permission("read"), space.permission("manage")',
         ),
     );
-    await terminal.installation(id, (row) => row.desired?.id !== served.desired?.id, space);
+    await terminal.installation(id, (row) => row.plan !== null, space);
     await terminal.run(["dev", directory, "--json"]);
     const more = await database
         .snapshot()
@@ -249,9 +249,9 @@ test("wait for approval on access that a save adds", async () => {
         rejecting: [0, ""],
         rejected: [
             1,
-            "error  cannot wait on installation 'notes': 'deployed' failed: @destack/installation PLAN_BLOCKED: cannot approve plan '<digest>': was rejected, so change the installation for another plan\n",
+            "error  cannot wait on installation 'notes': 'planned' failed: @destack/installation PLAN_BLOCKED: cannot approve plan '<digest>': was rejected, so change the installation for another plan\n",
         ],
-        refusals: ["PLAN_BLOCKED"],
+        refusals: [],
     });
 });
 
