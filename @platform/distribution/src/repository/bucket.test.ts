@@ -10,7 +10,7 @@ import { RepositoryConfiguration } from "./configuration.ts";
 import { MetadataDocument } from "./document.ts";
 import { publish } from "./publish.ts";
 import { RepositoryRenewal } from "./renewal.ts";
-import { SignedRepository, SigningKey, TrustedRoot } from "@destack/update/publish";
+import { ReleaseRepository, SigningKey, TrustedRoot } from "@destack/update/publish";
 import { COMMIT } from "@destack/update/test";
 
 test("publish exact bytes conditionally", async () => {
@@ -177,7 +177,7 @@ test("publish exact bytes conditionally", async () => {
     await present(roots[1], "the second root key").sign(root);
     const configuration = new RepositoryConfiguration(environment, { root });
     const repository = join(directory, "repository");
-    await SignedRepository.create(
+    await ReleaseRepository.create(
         repository,
         2,
         root,
@@ -225,7 +225,7 @@ test("publish exact bytes conditionally", async () => {
     // reject older revisions and conflicting signatures at the current revision before writing
     for (const metadataRevision of [1, 2]) {
         const conflicting = join(directory, `conflicting-${metadataRevision}`);
-        await SignedRepository.create(
+        await ReleaseRepository.create(
             conflicting,
             metadataRevision,
             root,
@@ -251,7 +251,7 @@ test("publish exact bytes conditionally", async () => {
     // refuse a release without a supported platform, and publish one without a dropped platform
     const release = async (name: string, target: string) => {
         const next = join(directory, name);
-        await SignedRepository.create(
+        await ReleaseRepository.create(
             next,
             3,
             root,

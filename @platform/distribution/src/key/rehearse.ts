@@ -12,7 +12,7 @@ import {
     type Distribution,
     readPublicKey,
     type ReleaseKeys,
-    SignedRepository,
+    ReleaseRepository,
     SigningKey,
     TrustedRoot,
 } from "@destack/update/publish";
@@ -59,7 +59,7 @@ export async function rehearseKey(
         TrustedRoot.verify(root);
         const content = Buffer.from("Destack signing rehearsal\n");
         const distribution = await writeArtifact(directory, content, environment);
-        await SignedRepository.create(repository, 1, root, keys, distribution, environment);
+        await ReleaseRepository.create(repository, 1, root, keys, distribution, environment);
 
         // authenticate metadata and download a digest-verified target through tuf-js
         const options = await createClientOptions(directory, server.url, root, environment);
@@ -69,7 +69,7 @@ export async function rehearseKey(
         const rotatedRoots = [hardware.public, second.public, third.public];
         const rotated = await signRoot(2, rotatedRoots, keys, expires, hardware, [first, second]);
         TrustedRoot.verify(rotated, root);
-        await SignedRepository.create(repository, 2, rotated, keys, distribution, environment);
+        await ReleaseRepository.create(repository, 2, rotated, keys, distribution, environment);
         await verifyRotation(options, environment);
         print(
             "hardware RSA-PSS signing, target verification and root rotation passed",
@@ -188,7 +188,7 @@ async function createClientOptions(
     const { files } = environment;
     const metadata = join(directory, "client");
     await files.mkdir(metadata);
-    await files.writeFile(join(metadata, "root.json"), SignedRepository.encode(root));
+    await files.writeFile(join(metadata, "root.json"), ReleaseRepository.encode(root));
 
     // download targets into their own directory
     const download = join(directory, "download");

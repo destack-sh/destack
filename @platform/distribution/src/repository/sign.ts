@@ -9,7 +9,7 @@ import { Install, Manifest, TOOLCHAIN_DIRECTORY } from "@destack/update";
 import { run } from "../distribution/command.ts";
 import { RepositoryConfiguration } from "./index.ts";
 import { writeBootstrap } from "./bootstrap.ts";
-import { SignedRepository } from "@destack/update/publish";
+import { ReleaseRepository } from "@destack/update/publish";
 import type * as publish from "@destack/update/publish";
 import { print } from "../distribution/output.ts";
 import { Version } from "@destack/schema";
@@ -79,9 +79,9 @@ export async function signUpdate(
     }
 
     // write the signed repository, then remove the unpacked releases
-    let targets: Awaited<ReturnType<typeof SignedRepository.create>>;
+    let targets: Awaited<ReturnType<typeof ReleaseRepository.create>>;
     try {
-        targets = await SignedRepository.create(
+        targets = await ReleaseRepository.create(
             join(CHECKOUT, "dist/update"),
             environment.clock.now(),
             root,
@@ -105,7 +105,7 @@ export async function signUpdate(
     for (const rotation of history) {
         await environment.files.writeFile(
             join(CHECKOUT, "dist/update/metadata", `${rotation.signed.version}.root.json`),
-            SignedRepository.encode(rotation),
+            ReleaseRepository.encode(rotation),
         );
     }
     print(`Signed Destack ${version} for ${distributions.length} targets.`, environment);

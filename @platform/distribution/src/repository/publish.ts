@@ -15,7 +15,7 @@ import { RepositoryConfiguration } from "./index.ts";
 import { RepositoryRenewal } from "./renewal.ts";
 import { R2ReleaseBucket } from "./bucket.ts";
 import { downloadNameOf } from "../distribution/catalog.ts";
-import { SignedRepository } from "@destack/update/publish";
+import { ReleaseRepository } from "@destack/update/publish";
 import { Manifest } from "@destack/update";
 import { MetadataDocument } from "./document.ts";
 import { PUBLIC_PATH } from "./layout.ts";
@@ -62,7 +62,7 @@ export async function publish(
     }
 
     // authenticate the signed repository, each target it lists and each manifest's blobs
-    const verified = await SignedRepository.read(directory, configuration.root(), environment);
+    const verified = await ReleaseRepository.read(directory, configuration.root(), environment);
     const referenced = new Set([
         `metadata/${verified.snapshot.signed.version}.snapshot.json`,
         `metadata/${verified.targets.signed.version}.targets.json`,

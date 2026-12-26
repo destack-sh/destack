@@ -6,7 +6,7 @@ import { readReleaseKeys, readRenewalKeys } from "../key/key.ts";
 import { RepositoryConfiguration } from "./configuration.ts";
 import { RepositoryRenewal } from "./renewal.ts";
 import { writeBootstrap } from "./bootstrap.ts";
-import { SignedRepository } from "@destack/update/publish";
+import { ReleaseRepository } from "@destack/update/publish";
 import { MetadataDocument } from "./document.ts";
 import { present } from "@destack/schema";
 
@@ -36,7 +36,7 @@ export async function renewUpdate(
             MetadataKind.Targets,
             MetadataDocument.parse(renewal.targets.toString()),
         );
-        const signed = await SignedRepository.write(
+        const signed = await ReleaseRepository.write(
             output,
             renewal.revision,
             renewal.root,
@@ -49,7 +49,7 @@ export async function renewUpdate(
     // retain target signatures and require the publication service to compare authoritative storage
     else {
         const keys = await readRenewalKeys(environment);
-        await SignedRepository.renew(
+        await ReleaseRepository.renew(
             output,
             renewal.revision,
             renewal.root,
@@ -63,7 +63,7 @@ export async function renewUpdate(
     for (const root of renewal.history) {
         await environment.files.writeFile(
             join(output, "metadata", `${root.signed.version}.root.json`),
-            SignedRepository.encode(root),
+            ReleaseRepository.encode(root),
         );
     }
 }

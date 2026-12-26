@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { RepositoryRenewal } from "./renewal.ts";
 import { RepositoryConfiguration } from "./configuration.ts";
 import { MetadataDocument } from "./document.ts";
-import { SignedRepository, SigningKey, TrustedRoot } from "@destack/update/publish";
+import { ReleaseRepository, SigningKey, TrustedRoot } from "@destack/update/publish";
 import { COMMIT } from "@destack/update/test";
 
 /** The real host the repository is served from and read on. */
@@ -57,7 +57,7 @@ test("renew freshness safely", async () => {
         expect(await RepositoryRenewal.read(server.url, root, HOST)).toBeUndefined();
         const archive = join(directory, "archive");
         await HOST.files.writeTextFile(archive, "recovery fixture");
-        await SignedRepository.create(
+        await ReleaseRepository.create(
             directory,
             1,
             root,
@@ -89,7 +89,7 @@ test("renew freshness safely", async () => {
             Snapshot.fromJSON({ ...original.signed.toJSON(), expires: "2000-01-01T00:00:00Z" }),
         );
         await keys.snapshot.sign(snapshot);
-        const snapshotBytes = SignedRepository.encode(snapshot);
+        const snapshotBytes = ReleaseRepository.encode(snapshot);
         const timestamp = new Metadata(
             new Timestamp({
                 version: 1,
@@ -103,7 +103,7 @@ test("renew freshness safely", async () => {
             }),
         );
         await keys.timestamp.sign(timestamp);
-        files.set("/metadata/timestamp.json", SignedRepository.encode(timestamp));
+        files.set("/metadata/timestamp.json", ReleaseRepository.encode(timestamp));
         files.set("/metadata/1.snapshot.json", snapshotBytes);
         files.set("/metadata/1.targets.json", targets);
 
@@ -118,7 +118,7 @@ test("renew freshness safely", async () => {
         // report the commit the published targets were built from
         expect(renewal.isBuiltFrom(COMMIT)).toBe(true);
         expect(renewal.isBuiltFrom("0".repeat(40))).toBe(false);
-        await SignedRepository.renew(
+        await ReleaseRepository.renew(
             directory,
             renewal.revision,
             renewal.root,
@@ -126,7 +126,7 @@ test("renew freshness safely", async () => {
             renewal.targets,
             HOST,
         );
-        const recovered = await SignedRepository.read(directory, root, HOST);
+        const recovered = await ReleaseRepository.read(directory, root, HOST);
         expect(recovered.targets.toJSON()).toEqual(
             Metadata.fromJSON(
                 MetadataKind.Targets,
@@ -166,11 +166,11 @@ test("renew freshness safely", async () => {
             await key.sign(intermediate);
             await key.sign(current);
         }
-        files.set("/metadata/2.root.json", SignedRepository.encode(intermediate));
+        files.set("/metadata/2.root.json", ReleaseRepository.encode(intermediate));
         await expect(RepositoryRenewal.read(server.url, initial, HOST)).rejects.toThrow(
             "release root must be renewed by its offline quorum",
         );
-        files.set("/metadata/3.root.json", SignedRepository.encode(current));
+        files.set("/metadata/3.root.json", ReleaseRepository.encode(current));
         const rotated = present(
             await RepositoryRenewal.read(server.url, initial, HOST),
             "the published repository",
@@ -185,10 +185,10 @@ test("renew freshness safely", async () => {
         for (const document of rotated.history) {
             await HOST.files.writeFile(
                 join(directory, "metadata", `${document.signed.version}.root.json`),
-                SignedRepository.encode(document),
+                ReleaseRepository.encode(document),
             );
         }
-        await SignedRepository.renew(
+        await ReleaseRepository.renew(
             directory,
             rotated.revision,
             current,
@@ -196,7 +196,7 @@ test("renew freshness safely", async () => {
             rotated.targets,
             HOST,
         );
-        const publication = await SignedRepository.read(directory, initial, HOST);
+        const publication = await ReleaseRepository.read(directory, initial, HOST);
         expect(publication.root.toJSON()).toEqual(current.toJSON());
 
         // reject a missing rotation and a changed document even when a later root is valid
@@ -204,7 +204,7 @@ test("renew freshness safely", async () => {
         await expect(RepositoryRenewal.read(server.url, initial, HOST)).rejects.toThrow(
             "release root must be renewed by its offline quorum",
         );
-        files.set("/metadata/2.root.json", SignedRepository.encode(intermediate));
+        files.set("/metadata/2.root.json", ReleaseRepository.encode(intermediate));
         const changed = {
             ...current.toJSON(),
             signed: {
@@ -216,13 +216,13 @@ test("renew freshness safely", async () => {
         await expect(RepositoryRenewal.read(server.url, initial, HOST)).rejects.toThrow(
             "root was signed by 0/2 keys",
         );
-        files.set("/metadata/3.root.json", SignedRepository.encode(current));
+        files.set("/metadata/3.root.json", ReleaseRepository.encode(current));
 
         // refuse a different timestamp signer even though all referenced files remain authentic
         const unauthorized = new Metadata(Timestamp.fromJSON(timestamp.signed.toJSON()));
         const stranger = await SigningKey.generate("ed25519", HOST.crypto);
         await stranger.sign(unauthorized);
-        files.set("/metadata/timestamp.json", SignedRepository.encode(unauthorized));
+        files.set("/metadata/timestamp.json", ReleaseRepository.encode(unauthorized));
         await expect(RepositoryRenewal.read(server.url, root, HOST)).rejects.toThrow(
             "timestamp was signed by 0/1 keys",
         );

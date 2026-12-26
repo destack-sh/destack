@@ -2,7 +2,7 @@ import type { Environment, HostCapability } from "@destack/environment";
 import { join, isAbsolute } from "node:path";
 import { Key, type Metadata, type Root } from "@tufjs/models";
 import { HardwareKey } from "./hardware.ts";
-import { readPublicKey, SignedRepository, TrustedRoot } from "@destack/update/publish";
+import { readPublicKey, ReleaseRepository, TrustedRoot } from "@destack/update/publish";
 import { schema } from "@destack/schema";
 import { print } from "../distribution/output.ts";
 
@@ -84,7 +84,7 @@ async function prepare(
         expires,
         environment,
     );
-    await files.writeFile(output, SignedRepository.encode(root), {
+    await files.writeFile(output, ReleaseRepository.encode(root), {
         createNew: true,
         mode: 0o644,
     });
@@ -136,7 +136,7 @@ async function sign(
     print(JSON.stringify(root.signed.toJSON(), null, 4), environment);
     await hardware.sign(root);
     key.verifySignature(root);
-    await files.writeFile(output, SignedRepository.encode(root), {
+    await files.writeFile(output, ReleaseRepository.encode(root), {
         createNew: true,
         mode: 0o644,
     });
