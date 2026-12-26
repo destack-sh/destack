@@ -59,6 +59,8 @@ export class Evaluation {
     readonly #dataflows: Map<string, Dataflow>;
     /** Cached name of the queries and the audience, cleared on reshape. */
     #key: string | undefined;
+    /** Whether the dataflows have the rows and results of the queries at the position. */
+    #isCollected = false;
     /** When decisions on rows it has not collected next change by themselves, absent for never. */
     #until: number | undefined;
     /** The rows any query's dataflow has, which the subscriber has, by key. */
@@ -373,9 +375,9 @@ export class Evaluation {
 
     /** Move to other queries at the current position, sending the difference. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
-        // collect the subscriber's rows at the position, which rowwise queries hold only until a change
+        // collect the subscriber's rows at the position
         const position = this.#requirePosition();
-        if (this.isRowwise) {
+        if (!this.#isCollected) {
             await this.collect(position);
         }
 
@@ -443,8 +445,8 @@ export class Evaluation {
         isComplete: boolean,
         changes: readonly Change[],
     ): Promise<Page> {
-        // take the subscriber's rows before the changes, collecting those of rowwise queries there
-        if (this.isRowwise) {
+        // take the subscriber's rows before the changes
+        if (!this.#isCollected) {
             await this.collect(previous);
         }
         const before = this.rows();
@@ -551,6 +553,10 @@ export class Evaluation {
 
             // refresh the access, reading the invalidation again under it
             if (invalidation.access.length > 0) {
+                // collect the rows that the access before decided
+                if (invalidation.all.length > 0 && !this.#isCollected) {
+                    await this.collect(previous);
+                }
                 await this.#refreshAudience();
                 invalidation = await this.#audience.invalidates(changes);
             }
@@ -587,6 +593,17 @@ export class Evaluation {
             else {
                 const patches: Patch[] = [];
                 const base = this.#run(position);
+
+                // collect the rows before the first changes that the queries read
+                const watched = [...this.#dataflows.values()].flatMap((each) => each.reads());
+                if (
+                    !this.#isCollected &&
+                    changes.some((change) => Watch.matches(watched, change))
+                ) {
+                    await this.collect(previous);
+                }
+
+                // step each query
                 for (const dataflow of this.#dataflows.values()) {
                     const reads = dataflow.reads();
                     const relevant = changes.filter((change) => Watch.matches(reads, change));
@@ -680,6 +697,7 @@ export class Evaluation {
         // send what remains as the last page, then take the rows the queries have as the subscriber's
         const patch = this.#union(pending, false);
         this.#rememberRows();
+        this.#isCollected = true;
 
         return await patch.page(position, this.#audience, this.#feed, this.#record, {
             reset: isFirst,
@@ -703,6 +721,7 @@ export class Evaluation {
         }
         const patch = this.#union(patches, false);
         this.#rememberRows();
+        this.#isCollected = true;
 
         return patch;
     }
@@ -722,6 +741,7 @@ export class Evaluation {
             dataflow.forget(position);
         }
         this.#present.clear();
+        this.#isCollected = false;
         this.#until = until;
         this.#position = position;
     }
@@ -794,7 +814,8 @@ export class Evaluation {
         }
         const is = await this.#selected(position, images, "after");
 
-        // send the rows entering and leaving, and the changed rows staying
+        // send the rows entering and leaving, and the changed rows staying, without collecting them
+        this.#isCollected = false;
         const patch = new Patch();
         for (const [key, { table, after }] of images) {
             if (after !== null && is.has(key) && !was.has(key)) {

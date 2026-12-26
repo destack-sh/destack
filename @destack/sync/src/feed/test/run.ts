@@ -65,6 +65,8 @@ export interface Run {
     readonly reshape?: Readonly<Record<string, Query>>;
     /** Whether the subscriber moves to them on its open stream, else by reconnecting. */
     readonly isReshapedInPlace?: boolean;
+    /** The writes while the subscriber is away at each reconnect, none by default. */
+    readonly away?: number;
     /** Whether the pages pass through a replica into a second database. */
     readonly isReplicated?: boolean;
     /** The tasks and comments inserted before following. */
@@ -100,7 +102,7 @@ export function seededRuns(
     return Object.fromEntries(
         Object.entries(sets).flatMap(([name, queries]) => [
             [`${name} (seed 5)`, { queries, seed: 5, bursts: 20, reconnect: 4 }],
-            [`${name} (seed 11)`, { queries, seed: 11, bursts: 20, reconnect: 7 }],
+            [`${name} (seed 11)`, { queries, seed: 11, bursts: 20, reconnect: 3, away: 12 }],
         ]),
     );
 }
@@ -130,6 +132,13 @@ async function matchExactly(run: Run): Promise<void> {
     });
     follower.start();
 
+    // write while the subscriber is away
+    const away = async () => {
+        for (let index = 0; index < (run.away ?? 0); index += 1) {
+            await workload.write(source);
+        }
+    };
+
     // write bursts and match the oracle after each
     let queries = run.queries;
     for (let burst = 0; burst < run.bursts; burst += 1) {
@@ -157,10 +166,10 @@ async function matchExactly(run: Run): Promise<void> {
             if (run.isReshapedInPlace === true) {
                 follower.reshape(queries);
             } else {
-                await follower.reconnect(queries);
+                await follower.reconnect(queries, away);
             }
         } else if (burst % run.reconnect === run.reconnect - 1) {
-            await follower.reconnect();
+            await follower.reconnect(undefined, away);
         }
     }
     await follower.stop();

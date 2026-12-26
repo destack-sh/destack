@@ -17,7 +17,6 @@ type Opening =
     | "other-log"
     | "other-epoch"
     | "reshape"
-    | "stateful"
     | "behind"
     | "lapsed"
     | "resume";
@@ -96,10 +95,9 @@ export class Stream {
     async *run(
         after: LogPosition | undefined,
         signal: AbortSignal,
-        options: Pick<FeedOptions, "isMoved" | "drain"> = {},
+        options: Pick<FeedOptions, "previous" | "drain"> = {},
     ): AsyncGenerator<Page> {
         // follow the subscriber's request, ending at a completed page once its session lapses
-        let isMoved = options.isMoved ?? false;
         const drain = AbortSignal.any([
             ...(options.drain === undefined ? [] : [options.drain]),
             this.#ended.signal,
@@ -153,12 +151,6 @@ export class Stream {
                             opening = this.#snapshot(signal);
                             kind = "other-epoch";
                         }
-                        // start over with a snapshot when the position does not give the rows to decide from:
-                        //  the subscriber moved from other queries, or the queries hold rows between changes
-                        else if (isMoved || !this.#evaluation.isRowwise) {
-                            opening = this.#snapshot(signal);
-                            kind = isMoved ? "reshape" : "stateful";
-                        }
                         // start over with a snapshot when more entries follow than an evaluation knows rows
                         else if (await this.#isBehind(after)) {
                             opening = this.#snapshot(signal);
@@ -170,8 +162,12 @@ export class Stream {
                             const isLapsed = next !== undefined && next <= this.#feed.clock.now();
                             opening = isLapsed
                                 ? this.#snapshot(signal)
-                                : this.#resume(after, signal, next);
-                            kind = isLapsed ? "lapsed" : "resume";
+                                : this.#resume(after, signal, next, options.previous);
+                            kind = isLapsed
+                                ? "lapsed"
+                                : options.previous === undefined
+                                  ? "resume"
+                                  : "reshape";
                         }
 
                         // send the opening pages, noting whether any went out
@@ -232,7 +228,6 @@ export class Stream {
                     this.#alone();
                     epoch = (await this.#feed.database.log.position()).epoch;
                     after = undefined;
-                    isMoved = false;
                     sequence = undefined;
                 }
             }
@@ -364,17 +359,16 @@ export class Stream {
             const taken = this.#taken?.evaluation === this.#evaluation ? this.#taken.index : 0;
             const advance = await this.#evaluation.next(taken, position);
 
-            // catch up alone once the shared evaluation moved on, resetting stateful queries via snapshot
+            // catch up alone once the shared evaluation moved on
             if (advance === undefined) {
                 this.#isBeaten ||= isBeaten;
                 this.#alone();
                 await this.#audience.refresh();
                 const next = await this.#audience.next(position);
                 const isLapsed = next !== undefined && next <= this.#feed.clock.now();
-                const resumed =
-                    this.#evaluation.isRowwise && !isLapsed
-                        ? yield* this.#resume(position, signal, next)
-                        : yield* this.#snapshot(signal);
+                const resumed = isLapsed
+                    ? yield* this.#snapshot(signal)
+                    : yield* this.#resume(position, signal, next);
                 position = { log, epoch, sequence: resumed };
             }
             // publish the decided pages before waiting or moving on
@@ -512,15 +506,24 @@ export class Stream {
         return head.sequence - after.sequence > this.#feed.capacity;
     }
 
-    /** Resume a subscriber at its position, replaying the changes of rowwise queries. */
+    /** Resume a subscriber at its position, from the queries its rows reflect when others. */
     async *#resume(
         after: LogPosition,
         signal: AbortSignal,
         until: number | undefined,
+        previous?: Readonly<Record<string, Query>>,
     ): AsyncGenerator<Page, number> {
-        // stand at the position holding no rows, then catch up
-        this.#evaluation.forget(after, until);
-        const pending = { reset: false, complete: false, changes: [], position: after };
+        // stand at the position, collecting its rows once a change needs them
+        let pending: Page = { reset: false, complete: false, changes: [], position: after };
+        if (previous === undefined) {
+            this.#evaluation.forget(after, until);
+        }
+        // move from the previous queries there, sending what entered and left
+        else {
+            this.#evaluation = new Evaluation(this.#feed, previous, this.#audience);
+            this.#evaluation.forget(after, until);
+            pending = await this.#evaluation.reshape(this.#queries);
+        }
 
         return yield* this.#catchUp(after, pending, signal);
     }

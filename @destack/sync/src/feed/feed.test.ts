@@ -1281,19 +1281,19 @@ test("reshape before opening", async () => {
     });
 });
 
-test("reopen on moved queries with a snapshot", async () => {
+test("reopen on other queries from the position", async () => {
     // reopen the first notes and the open ones as the first notes and the done ones
     const reopened = await reopen(
         { first: FIRST_TWO, open: titled("Open") },
         { first: FIRST_TWO, done: titled("Done") },
     );
 
-    // hydrate the queries once at the head, replacing the previous rows
+    // collect the previous queries and the added one at the position
     expect(reopened).toEqual({
         rows: reopened.fresh,
         fresh: ["a", "c", "d"],
         openings: ["reshape"],
-        hydrated: 2,
+        hydrated: 3,
     });
 });
 
@@ -1301,16 +1301,16 @@ test("reopen on fewer queries", async () => {
     // reopen the first notes and the open ones as the first notes alone
     const reopened = await reopen({ first: FIRST_TWO, open: titled("Open") }, { first: FIRST_TWO });
 
-    // hydrate the query once at the head, replacing the previous rows
+    // collect the previous queries at the position
     expect(reopened).toEqual({
         rows: reopened.fresh,
         fresh: ["a", "c"],
         openings: ["reshape"],
-        hydrated: 1,
+        hydrated: 2,
     });
 });
 
-test("resume stateful queries with a snapshot at the head", async () => {
+test("resume queries that hold rows between changes", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [project, task]);
@@ -1351,26 +1351,21 @@ test("resume stateful queries with a snapshot at the head", async () => {
         .filter((opening) => opening !== undefined);
     const fresh = await take(feed.subscribe(queries, undefined, signal), isComplete);
 
-    // replace the replica with the head's rows, hydrating once without reading the log on its own
+    // send the changes past the position alone, without a hydration
     expect({
         openings,
-        reset: resumed[0]?.reset,
-        rows: replayed(resumed),
+        reset: resumed.some((page) => page.reset),
+        rows: replayed([...held, ...resumed]),
         hydrated: read.filter((span) => span.name === "destack.evaluation.hydrate").length,
-        ownReads: read.filter(
-            (span) =>
-                span.name === "destack.log.read" && span.attributes["destack.log.reader"] === "own",
-        ).length,
     }).toEqual({
-        openings: ["stateful"],
-        reset: true,
+        openings: ["resume"],
+        reset: false,
         rows: replayed(fresh),
-        hydrated: 1,
-        ownReads: 0,
+        hydrated: 0,
     });
 });
 
-test("reset a limited query on resume", async () => {
+test("resume a limited query without a change", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [project, task]);
@@ -1388,17 +1383,22 @@ test("reset a limited query on resume", async () => {
     const signal = AbortSignal.timeout(5000);
     const changes = await take(feed.subscribe(queries, undefined, signal), isComplete);
     const after = nth(changes, -1).position;
+    const spans = simulation.telemetry.spans.length;
     const resumed = await Array.fromAsync(
         feed.subscribe(queries, after, signal, { drain: AbortSignal.abort() }),
     );
 
+    // send nothing, and read no rows for it
     expect({
         openings: simulation.telemetry.logs
             .map((record) => record.attributes["destack.stream.opening"])
             .filter((opening) => opening !== undefined),
-        reset: resumed[0]?.reset,
-        rows: replayed(resumed),
-    }).toEqual({ openings: ["stateful"], reset: true, rows: replayed(changes) });
+        reset: resumed.some((page) => page.reset),
+        changes: resumed.flatMap((page) => page.changes),
+        collected: simulation.telemetry.spans
+            .slice(spans)
+            .filter((span) => span.name === "destack.dataflow.hydrate").length,
+    }).toEqual({ openings: ["resume"], reset: false, changes: [], collected: 0 });
 });
 
 test("skip the advance span on unwatched commits", async () => {
@@ -1488,7 +1488,7 @@ async function reopen(
     );
     const spans = simulation.telemetry.spans.length;
     const moved = await Array.fromAsync(
-        feed.subscribe(queries, after, signal, { isMoved: true, drain: AbortSignal.abort() }),
+        feed.subscribe(queries, after, signal, { previous, drain: AbortSignal.abort() }),
     );
     const hydrated = simulation.telemetry.spans
         .slice(spans)
@@ -1641,7 +1641,8 @@ followRuns({
         queries: EVERYTHING,
         seed: 17,
         bursts: 20,
-        reconnect: 6,
+        reconnect: 3,
+        away: 12,
         isReplicated: true,
     },
 });
@@ -1687,6 +1688,7 @@ followRuns({
         seed: 23,
         bursts: 16,
         reconnect: 5,
+        away: 12,
         reshape: TREE,
     },
     "filters moved to a tree in place": {
@@ -1712,6 +1714,7 @@ followAtScale("everything at scale", {
     seed: 31,
     bursts: 6,
     reconnect: 2,
+    away: 12,
     seedRows: 300,
     pageSize: 50,
     isReplicated: true,
@@ -1735,6 +1738,7 @@ followRuns({
         seed: 29,
         bursts: 16,
         reconnect: 5,
+        away: 12,
         reshape: FILTERS,
     },
 });

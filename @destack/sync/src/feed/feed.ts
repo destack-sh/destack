@@ -1313,8 +1313,8 @@ export class Feed implements Cache {
 export interface FeedOptions {
     /** The audience the rows are decided for, everyone by default. */
     readonly audience?: Audience;
-    /** Whether the subscriber's replica reflects other queries, which a snapshot replaces. */
-    readonly isMoved?: boolean;
+    /** The queries the subscriber's rows reflect, its own by default. */
+    readonly previous?: Readonly<Record<string, Query>>;
     /** The interval pages at the head merge within, in milliseconds. */
     readonly every?: number;
     /** The signal ending the stream after its next completed page. */
