@@ -2966,9 +2966,12 @@ export class SpacePartition {
         // read what the space ran, then leave out the images the machine deleted since
         const since = this.machine.clock.now() - PAGE_MILLISECONDS;
         const images = await InstallationRevision.since(this.database, this.id, since);
-        const isKept = await Promise.all(images.map(({ image }) => this.isLoadable(image)));
+        const { builds, targets } = this.machine;
+        const stores = await Promise.all(
+            images.map(({ image }) => builds.storeOf({ kind: "image", digest: image }, targets)),
+        );
 
-        return images.filter((_, position) => isKept[position] === true);
+        return images.filter((_, position) => stores[position] !== undefined);
     }
 
     /** Apply a primary's installed set and report it, answering the failure of any start. */

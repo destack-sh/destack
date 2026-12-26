@@ -28,7 +28,9 @@ import {
     readHome,
     TestSpace,
 } from "../test/index.ts";
+import { notesBuild } from "../test/deployment.ts";
 import { note } from "../test/schema.ts";
+import { OriginView } from "../gateway/view.ts";
 import { t } from "@destack/locale";
 
 /** The one host the test package lists by name. */
@@ -427,6 +429,46 @@ test("serve once bound, leaving out a refused build", async () => {
         waiting: [[ids.notes, ["note"]], homed],
         failing: { installed: [home.id], failed: [[ids.notes, refused]] },
         unborn: [],
+    });
+});
+
+test("serve files from the images the machine has", async () => {
+    // record a build whose image only the space has
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const space = await fixture.space;
+    const before = await space.revisions();
+    const { build: buildId } = await fixture.recordBuild(
+        await notesBuild([], fixture.environment.crypto),
+    );
+
+    // record it as a revision an installation ran before its current one
+    const { table } = installationRevision;
+    const [ran] = await fixture.database.select().from(table).limit(1);
+    const revision = present(ran, "a revision the space ran");
+    await fixture.database.transaction(
+        async (transaction) =>
+            await transaction.insert(table).values({
+                ...revision,
+                id: Identifier.create("installation-revision", fixture.environment),
+                buildId,
+                digest: Digest.parse("0".repeat(64)),
+                createdAt: revision.createdAt - 1,
+            }),
+    );
+
+    // leave it out, and refuse a file no image has
+    const revisions = await space.revisions();
+    const { image } = nth(before, 0);
+    const describing = new OriginView(space).describe(
+        image,
+        "missing.js",
+        async () => [],
+        async () => revisions,
+    );
+    expect({ revisions, refused: await refusal(describing) }).toEqual({
+        revisions: before,
+        refused: ["NOT_FOUND", "VIEW_NOT_FOUND", "file 'missing.js' of the pages not found"],
     });
 });
 
