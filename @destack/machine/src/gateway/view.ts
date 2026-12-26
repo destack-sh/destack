@@ -1,7 +1,7 @@
 import { BuildBundle } from "@destack/build/bundle";
 import { copyRequest, type Telemetry } from "@destack/environment";
 import { OriginPath } from "@destack/package";
-import { BuildManifest } from "@destack/package/manifest";
+import { BuildManifest, type ViewDescription } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
@@ -10,7 +10,6 @@ import {
     FrameFailure,
     HOST_PARAMETER,
     type PageHead,
-    type ViewDescription,
     ViewEntry,
     ViewState,
 } from "@destack/view/declare";
