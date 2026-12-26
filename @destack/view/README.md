@@ -855,6 +855,7 @@ export const notes = defineView({
 ```
 
 `defineRoutes` declares both routes of a type at once: its list at its plural, and an object's page below it by its key.
+The list shows its type's layouts as tabs, or with `layouts: "places"` the sidebar lists each as a place of its own, such as an inbox and an archive.
 
 ```tsx
 import { defineRoutes } from "@destack/view/declare";
