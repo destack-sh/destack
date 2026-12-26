@@ -1,6 +1,9 @@
+import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, mapArray, untrack } from "solid-js";
-import { useMount, type ViewMount } from "../page/context.ts";
+import { ViewState } from "../declare/state.ts";
+import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { usePageVisibility } from "../primitives/page-visibility.ts";
 import { createEffect } from "../solid/effect.ts";
 import { type LookupObject, useObjects } from "./lookup.ts";
@@ -17,6 +20,7 @@ export function followUnread(objects: Accessor<readonly ObjectReference[]>): voi
     const mounted = useMount();
     const isVisible = usePageVisibility();
     const context = useActionContext();
+    const telemetry = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
     const shown = useObjects(objects);
     const opened = mapArray(
         shown,
@@ -34,13 +38,17 @@ export function followUnread(objects: Accessor<readonly ObjectReference[]>): voi
                 });
             };
 
-            // leave a scope that cannot open to the route, and a refusal to the replica's log
+            // mark it once, recording a failure, which leaves the page as it is
             let isDone = false;
             createEffect(seen, (current) => {
                 if (current !== undefined && !isDone) {
                     isDone = true;
                     if (current.isUnread) {
-                        read(untrack(mounted), current).catch(() => undefined);
+                        read(untrack(mounted), current).catch((error: unknown) => {
+                            if (!Failure.isAbort(error)) {
+                                ViewState.record(error, telemetry);
+                            }
+                        });
                     }
                 }
             });
