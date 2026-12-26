@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { Install, Release, Profile } from "@destack/update";
 import { distribution } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
-import { SignedRepository } from "@destack/update/publish";
+import { ReleaseRepository } from "@destack/update/publish";
 import { createRootKey, TestUpdate } from "@destack/update/test";
 import { installation, installationRevision } from "@destack/installation/object";
 import { HOME, TestWorld } from "../../test/world.ts";
@@ -46,7 +46,7 @@ test("stage a distribution release", async () => {
     const installed = new Install({
         home,
         repository: repository.options.repository,
-        root: SignedRepository.encode(repository.root).toString(),
+        root: ReleaseRepository.encode(repository.root).toString(),
         running: new Release("2026.9.0", repository.target),
         executable: join(home, "bin", "destack"),
         applications: join(home, "Applications"),
