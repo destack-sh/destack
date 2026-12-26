@@ -1218,20 +1218,6 @@ export class InstallationController {
         return true;
     }
 
-    /** Observe an installation as a call left it. */
-    static async observe(
-        target: Installation,
-        reconciliation: ObjectReconciliation,
-        judge: (left: Installation) => Report,
-    ): Promise<void> {
-        const left = await reconciliation.database
-            .snapshot()
-            .read(installation.table)
-            .findFirst({ where: { id: target.id } });
-        const current = present(left, `the installation ${target.id}`);
-        await reconciliation.observe(installation, current, judge(current));
-    }
-
     /** Record a lasting failure of a plan or deploy, and answer a transient one to retry. */
     static async fail(
         error: unknown,
@@ -1248,13 +1234,25 @@ export class InstallationController {
         if (!Failure.isRefusal(error)) {
             return error;
         }
-        const failure = Failure.of(error);
 
-        // record a lasting one until the installation's next change
-        await InstallationController.observe(target, reconciliation, () =>
-            ObjectController.failed(failure),
-        );
-        scope.captureException(error, { isEscaped: true });
+        // leave an installation changed since to its next pass
+        const left = await reconciliation.database
+            .snapshot()
+            .read(installation.table)
+            .findFirst({ where: { id: target.id } });
+        const current = present(left, `the installation ${target.id}`);
+        const isChanged =
+            current.generation !== target.generation || current.desired?.id !== target.desired?.id;
+        if (isChanged) {
+            return undefined;
+        }
+
+        // record a lasting one until the installation's next change, and report a new one
+        const report = ObjectController.failed(Failure.of(error));
+        const recorded = await reconciliation.observe(installation, current, report);
+        if (recorded !== current) {
+            scope.captureException(error, { isEscaped: true });
+        }
 
         return undefined;
     }
