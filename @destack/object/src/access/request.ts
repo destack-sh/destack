@@ -72,6 +72,12 @@ export const grantRequest = defineObject(
                             permission: "advance",
                             visibility: "package",
                         },
+                        request: {
+                            from: ["rejected"],
+                            to: "open",
+                            permission: "advance",
+                            visibility: "package",
+                        },
                         withdraw: { from: ["open"], to: "withdrawn", permission: "withdraw" },
                     },
                 })
@@ -121,13 +127,19 @@ export class GrantRequest {
         return principalOf(this.row.scope);
     }
 
-    /** Decide the request from its approvals. */
+    /** Decide the request from its approvals, a rejected one anew. */
     async decide(reconciliation: ObjectReconciliation<typeof grantRequest>): Promise<void> {
         const decision = this.#decide(await this.#approvals(reconciliation.database.snapshot()));
         const target = grantRequest.target(this.row);
 
+        // open a rejected one again once its approval is no longer rejected
+        if (this.row.state === "rejected") {
+            if (decision !== "rejected") {
+                await reconciliation.mutate([grantRequest.call("request", target)]);
+            }
+        }
         // approve once approved
-        if (decision === "approved") {
+        else if (decision === "approved") {
             await reconciliation.mutate([grantRequest.call("approve", target)]);
         }
         // reject once rejected
