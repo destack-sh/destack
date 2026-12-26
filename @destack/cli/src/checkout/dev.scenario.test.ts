@@ -1,5 +1,5 @@
 import { templatesHome } from "../test/home.ts";
-import { installation } from "@destack/installation/object";
+import { Installation, installation } from "@destack/installation/object";
 import { checkout } from "@destack/machine/checkout";
 import { join } from "node:path";
 import { schema } from "@destack/schema";
@@ -87,6 +87,52 @@ test("develop a checkout", async () => {
         isSandbox: true,
         homed: 0,
         checkout: first.source.kind === "checkout" ? first.source.checkout : undefined,
+    });
+});
+
+test("wait for approval on access that a save adds", async () => {
+    // develop a package that asks for nothing until it runs
+    const world = await TestWorld.open(templatesHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.open("laptop"), world.owner, { NO_COLOR: "1" });
+    const directory = join(terminal.device.home, "notes");
+    const name = `@${terminal.computer.world.owner.handle}/notes`;
+    const made = await terminal.run(["new", name, directory, "--template", "@example/starter"]);
+    expect([made.code, made.error]).toEqual([0, ""]);
+    const developed = await terminal.run(["dev", directory, "--json"]);
+    expect([developed.code, developed.error]).toEqual([0, ""]);
+    const { id, space } = Development.parse(jsonLines(developed.output)[0]);
+    const first = await terminal.installation(id, (row) => Installation.isServed(row), space);
+
+    // ask to read the space, then wait for the next build
+    const { files } = terminal.computer.environment;
+    const source = join(directory, "src/package.ts");
+    const asking = (await files.readTextFile(source))
+        .replace(
+            'import { definePackage } from "@destack/object";',
+            'import { space } from "@destack/account/object";\nimport { definePackage } from "@destack/object";',
+        )
+        .replace(
+            'color: "gray",',
+            'color: "gray",\n    capabilities: [{ name: "read", reason: t`Read the space.`, on: "install", grants: { space: { space: [space.permission("read")] } } }],',
+        );
+    await files.writeTextFile(source, asking);
+    const held = await terminal.installation(
+        id,
+        (row) => row.desired?.id !== first.desired?.id && installation.progress(row) !== "waiting",
+        space,
+    );
+
+    // expect it to wait while the first build runs and serves
+    expect({
+        cause: installation.cause(held)?.condition?.reason,
+        steps: held.plan?.steps.map((step) => step.detail),
+        deployed: held.deployed?.id,
+        current: held.current?.id,
+    }).toEqual({
+        cause: "AwaitingApproval",
+        steps: ["request read on space"],
+        deployed: first.desired?.id,
+        current: first.desired?.id,
     });
 });
 

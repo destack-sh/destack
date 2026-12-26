@@ -107,7 +107,7 @@ test("install, update and place an app", async () => {
         // install it, then wait for a release on its channel
         installing: [
             0,
-            `Created  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\n`,
+            `Created  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\nWaiting  installation 'notebooks': deploying its revision\n`,
             "",
         ],
         // refuse a second installation of the package, by any name
