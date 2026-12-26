@@ -86,6 +86,7 @@ export const AccountError = defineErrorFamily({
         ACTIVE_ACCOUNT_DENIED: {},
         ACTOR_DENIED: {},
         CLIENT_DENIED: {},
+        DELEGATE_DENIED: {},
         DELEGATE_OUTSIDE_GRANTS_DENIED: {},
         EMAIL_DENIED: {},
         IDENTITY_START_DENIED: {},

@@ -147,7 +147,14 @@ export interface BetterAuthAuthenticatorOptions {
     /** The account objects, which create a new person's personal account and decide access. */
     objects: Pick<
         ObjectStore,
-        "mutate" | "directory" | "authorizer" | "database" | "as" | "environment" | "watermark"
+        | "mutate"
+        | "directory"
+        | "authorizer"
+        | "database"
+        | "as"
+        | "environment"
+        | "watermark"
+        | "typeOf"
     >;
     /** The event log the journal stores audited calls in. */
     events: EventStore;

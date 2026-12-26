@@ -105,7 +105,7 @@ export interface ExchangeOptions {
     /** The clock, WebCrypto and network to verify tokens with. */
     readonly environment: Environment;
     /** The account objects, which merge the grants a person consents to implicitly. */
-    readonly objects: Pick<ObjectStore, "mutate">;
+    readonly objects: Pick<ObjectStore, "mutate" | "typeOf">;
 }
 
 /** Exchange a person's, machine's or installation's token for a token of a package (RFC 8693). */
@@ -327,9 +327,43 @@ class TokenExchange {
         });
     }
 
-    /** Verify the subject token. */
+    /** Verify the subject token of any kind, whose caller gets no more than the token has. */
     async #verify(): Promise<Authentication> {
-        // verify a personal access token against the account's records
+        // refuse another partition than the token's
+        const verified = await this.#authenticate();
+        const { caller, credential } = verified;
+        const { scope: bound, access } = credential;
+        if (bound !== undefined && bound !== this.asked.partition) {
+            throw AccountError.of(
+                "PARTITION_DENIED",
+                `token request is forbidden: the subject token is bound to '${bound}'`,
+            );
+        }
+        // refuse a machine without its assertion
+        else if (principal.machine.is(caller.subject)) {
+            throw AccountError.of(
+                "MACHINE_ASSERTION_DENIED",
+                "token request is forbidden: a machine must request its tokens with its assertion",
+            );
+        }
+
+        // refuse a caller limited by its grants or to reading that asks for a grant or another caller
+        const { subject, grants, credential: within, authorization_details: details } = this.asked;
+        const isLimited = caller.actors.length > 0 || access !== undefined;
+        const isAsking = [subject, grants, within, details].some((asked) => asked !== undefined);
+        if (isLimited && isAsking) {
+            throw AccountError.of(
+                "DELEGATE_OUTSIDE_GRANTS_DENIED",
+                "delegate is forbidden: a delegate can only act under its own grants",
+            );
+        }
+
+        return verified;
+    }
+
+    /** Authenticate the subject token by its kind. */
+    async #authenticate(): Promise<Authentication> {
+        // authenticate a personal access token against the account's records
         const { subject_token: token, subject_token_type: type } = this.asked;
         if (type === PERSONAL_ACCESS_TOKEN_TYPE) {
             return AccountAuthentication.personalToken(
@@ -341,9 +375,10 @@ class TokenExchange {
             );
         }
 
-        // verify an issued access token
+        // authenticate an issued access token
         const origin = new URL(this.options.issuer).origin;
-        const verified = await this.verifier.verify(token, {
+
+        return await this.verifier.verify(token, {
             audience: accountPackage.id,
             partition: ANY_PARTITION,
             now: this.now,
@@ -353,20 +388,6 @@ class TokenExchange {
                 `${origin}/mcp/readonly`,
             ],
         });
-        const { scope: bound } = verified.credential;
-        if (bound !== undefined && bound !== this.asked.partition) {
-            throw AccountError.of(
-                "PARTITION_DENIED",
-                `token request is forbidden: the subject token is bound to '${bound}'`,
-            );
-        } else if (principal.machine.is(verified.caller.subject)) {
-            throw AccountError.of(
-                "MACHINE_ASSERTION_DENIED",
-                "token request is forbidden: a machine must request its tokens with its assertion",
-            );
-        }
-
-        return verified;
     }
 
     /** Describe a person acting through delegates. */
@@ -408,12 +429,20 @@ class TokenExchange {
         if (Delegate.is(caller.subject) && subject !== undefined && principal.user.is(subject)) {
             return { delegator: subject, delegate: caller.subject };
         }
-        // take a person asking through a delegate
+        // take a person asking through a delegate, in a partition through one of its own
         else if (
             principal.user.is(caller.subject) &&
             subject === undefined &&
             requested !== undefined
         ) {
+            const { partition } = this.asked;
+            if (partition !== undefined && Grant.spaceId(requested.delegate) !== partition) {
+                throw OAuthError.of(
+                    "REQUEST_INVALID",
+                    "request is invalid: the delegate belongs to another space than the partition",
+                );
+            }
+
             return { delegator: caller.subject, delegate: requested.delegate };
         }
 
@@ -451,14 +480,18 @@ class TokenExchange {
         const live = await this.#live(this.options.database.snapshot(), parties);
         const [only, ...others] = live;
         const uncovered = this.#uncovered(only);
-        const consented = GrantDetail.consent({ ...requested, permissions: uncovered }).permissions;
+        const asked = { ...requested, permissions: uncovered };
+        const due = await GrantDetail.due(asked, parties.delegator.id, {
+            snapshot: this.options.database.snapshot(),
+            find: (type) => this.options.objects.typeOf({ type }),
+        });
         const isCovered = only !== undefined && uncovered.length === 0;
-        if (others.length > 0 || isCovered || consented.length > 0) {
+        if (others.length > 0 || isCovered || due.permissions.length > 0) {
             return;
         }
 
         // merge the rest as the person
-        await GrantDetail.merge({ ...requested, permissions: uncovered }, parties.delegator.id, {
+        await GrantDetail.merge(asked, parties.delegator.id, {
             objects: this.options.objects,
             environment: this.options.environment,
         });
@@ -542,13 +575,6 @@ class TokenExchange {
         }
         // read the caller's own chain
         else if (grants !== undefined) {
-            if (Caller.isDelegated(caller)) {
-                throw AccountError.of(
-                    "DELEGATE_OUTSIDE_GRANTS_DENIED",
-                    "delegate is forbidden: a delegate can only act under its own grants",
-                );
-            }
-
             return this.#chain(snapshot, grants, caller.subject, undefined);
         }
 

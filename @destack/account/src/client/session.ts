@@ -6,6 +6,7 @@ import {
     Claim,
     type Fetch,
     Location,
+    ObjectType,
     PackageMount,
     type Package,
 } from "@destack/object";
@@ -36,6 +37,12 @@ import type { PartitionId } from "@destack/access/token";
 import type { UserIdentity } from "./user.ts";
 import objectPackage from "@destack/object/package";
 import accountPackage from "../package.ts";
+
+/** The types of the universe, which describe their permissions. */
+const TYPES: readonly ObjectType[] = [
+    ...Object.values(accountPackage.objects),
+    ...Object.values(objectPackage.objects),
+];
 
 /** How a session's calls answer what a callee asks of the principal: a grant, or a step-up. */
 export interface SessionConsent {
@@ -264,7 +271,11 @@ export class Session<Principal extends Credential = Credential> {
         }
 
         // ask the person for what needs consent
-        const due = GrantDetail.consent(asked);
+        const due = GrantDetail.consent(asked, {
+            person: this.credential.subject.id,
+            isOwn: false,
+            find: (reference) => ObjectType.find(TYPES, { type: reference }),
+        });
         const isDeclined =
             due.permissions.length > 0 && (decide === undefined || (await decide(due)) === "deny");
         if (isDeclined) {

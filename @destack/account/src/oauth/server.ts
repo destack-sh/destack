@@ -69,7 +69,10 @@ export interface AuthorizationServerOptions {
     /** The account database. */
     readonly database: DatabaseConnection;
     /** The account objects, which store the server's records and register devices' clients. */
-    readonly objects: Pick<ObjectStore, "mutate" | "as" | "database" | "environment" | "watermark">;
+    readonly objects: Pick<
+        ObjectStore,
+        "mutate" | "as" | "database" | "environment" | "watermark" | "typeOf"
+    >;
     /** The clock, randomness, WebCrypto and network the server runs on. */
     readonly environment: Environment;
     /** The policies expanding memberships, which token exchanges check. */

@@ -1,6 +1,7 @@
 import {
     AccessContext,
     Caller,
+    Grant,
     GrantPermission,
     principal,
     type Permission,
@@ -13,14 +14,16 @@ import { Message } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { canonicalize, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
-import { grant } from "@destack/object";
+import { grant, ObjectDescription, type ObjectType } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import type { Transaction } from "@destack/db/database";
+import type { Snapshot, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { type ObjectTypeReference, RequestId, Scope, Subject } from "@destack/sync";
 import { HandleAvailability } from "../address/handle.ts";
-import { HOME_INSTALLATION } from "../object/account.ts";
+import { AccountError } from "../error/error.ts";
+import { Account, HOME_INSTALLATION } from "../object/account.ts";
 import { OAUTH_SCOPES } from "../object/application.ts";
+import { space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 
 /** The OAuth providers people sign in with. */
@@ -92,13 +95,59 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
         return { ...detail, permissions };
     },
 
-    /** Read what a detail needs consent for. */
-    consent(detail: GrantDetail): GrantDetail {
-        // consent implicitly to Home
-        const permissions =
-            detail.installation === HOME_INSTALLATION
-                ? []
-                : detail.permissions.filter((prompt) => !GrantDetail.isImplicit(detail, prompt));
+    /** Read what a detail needs a person's consent for, by the account of the delegate's space. */
+    async due(
+        detail: GrantDetail,
+        person: string,
+        context: {
+            /** The view with the space. */
+            readonly snapshot: Pick<Snapshot, "read">;
+            /** Find a type by its reference, absent for an unknown one. */
+            readonly find: (reference: ObjectTypeReference) => ObjectType | undefined;
+        },
+    ): Promise<GrantDetail> {
+        // find the space of the delegate, refusing a delegate without one
+        const spaceId = schema.identifier("space").safeParse(Grant.spaceId(detail.delegate));
+        const found = spaceId.success
+            ? await context.snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
+            : undefined;
+        if (found === undefined) {
+            throw AccountError.of(
+                "DELEGATE_DENIED",
+                "delegate is forbidden: only a space and its installations ask a person",
+            );
+        }
+        const isOwn = found.scope === Account.personal(person);
+
+        return GrantDetail.consent(detail, { person, isOwn, find: context.find });
+    },
+
+    /** Read what a detail needs a person's consent for, as each permission's type describes it. */
+    consent(
+        detail: GrantDetail,
+        context: {
+            /** The person. */
+            readonly person: string;
+            /** Whether the delegate's space is in the person's own account. */
+            readonly isOwn: boolean;
+            /** Find a type by its reference, absent for an unknown one. */
+            readonly find: (reference: ObjectTypeReference) => ObjectType | undefined;
+        },
+    ): GrantDetail {
+        // consent implicitly to Home in the person's own account
+        const { person, isOwn, find } = context;
+        if (isOwn && detail.installation === HOME_INSTALLATION) {
+            return { ...detail, permissions: [] };
+        }
+
+        // place and describe each permission that needs consent
+        const permissions = detail.permissions
+            .filter(({ entry }) => !GrantDetail.isImplicit(detail, entry, context))
+            .map(({ entry }) => ({
+                entry,
+                within: scopeOf(entry, detail.delegate, person),
+                description: describe(entry.permission, find),
+            }));
 
         return { ...detail, permissions };
     },
@@ -138,21 +187,25 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
         );
     },
 
-    /** Report whether a prompt has implicit consent. */
-    isImplicit(detail: GrantDetail, prompt: PermissionPrompt): boolean {
-        const { entry } = prompt;
-
-        // consent to what the space approved at install
-        if (prompt.within === "space") {
+    /** Report whether a permission has a person's implicit consent. */
+    isImplicit(
+        detail: Pick<GrantDetail, "delegate" | "packageId">,
+        entry: GrantPermission,
+        context: { readonly person: string; readonly isOwn: boolean },
+    ): boolean {
+        // consent to what the space approved at install, in that space
+        const within = scopeOf(entry, detail.delegate, context.person);
+        if (within === "space") {
             return true;
         }
-        // consent to the app's own rows
+        // consent to the app's own rows in the person's own account
         else if (entry.where !== undefined) {
             const where = canonicalize(entry.where);
 
             return (
-                where === canonicalize({ installation: detail.delegate.id }) ||
-                where === canonicalize({ "package-id": detail.packageId })
+                context.isOwn &&
+                (where === canonicalize({ installation: detail.delegate.id }) ||
+                    where === canonicalize({ "package-id": detail.packageId }))
             );
         }
         // consent to the normal permissions
@@ -162,7 +215,7 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
             return (
                 permission !== WILDCARD &&
                 permission !== PRESENT &&
-                NORMAL_PERMISSIONS[prompt.within].some(
+                NORMAL_PERMISSIONS[within].some(
                     (normal) =>
                         PermissionReference.key(normal) === PermissionReference.key(permission),
                 )
@@ -172,6 +225,47 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
 });
 /** The grant a delegate asks a person for, as an authorization detail. */
 export type GrantDetail = schema.Infer<typeof grantDetailSchema>;
+
+/** Describe a permission as its type does, one of an unknown type by its name. */
+function describe(
+    permission: GrantPermission["permission"],
+    find: (reference: ObjectTypeReference) => ObjectType | undefined,
+): Message {
+    // write its name for an unknown type
+    const name = GrantPermission.name(permission);
+
+    return (
+        ObjectDescription.explain(permission, (reference) => {
+            const type = find(reference);
+
+            return type === undefined ? undefined : ObjectDescription.of(type);
+        }) ?? {
+            package: setting.package.id,
+            id: `permission.${name}`,
+            source: name,
+            values: {},
+        }
+    );
+}
+
+/** Read the scope a permission applies in, from its delegate and its person. */
+function scopeOf(entry: GrantPermission, delegate: Subject, person: string): PermissionScope {
+    // apply an unbound permission everywhere
+    const { scope } = entry;
+    if (scope === undefined) {
+        return "universe";
+    }
+    // apply one in the delegate's space
+    else if (scope === Grant.spaceId(delegate)) {
+        return "space";
+    }
+    // apply one in the person's home, else in an account
+    else {
+        const home = Account.home(Account.personal(person));
+
+        return scope === person || scope === home ? "home" : "account";
+    }
+}
 
 /** The application asking, by its client identifier and the name people read. */
 const RequestClient = schema.object({

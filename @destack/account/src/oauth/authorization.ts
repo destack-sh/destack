@@ -1,7 +1,7 @@
 import type { UniverseOrigin } from "../address/address.ts";
 import type { AuthContext } from "better-auth";
 import { type AssertionVerifier, Pkce } from "@destack/access/token";
-import { Grant, GrantPermission, principal } from "@destack/access";
+import { Grant, type GrantPermission, principal } from "@destack/access";
 import { Directory } from "../client/directory.ts";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -114,7 +114,7 @@ export interface AuthorizationOptions {
     /** The account database. */
     readonly database: DatabaseConnection;
     /** The account objects, which store requests, consents, codes and devices' clients. */
-    readonly objects: Pick<ObjectStore, "mutate" | "as" | "database" | "environment">;
+    readonly objects: Pick<ObjectStore, "mutate" | "as" | "database" | "environment" | "typeOf">;
     /** The clock, the randomness of codes, WebCrypto and optional network for CIMD. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry"> & {
         readonly network?: Pick<Environment["network"], "fetch">;
@@ -139,8 +139,8 @@ export interface AuthorizationReview {
     readonly session: Session | undefined;
     /** Whether the person must sign in again before the request continues. */
     readonly isLoginDue: boolean;
-    /** What the person granted the request's delegate before, none without a grant asked. */
-    readonly granted: readonly GrantPermission[];
+    /** What the person must consent to, null without a grant asked. */
+    readonly due: GrantDetail | null;
 }
 
 /** The authorization endpoint: send a person to sign in and consent, then back (RFC 6749 3.1). */
@@ -194,8 +194,32 @@ export class AuthorizationEndpoint {
             party,
             session,
             isLoginDue: session === undefined || this.#isLoginDue(request, session),
-            granted: standing?.permissions ?? [],
+            due:
+                request.grant === null
+                    ? null
+                    : await this.#due(request.grant, session, standing?.permissions ?? []),
         };
+    }
+
+    /** Read what a grant asked needs a person's consent for, beyond what they granted. */
+    async #due(
+        asked: GrantDetail,
+        session: Session | undefined,
+        granted: readonly GrantPermission[],
+    ): Promise<GrantDetail> {
+        // ask a signed-out person for everything
+        const remaining = GrantDetail.remaining(asked, granted);
+        if (session === undefined) {
+            return remaining;
+        }
+
+        // ask the person for the rest
+        const { database, objects } = this.#options;
+
+        return GrantDetail.due(remaining, session.user.id, {
+            snapshot: database.snapshot(),
+            find: (type) => objects.typeOf({ type }),
+        });
     }
 
     /** Decide a stored request as its person, answering the redirect with a code or a denial. */
@@ -489,11 +513,13 @@ export class AuthorizationEndpoint {
                 : GrantDetail.remaining(stored.grant, standing?.permissions ?? []);
 
         // decide whether to ask consent
+        const due =
+            session === undefined || remaining === null
+                ? undefined
+                : await this.#due(remaining, session, []);
         const isConsentDue =
             party.registration.kind === "installation"
-                ? session !== undefined &&
-                  remaining !== null &&
-                  GrantDetail.consent(remaining).permissions.length > 0
+                ? due !== undefined && due.permissions.length > 0
                 : consent === undefined ||
                   stored.prompts.includes("consent") ||
                   stored.scopes.some((scope) => !consent.scopes.includes(scope));
@@ -851,15 +877,6 @@ export class AuthorizationRequestEndpoint {
     /** The origins a decision may come from. */
     readonly #context: Promise<Pick<AuthContext, "isTrustedOrigin">>;
 
-    /** Read what a reviewed request needs consent for. */
-    static #due(review: AuthorizationReview): GrantDetail | null {
-        const asked = review.request.grant;
-
-        return asked === null
-            ? null
-            : GrantDetail.consent(GrantDetail.remaining(asked, review.granted));
-    }
-
     /** Answer a consent view through the authorization endpoint. */
     constructor(
         authorization: AuthorizationEndpoint,
@@ -881,7 +898,7 @@ export class AuthorizationRequestEndpoint {
                     client: { id: review.party.clientId, name: review.party.name },
                     scopes: review.request.scopes,
                     isLoginDue: review.isLoginDue,
-                    grant: AuthorizationRequestEndpoint.#due(review),
+                    grant: review.due,
                 }),
             );
         }

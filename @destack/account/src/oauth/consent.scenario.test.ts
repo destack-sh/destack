@@ -5,9 +5,14 @@ import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { GRANT_DETAIL, type GrantDetail } from "../authentication/index.ts";
-import { client, session, user } from "../object/index.ts";
+import { account, client, session, user } from "../object/index.ts";
 import accountPackage from "../package.ts";
+import { ACCESS_TOKEN_TYPE, PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
+import { Credential } from "../credential/index.ts";
 import { TestAccount, TestJwt, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
+
+/** How long the personal access token here lasts, a day in milliseconds. */
+const PERSONAL_TOKEN_MILLISECONDS = 86_400_000;
 
 /** The browser's public key of RFC 8291's example subscription. */
 const RFC_8291_KEY =
@@ -339,6 +344,166 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
                 permissions: [{ permission: client.permission("read"), scope: shared.spaceId }],
             },
         ],
+    });
+});
+
+test("act as Home without a question in the person's own account alone", async () => {
+    // start the identities of the owner's home and of a shared account's space
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const stranger = await fixture.signIn(STRANGER_EMAIL);
+    const home = await fixture.personalHome(owner);
+    const shared = await fixture.createSpace(owner);
+    await fixture.startIdentity(home.spaceId, home.machine);
+    await fixture.startIdentity(shared.spaceId, shared.machine);
+
+    // open Home in each as each person, which acts as them in their home and account
+    const open = async (person: typeof owner, spaceId: Identifier<"space">) => {
+        const delegate = principal.installation.reference(
+            spaceId,
+            Identifier.create("installation", fixture.environment),
+        );
+        const description = {
+            package: accountPackage.id,
+            id: "permission.wildcard",
+            source: "Act as you",
+            values: {},
+        };
+        const requested: GrantDetail = {
+            type: GRANT_DETAIL,
+            delegate,
+            installation: "home",
+            package: "@example/home",
+            packageId: accountPackage.id,
+            space: `@${owner.handle}`,
+            permissions: [person.id, person.home, person.account].map((scope) => ({
+                entry: { permission: "*", scope },
+                within: "home",
+                description,
+            })),
+        };
+        const outcome = await refusal(
+            person.exchange(accountPackage.id, { partition: spaceId, requested }),
+        );
+
+        return outcome === "done" ? outcome : outcome[1];
+    };
+    expect({
+        home: await open(owner, home.spaceId),
+        shared: await open(owner, shared.spaceId),
+        strangerAtHome: await open(stranger, home.spaceId),
+        strangerInShared: await open(stranger, shared.spaceId),
+    }).toEqual({
+        home: "done",
+        shared: "CONSENT_REQUIRED",
+        strangerAtHome: "CONSENT_REQUIRED",
+        strangerInShared: "CONSENT_REQUIRED",
+    });
+});
+
+test("refuse a delegate to ask for its person", async () => {
+    // start the identities of the owner's home and of a stranger's
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const stranger = await fixture.signIn(STRANGER_EMAIL);
+    const foreign = await fixture.personalHome(stranger);
+    await fixture.startIdentity(foreign.spaceId, foreign.machine);
+    const [signedIn] = await fixture.storage.database
+        .select({ id: session.table.id })
+        .from(session.table)
+        .where(eq(session.table.userId, owner.id));
+    const { id: credential } = present(signedIn, "the owner's session");
+
+    // act for the owner in the stranger's installation, by a permission every page gets
+    const installation = (spaceId: Identifier<"space">) =>
+        principal.installation.reference(
+            spaceId,
+            Identifier.create("installation", fixture.environment),
+        );
+    const requested = (
+        delegate: ReturnType<typeof installation>,
+        entry: GrantDetail["permissions"][number]["entry"],
+    ): GrantDetail => ({
+        type: GRANT_DETAIL,
+        delegate,
+        installation: "home",
+        package: "@example/home",
+        packageId: accountPackage.id,
+        space: `@${owner.handle}`,
+        permissions: [
+            {
+                entry,
+                within: "universe",
+                description: {
+                    package: accountPackage.id,
+                    id: "permission.user.read",
+                    source: "See your name",
+                    values: {},
+                },
+            },
+        ],
+    });
+    const acting = installation(foreign.spaceId);
+    const token = await fixture.identityOf(acting).exchange(accountPackage.id, {
+        subject: owner.subject,
+        credential,
+        requested: requested(acting, { permission: user.permission("read") }),
+    });
+
+    // ask with its token for an installation of the owner's own home, and by each other parameter
+    const { issuer } = fixture;
+    const exchange = async (
+        bound: Parameters<typeof issuer.exchange>[2],
+        subjectToken: Parameters<typeof issuer.exchange>[0] = { token, type: ACCESS_TOKEN_TYPE },
+    ) => {
+        const outcome = await refusal(issuer.exchange(subjectToken, accountPackage.id, bound));
+
+        return outcome === "done" ? outcome : outcome[2];
+    };
+    const wanted = requested(installation(owner.home), { permission: user.permission("write") });
+    const personal = await Credential.create("personal-access-token", fixture.environment);
+    await (await fixture.elevate(owner)).client(accountPackage).client.issue({
+        scope: owner.id,
+        name: "agent",
+        digest: personal.digest,
+        permissions: [{ permission: account.permission("read"), scope: owner.account }],
+        expiresAt: fixture.store.clock.now() + PERSONAL_TOKEN_MILLISECONDS,
+    });
+    const personalToken = { token: personal.secret, type: PERSONAL_ACCESS_TOKEN_TYPE } as const;
+    const refused = await Promise.all([
+        exchange({ requested: wanted }, personalToken),
+        exchange({ requested: wanted }),
+        exchange({ subject: owner.subject }),
+        exchange({ credential }),
+        exchange({ grants: [Identifier.create("grant", fixture.environment)] }),
+    ]);
+
+    // ask as the owner in the stranger's home for an installation of their own home
+    const elsewhere = await refusal(
+        owner.exchange(accountPackage.id, { partition: foreign.spaceId, requested: wanted }),
+    );
+    const grants = await fixture.storage.database
+        .select({ delegate: accessGrant.delegateId })
+        .from(accessGrant)
+        .where(eq(accessGrant.scope, owner.id));
+
+    // expect each refused, and no grant beside its own
+    const message =
+        "the token endpoint refused the request: unauthorized_client: delegate is forbidden: a delegate can only act under its own grants";
+    expect({
+        refused: [...new Set(refused)],
+        elsewhere,
+        delegates: grants
+            .map((each) => each.delegate)
+            .filter((id) => id.startsWith("installation-")),
+    }).toEqual({
+        refused: [message],
+        elsewhere: [
+            "BAD_REQUEST",
+            "REQUEST_INVALID",
+            "the token endpoint refused the request: invalid_request: request is invalid: the delegate belongs to another space than the partition",
+        ],
+        delegates: [acting.id],
     });
 });
 
