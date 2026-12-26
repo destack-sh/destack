@@ -36,7 +36,11 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
     // build when main moved past the published release's commit
     const commit = await readCommit(CHECKOUT, environment);
     const isBuilding = published === undefined || !published.isBuiltFrom(commit);
-    const isPublishingBuild = isPublishing && isBuilding;
+    const isSigning = isPublishing && isBuilding;
+
+    // publish what it signs, except in a rehearsal
+    const isRehearsal = environment.process.variables["DESTACK_REHEARSAL"] === "true";
+    const isPublishingBuild = isSigning && !isRehearsal;
 
     // require one signer for the signed platforms, as one job on its runner notarizes them together
     const signed = PLATFORMS.filter(({ signer }) => signer !== undefined);
@@ -52,6 +56,7 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
         version,
         build: String(isBuilding),
         publish: String(isPublishingBuild),
+        sign: String(isSigning),
         targets: JSON.stringify(PLATFORMS.map(({ target, runner }) => ({ target, runner }))),
         verified: JSON.stringify(
             PLATFORMS.map(({ target, verifier }) => ({ target, runner: verifier })),
@@ -69,7 +74,7 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
 
     // report the selected work
     print(
-        `Destack ${version} from ${commit}: build ${outputs.build}, publish ${outputs.publish}, published ${outputs.published}`,
+        `Destack ${version} from ${commit}: build ${outputs.build}, sign ${outputs.sign}, publish ${outputs.publish}, published ${outputs.published}`,
         environment,
     );
 }

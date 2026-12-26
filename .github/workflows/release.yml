@@ -2,6 +2,11 @@ name: Release
 
 on:
     workflow_dispatch:
+        inputs:
+            rehearsal:
+                description: Build and sign without deploying or publishing
+                type: boolean
+                default: false
     # release main's newest checked commit each night, at 03:00 in Zurich in winter
     schedule:
         - cron: "0 2 * * *"
@@ -32,6 +37,7 @@ jobs:
             version: ${{ steps.release.outputs.version }}
             build: ${{ steps.release.outputs.build }}
             publish: ${{ steps.release.outputs.publish }}
+            sign: ${{ steps.release.outputs.sign }}
             targets: ${{ steps.release.outputs.targets }}
             signed: ${{ steps.release.outputs.signed }}
             signer: ${{ steps.release.outputs.signer }}
@@ -78,6 +84,8 @@ jobs:
               uses: ./.github/actions/build-toolchain
             - name: Select release version and work
               id: release
+              env:
+                  DESTACK_REHEARSAL: ${{ inputs.rehearsal || false }}
               run: bun run src/main.ts release prepare
 
     releases:
@@ -209,7 +217,7 @@ jobs:
     sign:
         name: Sign distributions and installers
         needs: [prepare, build]
-        if: needs.prepare.outputs.publish == 'true'
+        if: needs.prepare.outputs.sign == 'true'
         runs-on: ${{ needs.prepare.outputs.signer }}
         timeout-minutes: 60
         environment: release
@@ -306,7 +314,7 @@ jobs:
         name: Build installer (${{ matrix.name }})
         needs: [prepare, build]
         # build a branch's installers unsigned; a release's are built where its distributions are signed
-        if: needs.prepare.outputs.publish != 'true' && needs.prepare.outputs.installers != '[]'
+        if: needs.prepare.outputs.sign != 'true' && needs.prepare.outputs.installers != '[]'
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 40
         environment: build
