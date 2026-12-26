@@ -207,3 +207,28 @@ test("refuse invalid checkouts", async () => {
         `git lists the linked directory '${join(linking, "linked")}'`,
     ]);
 });
+
+test("list an installed package's own files", async () => {
+    // install a package with a dependency of its own, outside any checkout
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await temporary("destack-checkout-installed-", files);
+    const installed = join(root, "node_modules", "@example", "installed");
+    await writeManifest(installed, "@example/installed", files);
+    await writeManifest(join(installed, "node_modules", "nested"), "nested", files);
+    await files.mkdir(join(installed, "src"));
+    await files.writeTextFile(join(installed, "src", "index.ts"), "export {};\n");
+
+    // list it from a directory inside, leaving its dependency out
+    const checkout = await Checkout.list(join(installed, "src"), environment);
+    expect({ root: checkout.root, files: [...checkout.files.keys()].toSorted() }).toEqual({
+        root: installed,
+        files: ["package.json", "src/index.ts"],
+    });
+
+    // follow a change of its files
+    const before = await checkout.identify(installed);
+    await files.writeTextFile(join(installed, "src", "index.ts"), "export const x = 1;\n");
+    expect((await checkout.identify(installed)) === before).toBe(false);
+});

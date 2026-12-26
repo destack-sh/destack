@@ -9,6 +9,9 @@ const LINK_MODE = "120000";
 /** The hash functions of git's object formats. */
 const ObjectFormat = schema.enum(["sha1", "sha256"]);
 
+/** The start of a path up to the installed package it is in, below its last node_modules. */
+const INSTALLATION = /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+/u;
+
 /** The WebCrypto algorithm of each git object format. */
 const OBJECT_ALGORITHMS = { sha1: "SHA-1", sha256: "SHA-256" } as const;
 
@@ -42,7 +45,11 @@ export interface CheckoutSnapshot {
     readonly directories: ReadonlyMap<string, number | undefined>;
 }
 
-/** The files of a git checkout: its tracked files and the untracked files git does not ignore. */
+/**
+ * The files of a git checkout: its tracked files and the untracked files git does not ignore.
+ *
+ * An installed package, such as the engine's in a toolchain, is its own checkout of all its files.
+ */
 export class Checkout {
     /** The checkout's top-level directory. */
     readonly root: string;
@@ -78,6 +85,19 @@ export class Checkout {
         environment: Environment<"files" | "process">,
         scope: "checkout" | "directory" = "checkout",
     ): Promise<Checkout> {
+        // list an installed package's own files, as git ignores them
+        const installation = INSTALLATION.exec(directory.replaceAll(sep, "/"))?.[0];
+        if (installation !== undefined) {
+            const entries = await environment.files.readDirectory(installation, {
+                recursive: true,
+            });
+            const paths = entries
+                .filter(({ kind, name }) => kind === "file" && !name.includes("node_modules/"))
+                .map(({ name }) => [name, undefined] as const);
+
+            return new Checkout(installation, new Map(paths), "sha1", environment);
+        }
+
         // find the checkout's top-level directory and object format
         const revision = ["rev-parse", "--show-toplevel", "--show-object-format"];
         const listed = await Checkout.#git(revision, directory, environment);
