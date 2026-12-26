@@ -299,12 +299,12 @@ export class Frame {
         const isPerson = this.relations.valueType(type, field, this.properties).kind === "person";
         const isReferring = declared !== undefined && (declared.isObjectReference || isPerson);
 
-        // read a person's id, else the reference's
+        // read the id of the object, or of the one whose people it refers to
         if (!isReferring || value === null || value === undefined) {
             return undefined;
         }
 
-        return isPerson ? Subject.parse(value).id : ObjectReference.parse(value).id;
+        return Subject.parse(value).id;
     }
 
     /** Read the field titling a type's objects, the identifier for a type titling none. */
@@ -1255,9 +1255,7 @@ export class References {
                 const value = row[column];
                 if (value === null || value === undefined) {
                     return [];
-                } else if (field.isObjectReference) {
-                    return [{ column, reference: ObjectReference.parse(value) }];
-                } else if (valueType.kind === "person") {
+                } else if (field.isObjectReference || valueType.kind === "person") {
                     return [{ column, reference: Subject.object(Subject.parse(value)) }];
                 } else if (valueType.kind === "text" && valueType.form === "spans") {
                     return References.#spanned(schema.array(TextSpan).parse(value)).map(

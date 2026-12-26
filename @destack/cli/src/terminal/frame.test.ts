@@ -3,6 +3,7 @@ import { space, user } from "@destack/account/object";
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import {
+    approval,
     defineObject,
     field,
     numbered,
@@ -322,6 +323,32 @@ test("list the people a value of a related object refers to", () => {
             isKey: false,
         },
     ]);
+});
+
+test("show the managers who approve by their space", () => {
+    // write an approval as the server lists it
+    const managers = { ...space.reference("account-1", "space-1"), relation: "manage" };
+    const rows = [{ id: "approval-1", approver: managers, state: "requested" }];
+    const read = References.rows(approval, rows, RELATIONS);
+
+    // read the space, then draw it by its address
+    const found = { type: space, row: { id: "space-1" }, address: "@ada/work" };
+    const references = new Map([["approver", new Map([["space-1", found]])]]);
+    const terminal = TestCli.terminal(TerminalSize.VT100);
+    const frame = new Frame(terminal, CONTEXT, references, RELATIONS, {});
+    const columns = Frame.columns(approval, { kind: "table", fields: ["approver"] });
+    expect(read).toEqual([
+        {
+            column: "approver",
+            packageId: managers.packageId,
+            type: "space",
+            ids: new Map([["space-1", "account-1"]]),
+            isKey: false,
+        },
+    ]);
+    expect(frame.table(rows, columns, approval)).toBe(
+        ["  Approver", "  ─────────", "  @ada/work", "", "  1 approval"].join("\n"),
+    );
 });
 
 test("show a person by their address", () => {
