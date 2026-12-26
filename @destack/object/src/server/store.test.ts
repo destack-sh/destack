@@ -20,6 +20,8 @@ import {
     tablesOf,
     controlled,
     definePackage,
+    authored,
+    nested,
     shareable,
     type Location,
 } from "../index.ts";
@@ -38,7 +40,7 @@ import { users, userContext } from "../../tests/fixture/user.ts";
 import { createRouterClient } from "@destack/object/server";
 import { defineDatabase, TABLE, type Table } from "@destack/db";
 import { Failure } from "@destack/error";
-import { principal, relation, Role } from "@destack/access";
+import { principal, relation, Role, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
@@ -1094,6 +1096,109 @@ test("refuse two installations of a package", async () => {
             ),
         },
     ]);
+});
+
+/** Declare the types of an app that attaches two types to every authored object. */
+function stickersPackage() {
+    // declare both by the same permission of their hosts, which cannot derive it twice
+    const identity = { id: OTHER_PACKAGE, name: "@app/stickers", version: "2026.9.0" };
+    const module = { package: identity };
+    const attaching = (name: string) =>
+        defineObject(
+            {
+                name,
+                plural: `${name}s`,
+                title: t`${plural(argument("count"), { one: "sticker", other: "stickers" })}`,
+                scope: space,
+                fields: { text: field.string().labeled(t.context("label")`text`) },
+                access: { permissions: { read: through("parent", "read") } },
+                traits: [nested({ in: "any", add: "mark" })],
+                on: [{ trait: "authored", by: "read" }],
+            },
+            (method) => ({ create: method.create({ permission: "read" }) }),
+            module,
+        );
+
+    return definePackage(
+        { ...testIdentity, objects: [attaching("sticker"), attaching("stamp")] },
+        module,
+    );
+}
+
+test("serve the others beside an installation whose types fail the store", async () => {
+    // declare books that people write, and an app that breaks the types of others
+    const id = schema.identifier("package").parse("package-01996ab0-0000-7000-8000-0000000000e2");
+    const module = { package: { id, name: "@app/books", version: "2026.9.0" } };
+    const book = defineObject(
+        {
+            name: "book",
+            plural: "books",
+            title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+            scope: space,
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            access: { permissions: {} },
+            traits: [authored({ by: "write" }), shareable({})],
+        },
+        (method) => ({ create: method.create({ permission: "write" }) }),
+        module,
+    );
+    const books = definePackage({ ...testIdentity, objects: [book] }, module);
+    const stickers = stickersPackage();
+    const types = [book, ...Object.values(stickers.objects)];
+    const objects = await TestObjectStore.open({
+        packages: [
+            Package.of(objectPackage, {
+                objects: [...Object.values(objectPackage.objects), space],
+            }),
+        ],
+        scope: space.reference(Scope.universe.id, spaceId),
+        tables: types.map((type) => type.table),
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { store, environment: world } = objects;
+
+    // install the books before the stickers
+    const client = async (handle: Package & PackageIdentity, last: string) =>
+        new HandlerClient({
+            server: {
+                ...(await testServerContext(handle, spaceId, world)),
+                installation: schema
+                    .identifier("installation")
+                    .parse(`installation-01996ab0-0000-7000-8000-0000000000${last}`),
+            },
+            declarations: declarationsOf(handle),
+            send: () => Promise.reject(new TypeError("the apps do not have handlers")),
+        });
+    const good = await client(books, "d1");
+    const bad = await client(stickers, "d2");
+    const seen = () => ({
+        served: types
+            .filter((type) => store.objects.some((each) => each.same(type)))
+            .map(({ name }) => name),
+        refused: store.refused.map(({ packageId, error }) => [packageId, error.message]),
+    });
+
+    // open with both, whose order does not decide
+    const own = store.servers;
+    store.apply(own, [bad, good]);
+    const opened = seen();
+
+    // add the bad app to a store that serves the good one, then remove it
+    store.apply(own, [good]);
+    const alone = seen();
+    store.apply(own, [bad, good]);
+    const again = seen();
+    store.apply(own, [good]);
+    const message =
+        "object layout already derives permission 'mark', which attaching 'stamps' also derives";
+    const both = { served: ["book"], refused: [[OTHER_PACKAGE, message]] };
+    const one = { served: ["book"], refused: [] };
+    expect({ opened, alone, again, removed: seen() }).toEqual({
+        opened: both,
+        alone: one,
+        again: both,
+        removed: one,
+    });
 });
 
 test("check a home's parent against its chain", async () => {

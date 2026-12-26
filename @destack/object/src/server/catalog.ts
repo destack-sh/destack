@@ -13,7 +13,7 @@ import { Authorizer } from "@destack/access/authorizer";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { TABLE, type Table } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
-import { found, type Identifier, zip } from "@destack/schema";
+import { found, type Identifier, Ordinal, zip } from "@destack/schema";
 import { PackageContext, type ServerContext } from "../workload/workload.ts";
 import { PackageDescription } from "../declare/description.ts";
 import { Package } from "../declare/package.ts";
@@ -253,7 +253,68 @@ export class Catalog {
 
     /** Compile a store's servers and handler clients into its types, routes, tables and access. */
     static compile(given: CatalogOptions, previous?: Catalog): Catalog {
-        return Catalog.#compile(given, previous, []);
+        try {
+            return Catalog.#compile(given, previous, []);
+        } catch (error) {
+            // compile the installations one by one, as the failure does not say which one it is from
+            return Catalog.#compileEach(given, previous, error);
+        }
+    }
+
+    /** Compile the store's own packages, then add each installation, refusing one that fails. */
+    static #compileEach(
+        given: CatalogOptions,
+        previous: Catalog | undefined,
+        failure: unknown,
+    ): Catalog {
+        // list the installations from the earliest, as their identifiers sort by time
+        const { servers, handlerClients = [] } = given;
+        const installed = [
+            ...servers.flatMap((source) =>
+                source.kind === "installation" ? [{ source, server: source.server }] : [],
+            ),
+            ...handlerClients.map((source) => ({ source, server: source.server })),
+        ].toSorted((left, right) =>
+            Ordinal.compare(left.server.installation, right.server.installation),
+        );
+
+        // fail where nothing is installed
+        if (installed.length === 0) {
+            throw failure;
+        }
+
+        // compile the store's own packages
+        const left = new Set<PackageSource | HandlerClient>(installed.map(({ source }) => source));
+        const refused: CatalogExclusion[] = [];
+        const compile = () =>
+            Catalog.#compile(
+                {
+                    ...given,
+                    servers: servers.filter((each) => !left.has(each)),
+                    handlerClients: handlerClients.filter((each) => !left.has(each)),
+                },
+                previous,
+                refused,
+            );
+        let catalog = compile();
+
+        // add each installation beside the earlier ones
+        for (const { source, server } of installed) {
+            left.delete(source);
+            try {
+                catalog = compile();
+            } catch (error) {
+                if (!(error instanceof Error)) {
+                    throw error;
+                }
+
+                left.add(source);
+                const { id: packageId } = BuildManifest.package(server.build.manifest);
+                refused.push({ installation: server.installation, packageId, error });
+            }
+        }
+
+        return refused.length === 0 ? catalog : compile();
     }
 
     /** Compile a catalog, leaving out the installations refused so far. */
