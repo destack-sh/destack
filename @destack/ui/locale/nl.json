@@ -2662,6 +2662,12 @@
             ],
             "translation": "Lijn"
         },
+        "22gz15wvfomx4": {
+            "source": "Removing…",
+            "context": "label",
+            "locations": ["src/object-progress/object-progress.tsx"],
+            "translation": "Verwijderen…"
+        },
         "22idsr4xi8l4c": {
             "source": "Embed",
             "context": "title",
@@ -3575,6 +3581,12 @@
             "context": "action",
             "locations": ["src/inspector/inspector.tsx"],
             "translation": "Bestand toevoegen"
+        },
+        "2ey3gk45h85rm": {
+            "source": "Failed",
+            "context": "label",
+            "locations": ["src/object-progress/object-progress.tsx"],
+            "translation": "Mislukt"
         },
         "2f0rsv5q9guco": {
             "source": "Plain",
@@ -7675,6 +7687,12 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Voorwerpen en werk"
         },
+        "7331nmem26oi": {
+            "source": "Setting up…",
+            "context": "label",
+            "locations": ["src/object-progress/object-progress.tsx"],
+            "translation": "Bezig met instellen…"
+        },
         "74u8f0ngbhxl": {
             "source": "The month's name.",
             "locations": ["src/calendar/calendar.tsx"],
@@ -8720,6 +8738,12 @@
             "context": "title",
             "locations": ["src/pane/actions.ts", "src/pane/pane.tsx"],
             "translation": "Deelvensters"
+        },
+        "m43k3asgmehe": {
+            "source": "Needs action",
+            "context": "label",
+            "locations": ["src/object-progress/object-progress.tsx"],
+            "translation": "Actie nodig"
         },
         "m4f2pk5d73yn": {
             "source": "How large the switch is beside its label.",

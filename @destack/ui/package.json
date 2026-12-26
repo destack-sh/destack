@@ -191,6 +191,7 @@
         "./object-header": "./src/object-header/index.ts",
         "./object-mention": "./src/object-mention/index.ts",
         "./object-tags": "./src/object-tags/index.ts",
+        "./object-progress": "./src/object-progress/index.ts",
         "./object-chip": "./src/object-chip/index.ts",
         "./object-verification": "./src/object-verification/index.ts",
         "./object-share": "./src/object-share/index.ts",
