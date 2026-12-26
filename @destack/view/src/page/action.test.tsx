@@ -2807,6 +2807,44 @@ test("ask for missing values", async () => {
     });
 });
 
+test("ask one action with a form of its own, titled by it", async () => {
+    // give adding a card its own form, before the form of every action
+    const { actions } = await openPage();
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const asked: [string, string][] = [];
+    const stop = actions.prompt(
+        async ({ action }: ActionQuestion) => {
+            asked.push(["own", action.name]);
+
+            return await Promise.resolve(undefined);
+        },
+        { action: add, title: t`Import a card` },
+    );
+    actions.prompt(async ({ action }: ActionQuestion) => {
+        asked.push(["shared", action.name]);
+
+        return await Promise.resolve(undefined);
+    });
+
+    // add a card and follow one, then add one without the form
+    const titles = () => [actions.title(add, localization), actions.title(follow, localization)];
+    const titled = titles();
+    await actions.run(add, null);
+    await actions.run(follow, null);
+    stop();
+    await actions.run(add, null);
+
+    expect({ asked, titled, after: titles() }).toEqual({
+        asked: [
+            ["own", "card.add"],
+            ["shared", "card.follow"],
+            ["shared", "card.add"],
+        ],
+        titled: ["Import a card", "Put after…"],
+        after: ["New card", "Put after…"],
+    });
+});
+
 test("ask a run with given values only for missing required ones", async () => {
     // answer each question with a title
     const { actions, state } = await openPage();
