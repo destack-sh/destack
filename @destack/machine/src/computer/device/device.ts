@@ -75,6 +75,21 @@ import signInHandler from "./object/sign-in.handler.ts";
 import { Loopback, MachineHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
 
+/** The milliseconds in a second. */
+const SECOND_MILLISECONDS = 1000;
+
+/**
+ * How long the machine may take in each state of a sign-in that waits for it, in milliseconds.
+ *
+ * Starting sends one request to the universe, of 30 seconds at most, with as much time again.
+ * Finishing waits a minute for the machine to serve and one for the home's place.
+ * The other two minutes are for its requests, about ten that take seconds together.
+ */
+const SIGN_IN_MILLISECONDS: Partial<Record<SignInState["kind"], number>> = {
+    starting: 60_000,
+    answered: 240_000,
+};
+
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
 /** The object types a device stores locally. */
@@ -575,10 +590,28 @@ export class ComputerDevice<
             await local.signIn.answer({ id, code }).predicted;
         };
         const shown = new Set<string>();
+        const { clock } = this.environment;
+        let limited: SignInState["kind"] | undefined;
+        let timer: number | undefined;
+        stack.defer(() => clock.clearTimeout(timer));
         const until =
             signal === undefined ? watching.signal : AbortSignal.any([watching.signal, signal]);
         for await (const row of local.signIn.findFirst({ where: { id } }).watch(until)) {
             const { state } = present(row, `sign-in ${id}`);
+
+            // limit how long the machine works on each state
+            if (state.kind !== limited) {
+                clock.clearTimeout(timer);
+                limited = state.kind;
+                const milliseconds = SIGN_IN_MILLISECONDS[state.kind];
+                timer =
+                    milliseconds === undefined
+                        ? undefined
+                        : clock.setTimeout(
+                              () => watching.abort(ComputerDevice.#unanswered(milliseconds)),
+                              milliseconds,
+                          );
+            }
 
             // read the login the machine signed in
             if (state.kind === "signedIn") {
@@ -609,6 +642,16 @@ export class ComputerDevice<
         throw MachineError.of(
             "SIGN_IN_DENIED",
             `sign-in '${id}' is forbidden: ended before it signed anyone in`,
+        );
+    }
+
+    /** Describe a sign-in the machine did not work on in time. */
+    static #unanswered(milliseconds: number): Error {
+        const seconds = milliseconds / SECOND_MILLISECONDS;
+
+        return MachineError.of(
+            "SIGN_IN_UNREACHABLE",
+            `could not sign in: this computer's machine did not answer within ${seconds} seconds`,
         );
     }
 

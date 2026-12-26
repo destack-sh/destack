@@ -6,12 +6,14 @@ import { installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { setting } from "@destack/setting/object";
 import { Identifier, present, schema } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { waitAborted } from "@destack/environment";
+import { expect, refusal, test, vi } from "@destack/test";
 import { timeSensitive } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
 import signInHandler from "./object/sign-in.handler.ts";
 import { PEOPLE_PATH } from "./credential.ts";
+import { SignInRunner } from "../server/sign-in.ts";
 import { HOME, TestWorld } from "../../test/world.ts";
 import * as scenarios from "../../scenario/home.ts";
 
@@ -249,5 +251,33 @@ test("sign up through the machine", async () => {
         waiting: { kind: "waiting", email },
         signedIn: { kind: "signedIn", login: logins[0]?.id },
         logins: [expect.any(String)],
+    });
+});
+
+test("fail a sign-in the machine does not start", async () => {
+    // leave every sign-in as its program started it
+    const follow = vi
+        .spyOn(SignInRunner.prototype, "follow")
+        .mockImplementation(async (_rows, { signal, synced }) => {
+            synced();
+            await waitAborted(signal);
+        });
+    const { device, world } = await TestComputer.open();
+    const refused = await world.simulation.wait(
+        refusal(device.signIn({ kind: "email", email: OWNER_EMAIL }, async () => {})),
+    );
+    follow.mockRestore();
+
+    // say what did not answer, and leave no sign-in behind
+    const local = await device.objects({ signIn: signInHandler.object });
+    const left = await local.signIn.findMany();
+    await local.$close();
+    expect({ refused, left }).toEqual({
+        refused: [
+            "BAD_GATEWAY",
+            "SIGN_IN_UNREACHABLE",
+            "could not sign in: this computer's machine did not answer within 60 seconds",
+        ],
+        left: [],
     });
 });
