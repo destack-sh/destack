@@ -416,7 +416,7 @@ async function requested(
     return { home: homed.id, permissions };
 }
 
-/** Open a view the installation's applied revision declares at a location, in the opener's home. */
+/** Open a view the installation's served revision declares at a location, in the opener's home. */
 async function open(
     context: MethodCallOf<typeof installation, "open">,
     target: Installation,
@@ -424,12 +424,12 @@ async function open(
 ): Promise<ResultOf<typeof installation, "open">> {
     // refuse an installation without a revision yet
     const { path } = context.input;
-    const running = Installation.revision(target);
+    const running = target.current ?? Installation.revision(target);
     if (running === null) {
         throw Installation.unavailable(target);
     }
 
-    // read the revision it applies, whose build serves its views
+    // read the revision whose build serves its views
     const revision = present(
         await context.read(installationRevision).findFirst({ where: { id: running.id } }),
         `the revision '${running.id}' of '${target.name}'`,

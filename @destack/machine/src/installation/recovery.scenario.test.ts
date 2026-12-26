@@ -107,11 +107,11 @@ test("serve around failing installations", async () => {
         status: "up",
         progress: "failed",
         serving: "StartFailed",
-        reported: "installation 'regional' serves nothing: its server did not start",
+        reported: "cannot serve installation 'regional': its server did not start",
         answered: [503, "1"],
         waited: 0,
         // capture the failed start at the machine, the removed setting refused once before the restart
-        captured: ["installation 'regional' serves nothing: its server did not start"],
+        captured: ["cannot serve installation 'regional': its server did not start"],
     });
 
     // count the starts of the failed installation and of the space's others
