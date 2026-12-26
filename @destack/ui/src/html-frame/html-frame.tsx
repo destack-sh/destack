@@ -11,6 +11,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { releaseFocus } from "@destack/view/primitives/focus";
 import { Button } from "../button/index.ts";
 import { HtmlReport, writeDocument } from "./document.ts";
 
@@ -94,7 +95,7 @@ export function HtmlFrame(properties: {
 
             {/* Text on an origin of its own */}
             <iframe
-                ref={(element: HTMLIFrameElement) => (frame = element)}
+                ref={[(element: HTMLIFrameElement) => (frame = element), releaseFocus()]}
                 title={properties.title}
                 srcdoc={source()}
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"

@@ -1,5 +1,7 @@
 import { defineScenario } from "@destack/scenario";
+import { createSignal, type JSX, onSettled, Show, useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
+import { Input } from "../input/index.ts";
 import { HtmlFrame } from "./html-frame.tsx";
 import {
     htmlFrameAttached,
@@ -60,6 +62,52 @@ export const htmlFrameRelease = defineScenario({
         { pointerMove: FRAME, position: { x: 260, y: 82 } },
         { pointerUp: {} },
         { wait: 300, then: [{ focused: {}, is: "The autumn paper list" }] },
+    ],
+});
+
+/** Replace a text with a field a second after the text takes the focus. */
+function Replaced(): JSX.Element {
+    // follow the focus from the page into the frame
+    const { clock } = useEnvironment();
+    const [isField, setIsField] = createSignal(false);
+    const replace = () => clock.setTimeout(() => setIsField(true), 1000);
+    onSettled(() => {
+        window.addEventListener("blur", replace);
+
+        return () => window.removeEventListener("blur", replace);
+    });
+
+    return (
+        <>
+            {/* The page's first field, the only one the browser itself focuses */}
+            <Input aria-label="Reply" autofocus />
+
+            <Show
+                when={isField()}
+                fallback={<HtmlFrame title="Paper" html="<p>Autumn paper</p>" />}
+            >
+                <Input aria-label="Search" autofocus />
+            </Show>
+        </>
+    );
+}
+
+/** Focus the field that takes the place of a text with the focus. */
+export const htmlFrameReplace = defineScenario({
+    of: HtmlFrame,
+    interaction: viewInteraction,
+    name: "replace",
+    parameters: {},
+    render: () => <Replaced />,
+    when: [
+        // select words, which keeps the focus in the text
+        { pointerMove: FRAME, position: { x: 10, y: 26 } },
+        { pointerDown: {} },
+        { pointerMove: FRAME, position: { x: 80, y: 26 } },
+        { pointerUp: {}, then: [{ focused: {}, is: "Paper" }] },
+
+        // replace the text
+        { wait: 1000, then: [{ focused: {}, is: "Search" }] },
     ],
 });
 
