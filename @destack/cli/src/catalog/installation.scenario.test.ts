@@ -123,7 +123,7 @@ test("install, update and place an app", async () => {
         pinned: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
         followed: [
             0,
-            `Updated  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': waiting for the host to move it to a release this machine runs\n`,
+            `Updated  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\n`,
             "",
         ],
         // place it below home as asked, then at the top, then below home again
