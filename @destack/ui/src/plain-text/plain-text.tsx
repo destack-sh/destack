@@ -5,11 +5,23 @@ import { Prose, type ProseSize } from "../prose/index.ts";
 import { TextInline } from "../text/span.tsx";
 import "../prose/prose.css";
 
-/** A web or email address within a text, without the punctuation that ends its sentence. */
-const ADDRESS = /https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]']|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/giu;
+/**
+ * A web or email address within a text, without the punctuation that ends its sentence.
+ *
+ * An email's name starts where no such character is before it, and has at most the 64 of RFC 5321.
+ * So a long run without an `@` is read once.
+ */
+const ADDRESS =
+    /https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]']|(?<![\w.+-])[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+/giu;
 
 /** The mark that starts a quoted line, with the space after it. */
 const QUOTE = /^> ?/u;
+
+/** Every mark that starts a line. */
+const QUOTES = /^(?:> ?)+/u;
+
+/** The most quotations drawn within each other, as each takes 20px of a phone's 350px. */
+const MAX_DEPTH = 5;
 
 /** The styles of plain text. */
 const styles = style.create({
@@ -36,17 +48,19 @@ export function PlainText(properties: {
 }): JSX.Element {
     return (
         <Prose size={properties.size ?? "base"}>
-            <PlainBlocks text={properties.text} />
+            <PlainBlocks text={properties.text} depth={0} />
         </Prose>
     );
 }
 
-/** Render the blocks of a text, a quotation's within it. */
+/** Render the blocks of a text, those of a quotation within it. */
 function PlainBlocks(properties: {
     /** The text. */
     readonly text: string;
+    /** How many quotations it is in. */
+    readonly depth: number;
 }): JSX.Element {
-    const blocks = createMemo(() => blocksOf(properties.text));
+    const blocks = createMemo(() => blocksOf(properties.text, properties.depth < MAX_DEPTH));
 
     return (
         <For each={blocks()} keyed={false}>
@@ -62,7 +76,7 @@ function PlainBlocks(properties: {
                     }
                 >
                     <blockquote>
-                        <PlainBlocks text={block().text} />
+                        <PlainBlocks text={block().text} depth={properties.depth + 1} />
                     </blockquote>
                 </Show>
             )}
@@ -70,26 +84,27 @@ function PlainBlocks(properties: {
     );
 }
 
-/** Split a text into its paragraphs and quotations, at empty lines and at quote marks. */
-function blocksOf(text: string): PlainBlock[] {
+/** Split a text into its paragraphs and quotations, or into paragraphs alone without any marks. */
+function blocksOf(text: string, isQuoting: boolean): PlainBlock[] {
     // gather the lines of each block
     const blocks: { readonly kind: PlainBlock["kind"]; readonly lines: string[] }[] = [];
     let isApart = true;
-    for (const line of text.split(/\r\n|\r|\n/u)) {
-        const kind = QUOTE.test(line) ? "quote" : "paragraph";
+    for (const written of text.split(/\r\n|\r|\n/u)) {
+        const kind = isQuoting && QUOTE.test(written) ? "quote" : "paragraph";
+        const line = written.replace(isQuoting ? QUOTE : QUOTES, "");
         const last = blocks.at(-1);
 
         // end a paragraph at an empty line
-        if (line.trim() === "") {
+        if (kind === "paragraph" && line.trim() === "") {
             isApart = true;
         }
         // go on with a block of the same kind
         else if (last?.kind === kind && !isApart) {
-            last.lines.push(line.replace(QUOTE, ""));
+            last.lines.push(line);
         }
         // start the next block
         else {
-            blocks.push({ kind, lines: [line.replace(QUOTE, "")] });
+            blocks.push({ kind, lines: [line] });
             isApart = false;
         }
     }

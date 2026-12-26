@@ -31,3 +31,42 @@ test("draw paragraphs, quoted replies and addresses", () => {
         ].join(""),
     );
 });
+
+test("draw hostile text in time, its quotations at most five deep", () => {
+    // read long runs that end no address, and marks without end
+    const length = 200_000;
+    const texts = [
+        "a".repeat(length),
+        `${"a".repeat(length)}@`,
+        "a@".repeat(length),
+        "http://".repeat(length),
+        `https://example.org${".".repeat(length)}`,
+        `mara@example.org${".".repeat(length)}`,
+        ".".repeat(length),
+        `${"> ".repeat(length / 2)}end`,
+        ">".repeat(length),
+    ];
+    const drawn = texts.map((text) => {
+        const { container } = render(() => <PlainText text={text} />);
+        flush();
+
+        return [
+            container.querySelectorAll("a").length,
+            container.querySelectorAll("blockquote").length,
+            container.textContent.length,
+        ];
+    });
+
+    // draw each once, a deep line within the last quotation
+    expect(drawn).toEqual([
+        [0, 0, length],
+        [0, 0, length + 1],
+        [0, 0, 2 * length],
+        [1, 0, 7 * length],
+        [1, 0, 19 + length],
+        [1, 0, 16 + length],
+        [0, 0, length],
+        [0, 5, 3],
+        [0, 5, 0],
+    ]);
+});
