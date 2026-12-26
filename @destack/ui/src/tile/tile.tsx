@@ -20,13 +20,14 @@ const ICON_SIZE = `calc(${MEDIA_SIZE} * 3 / 5)`;
 
 /** The styles of a tile and its parts. */
 const styles = style.create({
-    // start each tile at a column of its own
+    // start each tile at a column of its own, its media in line with a heading
     group: {
         display: "grid",
         gridTemplateColumns: `repeat(auto-fill, ${TILE_WIDTH})`,
         alignItems: "start",
         justifyItems: "start",
         gap: space[2],
+        marginInline: `calc(-1 * ${space[2]})`,
     },
     // wrap the media and the title closely
     tile: {
