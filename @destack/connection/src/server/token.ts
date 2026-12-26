@@ -34,7 +34,12 @@ import {
     TOKEN_EXCHANGE,
 } from "../oauth/server.ts";
 import { AuthorizationProxy } from "./proxy.ts";
-import { type Integration, integration, IntegrationIssuer } from "../object/integration.ts";
+import {
+    type Integration,
+    integration,
+    IntegrationIssuer,
+    Registration,
+} from "../object/integration.ts";
 import { IssuedInstallation, Issuer } from "../object/issuer.ts";
 import {
     ACCESS_TOKEN_TYPE,
@@ -133,6 +138,9 @@ const SecretOwner = schema.union([
 
 /** A page of an account's integrations. */
 const IntegrationPage = ListPage.schema(schema.json());
+
+/** The identifier of a client that a home registered. */
+const REGISTERED = schema.looseObject({ id: schema.identifier("integration") });
 
 /** Read an integration as another home answers it. */
 function readIntegration(answer: JsonValue): Integration {
@@ -435,31 +443,41 @@ export class ConnectionCredential {
             readonly redirectUri: string;
         },
         runner: Runner,
-    ): Promise<Integration> {
-        // register at the home of the scope's account, else here
+    ): Promise<Registration & Pick<Integration, "scope" | "id">> {
+        // register at the home of the scope's account, or here as the system of the scope
         const home = await Account.homeOf(runner, scope);
-        if (home !== this.options.consumer.scope) {
-            const registered = await ObjectRemote.run(
-                this.#home(home),
-                integration,
-                "register",
-                { scope, ...request },
-                scope,
-                this.options.environment,
-            );
+        const isHere = home === this.options.consumer.scope;
+        const { environment } = this.options;
+        const registered = isHere
+            ? await runner
+                  .mutate(runner.self, [
+                      integration.call("register", { ...integration.in(scope), ...request }),
+                  ])
+                  .then(([created]) => created)
+            : await ObjectRemote.run(
+                  this.#home(home),
+                  integration,
+                  "register",
+                  { scope, ...request },
+                  scope,
+                  environment,
+              );
+        const { id } = REGISTERED.parse(registered);
 
-            return readIntegration(registered);
-        }
+        // read the client there, as the row of a creation shows only what its caller may read
+        const target = { scope, id };
+        const registration = isHere
+            ? await runner.query(runner.self, integration.call("registration", target))
+            : await ObjectRemote.run(
+                  this.#home(home),
+                  integration,
+                  "registration",
+                  target,
+                  scope,
+                  environment,
+              );
 
-        // register here as the system of the scope
-        const [registered] = await runner.mutate(runner.self, [
-            integration.call("register", {
-                ...integration.in(scope),
-                ...request,
-            }),
-        ]);
-
-        return present(registered, `the client registered in ${scope}`);
+        return { ...Registration.parse(registration), ...target };
     }
 
     /** Store a connection's credential in the vault. */

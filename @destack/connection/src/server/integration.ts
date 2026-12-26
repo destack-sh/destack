@@ -2,7 +2,7 @@ import { anyone, InstallationId, principal, type Creation } from "@destack/acces
 import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { present } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
-import { integration, type Registration } from "../object/integration.ts";
+import { type Integration, integration, type Registration } from "../object/integration.ts";
 import { AuthorizationGrant } from "../oauth/grant.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
 import { Runner, ConnectionCredential } from "./token.ts";
@@ -36,6 +36,7 @@ export function integrationServer(tokens: ConnectionCredential): ObjectServer<ty
                         }),
                     ),
             },
+            registration: { handle: async (context) => registrationOf(context.target) },
             resolve: {
                 prepare: (context) => tokens.resolve(context, context.input),
                 handle: async (context) => context.prepared,
@@ -193,6 +194,13 @@ async function destroy(
     }
 
     return deleted;
+}
+
+/** Take the client of an integration, without the fields of its row. */
+function registrationOf(row: Integration): Registration {
+    const { title, issuer, endpoints, clientId, authentication, redirectUris } = row;
+
+    return { title, issuer, endpoints, clientId, authentication, redirectUris };
 }
 
 /** Call the target integration's server as its client, with its secret. */
