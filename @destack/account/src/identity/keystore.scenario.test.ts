@@ -187,7 +187,7 @@ test("sign installation requests", async () => {
     });
     const send = async (request: Request) =>
         identity.send(await identity.authorize(request, audience, {}));
-    const target = "space-01996ab0-0000-7000-8000-0000000000aa";
+    const target = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000aa");
     await send(new Request(SpaceMount.url("https://machine.test/", target)));
     const unscoped = await refusal(send(new Request("https://notes.test/")));
 
