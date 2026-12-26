@@ -59,6 +59,8 @@ export class Evaluation {
     readonly #dataflows: Map<string, Dataflow>;
     /** Cached name of the queries and the audience, cleared on reshape. */
     #key: string | undefined;
+    /** When decisions on rows it has not collected next change by themselves, absent for never. */
+    #until: number | undefined;
     /** The rows any query's dataflow has, which the subscriber has, by key. */
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
@@ -238,10 +240,19 @@ export class Evaluation {
         return decided.advance;
     }
 
+    /** Read when the decisions on the subscriber's rows next change by themselves. */
+    async until(): Promise<number | undefined> {
+        const moments = [this.#until, await this.#audience.until()].filter(
+            (moment) => moment !== undefined,
+        );
+
+        return moments.length === 0 ? undefined : Math.min(...moments);
+    }
+
     /** Wait until the feed passes a change in some scopes, the decisions expire, or aborts. */
     async wait(sequence: number, signal: AbortSignal, scopes: readonly string[]): Promise<void> {
         // combine the waiter's signal with the shared expiry signal when decisions can expire
-        const until = await this.#audience.until();
+        const until = await this.until();
         let combined = signal;
         if (until !== undefined) {
             // wake the waiters of an earlier deadline, and arm one timer for this one
@@ -704,13 +715,14 @@ export class Evaluation {
         }
     }
 
-    /** Forget everything and select nothing as of a position. */
-    forget(position: LogPosition): void {
+    /** Forget everything and select nothing as of a position, with decisions until a moment. */
+    forget(position: LogPosition, until?: number): void {
         // empty each dataflow at the position
         for (const dataflow of this.#dataflows.values()) {
             dataflow.forget(position);
         }
         this.#present.clear();
+        this.#until = until;
         this.#position = position;
     }
 
@@ -877,6 +889,8 @@ export class Evaluation {
 
     /** Refresh the audience and drop cached watches and wake routes. */
     async #refreshAudience(): Promise<void> {
+        // take over the moment of the decisions that stay
+        this.#until = await this.until();
         await this.#audience.refresh();
         this.#watches = undefined;
         this.#routes = undefined;
@@ -914,11 +928,11 @@ export class Evaluation {
 
         // refresh once the decisions expired
         const sequence = next.value;
-        let until = await this.#audience.until();
+        let until = await this.until();
         if (until !== undefined && until <= this.#feed.clock.now()) {
             const at = { ...position, sequence };
             pages.push(await this.redecide(at, at, true, []));
-            until = await this.#audience.until();
+            until = await this.until();
         }
 
         // move the last page to the sequence the pages arrive at, past commits outside the queries

@@ -27,6 +27,7 @@ export const EVERYONE: Audience = {
     conceals: async (_table, rows) => rows.map(() => []),
     invalidates: async () => Invalidation.none,
     until: async () => undefined,
+    next: async () => undefined,
     refresh: async () => {},
 };
 
@@ -93,6 +94,8 @@ export interface Audience {
     ) => Promise<readonly (readonly string[])[]>;
     /** Read when the decisions next change by themselves. */
     readonly until: () => Promise<number | undefined>;
+    /** Read when the decisions first change by themselves after a position, absent for never. */
+    readonly next: (after: LogPosition) => Promise<number | undefined>;
     /** Decide as of now once the `until` moment passed. */
     readonly refresh: () => Promise<void>;
     /** Read what some changes invalidate: the access, every row, or some rows. */

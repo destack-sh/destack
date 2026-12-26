@@ -45,7 +45,7 @@ import { Random } from "./test/random.ts";
 import { Workload } from "./test/workload.ts";
 import type { Item, Query } from "../query/query.ts";
 import { testSimulation } from "@destack/test/world";
-import { followRuns, readOnce, seededRuns, followAtScale } from "./test/run.ts";
+import { followMoments, followRuns, readOnce, seededRuns, followAtScale } from "./test/run.ts";
 
 /** The commits the stress test writes. */
 const STRESS_COMMITS = 100;
@@ -1719,6 +1719,8 @@ followAtScale("everything at scale", {
 
 /** The query sets of row shapes: filters, windows, trees, tallies and paths. */
 const SHAPES = { filters: FILTERS, windows: WINDOWS, tree: TREE, tallies: TALLIES, paths: PATHS };
+
+followMoments({ ...SHAPES, everything: EVERYTHING });
 
 followRuns({
     ...seededRuns(SHAPES),

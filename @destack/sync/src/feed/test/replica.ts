@@ -206,10 +206,14 @@ export class Follower {
         })();
     }
 
-    /** Reconnect from the replica's position, to other queries when given them. */
-    async reconnect(queries?: Readonly<Record<string, Query>>): Promise<void> {
-        // stop and follow the new queries
+    /** Reconnect from the replica's position after some work, to other queries when given them. */
+    async reconnect(
+        queries?: Readonly<Record<string, Query>>,
+        away?: () => Promise<void>,
+    ): Promise<void> {
+        // stop, do the work meanwhile, then follow the new queries
         await this.stop();
+        await away?.();
         this.#queries = queries ?? this.#queries;
         this.start(queries !== undefined);
     }

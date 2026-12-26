@@ -19,6 +19,7 @@ type Opening =
     | "reshape"
     | "stateful"
     | "behind"
+    | "lapsed"
     | "resume";
 
 /** One subscriber's queries over a feed, alone behind the head and shared at the head. */
@@ -163,10 +164,14 @@ export class Stream {
                             opening = this.#snapshot(signal);
                             kind = "behind";
                         }
-                        // resume within the epoch
+                        // resume within the epoch, unless decisions changed by themselves since
                         else {
-                            opening = this.#resume(after, signal);
-                            kind = "resume";
+                            const next = await this.#audience.next(after);
+                            const isLapsed = next !== undefined && next <= this.#feed.clock.now();
+                            opening = isLapsed
+                                ? this.#snapshot(signal)
+                                : this.#resume(after, signal, next);
+                            kind = isLapsed ? "lapsed" : "resume";
                         }
 
                         // send the opening pages, noting whether any went out
@@ -364,9 +369,12 @@ export class Stream {
                 this.#isBeaten ||= isBeaten;
                 this.#alone();
                 await this.#audience.refresh();
-                const resumed = this.#evaluation.isRowwise
-                    ? yield* this.#resume(position, signal)
-                    : yield* this.#snapshot(signal);
+                const next = await this.#audience.next(position);
+                const isLapsed = next !== undefined && next <= this.#feed.clock.now();
+                const resumed =
+                    this.#evaluation.isRowwise && !isLapsed
+                        ? yield* this.#resume(position, signal, next)
+                        : yield* this.#snapshot(signal);
                 position = { log, epoch, sequence: resumed };
             }
             // publish the decided pages before waiting or moving on
@@ -505,9 +513,13 @@ export class Stream {
     }
 
     /** Resume a subscriber at its position, replaying the changes of rowwise queries. */
-    async *#resume(after: LogPosition, signal: AbortSignal): AsyncGenerator<Page, number> {
+    async *#resume(
+        after: LogPosition,
+        signal: AbortSignal,
+        until: number | undefined,
+    ): AsyncGenerator<Page, number> {
         // stand at the position holding no rows, then catch up
-        this.#evaluation.forget(after);
+        this.#evaluation.forget(after, until);
         const pending = { reset: false, complete: false, changes: [], position: after };
 
         return yield* this.#catchUp(after, pending, signal);

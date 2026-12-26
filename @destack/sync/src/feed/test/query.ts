@@ -483,6 +483,18 @@ const CONCEALED = new Map<Table, { readonly when: Condition; readonly columns: r
 /** An audience seeing the visible rows without the concealed titles. */
 export const AUDIENCE = new ConditionAudience(VISIBLE, CONCEALED);
 
+/** An audience seeing fewer rows of each table, as after the end of a share. */
+export const NARROW_AUDIENCE = new ConditionAudience(
+    new Map<Table, Condition>([
+        [project, { name: { ne: "a" } }],
+        [task, { AND: [{ isSecret: false }, { rank: { lt: 5 } }] }],
+        [comment, { position: { lt: 2 } }],
+        [tag, { name: { ne: "hidden" } }],
+        [taskTag, { tagId: "g0" }],
+        [page, { rank: { lt: 4 } }],
+    ]),
+);
+
 /** The same audience, deciding in memory. */
 export const MEMORY_AUDIENCE = new ConditionAudience(VISIBLE, CONCEALED, { isInMemory: true });
 
