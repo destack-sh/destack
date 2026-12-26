@@ -2702,7 +2702,7 @@ export class SpacePartition {
         const named = row;
         const network = new SpaceNetwork(this.machine.environment.network).for(
             named.name,
-            Installation.sandbox(description),
+            PackageDescription.sandbox(description),
         );
         const { clock, scheduler, random, crypto, compression, telemetry, locale, timeZone } =
             machine.environment;

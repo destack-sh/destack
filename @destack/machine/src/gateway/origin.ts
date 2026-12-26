@@ -2468,7 +2468,10 @@ export class Origin {
         const description = await PackageDescription.of(page.reader);
 
         return Sandbox.policy(
-            Sandbox.merge(...views.map((view) => view.sandbox), Installation.sandbox(description)),
+            Sandbox.merge(
+                ...views.map((view) => view.sandbox),
+                PackageDescription.sandbox(description),
+            ),
         );
     }
 

@@ -2476,7 +2476,7 @@ export class InstallationController {
 
         // list the server workloads, each sandbox joined with the capabilities' sandboxes
         const target = this.#target;
-        const unlocked = Installation.sandbox(description);
+        const unlocked = PackageDescription.sandbox(description);
         const host = Sandbox.select(
             unlocked,
             HOST_SANDBOX.filter((name) => unlocked[name] !== undefined),
@@ -2527,7 +2527,7 @@ export class InstallationController {
         // read the directory access the workloads' sandboxes allow
         const target = this.#target;
         const release = `${target.name} ${build.manifest.package.version}`;
-        const unlocked = Installation.sandbox(description);
+        const unlocked = PackageDescription.sandbox(description);
         const access = Object.values(build.manifest.outputs).flatMap((output) =>
             Object.values(output.workloads).flatMap((workload) => {
                 const { files } = Sandbox.merge(workload.sandbox, unlocked);
