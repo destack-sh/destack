@@ -49,8 +49,7 @@ const SERVING = [principal.space, principal.machine];
 
 /** What a guard conceals: whole rows from a store serving others, guarded fields from a caller. */
 type Concealment = "rows" | "fields";
-/** A follower of a scope's stream: the rows and fields its access gives it. */
-/** The audience access decides: a reader's rows of a scope's objects. */
+/** The audience that access decides: a reader's rows and fields of a scope's objects. */
 export class Follower implements Audience {
     /** The store serving the objects. */
     readonly #store: ObjectStore;

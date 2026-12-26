@@ -111,6 +111,22 @@ test("list the kinds leaving each phase and lock its objects", () => {
     ]);
 });
 
+test("tell a deletion that waits from a row in the trash", () => {
+    // read a type with a finalizer, one with a trash and one with neither
+    const rows = [{ deletedAt: 0 }, { deletedAt: null }, {}];
+    const trash = { trashable: { within: { days: 30 }, by: "write" } } as const;
+    const lifecycles = [
+        new ObjectLifecycle({}, ["revoke"], () => voucher.table),
+        new ObjectLifecycle(trash, [], () => voucher.table),
+        new ObjectLifecycle({}, [], () => voucher.table),
+    ];
+    expect(lifecycles.map((each) => rows.map((row) => each.isDeleting(row)))).toEqual([
+        [true, false, false],
+        [false, false, false],
+        [false, false, false],
+    ]);
+});
+
 test("expire stored rows and client rows by a rule's condition", () => {
     // expire the closed papers of one owner, a week after they were due
     const owner = principal.user.reference(Scope.universe.id, users.alice);
