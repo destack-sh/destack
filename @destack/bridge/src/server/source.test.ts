@@ -188,7 +188,7 @@ const entry = defineObject(
     AGENDA,
 );
 
-/** A guest of an entry. */
+/** A guest of an entry, which only the store writes. */
 const guest = defineObject(
     {
         name: "guest",
@@ -200,8 +200,8 @@ const guest = defineObject(
         traits: [nested({ in: entry, add: "write", delete: "trash" }), authored({ by: "write" })],
     },
     (method) => ({
-        create: method.create({ permission: "write" }),
-        update: method.update({ permission: "write" }),
+        create: method.create({ permission: "write", visibility: "package" }),
+        update: method.update({ permission: "write", visibility: "package" }),
         list: method.list(),
     }),
     AGENDA,
