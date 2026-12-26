@@ -781,11 +781,11 @@ export const Installation = {
 
     /** Report whether one following the host's release runs an image this machine does not. */
     isSuperseded(
-        installed: Pick<Installation, "version">,
+        installed: Pick<Installation, "source">,
         image: Digest,
         trusted: ReadonlySet<Digest>,
     ): boolean {
-        return installed.version === null && !trusted.has(image);
+        return InstallationSource.isDistribution(installed.source) && !trusted.has(image);
     },
 
     /** List the packages an installation requires installed: every dependency of its build. */
