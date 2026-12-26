@@ -4,6 +4,7 @@ import { Authentication } from "@destack/access";
 import { join } from "node:path";
 import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
+import { DependencyName } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { Sandbox, type SandboxOptions } from "@destack/sandbox";
@@ -239,7 +240,7 @@ export class BunRuntime implements Runtime {
                 // link the builtins to this process's own and import the export
                 const [directory, imports] = await Promise.all([
                     this.#build(image),
-                    this.#imports(read),
+                    this.#imports(read, specifier),
                 ]);
 
                 // load the modules as one real operation, completed in order whether the host loaded them before or not
@@ -259,45 +260,40 @@ export class BunRuntime implements Runtime {
         return loading;
     }
 
-    /** List the modules the builds Bun loads of an image may load: imports and Bun exports. */
-    async #imports(image: BuildImage): Promise<string[]> {
-        // read each build Bun loads in one batch, as placing it did
-        const loaded = await BuildImage.loads(
-            image,
-            BUN_RUNTIME,
-            (needed) => this.#packages.contents(needed),
-            "export",
-        );
-        const readers = await this.#packages.readers([...loaded]);
-        const builds = await Promise.all(
-            [...readers.values()].map(async (reader) => ({
-                name: reader.manifest.package.name,
-                outputs: await reader.outputs(BUN_RUNTIME),
-            })),
-        );
+    /** List the program's modules that an export of an image's root imports, through its builds. */
+    async #imports(image: BuildImage, subpath: string): Promise<ReadonlySet<string>> {
+        // follow each export once, from the root's
+        const modules = new Set<string>();
+        const keys = new Set<string>();
+        const pending = [{ build: image.root, subpath }];
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+            const key = `${next.build} ${next.subpath}`;
+            if (keys.has(key)) {
+                continue;
+            }
+            keys.add(key);
 
-        // take every module the outputs import, and each build's exports but its workloads' entries and tests
-        return builds.flatMap(({ name, outputs }) => {
-            // take the modules the build's Bun outputs import
-            const imported = outputs.flatMap((output) =>
-                Object.values(output.exports).flatMap((entry) => entry.imports),
-            );
+            // read the export's imports, those of every export for an npm package
+            const reader = await this.#packages.contents(next.build);
+            const exports = await reader.exports(BUN_RUNTIME);
+            const { name } = reader.manifest.package;
+            const entries = BuildManifest.isPackage(reader.manifest)
+                ? [present(exports[next.subpath], `the export '${next.subpath}' of '${name}'`)]
+                : Object.values(exports);
+            const imports = entries.flatMap((entry) => entry.imports);
 
-            // leave a workload's entry and a test subpath, which no placed copy answers
-            const exported = outputs.flatMap((output) => {
-                const entries = new Set(
-                    Object.values(output.workloads).map((workload) => workload.entrypoint),
-                );
+            // take the program's modules, and follow the others to the builds the image links
+            for (const specifier of imports) {
+                const build = BuildImage.resolve(image, next.build, DependencyName.of(specifier));
+                if (this.#program.shares(specifier)) {
+                    modules.add(specifier);
+                } else if (build !== undefined) {
+                    pending.push({ build, subpath: DependencyName.subpath(specifier) });
+                }
+            }
+        }
 
-                return Object.keys(output.exports)
-                    .filter(
-                        (subpath) => !entries.has(subpath) && !subpath.split("/").includes("test"),
-                    )
-                    .map((subpath) => `${name}${subpath.slice(1)}`);
-            });
-
-            return [...imported, ...exported];
-        });
+        return modules;
     }
 
     /** Start an instance's runner and resolve when it serves. */
@@ -693,7 +689,8 @@ export class BunRuntime implements Runtime {
     ): Promise<Runner> {
         // link the builtins to this process's own, then import the entry's hosted workload as an operation
         const entry = join(directories.build, await InstanceSpec.path(spec));
-        const imports = await this.#imports(await this.#packages.image(spec.image));
+        const { entrypoint } = InstanceSpec.entry(spec);
+        const imports = await this.#imports(await this.#packages.image(spec.image), entrypoint);
         const module: unknown = await this.#environment.scheduler.run(async () => {
             await this.#program.link(imports);
 

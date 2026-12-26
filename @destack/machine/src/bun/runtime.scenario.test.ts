@@ -749,7 +749,7 @@ test("deny undeclared hosts", async () => {
 });
 
 test("call a shared package's export", async () => {
-    // share one package's server
+    // share one package's server, and a module only another export imports
     const world = testSimulation().environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
     onTestFinished(() => world.files.remove(directory, { recursive: true }));
@@ -758,7 +758,15 @@ test("call a shared package's export", async () => {
     const own = { marker: "own", describe: () => "own" };
     const runtime = new BunRuntime({
         isolation: "sandbox",
-        program: Program.of({ "@example/shared/server": async () => own }, world.process.loader),
+        program: Program.of(
+            {
+                "@example/shared/server": async () => own,
+                "@example/shared/tools": async () => {
+                    throw new Error("loaded the tools");
+                },
+            },
+            world.process.loader,
+        ),
         environment: world,
         identity: async () => testKeys(world),
         directory,
@@ -772,7 +780,12 @@ test("call a shared package's export", async () => {
     onTestFinished(() => runtime.close());
     const stored = async (name: string, index: number) => {
         const files = new Map([
-            ["bun/server.js", new TextEncoder().encode('export const marker = "placed";\n')],
+            [
+                "bun/server.js",
+                new TextEncoder().encode(
+                    'export const marker = "placed";\nexport const later = () => import("@example/shared/server");\n',
+                ),
+            ],
             authored(name),
         ]);
         const id = PackageId.parse(`package-01996ab0-0000-7000-8000-0000000001a${index}`);
@@ -791,7 +804,13 @@ test("call a shared package's export", async () => {
                         exports: {
                             "./server": {
                                 path: "bun/server.js",
-                                imports: [],
+                                imports: ["@example/shared/server"],
+                                stylesheets: [],
+                                assets: [],
+                            },
+                            "./tools": {
+                                path: "bun/server.js",
+                                imports: ["@example/shared/tools"],
                                 stylesheets: [],
                                 assets: [],
                             },
@@ -815,13 +834,22 @@ test("call a shared package's export", async () => {
         await runtime.import(other, "./server"),
     ];
 
+    // import the shared one on demand from the placed build
+    const placed = schema
+        .looseObject({ marker: schema.string(), later: schema.instanceof(Function) })
+        .parse(imported[1]);
+    const later = schema
+        .looseObject({ marker: schema.string(), describe: schema.instanceof(Function) })
+        .parse(await Reflect.apply(placed.later, undefined, []));
+
     // call the shared one's export in the machine's instance too, which a sandbox could not load
     const called = await runtime.run(shared, "bun/server.js", "describe", [], {});
-    expect([
-        imported[0] === own,
-        schema.looseObject({ marker: schema.string() }).parse(imported[1]).marker,
-        called,
-    ]).toEqual([true, "placed", "own"]);
+    expect([imported[0] === own, placed.marker, later.describe === own.describe, called]).toEqual([
+        true,
+        "placed",
+        true,
+        "own",
+    ]);
 });
 
 test("load native addons on hosts only", async () => {
