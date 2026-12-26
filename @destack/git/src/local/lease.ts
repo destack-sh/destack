@@ -1,10 +1,14 @@
 import type { Lease } from "@destack/resource";
-import type { GitAuthor } from "../storage/index.ts";
+import { type GitAuthor, GitReference } from "../storage/index.ts";
+import { GitError } from "../error/index.ts";
 import { Git, type GitOptions, type GitSetting } from "./git.ts";
 import type { LocalGitEnvironment } from "./storage.ts";
 
 /** The commits fetched from a leased repository: one commit, without its history. */
 const FETCH_DEPTH = 1;
+
+/** The status git exits with where a push refuses a reference. */
+const REFUSED_CODE = 1;
 
 /** Git's work on leased repositories: single-commit working trees, branch heads and pushes. */
 export const GitLease = {
@@ -120,6 +124,34 @@ export const GitLease = {
         );
 
         return (await Git.run(directory, ["rev-parse", "HEAD"], environment, { signal })).trim();
+    },
+
+    /** Move a branch forward to a local commit, reporting whether git let it. */
+    async advance(
+        lease: Lease,
+        directory: string,
+        branch: string,
+        commit: string,
+        environment: LocalGitEnvironment,
+        signal: AbortSignal,
+    ): Promise<boolean> {
+        // push without force, which git refuses where the branch has other commits
+        const reference = GitReference.branch(branch);
+        const printed = await Git.run(
+            directory,
+            ["push", "--porcelain", lease.url, `${commit}:${reference}`],
+            environment,
+            { ...GitLease.options(lease, signal), outcomes: [REFUSED_CODE] },
+        );
+
+        // read the branch's line: its flag, its references and the outcome
+        const line = printed.split("\n").find((each) => each.includes(`:${reference}\t`)) ?? "";
+        const isRefused = line.startsWith("!");
+        if (line === "" || (isRefused && !line.includes("\t[rejected]"))) {
+            throw GitError.of("COMMAND_BROKEN", `git 'push' refused '${reference}': '${line}'`);
+        }
+
+        return !isRefused;
     },
 
     /** Point a leased repository's reference at a local commit, replacing what it pointed at. */

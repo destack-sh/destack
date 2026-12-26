@@ -177,6 +177,7 @@ export async function checkOutSite(
 
 ### Push a working tree to its checkout's reference
 
+`GitLease.advance` moves a branch forward to a local commit and never drops a commit of the branch.
 `GitLease.set` points a leased repository's reference, such as `GitReference.checkout(machine, checkout)`, at a local commit.
 
 ```ts

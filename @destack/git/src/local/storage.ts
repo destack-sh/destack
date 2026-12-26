@@ -20,9 +20,6 @@ const STAGING_PREFIX = ".create-";
 /** The prefix of the directories deleted repositories move to before their removal. */
 const DELETION_PREFIX = ".delete-";
 
-/** The branch of a new repository's HEAD. */
-const INITIAL_BRANCH = "main";
-
 /** The blank line ending the headers a CGI program writes before its body (RFC 3875 6.2). */
 const CGI_HEADERS_END = new TextEncoder().encode("\r\n\r\n");
 
@@ -102,7 +99,13 @@ export class LocalGitStorage implements GitStorage {
             try {
                 await Git.run(
                     this.directory,
-                    ["init", "--bare", "--quiet", `--initial-branch=${INITIAL_BRANCH}`, staging],
+                    [
+                        "init",
+                        "--bare",
+                        "--quiet",
+                        `--initial-branch=${GitReference.initial}`,
+                        staging,
+                    ],
                     this.environment,
                 );
                 await files.rename(staging, path);

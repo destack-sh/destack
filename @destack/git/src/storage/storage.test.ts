@@ -306,6 +306,39 @@ test("point checkout references", async () => {
     });
 });
 
+test("move a branch forward alone", async () => {
+    // commit twice in one working tree, and once elsewhere on its first commit
+    const storage = new LocalGitStorage(await temporary("destack-storage-"), host);
+    await storage.create("repository-branch");
+    const lease = await storage.open("repository-branch", "write");
+    const worktree = await Worktree.open();
+    const signal = new AbortController().signal;
+    const advance = (tree: Worktree, commit: string) =>
+        GitLease.advance(lease, tree.directory, "main", commit, host, signal);
+    const first = await worktree.commit("README.md", "# Site\n");
+    const created = await advance(worktree, first);
+    const clone = await Worktree.clone(lease.url);
+    const second = await worktree.commit("README.md", "# Site, again\n");
+    const other = await clone.commit("other.md", "# Other\n");
+
+    // create it, move it, push it again, and refuse an earlier commit and one beside it
+    expect([
+        created,
+        await advance(worktree, second),
+        await advance(worktree, second),
+        await advance(worktree, first),
+        await advance(clone, other),
+        (await storage.references("repository-branch")).references,
+    ]).toEqual([
+        true,
+        true,
+        true,
+        false,
+        false,
+        [{ name: "refs/heads/main", object: second, commit: second }],
+    ]);
+});
+
 test("read checkout machines", () => {
     expect([
         GitReference.machine(GitReference.checkout("machine-1", "checkout-1")),

@@ -32,6 +32,9 @@ export const GitReference = Object.assign(reference, {
     /** The namespaces of the references a repository lists. */
     namespaces: NAMESPACES,
 
+    /** The branch of a new repository's HEAD. */
+    initial: "main",
+
     /** Report whether a repository lists a reference of a name. */
     isListed(name: string): boolean {
         return LISTED.test(name);

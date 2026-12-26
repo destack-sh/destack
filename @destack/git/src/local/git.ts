@@ -12,6 +12,8 @@ export interface GitOptions {
     readonly input?: string;
     /** The signal that stops git. */
     readonly signal?: AbortSignal;
+    /** The nonzero exit codes that are an answer, such as a refused push. */
+    readonly outcomes?: readonly number[];
     /** The values git's messages must not show, such as a lease's address. */
     readonly masked?: readonly string[];
 }
@@ -75,13 +77,14 @@ export const Git = {
                 variables: Git.variables(environment, configuration),
                 input: options.input ?? "",
                 ...(options.signal === undefined ? {} : { signal: options.signal }),
+                ...(options.outcomes === undefined ? {} : { outcomes: options.outcomes }),
             },
         );
         const decoder = new TextDecoder();
 
         // fail with why the signal aborted, or with git's message, which some commands print to stdout
         options.signal?.throwIfAborted();
-        if (code !== 0) {
+        if (code !== 0 && options.outcomes?.includes(code) !== true) {
             const printed = decoder.decode(stderr).trim() || decoder.decode(stdout).trim();
             const message = (options.masked ?? []).reduce(
                 (text, value) => text.replaceAll(value, "***"),
