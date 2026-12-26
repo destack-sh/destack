@@ -38,6 +38,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-share",
     "object-type",
     "object-upload",
+    "source",
 ]);
 
 /** The component directories the package exports with examples, outside its styles. */

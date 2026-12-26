@@ -139,6 +139,7 @@
         "./slider": "./src/slider/index.ts",
         "./sort": "./src/sort/index.ts",
         "./sortable": "./src/sortable/index.ts",
+        "./source": "./src/source/index.ts",
         "./spinner": "./src/spinner/index.ts",
         "./switch": "./src/switch/index.ts",
         "./status": "./src/status/index.ts",
