@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { and, eq } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
-import { MemoryKeychain } from "@destack/identity";
+import { Jwt, MemoryKeychain } from "@destack/identity";
 import { Bookmark, ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { present, schema } from "@destack/schema";
@@ -15,10 +15,10 @@ import { SignUp } from "../better-auth/sign-up.ts";
 import { TestAccount, TestBrowser, ISSUER, ORIGIN, type TestPerson } from "../test/index.ts";
 import { Issuer } from "../client/issuer.ts";
 import { ClientKey } from "./client-key.ts";
-import { SessionStore } from "./session.ts";
 import { login, Login } from "./login.ts";
 import { NativeClient } from "./client.ts";
 import { SimulatedClock } from "@destack/environment/simulation";
+import { worldTelemetry } from "@destack/object/test";
 
 /** The time the native device's clock reads, in UTC epoch milliseconds: 2026-01-01. */
 const NOW = 1_767_225_600_000;
@@ -70,8 +70,13 @@ async function nativeClients(accounts: TestAccount, person: TestPerson) {
     return rows.map((row) => ({ id: row.id, isRevoked: row.revokedAt !== null }));
 }
 
-/** Sign people in on a native device against the fixture's issuer. */
-async function native(accounts: TestAccount) {
+/** Read the client an access token goes to. */
+function clientOf(token: string): unknown {
+    return Jwt.claims(token)["client_id"];
+}
+
+/** Sign people in on a native device, running a step before each call of the issuer. */
+async function native(accounts: TestAccount, step: () => Promise<void> = async () => {}) {
     // store the laptop's logins in a local database on its own clock, in the accounts' world
     const laptop = accounts.simulation.environment("laptop");
     const device = { ...laptop, clock: new SimulatedClock(NOW) };
@@ -96,8 +101,13 @@ async function native(accounts: TestAccount) {
     const { network } = laptop;
 
     // sign people in with the keychain's refresh tokens
-    const issuer = new Issuer(ISSUER, (request) => accounts.fetch(request), laptop, new Bookmark());
-    const sessions = new SessionStore(new MemoryKeychain());
+    const fetch = async (request: Request) => {
+        await step();
+
+        return await accounts.fetch(request);
+    };
+    const issuer = new Issuer(ISSUER, fetch, laptop, new Bookmark());
+    const sessions = new MemoryKeychain();
     const nativeClient = new NativeClient({
         issuer,
         sessions,
@@ -159,12 +169,8 @@ test("sign in by browser redirect", async () => {
     const page = single(pages);
 
     // expect a login of the new client, storing its refresh token in the keychain
-    const person = {
-        issuer: ISSUER,
-        subject: principal.user.reference(Scope.universe.id, owner.id),
-    };
     expect({
-        isStored: (await sessions.load(person)) !== undefined,
+        isStored: (await sessions.load(signedIn.client.id)) !== undefined,
         page: [page.status, await page.text()],
         rows: await logins.login.findMany(),
         clients: await nativeClients(accounts, owner),
@@ -185,14 +191,14 @@ test("sign in by browser redirect", async () => {
     await nativeClient.forget(signedIn);
     expect({
         rows: await logins.login.findMany(),
-        session: await sessions.load(person),
+        session: await sessions.load(signedIn.client.id),
     }).toEqual({ rows: [], session: undefined });
 });
 
 test("end a refused login", async () => {
     // sign a person in through the browser, then store a refresh token the issuer does not know
     await using accounts = await TestAccount.open();
-    const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
+    const { browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
     const { nativeClient, sessions, network, laptop } = await native(accounts);
     const row = await nativeClient.browser(async (url) => {
         await network.fetch(new Request(await consent(ownerBrowser, url)));
@@ -204,16 +210,12 @@ test("end a refused login", async () => {
         laptop,
         new Bookmark(),
     );
-    const person = {
-        issuer: ISSUER,
-        subject: principal.user.reference(Scope.universe.id, owner.id),
-    };
-    await sessions.replace(person, "unknown-refresh-token");
+    await sessions.save(row.client.id, "unknown-refresh-token");
 
     // refuse the refresh as signed out, and forget the refresh token
     expect({
         refused: await refusal(nativeClient.issue(signedIn)),
-        session: await sessions.load(person),
+        session: await sessions.load(row.client.id),
     }).toEqual({
         refused: [
             "UNAUTHORIZED",
@@ -245,13 +247,9 @@ test("end a revoked client's login", async () => {
     });
 
     // refuse the refresh as signed out, and forget the refresh token
-    const person = {
-        issuer: ISSUER,
-        subject: principal.user.reference(Scope.universe.id, owner.id),
-    };
     expect({
         refused: await refusal(nativeClient.issue(signedIn)),
-        session: await sessions.load(person),
+        session: await sessions.load(row.client.id),
     }).toEqual({
         refused: [
             "UNAUTHORIZED",
@@ -332,6 +330,146 @@ test("sign in by device code", async () => {
             { id: first.client.id, isRevoked: true },
             { id: second.client.id, isRevoked: false },
         ],
+    });
+});
+
+test("refresh a login while its person signs in again", async () => {
+    // sign a person in, and refresh their token at each request a later sign-in sends
+    await using accounts = await TestAccount.open();
+    const { person: owner, browser } = await accounts.signInBrowser(EMAIL);
+    const reading: { read?: () => Promise<void> } = {};
+    const { nativeClient, logins, sessions, laptop } = await native(accounts, async () => {
+        const { read } = reading;
+        delete reading.read;
+        await read?.();
+        if (read !== undefined) {
+            reading.read = read;
+        }
+    });
+    const before = await nativeClients(accounts, owner);
+    const signIn = () =>
+        nativeClient.device(async (started) => {
+            await browser.verify(started.userCode, "approve");
+        });
+    const first = await signIn();
+    const running = new Login(
+        first,
+        nativeClient,
+        (request) => accounts.fetch(request),
+        laptop,
+        new Bookmark(),
+    );
+    const earlier = clientOf(await running.user.accountToken());
+
+    // sign the person in again, and read the token through the login read before
+    const refreshed = new Set<unknown>();
+    reading.read = async () => {
+        refreshed.add(clientOf(await nativeClient.issue(running)));
+    };
+    const second = await signIn();
+    delete reading.read;
+    const acting = clientOf(await running.user.accountToken());
+
+    // expect each refresh through the client the login had then, and the second client alone now
+    expect({
+        earlier,
+        refreshed: [...refreshed],
+        acting,
+        clients: (await nativeClients(accounts, owner)).slice(before.length),
+        sessions: [...sessions.secrets.keys()],
+    }).toEqual({
+        earlier: first.client.id,
+        refreshed: [first.client.id, second.client.id],
+        acting: second.client.id,
+        clients: [
+            { id: first.client.id, isRevoked: true },
+            { id: second.client.id, isRevoked: false },
+        ],
+        sessions: [second.client.id],
+    });
+
+    // expect a sign-out read before the second sign-in to leave it
+    await nativeClient.forget(first);
+    expect(await logins.login.findMany()).toEqual([second]);
+});
+
+test("renew a client once at a time", async () => {
+    // sign a person in, then refresh their token twice at once
+    await using accounts = await TestAccount.open();
+    const { browser } = await accounts.signInBrowser(EMAIL);
+    const { nativeClient, laptop } = await native(accounts);
+    const row = await nativeClient.device(async (started) => {
+        await browser.verify(started.userCode, "approve");
+    });
+    const running = new Login(
+        row,
+        nativeClient,
+        (request) => accounts.fetch(request),
+        laptop,
+        new Bookmark(),
+    );
+    const tokens = await Promise.all([nativeClient.issue(running), nativeClient.issue(running)]);
+
+    // expect both to succeed, and the login to go on
+    const later = await nativeClient.issue(running);
+    expect([...tokens, later].map(clientOf)).toEqual([row.client.id, row.client.id, row.client.id]);
+});
+
+test("sign in when withdrawing the earlier client fails", async () => {
+    // sign a person in, then again while the issuer refuses calls once the login has the new client
+    await using accounts = await TestAccount.open();
+    const { browser } = await accounts.signInBrowser(EMAIL);
+    const taken: { from?: string } = {};
+    const { nativeClient, logins, sessions } = await native(accounts, async () => {
+        const [row] = await logins.login.findMany();
+        if (taken.from !== undefined && row?.client.id !== taken.from) {
+            throw new TypeError("the network is down");
+        }
+    });
+    const signIn = () =>
+        nativeClient.device(async (started) => {
+            await browser.verify(started.userCode, "approve");
+        });
+    const first = await signIn();
+    taken.from = first.client.id;
+    const second = await signIn();
+
+    // expect the second client's login and token alone, and the failure reported
+    const captured = worldTelemetry(accounts.environment).take();
+    expect({
+        rows: await logins.login.findMany(),
+        sessions: [...sessions.secrets.keys()],
+        reported: captured.map(({ message }) => message),
+    }).toEqual({
+        rows: [second],
+        sessions: [second.client.id],
+        reported: ["the network is down"],
+    });
+});
+
+test("sign a person in twice at once", async () => {
+    // approve two codes of one person at once
+    await using accounts = await TestAccount.open();
+    const { person: owner, browser } = await accounts.signInBrowser(EMAIL);
+    const { nativeClient, logins, sessions } = await native(accounts);
+    const before = await nativeClients(accounts, owner);
+    const signIn = () =>
+        nativeClient.device(async (started) => {
+            await browser.verify(started.userCode, "approve");
+        });
+    await Promise.all([signIn(), signIn()]);
+
+    // expect one login of the one client left, with its refresh token
+    const { client: acting } = single(await logins.login.findMany());
+    const clients = (await nativeClients(accounts, owner)).slice(before.length);
+    expect({
+        live: clients.filter((each) => !each.isRevoked),
+        revoked: clients.filter((each) => each.isRevoked).length,
+        sessions: [...sessions.secrets.keys()],
+    }).toEqual({
+        live: [{ id: acting.id, isRevoked: false }],
+        revoked: 1,
+        sessions: [acting.id],
     });
 });
 

@@ -103,7 +103,7 @@ export async function signIn(native: NativeClient) {
 }
 ```
 
-Each login has its own refresh token in the keychain, and `NativeClient.issue` refreshes its token from there.
+The keychain has a refresh token for each client, and `NativeClient.issue` refreshes a login's token with its client's.
 
 ```ts excerpt src/native/client.ts
 export class NativeClient {
@@ -128,7 +128,7 @@ export class NativeClient {
     ): Promise<Login["row"]>;
     /** Refresh a login's account token, storing the refresh token the issuer rotates to. */
     issue(signedIn: Login): Promise<string>;
-    /** Forget a person whose client was withdrawn: their refresh token and their login here. */
+    /** Forget a person whose client was withdrawn: their refresh token, key and login here. */
     async forget(current: Login["row"]): Promise<void>;
 }
 ```

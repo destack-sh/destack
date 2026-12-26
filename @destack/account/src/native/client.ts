@@ -13,14 +13,17 @@ import {
     TokenSet,
 } from "../client/issuer.ts";
 import { type Login, login, type LoginCredential } from "./login.ts";
-import type { TokenCache } from "@destack/access/token";
+import { TokenCache } from "@destack/access/token";
 import type { ClientKey } from "./client-key.ts";
-import type { SessionStore } from "./session.ts";
+import type { Keychain } from "@destack/identity";
 import type { SignUp } from "../better-auth/sign-up.ts";
 import type { Environment, Listener, Server } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { AccountError } from "../error/error.ts";
 import { OAuthError } from "../authentication/token.ts";
+
+/** The keychain service storing the refresh tokens of the clients on a computer, by client. */
+export const SESSIONS = "app.destack.login";
 
 /** The loopback path a browser sign-in returns to (RFC 8252 7.3). */
 const REDIRECT_PATH = "/callback";
@@ -41,8 +44,8 @@ export type LoginClient = DeviceClient<{ readonly login: typeof login }>;
 export interface NativeClientOptions {
     /** The issuer people sign in with. */
     readonly issuer: Issuer;
-    /** The keychain's refresh tokens of the signed-in people. */
-    readonly sessions: SessionStore;
+    /** The keychain storing the refresh tokens of the clients sign-ins register, by client. */
+    readonly sessions: Keychain;
     /** The keys of the clients sign-ins register, proving them to this computer's machine. */
     readonly keys: ClientKey;
     /** The native device's local logins. */
@@ -82,6 +85,8 @@ export class NativeClient implements LoginCredential {
     readonly #options: NativeClientOptions;
     /** The scope that times the client's refreshes. */
     readonly #scope: TelemetryScope;
+    /** The access tokens of each login, by login. */
+    readonly #tokens = new Map<string, TokenCache>();
 
     /** Sign people in with an issuer, the keychain's refresh tokens and the client's logins. */
     constructor(options: NativeClientOptions) {
@@ -241,7 +246,15 @@ export class NativeClient implements LoginCredential {
 
     /** Read the cache of a login's access tokens. */
     tokens(row: Login["row"]): TokenCache {
-        return this.#options.sessions.accessTokens(row);
+        // reuse the login's cache, else start it
+        const known = this.#tokens.get(row.id);
+        if (known !== undefined) {
+            return known;
+        }
+        const tokens = new TokenCache();
+        this.#tokens.set(row.id, tokens);
+
+        return tokens;
     }
 
     /** Refresh a login's account token, storing the refresh token the issuer rotates to. */
@@ -249,57 +262,85 @@ export class NativeClient implements LoginCredential {
         return this.#scope.span("destack.login.refresh", {}, () => this.#refresh(signedIn));
     }
 
-    /** Refresh a login's account token through the keychain's refresh token. */
+    /** Refresh a login's account token through the client it has now. */
     async #refresh(signedIn: Login): Promise<string> {
-        // read the refresh token the keychain stores, refusing a signed-out person
+        // take the token its client renews
+        const clientId = await this.#clientOf(signedIn.row);
+        const renewed =
+            clientId === undefined ? undefined : await this.#renew(signedIn.user.issuer, clientId);
+        if (typeof renewed === "string") {
+            return renewed;
+        }
+
+        // refresh again through the client another sign-in gave the login meanwhile
+        if ((await this.#clientOf(signedIn.row)) !== clientId) {
+            return await this.#refresh(signedIn);
+        }
+        // refuse a signed-out person
+        else if (renewed === undefined) {
+            throw AccountError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the person signed out",
+            );
+        }
+        // end the login, as OAuth clients sign out on invalid_grant and invalid_client
+        else {
+            throw AccountError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the login ended",
+                { cause: renewed },
+            );
+        }
+    }
+
+    /** Renew a client's tokens, or return the refusal that ends it, absent without a token. */
+    async #renew(
+        issuer: Issuer,
+        clientId: Identifier<"client">,
+    ): Promise<string | Error | undefined> {
+        // spend each refresh token once, one renewal of the client at a time
         const { sessions } = this.#options;
-        const refreshToken = await sessions.load(signedIn.row);
+        await using _lock = await sessions.lock(clientId);
+        const refreshToken = await sessions.load(clientId);
         if (refreshToken === undefined) {
+            return undefined;
+        }
+
+        // refresh, failing on anything but a refusal that ends the login
+        const refreshed = await issuer.refresh(clientId, refreshToken).catch((error: unknown) => {
+            for (const code of ENDING_REFUSALS) {
+                if (OAuthError.is(error, code)) {
+                    return error;
+                }
+            }
+            throw error;
+        });
+
+        // forget a refused token
+        if (refreshed instanceof Error) {
+            await sessions.remove(clientId);
+
+            return refreshed;
+        }
+
+        // store the token the issuer rotated to, unless a sign-out forgot the client meanwhile
+        await sessions.saveIf(clientId, refreshToken, TokenSet.refreshToken(refreshed));
+
+        return refreshed.accessToken;
+    }
+
+    /** Prove a login's client with its private key. */
+    async prove(person: Login): Promise<string> {
+        // refuse a signed-out person
+        const clientId = await this.#clientOf(person.row);
+        if (clientId === undefined) {
             throw AccountError.of(
                 "SESSION_UNAUTHENTICATED",
                 "authentication required: the person signed out",
             );
         }
 
-        // refresh, failing on anything but a refusal that ends the login
-        const refreshed = await signedIn.user.issuer
-            .refresh(client.identifier(signedIn.row.client.id), refreshToken)
-            .catch((error: unknown) => {
-                for (const code of ENDING_REFUSALS) {
-                    if (OAuthError.is(error, code)) {
-                        return error;
-                    }
-                }
-                throw error;
-            });
-
-        // handle a refusal that ends the login by the refresh token stored now
-        if (refreshed instanceof Error) {
-            const isEnded = await sessions.remove(signedIn.row, refreshToken);
-            // end the login, as OAuth clients sign out on invalid_grant and invalid_client
-            if (isEnded) {
-                throw AccountError.of(
-                    "SESSION_UNAUTHENTICATED",
-                    "authentication required: the login ended",
-                    { cause: refreshed },
-                );
-            }
-            // refresh with the token another process rotated to meanwhile
-            else {
-                return await this.#refresh(signedIn);
-            }
-        }
-        const tokens = refreshed;
-
-        // store the rotated refresh token beside the session's access tokens
-        await sessions.rotate(signedIn.row, refreshToken, TokenSet.refreshToken(tokens));
-
-        return tokens.accessToken;
-    }
-
-    /** Prove a login's client with its private key. */
-    prove(person: Login): Promise<string> {
-        return this.#options.keys.prove(client.identifier(person.row.client.id));
+        return await this.#options.keys.prove(clientId);
     }
 
     /** Verify a proof of a client this computer registered, returning the client. */
@@ -307,17 +348,29 @@ export class NativeClient implements LoginCredential {
         return this.#options.keys.verify(proof);
     }
 
-    /** Forget a person whose client was withdrawn: their refresh token and their login here. */
+    /** Forget a person whose client was withdrawn: their refresh token, key and login here. */
     async forget(current: Login["row"]): Promise<void> {
-        // forget the refresh token
-        const { sessions, logins } = this.#options;
-        const token = await sessions.load(current);
-        if (token !== undefined) {
-            await sessions.remove(current, token);
-        }
+        // wait for a sign-in of the person
+        const { sessions, keys, logins } = this.#options;
+        await using _lock = await sessions.lock(current.subject.id);
 
-        // remove the login
-        await logins.login.delete({ id: current.id });
+        // forget the client's refresh token and key
+        const clientId = client.identifier(current.client.id);
+        await sessions.remove(clientId);
+        await keys.forget(clientId);
+
+        // remove the login, unless another sign-in took it
+        if ((await this.#clientOf(current)) === clientId) {
+            await logins.login.delete({ id: current.id });
+            this.#tokens.delete(current.id);
+        }
+    }
+
+    /** Read the client of a login now, which each sign-in replaces, absent once signed out. */
+    async #clientOf(row: Pick<Login["row"], "id">): Promise<Identifier<"client"> | undefined> {
+        const current = await this.#options.logins.login.findFirst({ where: { id: row.id } });
+
+        return current === undefined ? undefined : client.identifier(current.client.id);
     }
 
     /** Poll a device code once, and refuse an expired code. */
@@ -333,7 +386,7 @@ export class NativeClient implements LoginCredential {
     /** Sign in the person a new client's tokens act for, replacing their earlier client here. */
     async #complete(clientId: Identifier<"client">, signedIn: SignedIn): Promise<Login["row"]> {
         // read the ID token's person, and their name as they read it
-        const { issuer, sessions, logins } = this.#options;
+        const { issuer, sessions, keys, logins } = this.#options;
         const { tokens, userId: sub } = signedIn;
         const accounts = issuer.accounts(tokens.accessToken);
         const { name } = await accounts.user.get(principal.user.reference(Scope.universe.id, sub));
@@ -342,34 +395,38 @@ export class NativeClient implements LoginCredential {
             subject: principal.user.reference(Scope.universe.id, sub),
         };
 
-        // store the refresh token, or adopt a racing sign-in's and revoke this one
-        const refreshToken = TokenSet.refreshToken(tokens);
-        const stored = await sessions.replace(person, refreshToken);
-        if (stored !== refreshToken) {
-            await issuer.revoke(clientId, refreshToken);
-        }
-
-        // report the client's details, and withdraw the client an earlier sign-in here registered
+        // report the client's details
         await this.#describe(accounts, sub, clientId);
+
+        // store the client's refresh token and key before the login has the client
+        await using _lock = await sessions.lock(sub);
+        await sessions.save(clientId, TokenSet.refreshToken(tokens));
+        await keys.generate(clientId);
+
+        // give the login the client, and forget the access tokens of an earlier one
         const existing = await logins.login.findFirst({
             where: { issuer: person.issuer, subject: person.subject },
         });
-        if (existing !== undefined && existing.client.id !== clientId) {
-            const withdrawn = client.identifier(existing.client.id);
-            await this.#withdraw(accounts, sub, withdrawn);
-            await this.#options.keys.forget(withdrawn);
-        }
-
-        // store the key of the registered client, which proves it to this computer's machine
-        await this.#options.keys.generate(clientId);
-
-        return this.#upsert(existing, {
+        const row = await this.#upsert(existing, {
             issuer: person.issuer,
             subject: person.subject,
             name,
             status: "authenticated",
             client: principal.client.reference(Scope.universe.id, clientId),
         });
+        this.#tokens.get(row.id)?.clear();
+
+        // forget the client an earlier sign-in here registered, reporting a failure to withdraw it
+        if (existing !== undefined && existing.client.id !== clientId) {
+            const withdrawn = client.identifier(existing.client.id);
+            await sessions.remove(withdrawn);
+            await keys.forget(withdrawn);
+            await this.#withdraw(accounts, sub, withdrawn).catch((error: unknown) => {
+                this.#scope.captureException(error, { level: "error" });
+            });
+        }
+
+        return row;
     }
 
     /** Report the client's details the issuer registered it without. */

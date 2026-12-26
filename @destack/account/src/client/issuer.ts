@@ -22,7 +22,6 @@ import {
     PROVIDER_SIGN_IN_PATH,
     PUSHED_AUTHORIZATION_PATH,
     RECOVERY_PATH,
-    REVOCATION_PATH,
     SESSION_PATH,
     SIGN_IN_PROVIDERS_PATH,
     TOKEN_PATH,
@@ -520,26 +519,6 @@ export class Issuer {
             await Issuer.#read(response, TokenResponse),
             this.#environment.clock.now(),
         );
-    }
-
-    /** Revoke a client's refresh token at the issuer (RFC 7009). */
-    async revoke(clientId: Identifier<"client">, refreshToken: string): Promise<void> {
-        // post the refresh token
-        const response = await this.#post(REVOCATION_PATH, {
-            token: refreshToken,
-            token_type_hint: "refresh_token",
-            client_id: clientId,
-        });
-        if (!response.ok) {
-            throw AccountError.peer(
-                "ISSUER",
-                response.status,
-                `could not revoke the token at the issuer: status ${response.status}`,
-            );
-        }
-
-        // read the answer to its end, which RFC 7009 leaves without content
-        await response.arrayBuffer();
     }
 
     /** List the regions a new person's account may store data in. */
