@@ -1,9 +1,10 @@
-import { AccessContext, Grant } from "@destack/access";
+import { AccessContext, Caller, Grant } from "@destack/access";
 import { eq, Table } from "@destack/db";
+import { t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { RequestId, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { approval, Approval, ApprovalQuorum } from "../index.ts";
+import { approval, Approval, ApprovalQuorum, ObjectDescription } from "../index.ts";
 import objectPackage from "../package.ts";
 import {
     agentOf,
@@ -136,5 +137,193 @@ test("refuse agents deciding for delegators", async () => {
             "approval decision is forbidden: an approval is decided by its approver, acting directly",
         ],
         "approved",
+    ]);
+});
+
+test("decide one approval through a limited token", async () => {
+    // ask bob on two notes, and limit him to approving the first
+    const fixture = await openApprovals();
+    const scope = fixture.served.scope;
+    const first = await ask(fixture, await fixture.write(), bob);
+    const second = await ask(fixture, await fixture.write(), bob);
+    const now = fixture.served.store.clock.now();
+    const limited = (method: string, until = now + 60_000) =>
+        AccessContext.of(
+            {
+                ...Caller.of(bob),
+                permissions: [
+                    {
+                        permission: approval.permission("decide"),
+                        scope,
+                        objectId: first.id,
+                        method,
+                        until,
+                    },
+                ],
+            },
+            now,
+        );
+    const call = async (caller: AccessContext, method: "approve" | "comment", target: Approval) =>
+        fixture.served.store.mutate(caller, {
+            id: RequestId.create(fixture.environment),
+            calls: [
+                method === "approve"
+                    ? approval.call("approve", approval.target(target))
+                    : approval.call("comment", { ...approval.target(target), comment: "yes" }),
+            ],
+        });
+
+    // approve the first alone, by the listed method, before the token lapses
+    const refusals = {
+        other: await refusal(call(limited("approve"), "approve", second)),
+        method: await refusal(call(limited("approve"), "comment", first)),
+        late: await refusal(call(limited("approve", now), "approve", first)),
+        note: await refusal(
+            fixture.served.store.mutate(limited("approve"), {
+                id: RequestId.create(fixture.environment),
+                calls: [note.call("create", { scope, title: "Another" })],
+            }),
+        ),
+    };
+    await call(limited("approve"), "approve", first);
+
+    expect({
+        ...refusals,
+        states: [await stateOf(fixture, first), await stateOf(fixture, second)],
+    }).toEqual({
+        other: ["NOT_FOUND", "OBJECT_NOT_FOUND", `approval '${second.id}' not found`],
+        method: [
+            "FORBIDDEN",
+            "GRANT_REFUSES_METHOD_DENIED",
+            `'approval.comment' in '${scope}' is forbidden: outside the caller's permissions`,
+        ],
+        late: [
+            "FORBIDDEN",
+            "GRANT_REFUSES_METHOD_DENIED",
+            `'approval.approve' in '${scope}' is forbidden: outside the caller's permissions`,
+        ],
+        note: [
+            "FORBIDDEN",
+            "GRANT_REFUSES_METHOD_DENIED",
+            `'note.create' in '${scope}' is forbidden: outside the caller's permissions`,
+        ],
+        states: ["approved", "requested"],
+    });
+});
+
+test("review what an approval asks", async () => {
+    // ask bob on alice's note, and the space's managers to let carol publish it for a minute
+    const fixture = await openApprovals();
+    const { store, scope } = fixture.served;
+    const object = note.reference(scope, await fixture.write());
+    const direct = await ask(fixture, object.id, bob);
+    const { scope: _scope, ...parent } = object;
+    const until = store.clock.now() + 60_000;
+    const request = await fixture.served
+        .as(carol)
+        .client(objectPackage)
+        .grantRequest.create({
+            scope,
+            parent,
+            delegate: carol,
+            permissions: [
+                { permission: note.permission("publish"), scope, objectId: object.id, until },
+            ],
+            reason: t`Publish the plan`,
+        });
+    const findAsked = async () =>
+        (await fixture.served.database.select().from(approval.table)).find(
+            (row) => Table.record(approval.table, row).parent.id === request.id,
+        );
+    await fixture.when(async () => (await findAsked()) !== undefined);
+    const { id } = present(await findAsked(), "the managers' approval");
+
+    // review the first as bob and as alice, who may not decide it, and the second as alice by a token for it
+    const review = (caller: Caller, of: string) =>
+        store.query(
+            AccessContext.of(caller, store.clock.now()),
+            approval.call("review", { scope, id: approval.identifier(of) }),
+        );
+    const permissions = [
+        { permission: approval.permission("read"), scope, objectId: id, method: "review" },
+        { permission: approval.permission("decide"), scope, objectId: id, method: "approve" },
+    ];
+    const titled = { reference: object, title: "Plan" };
+    const ofNote = {
+        state: "requested",
+        isAct: false,
+        title: "Plan",
+        object: titled,
+        requester: { subject: alice, title: "Alice" },
+        permissions: [],
+    };
+    expect([
+        await review(Caller.of(bob), direct.id),
+        await review(Caller.of(alice), direct.id),
+        await review({ ...Caller.of(alice), permissions }, id),
+    ]).toEqual([
+        { ...ofNote, isDecider: true },
+        { ...ofNote, isDecider: false },
+        {
+            state: "requested",
+            isDecider: true,
+            isAct: false,
+            title: t`Publish the plan`,
+            object: titled,
+            requester: { subject: carol, title: "Carol" },
+            permissions: [
+                {
+                    description: ObjectDescription.describe(ObjectDescription.of(note), "publish"),
+                    until,
+                },
+            ],
+        },
+    ]);
+});
+
+test("refuse every method a limited person does not list", async () => {
+    // ask bob, and limit him to approving and rejecting that approval
+    const fixture = await openApprovals();
+    const { store, scope } = fixture.served;
+    const target = note.reference(scope, await fixture.write());
+    const asked = await ask(fixture, target.id, bob);
+    const permissions = ["approve", "reject"].map((method) => ({
+        permission: approval.permission("decide"),
+        scope,
+        objectId: asked.id,
+        method,
+    }));
+    const limited = AccessContext.of({ ...Caller.of(bob), permissions }, store.clock.now());
+
+    // call each declared method on it or on the note, as a writer, keeping those the limit lets through
+    const outcomes: unknown[] = [];
+    for (const object of store.objects) {
+        for (const [method, { mutates, locate }] of Object.entries(object.methods)) {
+            const call = {
+                type: object.typeReference,
+                method,
+                input: locate === undefined ? { scope, id: asked.id } : { object: target },
+                release: object.package.version,
+                edition: object.inputEdition(method),
+            };
+            const id = RequestId.create(fixture.environment);
+            const outcome = await refusal(
+                mutates
+                    ? store.mutate(limited, { id, calls: [call] }, { writerId: "tab-1" })
+                    : store.query(limited, call),
+            );
+            if (outcome === "done" || outcome[1] !== "GRANT_REFUSES_METHOD_DENIED") {
+                outcomes.push([`${object.name}.${method}`, outcome]);
+            }
+        }
+    }
+
+    // let through the listed ones alone, the last rejecting it
+    expect([outcomes, await stateOf(fixture, asked)]).toEqual([
+        [
+            ["approval.approve", "done"],
+            ["approval.reject", "done"],
+        ],
+        "rejected",
     ]);
 });

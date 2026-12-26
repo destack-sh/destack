@@ -12,13 +12,15 @@ import {
     PermissionReference,
 } from "@destack/access";
 import { present, schema } from "@destack/schema";
-import { Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineObject } from "../object/object.ts";
 import { nested } from "../trait/index.ts";
-import { argument, plural, t } from "@destack/locale";
+import { Icon } from "../trait/presentable.ts";
+import { SwatchName } from "@destack/style";
+import { argument, Message, plural, t } from "@destack/locale";
 
 /** The longest comment an approver writes with a decision, a review summary's worth. */
 const COMMENT_LENGTH = 4000;
@@ -28,6 +30,50 @@ export const APPROVAL_STATES = ["requested", "approved", "rejected", "withdrawn"
 
 /** The state of an approval, and the decision of several. */
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
+
+/** A permission an approval asks for, as its approver reads it. */
+export const AskedPermission = schema.object({
+    /** What it allows, its name where its type is unknown. */
+    description: schema.union([Message, schema.string()]),
+    /** When it ends, in UTC epoch milliseconds, absent while it lasts until revoked. */
+    until: schema.number().exactOptional(),
+});
+/** A permission an approval asks for, as its approver reads it. */
+export type AskedPermission = schema.Infer<typeof AskedPermission>;
+
+/** What an approval asks, as its approver reads it. */
+export const ApprovalReview = schema.object({
+    /** Where the decision stands. */
+    state: schema.enum(APPROVAL_STATES),
+    /** Whether the caller may decide it. */
+    isDecider: schema.boolean(),
+    /** Whether it asks to act once on its object, such as an app's update. */
+    isAct: schema.boolean(),
+    /** The title of what it asks: a request's reason, else its object's title. */
+    title: schema.union([Message, schema.string()]),
+    /** The object it is about. */
+    object: schema.object({
+        /** The object. */
+        reference: ObjectReference,
+        /** Its title. */
+        title: schema.string(),
+        /** Its icon, absent where its type shows none. */
+        icon: schema.lazy(() => Icon).exactOptional(),
+        /** Its color, absent without one. */
+        color: SwatchName.exactOptional(),
+    }),
+    /** Who asks. */
+    requester: schema.object({
+        /** The principal. */
+        subject: Subject,
+        /** Its title. */
+        title: schema.string(),
+    }),
+    /** The permissions it asks for, empty for another decision. */
+    permissions: schema.array(AskedPermission),
+});
+/** What an approval asks, as its approver reads it. */
+export type ApprovalReview = schema.Infer<typeof ApprovalReview>;
 
 /** A decision asked of a principal or a subject set on an object, such as a grant request. */
 export const approval = defineObject(
@@ -94,6 +140,11 @@ export const approval = defineObject(
         create: method.create({ permission: "request", fields: ["approver", "stepUp"] }),
         list: method.list(),
         comment: method.update({ permission: "decide", fields: ["comment"] }),
+        review: method.query({
+            title: t.context("action")`Review`,
+            permission: "read",
+            output: ApprovalReview,
+        }),
     }),
 );
 

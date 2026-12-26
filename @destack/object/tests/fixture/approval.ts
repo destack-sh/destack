@@ -29,7 +29,7 @@ import {
 import objectPackage from "../../src/package.ts";
 import { defineServer, serveObject } from "../../src/server/index.ts";
 import { TestObjectStore, testSimulation } from "../../src/test/index.ts";
-import { role, shareable } from "../../src/index.ts";
+import { presentable, role, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest a grant takes to reach the space's replica, in milliseconds. */
@@ -129,8 +129,23 @@ const space = defineObject(
     NOTES,
 );
 
+/** People by name, as the account package declares them. */
+const user = defineObject(
+    {
+        name: "user",
+        plural: "users",
+        title: t`${plural(argument("count"), { one: "user", other: "users" })}`,
+        scope: "universe",
+        fields: { name: field.string().labeled(t.context("label")`name`) },
+        access: { represents: principal.user, permissions: [] },
+        traits: [presentable({ title: "name" })],
+    },
+    () => ({}),
+    NOTES,
+);
+
 /** The notes application's package, which clients call for notes. */
-export const notesPackage = Package.of(note.package, { objects: [note, space] });
+export const notesPackage = Package.of(note.package, { objects: [note, space, user] });
 
 /** A space serving notes and its universe, on a simulated clock. */
 export interface TestApproval {
@@ -204,7 +219,7 @@ export async function openApprovals(): Promise<TestApproval> {
                         },
                     },
                 },
-                types: [space],
+                types: [space, user],
             }),
         ],
         simulation,
@@ -212,6 +227,21 @@ export async function openApprovals(): Promise<TestApproval> {
         owners: [alice],
     });
     onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // name alice and carol
+    const named = [
+        { ...alice, name: "Alice" },
+        { ...carol, name: "Carol" },
+    ].map(({ id, name }) => ({
+        id: user.identifier(id),
+        scope: Scope.universe.id,
+        name,
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+    }));
+    await served.database.transaction(
+        async (transaction) => await transaction.insert(user.table).values(named),
+    );
 
     // approve the agent in the space for everything there, as installing it does
     await served
