@@ -88,7 +88,7 @@ A `CatalogSource` is one language's translations in `locale/<tag>.json`, like XL
 }
 ```
 
-You add a language with a catalog of no messages, and a package without catalogs stays in its source language.
+You add a language with a catalog whose `messages` are empty (a package without catalogs stays in its source language).
 A region such as `de-CH` contains only what differs from its language.
 
 | Field         | What it is                                                     |
