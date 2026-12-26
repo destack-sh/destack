@@ -1012,7 +1012,7 @@ export class SpacePartition {
             target !== undefined &&
             (target.row.source.kind === "release" || target.row.source.kind === "channel")
         ) {
-            const resolved = await target.resolve(snapshot);
+            const { target: resolved } = await target.resolve(snapshot);
             const release = await resolved?.release(snapshot);
 
             return release?.image;

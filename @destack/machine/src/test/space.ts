@@ -118,7 +118,7 @@ import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
 import { job } from "@destack/workflow";
 import { FORGE, FORGE_HOME_OPTIONS, VAULT } from "./home.ts";
-import { reference } from "@destack/registry/object";
+import * as registryObject from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { TestSpaceStorage } from "./storage.ts";
 import { TestGateway } from "./gateway.ts";
@@ -172,6 +172,7 @@ const FIXTURE_DESCRIPTIONS: {
     roles: ({ roles }) => (roles === undefined ? null : [...roles]),
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
+    destack: ({ destack }) => destack ?? null,
     isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
     resources: ({ resources }) => (resources === undefined ? null : resources.toString()),
     packages: ({ packages }) =>
@@ -379,7 +380,7 @@ export const ids = {
 };
 
 /** The fixture repository's main branch at its home's forge, followed by installations. */
-export const FIXTURE_BRANCH = reference.reference(ids.forge, ids.reference);
+export const FIXTURE_BRANCH = registryObject.reference.reference(ids.forge, ids.reference);
 
 /** The fixture's account, owner of its spaces. */
 const FIXTURE_ACCOUNT = { id: ids.account, handle: "example" } as const;
@@ -1338,7 +1339,12 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins"
+                | "roles"
+                | "isEnforcingEntitlements"
+                | "runtimes"
+                | "servers"
+                | "builtins"
+                | "destack"
             >,
         ): Promise<Machine> => {
             // run the changed servers in place of the earlier ones
@@ -1437,7 +1443,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 distribution,
                 endpoint:
                     options.origin ?? (await test.directory.answering(test.id, test.clock.now())),
-                destack: DESTACK_VERSION,
+                destack: changed.destack ?? DESTACK_VERSION,
                 authenticate: (request, audience, partition, resource) =>
                     TestSpace.#authenticate(machine, request, audience, partition, resource),
                 authorizeSpace: async () => {},
@@ -1998,9 +2004,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // open the forge's home, then find the release there
         await this.#openedHome();
         const source = { kind: "release", version } as const;
-        const { version: row } = await this.machine.cache.select(packageId, source);
+        const row = await this.machine.cache.release(packageId, source);
+        const { scope, id } = present(row, `the release ${version} of ${packageId}`);
 
-        return present(row, `the release ${version} of ${packageId}`);
+        return registryObject.release.reference(scope, id);
     }
 
     /** Wait until the machine serves the space live, refusing the failures its servers report. */
@@ -2035,7 +2042,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async restart(
         changes: Pick<
             TestSpaceOptions,
-            "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins"
+            "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins" | "destack"
         >,
     ): Promise<TestSpace> {
         await this.stop();
@@ -2753,6 +2760,8 @@ export interface TestSpaceOptions {
     readonly isEnforcingEntitlements?: boolean;
     /** Whether the account's hostname requests reach the hosting machine, true by default. */
     readonly isServingHostnames?: boolean;
+    /** The version of Destack the hosting machine runs, this source's by default. */
+    readonly destack?: string;
     /** The runtimes the machine runs workloads on, given its scheduler and builds. */
     readonly runtimes?: (machine: {
         readonly scheduler: Scheduler;
