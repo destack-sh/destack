@@ -148,6 +148,55 @@ const CHANGES: readonly (readonly [string, schema.Schema, schema.Schema, SchemaC
     ["leave JSON unchanged", schema.json(), schema.json(), "same"],
 ];
 
+/** A nested block, told apart from a word by its depth alone. */
+const Block = schema.object({ type: schema.string(), depth: schema.number().int() });
+
+/** A word in a line. */
+const Word = schema.object({ type: schema.string() });
+
+/** Changes of an answer an earlier reader ignoring unknown fields reads, by the change it finds. */
+const ANSWERS: readonly (readonly [string, schema.Schema, schema.Schema, SchemaComparison])[] = [
+    // fields
+    ["add an optional field", Word, Word.extend({ note: schema.string().exactOptional() }), "same"],
+    ["add a required field", Word, Block, "narrower"],
+    ["remove a required field", Block, Word, "wider"],
+    [
+        "remove an optional field",
+        Word.extend({ note: schema.string().exactOptional() }),
+        Word,
+        "same",
+    ],
+    ["change a field's type", Word, schema.object({ type: schema.number() }), "incompatible"],
+    [
+        "change a record's values",
+        schema.record(schema.string(), schema.string()),
+        schema.record(schema.string(), schema.number()),
+        "incompatible",
+    ],
+
+    // union members
+    ["reorder union members", schema.union([Block, Word]), schema.union([Word, Block]), "same"],
+    ["remove a union member", schema.union([Word, schema.null()]), Word, "narrower"],
+    [
+        "add a union member",
+        schema.union([Word, schema.null()]),
+        schema.union([Word, schema.null(), schema.number()]),
+        "wider",
+    ],
+    [
+        "remove the field telling union members apart",
+        schema.union([Block, Word]),
+        schema.union([Word, Word]),
+        "wider",
+    ],
+    [
+        "change the field telling union members apart",
+        schema.union([Block, Word]),
+        schema.union([Block.extend({ depth: schema.string() }), Word]),
+        "incompatible",
+    ],
+];
+
 /** Sample values for the soundness sweep. */
 const VALUES: readonly unknown[] = [
     null,
@@ -188,6 +237,15 @@ test("classify schema changes", () => {
     ]);
 
     expect(changes).toEqual(CHANGES.map(([name, , , change]) => [name, change]));
+});
+
+test("classify answer changes for a reader ignoring unknown fields", () => {
+    const changes = ANSWERS.map(([name, before, after]) => [
+        name,
+        compareJsonSchemas(toJsonSchema(before), toJsonSchema(after), { unknown: "ignore" }),
+    ]);
+
+    expect(changes).toEqual(ANSWERS.map(([name, , , change]) => [name, change]));
 });
 
 test("compare registered references by name", () => {
