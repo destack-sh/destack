@@ -345,7 +345,7 @@ export class ViewSource implements ObjectSource {
         return Map.groupBy(reads.flat(), (item) => ViewSource.#key(item.row[column]));
     }
 
-    /** Split a condition's conjuncts into those on stored fields and those on computed values. */
+    /** Split a condition's conjuncts into those on stored fields and those on related rows. */
     static #split(
         where: Condition,
         fields: ReadonlySet<string>,
@@ -354,10 +354,14 @@ export class ViewSource implements ObjectSource {
         const conjuncts = Object.entries(where).map(([key, value]): Condition => ({
             [key]: value,
         }));
-        const isComputed = (conjunct: Condition) =>
-            [...Predicate.fields(Condition.resolve(conjunct, fields))].some((name) =>
-                ViewSource.#isComputed(name, names),
+        const isComputed = (conjunct: Condition) => {
+            const predicate = Condition.resolve(conjunct, fields);
+
+            return (
+                Predicate.relations(predicate).length > 0 ||
+                [...Predicate.fields(predicate)].some((name) => ViewSource.#isComputed(name, names))
             );
+        };
 
         return {
             stored: conjuncts.filter((conjunct) => !isComputed(conjunct)),

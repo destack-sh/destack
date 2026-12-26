@@ -3167,6 +3167,7 @@ test("compute rollups in method reads as clients do", async () => {
         limit: 1,
     } as const;
     const starred = { where: { noteCount: { gt: 0 }, notes: { starred: true } } } as const;
+    const related = { where: { notes: { starred: true } } } as const;
     const either = {
         where: { OR: [{ noteCount: { gt: 1 } }, { notes: { starred: true } }] },
         orderBy: { name: "asc" },
@@ -3195,6 +3196,7 @@ test("compute rollups in method reads as clients do", async () => {
         ),
         fullest: columns(await queries.books(fullest), "name"),
         starred: columns(await queries.books(starred), "name"),
+        related: columns(await queries.books(related), "name"),
         either: columns(await queries.books(either), "name"),
         notes: columns(await queries.notes(looked), "title", "book"),
     });
@@ -3219,6 +3221,7 @@ test("compute rollups in method reads as clients do", async () => {
         ],
         fullest: [["Work"]],
         starred: [["Work"]],
+        related: [["Work"]],
         either: [["Travel"], ["Work"]],
         notes: [
             ["Ideas", null],
