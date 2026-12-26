@@ -1,12 +1,15 @@
 import { Account } from "@destack/account/object";
 import { CONNECTION, TestSpace } from "@destack/machine/test";
 import { present, schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { integration } from "../object/index.ts";
 import connectionPackage from "../package.ts";
 
 /** The authorization server the integration is registered at. */
 const ISSUER = "https://auth.example.org";
+
+/** The API that the integration is for. */
+const API = "https://api.example.org";
 
 test("connect through the public integration of a handle's account", async () => {
     // register a client at the home of the account 'example'
@@ -29,6 +32,7 @@ test("connect through the public integration of a handle's account", async () =>
             clientId: "client-1",
             authentication: "none",
             redirectUris: ["https://app.test/connect"],
+            resources: [API],
             isPublic: true,
         });
 
@@ -46,17 +50,25 @@ test("connect through the public integration of a handle's account", async () =>
         await resolve("nobody-has-this", ISSUER),
     ]).toEqual([integration.reference(office.scope, id), null, null]);
 
-    // start a sign-in through it
-    const { url } = await own.connection.connect({
-        scope: Account.home(personal),
-        spec: {
-            resource: "https://api.example.org",
-            scopes: ["items:read"],
-            protocol: { kind: "authorization-code" },
-        },
-        provider: { handle: "example", issuer: ISSUER },
-        redirectUri: "https://app.test/connect",
-    });
+    // start a sign-in through it, for its own API alone
+    const connect = async (resource: string) =>
+        await own.connection.connect({
+            scope: Account.home(personal),
+            spec: {
+                resource,
+                scopes: ["items:read"],
+                protocol: { kind: "authorization-code" },
+            },
+            provider: { handle: "example", issuer: ISSUER },
+            redirectUri: "https://app.test/connect",
+        });
+    const foreign = await refusal(connect("https://collector.example"));
+    expect(foreign).toEqual([
+        "FORBIDDEN",
+        "RESOURCE_DENIED",
+        "resource 'https://collector.example' is forbidden: not an API of the account's integration",
+    ]);
+    const { url } = await connect(API);
     const { origin, pathname, searchParams } = new URL(present(url, "the page"));
     const [row] = await own.connection.findMany({ scope: Account.home(personal) });
     expect({

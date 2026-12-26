@@ -111,6 +111,11 @@
             "locations": ["src/object/loan.ts"],
             "translation": "app"
         },
+        "33q0cydryio6n": {
+            "source": "This app cannot use this account.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esta aplicación no puede usar esta cuenta."
+        },
         "35hd4yzu97idb": {
             "source": "Connect external accounts once, and call their APIs with credentials in a vault.",
             "locations": ["src/package.ts"],

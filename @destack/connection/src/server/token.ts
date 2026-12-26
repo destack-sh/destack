@@ -430,6 +430,32 @@ export class ConnectionCredential {
         return found === undefined ? null : integration.reference(scope, found.id);
     }
 
+    /**
+     * Refuse an API that a person's account is not for.
+     *
+     * The integration of a publisher lists its APIs.
+     * A key and a client registered for one connection are for the connection's own API.
+     */
+    async requireResource(
+        runner: Runner,
+        target: Pick<Connection, "integration" | "spec">,
+        resource: string,
+    ): Promise<void> {
+        // read the APIs of the integration, which only its owner changes
+        const { integration: client, spec } = target;
+        const row =
+            client === null ? undefined : (await this.integration(runner, client)).integration;
+        const resources = row?.registration === "static" ? row.resources : [spec.resource];
+
+        // refuse any other
+        if (!resources.includes(resource)) {
+            throw ConnectionError.of(
+                "RESOURCE_DENIED",
+                `resource '${resource}' is forbidden: not an API of the account's integration`,
+            );
+        }
+    }
+
     /** Address a stored integration's server as its client, with its vault's secret. */
     async local(runner: Runner, row: Integration): Promise<AuthorizationServer> {
         return this.server(row, await this.#secret(runner, row), runner.now);

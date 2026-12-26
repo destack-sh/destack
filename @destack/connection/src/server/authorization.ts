@@ -62,6 +62,12 @@ export class ConnectionAuthorization {
         // find the integration
         const { spec, provider, redirectUri, material } = context.input;
         const reference = provider === undefined ? null : await this.#provider(context, provider);
+
+        // refuse an API that the integration does not list
+        if (reference !== null) {
+            const account = { integration: reference, spec };
+            await this.#tokens.requireResource(context, account, spec.resource);
+        }
         const id = connection.generateId(context.environment);
         const created = { id, isWaiting: false, integration: reference };
 

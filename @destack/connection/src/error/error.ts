@@ -86,6 +86,9 @@ export const ConnectionError = defineErrorFamily({
             description: t`The service did not allow the connection. Connect the account again.`,
         },
         EXCHANGE_SOURCE_DENIED: {},
+        RESOURCE_DENIED: {
+            description: t`This app cannot use this account.`,
+        },
         LOAN_DENIED: {
             description: t`You can only connect your own accounts, to apps in your spaces.`,
         },

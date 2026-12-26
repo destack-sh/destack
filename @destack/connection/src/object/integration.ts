@@ -116,6 +116,11 @@ export const integration = defineObject(
             authentication: field.enum(CLIENT_AUTHENTICATIONS).hidden(),
             /** The redirect URIs the client registered. */
             redirectUris: field.json(schema.array(RedirectUri)).hidden(),
+            /** The APIs that its tokens may go to, by their base URLs. */
+            resources: field
+                .json(schema.array(schema.url({ protocol: /^https$/u })))
+                .default([])
+                .hidden(),
             /** Whether the owner registered the client or a connection did (RFC 7591). */
             registration: field.enum(["static", "dynamic"]).default("static").hidden(),
         },
@@ -175,6 +180,7 @@ export const integration = defineObject(
                 "clientId",
                 "authentication",
                 "redirectUris",
+                "resources",
             ],
             input: schema.object({
                 /** The client secret or private key as JWK or PEM text, kept by the connections. */
@@ -241,7 +247,7 @@ export const integration = defineObject(
         }),
         update: method.update({
             permission: "manage",
-            fields: ["title", "icon", "endpoints", "redirectUris"],
+            fields: ["title", "icon", "endpoints", "redirectUris", "resources"],
         }),
         delete: method.delete({ permission: "manage" }),
     }),
