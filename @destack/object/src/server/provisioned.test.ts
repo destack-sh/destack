@@ -162,6 +162,8 @@ class Boxes {
     readonly sizes = new Map<string, number>();
     /** The provisionings left to fail. */
     failures = 0;
+    /** Called at each plan, before the provider reads the sizes. */
+    onPlan: () => Promise<void> = async () => undefined;
 
     /** Provide the boxes, growing them safely and shrinking them destructively. */
     provider(): Provider<typeof BoxKind, typeof box> {
@@ -186,6 +188,8 @@ class Boxes {
             },
             reconcile: {
                 plan: async (record, desired) => {
+                    await this.onPlan();
+
                     // refuse consumers requiring different sizes
                     const sizes = [...new Set(desired.map((state) => state.size))];
                     if (sizes.length > 1) {
@@ -372,6 +376,45 @@ test("apply a waiting plan once the threshold allows it", async () => {
     expect([waiting, await states()]).toEqual([
         [1, declared.approval, true, "AwaitingApproval"],
         [1, "privileged", false, "Synced"],
+    ]);
+});
+
+test("reconcile again when the threshold changes during a pass", async () => {
+    // provision a box of two
+    const world = testSimulation().environment("test");
+    const boxes = new Boxes();
+    const { database, reconcile, read, want } = await serve(world, boxes);
+    const now = world.clock.now();
+    const row = { id: ids.first, name: "first", createdAt: now, updatedAt: now };
+    const values = Table.values(box.table, { ...declared, approval: null, ...row });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(box.table).values(Table.completeRow(box.table, values)),
+    );
+    await want(ids.first, [{ size: 2 }]);
+    await reconcile("box", ids.first);
+
+    // stop a pass in the plan of a shrink
+    const planning = Promise.withResolvers<void>();
+    const planned = Promise.withResolvers<void>();
+    await want(ids.first, [{ size: 1 }]);
+    boxes.onPlan = async () => {
+        planning.resolve();
+        await planned.promise;
+    };
+    const running = reconcile("box", ids.first);
+    await planning.promise;
+
+    // raise the threshold meanwhile, whose pass applies the shrink
+    await want(ids.first, [{ size: 1 }], [], "privileged");
+    const raised = reconcile("box", ids.first);
+    planned.resolve();
+    await Promise.all([running, raised]);
+    const { plan, conditions } = present(await read(ids.first), "the box");
+    expect([plan, conditions["provisioned"]?.reason, boxes.sizes.get(ids.first)]).toEqual([
+        null,
+        "Synced",
+        1,
     ]);
 });
 
