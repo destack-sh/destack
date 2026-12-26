@@ -644,6 +644,25 @@ test("wait for approval on access of a revision an earlier engine targeted", asy
     expect(held).toEqual([waitingAt(first), waitingAt(first)]);
 });
 
+test("wait for approval on access an earlier release adds", async () => {
+    // select a build of an earlier version asking to read the space
+    const { fixture, build, id, first } = await followNotes();
+    await recordBuild(fixture, await build([main, requesting(READING)], "2026.12.1"));
+
+    expect(await readHeld(fixture, id)).toEqual(waitingAt(first));
+});
+
+test("deploy an earlier release asking for less access", async () => {
+    // run a release asking to read the space, then select an earlier version asking for nothing
+    const { fixture, build, id, first } = await followNotes([main, requesting(READING)]);
+    await recordBuild(fixture, await build([main, requesting({})], "2026.12.1"));
+    const held = await readHeld(fixture, id);
+    const { desired } = await readInstalled(fixture.database, id);
+
+    expect(held).toEqual({ cause: null, steps: [], deployed: desired?.id, current: desired?.id });
+    expect(desired?.id).not.toBe(first.desired?.id);
+});
+
 test("run a release until the next one deploys", async () => {
     // publish a release declaring a mount, built without any workload
     const { fixture, id, first } = await followNotes();

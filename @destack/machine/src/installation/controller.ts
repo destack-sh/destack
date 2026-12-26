@@ -41,6 +41,7 @@ import {
     type MethodCall,
     type MethodCallOf,
     HANDLER_KIND,
+    PACKAGE_KIND,
     PackageDescription,
     RelationGraph,
     SYNCED,
@@ -2304,14 +2305,14 @@ export class InstallationController {
         image: Digest,
         crypto: DigestCrypto,
     ): Promise<Plan> {
-        // skip rollbacks, and rebuilds of the applied release declaring what it declared
+        // skip a rebuild of the applied release declaring what it declared
         const from = previous.release;
         const release = next.manifest.package.version;
         const order = Version.compare(release, from);
         const isRebuilt =
             order === 0 &&
             (await Digest.json(await next.declarations(), crypto)) === previous.declarations;
-        if (order < 0 || isRebuilt) {
+        if (isRebuilt) {
             return { steps: [] };
         }
 
@@ -2330,8 +2331,18 @@ export class InstallationController {
         const opened = await this.#options.space.builds.image(image);
         let upgrade: Upgrade;
         try {
-            const compared = await this.#compare(declarations, from, next, opened);
-            upgrade = Upgrade.plan(history, owner, await next.declarations(), compared);
+            // plan only the access that an earlier release adds
+            if (order < 0) {
+                const described = declarations.filter((each) => PACKAGE_KIND.has(each));
+                const compared = await this.#compare(described, from, next, opened);
+                const planned = [...compared.values()].flatMap((plan) => plan.steps);
+                upgrade = { from, steps: planned.filter((step) => step.risk === "privileged") };
+            }
+            // plan every change of a later release
+            else {
+                const compared = await this.#compare(declarations, from, next, opened);
+                upgrade = Upgrade.plan(history, owner, await next.declarations(), compared);
+            }
         } catch (cause) {
             // tell the caller why no plan reaches the release
             if (!ResourceError.is(cause, "PLAN_BLOCKED")) {
