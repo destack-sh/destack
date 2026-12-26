@@ -1,5 +1,5 @@
 import type { Environment } from "@destack/environment";
-import { type SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import * as identity from "@destack/identity";
 import { schema } from "@destack/schema";
@@ -136,6 +136,12 @@ export const SEND_CONTROLLER = "send";
 /** The reason of a message a provider deferred, which its controller tries again. */
 export const RETRYING = "Retrying";
 
+/** An email to the person of the home, whose identifier ends with the same UUID as the home's. */
+const HOME_EMAIL = Expression.object({
+    channel: Expression.literal("email"),
+    user: Expression.replace(Expression.column("scope"), "space-", "user-"),
+});
+
 /** One message on one channel to one recipient, which the channel's provider sends at once. */
 export const message = defineObject(
     {
@@ -156,6 +162,16 @@ export const message = defineObject(
             settledAt: field.time().optional(),
             /** When the next attempt is due after a temporary refusal, absent once settled. */
             retryAt: field.time().optional(),
+        },
+        // email the person of the home for the second edition
+        convert: {
+            2: {
+                to: Expression.case(
+                    Expression.scalar(Expression.path(Expression.column("to"), "channel"), "text"),
+                    [{ when: "email", then: HOME_EMAIL }],
+                    Expression.column("to"),
+                ),
+            },
         },
         constraints: {
             source: {
