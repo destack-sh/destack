@@ -13,7 +13,7 @@ export { ScenarioOrigin, ScenarioServer, type ScenarioOriginOptions } from "../s
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
     // build the package's scenario page, again before each rerun of a watching run
     const host = testHost();
-    const isOpen = host.process.variables[OPEN_VARIABLE] === "1";
+    const isEager = host.process.variables[OPEN_VARIABLE] === "1";
     const started = new AsyncDisposableStack();
     const store = started.use(await testStore());
     const compilers = started.use(
@@ -29,7 +29,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
             store,
             compilers,
             environment: host,
-            isOpen,
+            isEager,
             ...(scenarios === undefined ? {} : { scenarios }),
             onProgress: (phase) => Watchdog.note(project, phase),
         }),
@@ -48,7 +48,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     });
 
     // tell an open run where the scenarios and the static site answer, live across its reruns
-    if (isOpen) {
+    if (isEager) {
         const apps = served.apps().map((url) => `app: ${url}\n`);
         host.process.stderr.writeSync(
             `scenarios: ${served.previewUrl}?name=<scenario>\nsite: ${served.origin}/\n${apps.join("")}`,

@@ -105,7 +105,7 @@ test("refuse a package of another engine", async () => {
 
     // open its page
     const opened = refusal(() =>
-        ScenarioOrigin.open({ root, store, compilers, environment: host, isOpen: true }),
+        ScenarioOrigin.open({ root, store, compilers, environment: host, isEager: true }),
     );
 
     expect(await opened).toEqual([

@@ -84,8 +84,10 @@ export interface ScenarioOriginOptions {
     readonly compilers: CompilerPool;
     /** The host environment providing files, HTTP server, clock, process, and telemetry. */
     readonly environment: ScenarioEnvironment;
-    /** Whether to build eagerly and reuse warm compiler bundles across rebuilds. */
-    readonly isOpen?: boolean;
+    /** Whether to build before the first request, with warm bundles. */
+    readonly isEager?: boolean;
+    /** Whether to reuse warm compiler bundles across rebuilds. */
+    readonly isWarm?: boolean;
     /** Relative scenario files to include in the scenario page, all scenarios when absent. */
     readonly scenarios?: readonly string[];
     /** Report build phases to a watchdog or logger. */
@@ -139,15 +141,15 @@ export class ScenarioOrigin implements AsyncDisposable {
     static async open(options: ScenarioOriginOptions): Promise<ScenarioOrigin> {
         // open the root scenario server and its shared workspace cache
         const host = options.environment;
-        const isOpen = options.isOpen === true;
+        const isEager = options.isEager === true;
         const workspaces = new ScenarioWorkspace(options.compilers, host, options.onProgress);
         const server = await ScenarioServer.open(
             options.root,
             options.store,
             options.compilers,
-            isOpen,
+            isEager,
             workspaces,
-            isOpen,
+            isEager || options.isWarm === true,
             options.scenarios,
             host,
         );
@@ -164,7 +166,7 @@ export class ScenarioOrigin implements AsyncDisposable {
                 appServers,
                 options.store,
                 options.compilers,
-                isOpen,
+                isEager,
                 workspaces,
                 host,
             )
@@ -178,7 +180,7 @@ export class ScenarioOrigin implements AsyncDisposable {
 
             return await prepared;
         };
-        if (isOpen) {
+        if (isEager) {
             await prepare();
         }
 
@@ -915,12 +917,12 @@ async function openFixtures(
     appServers: ScenarioServer[],
     store: LocalBuildStore,
     compilers: CompilerPool,
-    isOpen: boolean,
+    isEager: boolean,
     workspaces: ScenarioWorkspace,
     environment: ScenarioEnvironment,
 ): Promise<void> {
     // build the root package on first lazy request
-    if (!isOpen) {
+    if (!isEager) {
         await server.rebuild();
     }
 
