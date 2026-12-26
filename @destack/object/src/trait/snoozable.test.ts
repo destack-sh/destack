@@ -1,13 +1,13 @@
 import { principal, relation, through } from "@destack/access";
 import { Moment } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { type JsonObject, schema } from "@destack/schema";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field, QueryTime, snoozable, Snoozable } from "../index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { space } from "../test/space.ts";
-import { users } from "../../tests/fixture/user.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
 
 /** The milliseconds of an hour. */
 const HOUR = 3_600_000;
@@ -22,7 +22,7 @@ const letter = defineObject(
         fields: {
             title: field.string(schema.string().min(1)),
             owner: field.reference(principal.user).caller().relate("owner"),
-            repliedAt: field.time(),
+            repliedAt: field.time().optional(),
         },
         access: { permissions: { read: through("scope", "read"), write: relation("owner") } },
         traits: [snoozable({ by: "write", since: "repliedAt" })],
@@ -44,9 +44,13 @@ test("snooze a letter until its time, its next reply or its owner's word", async
     const bob = objects.as(users.bob).client(lettersPackage);
     const spaceId = objects.scope;
     const now = objects.environment.clock.now();
-    const create = async (title: string) =>
-        (await alice.letter.create({ spaceId, title, repliedAt: now - HOUR })).id;
-    const [first, second, third] = [await create("A"), await create("B"), await create("C")];
+    const create = async (title: string, reply: { readonly repliedAt?: number } = {}) =>
+        (await alice.letter.create({ spaceId, title, ...reply })).id;
+    const [first, second, third] = [
+        await create("A"),
+        await create("B", { repliedAt: now - HOUR }),
+        await create("C"),
+    ];
 
     // list the letters in and out of a snooze
     const titles = async (where: ReturnType<typeof Snoozable.awake>) => {
@@ -104,28 +108,93 @@ test("snooze a letter until its time, its next reply or its owner's word", async
     });
 });
 
-test("undo a snooze to the one before", () => {
-    // undo a second snooze, one over an ended one, and one someone replaced since
-    const target = { spaceId: "space-1", id: "letter-1" };
+test("undo a second snooze to the first, unless that is over or has news", async () => {
+    // serve letters alice owns, one without a reply
+    await using objects = await TestObjectStore.open({
+        packages: [lettersPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000331"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { environment, simulation, store, scope: spaceId } = objects;
+    const alice = objects.as(users.alice).client(lettersPackage);
+    const start = environment.clock.now();
+    const run = async (name: string, input: JsonObject) => {
+        const caller = userContext(users.alice, spaceId, { environment }).access();
+        const id = RequestId.create(environment);
+        await store.mutate(caller, { id, calls: [letter.record(name, input, spaceId)] });
 
-    expect([undo(20, 30), undo(5, 30), undo(null, 30), undo(null, 40)]).toEqual([
-        [{ ...target, until: 20 }],
-        [{ ...target, until: null }],
-        [{ ...target, until: null }],
-        undefined,
-    ]);
+        return id;
+    };
+
+    // snooze each for an hour, then for a day, some with a reply before or after that
+    const letters: { readonly id: string; readonly request: string }[] = [];
+    const titles = ["quiet", "replied before", "replied after"];
+    for (const [index, title] of titles.entries()) {
+        const { id } = await alice.letter.create({ spaceId, title });
+        await alice.letter.snooze({ spaceId, id, until: start + HOUR });
+        await simulation.jump(start + (3 * index + 1) * 1000);
+        if (title === "replied before") {
+            await alice.letter.update({ spaceId, id, repliedAt: environment.clock.now() });
+        }
+        await simulation.jump(start + (3 * index + 2) * 1000);
+        const request = await run("snooze", { id, until: start + 24 * HOUR });
+        if (title === "replied after") {
+            await simulation.jump(start + (3 * index + 3) * 1000);
+            await alice.letter.update({ spaceId, id, repliedAt: environment.clock.now() });
+        }
+        letters.push({ id, request });
+    }
+    const late = await alice.letter.create({ spaceId, title: "undone late" });
+    await alice.letter.snooze({ spaceId, id: late.id, until: start + HOUR });
+    const request = await run("snooze", { id: late.id, until: start + 24 * HOUR });
+
+    // undo each second snooze, the last one once the first is over
+    for (const each of letters) {
+        await run("undo", each);
+    }
+    const read = async () =>
+        (await alice.letter.findMany({ scope: spaceId, orderBy: { id: "asc" } })).map((row) => [
+            row.title,
+            row.snoozedUntil,
+        ]);
+    const undone = await read();
+    await simulation.jump(start + 2 * HOUR);
+    await run("undo", { id: late.id, request });
+
+    expect({ undone, late: (await read()).at(-1) }).toEqual({
+        undone: [
+            ["quiet", start + HOUR],
+            ["replied before", null],
+            ["replied after", null],
+            ["undone late", start + 24 * HOUR],
+        ],
+        late: ["undone late", null],
+    });
 });
 
-/** Read the inputs undoing a snooze over an earlier one, as the object stands since. */
-function undo(before: number | null, current: number) {
+test("leave a snooze someone replaced since", () => {
     const step = {
         object: letter,
         name: "snooze",
         input: { spaceId: "space-1", id: "letter-1", until: 30 },
-        before: { id: "letter-1", snoozedUntil: before, snoozedAt: null },
+        before: { id: "letter-1", snoozedUntil: null, snoozedAt: null },
         after: { id: "letter-1", snoozedUntil: 30, snoozedAt: 10 },
-        current: { id: "letter-1", snoozedUntil: current, snoozedAt: 10 },
+        current: { id: "letter-1", snoozedUntil: 40, snoozedAt: 20 },
     };
 
-    return Snoozable.back(step)?.map(({ input }) => input);
-}
+    expect(Snoozable.back(step, 25)).toBe(undefined);
+});
+
+test("refuse news in an unknown field", () => {
+    expect(() =>
+        defineObject({
+            name: "parcel",
+            plural: "parcels",
+            title: t`parcels`,
+            scope: space,
+            fields: {},
+            access: { permissions: { read: through("scope", "read") } },
+            traits: [snoozable({ by: "read", since: "arrivedAt" })],
+        }).requireValid(),
+    ).toThrow(new TypeError("object parcel snoozes since unknown field 'arrivedAt'"));
+});

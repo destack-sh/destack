@@ -121,11 +121,11 @@ export const Step = {
         return JsonValue.equals(left ?? null, right ?? null);
     },
 
-    /** Invert a step against its object's row now, through its method's inverse. */
-    inverse(step: Step, current: JsonObject | undefined): readonly sync.Call[] {
+    /** Invert a step at a time, against its object's row then, through its method's inverse. */
+    inverse(step: Step, current: JsonObject | undefined, now: number): readonly sync.Call[] {
         const method = step.object.method(step.name);
 
-        return method.inverse?.(current === undefined ? step : { ...step, current }) ?? [];
+        return method.inverse?.(current === undefined ? step : { ...step, current }, now) ?? [];
     },
 
     /** Decide whether restoring a step moves each state it changed back as its machine allows. */

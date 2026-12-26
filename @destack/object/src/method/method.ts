@@ -322,8 +322,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly isItemized?: OptionOf<Configuration, "items", boolean>;
     /** Refuse an object type the method cannot serve. */
     readonly validate?: (object: ObjectType) => void;
-    /** Derive the calls undoing a step. */
-    readonly inverse?: (step: Step) => readonly sync.Call[] | undefined;
+    /** Derive the calls undoing a step at a time. */
+    readonly inverse?: (step: Step, now: number) => readonly sync.Call[] | undefined;
     /** What a creation answers when the row it writes matches an existing one on a unique key. */
     readonly onConflict?: MethodConflict;
     /** Compose a step into the previous one as one call doing both, absent when apart. */

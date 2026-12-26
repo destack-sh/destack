@@ -276,14 +276,17 @@ test("undo along transitions", () => {
     const { update } = task.methods;
     const scope = present(task.route.field, "the task's scope field");
     const undo = (status: string) =>
-        update.inverse?.({
-            object: task,
-            name: "update",
-            input: { [scope]: "device-1", id: "task-1", status },
-            before: { status: "open" },
-            after: { status },
-            current: { status },
-        });
+        update.inverse?.(
+            {
+                object: task,
+                name: "update",
+                input: { [scope]: "device-1", id: "task-1", status },
+                before: { status: "open" },
+                after: { status },
+                current: { status },
+            },
+            0,
+        );
 
     expect([undo("done"), undo("canceled")]).toEqual([
         [

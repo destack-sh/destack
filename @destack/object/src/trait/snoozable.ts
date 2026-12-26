@@ -1,4 +1,4 @@
-import { type JsonCondition, now } from "@destack/db";
+import { type JsonCondition, now, TABLE } from "@destack/db";
 import { t } from "@destack/locale";
 import { Instant } from "@destack/schema";
 import { ObjectError } from "../error/error.ts";
@@ -69,7 +69,13 @@ const snoozableTrait: TraitBehavior<SnoozableDefinition> = {
     fields: () => SNOOZE_FIELDS,
     columns: () => ({}),
     constraints: () => [],
-    methods: ({ by }) => ({ snooze: Snoozable.snooze(by) }),
+    methods: ({ by, since }) => ({ snooze: Snoozable.snooze(by, since) }),
+    validate: ({ since }, object) => {
+        // refuse news in a field the object lacks
+        if (since !== undefined && !Object.hasOwn(object.table[TABLE].columns, since)) {
+            throw new TypeError(`object ${object.name} snoozes since unknown field '${since}'`);
+        }
+    },
 };
 
 /** Let objects leave a list until a time. */
@@ -79,9 +85,16 @@ export const snoozable = callableTrait("snoozable", snoozableTrait);
 export const Snoozable = {
     /** Select the objects snoozed now, a snooze ending at its time or with news since. */
     snoozed(since?: string): JsonCondition {
-        const news = since === undefined ? {} : { [since]: { lte: { field: "snoozedAt" } } };
+        // end every snooze at its time
+        const until = { snoozedUntil: { gt: { placeholder: now.placeholder } } };
+        if (since === undefined) {
+            return until;
+        }
 
-        return { snoozedUntil: { gt: { placeholder: now.placeholder } }, ...news };
+        // count an object without news as quiet
+        const quiet = [{ [since]: { isNull: true } }, { [since]: { lte: { field: "snoozedAt" } } }];
+
+        return { ...until, OR: quiet };
     },
 
     /** Select the objects not snoozed now. */
@@ -98,14 +111,14 @@ export const Snoozable = {
     },
 
     /** Declare snoozing an object until a time, or ending its snooze. */
-    snooze<const Permission extends string>(permission: Permission) {
+    snooze<const Permission extends string>(permission: Permission, since?: string) {
         return method
             .mutation({
                 title: t.context("action")`Snooze`,
                 icon: "alarm-clock",
                 permission,
                 input: SNOOZE_INPUT,
-                inverse: (step) => Snoozable.back(step),
+                inverse: (step, at) => Snoozable.back(step, at, since),
                 isPredicted: true,
             })
             .replace(async (call) => {
@@ -125,8 +138,8 @@ export const Snoozable = {
             });
     },
 
-    /** Put an object's former snooze back, unless someone snoozed it since. */
-    back(step: Step) {
+    /** Put an object's former snooze back at a time, unless someone snoozed it since. */
+    back(step: Step, at: number, since?: string) {
         // leave an object alone that has another snooze
         const { before, after, current } = step;
         const until = after?.["snoozedUntil"] ?? null;
@@ -137,10 +150,13 @@ export const Snoozable = {
             return undefined;
         }
 
-        // end the snooze where the former one was over
-        const former = Instant.nullable().parse(before["snoozedUntil"] ?? null);
-        const snoozedAt = Instant.nullable().parse(after?.["snoozedAt"] ?? null);
-        const isOver = former !== null && snoozedAt !== null && former <= snoozedAt;
+        // end the snooze where the former one is over by now, or had news since
+        const time = Instant.nullable();
+        const former = time.parse(before["snoozedUntil"] ?? null);
+        const snoozedAt = time.parse(before["snoozedAt"] ?? null);
+        const news = since === undefined ? null : time.parse((current ?? after)?.[since] ?? null);
+        const isWoken = news !== null && snoozedAt !== null && news > snoozedAt;
+        const isOver = isWoken || former === null || former <= at;
 
         return [
             Step.record(step, "snooze", { ...Step.target(step), until: isOver ? null : former }),
