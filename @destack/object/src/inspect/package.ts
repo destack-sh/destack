@@ -188,6 +188,9 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                           target: target(packageId, type, name),
                           risk: "privileged",
                           detail: `request ${name} on ${type}${where}${reach}`,
+                          ...("where" in each
+                              ? { fields: { where: { before: null, after: each.where } } }
+                              : {}),
                       };
                   });
         }),

@@ -286,6 +286,12 @@ test("plan a widened condition", () => {
                 target: `access/user/space/${other.id}/task/write`,
                 risk: "privileged",
                 detail: 'request write on task where {"installation":{"placeholder":"installation"}} for each person',
+                fields: {
+                    where: {
+                        before: null,
+                        after: { installation: { placeholder: "installation" } },
+                    },
+                },
             },
         ],
         same: [],

@@ -81,6 +81,11 @@
             "locations": ["src/package.ts"],
             "translation": "Objetos"
         },
+        "14ol7cj7z3qva": {
+            "source": "Connect to {$p0}",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Conectarse a {$p0}"
+        },
         "14xgafaubtc6d": {
             "source": "Development",
             "context": "option",
@@ -254,6 +259,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "El nombre está ocupado. Elige otro."
         },
+        "1ck0ka9vqflk3": {
+            "source": "See when you are away",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Ver cuándo estás ausente"
+        },
         "1dg6iomp8qqxm": {
             "source": "Untitled",
             "context": "title",
@@ -336,6 +346,11 @@
             "context": "option",
             "locations": ["src/display/display.ts"],
             "translation": "Feed"
+        },
+        "1hldfmtld6c2u": {
+            "source": "Receive connections on the computer",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Recibir conexiones en el ordenador"
         },
         "1hlrox244dli7": {
             "source": "Do not disturb",
@@ -428,6 +443,11 @@
             "locations": ["src/trait/templated.ts"],
             "translation": "plantilla"
         },
+        "1m7nmyggnpkwo": {
+            "source": "Use your camera",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tu cámara"
+        },
         "1mb3v1cg9ut5o": {
             "source": "has",
             "context": "option",
@@ -471,6 +491,11 @@
             "source": "kept {$field} {$after} over {$before}",
             "locations": ["src/history/line.ts"],
             "translation": "mantuvo {$field} {$after} en lugar de {$before}"
+        },
+        "1oodvbbg07md7": {
+            "source": "Read the folders you choose",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Leer las carpetas que elijas"
         },
         "1orpmuzljq6ln": {
             "source": "Change {$field}",
@@ -541,6 +566,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo restaurar {$objects}"
         },
+        "1rrwqbxdhx6pn": {
+            "source": "Record your screen",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Grabar tu pantalla"
+        },
         "1ru9qbmayqgg8": {
             "source": "Invite",
             "context": "action",
@@ -576,6 +606,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo vincular {$objects}"
         },
+        "1tne4ff534avz": {
+            "source": "Someone has to approve this first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Alguien tiene que aprobar esto primero."
+        },
         "1tvq7mnollipz": {
             "source": "Observe",
             "context": "action",
@@ -587,6 +622,11 @@
             "context": "action",
             "locations": ["src/tag/tag.ts"],
             "translation": "Nueva etiqueta"
+        },
+        "1u6pn16umucv2": {
+            "source": "This does not work here.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esto no funciona aquí."
         },
         "1ubqj6okv0nl3": {
             "source": "{$objects} archived",
@@ -706,6 +746,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Creado: {$objects}"
         },
+        "1zbv7739p8zqo": {
+            "source": "See and change everything that you can.",
+            "locations": ["src/object/description.ts"],
+            "translation": "Ver y cambiar todo lo que tú puedes."
+        },
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
@@ -716,6 +761,11 @@
             "source": "{$objects} reverted",
             "locations": ["src/method/message.ts"],
             "translation": "Revertido: {$objects}"
+        },
+        "219ra1v8f1co4": {
+            "source": "Read and change the folders you choose",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Leer y cambiar las carpetas que elijas"
         },
         "21rvzy23x86z6": {
             "source": "Could not unarchive {$objects}",
@@ -830,6 +880,11 @@
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{entrada de rama}} * {{entradas de rama}}"
         },
+        "26btjre25cg8w": {
+            "source": "Use your Bluetooth devices",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tus dispositivos Bluetooth"
+        },
         "26m8xyr5ld9so": {
             "source": "Changed this week",
             "context": "option",
@@ -846,6 +901,11 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Leer propietario"
+        },
+        "27j4lavwml3t7": {
+            "source": "Fill your screen",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Ocupar toda tu pantalla"
         },
         "27ums1eockki": {
             "source": [".input {$count :number}", ".match $count", "one {{role}}", "* {{roles}}"],
@@ -874,6 +934,11 @@
             "source": "Could not move {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo mover {$objects}"
+        },
+        "299mbtn776hxo": {
+            "source": "Run as a program on the computer",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Ejecutarse como programa en el ordenador"
         },
         "29uik54dnvtcr": {
             "source": "no",
@@ -939,6 +1004,17 @@
             ],
             "locations": ["src/review/review.ts"],
             "translation": ".input {$count :number} .match $count one {{reseña}} * {{reseñas}}"
+        },
+        "2cjw4o8l609o9": {
+            "source": "Review",
+            "context": "action",
+            "locations": ["src/approval/approval.ts"],
+            "translation": "Revisar"
+        },
+        "2crxn2ewradd3": {
+            "source": "Use your microphone",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tu micrófono"
         },
         "2dfbhluchvj9f": {
             "source": "date",
@@ -1167,6 +1243,11 @@
             "locations": ["src/access/request.ts"],
             "translation": "permisos"
         },
+        "2nkbyo5mj04wk": {
+            "source": "{$permission}, where {$condition}",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "{$permission}, donde {$condition}"
+        },
         "2nt5uim6jm0pu": {
             "source": "Delete",
             "context": "action",
@@ -1176,6 +1257,11 @@
                 "src/object/object.ts"
             ],
             "translation": "Eliminar"
+        },
+        "2o8b6fijunez9": {
+            "source": "This is not possible right now.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esto no es posible ahora."
         },
         "2oembkerp001y": {
             "source": "the last 7 days",
@@ -1284,6 +1370,11 @@
             "locations": ["src/access/ask.ts", "src/access/request.ts"],
             "translation": "solicitado por"
         },
+        "2wbw6alf46pqm": {
+            "source": "Connect to any address",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Conectarse a cualquier dirección"
+        },
         "2xnst6zffxit": {
             "source": "Remove tag",
             "context": "action",
@@ -1295,6 +1386,16 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "destino"
+        },
+        "2yqh0a5elro13": {
+            "source": "Place windows on all your screens",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Colocar ventanas en todas tus pantallas"
+        },
+        "2zi396rlr1k1t": {
+            "source": "See the titles of everything that you can see.",
+            "locations": ["src/object/description.ts"],
+            "translation": "Ver los títulos de todo lo que tú ves."
         },
         "2znbd3oskvwmw": {
             "source": "Request access",
@@ -1334,6 +1435,11 @@
             "locations": ["src/trait/snoozable.ts"],
             "translation": "pospuesto"
         },
+        "318la0tpdbkmq": {
+            "source": "Use your input devices, such as game controllers",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tus dispositivos de entrada, como mandos de juego"
+        },
         "31am9ga9u31xm": {
             "source": "Expire",
             "context": "action",
@@ -1349,11 +1455,6 @@
             "source": "{$objects} restored",
             "locations": ["src/method/message.ts"],
             "translation": "Restaurado: {$objects}"
-        },
-        "32be5bbi8ncvq": {
-            "source": "Read and change everything you can here.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Leer y cambiar todo lo que puedes aquí."
         },
         "32dlk3hb0n0ds": {
             "source": [
@@ -1416,6 +1517,11 @@
             "locations": ["src/trait/presentable.ts"],
             "translation": "icono"
         },
+        "35yb5n9u4d3vv": {
+            "source": "{$permission}, across the account",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "{$permission}, en toda la cuenta"
+        },
         "36d39b4djo1l6": {
             "source": "{$repeat} at {$time}",
             "locations": ["src/presentation/value.ts"],
@@ -1447,11 +1553,6 @@
                 "* {{confirmaciones de lectura}}"
             ]
         },
-        "37lp4vyu5zg79": {
-            "source": "Not possible in the current state.",
-            "locations": ["src/error/error.ts"],
-            "translation": "No es posible en el estado actual."
-        },
         "3846ab10hcxrb": {
             "source": "merged a duplicate into {$objects}",
             "locations": ["src/trait/mergeable.ts"],
@@ -1462,6 +1563,11 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Dejar de compartir"
+        },
+        "38r8nv37388gz": {
+            "source": "Use your serial ports",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tus puertos serie"
         },
         "38zv04xhzzb0g": {
             "source": "Communication",
@@ -1501,6 +1607,16 @@
             "locations": ["src/history/line.ts"],
             "translation": "se unió como {$role}"
         },
+        "3bsfnapmzt83n": {
+            "source": "{$permission}, for each person",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "{$permission}, para cada persona"
+        },
+        "3c72t0v73wdxw": {
+            "source": "Keep your screen on",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Mantener tu pantalla encendida"
+        },
         "3cqu7p6gm2u8c": {
             "source": "Use",
             "context": "action",
@@ -1511,6 +1627,11 @@
             "source": "moved {$objects} to trash",
             "locations": ["src/method/message.ts"],
             "translation": "movió {$objects} a la papelera"
+        },
+        "3dlyid15hp4bs": {
+            "source": "Delete the field “{$field}” of all {$objects}",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Eliminar el campo «{$field}» en todo: {$objects}"
         },
         "3e9fss67g8o2r": {
             "source": "bound {$objects}",
@@ -1532,6 +1653,16 @@
             "context": "label",
             "locations": ["src/trait/suspendable.ts"],
             "translation": "suspendido"
+        },
+        "3f1knjhct0xsu": {
+            "source": "{$permission}, everywhere in Destack",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "{$permission}, en todo Destack"
+        },
+        "3f9334ugcpkat": {
+            "source": "Read the environment variable {$p0}",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Leer la variable de entorno {$p0}"
         },
         "3fggkahcyi79c": {
             "source": "is none of",
@@ -1565,6 +1696,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ayer"
+        },
+        "3g7tn4mlbybbk": {
+            "source": "Use your USB devices",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tus dispositivos USB"
         },
         "3gz42w00ukj8h": {
             "source": "Could not create {$objects}",
@@ -1753,6 +1889,11 @@
             "locations": ["src/trait/snoozable.ts"],
             "translation": "Posponer"
         },
+        "3ou4ppfmr255w": {
+            "source": "Convert the field “{$field}” of all {$objects}, which can lose values",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Convertir el campo «{$field}» en todo, lo que puede perder valores: {$objects}"
+        },
         "3p0fmkarknpsz": {
             "source": "Set status",
             "context": "action",
@@ -1785,6 +1926,11 @@
             "locations": ["src/presence/presence.ts"],
             "translation": ".input {$count :number} .match $count one {{presencia}} * {{presencias}}"
         },
+        "3r0g2cpjyjkw5": {
+            "source": "Something stopped in your browser. Reload the page.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Algo se detuvo en tu navegador. Recarga la página."
+        },
         "3r6x8dabawnn3": {
             "source": "does not contain",
             "locations": ["src/filter/comparison.ts"],
@@ -1794,6 +1940,11 @@
             "source": "separated a duplicate from {$objects}",
             "locations": ["src/trait/mergeable.ts"],
             "translation": "separó un duplicado de {$objects}"
+        },
+        "3rt66k8nvx7g1": {
+            "source": "You cannot undo this change.",
+            "locations": ["src/error/error.ts"],
+            "translation": "No puedes deshacer este cambio."
         },
         "3sdrqb46y2u7p": {
             "source": "Deleted, or no longer shared with you.",
@@ -1805,6 +1956,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "{$title} no puede pasar de {$from} a {$to}."
         },
+        "3t3n7rofx9bod": {
+            "source": "Use your MIDI devices",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tus dispositivos MIDI"
+        },
         "3t99dpup2y5do": {
             "source": "Move",
             "context": "action",
@@ -1815,6 +1971,11 @@
             "source": "Delete {$objects} forever?",
             "locations": ["src/method/message.ts"],
             "translation": "¿Eliminar {$objects} definitivamente?"
+        },
+        "3u0esjkdlkexb": {
+            "source": "{$permission}, in the home space",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "{$permission}, en el espacio de inicio"
         },
         "3u7p40gpq6vv4": {
             "source": "Someone else changed this at the same time. Try again.",
@@ -1832,11 +1993,6 @@
             "context": "label",
             "locations": ["src/trait/mergeable.ts"],
             "translation": "valores que tomar"
-        },
-        "3vrd3zeof8vm6": {
-            "source": "The database in your browser stopped. Load the page again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "La base de datos de tu navegador se detuvo. Vuelve a cargar la página."
         },
         "3vz7l7mkpnnj2": {
             "source": "Sync again",
@@ -1866,6 +2022,11 @@
             "context": "action",
             "locations": ["src/branch/object.ts", "src/trait/trashable.ts"],
             "translation": "Descartar"
+        },
+        "54qfk4hbgdiw": {
+            "source": "Run the command {$p0}",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Ejecutar el comando {$p0}"
         },
         "58wrf1enb7z3": {
             "source": "Check",
@@ -1930,6 +2091,12 @@
             "locations": ["src/presentation/stored.ts"],
             "translation": ".input {$count :number} .match $count one {{diseño}} * {{diseños}}"
         },
+        "7nfsrjzw6it5": {
+            "source": "Someone",
+            "context": "label",
+            "locations": ["src/approval/approval.handler.ts"],
+            "translation": "Alguien"
+        },
         "82d1u6e4k0ep": {
             "source": "created",
             "context": "label",
@@ -1957,11 +2124,21 @@
             "locations": ["src/access/role.ts"],
             "translation": "Declarar"
         },
+        "93y49yd7aula": {
+            "source": "Use your virtual and augmented reality devices",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Usar tus dispositivos de realidad virtual y aumentada"
+        },
         "98jouda88jdp": {
             "source": "Archive",
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Archivar"
+        },
+        "9kf4nu7h7ywf": {
+            "source": "See the fonts on your device",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Ver las fuentes de tu dispositivo"
         },
         "9xngxifrnxtp": {
             "source": "Checkbox",
@@ -2152,11 +2329,6 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Aprobar plan"
         },
-        "jozjdgmtz0zs": {
-            "source": "The action does not apply here.",
-            "locations": ["src/error/error.ts"],
-            "translation": "La acción no aplica aquí."
-        },
         "k78i5xinzc4e": {
             "source": "Everyone with access above",
             "context": "option",
@@ -2174,10 +2346,11 @@
             "locations": ["src/trait/shareable.ts"],
             "translation": "Ver quién tiene acceso y quién está invitado"
         },
-        "l2d4hz2ynpd1": {
-            "source": "See the titles of everything you can read here.",
-            "locations": ["src/object/description.ts"],
-            "translation": "Ver los títulos de todo lo que puedes leer aquí."
+        "l8zdpvrq6wps": {
+            "source": "anonymous",
+            "context": "label",
+            "locations": ["src/presentation/heading.ts"],
+            "translation": "anónimo"
         },
         "lft0lfjvnzoo": {
             "source": "Rebuild",
@@ -2196,6 +2369,12 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "campo de texto"
+        },
+        "n394p9fnxt9x": {
+            "source": "anyone",
+            "context": "label",
+            "locations": ["src/presentation/heading.ts"],
+            "translation": "cualquiera"
         },
         "n4yigz6abnxu": {
             "source": "{$objects}: {$state}",
@@ -2246,6 +2425,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "Añadir {$type}"
         },
+        "p7952sshsog4": {
+            "source": "See your location",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Ver tu ubicación"
+        },
         "pca5o75ibs7r": {
             "source": "Version history",
             "context": "action",
@@ -2263,11 +2447,6 @@
             "context": "label",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "verificado hasta"
-        },
-        "qvboxas7e29k": {
-            "source": "Undo is not possible for this change.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Este cambio no se puede deshacer."
         },
         "rd91b4ebrf87": {
             "source": "commenter",
@@ -2325,6 +2504,11 @@
             "locations": ["src/trait/orderable.ts"],
             "translation": "después de"
         },
+        "u1mnw3vzagzd": {
+            "source": "Delete all {$objects}",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Eliminar todo: {$objects}"
+        },
         "udjcxby5ke5p": {
             "source": "today",
             "context": "option",
@@ -2357,11 +2541,6 @@
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{cada minuto}} * {{cada {$count} minutos}}"
         },
-        "wg49hhc3mhzr": {
-            "source": "Approval is required first.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Primero se necesita una aprobación."
-        },
         "xhrgswlvu3yu": {
             "source": "Could not change the state of {$objects}",
             "locations": ["src/method/message.ts"],
@@ -2372,6 +2551,11 @@
             "context": "label",
             "locations": ["src/tag/tagging.ts"],
             "translation": "etiqueta"
+        },
+        "yf9vpfj4zbw4": {
+            "source": "Read your clipboard",
+            "locations": ["src/presentation/step.ts"],
+            "translation": "Leer tu portapapeles"
         },
         "ylqm2v57myqz": {
             "source": "is on or after",
