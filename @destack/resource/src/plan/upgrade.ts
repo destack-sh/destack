@@ -52,7 +52,7 @@ function planUpgrade(
     // pair the releases' declarations by kind and name
     const remaining = new Map(history.declarations.map((entry) => [key(entry), entry]));
 
-    // add new declarations and compare kept ones
+    // add new declarations and compare those their kinds compare
     const plans: (() => Plan)[] = [];
     for (const declaration of declarations) {
         const previous = remaining.get(key(declaration));
@@ -64,8 +64,8 @@ function planUpgrade(
             const step = { action: "create", target: key(declaration), risk: "safe" } as const;
             plans.push(() => ({ steps: [{ ...step, detail: `add ${declaration.kind}` }] }));
         }
-        // compare a kept declaration its kind compares
-        else if (comparison !== undefined) {
+        // plan the changes its kind compares
+        if (comparison !== undefined) {
             plans.push(() => comparison);
         }
     }
