@@ -138,6 +138,7 @@ destack self update
 ```
 
 The updater verifies every download against the feed before it stages it.
+Activation verifies the staged files again, and keeps the version before it.
 
 ```ts excerpt src/update/updater.ts
 /** A locked update session for one installed Destack distribution. */

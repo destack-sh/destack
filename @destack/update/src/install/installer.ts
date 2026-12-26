@@ -221,6 +221,19 @@ export class Installer {
         );
     }
 
+    /** Remove every version but some, with what an interrupted staging left. */
+    async prune(releases: readonly Release[]): Promise<void> {
+        // remove each entry of no release given
+        const { files } = this.environment;
+        const names = new Set(releases.map(({ directory }) => directory));
+        const versions = join(this.directory, "versions");
+        for (const entry of await files.readDirectory(versions)) {
+            if (!names.has(entry.name)) {
+                await files.remove(join(versions, entry.name), { recursive: true });
+            }
+        }
+    }
+
     /** Record activation before replacing application files so interrupted updates can resume. */
     async activate(
         installed: InstalledRelease,

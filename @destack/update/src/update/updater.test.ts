@@ -461,6 +461,71 @@ async function kept({ options, environment, target }: TestUpdate): Promise<strin
     return [await list("versions"), await list("update/downloads")];
 }
 
+test.skipIf(testHost().host.os === "win32")("keep one earlier version", async () => {
+    // install a release, and leave what earlier updaters left beside a file of the person
+    await using repository = await TestUpdate.open(
+        fixture,
+        rootKeys,
+        "2026.9.1",
+        TestUpdate.world(),
+    );
+    const { options, environment, target } = repository;
+    const { files } = environment;
+    await advance(repository);
+    const left = ["versions/.install-left", `versions/2026.8.1-${target}`, "update/downloads/left"];
+    for (const path of left) {
+        await files.mkdir(join(options.directory, path));
+        await files.writeTextFile(join(options.directory, path, "file"), "left");
+    }
+    const beside = join(repository.directory, "beside");
+    await files.writeTextFile(beside, "mine");
+
+    // update three times, reading what lies there after each
+    const after: string[][][] = [];
+    for (const [revision, version] of [
+        [2, "2026.9.2"],
+        [3, "2026.9.3"],
+        [4, "2026.9.4"],
+    ] as const) {
+        await publish(repository, revision, version);
+        await advance(repository);
+        after.push(await kept(repository));
+    }
+
+    expect({ after, beside: await files.readTextFile(beside) }).toEqual({
+        after: [
+            [["2026.9.1", "2026.9.2"], []],
+            [["2026.9.2", "2026.9.3"], []],
+            [["2026.9.3", "2026.9.4"], []],
+        ],
+        beside: "mine",
+    });
+});
+
+test.skipIf(testHost().host.os === "win32")("keep the running version", async () => {
+    // update twice while the machine still runs the first version
+    await using repository = await TestUpdate.open(
+        fixture,
+        rootKeys,
+        "2026.9.1",
+        TestUpdate.world(),
+    );
+    await advance(repository);
+    await publish(repository, 2, "2026.9.2");
+    await advance(repository, "2026.9.1");
+    await publish(repository, 3, "2026.9.3");
+    await advance(repository, "2026.9.1");
+
+    // remove it once the machine runs the last one
+    const running = await kept(repository);
+    await publish(repository, 4, "2026.9.4");
+    await advance(repository, "2026.9.3");
+    expect([running, await kept(repository)]).toEqual([
+        [["2026.9.1", "2026.9.2", "2026.9.3"], []],
+        [["2026.9.3", "2026.9.4"], []],
+    ]);
+});
+
 test.skipIf(testHost().host.os === "win32")("update again after a broken one", async () => {
     // install a release, and stage the next
     await using repository = await TestUpdate.open(

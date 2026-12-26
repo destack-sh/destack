@@ -255,8 +255,19 @@ export class Updater implements AsyncDisposable {
             this.options.application,
             this.options.applicationIdentifier,
         );
+        await this.#clean([release, current?.release, this.options.current]);
 
         return installed;
+    }
+
+    /** Remove the downloads and all but some versions, reporting a failure without the update's. */
+    async #clean(releases: readonly (Release | undefined)[]): Promise<void> {
+        try {
+            await this.repository.clear();
+            await this.installer.prune(releases.filter((each) => each !== undefined));
+        } catch (error) {
+            this.#scope.captureException(error);
+        }
     }
 
     /** Run a staged release's executable to check its version, in a span. */

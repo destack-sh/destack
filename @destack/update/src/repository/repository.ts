@@ -283,6 +283,16 @@ export class UpdateRepository {
     async discard(download: Download): Promise<void> {
         await this.environment.files.remove(download.directory, { recursive: true, force: true });
     }
+
+    /** Remove every checked-out download, keeping the signed manifests. */
+    async clear(): Promise<void> {
+        const { files } = this.environment;
+        for (const entry of await files.readDirectory(this.downloads)) {
+            if (entry.kind === "directory") {
+                await files.remove(join(this.downloads, entry.name), { recursive: true });
+            }
+        }
+    }
 }
 
 /** Write a private file that does not exist yet, reporting whether it wrote one. */
