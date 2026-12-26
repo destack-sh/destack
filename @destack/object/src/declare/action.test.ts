@@ -1837,16 +1837,23 @@ test("title a transition by the state it enters", () => {
     // title the entered state, or use its stored name, isolated in the sentence
     const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
     const titled = [
-        step.actionTitle("finish", [{ id: "step-1", state: "todo" }]),
-        step.actionTitle("reopen", [{ id: "step-1", state: "done" }]),
-        step.actionTitle("finish", [{ id: "step-1", state: "done" }]),
-        ticket.actionTitle("finish", [{ id: "ticket-1", state: "todo" }]),
+        step.actionTitle("finish"),
+        step.actionTitle("reopen"),
+        ticket.actionTitle("finish"),
     ].map((title) => (title === undefined ? undefined : localization.render(title)));
     expect(titled).toEqual([
         "Move to \u2068Done\u2069",
         "Move to \u2068To do\u2069",
-        undefined,
         "Move to \u2068done\u2069",
+    ]);
+
+    // allow each transition from the states it leaves alone
+    const allowed = ["finish", "reopen"].map((name) =>
+        ["todo", "done"].map((state) => step.meets(name, { id: "step-1", state }, 0)),
+    );
+    expect(allowed).toEqual([
+        [true, false],
+        [false, true],
     ]);
 
     // read the state each transition moves to by its title, or its stored name

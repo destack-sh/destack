@@ -5921,7 +5921,8 @@ export class ObjectStore {
             );
         }
         if (target !== undefined) {
-            object.refuseBlocked(method, target, context.now);
+            const measures = await context.measures(targetId);
+            object.refuseBlocked(method, target, measures, context.now);
         }
 
         return target;

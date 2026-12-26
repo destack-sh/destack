@@ -64,6 +64,8 @@ import {
     inArray,
     DatabaseError,
     Key,
+    Namespace,
+    Predicate,
     type Row,
     type RowImage,
     type Select,
@@ -1640,7 +1642,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Refuse a method an object's phase does not take, but the package's own. */
-    refuseBlocked(method: Method, target: Row, at: number): void {
+    refuseBlocked(method: Method, target: Row, measures: JsonObject, at: number): void {
         // read the target's phase, and whether the package's own method calls
         const kind = this.name;
         const isOwn = method.visibility === "package";
@@ -1656,12 +1658,32 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw this.refusal(schema.string().parse(target["id"]), phase);
         }
         // refuse a target outside the method's condition
-        else if (this.derived.matchers().get(method)?.(Table.json(this.table, target)) === false) {
+        const matcher = this.derived.matchers().get(method);
+        if (matcher?.({ ...Table.json(this.table, target), ...measures }) === false) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot change ${kind}: does not meet the condition of the method`,
             );
         }
+    }
+
+    /** Resolve a method's condition on the type's columns and rollups. */
+    #conditionOf(method: Method): Predicate {
+        const fields = Namespace.fields(this.table, { extras: this.rollups });
+
+        return Condition.resolve(this.table[TABLE].condition(method.where ?? {}), fields);
+    }
+
+    /** List the rollups a method's condition compares. */
+    measuresOf(method: Method): string[] {
+        // skip a type without rollups, and a method without a condition
+        const names = Object.keys(this.rollups);
+        if (method.where === undefined || names.length === 0) {
+            return [];
+        }
+        const compared = Predicate.fields(this.#conditionOf(method));
+
+        return names.filter((name) => compared.has(name));
     }
 
     /** Compile each method's condition once, refusing a variable, which a target lacks. */
@@ -1675,7 +1697,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     : [
                           [
                               method,
-                              Condition.matcher(method.where, this.table, refuseVariable),
+                              Condition.matcher(method.where, this.table, refuseVariable, {
+                                  extras: this.rollups,
+                              }),
                           ] as const,
                       ];
             }),
@@ -3539,7 +3563,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const updates = this.derived.setterMethods();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
-            const title = this.actionTitle(name, rows);
+            const title = this.actionTitle(name);
 
             return isCovered(name) ||
                 this.#isSetterCovered(name, updates) ||
@@ -4223,23 +4247,35 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return isParented && created.every(([name]) => keyed.has(name));
     }
 
-    /** Report whether a method runs on an object as it is at a time, by its phase. */
-    #runsOn(name: string, row: JsonObject, at: number): boolean {
+    /** Report whether an object's phase, state and fields allow a method at a time. */
+    meets(name: string, row: JsonObject, at: number): boolean {
         // allow the method in the object's phase
-        const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
         const method = this.method(name);
         const isFit = this.lifecycle.allows(method, this.lifecycle.phase(row, at));
 
         // run only on objects that meet the method's condition
-        const matcher = this.derived.matchers().get(method);
-        const isMet = matcher === undefined || matcher(row);
+        const isMet = this.derived.matchers().get(method)?.(row) !== false;
+
+        // run a transition only from the states it leaves
+        const isLeft =
+            method.kind !== "transition" ||
+            Object.entries(this.fields).some(
+                ([field, { machine }]) =>
+                    machine?.transitions[name]?.from.some((state) => state === row[field]) === true,
+            );
+
+        return isFit && isMet && isLeft;
+    }
+
+    /** Report whether a method runs on an object as it is at a time, by its phase and manager. */
+    #runsOn(name: string, row: JsonObject, at: number): boolean {
+        const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
 
         // detach and attach only what a declaration manages
         const isDetached = MANAGED_METHODS[name];
 
         return (
-            isFit &&
-            isMet &&
+            this.meets(name, row, at) &&
             this.isChangeable(row, { method: name }) &&
             (isDetached === undefined ||
                 (isSet("managerInstallationId") && isDetached === isSet("detachedAt")))
@@ -4298,27 +4334,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Title a method people run on objects, absent for one they do not run from a list. */
-    actionTitle(name: string, rows: readonly JsonObject[]): Message | undefined {
+    actionTitle(name: string): Message | undefined {
         // title a transition by the state it enters
         const method = this.method(name);
-        const machine = Object.entries(this.fields).find(
-            ([, field]) => field.machine?.transitions[name] !== undefined,
-        );
-        const transition = machine?.[1].machine?.transitions[name];
         if (method.kind === "transition") {
-            const state = machine?.[0];
-            const isLeft =
-                state !== undefined &&
-                rows.every((row) => {
-                    const value = row[state];
-
-                    return typeof value === "string" && transition?.from.includes(value) === true;
-                });
-
-            // read the state it moves to
             const to = this.transition(name)?.to;
 
-            return to !== undefined && isLeft ? t`Move to ${to}` : undefined;
+            return to === undefined ? undefined : t`Move to ${to}`;
         }
 
         // leave separating a duplicate to undo and its restoration
@@ -6330,9 +6352,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             declared.validate?.(type);
 
-            // require the columns a method's condition reads
-            if (declared.where !== undefined) {
-                Condition.render(type.table[TABLE].condition(declared.where), type.table);
+            // require the fields a method's condition compares, rollups among them
+            const [related] = Predicate.relations(type.#conditionOf(declared));
+            if (related !== undefined) {
+                throw new TypeError(
+                    `object '${type.name}' does not have a field '${related.via}', which a method's condition compares`,
+                );
             }
 
             // require the unique key a method finds its object by
