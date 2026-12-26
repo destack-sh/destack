@@ -829,6 +829,16 @@ export class Log {
         return entries;
     }
 
+    /** Read the time of the last entry up to a position, absent once compacted. */
+    async time({ sequence }: LogPosition): Promise<number | undefined> {
+        const [row] = await this.database.all(sql`
+            SELECT changed_at AS "changedAt" FROM ${sql.relation(LOG)}
+            WHERE sequence <= ${sequence} ORDER BY sequence DESC LIMIT 1
+        `);
+
+        return row === undefined ? undefined : LogColumn.integer(row["changedAt"]);
+    }
+
     /** Read the open transaction's own changes after a log id, in write order. */
     async readTransaction<Definition extends Table>(
         selection: TransactionSelection<Definition>,
