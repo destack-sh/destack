@@ -73,7 +73,6 @@ export const AccessError = defineErrorFamily({
         INVITATION_DENIED: { description: t`The invitation expired.` },
         INVITATION_SUBJECT_DENIED: {},
         LINK_SECRET_DENIED: { description: t`The link is wrong or out of date.` },
-        MANAGER_DENIED: {},
         OWNER_DENIED: { description: t`Only an owner can do this.` },
         PERMISSION_DENIED: { data: Denial, description: t`You do not have access to do this.` },
         ROLE_SUBJECT_DENIED: {},

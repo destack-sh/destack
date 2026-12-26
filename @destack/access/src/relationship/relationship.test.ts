@@ -1,6 +1,7 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { type ObjectReference, Scope, Subject } from "@destack/sync";
-import { nth, present, schema } from "@destack/schema";
+import { PackageId } from "@destack/package";
+import { present, schema } from "@destack/schema";
 import { asc, eq } from "@destack/db";
 import {
     principal,
@@ -11,7 +12,6 @@ import {
     accessRelationship,
     Authorization,
     Invitation,
-    Manager,
     type RelationshipRequest,
     Relationship,
 } from "../index.ts";
@@ -313,25 +313,11 @@ test("keep required relationships", async () => {
         asAlice((authorization) => Relationship.revoke(object, alice.id, authorization)),
     );
 
-    // refuse a root that would lapse, and replacing alice's roots with none
+    // refuse a root that would lapse
     const lapsing = await refusal(
         asAlice((authorization) =>
             Relationship.grant(
                 { ...root(fixture.bob.subject), expiresAt: fixture.alice.now + 60_000 },
-                authorization,
-            ),
-        ),
-    );
-    const emptied = await refusal(
-        asAlice((authorization) =>
-            Relationship.replace(
-                {
-                    scope: object.scope,
-                    objects: [account.typeReference],
-                    relation: "root",
-                    subject: fixture.alice.subject,
-                },
-                [],
                 authorization,
             ),
         ),
@@ -353,19 +339,17 @@ test("keep required relationships", async () => {
         .select({ subjectId: accessRelationship.subjectId })
         .from(accessRelationship)
         .where(eq(accessRelationship.relation, "root"));
-    const last = [
-        "PRECONDITION_FAILED",
-        "RELATIONSHIP_BLOCKED",
-        "cannot remove 'root' of account 'account-1': the last one",
-    ];
-    expect({ refused, lapsing, emptied, named, roots }).toEqual({
-        refused: last,
+    expect({ refused, lapsing, named, roots }).toEqual({
+        refused: [
+            "PRECONDITION_FAILED",
+            "RELATIONSHIP_BLOCKED",
+            "cannot remove 'root' of account 'account-1': the last one",
+        ],
         lapsing: [
             "BAD_REQUEST",
             "RELATIONSHIP_EXPIRY_INVALID",
             "relationship expiry is invalid: a required relationship cannot expire",
         ],
-        emptied: last,
         named: [
             "BAD_REQUEST",
             "RELATIONSHIP_INVALID",
@@ -428,178 +412,124 @@ test("refuse relating to another's object under one's own scope", async () => {
     ]);
 });
 
-test("replace a subject's relationships", async () => {
-    // open the fixture, where bob edits node b
+test("declare a subject's relationships beside granted ones", async () => {
+    // open the fixture, where bob edits node b and alice is the owner of every node
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
     const worker = principal.installation.reference("personal", "worker");
-    const selection = {
-        scope: "personal",
-        objects: [{ packageId: node.definition.packageId, type: node.name }],
-        relation: "editor",
-        subject: worker,
+    const stack = {
+        installationId: schema
+            .identifier("installation")
+            .parse("installation-01996ab0-0000-7000-8000-000000000001"),
+        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-000000000002"),
     };
-    const first = node.reference("personal", "a");
-    const second = node.reference("personal", "b");
-    const third = node.reference("personal", "c");
-    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
+    const as = <Value>(
+        caller: AccessContext,
+        call: (authorization: Authorization) => Promise<Value>,
+    ) =>
         Authorization.run(
             fixture.authorizer,
             fixture.database,
-            () => fixture.alice,
+            () => caller,
             fixture.environment,
             call,
         );
-    const wanting = (...objects: ObjectReference[]) =>
-        objects.map((object) => ({ object, relation: "editor", subject: worker }));
-    const related = async () =>
-        (
-            await fixture.database
-                .select({
-                    objectId: accessRelationship.objectId,
-                    subjectId: accessRelationship.subjectId,
-                })
-                .from(accessRelationship)
-                .where(eq(accessRelationship.relation, "editor"))
-                .orderBy(asc(accessRelationship.objectId), asc(accessRelationship.subjectId))
-        ).map((row) => `${row.objectId}:${row.subjectId}`);
+    const declare = (ids: readonly string[], caller = fixture.alice) =>
+        as(caller, (authorization) =>
+            Relationship.declare(
+                {
+                    scope: "personal",
+                    type: node.typeReference,
+                    ids,
+                    relation: "editor",
+                    subject: worker,
+                    stack,
+                },
+                authorization,
+            ),
+        );
+    const related = async () => {
+        const rows = await fixture.database
+            .select()
+            .from(accessRelationship)
+            .where(eq(accessRelationship.relation, "editor"))
+            .orderBy(asc(accessRelationship.objectId), asc(accessRelationship.subjectId));
 
-    // relate the worker to a and b next to bob's grant
-    await owner((authorization) =>
-        Relationship.replace(selection, wanting(first, second), authorization),
+        return rows.map(({ id, objectId, subjectId, managerName, expiresAt }) => ({
+            id,
+            expiresAt,
+            name: `${objectId}:${subjectId}`,
+            manager: managerName,
+        }));
+    };
+    const listed = async () =>
+        (await related()).map(({ name, manager, expiresAt }) => [name, manager, expiresAt]);
+
+    // grant c at runtime, then declare a and b
+    await as(fixture.alice, (authorization) =>
+        Relationship.grant(
+            {
+                object: node.reference("personal", "c"),
+                relation: "editor",
+                subject: worker,
+                expiresAt: fixture.alice.now + 60_000,
+            },
+            authorization,
+        ),
     );
-    expect(await related()).toEqual(["a:worker", "b:bob", "b:worker"]);
+    await declare(["a", "b"]);
+    const declared = await listed();
 
-    // move the worker from a to c without touching b's relationship or bob's grant
-    const [stored] = await fixture.database
-        .select({ id: accessRelationship.id })
-        .from(accessRelationship)
-        .where(eq(accessRelationship.objectId, "b"))
-        .orderBy(asc(accessRelationship.subjectId))
-        .limit(1)
-        .offset(1);
-    if (stored === undefined) {
-        throw new Error("node b has no worker relationship");
-    }
-    await owner((authorization) =>
-        Relationship.replace(selection, wanting(second, third), authorization),
-    );
-    const [unchanged] = await fixture.database
-        .select({ id: accessRelationship.id })
-        .from(accessRelationship)
-        .where(eq(accessRelationship.id, stored.id));
-    expect([await related(), unchanged]).toEqual([["b:bob", "b:worker", "c:worker"], stored]);
+    // declare b alone, leaving its relationship and the granted ones as they are
+    const before = await related();
+    await declare(["b"]);
+    const moved = await related();
+    expect({ declared, moved }).toEqual({
+        declared: [
+            ["a:worker", "editor/node/a", null],
+            ["b:bob", null, null],
+            ["b:worker", "editor/node/b", null],
+            ["c:worker", null, fixture.alice.now + 60_000],
+        ],
+        moved: before.slice(1),
+    });
 
-    // remove every relationship of the worker
-    await owner((authorization) => Relationship.replace(selection, wanting(), authorization));
-    expect(await related()).toEqual(["b:bob"]);
-
-    // refuse bob, who edits b without sharing it
-    expect(
-        await refusal(
-            Authorization.run(
-                fixture.authorizer,
-                fixture.database,
-                () => fixture.bob,
-                fixture.environment,
-                (authorization) => Relationship.replace(selection, wanting(second), authorization),
+    // refuse alice revoking a declared relationship herself
+    const [, stored] = moved;
+    const revoked = await refusal(
+        as(fixture.alice, (authorization) =>
+            Relationship.revoke(
+                node.reference("personal", "b"),
+                present(stored, "the declared relationship").id,
+                authorization,
             ),
         ),
-    ).toEqual([
-        "FORBIDDEN",
-        "PERMISSION_DENIED",
-        "permission 'node.manage' is forbidden: user 'universe/bob' cannot manage node 'personal/b'",
-    ]);
-});
+    );
 
-test("store declared relationships", async () => {
-    // open the fixture, where alice is the owner of every node
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(
-            fixture.authorizer,
-            fixture.database,
-            () => fixture.alice,
-            fixture.environment,
-            call,
-        );
-    const manager = Manager.schema.parse({
-        installationId: "installation-01996ab0-0000-7000-8000-000000000001",
-        packageId: "package-01996ab0-0000-7000-8000-000000000002",
-        name: "editor",
-    });
-    const declaring = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        owner((authorization) => call(authorization.applying(manager)));
-    const selection = { scope: "personal" };
-    const managed = async () =>
-        (
-            await fixture.database
-                .select({ id: accessRelationship.id, objectId: accessRelationship.objectId })
-                .from(accessRelationship)
-                .where(eq(accessRelationship.managerName, "editor"))
-        ).map((row) => [row.objectId, row.id] as const);
-
-    // store carol's managed grant on a twice under the same identifier
-    await declaring((authorization) =>
-        Relationship.replace(selection, [carolEditing("a")], authorization),
-    );
-    const first = await managed();
-    await declaring((authorization) =>
-        Relationship.replace(selection, [carolEditing("a")], authorization),
-    );
-    expect([first.length, nth(first, 0)[0], await managed()]).toEqual([1, "a", first]);
-
-    // refuse alice and another declaration of the package revoking the managed grant, and move it through its declaration
-    const id = nth(nth(first, 0), 1);
-    const revoke = (authorization: Authorization) =>
-        Relationship.revoke(node.reference("personal", "a"), id, authorization);
-    const other = { ...manager, name: "viewer" };
-    const refused = [
-        await refusal(owner(revoke)),
-        await refusal(owner((authorization) => revoke(authorization.applying(other)))),
-    ];
-    await declaring((authorization) =>
-        Relationship.replace(selection, [carolEditing("c")], authorization),
-    );
-    const moved = await managed();
-
-    // release the grant as its stack does, then keep it through the declaration's next replace and let alice revoke it
-    const [, released] = present(moved[0], "the moved grant");
-    await fixture.database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(accessRelationship)
-                .set({ detachedAt: 1 })
-                .where(eq(accessRelationship.id, released)),
-    );
-    await declaring((authorization) => Relationship.replace(selection, [], authorization));
-    const kept = await managed();
-    const revoked = await refusal(
-        owner((authorization) =>
-            Relationship.revoke(node.reference("personal", "c"), released, authorization),
-        ),
-    );
-    const message = "cannot change 'relationship': managed by its declaration, so detach it first";
-    expect({ refused, moved: moved.map(([objectId]) => objectId), kept, revoked }).toEqual({
-        refused: [
-            ["PRECONDITION_FAILED", "DECLARATION_BLOCKED", message],
-            ["PRECONDITION_FAILED", "DECLARATION_BLOCKED", message],
+    // declare the granted c, then nothing, and refuse bob declaring what he may not share
+    await declare(["c"]);
+    const taken = await listed();
+    await declare([]);
+    const dropped = await listed();
+    const denied = await refusal(declare(["b"], fixture.bob));
+    expect({ revoked, taken, dropped, denied }).toEqual({
+        revoked: [
+            "PRECONDITION_FAILED",
+            "DECLARATION_BLOCKED",
+            "cannot change 'relationship': managed by its declaration, so detach it first",
         ],
-        moved: ["c"],
-        kept: moved,
-        revoked: "done",
+        taken: [
+            ["b:bob", null, null],
+            ["c:worker", "editor/node/c", null],
+        ],
+        dropped: [["b:bob", null, null]],
+        denied: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            "permission 'node.manage' is forbidden: user 'universe/bob' cannot manage node 'personal/b'",
+        ],
     });
 });
-
-/** Request carol's editing of one personal node. */
-function carolEditing(id: string): RelationshipRequest {
-    return {
-        object: node.reference("personal", id),
-        relation: "editor",
-        subject: principal.user.reference("universe", "carol"),
-    };
-}
 
 /** Write the refusal of bob administering an account. */
 function denial(object: string): string[] {

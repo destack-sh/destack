@@ -3,7 +3,6 @@ import {
     Table,
     sql,
     type Comparable,
-    type Condition,
     type SQL,
     type RecordImage,
     type SelectRecord,
@@ -12,7 +11,7 @@ import {
 import { accessRole, OWNER_ROLE } from "../role/table.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import { ObjectReference, type ObjectTypeReference, AccessName, Subject } from "@destack/sync";
-import type { Transaction, Snapshot } from "@destack/db/database";
+import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
 import { LinkSecret } from "./link.ts";
 import { Manager } from "../manager/manager.ts";
@@ -566,43 +565,63 @@ export const Relationship = {
         });
     },
 
-    /** Replace a selection's relationships with exactly the wanted ones, as the caller may. */
-    replace(
-        selection: RelationshipSelection,
-        wanted: readonly RelationshipRequest[],
-        authorization: Authorization,
-    ): Promise<void> {
-        return authorization.trace("relationship.replace", async () => {
+    /** Relate a subject to exactly the declared objects, leaving its other relationships. */
+    declare(declaration: RelationshipDeclaration, authorization: Authorization): Promise<void> {
+        return authorization.trace("relationship.declare", async () => {
             await authorization.transaction.savepoint(async () => {
-                // read the relationships the selection covers
-                const related = (
-                    await readSelected(authorization.transaction, selection, authorization.manager)
-                ).map((row) => ({
-                    row,
-                    relationship: Relationship.decode(row),
-                }));
+                // read the subject's relationships
+                const { scope, type, ids, relation, subject, stack } = declaration;
+                const rows = await authorization.transaction.read(accessRelationship).findMany({
+                    where: {
+                        scope,
+                        object: { packageId: type.packageId, type: type.type },
+                        relation,
+                        subject,
+                    },
+                });
+                const managerOf = (id: string): Manager => ({
+                    ...stack,
+                    name: `${relation}/${type.type}/${id}`,
+                });
 
-                // refuse a replacement that leaves an object without a required relationship
-                const missing = new Map(wanted.map((request) => [identity(request), request]));
-                const stale = related.filter(
-                    ({ relationship }) => !missing.delete(identity(relationship)),
-                );
-                await requireReplaced(authorization, stale, [...missing.values()]);
-
-                // revoke the relationships no longer wanted
-                for (const { row, relationship } of stale) {
-                    await authorization.authorizeRevoke(relationship, row);
-                    await authorization.transaction.write({
-                        table: accessRelationship,
-                        before: row,
-                        after: null,
-                    });
+                // revoke the declared ones no longer wanted
+                const wanted = new Set(ids);
+                for (const row of rows) {
+                    const manager = managerOf(row.object.id);
+                    if (!wanted.has(row.object.id) && Manager.manages(row, manager)) {
+                        await Relationship.revoke(
+                            row.object,
+                            row.id,
+                            authorization.applying(manager),
+                        );
+                    }
                 }
 
-                // grant the wanted relationships missing
-                for (const request of missing.values()) {
-                    const scope = await authorization.authorizeGrant(request);
-                    await Relationship.create(request, scope, authorization);
+                // grant the missing ones and manage the ones granted before
+                for (const id of wanted) {
+                    const manager = managerOf(id);
+                    const applying = authorization.applying(manager);
+                    const object = { ...type, scope, id };
+                    const row = rows.find((each) => each.object.id === id);
+                    // grant a missing one
+                    if (row === undefined) {
+                        await Relationship.grant({ object, relation, subject }, applying);
+                    }
+                    // manage one granted before, for as long as it is declared
+                    else if (!Manager.manages(row, manager)) {
+                        await applying.authorizeRevoke(Relationship.decode(row), row);
+                        await authorization.transaction.write({
+                            table: accessRelationship,
+                            before: row,
+                            after: {
+                                ...row,
+                                ...Manager.values(manager),
+                                expiresAt: null,
+                                updatedAt: authorization.context().now,
+                                revision: row.revision + 1,
+                            },
+                        });
+                    }
                 }
             });
         });
@@ -655,31 +674,20 @@ export const Relationship = {
     },
 };
 
-/** The relationships of a scope that `Relationship.replace` covers. */
-export type RelationshipSelection = {
+/** The objects of a type a stack relates a subject to through a relation. */
+export interface RelationshipDeclaration {
     /** The scope the relationships live in. */
     readonly scope: string;
-} & (
-    | {
-          /** The object types the selection covers. */
-          readonly objects: readonly ObjectTypeReference[];
-          /** The declared relation. */
-          readonly relation: string;
-          /** The subject of the relationships. */
-          readonly subject: Subject;
-      }
-    | Record<never, never>
-);
-
-/** Identify a relationship by its object, relation or role, subject, expiry and link secret. */
-function identity(relationship: RelationshipRequest | Relationship): string {
-    return JSON.stringify([
-        ObjectReference.key(relationship.object),
-        Relationship.viaColumns(relationship),
-        Subject.key(relationship.subject),
-        relationship.expiresAt ?? null,
-        ("id" in relationship ? relationship.linkDigest : relationship.link?.digest) ?? null,
-    ]);
+    /** The type of the objects. */
+    readonly type: ObjectTypeReference;
+    /** The objects' identifiers. */
+    readonly ids: readonly string[];
+    /** The declared relation. */
+    readonly relation: string;
+    /** The subject of the relationships. */
+    readonly subject: Subject;
+    /** The installation and package declaring them. */
+    readonly stack: Omit<Manager, "name">;
 }
 
 /** Refuse a replacement whose final set leaves an object without a required relationship. */
@@ -717,49 +725,6 @@ async function requireReplaced(
             );
         }
     }
-}
-
-/** Read a selection's relationships as a transaction sees them. */
-async function readSelected(
-    transaction: Transaction,
-    selection: RelationshipSelection,
-    manager: Manager | null,
-): Promise<RecordImage<typeof accessRelationship>[]> {
-    let covered: Condition<RecordImage<typeof accessRelationship>>;
-    // select a subject's relationships through a relation
-    if ("objects" in selection) {
-        covered = through(selection);
-    }
-    // select the relationships the declaration being applied manages now
-    else if (manager !== null) {
-        covered = Manager.condition(manager);
-    }
-    // refuse a caller applying no declaration
-    else {
-        throw AccessError.of(
-            "MANAGER_DENIED",
-            "relationship management is forbidden: only a declaration can manage relationships",
-        );
-    }
-
-    return transaction
-        .read(accessRelationship)
-        .findMany({ where: { scope: selection.scope, ...covered } });
-}
-
-/** Match the relationships a subject has through a relation on objects of some types. */
-function through(selection: {
-    readonly objects: readonly ObjectTypeReference[];
-    readonly relation: string;
-    readonly subject: Subject;
-}): TableCondition<typeof accessRelationship> {
-    return {
-        OR: selection.objects.map((object) => ({
-            object: { packageId: object.packageId, type: object.type },
-        })),
-        relation: selection.relation,
-        subject: selection.subject,
-    };
 }
 
 /** Match a value, or a missing one for null. */

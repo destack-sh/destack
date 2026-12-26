@@ -292,12 +292,8 @@ declare const Relationship: {
         id: string,
         authorization: Authorization,
     ): Promise<Relationship>;
-    /** Replace a selection's relationships with exactly the wanted ones, as the caller may. */
-    replace(
-        selection: RelationshipSelection,
-        wanted: readonly RelationshipRequest[],
-        authorization: Authorization,
-    ): Promise<void>;
+    /** Relate a subject to exactly the declared objects, leaving its other relationships. */
+    declare(declaration: RelationshipDeclaration, authorization: Authorization): Promise<void>;
 };
 ```
 
