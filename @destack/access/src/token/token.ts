@@ -103,6 +103,9 @@ export type TokenIdentity = schema.Infer<typeof tokenIdentity>;
 /** The JWT type of an access token (RFC 9068 2.1). */
 export const ACCESS_TOKEN_TYPE = "at+jwt";
 
+/** Any partition of a token, or none, for a caller that checks the token's binding itself. */
+export const ANY_PARTITION = "any";
+
 /** An access token as RFC 9068 shapes it, with RFC 8693's `act` and Destack's claims. */
 const accessToken = schema
     .object({
@@ -198,7 +201,7 @@ export class TokenVerifier {
         return this.verify(Bearer.require(request.headers), verification);
     }
 
-    /** Verify an access token for an audience at a time, optionally for one partition. */
+    /** Verify an access token for an audience at a time, bound to one partition or to none. */
     verify(token: string, verification: TokenVerification): Promise<Authentication> {
         // trace the audience and partition the token must name
         const attributes = {
@@ -222,7 +225,7 @@ export class TokenVerifier {
         const cacheKey = `${expected}\0${token}`;
         const cached = this.#verified.get(cacheKey);
         if (cached !== undefined && cached.issuer === name && cached.keys === keys) {
-            if (partition !== undefined && cached.partition !== partition) {
+            if (partition !== ANY_PARTITION && cached.partition !== partition) {
                 throw AccessError.of(
                     "TOKEN_UNAUTHENTICATED",
                     "authentication required: access token claims do not verify",
@@ -248,7 +251,7 @@ export class TokenVerifier {
         if (
             !result.success ||
             client === undefined ||
-            (partition !== undefined && result.data.partition !== partition) ||
+            (partition !== ANY_PARTITION && result.data.partition !== partition) ||
             result.data.sub !== result.data.caller.subject.id ||
             (result.data.grants === undefined) !==
                 (result.data.authorization_details === undefined) ||
@@ -419,8 +422,8 @@ export interface TokenVerification {
     readonly audience: PackageId;
     /** The time of the verify. */
     readonly now: number;
-    /** The partition the token must be bound to, any when absent. */
-    readonly partition?: PartitionId;
+    /** The partition the token must be bound to, any for a caller that checks it, else none. */
+    readonly partition?: PartitionId | typeof ANY_PARTITION;
     /** Optional RFC 8707 resource identifier(s) accepted in the token's `aud` claim. */
     readonly resource?: string | readonly string[];
 }

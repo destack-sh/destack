@@ -756,6 +756,72 @@ test("verify an access token addressed to an RFC 8707 resource URL", async () =>
     ]);
 });
 
+test("verify a bound token in its partition alone", async () => {
+    // sign one token bound to a space and one bound to none
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+    ]);
+    const publicKey = {
+        ...(await Jwk.export(keys.publicKey, world.crypto)),
+        kid: "current",
+        alg: "ES256",
+    };
+    const issuer = "https://account.example";
+    const trust = { authority: { kind: "universe" as const }, keys: { keys: [publicKey] } };
+    const authority = new TokenIssuer({
+        authority: { kind: "universe" },
+        issuer,
+        sign: async (payload: JwtClaims, header: { readonly typ: string }) =>
+            Jwt.sign(
+                payload,
+                { alg: "ES256", kid: "current", ...header },
+                keys.privateKey,
+                world.crypto,
+            ),
+    });
+    const now = TEST_START;
+    const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
+    const [own, other] = ["2", "3"].map((digit) =>
+        schema.identifier("space").parse(`space-019f7480-0000-7000-8000-00000000000${digit}`),
+    );
+    const issue = async (scope?: string) => {
+        const credential = {
+            kind: "session",
+            id: "session-example",
+            client: "https://account.example",
+            audience,
+            ...(scope === undefined ? {} : { scope }),
+            verifiedAt: now,
+            expiresAt: now + 60_000,
+        };
+        const caller = Caller.of(principal.user.reference("universe", "user-example"));
+
+        return (await authority.issue({ caller, credential }, now, world)).accessToken;
+    };
+    const tokens = [await issue(own), await issue()];
+
+    // verify each for the space, for another and for none, twice as the second reuses the first
+    const verifier = new TokenVerifier({
+        issuers: async (name) => (name === issuer ? trust : undefined),
+        environment: world,
+    });
+    const outcomes = [];
+    for (const token of [...tokens, ...tokens]) {
+        for (const partition of [own, other, undefined]) {
+            const bound = partition === undefined ? {} : { partition };
+            const [code] = await refusal(verifier.verify(token, { audience, now, ...bound }));
+            outcomes.push(code === "UNAUTHORIZED" ? "refused" : "verified");
+        }
+    }
+
+    // expect the bound one in its space and the unbound one in none
+    const once = ["verified", "refused", "refused", "refused", "refused", "verified"];
+    expect(outcomes).toEqual([...once, ...once]);
+});
+
 /** Require an authentication current at a time in a scope, and answer its caller. */
 function current(
     authentication: Authentication,
