@@ -153,7 +153,7 @@ function noteOf(id: string, name: string) {
 }
 
 /** The longest wait to reopen a lost socket, the sync replica's loss retry cap. */
-const LOSS_WAIT_MILLISECONDS = 5000;
+const OUTAGE_WAIT_MILLISECONDS = 5000;
 
 test("key same-named types apart", () => {
     const notes = noteOf("package-01996ab0-0000-7000-8000-0000000000a1", "@example/notes");
@@ -802,7 +802,7 @@ test("follow again after a revoked session", async () => {
     // end the sign-in
     isSignedIn = false;
     await remote.reconnect();
-    await served.simulation.sleep(LOSS_WAIT_MILLISECONDS);
+    await served.simulation.sleep(OUTAGE_WAIT_MILLISECONDS);
     const refused = client.note.findMany().subscribe();
     const failed = await refusal(refused.ready);
     await refused.close();
@@ -811,7 +811,7 @@ test("follow again after a revoked session", async () => {
     isSignedIn = true;
     await remote.reconnect();
     await alice.notebook.create({ spaceId, name: "Travel" });
-    await served.simulation.sleep(LOSS_WAIT_MILLISECONDS);
+    await served.simulation.sleep(OUTAGE_WAIT_MILLISECONDS);
 
     // expect a refusal, then the row
     await expect.poll(names).toEqual(["Research", "Travel"]);
