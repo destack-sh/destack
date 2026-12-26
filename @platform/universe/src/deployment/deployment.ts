@@ -40,7 +40,7 @@ import {
 } from "@destack/finance/declare";
 import type { Product } from "@destack/finance/object";
 import type { MailSender } from "@destack/email/sender";
-import { present } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import type { Custody } from "./custody.ts";
@@ -115,6 +115,12 @@ const GOOGLE_ENDPOINTS = {
     revocation: "https://oauth2.googleapis.com/revoke",
     isIssuerReturned: false,
 } as const;
+
+/** The APIs that the bridges use, the ones of Gmail and Google Calendar. */
+const GOOGLE_RESOURCES = [
+    "https://gmail.googleapis.com/gmail/v1/users/me",
+    "https://www.googleapis.com/calendar/v3",
+];
 
 /** The AWS region SES sends Destack's mail from, verified for destack.app by the global root. */
 const MAIL_REGION = "eu-central-2";
@@ -366,7 +372,7 @@ export class Deployment {
             return;
         }
 
-        // create the client, or set the title of an existing one
+        // create the client, or set the title and the APIs of an existing one
         const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
         const scope = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(scope));
@@ -375,8 +381,12 @@ export class Deployment {
         const existing = known.find((each) => each.clientId === client.clientId);
         if (existing === undefined) {
             await integration.create({ scope, ...client });
-        } else if (existing.title !== client.title) {
-            await integration.update({ scope, id: existing.id, title: client.title });
+        } else if (
+            existing.title !== client.title ||
+            canonicalize(existing.resources) !== canonicalize(client.resources)
+        ) {
+            const { title, resources } = client;
+            await integration.update({ scope, id: existing.id, title, resources });
         }
     }
 
@@ -401,6 +411,7 @@ export class Deployment {
             authentication: "client_secret_post" as const,
             secret,
             redirectUris: [this.returnPage.href],
+            resources: GOOGLE_RESOURCES,
             isPublic: true,
         };
     }

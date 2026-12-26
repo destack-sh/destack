@@ -220,6 +220,10 @@ test("read the Google client of the bridges", () => {
         clientId: "bridges",
         authentication: "client_secret_post",
         secret: "bridges-secret",
+        resources: [
+            "https://gmail.googleapis.com/gmail/v1/users/me",
+            "https://www.googleapis.com/calendar/v3",
+        ],
         isPublic: true,
     };
     expect([
