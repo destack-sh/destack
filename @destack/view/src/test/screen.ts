@@ -115,6 +115,10 @@ console.error = (...values) => {
 /** Chromium's notice of an autofocus attribute it leaves to the frame's own code. */
 const AUTOFOCUS_NOTICE = /^Blocked autofocusing on a <\w+> element in a cross-origin subframe\.$/u;
 
+/** Chromium's notice of what a content policy or a sandbox refuses. */
+const POLICY_NOTICE =
+    /violates the following Content Security Policy directive|^Blocked form submission to /u;
+
 /** The milliseconds a wheel or key that scrolls nothing is waited for, in real time. */
 const SCROLL_TIME = 500;
 
@@ -193,11 +197,14 @@ export class BrowserScreen {
         // record each logged error and warning with its source, such as a failed resource
         page.on("console", (message) => {
             // record warnings and errors, leaving Solid's diagnostics to Screen.faults
+            const { url } = message.location();
             const isRecorded = message.type() === "error" || message.type() === "warning";
             const isLeft =
-                SOLID_DIAGNOSTIC.test(message.text()) || AUTOFOCUS_NOTICE.test(message.text());
+                SOLID_DIAGNOSTIC.test(message.text()) ||
+                AUTOFOCUS_NOTICE.test(message.text()) ||
+                // leave what the page refuses a foreign text in a frame of its own
+                (url === "about:srcdoc" && POLICY_NOTICE.test(message.text()));
             if (isRecorded && !isLeft) {
-                const { url } = message.location();
                 errors.push(
                     url === undefined || url === ""
                         ? message.text()
