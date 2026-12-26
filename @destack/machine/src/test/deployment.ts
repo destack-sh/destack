@@ -15,8 +15,6 @@ import {
     defineKind,
     type Kind,
     type Provisioning,
-    BROWSER_SANDBOX,
-    HOST_SANDBOX,
     Sandbox,
     PackageVersion,
 } from "@destack/package";
@@ -26,7 +24,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity, describedBuild } from "@destack/object/test";
 import { RequestId } from "@destack/sync";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Identifier, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import { type GrantDeclaration } from "@destack/access";
 import { space, HOME_INSTALLATION } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
@@ -194,8 +192,8 @@ export async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Pr
     });
 }
 
-/** The notes package's declaration, requesting permissions by scope. */
-export function requesting(grants: GrantDeclaration): Declaration {
+/** The notes package's declaration, requesting permissions by scope and a sandbox. */
+export function requesting(grants: GrantDeclaration, sandbox: Sandbox = {}): Declaration {
     return {
         kind: "package",
         definer: objectPackage,
@@ -206,13 +204,15 @@ export function requesting(grants: GrantDeclaration): Declaration {
             mounts: {},
             protocols: [],
             views: [],
-            capabilities: { main: { reason: testIdentity.description, on: "install", grants } },
+            capabilities: {
+                main: { reason: testIdentity.description, on: "install", grants, sandbox },
+            },
             errors: [],
         },
     };
 }
 
-/** Write the notes build: its workloads in bun and workerd outputs, and a home view. */
+/** Write the notes build: its workloads in bun and workerd outputs, asking for a sandbox. */
 export async function notesBuild(
     declared: readonly Declaration[],
     crypto: Crypto,
@@ -224,10 +224,7 @@ export async function notesBuild(
     // make the workload use every declared resource in both server outputs
     const used = {
         ...workload,
-        sandbox: Sandbox.select(
-            sandbox,
-            HOST_SANDBOX.filter((name) => sandbox[name] !== undefined),
-        ),
+        sandbox,
         resources: declared
             .filter((entry) => "resource" in entry)
             .map((entry) => ({
@@ -235,26 +232,11 @@ export async function notesBuild(
                 name: entry.name,
             })),
     };
-    const browser = BROWSER_SANDBOX.filter((name) => sandbox[name] !== undefined);
     const output = (runtime: string) => ({
         runtime,
         emit: true,
         workloads: Object.fromEntries(workloads.map((name) => [name, used])),
-        views:
-            browser.length === 0
-                ? {}
-                : {
-                      home: {
-                          entrypoint: "view.js",
-                          stylesheets: [],
-                          sandbox: Sandbox.select(sandbox, browser),
-                          routes: [],
-                          categories: [],
-                          audience: "person",
-                          packages: [],
-                          render: { mode: "client", module: "view-module.js" },
-                      },
-                  },
+        views: {},
     });
 
     // declare each resource as its provisioned kind's, and each other declaration as its definer's
@@ -461,6 +443,33 @@ export async function selectBinding(
         });
     await selected(null);
     await selected({ target });
+}
+
+/** Insert an unmanaged copy of the space's first bucket, and answer both. */
+export async function archiveBucket(fixture: TestSpace) {
+    // read the bucket, then insert its copy under another name
+    const { database } = fixture;
+    const owned = nth(await database.select().from(object.bucket.table), 0);
+    const now = fixture.machine.clock.now();
+    const inserted = await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(object.bucket.table)
+                .values({
+                    ...owned,
+                    id: Identifier.create("bucket", fixture.environment),
+                    name: "notes.archive",
+                    managerInstallationId: null,
+                    managerPackageId: null,
+                    managerName: null,
+                    managerObject: null,
+                    createdAt: now,
+                    updatedAt: now,
+                })
+                .returning(),
+    );
+
+    return { owned: owned.id, archived: nth(inserted, 0).id };
 }
 
 /** Read the revision a deployment runs. */

@@ -982,51 +982,52 @@ export class SpacePartition {
         );
     }
 
-    /** Read the image a package's installation runs, else its linked or selected release's. */
+    /** Read the image a package runs: the deployed one, else its linked release's. */
+    async running(
+        snapshot: Pick<Snapshot, "read">,
+        packageId: PackageId,
+        installed: Installation | undefined,
+    ): Promise<Digest | undefined> {
+        // read the release the machine carries for one following the distribution
+        const deployed = installed === undefined ? null : Installation.revision(installed);
+        if (installed !== undefined && deployed !== null) {
+            return new InstallationTarget(installed, this).isDistribution
+                ? this.machine.cache.require(packageId).image
+                : (await InstallationRevision.build(snapshot, deployed.id)).image;
+        }
+
+        return this.machine.distribution.builtins.get(packageId)?.image;
+    }
+
+    /** Read the image a package runs, else the one its installation targets or selects. */
     async image(
         snapshot: Pick<Snapshot, "read">,
         scope: Identifier<"space">,
         packageId: PackageId,
         installationId: Identifier<"installation"> | undefined,
     ): Promise<Digest | undefined> {
-        // read the package's installations in the scope, refusing several unless one is named
-        const installed = await snapshot.read(installation.table).findMany({
-            where: {
-                scope,
-                packageId,
-                ...(installationId === undefined ? {} : { id: installationId }),
-            },
-        });
-        const [found] = installed;
-        const linked = this.machine.distribution.builtins.get(packageId);
-        const target = found === undefined ? undefined : new InstallationTarget(found, this);
-        if (installed.length > 1) {
-            throw InstallationError.of(
-                "TARGET_BLOCKED",
-                "cannot pick an installation: several installations in this space follow builds of this package",
-            );
+        // read the image it runs, none for a package the space neither installs nor links
+        const found = await this.#installed(snapshot, scope, packageId, installationId);
+        const running = await this.running(snapshot, packageId, found);
+        if (found === undefined) {
+            return running;
         }
-        // answer none for a package the space neither installs nor links
-        else if (installed.length === 0 && linked === undefined) {
-            return undefined;
-        }
+        const target = new InstallationTarget(found, this);
+
         // read the release the machine carries for one following the distribution
-        else if (target?.isDistribution === true) {
+        if (target.isDistribution) {
             return this.machine.cache.require(packageId).image;
         }
-        // read the revision's image
-        else if (found !== undefined && found.desired !== null) {
+        // read the image of the revision it targets before its first deploy
+        else if (Installation.revision(found) === null && found.desired !== null) {
             return (await InstallationRevision.build(snapshot, found.desired.id)).image;
         }
-        // read the release the machine links, which runs until a revision replaces it
-        else if (linked !== undefined) {
-            return linked.image;
+        // read the image it runs, or the linked release until a revision replaces it
+        else if (running !== undefined) {
+            return running;
         }
         // resolve a planned installation's release or channel, none while it is unpublished
-        else if (
-            target !== undefined &&
-            (target.row.source.kind === "release" || target.row.source.kind === "channel")
-        ) {
+        else if (found.source.kind === "release" || found.source.kind === "channel") {
             const { target: resolved } = await target.resolve(snapshot);
             const release = await resolved?.release(snapshot);
 
@@ -1038,6 +1039,31 @@ export class SpacePartition {
             "INSTALLATION_NOT_FOUND",
             "installation in this space following a build of this package not found",
         );
+    }
+
+    /** Read a package's one installation in a scope, refusing several unless one is named. */
+    async #installed(
+        snapshot: Pick<Snapshot, "read">,
+        scope: Identifier<"space">,
+        packageId: PackageId,
+        installationId: Identifier<"installation"> | undefined,
+    ): Promise<Installation | undefined> {
+        // read the package's installations
+        const installed = await snapshot.read(installation.table).findMany({
+            where: {
+                scope,
+                packageId,
+                ...(installationId === undefined ? {} : { id: installationId }),
+            },
+        });
+        if (installed.length > 1) {
+            throw InstallationError.of(
+                "TARGET_BLOCKED",
+                "cannot pick an installation: several installations in this space follow builds of this package",
+            );
+        }
+
+        return installed[0];
     }
 
     /** Read the build a package's installation runs, else its linked or selected release. */
@@ -1060,11 +1086,13 @@ export class SpacePartition {
         imports: Readonly<Record<string, RunImport>>,
     ): Promise<JsonValue> {
         // find the package's build, refusing one the space does not run
-        const image = await this.image(this.database.snapshot(), this.id, packageId, undefined);
+        const snapshot = this.database.snapshot();
+        const installed = await this.#installed(snapshot, this.id, packageId, undefined);
+        const image = await this.running(snapshot, packageId, installed);
         if (image === undefined) {
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
-                `installation of package '${packageId}' in this space not found`,
+                `running installation of package '${packageId}' in this space not found`,
             );
         }
 
@@ -2841,7 +2869,7 @@ export class SpacePartition {
         const named = row;
         const network = new SpaceNetwork(this.machine.environment.network).for(
             named.name,
-            Installation.sandbox(description),
+            PackageDescription.sandbox(description),
         );
         const { clock, scheduler, random, crypto, compression, telemetry, locale, timeZone } =
             machine.environment;

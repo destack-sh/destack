@@ -16,6 +16,7 @@ export default definePackage({
             name: "main",
             reason: t`Read your settings, your profile and your spaces`,
             on: "install",
+            sandbox: { network: { connect: ["api.example.org"] } },
             grants: {
                 user: {
                     // read and change the person's settings, and register and bind the browser as their client

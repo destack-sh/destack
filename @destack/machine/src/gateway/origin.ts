@@ -18,7 +18,6 @@ import {
     ScopePath,
 } from "@destack/object";
 import {
-    Build,
     InstallationRevision,
     InstallationView,
     Installation,
@@ -1255,7 +1254,7 @@ export class Origin {
         const visitor = isAnonymous ? ANONYMOUS_VISITOR : await this.#visitor(request, url, found);
         const linkSecrets = isAnonymous ? [] : OriginSigner.linkSecrets(request, url);
 
-        // serve the image of the revision the installation follows
+        // serve the image of the installation's current revision
         const { image, reader } = await this.#image(found);
 
         return { installation: found, image, reader, visitor, linkSecrets, mount };
@@ -1266,8 +1265,8 @@ export class Origin {
         found: Installation,
     ): Promise<{ readonly image: Digest; readonly reader: BuildReader }> {
         // refuse an installation the space serves no revision of yet
-        const following = found.current;
-        if (following === null) {
+        const { current } = found;
+        if (current === null) {
             throw MachineError.of(
                 "REVISION_UNAVAILABLE",
                 `'${found.name}' is unavailable: missing revision to serve yet`,
@@ -1275,19 +1274,10 @@ export class Origin {
         }
 
         // read the revision's image and root once per revision
-        const followed = following.id;
-
-        return await this.#builds.read(followed, async () => {
+        return await this.#builds.read(current.id, async () => {
             // pull the revision's image and open its root
-            const revision = present(
-                await InstallationRevision.followed(this.#space.database, found),
-                `the revision ${followed}`,
-            );
-            const built = await Build.require(
-                this.#space.database.snapshot(),
-                this.#space.id,
-                revision.build.id,
-            );
+            const snapshot = this.#space.database.snapshot();
+            const built = await InstallationRevision.build(snapshot, current.id);
             const packageId = PackageId.parse(found.packageId);
             const root = await this.#space.root(packageId, built.image);
 
@@ -2462,14 +2452,11 @@ export class Origin {
         return undefined;
     }
 
-    /** Write the Permissions Policy of an installation's pages from its views and capabilities. */
+    /** Write the Permissions Policy of an installation's pages from its capabilities. */
     async #policy(page: Page): Promise<string> {
-        const views = Object.values(ViewDescription.list(page.reader.manifest));
         const description = await PackageDescription.of(page.reader);
 
-        return Sandbox.policy(
-            Sandbox.merge(...views.map((view) => view.sandbox), Installation.sandbox(description)),
-        );
+        return Sandbox.policy(PackageDescription.sandbox(description));
     }
 
     /** Open a session of a page's person through the installation. */

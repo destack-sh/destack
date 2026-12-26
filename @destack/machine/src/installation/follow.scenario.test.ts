@@ -137,7 +137,7 @@ test("wait for the replica of a followed channel", async () => {
     );
 
     // wait for the replica, never for a release the channel has
-    expect(reasons).toEqual(["WaitingForReplica", "Synced"]);
+    expect(reasons).toEqual(["WaitingForReplica", "WaitingForMachine", "Synced"]);
 });
 
 test("refuse a failed installation in a follow", async () => {

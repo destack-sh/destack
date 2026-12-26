@@ -20,7 +20,7 @@ import { testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, vi } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { nth, Identifier, present, schema } from "@destack/schema";
+import { type Identifier, nth, present, schema } from "@destack/schema";
 import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { PackageError } from "@destack/package/error";
@@ -39,6 +39,7 @@ import {
 import { t } from "@destack/locale";
 
 import {
+    archiveBucket,
     type Declaration,
     deployments,
     ExitingRuntime,
@@ -521,11 +522,11 @@ test("serve the earlier revision of a release the store refuses", async () => {
     const read = async () => {
         // read what the space deploys and serves of notes, and which types its store serves
         await fixture.simulation.idle();
-        const { desired, current, conditions } = await readInstalled(fixture.database, notes.id);
+        const { deployed, current, conditions } = await readInstalled(fixture.database, notes.id);
         const store = await fixture.store();
 
         return {
-            deployed: desired?.id,
+            deployed: deployed?.id,
             current: current?.id,
             ready: conditions["ready"]?.reason,
             types: store.objects.map(({ name }) => name).filter((name) => TYPES.has(name)),
@@ -766,10 +767,10 @@ test("serve the earlier revision of a release that fails to start", async () => 
     const bundle = vi.spyOn(fixture.machine.cache.store, "bundle").mockRejectedValue(lost);
     const read = async () => {
         // read what the space deploys and serves of notes, and whether it reports it
-        const { desired, current, conditions } = await readInstalled(fixture.database, notes.id);
+        const { deployed, current, conditions } = await readInstalled(fixture.database, notes.id);
 
         return {
-            deployed: desired?.id,
+            deployed: deployed?.id,
             current: current?.id,
             ready: [conditions["ready"]?.reason, conditions["ready"]?.message],
             health: (await fixture.space).health.reason,
@@ -898,32 +899,11 @@ test("redeploy on binding change", async () => {
         await notesBuild([main, files], fixture.environment.crypto),
     );
     await fixture.simulation.idle();
-    const owned = nth(await database.select().from(object.bucket.table), 0);
 
     // rebind the files a millisecond later to a second bucket of the same declaration
     await fixture.simulation.sleep(1);
-    const now = fixture.machine.clock.now();
-    const second = nth(
-        await database.transaction(
-            async (transaction) =>
-                await transaction
-                    .insert(object.bucket.table)
-                    .values({
-                        ...owned,
-                        id: Identifier.create("bucket", fixture.environment),
-                        name: "notes.archive",
-                        managerInstallationId: null,
-                        managerPackageId: null,
-                        managerName: null,
-                        managerObject: null,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .returning(),
-        ),
-        0,
-    );
-    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: second.id });
+    const { owned, archived } = await archiveBucket(fixture);
+    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: archived });
 
     // redeploy with the new target and retire the old deployment
     await fixture.simulation.idle();
@@ -942,8 +922,8 @@ test("redeploy on binding change", async () => {
     }).toEqual({
         deployments: ["retired", "active"],
         captures: [
-            [nth(deployed, 0).id, owned.id],
-            [nth(deployed, 1).id, second.id],
+            [nth(deployed, 0).id, owned],
+            [nth(deployed, 1).id, archived],
         ],
     });
 });
@@ -1153,13 +1133,23 @@ test("refuse undeployable builds", async () => {
     );
     const mounts = await refusedNow();
 
+    // move it to a build listing a page type, which it does not export
+    const listed = declaring({ pages: { packageId: ids.package, type: "page" } }, {});
+    await recordBuild(fixture, await notesBuild([main, listed], fixture.environment.crypto));
+    const objects = await refusedNow();
+
     // refuse each, deploying nothing and reporting why on the installation
     const of = (at: typeof databases) => ({
         deployments: at.deployments,
         refused: at.refused,
         synced: Object.values(causeOf(installation, at.installed)),
     });
-    expect({ databases: of(databases), handlers: of(handlers), mounts: of(mounts) }).toEqual({
+    expect({
+        databases: of(databases),
+        handlers: of(handlers),
+        mounts: of(mounts),
+        objects: of(objects),
+    }).toEqual({
         databases: refusedAs(
             "DATABASE_BLOCKED",
             `${ids.package} declares the databases archive: the space's main database keeps every installation's tables`,
@@ -1172,11 +1162,15 @@ test("refuse undeployable builds", async () => {
             "MOUNT_BLOCKED",
             `${notesPackage.name} declares mounts, but its build's workloads do not answer them`,
         ),
+        objects: refusedAs(
+            "BUILD_BLOCKED",
+            `cannot deploy '${notesPackage.name}': missing export of object 'page'`,
+        ),
     });
 });
 
 test("run workloads with their capabilities", async () => {
-    // install notes with a git workload and three capabilities
+    // install notes with four capabilities, whose workload asks for every host on its own
     const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
     const base = Sandbox.parse({ run: { commands: ["git"] } });
@@ -1186,6 +1180,7 @@ test("run workloads with their capabilities", async () => {
         description: {
             ...declared.description,
             capabilities: {
+                history: { reason: t`Read your changes`, on: "install", sandbox: base },
                 issues: {
                     reason: t`Link issues`,
                     on: "use",
@@ -1203,7 +1198,9 @@ test("run workloads with their capabilities", async () => {
     const notes = await installNotes(
         fixture,
         ids.notes,
-        await notesBuild([main, request], fixture.environment.crypto, base),
+        await notesBuild([main, request], fixture.environment.crypto, {
+            network: { connect: ["*"] },
+        }),
     );
     const sandbox = {
         ...base,
@@ -1289,7 +1286,7 @@ test("fail files on workerd", async () => {
     await installNotes(
         fixture,
         ids.notes,
-        await notesBuild([main], fixture.environment.crypto, files),
+        await notesBuild([main, requesting({}, files)], fixture.environment.crypto),
     );
     await fixture.simulation.idle();
 
