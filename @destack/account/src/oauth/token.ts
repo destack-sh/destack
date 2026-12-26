@@ -274,14 +274,20 @@ export class TokenEndpoint {
             throw OAuthError.of("TARGET_INVALID", "resource is invalid: missing");
         }
 
-        // stamp the token with the universe's watermark
+        // stamp the token with the universe's watermark, and limit one for reading
         const watermark = await this.#scope.span("destack.oauth.watermark", {}, () =>
             this.#options.objects.watermark(Scope.universe.id),
         );
         const { credential } = issue.authentication;
+        const isReadOnly =
+            issue.resource !== undefined && PackageResource.isReadOnly(issue.resource);
         const authentication = {
             ...issue.authentication,
-            credential: { ...credential, watermarks: [watermark] },
+            credential: {
+                ...credential,
+                watermarks: [watermark],
+                ...(isReadOnly ? { access: "read" as const } : {}),
+            },
         };
 
         // sign the access token, and the person's ID and refresh tokens as the scopes grant

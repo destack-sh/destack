@@ -24,9 +24,57 @@ import { ObjectSink } from "@destack/object/server";
 import { account } from "../object/account.ts";
 import { Identity } from "../object/identity.ts";
 import { Credential } from "../credential/credential.ts";
-import { PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
+import { ACCESS_TOKEN_TYPE, PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
 import accountPackage from "../package.ts";
 import { ANY_NUMBER, ANY_STRING, firstPage } from "../test/fixture.ts";
+
+test("keep a token for reading to reads in each exchange", async () => {
+    // authorize a client toward the MCP endpoint that only reads, and renew its token
+    await using fixture = await TestAccount.open();
+    const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
+    const clientId = Identifier.create("client", fixture.environment);
+    const resource = `${new URL(ISSUER).origin}/mcp/readonly`;
+    const authorized = await fixture.authorize(browser, {
+        clientId,
+        redirectUri: "http://127.0.0.1:53682/callback",
+        scope: "offline_access",
+        state: "state-1",
+        resource,
+    });
+    const tokens = TokenResponse.parse(await authorized.json());
+    const answer = await provider(fixture, "/oauth2/token", {
+        grant_type: "refresh_token",
+        refresh_token: present(tokens.refresh_token, "the refresh token"),
+        client_id: clientId,
+        resource,
+    });
+    const renewed = TokenResponse.parse(await answer.json());
+
+    // read and rename the person with a token exchanged from each
+    const attempt = async (token: string) => {
+        const { accessToken } = await fixture.issuer.exchange(
+            { token, type: ACCESS_TOKEN_TYPE },
+            accountPackage.id,
+            {},
+        );
+        const placed = await fixture.issuer.exchange(
+            { token, type: ACCESS_TOKEN_TYPE },
+            objectPackage.id,
+            { partition: person.home },
+        );
+        const { access } = TestJwt.claims(placed.accessToken).caller.credential;
+        const { user } = fixture.issuer.accounts(accessToken);
+        const { name } = await user.get({ id: person.id });
+        const renaming = await refusal(user.update({ id: person.id, name: "Renamed" }));
+
+        return { isRead: name !== "Renamed", renaming: renaming[1], inHome: access };
+    };
+    const outcomes = [await attempt(tokens.access_token), await attempt(renewed.access_token)];
+
+    // expect both to read alone
+    const reading = { isRead: true, renaming: "WRITE_DENIED", inHome: "read" };
+    expect(outcomes).toEqual([reading, reading]);
+});
 
 test("rotate and revoke tokens", async () => {
     // redeem a code of a registered client for its tokens

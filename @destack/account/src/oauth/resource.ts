@@ -3,8 +3,11 @@ import { LOOPBACK_DOMAIN, SpaceOrigin, type UniverseOrigin } from "../address/ad
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
 
+/** The HTTP path of the MCP endpoint that only reads. */
+const MCP_READONLY_PATH = "/mcp/readonly";
+
 /** The HTTP paths of a universe's or space's MCP Streamable HTTP endpoints. */
-const MCP_ENDPOINT_PATHS: ReadonlySet<string> = new Set(["/mcp", "/mcp/readonly"]);
+const MCP_ENDPOINT_PATHS: ReadonlySet<string> = new Set(["/mcp", MCP_READONLY_PATH]);
 
 /** The packages and MCP endpoints the token endpoint issues tokens for (RFC 8707). */
 export const PackageResource = {
@@ -37,6 +40,11 @@ export const PackageResource = {
             SpaceOrigin.parse(url.hostname, LOOPBACK_DOMAIN) !== undefined;
 
         return isUniverse || isUniverseSpace || isLoopbackSpace;
+    },
+
+    /** Report whether a resource is an MCP endpoint that only reads. */
+    isReadOnly(identifier: string): boolean {
+        return URL.parse(identifier)?.pathname === MCP_READONLY_PATH;
     },
 
     /** Read the package a resource asks tokens for, the account package without one or for MCP. */

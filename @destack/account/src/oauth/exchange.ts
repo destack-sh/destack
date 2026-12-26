@@ -416,6 +416,7 @@ class TokenExchange {
             credential: {
                 kind: credential.kind,
                 id: credential.id,
+                ...(credential.access === undefined ? {} : { access: credential.access }),
                 audience: this.audience,
                 verifiedAt: this.now,
                 expiresAt: lapse,
@@ -770,6 +771,7 @@ class PartitionVerification {
                 verifiedAt,
                 expiresAt: credential.expiresAt,
                 ...(credential.assurance === undefined ? {} : { assurance: credential.assurance }),
+                ...(credential.access === undefined ? {} : { access: credential.access }),
                 ...(isSelf && credential.runs !== undefined ? { runs: [...credential.runs] } : {}),
             },
         };
