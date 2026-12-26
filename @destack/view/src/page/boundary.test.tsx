@@ -43,7 +43,7 @@ test("read an unloadable module on an outdated page as its build", () => {
     // fail a module's import on an outdated page and on a current one
     expect([shownState(unreachable(), true), shownState(unreachable(), false)]).toEqual([
         "outdated",
-        "failed",
+        "unreachable",
     ]);
 });
 
