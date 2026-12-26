@@ -1,7 +1,21 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { breadcrumbLongTrail, breadcrumbShortTrail } from "./breadcrumb.scenario.tsx";
+import {
+    breadcrumbHeader,
+    breadcrumbLongTrail,
+    breadcrumbShortTrail,
+} from "./breadcrumb.scenario.tsx";
 import { Breadcrumb } from "./index.ts";
+
+/** Fill a header's row, so that a button after the trail stands at the row's end. */
+export const breadcrumbFill = defineScenario({
+    of: Breadcrumb,
+    interaction: viewInteraction,
+    name: "fill",
+    from: breadcrumbHeader,
+    parameters: {},
+    then: [{ style: "width", of: { css: "[data-slot=overflow]" }, is: "300px" }],
+});
 
 /** Fold a trail's steps from the second on, and list them in its menu. */
 export const breadcrumbFoldSteps = defineScenario({

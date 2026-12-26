@@ -39,8 +39,9 @@ const styles = style.create({
             [style.when.ancestor("[data-slot=header]", headerMarker)]: "contents",
         },
     },
-    // give up room before a header's actions
+    // fill a header's row as its title does, and give up room before its actions
     overflow: {
+        flexGrow: 1,
         flexShrink: TRAIL_SHRINK,
     },
     // set its icons at the theme's size, the steps apart by the chevron's own margins
