@@ -55,28 +55,36 @@ export interface UniverseBindings {
 
 /** The one object running the universe, its controllers woken by the object's alarm. */
 export class DurableObjectUniverse extends DurableObjectWorkload {
+    /** The connections to the database. */
+    readonly #pool: PostgresPool;
+
     /** Start the universe before the object takes any event. */
     constructor(state: DurableObjectState, bindings: UniverseBindings) {
+        // start with a pool of the object's own, which connects at its first statement
+        const environment = WorkerdEnvironment.system;
+        const pool = new PostgresPool(bindings.DATABASE.connectionString, environment);
         super(
             state,
-            (alarm) => DurableObjectUniverse.#start(bindings, alarm),
-            WorkerdEnvironment.system,
+            (alarm) => pool.closeAfter(() => DurableObjectUniverse.#start(bindings, pool, alarm)),
+            environment,
         );
+        this.#pool = pool;
+    }
+
+    /** Serve a request, then close its connections to the database. */
+    override fetch(request: Request): Promise<Response> {
+        return this.#pool.closeAfter(() => super.fetch(request));
     }
 
     /** Start the universe over the Worker's bindings, waking its controllers by the alarm. */
-    static async #start(bindings: UniverseBindings, alarm: Alarm) {
+    static async #start(bindings: UniverseBindings, pool: PostgresPool, alarm: Alarm) {
         // open the migrated database, the root keys through their envelope and the universe's own mail sender
         const environment = WorkerdEnvironment.system;
-        const database = await connectPostgres(
-            new PostgresPool(bindings.DATABASE.connectionString, environment, { idle: "close" }),
-            Universe.database,
-            {
-                writers: "sole",
-                environment,
-                schema: UNIVERSE_SCHEMA,
-            },
-        );
+        const database = await connectPostgres(pool, Universe.database, {
+            writers: "sole",
+            environment,
+            schema: UNIVERSE_SCHEMA,
+        });
         const credentials = {
             accessKeyId: bindings.AWS_ACCESS_KEY_ID,
             secretAccessKey: bindings.AWS_SECRET_ACCESS_KEY,
