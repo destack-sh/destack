@@ -46,9 +46,9 @@ export function modulePlugin(files: FileSystem, version?: string): Bun.BunPlugin
 
             // answer a source module's package, leaving a built dependency's to its release
             build.onResolve({ filter: /^#destack\/package\//u }, ({ importer }) =>
-                PackageModule.isBuilt(importer)
-                    ? undefined
-                    : { path: importer, namespace: PACKAGE_NAMESPACE },
+                PackageModule.isSource(importer)
+                    ? { path: importer, namespace: PACKAGE_NAMESPACE }
+                    : undefined,
             );
             build.onLoad({ filter: /.*/u, namespace: PACKAGE_NAMESPACE }, async ({ path }) => {
                 // read the importer's package, refusing a module outside every package
