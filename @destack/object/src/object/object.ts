@@ -64,6 +64,8 @@ import {
     inArray,
     DatabaseError,
     Key,
+    Namespace,
+    Predicate,
     type Row,
     type RowImage,
     type Select,
@@ -228,6 +230,11 @@ import {
     type VerifiableDefinition,
     type VerifiableMethodMap,
 } from "../trait/verifiable.ts";
+import {
+    snoozable,
+    type SnoozableDefinition,
+    type SnoozableMethodMap,
+} from "../trait/snoozable.ts";
 import { archivable, type ArchivableMethodMap } from "../trait/archivable.ts";
 import { authored } from "../trait/authored.ts";
 import { Templated, type TemplatedMethodMap, templated } from "../trait/templated.ts";
@@ -682,6 +689,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly suspendable?: SuspendableDefinition<Permissions>;
     /** Holders of the permissions verify the objects until a time, and flag them as outdated. */
     readonly verifiable?: VerifiableDefinition<Permissions>;
+    /** Holders of the permission snooze the objects until a time or their next news. */
+    readonly snoozable?: SnoozableDefinition<Permissions>;
     /** Holders of the permission fence the objects' scope while it moves, and lift the fence. */
     readonly fencing?: TraitPermission<Permissions>;
     /** Every change stays in the log, grouped into revisions. */
@@ -1633,7 +1642,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Refuse a method an object's phase does not take, but the package's own. */
-    refuseBlocked(method: Method, target: Row, at: number): void {
+    refuseBlocked(method: Method, target: Row, measures: JsonObject, at: number): void {
         // read the target's phase, and whether the package's own method calls
         const kind = this.name;
         const isOwn = method.visibility === "package";
@@ -1649,12 +1658,32 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw this.refusal(schema.string().parse(target["id"]), phase);
         }
         // refuse a target outside the method's condition
-        else if (this.derived.matchers().get(method)?.(Table.json(this.table, target)) === false) {
+        const matcher = this.derived.matchers().get(method);
+        if (matcher?.({ ...Table.json(this.table, target), ...measures }) === false) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot change ${kind}: does not meet the condition of the method`,
             );
         }
+    }
+
+    /** Resolve a method's condition on the type's columns and rollups. */
+    #conditionOf(method: Method): Predicate {
+        const fields = Namespace.fields(this.table, { extras: this.rollups });
+
+        return Condition.resolve(this.table[TABLE].condition(method.where ?? {}), fields);
+    }
+
+    /** List the rollups a method's condition compares. */
+    measuresOf(method: Method): string[] {
+        // skip a type without rollups, and a method without a condition
+        const names = Object.keys(this.rollups);
+        if (method.where === undefined || names.length === 0) {
+            return [];
+        }
+        const compared = Predicate.fields(this.#conditionOf(method));
+
+        return names.filter((name) => compared.has(name));
     }
 
     /** Compile each method's condition once, refusing a variable, which a target lacks. */
@@ -1668,12 +1697,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     : [
                           [
                               method,
-                              Condition.matcher(method.where, this.table, refuseVariable),
+                              Condition.matcher(method.where, this.table, refuseVariable, {
+                                  extras: this.rollups,
+                              }),
                           ] as const,
                       ];
             }),
         );
     }
+
     /** Refuse writing one of the type's predefined rows. */
     refusePredefined(id: string): void {
         if (Key.isPredefined(this.table, { id })) {
@@ -2016,7 +2048,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Narrow a list query to what a layout shows where it runs, in its group order. */
+    /** Narrow a list query to what a layout shows, in its group order, for each read to time. */
     narrow<Query extends { readonly where?: object; readonly orderBy?: object }>(
         layout: Layout,
         query: Query,
@@ -2026,7 +2058,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // meet the layout's condition, show a tree's top objects or the asked children,
         //  and hide the finished objects the layout hides
         const bound =
-            layout.where === undefined ? undefined : ActionContext.bind(layout.where, context);
+            layout.where === undefined
+                ? undefined
+                : ActionContext.bindVariables(layout.where, () => context);
         const { tree } = this;
         const asked = Object.keys(query.where ?? {});
         const isParented =
@@ -2039,7 +2073,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             layout.completed === undefined || layout.completed === "all"
                 ? []
                 : this.unfinished(COMPLETED_WINDOWS[layout.completed]).map((each) =>
-                      ActionContext.bind(each, context),
+                      ActionContext.bindVariables(each, () => context),
                   );
         const conditions = [query.where, bound, ...top, ...unfinished].filter(
             (each) => each !== undefined,
@@ -3431,7 +3465,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     isUnread(this: ObjectType, row: JsonObject, context: ActionContext): boolean {
         const { unread } = this.presentation;
 
-        return unread !== undefined && ActionContext.matches(unread, this, row, context);
+        return unread !== undefined && ActionContext.matches(unread.when, this, row, context);
     }
 
     /** Write a condition on the type's objects as JSON. */
@@ -3530,7 +3564,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const updates = this.derived.setterMethods();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
-            const title = this.actionTitle(name, rows);
+            const title = this.actionTitle(name);
 
             return isCovered(name) ||
                 this.#isSetterCovered(name, updates) ||
@@ -4214,23 +4248,37 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return isParented && created.every(([name]) => keyed.has(name));
     }
 
-    /** Report whether a method runs on an object as it is at a time, by its phase. */
-    #runsOn(name: string, row: JsonObject, at: number): boolean {
+    /** Report whether an object's phase, state and fields allow a method at a time. */
+    meets(name: string, row: JsonObject, at: number): boolean {
         // allow the method in the object's phase
-        const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
         const method = this.method(name);
         const isFit = this.lifecycle.allows(method, this.lifecycle.phase(row, at));
 
-        // run only on objects that meet the method's condition
-        const matcher = this.derived.matchers().get(method);
-        const isMet = matcher === undefined || matcher(row);
+        // run only on objects that meet the condition, leaving a row without its count to the call
+        const isMet =
+            this.derived.matchers().get(method)?.(row) !== false ||
+            this.measuresOf(method).some((each) => row[each] === undefined);
+
+        // run a transition only from the states it leaves
+        const isLeft =
+            method.kind !== "transition" ||
+            Object.entries(this.fields).some(
+                ([field, { machine }]) =>
+                    machine?.transitions[name]?.from.some((state) => state === row[field]) === true,
+            );
+
+        return isFit && isMet && isLeft;
+    }
+
+    /** Report whether a method runs on an object as it is at a time, by its phase and manager. */
+    #runsOn(name: string, row: JsonObject, at: number): boolean {
+        const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
 
         // detach and attach only what a declaration manages
         const isDetached = MANAGED_METHODS[name];
 
         return (
-            isFit &&
-            isMet &&
+            this.meets(name, row, at) &&
             this.isChangeable(row, { method: name }) &&
             (isDetached === undefined ||
                 (isSet("managerInstallationId") && isDetached === isSet("detachedAt")))
@@ -4289,27 +4337,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Title a method people run on objects, absent for one they do not run from a list. */
-    actionTitle(name: string, rows: readonly JsonObject[]): Message | undefined {
+    actionTitle(name: string): Message | undefined {
         // title a transition by the state it enters
         const method = this.method(name);
-        const machine = Object.entries(this.fields).find(
-            ([, field]) => field.machine?.transitions[name] !== undefined,
-        );
-        const transition = machine?.[1].machine?.transitions[name];
         if (method.kind === "transition") {
-            const state = machine?.[0];
-            const isLeft =
-                state !== undefined &&
-                rows.every((row) => {
-                    const value = row[state];
-
-                    return typeof value === "string" && transition?.from.includes(value) === true;
-                });
-
-            // read the state it moves to
             const to = this.transition(name)?.to;
 
-            return to !== undefined && isLeft ? t`Move to ${to}` : undefined;
+            return to === undefined ? undefined : t`Move to ${to}`;
         }
 
         // leave separating a duplicate to undo and its restoration
@@ -6321,15 +6355,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             declared.validate?.(type);
 
-            // require the columns a method's condition reads
-            if (declared.where !== undefined) {
-                Condition.render(type.table[TABLE].condition(declared.where), type.table);
+            // require the fields a method's condition compares, rollups among them
+            const [related] = Predicate.relations(type.#conditionOf(declared));
+            if (related !== undefined) {
+                throw new TypeError(
+                    `object '${type.name}' does not have a field '${related.via}', which a method's condition compares`,
+                );
             }
 
             // require the unique key a method finds its object by
             if (declared.key !== undefined) {
                 type.keyOf(declared.key);
             }
+        }
+
+        // require the method that marks an object as read
+        const { unread } = type.presentation;
+        if (unread !== undefined && !Object.hasOwn(methods, unread.read)) {
+            throw new TypeError(
+                `object '${type.name}' marks as read by '${unread.read}', which is not a method of it`,
+            );
         }
 
         // require a permission for each description
@@ -6847,6 +6892,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             shareable,
             suspendable,
             verifiable,
+            snoozable,
             fencing,
             bindable,
             attachments,
@@ -7210,6 +7256,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly controlled: Option<Definition, "controlled">;
     readonly suspendable: Option<Definition, "suspendable">;
     readonly verifiable: Option<Definition, "verifiable">;
+    readonly snoozable: Option<Definition, "snoozable">;
     readonly fencing: Option<Definition, "fencing">;
     readonly bindable: Option<Definition, "bindable">;
     readonly tracked: Option<Definition, "tracked">;
@@ -7428,6 +7475,7 @@ export type TraitMethods<
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
     SuspendableMethodMap<TraitPermissionOf<TraitOf<Traits, "suspendable">>> &
     VerifiableMethodMap<TraitOf<Traits, "verifiable">> &
+    SnoozableMethodMap<TraitOf<Traits, "snoozable">> &
     FencingMethodMap<TraitPermissionOf<TraitOf<Traits, "fencing">>> &
     BindableMethodMap<TraitOf<Traits, "bindable">> &
     TrackedMethodMap<TraitOf<Traits, "tracked">> &
@@ -7556,6 +7604,21 @@ type Fitting<Options> = [TraitOptionKeys<Options>] extends [never]
         : { readonly access: { readonly [Key in UnknownAccessKeys<Options>]: never } }
     : { readonly [Key in TraitOptionKeys<Options>]: "declare it in traits" };
 
+/** The methods a type's presentation calls, which the type declares or a state field has. */
+type PresentedMethods<Options> =
+    TraitDefinition<Options> extends {
+        readonly presentable: { readonly unread: { readonly read: infer Name extends string } };
+    }
+        ? {
+              readonly [
+                  Each in Exclude<
+                      Name,
+                      keyof TransitionMethodMap<NonNullable<DefinitionFrom<Options>["fields"]>>
+                  >
+              ]: Method;
+          }
+        : unknown;
+
 /** The keys of an access block that it does not take. */
 type UnknownAccessKeys<Options> = Exclude<keyof AccessDefinition<Options>, keyof ObjectAccess>;
 
@@ -7680,7 +7743,7 @@ export function defineObject<
     const Methods extends Readonly<Record<string, Method | false>> = {},
 >(
     options: Options & Fitting<Options>,
-    methods?: (method: MethodsOf<DefinitionFrom<Options>>) => Methods,
+    methods?: (method: MethodsOf<DefinitionFrom<Options>>) => Methods & PresentedMethods<Options>,
     module?: ModuleMetadata,
 ): ObjectTypeOf<DefinitionFrom<Options>, Methods>;
 /** Declare an object type, its type computed from its options by the signature above. */

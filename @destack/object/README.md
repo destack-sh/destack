@@ -390,6 +390,7 @@ export const task = defineObject({
 | `declarable`   | lets stacks declare objects                                                 | `declarable(["release"])`                                   |
 | `customizable` | lets people add their own fields to the type                                | `customizable()`                                            |
 | `verifiable`   | marks objects verified until a time, or flagged as outdated                 | `verifiable({ by: "manage", flag: "read" })`                |
+| `snoozable`    | takes objects out of a list until a time or their next news                 | `snoozable({ by: "write", since: "activeAt" })`             |
 
 Each object is in one phase, which its traits give it.
 An object is in the first phase whose mark it has, in this order.
@@ -475,14 +476,15 @@ A type takes its title from the first available source.
 
 Each object also shows an icon, a color and a card: the values beside its title in rows and pickers.
 
-| Piece | Declared as                                  | Example                                        |
-| ----- | -------------------------------------------- | ---------------------------------------------- |
-| icon  | one icon of the set                          | `presentable({ icon: "folder" })`              |
-| icon  | chosen per object                            | `presentable({ icon: true })`                  |
-| icon  | the icon of an enum or state field's choice  | `presentable({ icon: { choice: "status" } })`  |
-| color | stored per object                            | `presentable({ color: true })`                 |
-| color | the color of an enum or state field's choice | `presentable({ color: { choice: "status" } })` |
-| card  | the fields beside the title                  | `presentable({ card: ["priority", "dueOn"] })` |
+| Piece  | Declared as                                  | Example                                                              |
+| ------ | -------------------------------------------- | -------------------------------------------------------------------- |
+| icon   | one icon of the set                          | `presentable({ icon: "folder" })`                                    |
+| icon   | chosen per object                            | `presentable({ icon: true })`                                        |
+| icon   | the icon of an enum or state field's choice  | `presentable({ icon: { choice: "status" } })`                        |
+| color  | stored per object                            | `presentable({ color: true })`                                       |
+| color  | the color of an enum or state field's choice | `presentable({ color: { choice: "status" } })`                       |
+| card   | the fields beside the title                  | `presentable({ card: ["priority", "dueOn"] })`                       |
+| unread | unread for everyone, until a page opens it   | `presentable({ unread: { when: { isRead: false }, read: "read" } })` |
 
 ### Constraints
 

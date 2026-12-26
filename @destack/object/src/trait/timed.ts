@@ -30,7 +30,7 @@ import {
 } from "./trait.ts";
 
 /** The hour a whole day starts at once it takes a time, the first of a usual working day. */
-const DAY_START = "09:00";
+export const DAY_START = "09:00";
 
 /** The length of a new object, and of a whole day once it takes a time: an hour in milliseconds. */
 const DAY_LENGTH = 60 * 60 * 1000;

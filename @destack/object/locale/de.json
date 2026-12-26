@@ -611,7 +611,11 @@
         "1ukyvuso7k60h": {
             "source": "until",
             "context": "label",
-            "locations": ["src/presence/availability.ts", "src/trait/verifiable.ts"],
+            "locations": [
+                "src/presence/availability.ts",
+                "src/trait/snoozable.ts",
+                "src/trait/verifiable.ts"
+            ],
             "translation": "bis"
         },
         "1v4i4s3u8ib7t": {
@@ -1140,6 +1144,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "hat {$objects} archiviert"
         },
+        "2n1v5k4msxpob": {
+            "source": "snoozed until",
+            "context": "label",
+            "locations": ["src/trait/snoozable.ts"],
+            "translation": "zurückgestellt bis"
+        },
         "2n2i20tm2ls02": {
             "source": "stopped sharing with {$subject} as {$role}",
             "locations": ["src/history/line.ts"],
@@ -1317,6 +1327,12 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Als veraltet markieren"
+        },
+        "30r26w6i9ph9f": {
+            "source": "snoozed",
+            "context": "label",
+            "locations": ["src/trait/snoozable.ts"],
+            "translation": "zurückgestellt"
         },
         "31am9ga9u31xm": {
             "source": "Expire",
@@ -1730,6 +1746,12 @@
             "source": "You can only undo your own recent changes.",
             "locations": ["src/error/error.ts"],
             "translation": "Du kannst nur deine eigenen letzten Änderungen rückgängig machen."
+        },
+        "3o6n579nusnzb": {
+            "source": "Snooze",
+            "context": "action",
+            "locations": ["src/trait/snoozable.ts"],
+            "translation": "Zurückstellen"
         },
         "3p0fmkarknpsz": {
             "source": "Set status",

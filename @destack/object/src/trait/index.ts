@@ -18,6 +18,7 @@ export {
     type VerificationRow,
     type VerificationState,
 } from "./verifiable.ts";
+export { snoozable, Snoozable, type SnoozableDefinition } from "./snoozable.ts";
 export { fencing, Fencing } from "./fencing.ts";
 export { bindable, Bindable, CONSUMER } from "./bindable.ts";
 export {
@@ -68,6 +69,7 @@ export {
 export { audited, propagated, type Trait } from "./trait.ts";
 export { declarable, Declarable } from "./declarable.ts";
 export {
+    DAY_START,
     timed,
     Timed,
     type TimedAxis,

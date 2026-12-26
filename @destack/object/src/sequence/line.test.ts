@@ -58,3 +58,19 @@ test("read links to objects in a title", () => {
         "Ada [A] reacted in [the docs](https://destack.sh)",
     ]);
 });
+
+test("read long lines in time", () => {
+    // open marks without end, of one length and of many
+    const length = 200_000;
+    const fences = Array.from({ length: 600 }, (_, index) => "`".repeat(index + 1)).join("a");
+    const lines = [
+        "`".repeat(length),
+        fences,
+        "[".repeat(length),
+        `[${"a".repeat(length)}`,
+        "[a](destack:".repeat(length / 10),
+        `[${"\\".repeat(length)}`,
+    ];
+
+    expect(lines.map((line) => TITLE_LINE.plain(line) === line)).toEqual(lines.map(() => true));
+});

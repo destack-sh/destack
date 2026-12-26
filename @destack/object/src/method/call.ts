@@ -1180,6 +1180,21 @@ export class MethodCall<
         return (await view.row(object.table, { id }, namespace)) ?? undefined;
     }
 
+    /** Read the rollups of the target that the method's condition compares. */
+    async measures(id: string | undefined): Promise<JsonObject> {
+        // skip a condition on stored fields alone
+        const object: ObjectType = this.object;
+        const names = object.measuresOf(this.method);
+        if (names.length === 0 || id === undefined) {
+            return {};
+        }
+
+        // read them in the call's view, whose conflicts the call meets
+        const row: JsonObject = (await this.read(object).findFirst({ where: { id } })) ?? {};
+
+        return Object.fromEntries(names.map((name) => [name, row[name] ?? null]));
+    }
+
     /** Reference the object the call acts on, in the call's scope. */
     reference(this: MethodCall<Configuration, Prepared, string, Target>): ObjectReference {
         return this.object.reference(this.scope, this.id);

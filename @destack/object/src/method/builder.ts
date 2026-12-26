@@ -320,7 +320,7 @@ export interface CustomDefinition<
     /** The condition its target meets, offered and run only on objects that meet it. */
     readonly where?: JsonCondition;
     /** The inverse method name, or a function deriving inverse calls. */
-    readonly inverse?: string | ((step: Step) => readonly sync.Call[] | undefined);
+    readonly inverse?: string | ((step: Step, now: number) => readonly sync.Call[] | undefined);
     /** Compose a step into the previous one as one call doing both, absent when apart. */
     readonly compose?: (previous: Step, next: Step) => Step | undefined;
     /** The input fields each release computes from earlier input, by introducing release. */
