@@ -26,7 +26,7 @@ import {
 import { type DatabaseConnection, ReadSet, Snapshot } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
 import { Failure } from "@destack/error";
-import { schema, found, JsonValue } from "@destack/schema";
+import { canonicalize, schema, found, JsonValue } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 import type { ReplicaTables } from "../query/page.ts";
@@ -154,35 +154,6 @@ const REPLICA_TABLES = {
     every: tablesRead("every"),
     readers: tablesRead("readers"),
     callers: tablesRead("callers"),
-};
-
-/** Build the read of a table's keys the replicas a reader or a principal sees include. */
-function keysRead(isCaller: boolean) {
-    return new Statement((value, database) =>
-        database
-            .select({ key: replicaKey.key, concealed: replicaKey.concealed })
-            .from(replicaKey)
-            .innerJoin(
-                replicaSubscription,
-                and(
-                    eq(replicaSubscription.name, replicaKey.name),
-                    eq(replicaSubscription.scope, replicaKey.scope),
-                ),
-            )
-            .where(
-                and(
-                    eq(replicaKey.table, value("table")),
-                    listed(replicaKey.key, value("keys")),
-                    ReplicaSet.seen(value, isCaller),
-                ),
-            ),
-    );
-}
-
-/** The reads of the keys replicas include. */
-const REPLICA_KEYS = {
-    readers: keysRead(false),
-    callers: keysRead(true),
 };
 
 /** Read a replica's stored record. */
@@ -585,23 +556,36 @@ export class ReplicaSet {
     }
 
     /** Map the keys a reader's replicas include to the columns their source concealed. */
-    async keysIncluded(
+    static async keysIncluded(
+        snapshot: Snapshot,
         table: Table,
         rows: readonly Row[],
         target: string,
         caller: Subject | undefined,
     ): Promise<ReadonlyMap<string, readonly string[]>> {
-        // bind the rows' keys and the reader, then read the included ones
-        const { database } = this;
-        const values = {
-            table: table[TABLE].sqlName,
-            keys: JSON.stringify(rows.map((row) => Key.name(table, row))),
-            target,
-            ...ReplicaSet.#subject(caller),
-        };
-        const included = await (
-            caller === undefined ? REPLICA_KEYS.readers : REPLICA_KEYS.callers
-        ).select(database, values);
+        // read the rows' keys in every replica
+        const { sqlName } = table[TABLE];
+        const tuples = rows.map((row) => [sqlName, Key.name(table, row)]);
+        const keys = await snapshot.select(replicaKey, ["table", "key"], tuples);
+        if (keys.length === 0) {
+            return new Map();
+        }
+
+        // read which of those replicas the reader sees
+        const seen = await snapshot.read(replicaSubscription).findMany({
+            where: {
+                name: { in: [...new Set(keys.map((row) => row.name))] },
+                scope: { in: [...new Set(keys.map((row) => row.scope))] },
+                OR: [
+                    { audience: "reader", target },
+                    ...(caller === undefined
+                        ? []
+                        : [{ audience: "caller" as const, subject: caller }]),
+                ],
+            },
+        });
+        const names = new Set(seen.map((row) => canonicalize([row.name, row.scope])));
+        const included = keys.filter((row) => names.has(canonicalize([row.name, row.scope])));
 
         // conceal a column only where every replica with the key concealed it
         const concealed = new Map<string, readonly string[]>();

@@ -196,6 +196,7 @@ export const replicaKey = defineTable(
         concealed: json("concealed", schema.array(schema.string())).notNull(),
     },
     {
+        log: {},
         constraints: (row) => [index("replica_key_table").on(row.table, row.key)],
     },
 );

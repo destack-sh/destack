@@ -165,7 +165,9 @@ test("follow and promote a scope", async () => {
     const stored = async () =>
         (await local.select({ key: replicaKey.key }).from(replicaKey)).map((row) => row.key);
     const before = await stored();
-    await new ReplicaSet(local).release(note, [{ id: "a" }]);
+    await local.transaction(
+        async (transaction) => await new ReplicaSet(transaction).release(note, [{ id: "a" }]),
+    );
     expect([before, await stored()]).toEqual([[Key.name(note, { id: "a" })], []]);
 
     // retain the rows once promoted
