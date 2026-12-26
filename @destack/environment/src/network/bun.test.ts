@@ -1,7 +1,8 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { join } from "node:path";
 import { BunEnvironment } from "../bun.ts";
 import { BunNetwork } from "./bun.ts";
+import { BunServer } from "../server/bun.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** The host's network, with no proxy variables. */
@@ -29,4 +30,32 @@ test("fetch over Unix sockets", async () => {
         await listener.stop(true);
         await files.remove(directory, { recursive: true, force: true });
     }
+});
+
+test("refuse an untraced handler's failure", async () => {
+    // serve a handler that fails on an untraced server
+    const failure = new TypeError("the database is gone");
+    const reports = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    onTestFinished(() => reports.mockRestore());
+    const listener = BunServer.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => Promise.reject(failure),
+    });
+    onTestFinished(() => listener.stop(true));
+
+    // expect our refusal without a trace, and one report
+    const response = await NETWORK.fetch(new Request(listener.url));
+    expect([response.status, await response.json(), reports.mock.calls]).toEqual([
+        500,
+        {
+            defined: false,
+            status: 500,
+            code: "INTERNAL_SERVER_ERROR",
+            reason: "INTERNAL_SERVER_ERROR",
+            domain: "http",
+            message: "internal server error",
+        },
+        [[failure]],
+    ]);
 });

@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { Listener, ServeOptions, Server, ServerSocket } from "./server.ts";
 import { listenSocket } from "../network/socket/bun.ts";
+import { HttpServer } from "./http.ts";
 
 /** The media type of a response that streams events for as long as its client listens. */
 const EVENT_STREAM = "text/event-stream";
@@ -51,6 +52,7 @@ function serveHttp<Attachment>(options: ServeOptions<Attachment>): Listener {
 
             return isUpgraded ? undefined : new Response(null, { status: UPGRADE_REQUIRED });
         },
+        error: (error: unknown) => HttpServer.refuse(error),
         websocket: {
             ...(websocket?.maxPayloadLength === undefined
                 ? {}

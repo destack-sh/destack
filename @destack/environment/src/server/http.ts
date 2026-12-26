@@ -1,4 +1,5 @@
-import type { Attributes } from "@opentelemetry/api";
+import { type Attributes, trace } from "@opentelemetry/api";
+import { CALL_ERROR_STATUSES, Failure, type FailureTrace } from "@destack/error";
 import { Deadline, REQUEST_TIMEOUT_MILLISECONDS } from "../clock/deadline.ts";
 import { HttpMethod, HttpTransport } from "../network/transport.ts";
 import { copyRequest } from "../network/request.ts";
@@ -20,11 +21,14 @@ export class HttpServer implements Server {
     readonly source: Server;
     /** The handler answering each request in its span. */
     readonly handler: HttpHandler;
+    /** The telemetry naming the trace of a failed request. */
+    readonly #telemetry: Telemetry;
 
     /** Trace a server's requests on a telemetry, as OpenTelemetry's HTTP server conventions do. */
     constructor(source: Server, telemetry: Telemetry) {
         this.source = source;
         this.handler = new HttpHandler(telemetry);
+        this.#telemetry = telemetry;
     }
 
     /** Write the wait before a retry on headers, in whole seconds (RFC 9110 10.2.3). */
@@ -38,11 +42,47 @@ export class HttpServer implements Server {
         return server instanceof HttpServer ? server.source : server;
     }
 
+    /** Report the failure of a request's handler and answer it, naming its trace to operators. */
+    static refuse(error: unknown, traceId?: string): Response {
+        // report the error, which the answer hides
+        reportError(error);
+
+        // answer with the trace alone
+        const failure = Failure.http("INTERNAL_SERVER_ERROR", "internal server error");
+        const status = CALL_ERROR_STATUSES[failure.code];
+        const data = traceId === undefined ? {} : { data: { traceId } satisfies FailureTrace };
+
+        return Response.json({ defined: false, status, ...failure, ...data }, { status });
+    }
+
     /** Accept requests, answering each in its span below the trace its headers carry. */
     readonly http = <Attachment>(options: ServeOptions<Attachment>): Listener =>
         this.source.http({
             ...options,
-            fetch: (request, peer) => this.handler.answer(request, peer, options.fetch),
+            fetch: async (request, peer) => {
+                // refuse a failure in its span, which fails with it
+                let refusal: Response | undefined;
+                const answer = async (received: Request, from: string | undefined) => {
+                    try {
+                        return await options.fetch(received, from);
+                    } catch (error) {
+                        const active = this.#telemetry.context.active();
+                        refusal = HttpServer.refuse(error, trace.getSpanContext(active)?.traceId);
+                        throw error;
+                    }
+                };
+
+                // answer the request, or its refusal once the span ended
+                try {
+                    return await this.handler.answer(request, peer, answer);
+                } catch (error) {
+                    if (refusal === undefined) {
+                        throw error;
+                    }
+
+                    return refusal;
+                }
+            },
         });
 
     /** Accept stream sockets through the source server. */

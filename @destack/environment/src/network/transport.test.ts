@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { testSimulation } from "@destack/test/world";
 import { Network } from "./network.ts";
@@ -75,6 +75,44 @@ test("trace requests at both ends", async () => {
             "http.client.request.duration.count": 4,
             "http.server.request.duration.count": 4,
         },
+    });
+});
+
+test("refuse a failed handler's request with its trace", async () => {
+    // serve a handler that fails, listening to the errors reported
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
+    const failure = new TypeError("the database is gone");
+    simulation.environment("server").server.http({
+        hostname: "server.test",
+        port: 443,
+        fetch: () => Promise.reject(failure),
+    });
+    const reports = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    onTestFinished(() => reports.mockRestore());
+    const { network } = simulation.environment("client");
+    const response = await simulation.wait(network.fetch(new Request("https://server.test/")));
+    const body: unknown = await response.json();
+
+    // expect a refusal that hides the error and gives the trace, a failed span and one report
+    const server = simulation.telemetry.spans.find((span) => span.kind === SpanKind.SERVER);
+    expect({
+        status: response.status,
+        body,
+        failed: server?.status.code === SpanStatusCode.ERROR,
+        reported: reports.mock.calls,
+    }).toEqual({
+        status: 500,
+        body: {
+            defined: false,
+            status: 500,
+            code: "INTERNAL_SERVER_ERROR",
+            reason: "INTERNAL_SERVER_ERROR",
+            domain: "http",
+            message: "internal server error",
+            data: { traceId: server?.spanContext().traceId },
+        },
+        failed: true,
+        reported: [[failure]],
     });
 });
 
