@@ -114,7 +114,7 @@ export type WorkspaceMemberOptions = Pick<WorkspaceBuildOptions, "signal" | "tim
 /** The compilers a workspace builds with, and their store. */
 export type WorkspaceCompilers = Pick<
     CompilerPool,
-    "store" | "fingerprint" | "use" | "pin" | "installation"
+    "store" | "fingerprint" | "toolchain" | "use" | "pin" | "installation"
 > &
     Partial<Pick<CompilerPool, "warm">>;
 
@@ -612,7 +612,7 @@ export class Workspace {
             Checkout.list(workspace, environment),
             compilers.fingerprint.conversion(),
             options.resolver === undefined
-                ? Resolver.host(files, import.meta.destack.package.version)
+                ? compilers.toolchain().then((opened) => opened.engine(files))
                 : Promise.resolve(options.resolver),
         ]);
         const npm = compilers.installation(locked, conversion);
