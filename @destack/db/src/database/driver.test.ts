@@ -67,6 +67,30 @@ test("count statements and waits", async () => {
     expect(grown).toEqual(statements);
 });
 
+test("log a migration before and after it changes the tables", async () => {
+    // open a database without the tables of a note
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const storage = await TestDatabase.create([], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const before = simulation.telemetry.logs.length;
+
+    // create them, then find them there
+    await storage.database.migrate([note], { scope: "test" });
+    await storage.database.migrate([note], { scope: "test" });
+
+    // expect both records of the one migration that changed a table
+    const logs = simulation.telemetry.logs.slice(before);
+    const migration = { "destack.migration.manager": "database", "destack.migration.steps": 1 };
+    expect(logs.map(({ eventName, attributes }) => [eventName, attributes])).toEqual([
+        ["destack.database.migrating", migration],
+        [
+            "destack.database.migrated",
+            { ...migration, "destack.migration.targets": ["table/destack__db__telemetry_note"] },
+        ],
+    ]);
+});
+
 test("span a slow statement with its text, and count the rest on the enclosing span", async () => {
     // open a database on a recorded telemetry, then read a note and count far inside a span
     await using simulation = testSimulation();

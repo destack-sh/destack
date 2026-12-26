@@ -665,6 +665,14 @@ export class DatabaseConnection<
             this.plan({ ...merged, purged }, manager),
         );
 
+        // log a migration before it changes the tables, as a large one takes long
+        if (plan.steps.length > 0) {
+            scope.log.info("destack.database.migrating", {
+                "destack.migration.manager": manager,
+                "destack.migration.steps": plan.steps.length,
+            });
+        }
+
         // apply the plan and stamp the declaration
         await scope.span("destack.database.apply", {}, () =>
             this.apply(plan, manager, owner, stamp),
