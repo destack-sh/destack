@@ -29,9 +29,9 @@ Both products and processes will undergo intense evolutionary pressure, with fas
 
 The contemporary stack is structurally broken.
 The "stack" is a thousand little silos, each with their own slightly incompatible slice of software, each demanding its own terms and standards.
-Our stack was never designed as one whole, and so nothing _quite_ fits together.
+The "stack" was never designed as one whole, and nothing _quite_ fits together.
 
-The technical debt accumulated over decades of organic software growth is coming due.
+The technical debt accumulated over decades of organic software growth is now due.
 Probabilistic computing is here, and we _could_ infuse intelligence into all software, but we're stuck on an opaque stack that rejects integration at every layer - so, we got APIs and MCPs.
 
 > To put it quite bluntly: as long as there were no machines, programming was no problem at all; when we had a few weak computers, programming became a mild problem, and now we have gigantic computers, programming has become an equally gigantic problem.
@@ -152,4 +152,5 @@ _and_ a ready-to-wear suite of common applications built on top.
 
 <!--Destack is fully open source and you can try it yourself or with your agent in a few minutes:-->
 
-TODO CTA
+[Try it](/docs/setup).
+Destack is fully open source and moving in is one prompt.
