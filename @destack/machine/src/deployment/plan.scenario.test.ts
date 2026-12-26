@@ -663,6 +663,17 @@ test("deploy an earlier release asking for less access", async () => {
     expect(desired?.id).not.toBe(first.desired?.id);
 });
 
+test("wait for approval on access of a release's first package declaration", async () => {
+    // run a release without a package declaration, then publish one asking to read the space
+    const { fixture, build, id, first } = await followNotes([main]);
+    await fixture.publish(await build([main, requesting(READING)], "2026.12.3"));
+
+    expect(await readHeld(fixture, id)).toEqual({
+        ...waitingAt(first),
+        steps: ["add package", "request read on space"],
+    });
+});
+
 test("run a release until the next one deploys", async () => {
     // publish a release declaring a mount, built without any workload
     const { fixture, id, first } = await followNotes();

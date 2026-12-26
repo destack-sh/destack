@@ -2388,9 +2388,9 @@ export class InstallationController {
         const owner = BuildManifest.package(next.manifest);
         const compared = new Map<string, Plan>();
         for (const after of nextDeclarations) {
-            // compare a kept declaration whose description changed
+            // compare a kept declaration, or a package's first one with itself without access
             const address = Address.join(after.kind, after.name);
-            const before = kept.get(address);
+            const before = kept.get(address) ?? withoutAccess(after);
             const isSame =
                 before !== undefined &&
                 canonicalize(before.description) === canonicalize(after.description);
@@ -2702,6 +2702,16 @@ function describeRequirement(
         kindPackageId: declaration.kindPackageId,
         spec,
     };
+}
+
+/** Describe a package's declaration without its access, absent for another kind. */
+function withoutAccess(declared: graph.Declaration): graph.Declaration | undefined {
+    return PACKAGE_KIND.has(declared)
+        ? {
+              ...declared,
+              description: { ...PackageDescription.parse(declared.description), capabilities: {} },
+          }
+        : undefined;
 }
 
 /** Find the compare function a kind's package declares for a kind, by its export and name. */
