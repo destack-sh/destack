@@ -1000,6 +1000,8 @@ export class SpacePartition {
         const [found] = installed;
         const linked = this.machine.distribution.builtins.get(packageId);
         const target = found === undefined ? undefined : new InstallationTarget(found, this);
+        const running =
+            found === undefined ? undefined : (Installation.revision(found) ?? found.desired);
         if (installed.length > 1) {
             throw InstallationError.of(
                 "TARGET_BLOCKED",
@@ -1014,9 +1016,9 @@ export class SpacePartition {
         else if (target?.isDistribution === true) {
             return this.machine.cache.require(packageId).image;
         }
-        // read the revision's image
-        else if (found !== undefined && found.desired !== null) {
-            return (await InstallationRevision.build(snapshot, found.desired.id)).image;
+        // read the image of the revision it runs, else targets
+        else if (running !== undefined && running !== null) {
+            return (await InstallationRevision.build(snapshot, running.id)).image;
         }
         // read the release the machine links, which runs until a revision replaces it
         else if (linked !== undefined) {
