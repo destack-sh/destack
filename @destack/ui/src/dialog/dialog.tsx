@@ -383,8 +383,10 @@ export const DialogContent = defineComponent({
         let element: HTMLDialogElement | undefined;
         onCleanup(() => {
             // leave the stack when the dialog unmounts open
-            if (element !== undefined) {
-                dialog.detach(element);
+            const unmounted = element;
+            element = undefined;
+            if (unmounted !== undefined) {
+                dialog.detach(unmounted);
             }
         });
 
@@ -439,9 +441,11 @@ export const DialogContent = defineComponent({
                         ref: (node) => (element = node),
                         onCancel: (event) => dialog.request(event),
                         onClose: (event) => {
-                            // follow the platform, then leave the page once closed
-                            dialog.follow(event.currentTarget);
-                            dialog.state.unmount(event.currentTarget);
+                            // follow the platform while mounted, then leave the page once closed
+                            if (element !== undefined) {
+                                dialog.follow(event.currentTarget);
+                                dialog.state.unmount(event.currentTarget);
+                            }
                         },
                         get children() {
                             // mount the parts while on the page, or for its whole life

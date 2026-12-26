@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { createSignal, flush, For } from "@destack/view";
+import { createSignal, flush, For, Show } from "@destack/view";
 import { OpenChange } from "../layer/index.ts";
 import {
     Dialog,
@@ -307,6 +307,30 @@ test("show while controlled open", () => {
     flush();
 
     expect([isLeft, dialog.open]).toEqual([true, false]);
+});
+
+test("leave the state of a dialog that unmounts open", () => {
+    // unmount a dialog whose owner keeps it open
+    const [isShown, setShown] = createSignal(true);
+    const changes: boolean[] = [];
+    const { container } = render(() => (
+        <Show when={isShown()}>
+            <Dialog open onOpenChange={(isOpen) => changes.push(isOpen)}>
+                <DialogContent>
+                    <DialogTitle>Draft</DialogTitle>
+                </DialogContent>
+            </Dialog>
+        </Show>
+    ));
+    const dialog = dialogOf(container);
+    setShown(false);
+    flush();
+
+    // tell it that it closed, as the platform does later
+    dialog.dispatchEvent(new Event("close"));
+    flush();
+
+    expect({ isOpen: dialog.open, changes }).toEqual({ isOpen: false, changes: [] });
 });
 
 test("open from detached triggers", () => {
