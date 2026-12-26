@@ -122,7 +122,7 @@ export class Feed implements Cache {
     /** The shared evaluations by key. */
     readonly #evaluations: Map<string, Evaluation>;
     /** Each shared evaluation's key and the streams sharing it. */
-    readonly #shares: Map<Evaluation, { key: string; streams: number }>;
+    readonly #shares: Map<Evaluation, { key: string; readonly streams: Set<Stream> }>;
     /** The materialized dataflows reads share, by key, least recently read first. */
     readonly #shared = new Map<string, SharedDataflow>();
     /** The last use of each shared dataflow, which the next use waits for. */
@@ -163,7 +163,7 @@ export class Feed implements Cache {
         this.#evaluations = new Map<string, Evaluation>();
 
         // start the rest of the state empty
-        this.#shares = new Map<Evaluation, { key: string; streams: number }>();
+        this.#shares = new Map<Evaluation, { key: string; readonly streams: Set<Stream> }>();
         this.rows = new Memo<Promise<readonly Row[]>>(MEMO_SEQUENCES);
         this.windows = new Memo<Promise<Window>>(MEMO_SEQUENCES);
         this.row = new Memo<Promise<Row | null>>(MEMO_SEQUENCES);
@@ -218,7 +218,7 @@ export class Feed implements Cache {
             limit: this.#limit,
             capacity: this.capacity,
             evaluations: [...this.#shares].map(([evaluation, share]) => ({
-                streams: share.streams,
+                streams: share.streams.size,
                 dataflows: evaluation.inspect(),
             })),
         };
@@ -599,18 +599,17 @@ export class Feed implements Cache {
             while (!signal.aborted) {
                 // decide first at the committed head, then at the feed's head
                 const since = last?.changed;
-                const isFirst = last === undefined;
                 const beats = this.beats.signal;
 
-                // decide by the audience's access as it is now
-                if (!isFirst) {
-                    await audience.refresh();
-                }
+                // decide by the audience's access at the position
+                const head =
+                    last === undefined ? await this.database.log.position() : await this.#head();
+                await audience.refresh(head);
                 const read = await this.#useShared(
                     { [name]: query },
                     audience,
                     undefined,
-                    async () => (isFirst ? this.database.log.position() : this.#head()),
+                    async () => head,
                     async (shared) => ({
                         changed: shared.changed,
                         position: present(shared.dataflow.position, "the dataflow's position"),
@@ -784,7 +783,7 @@ export class Feed implements Cache {
     }
 
     /** Share the evaluation of streams deciding alike at a position, returning the one to use. */
-    join(evaluation: Evaluation, position: LogPosition): Evaluation {
+    join(stream: Stream, evaluation: Evaluation, position: LogPosition): Evaluation {
         // rekey a shared evaluation whose audience changed
         const key = evaluation.key;
         const share = this.#shares.get(evaluation);
@@ -802,35 +801,40 @@ export class Feed implements Cache {
         const shared = this.#evaluations.get(key);
         const current = shared?.position;
         if (shared !== undefined && current !== undefined && LogPosition.same(current, position)) {
-            found(this.#shares, shared).streams += 1;
+            found(this.#shares, shared).streams.add(stream);
             evaluation.disarm();
 
             return shared;
         } else if (shared === undefined) {
             this.#evaluations.set(key, evaluation);
-            this.#shares.set(evaluation, { key, streams: 1 });
+            this.#shares.set(evaluation, { key, streams: new Set([stream]) });
         }
 
         return evaluation;
     }
 
-    /** Count a stream out of a shared evaluation, reporting whether others still share it. */
-    leave(evaluation: Evaluation): boolean {
+    /** Report whether several streams share an evaluation. */
+    isShared(evaluation: Evaluation): boolean {
+        return (this.#shares.get(evaluation)?.streams.size ?? 0) > 1;
+    }
+
+    /** Take a stream out of a shared evaluation, reporting whether others still share it. */
+    leave(stream: Stream, evaluation: Evaluation): boolean {
         // skip an unshared evaluation
         const share = this.#shares.get(evaluation);
         if (share === undefined) {
             return false;
         }
 
-        // count the stream out, forgetting and disarming the share after the last
-        share.streams -= 1;
-        if (share.streams === 0) {
+        // forget and disarm the share after its last stream
+        share.streams.delete(stream);
+        if (share.streams.size === 0) {
             this.#evaluations.delete(share.key);
             this.#shares.delete(evaluation);
             evaluation.disarm();
         }
 
-        return share.streams > 0;
+        return share.streams.size > 0;
     }
 
     /** Hand a recorded request's row now and after each change, until aborted. */

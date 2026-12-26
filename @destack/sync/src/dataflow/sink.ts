@@ -309,10 +309,14 @@ export class Patch {
             }
         }
 
+        // send the access that decided the rows
+        const access = await audience.digest?.();
+
         return {
             ...flags,
             changes,
             ...(this.results.size === 0 ? {} : { results: [...this.results.values()] }),
+            ...(access === undefined ? {} : { access }),
             position,
         };
     }
