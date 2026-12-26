@@ -61,6 +61,9 @@ const ManifestDocument = schema
     })
     .strip();
 
+/** The file beside a checkout's files with the digest of its manifest. */
+export const RECEIPT = "receipt.json";
+
 /** A file of a manifest. */
 export type ManifestFile = schema.Infer<typeof ManifestDocument>["files"][number];
 
@@ -137,13 +140,14 @@ export class Manifest {
         const links: ManifestLink[] = [];
         for (const entry of await files.readDirectory(directory, { recursive: true })) {
             const path = join(directory, entry.name);
+            const name = entry.name.replaceAll(sep, "/");
             if (entry.kind === "symlink") {
-                links.push({ path: entry.name, target: await files.readLink(path) });
+                links.push({ path: name, target: await files.readLink(path) });
             } else if (entry.kind === "file") {
                 const status = await files.stat(path);
                 await using handle = await files.open(path, { read: true });
                 read.push({
-                    path: entry.name,
+                    path: name,
                     digest: await Digest.of(handle.readable(), crypto),
                     size: status.size,
                     mode: (status.mode & 0o111) === 0 ? FILE_MODE : EXECUTABLE_MODE,
@@ -157,6 +161,14 @@ export class Manifest {
         }
 
         return new Manifest(read, links);
+    }
+
+    /** Report whether a checkout has exactly the manifest's files and links, beside its receipt. */
+    async isAt(directory: string, environment: Environment<"files">): Promise<boolean> {
+        const read = await Manifest.read(directory, environment);
+        const files = read.files.filter(({ path }) => path !== RECEIPT);
+
+        return new Manifest(files, read.links).hasSameFiles(this);
     }
 
     /** Report whether another manifest lists the same files and links, whatever their modes. */

@@ -2,6 +2,7 @@ import { type Environment, type FileLock, FileSystemError } from "@destack/envir
 import { Digest, schema, Uuid } from "@destack/schema";
 import { UpdateError } from "../error/error.ts";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { type Manifest, RECEIPT } from "../manifest/manifest.ts";
 import type { Download } from "../repository/repository.ts";
 import { Release } from "../release/release.ts";
 import { installApplication } from "../apple/install.ts";
@@ -143,7 +144,7 @@ export class Installer {
         return { release, sha256: record.data.sha256, directory: this.path(release) };
     }
 
-    /** Check a downloaded distribution out and check its executables before activation. */
+    /** Check a download's executables, then keep it as a version before activation. */
     async stage(
         download: Download,
         check: (directory: string) => Promise<void>,
@@ -173,52 +174,51 @@ export class Installer {
             return current;
         }
 
-        // check out into a fresh sibling directory without touching the active distribution
-        const { files, random } = this.environment;
-        const versions = join(this.directory, "versions");
-        await files.mkdir(versions, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
-        const staging = join(versions, `.install-${Uuid.v4(random)}`);
-        await files.mkdir(staging, { mode: PRIVATE_DIRECTORY_MODE });
-        try {
-            await download.manifest.checkout(
-                staging,
-                { blobs: download.blobs, sources: [download.directory] },
-                this.environment,
-            );
-            await check(staging);
-
-            // retain verified releases after interrupted activation without overwriting them
-            const destination = this.path(download.release);
-            const receipt = JSON.stringify({ sha256: download.sha256 });
-            await files.writeTextFile(join(staging, "receipt.json"), receipt, {
-                createNew: true,
-                mode: PRIVATE_FILE_MODE,
-            });
-            const isPresent = await files.rename(staging, destination).then(
-                () => false,
-                (error: unknown) => {
-                    if (!FileSystemError.is(error, "FILE_EXISTS")) {
-                        throw error;
-                    }
-
-                    return true;
-                },
-            );
-            if (isPresent) {
-                if ((await this.#receipt(destination)) !== download.sha256) {
-                    throw UpdateError.of(
-                        "VERIFICATION_BROKEN",
-                        "could not verify the installed release directory: it has different content",
-                    );
-                }
-                await check(destination);
+        // keep the release that an earlier session staged
+        const { files } = this.environment;
+        const directory = this.path(download.release);
+        const installed = { release: download.release, sha256: download.sha256, directory };
+        if (await files.exists(directory)) {
+            if ((await this.#receipt(directory)) !== download.sha256) {
+                throw UpdateError.of(
+                    "VERIFICATION_BROKEN",
+                    "could not verify the installed release directory: it has different content",
+                );
             }
+            await check(directory);
 
-            return { release: download.release, sha256: download.sha256, directory: destination };
-        } finally {
-            // remove the staging directory left behind by a failure or a release already present
-            await files.remove(staging, { recursive: true, force: true });
+            return installed;
         }
+
+        // check the download, then move it beside the active version with its receipt
+        await check(download.directory);
+        await files.mkdir(dirname(directory), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+        const receipt = JSON.stringify({ sha256: download.sha256 });
+        await files.writeTextFile(join(download.directory, RECEIPT), receipt, {
+            mode: PRIVATE_FILE_MODE,
+        });
+        await files.rename(download.directory, directory);
+
+        return installed;
+    }
+
+    /** Verify a staged release's files where they lie, removing a release whose files changed. */
+    async verify(staged: InstalledRelease, manifest: Manifest): Promise<void> {
+        // compare its files with the signed manifest
+        if (await manifest.isAt(staged.directory, this.environment)) {
+            return;
+        }
+
+        // remove a changed one, for the next update to stage again, unless it is the installed one
+        if ((await this.current())?.directory !== staged.directory) {
+            const { files } = this.environment;
+            await files.remove(join(this.directory, "staged.json"), { force: true });
+            await files.remove(staged.directory, { recursive: true });
+        }
+        throw UpdateError.of(
+            "VERIFICATION_BROKEN",
+            "cannot activate the release: its files changed after staging, so update again",
+        );
     }
 
     /** Record activation before replacing application files so interrupted updates can resume. */
@@ -320,7 +320,7 @@ export class Installer {
     /** Read the archive digest in a distribution's receipt, absent for a broken receipt. */
     async #receipt(directory: string): Promise<Digest | undefined> {
         // read the receipt, which staging wrote
-        const text = await this.environment.files.readTextFile(join(directory, "receipt.json"));
+        const text = await this.environment.files.readTextFile(join(directory, RECEIPT));
 
         // take a cut file as a broken receipt
         try {

@@ -245,12 +245,11 @@ export class Updater implements AsyncDisposable {
             );
         }
 
-        // check the staged release out again from the installed and staged files, verified
-        const sources = [current?.directory, staged.directory].filter((each) => each !== undefined);
-        const download = await this.repository.download(latest, sources);
-        const installed = await this.installer.stage(download, (directory) =>
-            this.#verify(directory, latest),
-        );
+        // verify the staged files where they lie, then switch to them
+        const { manifest } = await this.repository.manifest(latest);
+        await this.installer.verify(staged, manifest);
+        const { release, sha256, directory } = staged;
+        const installed = { release, sha256, directory };
         await this.installer.activate(
             installed,
             this.options.application,

@@ -421,6 +421,92 @@ test("preserve the installed release", async () => {
     }
 });
 
+/** Publish a version whose command reports it, as a revision of the feed. */
+async function publish(repository: TestUpdate, revision: number, version: string): Promise<void> {
+    // write the command, and a file that changes with each version
+    const { environment, source, target } = repository;
+    const report = JSON.stringify({ version });
+    const command = `#!/bin/sh\nprintf '%s\\n' '${report}'\n`;
+    await environment.files.writeTextFile(join(source, "bin", COMMAND), command, { mode: 0o755 });
+    await environment.files.writeTextFile(join(source, "Destack/desktop"), version);
+
+    // publish it over the release before
+    await ReleaseRepository.create(
+        repository.path,
+        revision,
+        repository.root,
+        repository.keys,
+        [{ kind: "release", target, version, commit: COMMIT, directory: source }],
+        environment,
+    );
+}
+
+/** Stage and activate the latest release in one session, as the running release. */
+async function advance({ options, target }: TestUpdate, running?: string): Promise<void> {
+    await using updater = await Updater.open({
+        ...options,
+        ...(running === undefined ? {} : { current: new Release(running, target) }),
+    });
+    await updater.activate(await updater.stage(await (await checkUpdate(updater)).download()));
+}
+
+/** List the versions an installation keeps, and the directories below its downloads. */
+async function kept({ options, environment, target }: TestUpdate): Promise<string[][]> {
+    const list = async (path: string) =>
+        (await environment.files.readDirectory(join(options.directory, path)))
+            .filter((entry) => entry.kind === "directory")
+            .map((entry) => entry.name.replace(`-${target}`, ""))
+            .toSorted();
+
+    return [await list("versions"), await list("update/downloads")];
+}
+
+test.skipIf(testHost().host.os === "win32")("update again after a broken one", async () => {
+    // install a release, and stage the next
+    await using repository = await TestUpdate.open(
+        fixture,
+        rootKeys,
+        "2026.9.1",
+        TestUpdate.world(),
+    );
+    const { options, environment } = repository;
+    await advance(repository);
+    await publish(repository, 2, "2026.9.2");
+    await using updater = await Updater.open(options);
+    const staged = await updater.stage(await (await checkUpdate(updater)).download());
+
+    // change a staged file, which activation refuses, keeping the installed release
+    await environment.files.writeTextFile(join(staged.directory, "Destack/desktop"), "changed");
+    const refused = await refusal(updater.activate(staged));
+    const broken = [await kept(repository), (await updater.current())?.release.version];
+
+    // break a download off, then stage and activate the release from the start
+    const interrupted = new AbortController();
+    const release = await checkUpdate(updater);
+    await expect(
+        release.download({
+            signal: interrupted.signal,
+            onProgress: () => interrupted.abort(new Error("interrupted download")),
+        }),
+    ).rejects.toThrow(new Error("interrupted download"));
+    await updater.activate(await updater.stage(await release.download()));
+    expect({
+        refused,
+        broken,
+        staged: await updater.staged(),
+        kept: await kept(repository),
+    }).toEqual({
+        refused: [
+            "INTERNAL_SERVER_ERROR",
+            "VERIFICATION_BROKEN",
+            "cannot activate the release: its files changed after staging, so update again",
+        ],
+        broken: [[["2026.9.1"], []], "2026.9.1"],
+        staged: undefined,
+        kept: [["2026.9.1", "2026.9.2"], []],
+    });
+});
+
 /** Compress a text with gzip, as the feed stores a blob. */
 async function gzip(text: string): Promise<Uint8Array<ArrayBuffer>> {
     const { compression } = testHost();

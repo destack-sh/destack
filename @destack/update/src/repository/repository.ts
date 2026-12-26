@@ -216,14 +216,11 @@ export class UpdateRepository {
         );
     }
 
-    /** Check a release's files out from its verified manifest, copying what the sources have. */
-    async #download(
+    /** Read a release's signed manifest, from the cache or the feed. */
+    async manifest(
         release: Release,
-        sources: readonly string[],
-        options: DownloadOptions,
-    ): Promise<Download> {
+    ): Promise<{ readonly manifest: Manifest; readonly sha256: Digest }> {
         // require the selected release and its signed size and digest
-        options.signal?.throwIfAborted();
         const artifact = this.selected.get(release.directory);
         if (!artifact || artifact.custom["version"] !== release.version) {
             throw UpdateError.of(
@@ -241,11 +238,29 @@ export class UpdateRepository {
         const downloader = this.#updater(new Fetcher({ kind: "target" }, this.environment));
         const cached = await scheduler.run(() => downloader.findCachedTarget(artifact));
         const path = cached ?? (await downloader.downloadTarget(artifact));
-        const manifest = Manifest.parse(await files.readTextFile(path));
 
-        // check the files out beside the cache once, from the sources and the feed's blobs
-        const directory = join(this.downloads, sha256.data);
-        if (!(await files.exists(directory))) {
+        return { manifest: Manifest.parse(await files.readTextFile(path)), sha256: sha256.data };
+    }
+
+    /** Check a release's files out from its verified manifest, copying what the sources have. */
+    async #download(
+        release: Release,
+        sources: readonly string[],
+        options: DownloadOptions,
+    ): Promise<Download> {
+        // read the signed manifest
+        options.signal?.throwIfAborted();
+        const { files } = this.environment;
+        const { manifest, sha256 } = await this.manifest(release);
+
+        // keep an earlier checkout whose files are unchanged
+        const directory = join(this.downloads, sha256);
+        const isComplete =
+            (await files.exists(directory)) && (await manifest.isAt(directory, this.environment));
+
+        // check the files out beside the cache, from the sources and the feed's blobs
+        if (!isComplete) {
+            await files.remove(directory, { recursive: true, force: true });
             const staging = await files.makeTemporaryDirectory(".download-", {
                 directory: this.downloads,
             });
@@ -261,7 +276,7 @@ export class UpdateRepository {
             }
         }
 
-        return { release, manifest, blobs: this.blobs, directory, sha256: sha256.data };
+        return { release, manifest, blobs: this.blobs, directory, sha256 };
     }
 
     /** Remove a download's checked-out files once a staged release has them. */
