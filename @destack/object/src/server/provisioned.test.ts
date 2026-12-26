@@ -13,7 +13,7 @@ import {
 } from "@destack/access";
 import { defineDatabase, eq, Table } from "@destack/db";
 import { PackageId, defineKind } from "@destack/package";
-import { Plan, type Provider } from "@destack/resource";
+import { Plan, type Risk, type Provider } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { Digest, present, schema } from "@destack/schema";
 import { Scope, RequestId, Subject } from "@destack/sync";
@@ -162,6 +162,8 @@ class Boxes {
     readonly sizes = new Map<string, number>();
     /** The provisionings left to fail. */
     failures = 0;
+    /** Called at each plan, before the provider reads the sizes. */
+    onPlan: () => Promise<void> = async () => undefined;
 
     /** Provide the boxes, growing them safely and shrinking them destructively. */
     provider(): Provider<typeof BoxKind, typeof box> {
@@ -186,6 +188,8 @@ class Boxes {
             },
             reconcile: {
                 plan: async (record, desired) => {
+                    await this.onPlan();
+
                     // refuse consumers requiring different sizes
                     const sizes = [...new Set(desired.map((state) => state.size))];
                     if (sizes.length > 1) {
@@ -303,6 +307,7 @@ async function serve(
         id: typeof ids.first,
         states: { size: number }[],
         drainingStates: { size: number }[] = [],
+        approval: Risk = declared.approval,
     ) => {
         const row = present(await read(id), `box ${id}`);
         for (const state of [...states, ...drainingStates]) {
@@ -326,7 +331,7 @@ async function serve(
                                     phase: "draining" as const,
                                 })),
                             ],
-                            approval: declared.approval,
+                            approval,
                         }),
                     ],
                 },
@@ -337,6 +342,81 @@ async function serve(
 
     return { store, database, reconcile, read, want };
 }
+
+test("apply a waiting plan once the threshold allows it", async () => {
+    // provision a box of two in a space without a threshold yet
+    const world = testSimulation().environment("test");
+    const { database, reconcile, read, want } = await serve(world, new Boxes());
+    const now = world.clock.now();
+    const row = { id: ids.first, name: "first", createdAt: now, updatedAt: now };
+    const values = Table.values(box.table, { ...declared, approval: null, ...row });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(box.table).values(Table.completeRow(box.table, values)),
+    );
+    await want(ids.first, [{ size: 2 }]);
+    await reconcile("box", ids.first);
+
+    // shrink it, which waits for approval, then raise the threshold above the shrink's risk
+    const states = async () => {
+        const { generation, approval, plan, conditions } = present(
+            await read(ids.first),
+            "the box",
+        );
+
+        return [generation, approval, plan !== null, conditions["provisioned"]?.reason];
+    };
+    await want(ids.first, [{ size: 1 }]);
+    await reconcile("box", ids.first);
+    const waiting = await states();
+    await want(ids.first, [{ size: 1 }], [], "privileged");
+    await reconcile("box", ids.first);
+
+    // keep the generation, as the box itself stays as declared
+    expect([waiting, await states()]).toEqual([
+        [1, declared.approval, true, "AwaitingApproval"],
+        [1, "privileged", false, "Synced"],
+    ]);
+});
+
+test("reconcile again when the threshold changes during a pass", async () => {
+    // provision a box of two
+    const world = testSimulation().environment("test");
+    const boxes = new Boxes();
+    const { database, reconcile, read, want } = await serve(world, boxes);
+    const now = world.clock.now();
+    const row = { id: ids.first, name: "first", createdAt: now, updatedAt: now };
+    const values = Table.values(box.table, { ...declared, approval: null, ...row });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(box.table).values(Table.completeRow(box.table, values)),
+    );
+    await want(ids.first, [{ size: 2 }]);
+    await reconcile("box", ids.first);
+
+    // stop a pass in the plan of a shrink
+    const planning = Promise.withResolvers<void>();
+    const planned = Promise.withResolvers<void>();
+    await want(ids.first, [{ size: 1 }]);
+    boxes.onPlan = async () => {
+        planning.resolve();
+        await planned.promise;
+    };
+    const running = reconcile("box", ids.first);
+    await planning.promise;
+
+    // raise the threshold meanwhile, whose pass applies the shrink
+    await want(ids.first, [{ size: 1 }], [], "privileged");
+    const raised = reconcile("box", ids.first);
+    planned.resolve();
+    await Promise.all([running, raised]);
+    const { plan, conditions } = present(await read(ids.first), "the box");
+    expect([plan, conditions["provisioned"]?.reason, boxes.sizes.get(ids.first)]).toEqual([
+        null,
+        "Synced",
+        1,
+    ]);
+});
 
 test("provision and resize a box", async () => {
     // run in a world of its own

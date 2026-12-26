@@ -10,6 +10,7 @@ import { ObjectError } from "../error/error.ts";
 import { Scope } from "@destack/sync";
 import { field } from "../field/field.ts";
 import { method, MethodBuilder } from "../method/builder.ts";
+import type { MethodCall } from "../method/call.ts";
 import { Method } from "../method/method.ts";
 import {
     ObjectPermissions,
@@ -414,6 +415,14 @@ const restore = Method.declared(
         .handle((context) => context.update({ deletedAt: null })),
 );
 
+/** Write a changed approval threshold, leaving the generation of what the resource should be. */
+async function writeApproval(
+    call: MethodCall<{ readonly table: ResourceTable<unknown> }, unknown>,
+    approval: Risk,
+): Promise<SelectRecord<ResourceTable<unknown>>> {
+    return approval === call.target.approval ? call.target : await call.updateStatus({ approval });
+}
+
 /** Write the desired states and the approval threshold. */
 const specify = provisionedMethod
     .mutation({
@@ -451,9 +460,9 @@ const specify = provisionedMethod
         if (type === undefined && states.length > 0) {
             throw new TypeError(`${call.object.name} resources take no states`);
         }
-        // write nothing more for a kind without states
+        // write the threshold alone for a kind without states
         else if (type === undefined) {
-            return await call.update({ approval });
+            return await writeApproval(call, approval);
         }
         const current = await ResourceState.read(call, call.object, call.target);
 
@@ -482,7 +491,7 @@ const specify = provisionedMethod
         // write the states and the threshold
         await call.mutate(call.self, [...deletes, ...updates, ...creates]);
 
-        return await call.update({ approval });
+        return await writeApproval(call, approval);
     });
 
 /** Declare the methods every resource takes beside those of its kind. */
