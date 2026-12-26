@@ -94,7 +94,11 @@ import {
     Commit,
     schema,
 } from "@destack/schema";
-import { Simulation, type SimulationImage } from "@destack/environment/simulation";
+import {
+    Simulation,
+    type SimulationImage,
+    type SimulationImageStore,
+} from "@destack/environment/simulation";
 import { TransferHandoff } from "../transfer/handoff.ts";
 import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
@@ -854,10 +858,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return packages === undefined ? options : { ...options, packages };
     }
 
-    /** Copy a space's fixture world, restored at its write's end. */
+    /** Copy a space's fixture world, restored at its write's end, or an earlier release's. */
     static async copy<World extends JsonValue>(
         fixture: SpaceFixture<World>,
         options: TestSpaceOptions = {},
+        earlier?: SimulationImageStore,
     ): Promise<{
         readonly space: TestSpace;
         readonly spaces: ReadonlyMap<Identifier<"space">, TestSpace>;
@@ -865,7 +870,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     }> {
         // restore the fixture's world with its record
         const image = await TestSpace.image(fixture, {
-            store: await testImageStore(),
+            store: earlier ?? (await testImageStore()),
             variables: {},
         });
         const simulation = testSimulation({ image });

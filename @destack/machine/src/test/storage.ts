@@ -76,11 +76,12 @@ export class TestSpaceStorage implements SpaceStorage {
 
     /** Open a space's volume over its database, a new one for a space it stores not yet. */
     async open(space: Identifier<"space">): Promise<SpaceVolume> {
-        // take the space's database, creating it migrated for a new space
+        // migrate the space's database, a new one for a new space
         const { environment, files, references } = this.#options;
         const test = this.#databases.get(space) ?? (await this.#options.create(space));
         this.#databases.set(space, test);
         const { database } = test;
+        await database.migrate(this.main.tables, { scope: space });
         await database.declareApplied(this.replicated);
 
         // open its blobs, events, sockets and graphs, closed with the volume, each served type registering its events
