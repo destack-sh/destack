@@ -26,10 +26,13 @@ export class TestWindow {
 
     /** Open a window over the global object, giving iframes windows as browsers do. */
     static open(): TestWindow {
-        // open the window at the page's origin
+        // open the window at the page's origin, its stylesheets loaded without the network
         const window = new Window({
             url: "http://localhost/",
-            settings: { enableIframePageLoading: true },
+            settings: {
+                enableIframePageLoading: true,
+                handleDisabledFileLoadingAsSuccess: true,
+            },
         });
 
         // add the HTML doctype, and derive the mode from the doctype as browsers do

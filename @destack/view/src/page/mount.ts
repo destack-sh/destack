@@ -44,6 +44,7 @@ import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
     OutdatedContext,
+    useEnvironment,
     useView,
     ViewErroredContext,
     ViewLoadingContext,
@@ -370,6 +371,7 @@ export function MountRoot(properties: {
     const actions = useActions();
     const preview = useSettingPreview();
     const pageWindow = usePageWindow();
+    const environment = useEnvironment();
     const statuses = new StatusRegistry((action, input) =>
         actions.start(actions.require(action), actions.last(), input),
     );
@@ -397,7 +399,7 @@ export function MountRoot(properties: {
                         value: statuses,
                         get children() {
                             return createComponent(FrameContext, {
-                                value: new FrameRegistry(actions, preview, pageWindow),
+                                value: new FrameRegistry(actions, preview, pageWindow, environment),
                                 get children() {
                                     return content();
                                 },

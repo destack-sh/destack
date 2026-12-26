@@ -1,4 +1,11 @@
-import { CatalogSource, Locale, Localization, SOURCE_LOCALE, t } from "@destack/locale";
+import {
+    CatalogSource,
+    Locale,
+    type LocaleTag,
+    Localization,
+    SOURCE_LOCALE,
+    t,
+} from "@destack/locale";
 import { Failure } from "@destack/error";
 import { OriginPath } from "@destack/package";
 import { TimeZone } from "@destack/schema";
@@ -8,7 +15,7 @@ import fr from "../../locale/fr.json" with { type: "json" };
 import it from "../../locale/it.json" with { type: "json" };
 import nl from "../../locale/nl.json" with { type: "json" };
 import pt from "../../locale/pt.json" with { type: "json" };
-import { PageHead, THEME_SCRIPT } from "../declare/render.ts";
+import { LOSS_TEMPLATES, PageHead, THEME_SCRIPT } from "../declare/render.ts";
 import { LOWEST_ASSURANCE, ViewState } from "../declare/state.ts";
 
 /** The translations of the package, which a server renders without a build to read. */
@@ -57,6 +64,10 @@ a:focus-visible { outline: 2px solid var(--planet); outline-offset: 3px; }
 @keyframes orbit { to { offset-distance: 100%; } }
 @media (prefers-reduced-motion: reduce) { .moon { animation: none !important; } }`;
 
+/** The style of what a page shows when its files stay away: its words in the middle. */
+const LOSS_STYLE =
+    "position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;font:16px/1.5 system-ui,sans-serif;color:var(--destack-color-foreground,CanvasText);background:var(--destack-color-background,Canvas)";
+
 /** The flat ring of a failure's planet, with the moon on it. */
 const FAILURE_RING = `<g transform="rotate(-22 16 16)">
 <path class="ring" d="M-1.6 16.3a17.6 5.3 0 1 1 35.2 0a17.6 5.3 0 1 1 -35.2 0ZM3.8 16a12.2 3 0 1 1 24.4 0a12.2 3 0 1 1 -24.4 0Z"/>
@@ -99,7 +110,8 @@ export const FailurePage = {
     /** Write the state a failure leaves a request's page in, in the browser's language. */
     document(failure: Failure, request: Request): string {
         // read the browser's language
-        const localization = FailurePage.localization(request);
+        const accepted = request.headers.get("accept-language") ?? "";
+        const localization = FailurePage.localization(Locale.accepted(accepted));
 
         // load the page again after a second at least, the shortest wait a refresh counts in
         const isPassing = Failure.isTransient(failure);
@@ -146,10 +158,24 @@ ${FAILURE_PLANET}
 `;
     },
 
-    /** Localize a request's page in the first language its browser prefers and the package has. */
-    localization(request: Request): Localization {
+    /** Write the templates of what a page shows when its files stay away. */
+    templates(locale: LocaleTag): string {
+        // write each state's words with a button that loads the page again
+        const localization = FailurePage.localization([locale]);
+        const reload = PageHead.escape(localization.render(t.context("action")`Reload`));
+
+        return (["unreachable", "outdated"] as const)
+            .map((state) => {
+                const title = PageHead.escape(localization.render(ViewState.describe(state).title));
+
+                return `<template id="${LOSS_TEMPLATES[state]}"><main role="alert" style="${LOSS_STYLE}"><h1 style="margin:0;font-size:20px">${title}</h1><button>${reload}</button></main></template>`;
+            })
+            .join("");
+    },
+
+    /** Localize a page in the first preferred language the package has. */
+    localization(preferred: readonly LocaleTag[]): Localization {
         // negotiate the language
-        const preferred = Locale.accepted(request.headers.get("accept-language") ?? "");
         const catalogs = CATALOGS.map((catalog) => CatalogSource.parse(catalog));
         const available = [SOURCE_LOCALE, ...catalogs.map((catalog) => catalog.locale)];
         const locale = Locale.negotiate(preferred, available) ?? SOURCE_LOCALE;

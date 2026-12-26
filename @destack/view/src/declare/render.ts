@@ -1,6 +1,7 @@
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
+import { LOSS_RETRY, LOSS_WAIT } from "@destack/environment";
 import { Failure } from "@destack/error";
 
 /** The message a framed page sends its shell when it shows no app. */
@@ -48,22 +49,68 @@ const MODULE_FAILURE: FrameFailure = {
     ),
 };
 
+/** How long a stopped page takes to free its connections, in milliseconds. */
+const STOP_WAIT = 50;
+
+/** The statuses below 500 a server also refuses a file with for a while: a timeout, a limit. */
+const PASSING_REFUSALS = [408, 429];
+
+/** The template that a page shows for each reason its files stay away. */
+export const LOSS_TEMPLATES = { unreachable: "destack-unreachable", outdated: "destack-outdated" };
+
 /**
- * The classic script telling a framing shell that the page starts, and that a module failed.
+ * The classic script that starts a page: it tells a framing shell, and loads lost modules again.
  *
  * The page runs it before its entry, so it runs where no module loads.
- * It posts to the shell's origin from the page's host parameter, and to none on an unframed page.
+ * It waits for the whole document first, as stopping the page also stops its parser.
+ * WebKit remembers a file it lost until the browser quits, and only a fetch makes it ask again.
+ * It also sends nothing from a page whose connections broke, not even a reload, until it stops.
+ * A file its server refuses for good ends the wait: only a new page has a version that loads.
+ * A framed page leaves a file that stays away to its shell, at its host parameter's origin.
  */
-const FRAME_SCRIPT = `{
+const START_SCRIPT = `{
 const host = new URL(location.href).searchParams.get(${JSON.stringify(HOST_PARAMETER)});
-if (host !== null) {
-    parent.postMessage(${JSON.stringify(START)}, new URL(host).origin);
-    addEventListener("error", (event) => {
-        if (event.target instanceof HTMLScriptElement && event.target.type === "module") {
-            parent.postMessage(${JSON.stringify(MODULE_FAILURE)}, new URL(host).origin);
-        }
-    }, { capture: true });
-}
+const tell = (message) => parent.postMessage(message, new URL(host).origin);
+if (host !== null) tell(${JSON.stringify(START)});
+let failures = 0, isRetried = false, shown, timer;
+const show = (id) => {
+    clearTimeout(timer);
+    shown?.remove();
+    const template = document.getElementById(id);
+    if (template === null) return;
+    shown = template.content.firstElementChild.cloneNode(true);
+    shown.querySelector("button").onclick = () => location.reload();
+    (document.body ?? document.documentElement).append(shown);
+};
+const read = async (file) => {
+    try {
+        const response = await fetch(file);
+        await response.arrayBuffer();
+        return response.status;
+    } catch { return 0; }
+};
+addEventListener("error", async ({ target }) => {
+    if (!(target instanceof HTMLScriptElement && target.type === "module")) return;
+    const lose = () => host === null ? show(${JSON.stringify(LOSS_TEMPLATES.unreachable)}) : tell(${JSON.stringify(MODULE_FAILURE)});
+    if (isRetried) return lose();
+    if (host === null) timer = setTimeout(lose, ${LOSS_WAIT});
+    if (document.readyState === "loading") await new Promise((next) => addEventListener("DOMContentLoaded", next));
+    stop();
+    const files = [target.src, ...Array.from(document.querySelectorAll("link[rel=modulepreload]"), (link) => link.href)];
+    for (;;) {
+        const wait = failures === 0 ? ${STOP_WAIT} : Math.random() * Math.min(${LOSS_RETRY.initialInterval} * ${LOSS_RETRY.backoffCoefficient} ** (failures - 1), ${LOSS_RETRY.maximumInterval});
+        await new Promise((next) => setTimeout(next, wait));
+        failures += 1;
+        const statuses = await Promise.all(files.map(read));
+        if (statuses.every((status) => status === 200)) break;
+        if (host !== null) return lose();
+        if (statuses.some((status) => status >= 400 && status < 500 && !${JSON.stringify(PASSING_REFUSALS)}.includes(status))) return show(${JSON.stringify(LOSS_TEMPLATES.outdated)});
+    }
+    isRetried = true;
+    const script = Object.assign(document.createElement("script"), { type: "module", src: target.src });
+    script.onload = () => { clearTimeout(timer); shown?.remove(); };
+    target.replaceWith(script);
+}, { capture: true });
 }`;
 
 /** The browser storage key a page keeps the variables of the person's theme under. */
@@ -140,9 +187,9 @@ const pageHead = schema.object({
 });
 /** What a page's head links: entry, styles, preloads, imports, telemetry and context. */
 export const PageHead = Object.assign(pageHead, {
-    /** Escape a URL for a double-quoted attribute. */
-    escape(url: string): string {
-        return url.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+    /** Escape text for HTML content or a double-quoted attribute, such as a URL. */
+    escape(text: string): string {
+        return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
     },
 
     /** Write the head's telemetry, stylesheets, import map, entry script and preloads. */
@@ -162,7 +209,7 @@ export const PageHead = Object.assign(pageHead, {
                 (href) => `<link rel="stylesheet" href="${PageHead.escape(href)}">`,
             ),
             ...importmap,
-            `<script>${FRAME_SCRIPT}</script>`,
+            `<script>${START_SCRIPT}</script>`,
             `<script type="module" src="${PageHead.escape(head.script)}" async></script>`,
             ...head.preloads.map(
                 (href) => `<link rel="modulepreload" href="${PageHead.escape(href)}">`,
@@ -189,10 +236,15 @@ export const PageHead = Object.assign(pageHead, {
         return `<script type="speculationrules">${JSON.stringify(rules).replaceAll("<", "\\u003c")}</script>`;
     },
 
-    /** Write an app's document, prerendering links to the origins below a domain, if any. */
+    /**
+     * Write an app's document, with the templates of what it shows when its files stay away.
+     *
+     * It prerenders links to the origins below a domain, if any.
+     */
     document(
         context: ViewContext,
         head: Omit<PageHead, "context">,
+        templates: string,
         domain: URL | null,
         embedded?: EmbeddedMount,
     ): Response {
@@ -228,6 +280,7 @@ export const PageHead = Object.assign(pageHead, {
 <link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>${mount}
 ${domain === null ? "" : PageHead.speculation(domain)}
+${templates}
 ${PageHead.links(linkedHead)}
 </head>
 <body></body>

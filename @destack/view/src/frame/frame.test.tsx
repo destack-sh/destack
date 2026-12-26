@@ -23,7 +23,7 @@ import {
     Place,
 } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
-import { Frame, FrameRegistry, useFrames } from "./frame.ts";
+import { Frame, FrameRegistry, type FrameSource, useFrames } from "./frame.ts";
 import { framedMount } from "../test/frame.ts";
 import {
     FRAME_FORMAT,
@@ -88,6 +88,9 @@ const QUESTION: FrameQuestion = {
     anchor: null,
     isAgain: false,
 };
+
+/** What the frame shows: the routes of the tasks. */
+const ROUTES: FrameSource = { installation: "tasks", panel: null };
 
 /** The answer the shell gives each prompt. */
 const ANSWER = { values: { title: "Plan" }, again: null };
@@ -732,8 +735,13 @@ test("tell each framed app the window's size, and each change", async () => {
         () => "medium",
         () => 0,
     );
-    const registry = new FrameRegistry(new ActionRegistry(), new SettingPreview(), pageWindow);
-    renderHook(() => registry.adopt(frame, closing.signal));
+    const registry = new FrameRegistry(
+        new ActionRegistry(),
+        new SettingPreview(),
+        pageWindow,
+        testHost(),
+    );
+    renderHook(() => registry.adopt(frame, ROUTES, closing.signal));
     flush();
     await expect.poll(() => app.called.sizes.at(-1)).toBe("medium");
     pageWindow.follow("compact", 34, false);
@@ -750,13 +758,14 @@ test("list a view's frames until they go", () => {
             () => "expanded",
             () => 0,
         ),
+        testHost(),
     );
     const { frame: going } = frameApp();
     const { frame: staying } = frameApp();
     const leaving = new AbortController();
     renderHook(() => {
-        registry.adopt(going, leaving.signal);
-        registry.adopt(staying, new AbortController().signal);
+        registry.adopt(going, ROUTES, leaving.signal);
+        registry.adopt(staying, ROUTES, new AbortController().signal);
     });
     flush();
     const before = registry.frames();
@@ -794,13 +803,14 @@ test("forward changed keybindings alone to each frame", () => {
                 () => "expanded",
                 () => 0,
             ),
+            testHost(),
         );
         for (const name of ["first", "second"]) {
             const { frame } = frameApp();
             vi.spyOn(frame, "forward").mockImplementation(
                 (keybindings) => void forwarded.push([name, keybindings.flatMap(({ key }) => key)]),
             );
-            registry.adopt(frame, new AbortController().signal);
+            registry.adopt(frame, ROUTES, new AbortController().signal);
         }
     });
     flush();
@@ -838,6 +848,7 @@ test("forward the keybindings on beside a place that fails, which its part shows
             () => "expanded",
             () => 0,
         ),
+        testHost(),
     );
     const { frame } = frameApp();
     const forwarded: string[][] = [];
@@ -855,7 +866,7 @@ test("forward the keybindings on beside a place that fails, which its part shows
             return TASK;
         });
         unplace = actions.place(() => Place.current(found()));
-        registry.adopt(frame, new AbortController().signal);
+        registry.adopt(frame, ROUTES, new AbortController().signal);
     });
     flush();
 
@@ -878,8 +889,8 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     const panel = frameApp();
     let sync: SyncState | undefined;
     const Framing = () => {
-        useFrames()().adopt(frame, closing.signal);
-        useFrames()().adopt(panel.frame, panel.closing.signal);
+        useFrames()().adopt(frame, ROUTES, closing.signal);
+        useFrames()().adopt(panel.frame, { ...ROUTES, panel: "lists" }, panel.closing.signal);
         sync = useSync();
 
         return null;
