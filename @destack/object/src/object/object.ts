@@ -734,7 +734,11 @@ export interface ObjectDefinition<
     readonly description?: Message;
     /** Where the objects live in another package's table, absent to derive the type's table. */
     readonly mapping?: Omit<TableMapping, "policy">;
-    /** The scope types the objects live in, any scope when absent. */
+    /**
+     * The scope types the objects live in, any scope when absent.
+     *
+     * The command line's root help lists only types with one.
+     */
     readonly scope?: Scope;
     /** The reference relation to each object's owner when it lives in another scope. */
     readonly owner?: string;

@@ -115,7 +115,11 @@ export interface ObjectDefinition {
     readonly icon?: IconName;
     /** One sentence on what the objects are, such as when creating one. */
     readonly description?: Message;
-    /** The scope types the objects live in, any scope when absent. */
+    /**
+     * The scope types the objects live in, any scope when absent.
+     *
+     * The command line's root help lists only types with one.
+     */
     readonly scope?: Scope;
     /** The fields each object has, for objects declared by fields. */
     readonly fields?: Readonly<Record<string, Field>>;
