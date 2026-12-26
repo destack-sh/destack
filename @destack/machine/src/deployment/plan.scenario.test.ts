@@ -525,16 +525,13 @@ test("grant held access on approval", async () => {
 const READING = { space: { space: [space.permission("read")] } };
 
 /** Follow the latest release of notes, run at its first one. */
-async function followNotes(
-    declared: readonly Declaration[] = [main, requesting({})],
-    used: Sandbox = {},
-) {
+async function followNotes(declared: readonly Declaration[] = [main, requesting({})]) {
     // publish the first release, and install notes from its channel
     const { fixture, approve } = await openSpace(TestRuntime);
     const { crypto } = fixture.environment;
-    const build = async (next: readonly Declaration[], version: string, sandbox: Sandbox = {}) =>
-        await notesBuild(next, crypto, sandbox, ["main"], {}, version);
-    await fixture.publish(await build(declared, "2026.12.2", used));
+    const build = async (next: readonly Declaration[], version: string) =>
+        await notesBuild(next, crypto, {}, ["main"], {}, version);
+    await fixture.publish(await build(declared, "2026.12.2"));
     const { id } = await installations(fixture).create({
         scope: ids.space,
         packageId: ids.package,
@@ -677,12 +674,11 @@ test("wait for approval on access of a release's first package declaration", asy
     });
 });
 
-test("wait for approval on a sandbox that a release's workloads and views widen", async () => {
-    // publish a release whose workload runs a command and whose view uses the camera
+test("wait for approval on a sandbox that a release widens", async () => {
+    // publish a release that runs a command and uses the camera
     const { fixture, approve, build, id, first } = await followNotes();
-    const declared = [main, requesting({})];
     const widened: Sandbox = { run: { commands: ["git"] }, camera: {} };
-    await fixture.publish(await build(declared, "2026.12.3", widened));
+    await fixture.publish(await build([main, requesting({}, widened)], "2026.12.3"));
     const held = await readHeld(fixture, id);
     await approve(id);
     const approved = await readHeld(fixture, id);
@@ -690,7 +686,10 @@ test("wait for approval on a sandbox that a release's workloads and views widen"
 
     // build the same release anew with one more command
     const run = { commands: ["git", "ssh"] };
-    await recordBuild(fixture, await build(declared, "2026.12.3", { ...widened, run }));
+    await recordBuild(
+        fixture,
+        await build([main, requesting({}, { ...widened, run })], "2026.12.3"),
+    );
     const rebuilt = await readHeld(fixture, id);
 
     // expect each to wait at the revision before
@@ -704,11 +703,10 @@ test("wait for approval on a sandbox that a release's workloads and views widen"
 
 test("deploy a release with a narrower sandbox", async () => {
     // run a release with two commands, then publish one with one of them
-    const declared = [main, requesting({})];
-    const { fixture, build, id, first } = await followNotes(declared, {
-        run: { commands: ["git", "ssh"] },
-    });
-    await fixture.publish(await build(declared, "2026.12.3", { run: { commands: ["git"] } }));
+    const wide = requesting({}, { run: { commands: ["git", "ssh"] } });
+    const narrow = requesting({}, { run: { commands: ["git"] } });
+    const { fixture, build, id, first } = await followNotes([main, wide]);
+    await fixture.publish(await build([main, narrow], "2026.12.3"));
     const held = await readHeld(fixture, id);
     const { desired } = await readInstalled(fixture.database, id);
 

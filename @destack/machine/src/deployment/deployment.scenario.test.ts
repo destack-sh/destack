@@ -988,7 +988,7 @@ test("refuse undeployable builds", async () => {
 });
 
 test("run workloads with their capabilities", async () => {
-    // install notes with a git workload and three capabilities
+    // install notes with four capabilities, whose workload asks for every host on its own
     const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
     const base = Sandbox.parse({ run: { commands: ["git"] } });
@@ -998,6 +998,7 @@ test("run workloads with their capabilities", async () => {
         description: {
             ...declared.description,
             capabilities: {
+                history: { reason: t`Read your changes`, on: "install", sandbox: base },
                 issues: {
                     reason: t`Link issues`,
                     on: "use",
@@ -1015,7 +1016,9 @@ test("run workloads with their capabilities", async () => {
     const notes = await installNotes(
         fixture,
         ids.notes,
-        await notesBuild([main, request], fixture.environment.crypto, base),
+        await notesBuild([main, request], fixture.environment.crypto, {
+            network: { connect: ["*"] },
+        }),
     );
     const sandbox = {
         ...base,
@@ -1101,7 +1104,7 @@ test("fail files on workerd", async () => {
     await installNotes(
         fixture,
         ids.notes,
-        await notesBuild([main], fixture.environment.crypto, files),
+        await notesBuild([main, requesting({}, files)], fixture.environment.crypto),
     );
     await fixture.simulation.idle();
 

@@ -47,7 +47,6 @@ import {
     SYNCED,
     AWAITING_APPROVAL,
 } from "@destack/object";
-import { compareSandbox } from "@destack/object/inspect";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { Setting } from "@destack/setting";
@@ -2194,9 +2193,7 @@ export class InstallationController {
             .read(installationRevision.table)
             .findFirst({ where: { id: running.id } });
         const applied = present(found, `revision ${running.id}`);
-        const changes = await this.#planUpgrade(applied, build, image, call.environment.crypto);
-        const sandbox = await this.#planSandbox(call, applied, build);
-        const plan = { steps: [...changes.steps, ...sandbox.steps] };
+        const plan = await this.#planUpgrade(applied, build, image, call.environment.crypto);
 
         // observe the upgrade waiting for approval
         const waiting = await Rollout.waiting(call, target, plan, call.environment.crypto);
@@ -2348,33 +2345,14 @@ export class InstallationController {
             );
         }
 
-        return this.#address(upgrade, release);
-    }
-
-    /** Plan the sandbox abilities a build asks for beyond the applied revision's build. */
-    async #planSandbox(
-        call: InstallationCall,
-        previous: Pick<InstallationRevision, "scope" | "build">,
-        next: BuildReader,
-    ): Promise<Plan> {
-        // read the applied build, and ask for every ability once it is gone
-        const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
-        const { image } = await Build.require(reader, previous.scope, previous.build.id);
-        const { packageId } = this.#target;
-        const before = (await this.#options.space.isLoadable(image))
-            ? await sandboxOf(await this.#options.space.root(packageId, image))
-            : {};
-        const plan = compareSandbox(before, await sandboxOf(next));
-
-        return this.#address(plan, next.manifest.package.version);
-    }
-
-    /** Address the steps of a plan below the installation's release. */
-    #address({ steps }: Pick<Plan, "steps">, release: string): Plan {
-        const prefix = Address.join("installation", this.#target.name, "release", release);
+        // address each step below the installation's release
+        const prefix = Address.join("installation", name, "release", release);
 
         return {
-            steps: steps.map((step) => ({ ...step, target: Address.join(prefix, step.target) })),
+            steps: upgrade.steps.map((step) => ({
+                ...step,
+                target: Address.join(prefix, step.target),
+            })),
         };
     }
 
@@ -2484,18 +2462,16 @@ export class InstallationController {
             return { workloads: [], stranded: [] };
         }
 
-        // list the server workloads, each sandbox joined with the capabilities' sandboxes
+        // list the server workloads, each with the sandbox the package's capabilities unlock
         const target = this.#target;
         const unlocked = PackageDescription.sandbox(description);
-        const host = Sandbox.select(
+        const sandbox = Sandbox.select(
             unlocked,
             HOST_SANDBOX.filter((name) => unlocked[name] !== undefined),
         );
         const offered = Object.entries(build.manifest.outputs).flatMap(([output, described]) =>
             described.runtime !== "browser" && described.emit
                 ? Object.entries(described.workloads).map(([name, workload]) => {
-                      const sandbox = Sandbox.merge(workload.sandbox, host);
-
                       return {
                           output,
                           name,
@@ -2534,27 +2510,21 @@ export class InstallationController {
         build: BuildReader,
         description: PackageDescription | undefined,
     ): string | undefined {
-        // read the directory access the workloads' sandboxes allow
+        // read the directory access the package's capabilities unlock
         const target = this.#target;
         const release = `${target.name} ${build.manifest.package.version}`;
         const unlocked = PackageDescription.sandbox(description);
-        const access = Object.values(build.manifest.outputs).flatMap((output) =>
-            Object.values(output.workloads).flatMap((workload) => {
-                const { files } = Sandbox.merge(workload.sandbox, unlocked);
-
-                return files === undefined ? [] : [files.access];
-            }),
-        );
+        const access = unlocked.files?.access;
         const written = target.directories.filter((grant) => grant.access === "write");
         const reaching = target.directories.filter((grant) =>
             DirectoryGrant.isReachingSockets(grant),
         );
         // refuse granting directories without fs
-        if (target.directories.length > 0 && access.length === 0) {
+        if (target.directories.length > 0 && access === undefined) {
             return `${release} enables no fs ability to grant directories ${joinPaths(target.directories)}`;
         }
         // refuse writing directories fs declares for reading
-        else if (written.length > 0 && !access.includes("write")) {
+        else if (written.length > 0 && access !== "write") {
             return `${release} enables fs for reading only, refusing to grant writing ${joinPaths(written)}`;
         }
         // refuse directories reaching the host's service sockets
@@ -2712,24 +2682,6 @@ function describeRequirement(
         kindPackageId: declaration.kindPackageId,
         spec,
     };
-}
-
-/** Merge what a build's workloads, views and capabilities may use. */
-async function sandboxOf(build: BuildReader): Promise<Sandbox> {
-    // list everything of the build that runs with a sandbox
-    const outputs = Object.values(build.manifest.outputs);
-    const users = outputs.flatMap(({ workloads, views }) => [
-        ...Object.values(workloads),
-        ...Object.values(views),
-    ]);
-
-    // add what its capabilities unlock
-    const description = await PackageDescription.of(build);
-
-    return Sandbox.merge(
-        ...users.map(({ sandbox }) => sandbox),
-        PackageDescription.sandbox(description),
-    );
 }
 
 /** Describe a package's declaration without its access, absent for another kind. */

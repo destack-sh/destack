@@ -15,8 +15,6 @@ import {
     defineKind,
     type Kind,
     type Provisioning,
-    BROWSER_SANDBOX,
-    HOST_SANDBOX,
     Sandbox,
     PackageVersion,
 } from "@destack/package";
@@ -194,8 +192,8 @@ export async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Pr
     });
 }
 
-/** The notes package's declaration, requesting permissions by scope. */
-export function requesting(grants: GrantDeclaration): Declaration {
+/** The notes package's declaration, requesting permissions by scope and a sandbox. */
+export function requesting(grants: GrantDeclaration, sandbox: Sandbox = {}): Declaration {
     return {
         kind: "package",
         definer: objectPackage,
@@ -206,13 +204,15 @@ export function requesting(grants: GrantDeclaration): Declaration {
             mounts: {},
             protocols: [],
             views: [],
-            capabilities: { main: { reason: testIdentity.description, on: "install", grants } },
+            capabilities: {
+                main: { reason: testIdentity.description, on: "install", grants, sandbox },
+            },
             errors: [],
         },
     };
 }
 
-/** Write the notes build: its workloads in bun and workerd outputs, and a home view. */
+/** Write the notes build: its workloads in bun and workerd outputs, asking for a sandbox. */
 export async function notesBuild(
     declared: readonly Declaration[],
     crypto: Crypto,
@@ -224,10 +224,7 @@ export async function notesBuild(
     // make the workload use every declared resource in both server outputs
     const used = {
         ...workload,
-        sandbox: Sandbox.select(
-            sandbox,
-            HOST_SANDBOX.filter((name) => sandbox[name] !== undefined),
-        ),
+        sandbox,
         resources: declared
             .filter((entry) => "resource" in entry)
             .map((entry) => ({
@@ -235,27 +232,11 @@ export async function notesBuild(
                 name: entry.name,
             })),
     };
-
-    // show a home view in one output when the sandbox has browser abilities
-    const browser = BROWSER_SANDBOX.filter((name) => sandbox[name] !== undefined);
-    const home = {
-        entrypoint: "view.js",
-        stylesheets: [],
-        sandbox: Sandbox.select(sandbox, browser),
-        routes: [],
-        panels: [],
-        actions: [],
-        opens: [],
-        categories: [],
-        audience: "person",
-        packages: [],
-        render: { mode: "client", module: "view-module.js" },
-    };
-    const output = (runtime: string, views = {}) => ({
+    const output = (runtime: string) => ({
         runtime,
         emit: true,
         workloads: Object.fromEntries(workloads.map((name) => [name, used])),
-        views,
+        views: {},
     });
 
     // declare each resource as its provisioned kind's, and each other declaration as its definer's
@@ -268,17 +249,8 @@ export async function notesBuild(
         description: entry.description,
     }));
     // bundle a minimal server export for the dependency build
-    const outputs = fixtureOutputs({
-        server: output("bun", browser.length === 0 ? {} : { home }),
-        worker: output("workerd"),
-    });
+    const outputs = fixtureOutputs({ server: output("bun"), worker: output("workerd") });
     const built = await MemoryBuild.of({ ...notesPackage, version }, listed, crypto, {
-        files: new Map(
-            ["view.js", "view-module.js"].map((path) => [
-                path,
-                new TextEncoder().encode("export {};\n"),
-            ]),
-        ),
         outputs,
         requires,
         ...describedBuild(listed, outputs),

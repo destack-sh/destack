@@ -110,12 +110,12 @@ test("deny undeclared hosts in process", async () => {
         [
             "FORBIDDEN",
             "NETWORK_DENIED",
-            "network access to 'other.example.com:443' is forbidden: undeclared by installation 'caller'",
+            "network access to 'other.example.com:443' is forbidden: not in the capabilities of installation 'caller'",
         ],
         [
             "FORBIDDEN",
             "NETWORK_DENIED",
-            "network access to 'smtp.example.com:25' is forbidden: undeclared by installation 'caller'",
+            "network access to 'smtp.example.com:25' is forbidden: not in the capabilities of installation 'caller'",
         ],
     ]);
 });

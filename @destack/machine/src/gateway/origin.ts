@@ -2462,17 +2462,11 @@ export class Origin {
         return undefined;
     }
 
-    /** Write the Permissions Policy of an installation's pages from its views and capabilities. */
+    /** Write the Permissions Policy of an installation's pages from its capabilities. */
     async #policy(page: Page): Promise<string> {
-        const views = Object.values(ViewDescription.list(page.reader.manifest));
         const description = await PackageDescription.of(page.reader);
 
-        return Sandbox.policy(
-            Sandbox.merge(
-                ...views.map((view) => view.sandbox),
-                PackageDescription.sandbox(description),
-            ),
-        );
+        return Sandbox.policy(PackageDescription.sandbox(description));
     }
 
     /** Open a session of a page's person through the installation. */

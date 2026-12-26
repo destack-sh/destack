@@ -153,7 +153,7 @@ test("report a refused repository", async () => {
     }
 });
 
-test("follow the distribution on restart", async () => {
+test("follow the distribution on restart without a plan", async () => {
     // find an installation of the home that follows the distribution
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
@@ -203,7 +203,8 @@ test("follow the distribution on restart", async () => {
             restarted.clock.timeout(MOVE_MILLISECONDS),
         ),
     );
-    expect(await release()).toBe("2099.1.0");
+    const held = (await read(restarted)).filter((row) => row.plan !== null);
+    expect([await release(), held.map((row) => row.name)]).toEqual(["2099.1.0", []]);
 });
 
 test("serve a pinned release after a platform update drops its image, pulling it from the forge", async () => {
