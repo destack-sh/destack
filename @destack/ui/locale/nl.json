@@ -5614,6 +5614,12 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "geel"
         },
+        "37e9maio3cgqr": {
+            "source": "Later today",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Later vandaag"
+        },
         "37edrmi4fj97l": {
             "source": "Planned {$p0}",
             "locations": ["src/timeline/bar.tsx"],
@@ -7989,6 +7995,12 @@
                 "src/value-field/design.scenario.tsx"
             ],
             "translation": "Dekking"
+        },
+        "by2rlb6www4n": {
+            "source": "Next week",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Volgende week"
         },
         "c05k55td13y2": {
             "source": [".input {$count :number}", ".match $count", "one {{draft}}", "* {{drafts}}"],
