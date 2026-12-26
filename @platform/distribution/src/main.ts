@@ -12,6 +12,7 @@ import { packDistribution } from "./distribution/pack.ts";
 import { provisionGithubCredential } from "./github/credential.ts";
 import { prepareRelease, printReleaseVersion } from "./release/prepare.ts";
 import { recordRelease } from "./release/record.ts";
+import { compareStorage, printStorage } from "./release/storage.ts";
 import { buildInstaller } from "./installer/build.ts";
 import { runCeremony } from "./key/ceremony.ts";
 import { enrollKey } from "./key/enroll.ts";
@@ -56,6 +57,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "release prepare": prepareRelease,
     "release version": printReleaseVersion,
     "release record": recordRelease,
+    "release storage": printStorage,
+    "release compare": compareStorage,
     "github credential": provisionGithubCredential,
 
     "signing credential": provisionAppleCredential,

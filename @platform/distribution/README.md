@@ -52,6 +52,13 @@ The release workflow releases main once a day as the month's next `vYYYY.M.N`, a
 bun run release
 ```
 
+`compare` compares what the checkout's programs store with the last release, and refuses a stored value the checkout cannot read without a conversion.
+It then lets the last release store a space with some objects, starts the checkout on it, and refuses a missing object.
+
+```sh
+bun run compare
+```
+
 ### Feed
 
 `sign` signs the targets' releases, archives and installers, and `publish` uploads them to the TUF feed.

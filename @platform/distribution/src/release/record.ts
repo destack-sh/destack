@@ -17,13 +17,7 @@ export async function recordRelease(environment: Environment<HostCapability>): P
     const commit = await readCommit(CHECKOUT, environment);
 
     // list the commits since the previous release's tag, or call it the first
-    const tags = await read(
-        "git",
-        ["tag", "--list", "v*", "--merged", commit, "--sort=-v:refname"],
-        environment,
-        CHECKOUT,
-    );
-    const previous = tags.split("\n").find((tag) => tag !== "");
+    const previous = await readPreviousTag(commit, environment);
     const log = ["log", "--format=- %s", `${previous}..${commit}`];
     const commits =
         previous === undefined
@@ -60,4 +54,15 @@ export async function recordRelease(environment: Environment<HostCapability>): P
     } finally {
         await files.remove(directory, { recursive: true, force: true });
     }
+}
+
+/** Read the tag of the last release a commit contains, absent before the first. */
+export async function readPreviousTag(
+    commit: string,
+    environment: Environment<"process">,
+): Promise<string | undefined> {
+    const words = ["tag", "--list", "v*", "--merged", commit, "--sort=-v:refname"];
+    const tags = await read("git", words, environment, CHECKOUT);
+
+    return tags.split("\n").find((tag) => tag !== "");
 }

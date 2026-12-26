@@ -1663,6 +1663,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20260917.1",
+        "@destack/locale": "workspace:*",
         "@destack/sandbox": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/workflow": "workspace:*",

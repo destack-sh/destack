@@ -17,10 +17,12 @@
         "sign": "bun run src/main.ts update sign",
         "publish": "bun run --env-file=../../.env.local src/main.ts update publish",
         "refresh": "bun run src/main.ts update renew",
-        "release": "gh workflow run release.yml --ref main"
+        "release": "gh workflow run release.yml --ref main",
+        "compare": "bun run src/main.ts release compare"
     },
     "devDependencies": {
         "@cloudflare/workers-types": "5.20260917.1",
+        "@destack/locale": "workspace:*",
         "@destack/sandbox": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/workflow": "workspace:*",
