@@ -42,6 +42,11 @@
             "locations": ["src/computer/checkout/object/checkout.ts"],
             "translation": "Lister les membres"
         },
+        "1xqjdnoin6hvm": {
+            "source": "Run version {$p0}",
+            "locations": ["src/installation/rollout.ts"],
+            "translation": "Exécuter la version {$p0}"
+        },
         "2a3bmwf4bebie": {
             "source": [
                 ".input {$count :number}",

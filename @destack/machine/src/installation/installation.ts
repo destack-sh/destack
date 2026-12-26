@@ -149,7 +149,24 @@ export function installationServer(
                 }
                 const digest = await Plan.digest(plan, call.environment.crypto);
 
-                return { plan, digest, approval: await rollout.find(call, digest) };
+                // read the version it rolls out, and the one serving now
+                const { current } = call.target;
+                const next = await rollout.release(call);
+                const serving =
+                    current === null
+                        ? undefined
+                        : await call
+                              .read(installationRevision.table)
+                              .findFirst({ where: { id: current.id } });
+
+                return {
+                    plan,
+                    digest,
+                    approval: await rollout.find(call, digest),
+                    ...(await rollout.describe(call, options.space)),
+                    ...(next === undefined ? {} : { version: next.version }),
+                    ...(serving === undefined ? {} : { current: serving.release }),
+                };
             },
             reconcile: {
                 prepare: async (call) => {

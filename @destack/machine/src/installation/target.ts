@@ -73,6 +73,7 @@ export interface RevisionOptions {
         | "isLoadable"
         | "author"
         | "runner"
+        | "running"
         | "requested"
         | "requirements"
         | "meet"
