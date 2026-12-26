@@ -344,13 +344,13 @@ test("take rows from a device whose package starts with a narrower rule", async 
 /** How a share ends on a device that was away, or stays. */
 const ENDINGS = ["expired", "left", "circled", "revoked", "kept"] as const;
 
-test.each([
-    ["every memo", undefined],
-    ["the first memos", 5],
-])("take %s from a device whose share ended while it was away", async (_name, limit) => {
-    // share a memo with carol for a time, through a circle for a time, or without an end
-    const outcomes = [];
-    for (const ending of ENDINGS) {
+/** The most rows a device reads of each query, all or the first. */
+const LIMITS = [undefined, 5] as const;
+
+test.each(ENDINGS.flatMap((ending) => LIMITS.map((limit) => [ending, limit] as const)))(
+    "take a memo from a device whose share %s while it was away, by limit %s",
+    async (ending, limit) => {
+        // share a memo with carol for a time, through a circle for a time, or without an end
         const { open, share, simulation } = await serveMemos();
         const until = simulation.clock.now() + SHARED_MILLISECONDS;
         const isTimed = ending !== "revoked" && ending !== "kept";
@@ -371,18 +371,12 @@ test.each([
         await simulation.sleep(2 * SHARED_MILLISECONDS);
         await phone.online();
         await simulation.sleep(RECONNECT_MILLISECONDS);
-        outcomes.push([ending, before, await phone.stored()]);
-    }
 
-    // expect the memo to stay only while it is shared
-    expect(outcomes).toEqual([
-        ["expired", ["Salaries"], []],
-        ["left", ["Salaries"], []],
-        ["circled", ["Salaries"], []],
-        ["revoked", ["Salaries"], []],
-        ["kept", ["Salaries"], ["Salaries"]],
-    ]);
-});
+        // expect the memo to stay only while it is shared
+        const after = ending === "kept" ? ["Salaries"] : [];
+        expect([before, await phone.stored()]).toEqual([["Salaries"], after]);
+    },
+);
 
 test.each([
     ["share", undefined],
