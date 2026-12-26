@@ -255,27 +255,20 @@ export const Button = Object.assign(
 
             // spin while its action runs, the loading delay hiding quick work
             const { clock } = useEnvironment();
-            const [isSpinning, setSpinning] = createSignal(false, { ownedWrite: true });
+            const [isShown, setShown] = createSignal(false, { ownedWrite: true });
+            const isSpinning = (): boolean => isBusy() || isShown();
             let timer: number | undefined;
             let shownAt: number | undefined;
             const stop = (): void => {
                 shownAt = undefined;
-                setSpinning(false);
+                setShown(false);
             };
             if (isWaiting) {
                 createEffect(isBusy, (isRunning) => {
                     clock.clearTimeout(timer);
 
-                    // start the spinner with its action
-                    if (isRunning) {
-                        setSpinning(true);
-                    }
-                    // stop a spinner that never showed at once
-                    else if (shownAt === undefined) {
-                        stop();
-                    }
                     // stop a shown spinner once it stayed a while
-                    else {
+                    if (!isRunning && shownAt !== undefined) {
                         const since = clock.now() - shownAt;
                         timer = clock.setTimeout(stop, Math.max(STAY - since, 0));
                     }
@@ -343,7 +336,10 @@ export const Button = Object.assign(
                                     <Show when={isSpinning()}>
                                         <span
                                             {...style.attrs(styles.spinner)}
-                                            onAnimationStart={() => (shownAt = clock.now())}
+                                            onAnimationStart={() => {
+                                                shownAt = clock.now();
+                                                setShown(true);
+                                            }}
                                         >
                                             <Spinner aria-hidden="true" />
                                         </span>
