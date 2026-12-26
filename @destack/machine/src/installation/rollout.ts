@@ -1,7 +1,7 @@
 import {
-    DEPLOYED_CONDITION,
     installation,
     Installation,
+    PLANNED_CONDITION,
     type InstallationPlan,
 } from "@destack/installation/object";
 import { space } from "@destack/account/object";
@@ -21,6 +21,7 @@ import { Address, Plan } from "@destack/resource";
 import { AccessContext, Caller, Grant, principal } from "@destack/access";
 import { Scope, Subject } from "@destack/sync";
 import type { Crypto } from "@destack/environment";
+import type { FamilyError } from "@destack/error";
 import { canonicalize, Digest, present, schema } from "@destack/schema";
 import { InstallationError } from "@destack/installation/error";
 
@@ -87,7 +88,7 @@ export class Rollout {
             // take its own unapproved plan
             const installed = entry;
             const isAwaiting =
-                installed.conditions[DEPLOYED_CONDITION]?.reason === AWAITING_APPROVAL;
+                installed.conditions[PLANNED_CONDITION]?.reason === AWAITING_APPROVAL;
             if (
                 installed.plan !== null &&
                 isAwaiting &&
@@ -204,16 +205,27 @@ export class Rollout {
             ]);
         }
 
-        // fail the pass on a rejected plan until the plan changes
-        const isRejected = current.some((row) => row.state === "rejected");
-        if (isRejected) {
-            throw InstallationError.of(
-                "PLAN_BLOCKED",
-                `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
-            );
-        }
-
         return digest === undefined || asking.length === 0 ? undefined : Digest.parse(digest);
+    }
+
+    /** Find the rejection of the waiting plan, which stands until the plan changes. */
+    async findRejection(
+        view: Pick<Snapshot, "read">,
+        crypto: Pick<Crypto, "digest">,
+    ): Promise<FamilyError<"PLAN_BLOCKED"> | undefined> {
+        // find a rejected request for the plan
+        const digest = await Plan.digest(this.plan(), crypto);
+        const requests = await this.requests(view);
+        const isRejected = requests.some(
+            (row) => row.state === "rejected" && Rollout.digest(row) === digest,
+        );
+
+        return isRejected
+            ? InstallationError.of(
+                  "PLAN_BLOCKED",
+                  `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
+              )
+            : undefined;
     }
 
     /** Read the rollout's grant requests, open, approved or rejected. */

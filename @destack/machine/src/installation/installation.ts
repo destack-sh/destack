@@ -28,6 +28,7 @@ import {
     InstallationSource,
     type MethodCall,
     type MethodCallOf,
+    type Report,
     type ObjectServer,
     type ObjectType,
     PackageDescription,
@@ -203,6 +204,7 @@ export function installationServer(
                               )
                             : call.target;
                     // record a pulled release as the space's build, which it runs unless the call requests another
+                    let waiting: Report | undefined;
                     if (target !== undefined) {
                         const application = new InstallationController(target, options);
                         const built =
@@ -210,38 +212,40 @@ export function installationServer(
                         const runs = call.input.build ?? built?.id;
 
                         // reconcile it at the build it runs, committing any pending fields in the same observe
-                        await application.reconcile(call, runs, pending);
+                        waiting = await application.reconcile(call, runs, pending);
                     }
 
-                    // record the plan with its wait for the engine
+                    // record the plan with its wait for an approval or for the engine
                     const { reason, message } = prepared.waiting ?? { reason: SYNCED, message: "" };
                     await call.observe(
                         installation,
                         call.target,
-                        { decision: { status: "true", reason, message } },
+                        waiting ?? { decision: { status: "true", reason, message } },
                         PLANNED_CONDITION,
                     );
 
-                    return stored(call);
+                    // ask for the approval, or withdraw the request of a former wait
+                    const planned = await stored(call);
+                    if (waiting !== undefined || call.target.plan !== null) {
+                        await requestRollout(call, planned, options);
+                    }
+
+                    return planned;
                 },
             },
             deploy: async (call) => {
                 // apply the revision it targets
                 await new InstallationController(call.target, options).deploy(call);
 
-                // ask the space to roll out the waiting plan, and record it
-                if (call.target.deletedAt === null) {
-                    const current = await stored(call);
-                    const resources = await options.binder.plannedResources(call, current.scope);
-                    const rollout = await Rollout.read(
-                        call,
-                        resources,
-                        current,
-                        call.environment.crypto,
-                    );
-                    const asked = await rollout.request(call);
-                    if (asked !== undefined) {
-                        await call.update({ rollout: asked });
+                // ask for the approval of its resources' plans, leaving its own to its reconcile
+                const current = call.target.deletedAt === null ? await stored(call) : undefined;
+                if (current !== undefined && current.plan === null) {
+                    const rollout = await requestRollout(call, current, options);
+
+                    // fail the pass on a rejected plan until the plan changes
+                    const rejection = await rollout.findRejection(call, call.environment.crypto);
+                    if (rejection !== undefined) {
+                        throw rejection;
                     }
                 }
 
@@ -278,6 +282,27 @@ export function installationServer(
             },
         },
     };
+}
+
+/** Ask the space to roll out the plans an installation waits on, and record what it asked. */
+async function requestRollout(
+    call:
+        | MethodCallOf<typeof installation, "reconcile">
+        | MethodCallOf<typeof installation, "deploy">,
+    target: Installation,
+    options: InstallationOptions,
+): Promise<Rollout> {
+    // ask for its own plan and those of its resources
+    const resources = await options.binder.plannedResources(call, target.scope);
+    const rollout = await Rollout.read(call, resources, target, call.environment.crypto);
+    const asked = await rollout.request(call);
+
+    // record a plan it newly asked
+    if (asked !== undefined) {
+        await call.update({ rollout: asked });
+    }
+
+    return rollout;
 }
 
 /** Read a call's installation after its writes. */

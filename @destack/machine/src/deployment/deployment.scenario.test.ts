@@ -19,7 +19,7 @@ import { testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, vi } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { nth, Identifier, present, schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
 import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { BuildImage, BuildReader } from "@destack/package/manifest";
@@ -36,6 +36,7 @@ import {
 import { t } from "@destack/locale";
 
 import {
+    archiveBucket,
     type Declaration,
     deployments,
     ExitingRuntime,
@@ -718,32 +719,11 @@ test("redeploy on binding change", async () => {
         await notesBuild([main, files], fixture.environment.crypto),
     );
     await fixture.simulation.idle();
-    const owned = nth(await database.select().from(object.bucket.table), 0);
 
     // rebind the files a millisecond later to a second bucket of the same declaration
     await fixture.simulation.sleep(1);
-    const now = fixture.machine.clock.now();
-    const second = nth(
-        await database.transaction(
-            async (transaction) =>
-                await transaction
-                    .insert(object.bucket.table)
-                    .values({
-                        ...owned,
-                        id: Identifier.create("bucket", fixture.environment),
-                        name: "notes.archive",
-                        managerInstallationId: null,
-                        managerPackageId: null,
-                        managerName: null,
-                        managerObject: null,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .returning(),
-        ),
-        0,
-    );
-    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: second.id });
+    const { owned, archived } = await archiveBucket(fixture);
+    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: archived });
 
     // redeploy with the new target and retire the old deployment
     await fixture.simulation.idle();
@@ -762,8 +742,8 @@ test("redeploy on binding change", async () => {
     }).toEqual({
         deployments: ["retired", "active"],
         captures: [
-            [nth(deployed, 0).id, owned.id],
-            [nth(deployed, 1).id, second.id],
+            [nth(deployed, 0).id, owned],
+            [nth(deployed, 1).id, archived],
         ],
     });
 });

@@ -4,7 +4,10 @@ import { approval, grantRequest, field } from "@destack/object";
 import { eq, Expression, sql, Table } from "@destack/db";
 import { PackageVersion, PackageId, type Sandbox } from "@destack/package";
 import { job } from "@destack/workflow";
+import { BucketKind } from "@destack/bucket/declare";
 import settingPackage from "@destack/setting/package";
+import installationPackage from "@destack/installation/package";
+import objectPackage from "@destack/object/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
 import { Plan } from "@destack/resource";
@@ -34,11 +37,11 @@ import {
     causeOf,
 } from "../test/index.ts";
 import { t } from "@destack/locale";
-import installationPackage from "@destack/installation/package";
 
 import {
     applicationRows,
     applications,
+    archiveBucket,
     ConnectionKind,
     type Declaration,
     dependencyBuild,
@@ -52,6 +55,7 @@ import {
     readiness,
     recordBuild,
     requesting,
+    revisionOf,
     selectBinding,
     VAULT,
     VaultKind,
@@ -409,6 +413,7 @@ async function holdForAccess() {
         await notesBuild([main, requesting({})], crypto),
     );
     await fixture.simulation.idle();
+    const first = await readInstalled(database, notes.id);
     const request = requesting({ space: { space: [space.permission("read")] } });
     await recordBuild(
         fixture,
@@ -450,7 +455,7 @@ async function holdForAccess() {
         await fixture.simulation.idle();
     };
 
-    return { fixture, database, notes, opened, asked, decide };
+    return { fixture, database, notes, first, opened, asked, decide };
 }
 
 test("grant held access on approval", async () => {
@@ -583,6 +588,50 @@ test("wait for approval on access a followed release adds", async () => {
         approved: { cause: null, steps: [], deployed: next.desired?.id, current: next.desired?.id },
     });
     expect(next.desired?.id).not.toBe(first.desired?.id);
+});
+
+test("rebind a running release while its update waits and once rejected", async () => {
+    // hold a release asking to read the space
+    const files: Declaration = {
+        resource: BucketKind,
+        name: "files",
+        description: { name: "files", spec: {} },
+    };
+    const { fixture, build, id, first } = await followNotes([main, files, requesting({})]);
+    const { database } = fixture;
+    const before = await revisionOf(database, present(first.desired, "the first revision").id);
+    await fixture.publish(await build([main, files, requesting(READING)], "2026.12.3"));
+    await fixture.simulation.idle();
+
+    // bind its files to a bucket, and read the build and the bucket it runs with
+    const rebind = async (bucket: Identifier<"bucket">) => {
+        await selectBinding(fixture, id, "files", { type: "bucket", id: bucket });
+        const held = await readHeld(fixture, id);
+        const running = await revisionOf(database, present(held.current, "the running revision"));
+
+        return {
+            cause: held.cause,
+            isDeployed: held.deployed === held.current,
+            build: running.buildId,
+            files: running.bindings.flatMap((each) => (each.name === "files" ? [each.target] : [])),
+        };
+    };
+
+    // bind another bucket while the update waits, then the first one after a rejection
+    const { owned, archived } = await archiveBucket(fixture);
+    const waiting = await rebind(archived);
+    const [asked] = await database.select().from(approval.table);
+    const owner = fixture.as(fixture.owner.subject).client(objectPackage);
+    await owner.approval.reject({ scope: ids.space, id: present(asked, "the approval").id });
+    await fixture.simulation.idle();
+    const rejected = await rebind(owned);
+
+    // expect the first build to run with each bucket
+    const running = { isDeployed: true, build: before.buildId };
+    expect([waiting, rejected]).toEqual([
+        { ...running, cause: "AwaitingApproval", files: [archived] },
+        { ...running, cause: "PLAN_BLOCKED", files: [owned] },
+    ]);
 });
 
 test("wait for approval on access added to an unserved release", async () => {
@@ -732,30 +781,236 @@ test("run a release until the next one deploys", async () => {
 
 test("fail a rejected plan", async () => {
     // hold a revision asking to read the space, then reject its plan as a manager
-    const { fixture, database, notes, opened, decide } = await holdForAccess();
+    const { fixture, database, notes, first, opened, decide } = await holdForAccess();
     await decide("reject");
     await fixture.simulation.idle();
-    const refused = single(fixture.takeRefusals());
     const held = await readInstalled(database, notes.id);
     const digest = present(Rollout.digest(opened), "the rollout's plan");
 
     // fail the installation with the rejection, still running the revision applied before
     expect({
-        refused,
         progress: [installation.progress(held), causeOf(installation, held).message],
-        upgraded: object.Installation.revision(held)?.id === held.desired?.id,
+        targeted: [held.desired?.id, held.deployed?.id],
     }).toEqual({
-        refused: [
-            "PRECONDITION_FAILED",
-            "PLAN_BLOCKED",
-            `cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
-        ],
         progress: [
             "failed",
             `@destack/installation PLAN_BLOCKED: cannot approve plan '${digest}': was rejected, so change the installation for another plan`,
         ],
-        upgraded: false,
+        targeted: [first.desired?.id, first.desired?.id],
     });
+});
+
+/** The first release of notes, whose modes include emacs. */
+const MODES = noteType({ mode: field.enum(["standard", "vim", "emacs"]) });
+
+/** A release of notes that converts its emacs notes. */
+const NARROWED = noteType(
+    { mode: field.enum(["standard", "vim"]) },
+    {
+        version: "2026.10.0",
+        convert: {
+            2: {
+                mode: Expression.case(
+                    Expression.column("mode"),
+                    [{ when: "emacs", then: Expression.literal("standard") }],
+                    Expression.column("mode"),
+                ),
+            },
+        },
+    },
+);
+
+/** A release of notes that adds a column. */
+const EXTENDED = noteType(
+    { mode: field.enum(["standard", "vim", "emacs"]), color: field.string().optional() },
+    { version: "2026.10.0" },
+);
+
+/** Update notes to a release that also asks to read the space, and read what runs around it. */
+async function updateNotes(update: Declaration, workloads: readonly string[] = ["main"]) {
+    // run the first release
+    const { fixture, approve } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    const { crypto } = fixture.environment;
+    const first = await notesBuild([MODES, requesting({})], crypto, {}, workloads);
+    const { id } = await installNotes(fixture, ids.notes, first);
+    await fixture.simulation.idle();
+
+    // read the image, the servers, the database states and the columns it runs with
+    const read = async () => {
+        await fixture.simulation.idle();
+        const served = await fixture.space;
+        const states = await database.select().from(object.databaseState.table);
+
+        return {
+            image: await served.running(
+                database.snapshot(),
+                ids.package,
+                await readInstalled(database, id),
+            ),
+            servers: (await deployments(fixture)).map((entry) => [entry.id, entry.status]),
+            states: states.map(({ state, phase, status }) => ({ state, phase, status })),
+            columns: await database.all(
+                sql`SELECT name FROM pragma_table_info('example__notes__note')`,
+            ),
+        };
+    };
+    const before = await read();
+
+    // move it to the release that asks for more
+    const next = await notesBuild(
+        [update, requesting(READING)],
+        crypto,
+        {},
+        workloads,
+        {},
+        "2026.10.0",
+    );
+    await recordBuild(fixture, next);
+    const waiting = causeOf(installation, await readInstalled(database, id)).reason;
+
+    // decide the update, or ask for it again, as the space's owner
+    const decide = async (decision: "reject" | "request" | "approve") => {
+        const [asked] = await database.select().from(approval.table);
+        const owner = fixture.as(fixture.owner.subject).client(objectPackage);
+        await owner.approval[decision]({
+            scope: ids.space,
+            id: present(asked, "the approval").id,
+        });
+        await fixture.simulation.idle();
+        fixture.takeRefusals();
+    };
+
+    return { fixture, read, before, first, waiting, approve: () => approve(id), decide };
+}
+
+test("keep a release until its update is approved", async () => {
+    // hold an update that converts the notes, and restart the machine while it waits
+    const { fixture, read, before, waiting, approve } = await updateNotes(NARROWED);
+    const held = await read();
+    await fixture.restart({});
+    const restarted = await read();
+
+    // approve it
+    await approve();
+    const approved = await read();
+
+    // expect the first release untouched until the approval, then the second
+    expect({ waiting, held, restarted }).toEqual({
+        waiting: "AwaitingApproval",
+        held: before,
+        restarted: before,
+    });
+    expect({
+        isImageKept: approved.image === before.image,
+        isStateKept: approved.states[0]?.state === before.states[0]?.state,
+        servers: approved.servers.map(([, status]) => status),
+    }).toEqual({ isImageKept: false, isStateKept: false, servers: ["retired", "active"] });
+});
+
+test("keep a release whose update is rejected", async () => {
+    const { read, before, decide } = await updateNotes(NARROWED);
+    await decide("reject");
+    expect(await read()).toEqual(before);
+});
+
+test("withdraw the question of an update that a release replaces", async () => {
+    // go back to the running release while the update waits
+    const { fixture, read, before, first } = await updateNotes(NARROWED);
+    await recordBuild(fixture, first);
+    const asked = await fixture.database.select().from(approval.table);
+
+    // expect nothing asked, and nothing waiting
+    expect({
+        kept: await read(),
+        asked: asked.map(({ state }) => state),
+        cause: causeOf(installation, await readInstalled(fixture.database, ids.notes)).reason,
+    }).toEqual({ kept: before, asked: ["withdrawn"], cause: null });
+});
+
+test("keep a release without a server until its update is approved", async () => {
+    const { read, before, decide } = await updateNotes(NARROWED, []);
+    const held = await read();
+    await decide("reject");
+    expect({ held, rejected: await read() }).toEqual({ held: before, rejected: before });
+});
+
+test("ask again for a release that replaces a waiting one", async () => {
+    // publish a third release while the second waits
+    const { fixture, read, before, approve } = await updateNotes(NARROWED);
+    const { crypto } = fixture.environment;
+    const third = await notesBuild(
+        [EXTENDED, requesting(READING)],
+        crypto,
+        {},
+        ["main"],
+        {},
+        "2026.11.0",
+    );
+    await recordBuild(fixture, third);
+    const held = await read();
+    const asked = await fixture.database.select().from(grantRequest.table);
+
+    // approve the third
+    await approve();
+    const approved = await read();
+
+    // expect one open request, and the third release beside the notes as the first left them
+    expect({ held, requests: asked.map((each) => each.state).toSorted() }).toEqual({
+        held: before,
+        requests: ["open", "withdrawn"],
+    });
+    expect({
+        columns: approved.columns.length - before.columns.length,
+        servers: approved.servers.map(([, status]) => status),
+    }).toEqual({ columns: 1, servers: ["retired", "active"] });
+});
+
+test("deploy the running release while its update waits", async () => {
+    // trust the installation while the update waits
+    const { fixture, read, before } = await updateNotes(NARROWED);
+    await installations(fixture).update({ scope: ids.space, id: ids.notes, trust: "trusted" });
+    const held = await read();
+    const changed = await readInstalled(fixture.database, ids.notes);
+
+    // expect the first release deployed at the change, and the update still waiting
+    expect({
+        held,
+        deployed: changed.conditions["deployed"]?.observedGeneration === changed.generation,
+        waiting: causeOf(installation, changed).reason,
+    }).toEqual({ held: before, deployed: true, waiting: "AwaitingApproval" });
+});
+
+test("refuse an update that cannot run before asking", async () => {
+    // publish a release that asks to read the space and declares a mount, built without any workload
+    const { fixture, id, first } = await followNotes();
+    const { crypto } = fixture.environment;
+    const asked = requesting(READING);
+    const mounts = { inbox: { path: "/inbox" } };
+    const mounted = { ...asked, description: { ...asked.description, mounts } };
+    await fixture.publish(await notesBuild([main, mounted], crypto, {}, [], {}, "2026.12.3"));
+    const held = await readHeld(fixture, id);
+    const { desired } = await readInstalled(fixture.database, id);
+
+    // expect the first release untouched, and nobody asked
+    expect({
+        cause: held.cause,
+        desired,
+        deployed: held.deployed,
+        requests: await fixture.database.select().from(grantRequest.table),
+    }).toEqual({
+        cause: "MOUNT_BLOCKED",
+        desired: first.desired,
+        deployed: first.desired?.id,
+        requests: [],
+    });
+});
+
+test("add no column until an update is approved", async () => {
+    const { read, before, decide } = await updateNotes(EXTENDED);
+    const held = await read();
+    await decide("reject");
+    expect({ held, rejected: await read() }).toEqual({ held: before, rejected: before });
 });
 
 test("grant the permissions asked on install", async () => {

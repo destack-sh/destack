@@ -1,4 +1,5 @@
 import {
+    databaseState,
     DEPLOYED_CONDITION,
     DEPLOY_CONTROLLER,
     PLANNED_CONDITION,
@@ -20,7 +21,7 @@ import {
     InstallationPresentation,
 } from "@destack/installation/object";
 import * as stackObject from "@destack/installation/object";
-import { InstallationTarget } from "./target.ts";
+import { type ChosenBuild, InstallationTarget } from "./target.ts";
 import { account, placement, space } from "@destack/account/object";
 import { channel } from "@destack/registry/object";
 import { principal } from "@destack/access";
@@ -205,13 +206,13 @@ export class InstallationController {
         );
     }
 
-    /** Target the revision of the build the installation runs. */
+    /** Target the revision of the build it runs, or answer its wait for an approval. */
     async reconcile(
         call: InstallationCall,
         requested: Identifier<"build"> | undefined,
         pending: Record<string, unknown> = {},
-    ): Promise<void> {
-        await this.#span("target", () => this.target(call, requested, pending));
+    ): Promise<Report | undefined> {
+        return await this.#span("target", () => this.target(call, requested, pending));
     }
 
     /** Establish its revision's types and deploy it. */
@@ -635,6 +636,11 @@ export class InstallationController {
             }
         }
 
+        // plan a waiting update, which another approval, entitlement or package may release
+        if (row.plan !== null) {
+            return true;
+        }
+
         // leave a lasting plan failure at this generation until its spec or source moves
         if (planned.status === "false") {
             return false;
@@ -855,6 +861,7 @@ export class InstallationController {
                     failed.has(row.id) ||
                     tried.has(row.id) ||
                     !Installation.isPlanned(row) ||
+                    Installation.isUnapproved(row) ||
                     row.released.includes(DEPLOY_CONTROLLER) ||
                     (mainState !== undefined && !settledMain.has(mainState)) ||
                     (await InstallationController.#isWaiting(store, binder, row))
@@ -1289,12 +1296,12 @@ export class InstallationController {
         });
     }
 
-    /** Target the revision of the build it runs, answering whether its states moved. */
+    /** Target the revision of the build it runs, or answer the approval it waits for. */
     async target(
         call: InstallationCall,
         requested: Identifier<"build"> | undefined,
         pending: Record<string, unknown> = {},
-    ): Promise<boolean> {
+    ): Promise<Report | undefined> {
         // choose the build a live installation runs: the requested one, else its version's
         const target = this.#target;
         const selected = new InstallationTarget(target, this.#options.space);
@@ -1318,63 +1325,107 @@ export class InstallationController {
                 : await call
                       .read(installationRevision.table)
                       .findFirst({ where: { id: target.desired.id } });
-        const isCurrent =
-            chosen !== undefined &&
-            targeted !== undefined &&
-            targeted.build.id === chosen.build &&
-            (await this.#span("current", async () =>
-                this.#options.binder.isCurrent(
-                    reader,
-                    target,
-                    targeted,
-                    await this.#options.space.machine.cache
-                        .image(chosen.image)
-                        .declarations(
-                            await this.#options.space.root(target.packageId, chosen.image),
-                        ),
-                ),
-            ));
+        const isCurrent = chosen !== undefined && (await this.#isCurrent(reader, targeted, chosen));
+
+        // wait for the approval of another build, going on with the last one that may run
+        const waiting =
+            chosen === undefined || (isCurrent && !Installation.isUnapproved(target))
+                ? undefined
+                : await this.#span("upgrade", () => this.#waitForApproval(call, chosen));
+        const next = waiting === undefined ? chosen : await this.#findApproved(call, targeted);
+        const isTargeted =
+            waiting === undefined
+                ? isCurrent
+                : next !== undefined && (await this.#isCurrent(reader, targeted, next));
 
         // record a chosen release as the space's build and revise the installation at it
-        let isRetargeted = target.deletedAt !== null;
-        if (chosen !== undefined && !isCurrent) {
-            const built = chosen.build ?? (await this.record(call, chosen.image)).id;
+        let fields = pending;
+        if (next !== undefined && !isTargeted) {
+            const built = next.build ?? (await this.record(call, next.image)).id;
             const revision = await this.#span("revise", () =>
                 this.revise(call, {
                     build: built,
-                    dependencies: chosen.dependencies,
-                    states: chosen.states,
-                    release: chosen.release,
-                    declarations: chosen.declarations,
+                    dependencies: next.dependencies,
+                    states: next.states,
+                    release: next.release,
+                    declarations: next.declarations,
                 }),
             );
 
             // target the revision without the last one's waits and deploy decision
             if (revision.id !== target.desired?.id) {
-                isRetargeted = true;
-                const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
+                const hosted = selected.isDistribution ? { hostImage: next.image } : {};
                 const desired = installationRevision.reference(target.scope, revision.id);
                 const deployed = Installation.revision(target);
-                await call.observe(
-                    installation,
-                    call.target,
-                    {
-                        ...Installation.waiting("WaitingForMachine", "deploying its revision"),
-                        fields: { ...pending, desired, deployed, waits: null, ...hosted },
-                    },
-                    DEPLOYED_CONDITION,
-                );
-
-                return isRetargeted;
+                fields = { ...fields, desired, deployed, waits: null, ...hosted };
             }
         }
 
-        // flush any pending presentation or version fields when no new revision was targeted
-        if (Object.keys(pending).length > 0) {
-            await call.observe(installation, call.target, { fields: pending }, DEPLOYED_CONDITION);
+        // clear the plan of a former wait
+        if (waiting === undefined && chosen !== undefined && target.plan !== null) {
+            fields = { ...fields, plan: null, approvedPlan: null };
         }
 
-        return isRetargeted;
+        // observe the revision it targets next, or flush the other fields
+        if (Object.keys(fields).length > 0) {
+            const moving =
+                "desired" in fields
+                    ? Installation.waiting("WaitingForMachine", "deploying its revision")
+                    : {};
+            await call.observe(
+                installation,
+                call.target,
+                { ...moving, fields },
+                DEPLOYED_CONDITION,
+            );
+        }
+
+        return waiting;
+    }
+
+    /** Report whether a targeted revision runs a build, at bindings that still stand. */
+    async #isCurrent(
+        reader: Pick<Snapshot, "read">,
+        targeted: InstallationRevision | undefined,
+        chosen: Pick<ChosenBuild, "build" | "image">,
+    ): Promise<boolean> {
+        // compare the build first
+        if (targeted === undefined || targeted.build.id !== chosen.build) {
+            return false;
+        }
+
+        // compare the bindings of its declarations
+        return await this.#span("current", async () => {
+            // read what the build declares
+            const root = await this.#options.space.root(this.#target.packageId, chosen.image);
+            const { cache } = this.#options.space.machine;
+            const declarations = await cache.image(chosen.image).declarations(root);
+
+            return this.#options.binder.isCurrent(reader, this.#target, targeted, declarations);
+        });
+    }
+
+    /** Find the last build that may run, none where the data has left the one it runs. */
+    async #findApproved(
+        call: InstallationCall,
+        targeted: InstallationRevision | undefined,
+    ): Promise<Omit<ChosenBuild, "source"> | undefined> {
+        // take the targeted revision, or the running one where nobody approved the targeted
+        const isUnapproved = Installation.isUnapproved(this.#target);
+        const revision = isUnapproved ? await this.#findRestorable(call) : targeted;
+        if (revision === undefined) {
+            return undefined;
+        }
+
+        // leave a build this machine no longer has
+        const { image } = await Build.require(
+            call,
+            Installation.space(this.#target),
+            revision.build.id,
+        );
+        const isLoadable = await this.#options.space.isLoadable(image);
+
+        return isLoadable ? { ...revision, build: revision.build.id, image } : undefined;
     }
 
     /** Refuse a build of another package, or one whose required space settings are unset. */
@@ -1665,30 +1716,14 @@ export class InstallationController {
         );
         const description = await this.#span("describe", () => PackageDescription.of(build));
 
-        // select the workloads the machine runs
-        const { workloads, stranded } = this.#selectWorkloads(image, build, description);
-
-        // refuse an unrunnable workload, an undeclared or unentitled capability or directory, or a database
-        const refusal = await this.#span(
-            "refuse",
-            async () =>
-                (await this.#describeRefusal(image, build, stranded, description)) ??
-                (await this.#span("refuse.unentitled", () =>
-                    this.#describeUnentitled(call, description),
-                )) ??
-                (await this.#span("refuse.range", () =>
-                    this.#describeRange(call, revision, description, build),
-                )) ??
-                (await this.#span("refuse.databases", () => this.#describeDatabases(build))),
-        );
+        // refuse a build that the space cannot run
+        const refusal = await this.#findRefusal(call, image, build, description, revision);
         if (refusal !== undefined) {
             throw refusal;
         }
 
-        // stop for a broken upgrade chain or an approval of the upgrade from the applied release
-        if (await this.#span("upgrade", () => this.#holdForUpgrade(call, revision, build, image))) {
-            return;
-        }
+        // select the workloads the machine runs
+        const { workloads } = this.#selectWorkloads(image, build, description);
 
         // split the workloads into fresh and replaced ones, and upsert only the access when nothing changes
         const { fresh, replaced } = await this.#span("partition", () =>
@@ -1923,15 +1958,13 @@ export class InstallationController {
                       ],
                   };
 
-        // observe it deployed, clearing its approved plan
+        // observe it deployed
         await call.observe(
             installation,
             this.#target,
             {
                 decision,
                 fields: {
-                    plan: null,
-                    approvedPlan: null,
                     deployed: this.#target.desired,
                     inputs,
                     ...wait,
@@ -1939,6 +1972,30 @@ export class InstallationController {
                 },
             },
             DEPLOYED_CONDITION,
+        );
+    }
+
+    /** Find the first reason why the space cannot run a build. */
+    async #findRefusal(
+        call: InstallationCall,
+        image: Digest,
+        build: BuildReader,
+        description: PackageDescription | undefined,
+        revision: Pick<InstallationRevision, "dependencies">,
+    ): Promise<Refusal | undefined> {
+        const { stranded } = this.#selectWorkloads(image, build, description);
+
+        return await this.#span(
+            "refuse",
+            async () =>
+                (await this.#describeRefusal(image, build, stranded, description)) ??
+                (await this.#span("refuse.unentitled", () =>
+                    this.#describeUnentitled(call, description),
+                )) ??
+                (await this.#span("refuse.range", () =>
+                    this.#describeRange(call, revision, description, build),
+                )) ??
+                (await this.#span("refuse.databases", () => this.#describeDatabases(build))),
         );
     }
 
@@ -2088,7 +2145,7 @@ export class InstallationController {
     /** Refuse a package the application requires at a release outside the range it requires. */
     async #describeRange(
         call: InstallationCall,
-        revision: InstallationRevision,
+        revision: Pick<InstallationRevision, "dependencies">,
         description: PackageDescription | undefined,
         build: BuildReader,
     ): Promise<Refusal | undefined> {
@@ -2196,34 +2253,71 @@ export class InstallationController {
         return InstallationError.of("DATABASE_BLOCKED", message);
     }
 
-    /** Stop the deploy for an unapproved upgrade or access growth, and report the stop. */
-    async #holdForUpgrade(
+    /** Read the running revision where the databases still have every state it requires. */
+    async #findRestorable(call: InstallationCall): Promise<InstallationRevision | undefined> {
+        // read the states the running revision requires
+        const running = present(Installation.revision(this.#target), "the running revision");
+        const found = await call
+            .read(installationRevision.table)
+            .findFirst({ where: { id: running.id } });
+        const revision = present(found, `revision ${running.id}`);
+        const required = Object.values(revision.states);
+
+        // find each among the applied states of the space's databases
+        const states = await call.read(databaseState.table).findMany({
+            where: { scope: Installation.space(this.#target), state: { in: required } },
+        });
+        const applied = ResourceState.applied(states);
+
+        return required.every((digest) => applied.includes(digest)) ? revision : undefined;
+    }
+
+    /** Describe the wait for an approval of the upgrade to a build, none for a first deploy. */
+    async #waitForApproval(
         call: InstallationCall,
-        revision: InstallationRevision,
-        build: BuildReader,
-        image: Digest,
-    ): Promise<boolean> {
-        // pass a first deploy and a redeploy of the revision it runs
+        chosen: ChosenBuild,
+    ): Promise<Report | undefined> {
+        // pass a first deploy
         const target = this.#target;
         const running = Installation.revision(target);
-        if (running === null || running.id === revision.id) {
-            return false;
+        if (running === null) {
+            return undefined;
         }
 
-        // plan the upgrade from the revision it runs, with what the build asks beyond it
+        // plan the upgrade from the revision it runs
         const found = await call
             .read(installationRevision.table)
             .findFirst({ where: { id: running.id } });
         const applied = present(found, `revision ${running.id}`);
-        const plan = await this.#planUpgrade(applied, build, image, call.environment.crypto);
-
-        // observe the upgrade waiting for approval
-        const waiting = await Rollout.waiting(call, target, plan, call.environment.crypto);
-        if (waiting !== undefined) {
-            await call.observe(installation, target, waiting, DEPLOYED_CONDITION);
+        const { image } = chosen;
+        const { crypto } = call.environment;
+        const build = await this.#options.space.root(target.packageId, image);
+        const plan = await this.#planUpgrade(applied, build, image, crypto);
+        const waiting = await Rollout.waiting(call, target, plan, crypto);
+        if (waiting === undefined) {
+            return undefined;
         }
 
-        return waiting !== undefined;
+        // join the plan with those of its resources, as its managers are asked for them
+        const { conditions, generation } = target;
+        const decision = present(waiting.decision, "the wait's decision");
+        const planned = { ...decision, observedGeneration: generation, changedAt: call.now };
+        const rollout = await Rollout.read(
+            call,
+            await this.#options.binder.plannedResources(call, target.scope),
+            { ...target, plan, conditions: { ...conditions, [PLANNED_CONDITION]: planned } },
+            crypto,
+        );
+
+        // refuse a build the space cannot run, or whose plan its managers rejected
+        const description = await PackageDescription.of(build);
+        const refusal =
+            (await this.#findRefusal(call, image, build, description, chosen)) ??
+            (await rollout.findRejection(call, crypto));
+
+        return refusal === undefined
+            ? waiting
+            : { ...waiting, ...ObjectController.failed(Failure.of(refusal)) };
     }
 
     /** Split a revision's workloads into fresh ones and the active deployments they replace. */

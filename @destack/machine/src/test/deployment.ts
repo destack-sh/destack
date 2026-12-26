@@ -24,7 +24,7 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity, describedBuild } from "@destack/object/test";
 import { RequestId } from "@destack/sync";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Identifier, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import { type GrantDeclaration } from "@destack/access";
 import { space, HOME_INSTALLATION } from "@destack/account/object";
 import type { ServerRuntime } from "@destack/package/runtime";
@@ -443,6 +443,33 @@ export async function selectBinding(
         });
     await selected(null);
     await selected({ target });
+}
+
+/** Insert an unmanaged copy of the space's first bucket, and answer both. */
+export async function archiveBucket(fixture: TestSpace) {
+    // read the bucket, then insert its copy under another name
+    const { database } = fixture;
+    const owned = nth(await database.select().from(object.bucket.table), 0);
+    const now = fixture.machine.clock.now();
+    const inserted = await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(object.bucket.table)
+                .values({
+                    ...owned,
+                    id: Identifier.create("bucket", fixture.environment),
+                    name: "notes.archive",
+                    managerInstallationId: null,
+                    managerPackageId: null,
+                    managerName: null,
+                    managerObject: null,
+                    createdAt: now,
+                    updatedAt: now,
+                })
+                .returning(),
+    );
+
+    return { owned: owned.id, archived: nth(inserted, 0).id };
 }
 
 /** Read the revision a deployment runs. */
