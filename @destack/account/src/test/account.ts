@@ -672,7 +672,7 @@ export class TestAccount implements AsyncDisposable {
     async startIdentity(spaceId: Identifier<"space">, serving: TestCaller): Promise<void> {
         const registry = IdentityRegistry.client(serving.client(accountPackage));
         const keystore = new IdentityKeystore(this.keystore.keyring, registry, this.environment);
-        await keystore.generate(this.database, spaceId);
+        await keystore.start(this.database, spaceId);
     }
 
     /** Act as a space or installation by its space's key, as the machine serving it does. */

@@ -5,7 +5,7 @@ import { Jwks, Jws, Jwt, LocalKeyring, MemoryKeychain, Recipient } from "@destac
 import { eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Identifier, present, schema } from "@destack/schema";
 import { SPACE_KEY, TokenVerifier } from "@destack/access/token";
 import { principal, universe } from "@destack/access";
 import { Scope } from "@destack/sync";
@@ -98,11 +98,97 @@ async function derive(
     return (await root.derive({ label, context: "" })).toHex();
 }
 
+test("finish a start that failed", async () => {
+    // refuse a space's start, and lose the answer of another's
+    const { database, place, keystore, registry } = await openKeystore();
+    const broken = new Error("the registry is broken");
+    const failing = (isStored: boolean) =>
+        new IdentityKeystore(
+            keystore.keyring,
+            {
+                ...registry,
+                start: async (signed) => {
+                    if (isStored) {
+                        await registry.start(signed);
+                    }
+                    throw broken;
+                },
+            },
+            keystore.environment,
+        );
+    const refused = await place();
+    const lost = await place();
+    const failures = [
+        await failing(false)
+            .start(database, refused)
+            .catch((error: unknown) => error),
+        await failing(true)
+            .start(database, lost)
+            .catch((error: unknown) => error),
+    ];
+    const stored = await database.select().from(identityKey);
+
+    // start both again, then once more without the registry
+    const subjects = [refused, lost];
+    const states = [];
+    for (const subject of subjects) {
+        await keystore.start(database, subject);
+        await failing(false).start(database, subject);
+        const token = await keystore.sign(database, subject, { sub: "user-1" });
+        states.push(await verifiedSubject(token, database, subject, keystore.environment));
+    }
+
+    // expect each started with its first keys
+    const started = await database.select().from(identityKey);
+    const rowsOf = (rows: typeof stored) =>
+        subjects.map((subject) =>
+            present(
+                rows.find((each) => each.scope === subject),
+                "the space's keys",
+            ),
+        );
+    const keysOf = (rows: typeof stored) =>
+        rowsOf(rows).map(({ rotationKey, root }) => [rotationKey, root]);
+    expect({
+        failures,
+        before: rowsOf(stored).map((row) => row.isStarted),
+        after: rowsOf(started).map((row) => row.isStarted),
+        states,
+        isSameKeys: canonicalize(keysOf(started)) === canonicalize(keysOf(stored)),
+    }).toEqual({
+        failures: [broken, broken],
+        before: [false, false],
+        after: [true, true],
+        states: ["user-1", "user-1"],
+        isSameKeys: true,
+    });
+});
+
+test("refuse an identity started with other keys", async () => {
+    // start a space on one machine, then on another without its keys
+    const { accounts, database, place, keystore } = await openKeystore();
+    const subject = await place();
+    await keystore.start(database, subject);
+    const other = await openKeys(accounts.environment);
+    const refusals = [
+        await refusal(keystore.start(other.database, subject)),
+        await refusal(keystore.start(other.database, subject)),
+    ];
+
+    // expect each start refused
+    const refused = [
+        "BAD_REQUEST",
+        "IDENTITY_INVALID",
+        `identity of '${subject}' is invalid: started with other keys`,
+    ];
+    expect(refusals).toEqual([refused, refused]);
+});
+
 test("rotate signing keys", async () => {
     // start a space's identity on a clock the test moves
     const { clock, simulation, database, place, keystore, registry } = await openKeystore();
     const subject = await place();
-    await keystore.generate(database, subject);
+    await keystore.start(database, subject);
     const sign = () => keystore.sign(database, subject, { sub: "user-1" });
     const verified = (token: string) =>
         verifiedSubject(token, database, subject, keystore.environment);
@@ -135,7 +221,7 @@ test("rekey after a move", async () => {
     const { accounts, database, place, keystore, registry } = await openKeystore();
     const source = await openKeys(accounts.environment);
     const subject = await place();
-    await keystore.generate(database, subject);
+    await keystore.start(database, subject);
     const keys = await database.select().from(identityKey);
     await source.database.insert(identityKey).values(keys);
     const moved = new IdentityKeystore(keystore.keyring, registry, keystore.environment);
@@ -167,7 +253,7 @@ test("sign installation requests", async () => {
     // start a space's identity on its machine
     const { accounts, database, place, keystore } = await openKeystore();
     const space = await place();
-    await keystore.generate(database, space);
+    await keystore.start(database, space);
 
     // send a request as an installation of the space
     const audience = PackageId.parse("package-01996ab0-0000-7000-8000-000000000004");
@@ -249,7 +335,7 @@ test("derive space keys", async () => {
     );
     const spaces = [await opened.place(), await opened.place()] as const;
     for (const space of spaces) {
-        await sourceKeystore.generate(source, space);
+        await sourceKeystore.start(source, space);
     }
 
     // move the first space's keys: encrypt them to the target and open them under its keyring

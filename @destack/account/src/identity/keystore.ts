@@ -99,56 +99,88 @@ export class IdentityKeystore {
         // publish identities in the universe's registry
         const keystore = new IdentityKeystore(keyring, registry, environment);
 
-        // generate the universe's identity on the first start
-        if (!(await keystore.hasKeys(database, Scope.universe.id))) {
-            await keystore.generate(database, Scope.universe.id);
-        }
+        // start the universe's identity
+        await keystore.start(database, Scope.universe.id);
 
         return keystore;
     }
 
-    /** Generate an identity's signing keys, rotation keys and root secret. */
-    generate(database: DatabaseConnection, subject: string): Promise<void> {
-        const attributes = { "destack.identity.subject": subject };
+    /** Start an identity with this process's keys, unless it started before. */
+    async start(database: DatabaseConnection, subject: string): Promise<void> {
+        // generate the keys on the first start
+        const row =
+            (await this.#find(database, subject)) ?? (await this.#generate(database, subject));
+        if (row.isStarted) {
+            return;
+        }
 
-        return this.#scope.span("destack.keystore.generate", attributes, () =>
-            this.#generate(database, subject),
+        // publish the identity in its span
+        const attributes = { "destack.identity.subject": subject };
+        await this.#scope.span("destack.keystore.start", attributes, () =>
+            this.#start(database, row),
         );
     }
 
-    /** Generate and store an identity's keys, then start it in the registry. */
-    async #generate(database: DatabaseConnection, subject: string): Promise<void> {
-        // generate and store the keys and the root secret
+    /** Generate and store an identity's signing key, rotation key and root secret. */
+    async #generate(database: DatabaseConnection, subject: string): Promise<IdentityKey> {
+        // generate the keys and the root secret
         const signing = await this.#generateSigningKey(subject);
         const rotation = await this.environment.crypto.generateKeyPair(ALGORITHM, true, [
             "sign",
             "verify",
         ]);
-        const rotationKey = await PublicKey.of(rotation.publicKey, this.environment.crypto);
         const row = {
             scope: subject,
             signingKeys: [signing],
             rotation: await this.#encryptKey(subject, "rotation", rotation.privateKey),
-            rotationKey,
+            rotationKey: await PublicKey.of(rotation.publicKey, this.environment.crypto),
             root: await this.#encrypt(subject, "root", this.environment.random.bytes(ROOT_BYTES)),
         };
-        await database
-            .insert(identityKey)
-            .values(row)
-            .onConflictDoUpdate({ target: identityKey.scope, set: row });
 
-        // start the identity signed by the process's rotation key
-        const operation = await IdentityOperation.sign(
-            {
-                subject,
-                previous: null,
-                signingKeys: [signing.publicKey],
-                rotationKeys: [rotationKey],
-            },
-            rotation.privateKey,
-            this.environment.crypto,
-        );
-        await this.registry.start(operation);
+        // store them unless another start stored its own first
+        await database.insert(identityKey).values(row).onConflictDoNothing();
+
+        return this.#require(database, subject);
+    }
+
+    /** Publish an identity's first operation, unless the registry has it. */
+    async #start(database: DatabaseConnection, row: IdentityKey): Promise<void> {
+        // publish the first operation, signed with the rotation key
+        const { scope: subject, signingKeys, rotationKey } = row;
+        const { crypto } = this.environment;
+        const identity = await this.registry.find(subject);
+        if (identity === undefined) {
+            const operation = await IdentityOperation.sign(
+                {
+                    subject,
+                    previous: null,
+                    signingKeys: signingKeys.map((key) => key.publicKey),
+                    rotationKeys: [rotationKey],
+                },
+                await this.#privateKey(subject, "rotation", row.rotation),
+                crypto,
+            );
+            await this.registry.start(operation);
+        }
+        // refuse an identity with other rotation keys
+        else {
+            const stored = await PublicKey.thumbprint(rotationKey, crypto);
+            const thumbprints = await Promise.all(
+                identity.rotationKeys.map((key) => PublicKey.thumbprint(key, crypto)),
+            );
+            if (!thumbprints.includes(stored)) {
+                throw AccountError.of(
+                    "IDENTITY_INVALID",
+                    `identity of '${subject}' is invalid: started with other keys`,
+                );
+            }
+        }
+
+        // store that the identity started
+        await database
+            .update(identityKey)
+            .set({ isStarted: true })
+            .where(eq(identityKey.scope, subject));
     }
 
     /** Forget an identity's keys. */

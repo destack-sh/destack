@@ -1,4 +1,4 @@
-import { defineTable, json, text } from "@destack/db";
+import { boolean, defineTable, json, text } from "@destack/db";
 import { Ciphertext, PublicKey } from "@destack/identity";
 import { Instant, schema } from "@destack/schema";
 
@@ -26,4 +26,6 @@ export const identityKey = defineTable("identity_key", {
     rotationKey: json("rotation_key", PublicKey).notNull(),
     /** The identity's root secret its keys derive from, as 32 encrypted random bytes. */
     root: text("root").notNull(),
+    /** Whether the registry has the identity. */
+    isStarted: boolean("is_started").notNull().default(false),
 });
