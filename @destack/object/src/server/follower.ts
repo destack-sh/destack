@@ -315,7 +315,12 @@ export class Follower implements Audience {
     }
 
     /** Match exactly the rows the caller may list, for reads of related rows. */
-    async readable(table: Table, permission?: string, where?: Condition): Promise<SQL> {
+    async readable(
+        table: Table,
+        permission?: string,
+        scopes?: "every" | readonly string[],
+        where?: Condition,
+    ): Promise<SQL> {
         // leave replica records to their queries and unlisted tables empty
         const listing = this.#listing(table, permission);
         if (listing === "query") {
@@ -336,6 +341,7 @@ export class Follower implements Audience {
             listing.object,
             listing.permission,
             listing.required,
+            scopes,
             where,
         );
     }

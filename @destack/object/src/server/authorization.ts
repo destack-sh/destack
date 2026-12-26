@@ -172,21 +172,26 @@ export class Authorization extends access.Authorization {
         object: ObjectType,
         permission: Permission,
         required?: Permission,
+        scopes: "every" | readonly string[] = "every",
         where: Condition = {},
     ): Promise<SQL> {
-        // take the candidates where none needs a decision
+        // decide each published row by itself
         const table = object.table;
-        const reach = await this.candidates(object, permission, "some", required);
+        const within = this.isTarget(object) ? "every" : scopes;
+
+        // take the candidates where none needs a decision
+        const reach = await this.candidates(object, permission, "some", required, within);
         const some = reach === "all" ? sql`true` : reach;
-        const all = await this.candidates(object, permission, "all", required);
+        const all = await this.candidates(object, permission, "all", required, within);
         if (all === "all") {
             return some;
         }
 
-        // decide the others as a list does, one past the bound
+        // decide the other rows of the scopes, one past the bound
+        const scoped = scopes === "every" ? {} : { scope: { in: scopes } };
         const candidates = and(sql`NOT coalesce(${all}, false)`, some);
         const rows = await this.snapshot.ordered(table, {
-            where,
+            where: { AND: [scoped, where] },
             orderBy: { id: "asc" },
             limit: MAX_READABLE_ROWS + 1,
             visible: {
