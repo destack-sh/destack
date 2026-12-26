@@ -3328,9 +3328,18 @@ export class ObjectStore {
                       calls: submitted.calls.map((entry) => this.#place(entry, within)),
                   };
 
-        // answer an empty mutation with no results, else join an open transaction
-        if (mutation.calls.length === 0) {
+        // answer an empty mutation with no results
+        const [first] = mutation.calls;
+        if (first === undefined) {
             return [];
+        }
+
+        // refuse a caller whose credential reads alone, else join an open transaction
+        if (caller.credential?.access === "read") {
+            throw ObjectError.of(
+                "WRITE_DENIED",
+                `call to '${first.type.type}.${first.method}' is forbidden: the caller's credential reads alone`,
+            );
         } else if (options.transaction !== undefined) {
             return this.#mutateInside(options.transaction, mutation, caller, options);
         }
