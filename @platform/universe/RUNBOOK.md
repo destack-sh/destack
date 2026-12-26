@@ -35,6 +35,7 @@ Each step of a release can run again, and changes only what differs.
 4. **Approve the updates**: `destack approvals --space @destack` lists the updates that ask for more access, and `destack approvals <id> approve --space @destack` approves one as the operator.
    The platform's home (and its sign-in page) stays on the previous release until you approve.
 5. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
+   Run it on your own computer, with Destack installed and signed in at `https://destack.app`.
 
 `platform seed` refuses a changed price, which only archiving replaces.
 It registers the Google client of `@bridge/google` from `GOOGLE_BRIDGE_CLIENT_ID` and `GOOGLE_BRIDGE_CLIENT_SECRET`.
