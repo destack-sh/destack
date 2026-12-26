@@ -96,7 +96,7 @@ Name a brand with its logo, `logo/github`, colored by `LOGO_COLORS`.
 Use our drawing, `brand-github`, beside other icons, for the brands people often see in menus.
 
 ```ts
-import { LOGO_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/logo";
 
 // draw the sign-in logo in the brand's color
 export const color = LOGO_COLORS["logo/github"];
