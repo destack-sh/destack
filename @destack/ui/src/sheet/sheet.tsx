@@ -47,6 +47,8 @@ const styles = style.create({
         flexDirection: "column",
         maxWidth: "none",
         maxHeight: "none",
+        // remove the dialog's margin
+        marginBlock: 0,
         borderRadius: 0,
     },
     footer: {
