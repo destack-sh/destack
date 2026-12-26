@@ -9,7 +9,7 @@
         "./error": "./src/error/index.ts"
     },
     "dependencies": {
-        "@anthropic-ai/sandbox-runtime": "0.0.77",
+        "@anthropic-ai/sandbox-runtime": "0.0.84",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/package": "workspace:*",
