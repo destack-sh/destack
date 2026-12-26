@@ -2,7 +2,7 @@ import { Installation, installation } from "./installation.ts";
 import { none, through } from "@destack/access";
 import { and, eq, gte, isNotNull, isNull, lt, max, or, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
-import { defineObject, field, type ObjectOf, presentable } from "@destack/object";
+import { Decision, defineObject, field, type ObjectOf, presentable } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import {
@@ -123,6 +123,8 @@ export const Resolution = schema.object({
     isSynced: schema.boolean(),
     /** What its source resolves to: a row, or null for the distribution's; null while none. */
     resolved: schema.object({ version: ObjectReference.nullable() }).nullable(),
+    /** The wait for an engine that runs the selected release, null for none. */
+    waiting: Decision.nullable(),
     /** The image of the release pulled onto the machine, null without a pull. */
     pulled: Digest.nullable(),
 });
