@@ -30,7 +30,13 @@ const Subdomain = schema.object({ subdomain: schema.string().min(1) }).strip();
 
 /** The account's Hyperdrive configurations, by their id and name. */
 const HyperdriveConfigurations = schema.array(
-    schema.object({ id: schema.string().min(1), name: schema.string() }).strip(),
+    schema
+        .object({
+            id: schema.string().min(1),
+            name: schema.string(),
+            origin: schema.object({ host: schema.string() }).strip(),
+        })
+        .strip(),
 );
 
 /** A Hyperdrive configuration, by its id. */
@@ -98,9 +104,17 @@ export class Cloudflare {
             environment,
         );
 
-        // create the universe's database, then point its Hyperdrive at it
-        await this.#database(outputs, supply, api);
-        const hyperdrive = await this.#hyperdrive(outputs, api);
+        // create the universe's database on a server no Hyperdrive points at yet
+        const configurations = HyperdriveConfigurations.parse(
+            await api.request("GET", "hyperdrive/configs"),
+        );
+        const existing = configurations.find((found) => found.name === this.#hyperdriveName);
+        if (existing?.origin.host !== outputs.server.host) {
+            await this.#database(outputs, supply, api);
+        }
+
+        // point the Hyperdrive at the database
+        const hyperdrive = await this.#hyperdrive(outputs, existing?.id, api);
 
         // lock and expire each region's locked packs
         for (const region of REGIONS) {
@@ -192,12 +206,21 @@ export class Cloudflare {
         }
     }
 
-    /** Create or update the universe's Hyperdrive configuration, answering its id. */
-    async #hyperdrive(outputs: UniverseOutputs, api: CloudflareApi): Promise<string> {
+    /** The name of the universe's Hyperdrive configuration. */
+    get #hyperdriveName(): string {
+        return `destack-${this.deployment.name}-universe`;
+    }
+
+    /** Create the universe's Hyperdrive configuration, or update the one of an id. */
+    async #hyperdrive(
+        outputs: UniverseOutputs,
+        id: string | undefined,
+        api: CloudflareApi,
+    ): Promise<string> {
         // describe the universe's database, with caching off and the server's certificate verified
         const { server } = outputs;
         const configuration = {
-            name: `destack-${this.deployment.name}-universe`,
+            name: this.#hyperdriveName,
             origin: {
                 scheme: "postgres",
                 host: server.host,
@@ -210,15 +233,11 @@ export class Cloudflare {
             mtls: { ca_certificate_id: server.authority, sslmode: "verify-full" },
         };
 
-        // update the configuration of that name, else create it
-        const configurations = HyperdriveConfigurations.parse(
-            await api.request("GET", "hyperdrive/configs"),
-        );
-        const existing = configurations.find((found) => found.name === configuration.name);
+        // update the configuration, else create it
         const answer =
-            existing === undefined
+            id === undefined
                 ? await api.request("POST", "hyperdrive/configs", configuration)
-                : await api.request("PUT", `hyperdrive/configs/${existing.id}`, configuration);
+                : await api.request("PUT", `hyperdrive/configs/${id}`, configuration);
 
         return HyperdriveConfiguration.parse(answer).id;
     }
