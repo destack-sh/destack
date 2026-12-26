@@ -29,6 +29,12 @@ const PackageExports = schema.looseObject({
 /** A bare import of a package's theme file, its specifier captured. */
 const THEME_IMPORT = /\bfrom\s*["']([^"'./][^"']*\.stylex)["']/gu;
 
+/** An import of a style file, its specifier captured. */
+const STYLE_IMPORT = /\bfrom\s*["']([^"']+\.stylex(?:\.[cm]?[jt]sx?)?)["']/gu;
+
+/** The path of a style file. */
+const STYLE_FILE = /\.stylex\.[cm]?[jt]sx?$/u;
+
 /** The stylesheet module's resolved identifier, prefixed as Vite marks virtual modules. */
 const RESOLVED_SHEET_ID = `\0${SHEET_ID}`;
 
@@ -127,45 +133,91 @@ function stylePlugin(
     const own = new Map<string, Rule[]>();
     let added: string | undefined;
 
+    // keep each module's own sheet on a development server, which writes no bundle
+    const sheets = new Map<string, string>();
+    let isServed = false;
+
+    // compile a module's styles, resolving each style import as the module imports it
+    const compile = async (code: string, path: string) => {
+        // refuse an import nothing provides
+        const aliases: Record<string, string[]> = {};
+        for (const [, specifier = ""] of code.matchAll(THEME_IMPORT)) {
+            const resolved = await styleSource(specifier, dirname(path), resolver, environment);
+            if (resolved === undefined) {
+                throw new TypeError(
+                    `style import '${specifier}' of '${path}' is invalid: no package exports it`,
+                );
+            }
+            aliases[specifier] = [resolved];
+        }
+
+        // compile the styles and read their rules
+        const compiled = stylex.transform(path, code, { ...options, aliases });
+        const rules = schema.array(Rule).parse(compiled.metadata.stylex);
+
+        return { compiled, rules, aliases };
+    };
+
     return {
         name: "destack:style",
         enforce: "pre",
-        resolveId: (id) => (withoutQuery(id) === SHEET_ID ? RESOLVED_SHEET_ID : undefined),
-        // load the sheet module empty, as the bundle appends the rules to its stylesheet
-        load: (id) => (withoutQuery(id) === RESOLVED_SHEET_ID ? "" : undefined),
+        configureServer() {
+            isServed = runtime === "browser";
+        },
+        resolveId: (id) => (withoutQuery(id) === SHEET_ID ? `\0${id}` : undefined),
+        // load a module's sheet, and the document's empty, whose rules the bundle appends
+        load: (id) =>
+            withoutQuery(id) === RESOLVED_SHEET_ID ? (sheets.get(id.slice(1)) ?? "") : undefined,
         transform: {
             filter: { id: MODULE_PATTERN, code: IMPORT_SOURCE_PATTERN },
             async handler(code, id) {
-                // resolve each style import as the module imports it, refusing one nothing provides
-                const path = withoutQuery(id);
-                const aliases: Record<string, string[]> = {};
-                for (const [, specifier = ""] of code.matchAll(THEME_IMPORT)) {
-                    const resolved = await styleSource(
-                        specifier,
-                        dirname(path),
-                        resolver,
-                        environment,
-                    );
-                    if (resolved === undefined) {
-                        throw new TypeError(
-                            `style import '${specifier}' of '${id}' is invalid: no package exports it`,
-                        );
-                    }
-                    aliases[specifier] = [resolved];
-                }
-
                 // compile the module's styles, keeping its rules
-                const compiled = stylex.transform(path, code, { ...options, aliases });
-                const rules = schema.array(Rule).parse(compiled.metadata.stylex);
+                const path = withoutQuery(id);
+                const { compiled, rules, aliases } = await compile(code, path);
                 if (rules.length > 0) {
                     own.set(id, rules);
                 } else {
                     own.delete(id);
                 }
 
-                return { code: compiled.code, map: compiled.map ?? null };
+                // import the module's sheet on a development server
+                const map = compiled.map ?? null;
+                if (isServed && rules.length > 0) {
+                    const packages = [
+                        ...Object.values(dependencies),
+                        ...resolver.packages.values(),
+                    ];
+                    const constants = await builtConstants(packages, environment);
+
+                    // add the constants of the source files it imports, watching each
+                    for (const [, specifier = ""] of code.matchAll(STYLE_IMPORT)) {
+                        const source =
+                            aliases[specifier]?.[0] ?? (await this.resolve(specifier, id))?.id;
+                        if (source !== undefined && !constants.has(source)) {
+                            this.addWatchFile(source);
+                            const text = await environment.files.readTextFile(source);
+                            const imported = await compile(text, source);
+                            constants.set(source, imported.rules.filter(isConstant));
+                        }
+                    }
+
+                    // name the sheet by its digest
+                    const css = await cachedSheet([...constants, [id, rules]], cache, environment);
+                    const digest = await Digest.of(css, environment.crypto);
+                    const sheet = `${SHEET_ID}?rules=${digest}`;
+                    sheets.set(sheet, css);
+
+                    return { code: `${compiled.code}\nimport ${JSON.stringify(sheet)};\n`, map };
+                }
+
+                return { code: compiled.code, map };
             },
         },
+        // compile a changed style file first, then its importers
+        hotUpdate: ({ file, modules }) =>
+            isServed && STYLE_FILE.test(file)
+                ? [...new Set(modules.flatMap((module) => [module, ...module.importers]))]
+                : undefined,
         async generateBundle(_options, bundle) {
             // forget the rules of modules that left the graph, as a rebuild transforms only the changed ones
             const graph = new Set(this.getModuleIds());
@@ -178,7 +230,7 @@ function stylePlugin(
             // collect the package's constants
             const kept = [...own]
                 .map(([module, rules]) => {
-                    const constants = rules.filter(([, rule]) => rule.constKey !== undefined);
+                    const constants = rules.filter(isConstant);
 
                     return [relative(directory, module), constants] as const;
                 })
@@ -231,6 +283,11 @@ function stylePlugin(
             }
         },
     };
+}
+
+/** Report whether a rule defines a constant. */
+function isConstant([, rule]: Rule): boolean {
+    return rule.constKey !== undefined;
 }
 
 /** Read the constants of some built packages, by module. */

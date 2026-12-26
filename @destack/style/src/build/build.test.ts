@@ -1,9 +1,10 @@
 import { testSimulation } from "@destack/test/world";
 import type { Environment } from "@destack/environment";
-import { schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { present, schema } from "@destack/schema";
+import { expect, onTestFinished, test } from "@destack/test";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build, type Plugin, type Rolldown } from "vite";
+import { build, createServer, type InlineConfig, type Plugin, type Rolldown } from "vite";
 import { styleExtension } from "./build.ts";
 import { Resolver } from "@destack/package/resolver";
 
@@ -96,19 +97,19 @@ function fixtures(): Plugin {
     };
 }
 
-/** Build entries with styles compiled as a package that uses `@destack/style` does. */
-async function bundle(
-    environment: Environment<"files">,
-    entry: string | readonly string[],
-): ReturnType<typeof build> {
-    return await build({
-        root: ROOT,
+/** Configure a package that uses `@destack/style`, the fixtures' by default. */
+function configure(environment: Environment<"files">, directory: string = ROOT): InlineConfig {
+    return {
+        root: directory,
         configFile: false,
         logLevel: "silent",
+        resolve: {
+            alias: [{ find: /^@destack\/style$/u, replacement: `${ROOT}src/stylex/style.ts` }],
+        },
         plugins: [
             fixtures(),
             styleExtension.transform({
-                directory: ROOT,
+                directory,
                 dependencies: {},
                 runtime: "browser",
                 server: false,
@@ -119,6 +120,16 @@ async function bundle(
                 environment,
             }),
         ],
+    };
+}
+
+/** Build entries with styles compiled as a package that uses `@destack/style` does. */
+async function bundle(
+    environment: Environment<"files">,
+    entry: string | readonly string[],
+): ReturnType<typeof build> {
+    return await build({
+        ...configure(environment),
         build: {
             write: false,
             minify: false,
@@ -285,4 +296,73 @@ test("reset between builds", async () => {
     expect(sheets).toEqual({
         "stylex.css": layered(TEAL),
     });
+});
+
+/** Serve a package on a development server, and read the sheet that a module imports. */
+async function serve(environment: Environment<"files">, directory?: string) {
+    const server = await createServer({
+        ...configure(environment, directory),
+        server: { middlewareMode: true, ws: false },
+        optimizeDeps: { noDiscovery: true },
+    });
+    onTestFinished(() => server.close());
+    const { client } = server.environments;
+
+    return async (path: string) => {
+        // read the sheet that the module imports
+        const module = await client.transformRequest(path);
+        const sheet = /["']([^"']*virtual:stylex\.css\?rules=[0-9a-f]{64})["']/u.exec(
+            present(module, `module '${path}'`).code,
+        )?.[1];
+
+        return await client.pluginContainer.load(
+            present(
+                await client.pluginContainer.resolveId(
+                    present(sheet, "its sheet").replace(/^.*?virtual:/u, "virtual:"),
+                ),
+                "the sheet",
+            ).id,
+        );
+    };
+}
+
+test("serve each module's own styles on a development server", async () => {
+    // serve the teal and the plum module
+    await using simulation = testSimulation();
+    const sheet = await serve(simulation.environment("test"));
+
+    expect([await sheet("/fixture/teal"), await sheet("/fixture/plum")]).toEqual([
+        layered(TEAL),
+        layered(PLUM),
+    ]);
+});
+
+test("serve the constants of a package on a development server", async () => {
+    // write a package with a constant, a style of it, and a style beside code that reads it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("ink-");
+    const write = (name: string, text: string) => files.writeTextFile(join(directory, name), text);
+    const ink = (color: string) =>
+        write(
+            "ink.stylex.ts",
+            `import { defineConsts } from "@destack/style";\nexport const ink = defineConsts({ text: "${color}" });\n`,
+        );
+    const label = `import * as style from "@destack/style";\nimport { ink } from "./ink.stylex";\nexport const styles = style.create({ text: { color: ink.text } });\n`;
+    await write("package.json", `{ "name": "@example/ink" }`);
+    await write("label.ts", label);
+    await write("title.ts", `${label}export const text = ink.text;\n`);
+    await ink("teal");
+
+    // read the sheet of each style
+    const sheet = await serve(environment, directory);
+    const sheets = () => Promise.all([sheet("/label.ts"), sheet("/title.ts")]);
+    const teal = layered("  .xbfi8fv {\n    color: teal;\n  }\n");
+    expect(await sheets()).toEqual([teal, teal]);
+
+    // change the constant, which gives both another sheet
+    await ink("plum");
+    const plum = layered("  .xbfi8fv {\n    color: plum;\n  }\n");
+    await expect.poll(sheets).toEqual([plum, plum]);
 });
