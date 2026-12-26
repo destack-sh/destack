@@ -851,11 +851,10 @@ export class SpacePartition {
             "destack.space.open",
             { "destack.space.id": this.id },
             async () => {
-                // start the identity of a space placed here without keys on the machine yet
+                // start the identity of a space placed here
                 const { keystore } = this;
-                const isRetained = await keystore.hasKeys(this.database, this.id);
-                if ((await this.role()) === "primary" && !isRetained) {
-                    await keystore.generate(this.database, this.id);
+                if ((await this.role()) === "primary") {
+                    await keystore.start(this.database, this.id);
                 }
 
                 // key the space's sensitive columns with its identity's column key, once its keys live here

@@ -277,7 +277,7 @@ test("hand a database over", async () => {
         registry,
         world,
     );
-    await keystore.generate(target.database, spaceId);
+    await keystore.start(target.database, spaceId);
     const carried = present(await registry.find(spaceId), "the carried identity");
     const remote = await TestDirectory.remote(universe.database, ids.machineB, world);
     const completed = await transfer(arriving).place({ remote, keystore }, target.database, world);
