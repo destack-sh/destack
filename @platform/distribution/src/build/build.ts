@@ -17,7 +17,8 @@ import {
 } from "@destack/build";
 import type { BundleMode } from "@destack/package/build";
 import { BuildError } from "@destack/build/error";
-import type { Environment } from "@destack/environment";
+import { Backoff, type Environment, RetryPolicy } from "@destack/environment";
+import { Failure } from "@destack/error";
 import {
     DISTRIBUTION_LAYER,
     DISTRIBUTION_MANIFEST,
@@ -47,6 +48,9 @@ import accountPackage from "@destack/account/package";
 
 /** The prefix of a layer written beside the asset layers before it moves under its digest. */
 const ASSETS_STAGING = ".staging";
+
+/** The waits of a publish: Cloudflare restarts each object once, up to 5 minutes after a deploy. */
+const PUBLISH_RETRY = RetryPolicy.of({ maximumAttempts: 8 });
 
 /** How a build publishes its packages: their commit and visibility. */
 export type PublishOptions = Pick<
@@ -317,8 +321,33 @@ export class PlatformBuild implements AsyncDisposable {
         ];
     }
 
-    /** Publish each image into its account's forge, answering whether it released any. */
-    async publish(session: Session, options: PublishOptions): Promise<boolean> {
+    /** Publish what the forges lack until all is released, answering whether it released any. */
+    async publish(
+        session: Session,
+        options: PublishOptions,
+        signal: AbortSignal = new AbortController().signal,
+    ): Promise<boolean> {
+        // publish what is left again after a transient failure, as a space restarts or syncs
+        const { clock, network, telemetry } = this.store.environment;
+        const { log } = TelemetryScope.of(import.meta.destack.package, telemetry);
+        const backoff = new Backoff(PUBLISH_RETRY, clock, network, () => 1);
+        while (true) {
+            try {
+                return await this.#publish(session, options);
+            } catch (error) {
+                // fail for good on a lasting failure
+                const failure = Failure.of(error);
+                if (!Failure.isTransient(failure) || !backoff.fail()) {
+                    throw error;
+                }
+                log.warn("platform.release.interrupted", { "error.message": failure.message });
+                await backoff.wait(signal);
+            }
+        }
+    }
+
+    /** Publish each image without a release into its account's forge, once. */
+    async #publish(session: Session, options: PublishOptions): Promise<boolean> {
         // refuse a development build, whose source versions no forge releases
         if (this.mode !== "release") {
             throw new Error(

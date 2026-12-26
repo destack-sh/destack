@@ -517,7 +517,7 @@ export class LocalUniverse {
                 const built = build;
                 if (!isFresh) {
                     await this.#phase("platform publish", () =>
-                        latest.size === 0 ? this.publish() : this.#release(built),
+                        latest.size === 0 ? this.publish(signal) : this.#release(built, signal),
                     );
                 }
 
@@ -598,7 +598,7 @@ export class LocalUniverse {
             universe: this.home.universe,
         });
         await this.#phase("accept owner", () => this.#acceptOwner(device));
-        await this.#seed(device, present(build, "a fresh universe's build"));
+        await this.#seed(device, present(build, "a fresh universe's build"), signal);
 
         return true;
     }
@@ -756,9 +756,13 @@ export class LocalUniverse {
     }
 
     /** Publish to the forges, then seed what the releases grant as the operator. */
-    async #seed(device: ComputerDevice<LoopbackCredential>, build: PlatformBuild): Promise<void> {
+    async #seed(
+        device: ComputerDevice<LoopbackCredential>,
+        build: PlatformBuild,
+        signal: AbortSignal,
+    ): Promise<void> {
         // publish to the forges, then seed
-        await this.#phase("platform publish", () => this.#release(build));
+        await this.#phase("platform publish", () => this.#release(build, signal));
         await this.#phase("seed", () =>
             this.deployment.seed(device, this.environment.process.variables),
         );
@@ -946,7 +950,7 @@ export class LocalUniverse {
     }
 
     /** Publish the checkout's releases as a deploy does, answering whether it released any. */
-    async publish(): Promise<boolean> {
+    async publish(signal?: AbortSignal): Promise<boolean> {
         // read the forges' latest releases
         const { environment } = this;
         const { PlatformBuild } = await import("@platform/distribution");
@@ -955,7 +959,7 @@ export class LocalUniverse {
 
         // publish the checkout's build, then ship it to the serving universe
         await using build = await this.#build(latest);
-        const isReleased = await this.#release(build);
+        const isReleased = await this.#release(build, signal);
         await this.#linkDistribution(build);
 
         return isReleased;
@@ -1003,11 +1007,11 @@ export class LocalUniverse {
     }
 
     /** Publish a build's changed releases to the forges, answering whether it released any. */
-    async #release(build: PlatformBuild): Promise<boolean> {
+    async #release(build: PlatformBuild, signal?: AbortSignal): Promise<boolean> {
         const { readCommit } = await import("@platform/distribution");
         const commit = await readCommit(CHECKOUT, this.environment);
 
-        return await build.publish(await this.#session(), { commit });
+        return await build.publish(await this.#session(), { commit }, signal);
     }
 
     /** Sign in as the local release client. */

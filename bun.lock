@@ -1629,6 +1629,7 @@
         "@destack/desktop": "workspace:*",
         "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
+        "@destack/error": "workspace:*",
         "@destack/finance": "workspace:*",
         "@destack/forge": "workspace:*",
         "@destack/identity": "workspace:*",
