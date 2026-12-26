@@ -647,9 +647,9 @@ test("serve a view's modules and assets", async () => {
         present(/<script type="module" src="([^"]+)"/u.exec(document), "the entry"),
         1,
     );
-    const preloads = [...document.matchAll(/<link rel="modulepreload" href="([^"]+)">/gu)].map(
-        (match) => nth(match, 1),
-    );
+    const preloads = [
+        ...document.matchAll(/<link rel="modulepreload" href="([^"]+)" fetchpriority="low">/gu),
+    ].map((match) => nth(match, 1));
 
     // read the entry, its map and a missing chunk
     const read = async (path: string) => {

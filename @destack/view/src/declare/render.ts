@@ -214,8 +214,10 @@ export const PageHead = Object.assign(pageHead, {
             ...importmap,
             `<script>${START_SCRIPT}</script>`,
             `<script type="module" src="${PageHead.escape(head.script)}" async></script>`,
+            // load modules after the stylesheets
             ...head.preloads.map(
-                (href) => `<link rel="modulepreload" href="${PageHead.escape(href)}">`,
+                (href) =>
+                    `<link rel="modulepreload" href="${PageHead.escape(href)}" fetchpriority="low">`,
             ),
         ].join("");
     },
