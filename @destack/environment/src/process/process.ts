@@ -244,3 +244,44 @@ export interface Process {
     /** The channel to the parent process, absent when no parent connected it. */
     readonly parent: ProcessChannel | undefined;
 }
+
+/** The running process: its arguments, variables, standard streams, signals and children. */
+export const Process = {
+    /**
+     * Run as a process with some of its members replaced.
+     *
+     * A spread loses the getters and methods of a process's class, so this reads every member.
+     * It reads no replaced stream, as reading one opens it.
+     */
+    with(process: Process, members: Partial<Process>): Process {
+        return {
+            arguments: process.arguments,
+            variables: process.variables,
+            workingDirectory: process.workingDirectory,
+            id: process.id,
+            startedAt: process.startedAt,
+            userId: process.userId,
+            executable: process.executable,
+            script: process.script,
+            runtime: process.runtime,
+            loader: process.loader,
+            which: (command) => process.which(command),
+            hasLibrary: (name) => process.hasLibrary(name),
+            stdin: members.stdin ?? process.stdin,
+            stdout: members.stdout ?? process.stdout,
+            stderr: members.stderr ?? process.stderr,
+            on: (signal, listener) => process.on(signal, listener),
+            kill: (id, signal) => process.kill(id, signal),
+            onFailure: (listener) => process.onFailure(listener),
+            usage: () => process.usage(),
+            availableParallelism: () => process.availableParallelism(),
+            exitCode: process.exitCode,
+            exit: (code) => process.exit(code),
+            spawn: (command, options) => process.spawn(command, options),
+            run: (command, options) => process.run(command, options),
+            fork: (command, options) => process.fork(command, options),
+            parent: process.parent,
+            ...members,
+        };
+    },
+};

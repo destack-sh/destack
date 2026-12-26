@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, test } from "@destack/test";
 import { BunProcess } from "./bun.ts";
+import { Process } from "./process.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** The start of the simulated clock. */
@@ -120,5 +121,27 @@ test("write past a full pipe while its reader waits", async () => {
         length: 4 * 1024 * 1024,
         errors: "",
         code: 0,
+    });
+});
+
+test("replace members of a process, keeping its class's others", async () => {
+    // replace the arguments of the host's process
+    const host = new BunProcess();
+    const process = Process.with(host, { arguments: ["check"] });
+
+    // read what its getters answer, and run a command through it
+    const { stdout } = await process.run([process.executable, "--version"]);
+    expect({
+        arguments: process.arguments,
+        id: process.id,
+        executable: process.executable,
+        runtime: process.runtime,
+        output: new TextDecoder().decode(stdout).trim(),
+    }).toEqual({
+        arguments: ["check"],
+        id: host.id,
+        executable: host.executable,
+        runtime: host.runtime,
+        output: Bun.version,
     });
 });
