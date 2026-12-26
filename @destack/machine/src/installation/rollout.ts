@@ -343,7 +343,8 @@ export class Rollout {
         }
 
         // describe it waiting, leaving the digest to the joined plan its grant request asks
-        const message = `waiting for approval of ${String(plan.steps.length)} steps`;
+        const { length } = plan.steps;
+        const message = `waiting for approval of ${length} step${length === 1 ? "" : "s"}`;
 
         return {
             decision: { status: "unknown", reason: AWAITING_APPROVAL, message },
