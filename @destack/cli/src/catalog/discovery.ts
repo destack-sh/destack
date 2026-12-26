@@ -697,7 +697,10 @@ export class Discovery {
         // list a noun's objects by its plural, in its app's help group
         else if (entry.lists(word)) {
             const app = entry.package.installation?.name;
-            const isGrouped = app !== undefined && entry.entry.isPresentable;
+            const { isPresentable, levels } = entry.entry;
+
+            // group presentable nouns that live in some scope type
+            const isGrouped = app !== undefined && isPresentable && levels.length > 0;
 
             return {
                 description: `List ${entry.plural} (${entry.qualifier})`,
