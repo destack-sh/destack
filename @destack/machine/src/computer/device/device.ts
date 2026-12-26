@@ -236,12 +236,11 @@ export class ComputerDevice<
 
         // migrate the local objects' tables beside the device store's tables, then keep the open database
         const { environment } = options;
-        const [{ DeviceReplica }, { ClientKey, NativeClient, SessionStore }, file] =
-            await Promise.all([
-                import("@destack/object/device"),
-                import("@destack/account/native"),
-                ComputerDevice.#file(options.home, environment),
-            ]);
+        const [{ DeviceReplica }, { ClientKey, NativeClient }, file] = await Promise.all([
+            import("@destack/object/device"),
+            import("@destack/account/native"),
+            ComputerDevice.#file(options.home, environment),
+        ]);
         try {
             await DeviceReplica.migrate(
                 file.database,
@@ -262,7 +261,7 @@ export class ComputerDevice<
                 (opened) =>
                     new NativeClient({
                         issuer: opened.issuer,
-                        sessions: new SessionStore(keychain(SESSIONS)),
+                        sessions: keychain(SESSIONS),
                         keys: new ClientKey(keychain(CLIENT_KEYS), environment),
                         logins: local,
                         environment,
@@ -289,24 +288,14 @@ export class ComputerDevice<
         }
 
         // forget each login's session and its client's key
-        const [{ SessionStore }, database] = await Promise.all([
-            import("@destack/account/native"),
-            ComputerDevice.#database(home, environment),
-        ]);
+        const database = await ComputerDevice.#database(home, environment);
         try {
             const logins = await database
-                .select({
-                    issuer: native.login.table.issuer,
-                    subjectId: native.login.table.subjectId,
-                    registration: native.login.table.clientId,
-                })
+                .select({ registration: native.login.table.clientId })
                 .from(native.login.table);
-            const sessions = new SessionStore(keychain(SESSIONS));
-            const keys = keychain(CLIENT_KEYS);
-            for (const { issuer, subjectId, registration } of logins) {
-                const subject = principal.user.reference(Scope.universe.id, subjectId);
-                await sessions.forget({ issuer, subject });
-                await keys.remove(registration);
+            for (const { registration } of logins) {
+                await keychain(SESSIONS).remove(registration);
+                await keychain(CLIENT_KEYS).remove(registration);
             }
 
             // forget the keys of each machine the computer's records name, in each machine keychain
@@ -638,6 +627,17 @@ export class ComputerDevice<
 
     /** Forget a person here: their login setting, discoveries, session and login. */
     async forget(row: Login["row"]): Promise<void> {
+        // leave a login another sign-in took, forgetting only the client signed out
+        const [current] = await this.database
+            .select({ registration: native.login.table.clientId })
+            .from(native.login.table)
+            .where(eq(native.login.table.id, row.id));
+        if (current !== undefined && current.registration !== row.client.id) {
+            await this.credential.forget(row);
+
+            return;
+        }
+
         // reset the login setting where it picked the person
         const local = await this.local();
         const values = await local.deviceSetting.findMany({

@@ -16,7 +16,7 @@ export const PEOPLE_PATH = "/people";
 export class LoopbackCredential implements LoginCredential {
     /** The owner's loopback connection to the machine. */
     readonly #loopback: Loopback;
-    /** The access tokens of each login, by login. */
+    /** The access tokens of each login's client, by client. */
     readonly #tokens = new Map<string, TokenCache>();
 
     /** Ask the machine behind a loopback connection for logins' tokens and proofs. */
@@ -26,13 +26,13 @@ export class LoopbackCredential implements LoginCredential {
 
     /** Read the cache of a login's access tokens. */
     tokens(row: Login["row"]): TokenCache {
-        // reuse the login's cache, else start it
-        const known = this.#tokens.get(row.id);
+        // reuse the client's cache, else start it
+        const known = this.#tokens.get(row.client.id);
         if (known !== undefined) {
             return known;
         }
         const tokens = new TokenCache();
-        this.#tokens.set(row.id, tokens);
+        this.#tokens.set(row.client.id, tokens);
 
         return tokens;
     }
@@ -81,8 +81,8 @@ export class LoopbackCredential implements LoginCredential {
 
     /** Ask the machine to forget a signed-out login: its refresh token and its login here. */
     async forget(row: Login["row"]): Promise<void> {
-        await this.#read(row.id, "forget", "POST");
-        this.#tokens.delete(row.id);
+        await this.#read(row.id, "forget", "POST", { client: row.client.id });
+        this.#tokens.delete(row.client.id);
     }
 
     /** Ask the machine to prove a login's client. */

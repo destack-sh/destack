@@ -339,7 +339,11 @@ export class ComputerServer {
         }
         // forget the person signed out by a program of this computer
         else if (kind === "forget" && request.method === "POST") {
-            await this.device.forget(login.row);
+            const { client } = schema
+                .object({ client: schema.identifier("client") })
+                .parse(await request.json());
+            const signedOut = principal.client.reference(Scope.universe.id, client);
+            await this.device.forget({ ...login.row, client: signedOut });
 
             return Response.json({});
         }
