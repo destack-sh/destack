@@ -169,8 +169,8 @@ test("manage Artifacts repositories", async () => {
     // call exactly the binding's documented methods, disposing each handle, and read Git with the read token
     expect([namespace.calls, fetched]).toEqual([
         [
-            ["create", "git-site.repository-site"],
-            ["create", "git-site.repository-site"],
+            ["create", "git-site.repository-site", { setDefaultBranch: "main" }],
+            ["create", "git-site.repository-site", { setDefaultBranch: "main" }],
             ["get", "git-site.repository-site"],
             ["info"],
             ["dispose"],
@@ -374,8 +374,8 @@ class TestArtifactsNamespace implements ArtifactsNamespace {
     }
 
     /** Create a repository, refusing a name in use. */
-    async create(name: string) {
-        this.calls.push(["create", name]);
+    async create(name: string, options: { readonly setDefaultBranch: string }) {
+        this.calls.push(["create", name, options]);
         if (this.#repositories.has(name)) {
             throw artifactsError("ALREADY_EXISTS", name);
         }

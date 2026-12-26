@@ -4,7 +4,7 @@ import type { Connector, Lease, LeaseMode } from "@destack/resource";
 import { schema } from "@destack/schema";
 import type { Fetch } from "@destack/object";
 import { GitError } from "../error/index.ts";
-import { GitAdvertisement, GitRemote } from "../storage/index.ts";
+import { GitAdvertisement, GitReference, GitRemote } from "../storage/index.ts";
 import type { GitListing, GitStorage } from "../storage/index.ts";
 
 /** The provider code of Git storages in Cloudflare Artifacts. */
@@ -34,8 +34,11 @@ const ArtifactsToken = schema.looseObject({
 // TODO #Incomplete: verify on the live service once access exists: handle disposal, name length limits, get right after create, Bearer leases for push and fetch
 /** An Artifacts namespace binding, with the methods of the Workers binding the storage calls. */
 export interface ArtifactsNamespace {
-    /** Create a repository, refusing a name in use with ALREADY_EXISTS. */
-    readonly create: (name: string) => Promise<{ readonly name: string; readonly remote: string }>;
+    /** Create a repository with HEAD on a branch, refusing a name in use with ALREADY_EXISTS. */
+    readonly create: (
+        name: string,
+        options: { readonly setDefaultBranch: string },
+    ) => Promise<{ readonly name: string; readonly remote: string }>;
     /** Open a repository's handle, refusing a missing one with NOT_FOUND. */
     readonly get: (name: string) => Promise<ArtifactsRepositoryHandle>;
     /** List a page of repositories, with the cursor of the next page while one follows. */
@@ -115,19 +118,22 @@ export class ArtifactsStorage implements GitStorage {
         return this.#span("destack.git.create", async () => {
             // create the repository under its name, answering an existing one's remote
             const name = ArtifactsStorage.name(this.#prefix, id);
-            const answered = await this.#namespace.create(name).catch(async (error: unknown) => {
-                if (
-                    typeof error === "object" &&
-                    error !== null &&
-                    "code" in error &&
-                    error.code === "ALREADY_EXISTS"
-                ) {
-                    using existing = await this.#namespace.get(name);
+            const options = { setDefaultBranch: GitReference.initial };
+            const answered = await this.#namespace
+                .create(name, options)
+                .catch(async (error: unknown) => {
+                    if (
+                        typeof error === "object" &&
+                        error !== null &&
+                        "code" in error &&
+                        error.code === "ALREADY_EXISTS"
+                    ) {
+                        using existing = await this.#namespace.get(name);
 
-                    return await existing.info();
-                }
-                throw error;
-            });
+                        return await existing.info();
+                    }
+                    throw error;
+                });
             const created = ArtifactsRepository.parse(answered);
 
             // refuse a repository created under another name
