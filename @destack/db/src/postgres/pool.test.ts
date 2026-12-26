@@ -8,6 +8,7 @@ import { isDisconnected } from "../error/error.ts";
 import { PostgresPool } from "./pool.ts";
 import { schema, Uuid } from "@destack/schema";
 import type { Socket, SocketListener } from "@destack/environment";
+import { fullGC } from "bun:jsc";
 import postgres from "postgres";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
@@ -170,6 +171,31 @@ onPostgresql("close a connection no work needs", async () => {
         keep: { isShared: true, isKept: true },
         close: { isShared: true, isKept: false },
     });
+});
+
+onPostgresql("forget the connections it closed", async () => {
+    // run works in a row, each on a connection closed after it, referring to each weakly
+    const pool = new PostgresPool(TestDatabase.address(), testHost(), {
+        connections: 1,
+        idle: "close",
+    });
+    onTestFinished(() => pool.end());
+    const works = 50;
+    const used: WeakRef<postgres.Sql>[] = [];
+    for (let work = 0; work < works; work += 1) {
+        await pool.run(TIMED, async (sql) => {
+            used.push(new WeakRef(sql));
+            await answer(sql);
+        });
+    }
+
+    // expect them collected, besides the last few that are closing
+    const kept = () => {
+        fullGC();
+
+        return used.filter((each) => each.deref() !== undefined).length;
+    };
+    await expect.poll(kept).toBeLessThan(works / 10);
 });
 
 onPostgresql("store nothing once the connection of a transaction closed", async () => {

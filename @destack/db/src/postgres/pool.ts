@@ -52,10 +52,8 @@ export class PostgresPool {
     readonly parties = new Map<string, Set<Map<string, () => void>>>();
     /** How long a reservation waits for an idle connection before failing, in milliseconds. */
     readonly #wait: number;
-    /** The pool's connections. */
+    /** The pool's connections that have not closed. */
     readonly #connections = new Set<postgres.Sql>();
-    /** The connections that closed, which their holders have yet to release. */
-    readonly #closed = new Set<postgres.Sql>();
     /** The connections no work has reserved, the last used one last. */
     readonly #idle: postgres.Sql[];
     /** What the pool does with a connection no work needs. */
@@ -194,17 +192,16 @@ export class PostgresPool {
      * An ended client refuses every statement, queued ones too.
      */
     #lose(sql: postgres.Sql): void {
-        this.#closed.add(sql);
+        this.#connections.delete(sql);
         sql.end({ timeout: 0 }).catch(reportError);
     }
 
     /** Open a connection in place of one, closing that one without a wait. */
     #replace(sql: postgres.Sql): postgres.Sql {
         // end the replaced one unless it closed
-        if (!this.#closed.delete(sql)) {
+        if (this.#connections.delete(sql)) {
             sql.end({ timeout: 0 }).catch(reportError);
         }
-        this.#connections.delete(sql);
 
         return this.#open();
     }
@@ -218,7 +215,7 @@ export class PostgresPool {
         this.#release();
 
         // hand it on, or a new one in place of one that closed
-        this.#handOn(this.#closed.has(sql) ? this.#replace(sql) : sql);
+        this.#handOn(this.#connections.has(sql) ? sql : this.#replace(sql));
     }
 
     /** Run work that reads and writes no table, such as a notification, in any schema. */
@@ -416,7 +413,7 @@ export class PostgresPool {
     #takeIdle(): postgres.Sql | undefined {
         const sql = this.#idle.pop();
 
-        return sql !== undefined && this.#closed.has(sql) ? this.#replace(sql) : sql;
+        return sql === undefined || this.#connections.has(sql) ? sql : this.#replace(sql);
     }
 
     /** Wait for a released connection, failing once none comes within the wait. */
