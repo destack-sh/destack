@@ -17,7 +17,7 @@ import { CallError } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
-import { ANY_PARTITION, PartitionId, TokenVerifier } from "@destack/access/token";
+import { ANY_PARTITION, Exchange, PartitionId, TokenVerifier } from "@destack/access/token";
 import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
@@ -346,6 +346,9 @@ class TokenExchange {
                 "token request is forbidden: a machine must request its tokens with its assertion",
             );
         }
+
+        // refuse a caller limited to its permissions, which an exchange would lose
+        Exchange.require(caller);
 
         // refuse a caller limited by its grants or to reading that asks for a grant or another caller
         const { subject, grants, credential: within, authorization_details: details } = this.asked;

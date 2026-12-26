@@ -1,7 +1,10 @@
-import { AccessToken } from "@destack/access/token";
+import { AuthorizationDetail } from "@destack/access";
+import { ACCESS_TOKEN_TYPE, AccessToken } from "@destack/access/token";
 import { Jwt } from "@destack/identity";
 import { present } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { Scope } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import { account } from "../object/account.ts";
 import accountPackage from "../package.ts";
 import { TestAccount } from "../test/index.ts";
 import { SECOND_MILLISECONDS } from "../authentication/token.ts";
@@ -30,6 +33,33 @@ test("narrow an exchanged token", async () => {
 
     // sign the read-only one's credential as reading alone, and the whole one's without a limit
     expect([accessOf(read.accessToken), accessOf(whole.accessToken)]).toEqual(["read", "whole"]);
+});
+
+test("refuse to exchange a limited token", async () => {
+    // sign a person's token again, limited to reading one account
+    await using accounts = await TestAccount.open();
+    const person = await accounts.signIn("ada@example.test");
+    const presented = await person.token();
+    const claims = Jwt.claims(presented.token);
+    const limit = AuthorizationDetail.group([
+        { permission: account.permission("read"), objectId: "account-1" },
+    ]);
+    const limited = await accounts.keystore.sign(
+        accounts.database,
+        Scope.universe.id,
+        { ...claims, authorization_details: limit },
+        { typ: ACCESS_TOKEN_TYPE },
+    );
+
+    expect(
+        await refusal(
+            accounts.issuer.exchange({ ...presented, token: limited }, accountPackage.id, {}),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "CLIENT_INVALID",
+        "the token endpoint refused the request: unauthorized_client: acting on behalf is forbidden: the caller is limited to its permissions",
+    ]);
 });
 
 /** Read what a token's credential lets its caller do, whole for no limit. */

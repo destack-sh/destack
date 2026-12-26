@@ -105,6 +105,9 @@ export class TestBrowser {
         if (request.method !== "GET") {
             headers.set("origin", new URL(this.base).origin);
         }
+        if (new URL(request.url).origin === new URL(this.base).origin) {
+            headers.set("sec-fetch-site", "same-origin");
+        }
         headers.set("accept-language", this.language);
         headers.set(
             "cookie",

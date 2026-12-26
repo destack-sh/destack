@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614c-76c1-90c6-f83bdcd72b32",
     "locale": "nl",
     "messages": {
+        "10dmd0d9ntmbn": {
+            "source": "Update Destack on this space’s computer first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Werk eerst Destack bij op de computer van deze ruimte."
+        },
         "10ihzquh8agtx": {
             "source": "Commands use this space unless you choose another.",
             "locations": ["src/native/setting.ts"],
@@ -122,6 +127,11 @@
             "locations": ["src/object/agent.ts"],
             "translation": "Agents handelen met hun eigen toegang. Deel er een zodat anderen hem kunnen gebruiken."
         },
+        "1gs0dlhf8aghs": {
+            "source": "Could not check the code. Try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De code kon niet worden gecontroleerd. Probeer het opnieuw."
+        },
         "1h31psafwqhek": {
             "source": [
                 ".input {$count :number}",
@@ -194,11 +204,6 @@
             ],
             "locations": ["src/object/identity.ts"],
             "translation": ".input {$count :number} .match $count one {{identiteit}} * {{identiteiten}}"
-        },
-        "1tve8655wrbps": {
-            "source": "This app may not sign you in with Destack.",
-            "locations": ["src/authentication/token.ts"],
-            "translation": "Deze app mag je niet aanmelden met Destack."
         },
         "1uuycns67k2az": {
             "source": "Automatic",
@@ -495,11 +500,6 @@
             "locations": ["src/object/identity.ts"],
             "translation": ".input {$count :number} .match $count one {{bewerking}} * {{bewerkingen}}"
         },
-        "2xh0jj0yc26f2": {
-            "source": "Another check of the code ran at the same time. Try again.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Er liep tegelijk een andere controle van de code. Probeer het opnieuw."
-        },
         "2yy67otkkqbyj": {
             "source": "The handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
@@ -580,6 +580,11 @@
             "locations": ["src/object/space.ts"],
             "translation": "Wijzigingen die gegevens verwijderen"
         },
+        "3d9cbimwcfv1p": {
+            "source": "This space’s computer is off or offline.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De computer van deze ruimte is uit of offline."
+        },
         "3demstohr42sy": {
             "source": [
                 ".input {$count :number}",
@@ -589,6 +594,11 @@
             ],
             "locations": ["src/object/session.ts"],
             "translation": ".input {$count :number} .match $count one {{sessie}} * {{sessies}}"
+        },
+        "3f7yqwq7w0tdf": {
+            "source": "This app cannot use Destack to sign you in.",
+            "locations": ["src/authentication/token.ts"],
+            "translation": "Deze app kan je niet met Destack laten inloggen."
         },
         "3fikma2g0y5ij": {
             "source": "Where the space's apps and data run.",
@@ -734,6 +744,11 @@
             "context": "title",
             "locations": ["src/native/setting.ts"],
             "translation": "Actief account"
+        },
+        "k6pg5m1feew6": {
+            "source": "This request no longer exists, or you do not have access.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Dit verzoek bestaat niet meer, of je hebt geen toegang."
         },
         "kzfdtdzqe26a": {
             "source": "Rotate",

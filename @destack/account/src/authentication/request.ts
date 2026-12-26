@@ -14,7 +14,13 @@ import { Message } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { canonicalize, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
-import { grant, ObjectDescription, type ObjectType } from "@destack/object";
+import {
+    ApprovalReview,
+    grant,
+    ObjectDescription,
+    type ObjectType,
+    StepText,
+} from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Snapshot, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
@@ -334,6 +340,54 @@ export const DeviceRequestOutcome = schema.object({
 });
 /** A device's sign-in once decided. */
 export type DeviceRequestOutcome = schema.Infer<typeof DeviceRequestOutcome>;
+
+/** An approval in a space, and where the browser goes back to. */
+export const ApprovalRequest = schema.object({
+    /** The space it is in. */
+    space: schema.identifier("space"),
+    /** The approval. */
+    id: schema.identifier("approval"),
+    /** The Home address the person came from, their own Home without one. */
+    return: schema.url().exactOptional(),
+});
+/** An approval in a space, and where the browser goes back to. */
+export type ApprovalRequest = schema.Infer<typeof ApprovalRequest>;
+
+/** An approval as an approval view reviews it. */
+export const ApprovalRequestReview = schema.object({
+    /** What it asks, as its space words it. */
+    review: ApprovalReview,
+    /** What the plan it asks for lets the application do, none for another approval. */
+    requests: schema.array(StepText),
+    /** What the plan deletes for good. */
+    deletions: schema.array(StepText),
+    /** The plan's other steps, as the database words them. */
+    steps: schema.array(schema.string()),
+    /** The version it asks to run, absent for another approval or a build. */
+    version: schema.string().exactOptional(),
+    /** The version that serves now, absent before one does. */
+    current: schema.string().exactOptional(),
+    /** Where the browser goes back to. */
+    location: schema.string(),
+});
+/** An approval as an approval view reviews it. */
+export type ApprovalRequestReview = schema.Infer<typeof ApprovalRequestReview>;
+
+/** An approval view's decision. */
+export const ApprovalRequestDecision = ApprovalRequest.extend({
+    /** Approve or reject. */
+    decision: schema.enum(["approve", "reject"]),
+});
+/** An approval view's decision. */
+export type ApprovalRequestDecision = schema.Infer<typeof ApprovalRequestDecision>;
+
+/** Where the browser goes after a decision of an approval. */
+export const ApprovalRequestOutcome = schema.object({
+    /** The Home address it goes back to. */
+    location: schema.string(),
+});
+/** Where the browser goes after a decision of an approval. */
+export type ApprovalRequestOutcome = schema.Infer<typeof ApprovalRequestOutcome>;
 
 /** A sign-up's check of a typed handle. */
 export const HandleCheck = schema.object({

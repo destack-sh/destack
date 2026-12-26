@@ -49,8 +49,9 @@ import {
     requireNavigation,
     requireOrigin,
 } from "../oauth/authorization.ts";
-import type { Authentication } from "@destack/access";
-import type { PackageId } from "@destack/package";
+import type { Authentication, GrantPermission } from "@destack/access";
+import type { PartitionId } from "@destack/access/token";
+import { PackageId } from "@destack/package";
 import type { UniverseOrigin } from "../address/address.ts";
 
 /** The limit of a sign-up form's reads, Better Auth's general rule: 100 requests per 10 seconds. */
@@ -313,6 +314,39 @@ export class BetterAuthAuthenticator {
         return live === undefined
             ? undefined
             : AccountAuthentication.session(live, audience, this.clock.now());
+    }
+
+    /** Sign a signed-in person's token for a package, limited to permissions in one partition. */
+    async token(
+        { caller, credential }: Authentication,
+        bound: {
+            /** The receiving package. */
+            readonly audience: PackageId;
+            /** The partition it is bound to. */
+            readonly partition: PartitionId;
+            /** All it allows, of what the person may do. */
+            readonly permissions: readonly GrantPermission[];
+        },
+    ): Promise<string> {
+        // refuse a token without a limit
+        const { audience, partition, permissions } = bound;
+        if (permissions.length === 0) {
+            throw new TypeError("a limited token lists its permissions");
+        }
+
+        // sign it for the universe's own origin as the client, without the person's contacts
+        const clientId = this.universe.origin;
+        const { access_token: token } = await this.#server.token.issue({
+            authentication: {
+                caller: { ...caller, contacts: [], permissions: [...permissions] },
+                credential: { ...credential, client: clientId, audience, scope: partition },
+            },
+            clientId,
+            scopes: [],
+            resource: PackageId.resource(audience),
+        });
+
+        return token;
     }
 
     /** Read the live session of a page load, refusing any other request. */

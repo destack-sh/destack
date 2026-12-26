@@ -8,6 +8,7 @@ import { Subject } from "@destack/sync";
 import { Bookmark, BOOKMARK_HEADER, ObjectCollection } from "@destack/object/client";
 import { type PartitionId, Pkce } from "@destack/access/token";
 import {
+    APPROVAL_REQUEST_PATH,
     AUTHENTICATOR_PATH,
     AUTHORIZATION_PATH,
     AUTHORIZATION_REQUEST_PATH,
@@ -27,6 +28,10 @@ import {
     TOKEN_PATH,
 } from "../authentication/path.ts";
 import {
+    type ApprovalRequest,
+    type ApprovalRequestDecision,
+    ApprovalRequestOutcome,
+    ApprovalRequestReview,
     AuthorizationRequestOutcome,
     AuthorizationRequestReview,
     type ConsentDecision,
@@ -610,6 +615,27 @@ export class Issuer {
                 await this.#call(`${DEVICE_REQUEST_PATH}?${query}`, DeviceRequestReview),
             decide: async (decision) =>
                 await this.#call(DEVICE_REQUEST_PATH, DeviceRequestOutcome, { userCode, decision }),
+        };
+    }
+
+    /** Open an approval in a space, which an approval view decides. */
+    approval(
+        asked: ApprovalRequest,
+    ): IssuerRequest<
+        ApprovalRequestReview,
+        ApprovalRequestDecision["decision"],
+        ApprovalRequestOutcome
+    > {
+        const query = new URLSearchParams(asked);
+
+        return {
+            review: async () =>
+                await this.#call(`${APPROVAL_REQUEST_PATH}?${query}`, ApprovalRequestReview),
+            decide: async (decision) =>
+                await this.#call(APPROVAL_REQUEST_PATH, ApprovalRequestOutcome, {
+                    ...asked,
+                    decision,
+                }),
         };
     }
 

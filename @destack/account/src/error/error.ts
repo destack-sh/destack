@@ -7,6 +7,9 @@ export const AccountError = defineErrorFamily({
         // not found
         ACCOUNT_NOT_FOUND: {},
         ADDRESS_NOT_FOUND: {},
+        APPROVAL_NOT_FOUND: {
+            description: t`This request no longer exists, or you do not have access.`,
+        },
         CLIENT_KEY_NOT_FOUND: {},
         CONSENT_NOT_FOUND: {},
         DEVICE_CODE_NOT_FOUND: {},
@@ -33,7 +36,7 @@ export const AccountError = defineErrorFamily({
 
         // conflict
         ATTEMPT_CONFLICT: {
-            description: t`Another check of the code ran at the same time. Try again.`,
+            description: t`Could not check the code. Try again.`,
         },
         EPOCH_CONFLICT: {},
         PLACEMENT_CONFLICT: {},
@@ -109,6 +112,9 @@ export const AccountError = defineErrorFamily({
         CREDENTIAL_BLOCKED: {},
         DEVICE_AUTHORIZATION_BLOCKED: {},
         DOMAIN_BLOCKED: {},
+        ENGINE_BLOCKED: {
+            description: t`Update Destack on this space’s computer first.`,
+        },
         HANDLE_BLOCKED: {},
         HOSTNAMES_BLOCKED: {},
         OPERATION_BLOCKED: {},
@@ -134,7 +140,9 @@ export const AccountError = defineErrorFamily({
         ENTITLEMENTS_UNAVAILABLE: {},
         HOST_UNAVAILABLE: {},
         ISSUER_UNAVAILABLE: {},
-        MACHINE_UNAVAILABLE: {},
+        MACHINE_UNAVAILABLE: {
+            description: t`This space’s computer is off or offline.`,
+        },
         MAIL_UNAVAILABLE: {
             description: t`We could not send the code. Try again in a few minutes.`,
         },

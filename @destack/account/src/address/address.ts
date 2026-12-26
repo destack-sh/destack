@@ -8,6 +8,7 @@ import { InstallationName, PackageMount } from "@destack/object";
 import { RepositoryName } from "@destack/package";
 import { ObjectReference } from "@destack/sync";
 import { Label } from "./label.ts";
+import { APPROVAL_REQUEST_PATH } from "../authentication/path.ts";
 
 /** The longest DNS label, which one wildcard certificate covers (RFC 1035 2.3.4). */
 const LABEL_LENGTH = 63;
@@ -84,6 +85,7 @@ export const UNIVERSE_PAGES = {
     signOut: "sign-out",
     consent: "consent",
     verification: "verification",
+    approval: "approval",
     grants: "grants",
 } as const;
 
@@ -115,7 +117,15 @@ export const ObjectPermalink = {
 };
 
 /** What a path at the universe's origin addresses. */
-export type UniversePath = "issuer" | "link" | "object" | "npm" | "schema" | "mcp" | "package";
+export type UniversePath =
+    | "issuer"
+    | "approval"
+    | "link"
+    | "object"
+    | "npm"
+    | "schema"
+    | "mcp"
+    | "package";
 
 /** A link at the universe's origin: an account's app or repository. */
 export type UniverseLink =
@@ -183,8 +193,10 @@ export class UniverseOrigin {
 
     /** Read what a path addresses below a universe's origin. */
     static path(pathname: string): UniversePath | undefined {
-        // read the issuer's path
-        if (pathname === OAUTH_PATH || pathname.startsWith(`${OAUTH_PATH}/`)) {
+        // read the approvals' path before the issuer's, which it is below
+        if (pathname === `${OAUTH_PATH}${APPROVAL_REQUEST_PATH}`) {
+            return "approval";
+        } else if (pathname === OAUTH_PATH || pathname.startsWith(`${OAUTH_PATH}/`)) {
             return "issuer";
         } else if (UniverseOrigin.link(pathname) !== undefined) {
             return "link";
@@ -306,6 +318,14 @@ export class UniverseOrigin {
     /** Write the URL a space origin answers at on a machine. */
     space(origin: SpaceOrigin, machine: string): string {
         return this.#at((domain) => SpaceOrigin.format(origin, domain), machine);
+    }
+
+    /** Read the space whose Home answers at a URL's origin, on this computer too. */
+    home(url: URL): SpaceOrigin | undefined {
+        return (
+            SpaceOrigin.parse(url.hostname, this.domains.space) ??
+            SpaceOrigin.parse(url.hostname, LOOPBACK_DOMAIN)
+        );
     }
 
     /** Write the URL a hostname answers at, a loopback machine's below its own port. */
