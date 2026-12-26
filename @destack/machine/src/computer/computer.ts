@@ -21,7 +21,7 @@ import { defineDatabase, TABLE } from "@destack/db";
 import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
 import { join } from "node:path";
 import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
-import { Toolchain } from "@destack/package/toolchain";
+import type { Toolchain } from "@destack/package/toolchain";
 import { distribution } from "@destack/update/object";
 import { MachineRole } from "@destack/account/object";
 import { MachineKey } from "@destack/account/client";
@@ -1287,9 +1287,7 @@ export class Computer implements AsyncDisposable {
         const home = MachineHome.current(environment);
         const installed = home.distribution(environment);
         const { isStandalone } = environment.process.runtime;
-        const toolchain = isStandalone
-            ? () => installed.distribution.toolchain()
-            : async () => Toolchain.workspace();
+        const toolchain = () => installed.distribution.toolchain();
         const manifest = await BunDistribution.read(configuration.resources, environment.files);
         const started = await Computer.start({
             isolation: "sandbox",

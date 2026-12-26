@@ -16,7 +16,6 @@ import {
 import type { PackageVersion } from "@destack/package";
 import type { BuildImage } from "@destack/package/manifest";
 import type { BundleMode } from "@destack/package/build";
-import { Resolver } from "@destack/package/resolver";
 import { Digest, type Identifier, present } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import installationPackage, { PUSH_PATH } from "@destack/installation/package";
@@ -139,15 +138,19 @@ export class Builder {
 
     /** Open a package directory's workspace with its publisher's members, in a mode. */
     async #package(directory: string, mode: BundleMode): Promise<WorkspacePackage> {
+        // open the engine of the compilers' toolchain, at the versions the distribution ships
+        const toolchain = await this.#compilers.toolchain();
+        const resolver = await toolchain.engine(
+            this.#compilers.store.environment.files,
+            this.#machine.distribution.versions(),
+        );
+
+        // open the workspace on it
         const workspace = await Workspace.open(directory, this.#compilers, {
             pull: (dependency) => this.#release(dependency),
             selection: "account",
             host: await this.#builtins(),
-            resolver: await Resolver.host(
-                this.#compilers.store.environment.files,
-                this.#machine.destack,
-                this.#machine.distribution.versions(),
-            ),
+            resolver,
         });
 
         return workspace.package(directory, mode);
