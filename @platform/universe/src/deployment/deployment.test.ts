@@ -193,6 +193,7 @@ test("read the Google client of the bridges", () => {
     const secret = { GOOGLE_BRIDGE_CLIENT_SECRET: "bridges-secret" };
     const whole = {
         title: "Google",
+        icon: { icon: "logo/google" },
         issuer: { kind: "server", url: "https://accounts.google.com" },
         endpoints: {
             authorization:

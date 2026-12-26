@@ -355,7 +355,7 @@ export class Deployment {
             return;
         }
 
-        // create the client, or set the title of an existing one
+        // create the client, or set the title and the icon of an existing one
         const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
         const scope = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(scope));
@@ -364,8 +364,9 @@ export class Deployment {
         const existing = known.find((each) => each.clientId === client.clientId);
         if (existing === undefined) {
             await integration.create({ scope, ...client });
-        } else if (existing.title !== client.title) {
-            await integration.update({ scope, id: existing.id, title: client.title });
+        } else if (existing.title !== client.title || existing.icon === null) {
+            const { title, icon } = client;
+            await integration.update({ scope, id: existing.id, title, icon });
         }
     }
 
@@ -384,6 +385,7 @@ export class Deployment {
 
         return {
             title: "Google",
+            icon: { icon: "logo/google" } as const,
             issuer: { kind: "server" as const, url: "https://accounts.google.com" },
             endpoints: GOOGLE_ENDPOINTS,
             clientId,
