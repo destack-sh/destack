@@ -12,7 +12,8 @@ import {
     DependencyRelease,
 } from "@destack/package";
 import {
-    type BuildReader,
+    BuildListCache,
+    BuildReader,
     MANIFEST_PATH,
     BuildManifest,
     type PackageOutput,
@@ -839,6 +840,29 @@ export class BuildTree {
         });
 
         return (await Promise.all(builds)).flat();
+    }
+
+    /** Read the npm modules each Destack build imports on a runtime, by the build's directory. */
+    async npmImports(
+        runtime: Runtime,
+        environment: Pick<Environment<"files">, "files" | "crypto">,
+    ): Promise<ReadonlyMap<string, readonly string[]>> {
+        // read each build's exports, whose imports its compile recorded
+        const { files, crypto } = environment;
+        const lists = new BuildListCache();
+        const read = Object.values(this.builds).map(async (directory) => {
+            // open the build where the tree places it
+            const reader = await BuildReader.openDirectory(directory, files, crypto, lists);
+            const exports = Object.values(await reader.exports(runtime));
+
+            // list its imports of npm packages
+            const imported = new Set(exports.flatMap((entry) => entry.imports));
+            const npm = [...imported].filter((each) => !this.ids.has(DependencyName.of(each)));
+
+            return [directory, npm.toSorted()] as const;
+        });
+
+        return new Map(await Promise.all(read));
     }
 
     /** Link every package of the tree into a node_modules directory, as an output resolves them. */

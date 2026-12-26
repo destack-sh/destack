@@ -597,6 +597,14 @@ export class CompilerWorker implements AsyncDisposable {
 
             return { runtime: output.runtime, plugins, entries: created.entries };
         });
+
+        // serve the files of the packages it links, such as fonts
+        const linked = [...opened.planned.keys()].flatMap((name) =>
+            Object.values(found(opened.projects, name).tree.directories),
+        );
+        const directories = await Promise.all(
+            [...new Set(linked)].map((directory) => files.realPath(directory)),
+        );
         const socket = join(sockets, SOCKET);
         const vite = await startVite(
             options.directory,
@@ -606,8 +614,23 @@ export class CompilerWorker implements AsyncDisposable {
             (line) => this.environment.process.stderr.writeSync(`${line}\n`),
             modulePlugin(opened.transformer),
             outputs,
+            directories,
         );
         this.#serving = { vite, directories: [written, sockets] };
+
+        // resolve the page's npm modules, which Vite then bundles once
+        const { pluginContainer } = present(vite.environments[CLIENT_ENVIRONMENT], "its client");
+        for (const [name, { runtime }] of opened.planned) {
+            const { tree } = found(opened.projects, name);
+            const imports =
+                runtime === "browser" ? await tree.npmImports(runtime, this.environment) : [];
+            for (const [directory, specifiers] of imports) {
+                const importer = join(directory, "package.json");
+                await Promise.all(
+                    specifiers.map((each) => pluginContainer.resolveId(each, importer)),
+                );
+            }
+        }
 
         return { socket, modules };
     }
@@ -1562,6 +1585,7 @@ async function startVite(
     log: (line: string) => void,
     shared: PluginOption,
     outputs: readonly ViteOutput[],
+    directories: readonly string[],
 ): Promise<ViteDevServer> {
     // scope each output's plugins to its environment, the server runtimes running modules
     const environments: Record<string, EnvironmentOptions> = {};
@@ -1581,7 +1605,7 @@ async function startVite(
     }
 
     // serve the package's sources through them, with hot updates
-    const { createServer } = await import("vite");
+    const { createServer, searchForWorkspaceRoot } = await import("vite");
     const vite = await createServer({
         root: directory,
         base: BASE,
@@ -1590,7 +1614,7 @@ async function startVite(
         logLevel: "info",
         customLogger: viteLogger(log),
         appType: "custom",
-        server: { hmr: true },
+        server: { hmr: true, fs: { allow: [searchForWorkspaceRoot(directory), ...directories] } },
         environments,
         plugins,
     });

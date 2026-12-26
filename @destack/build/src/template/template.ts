@@ -19,6 +19,7 @@ import { Ordinal, present, schema } from "@destack/schema";
 /** The fields of a template's package.json that an instance reads and rewrites. */
 const TemplateManifest = schema.looseObject({
     name: schema.string(),
+    description: schema.string().min(1),
     dependencies: schema.record(schema.string(), schema.string()).exactOptional(),
     exports: schema.record(schema.string(), schema.unknown()).exactOptional(),
 });
@@ -171,8 +172,8 @@ export class Template {
         files.set("bunfig.toml", encoder.encode(bunfig.with([...bunfig.scopes, ...scopes]).text));
 
         // start the package's README with what its manifest says: its name and description
-        const description = schema.string().min(1).parse(manifest["description"]);
-        files.set("README.md", encoder.encode(`# ${parameters.name}\n\n${description}\n`));
+        const readme = `# ${parameters.name}\n\n${manifest.description}\n`;
+        files.set("README.md", encoder.encode(readme));
 
         // format generated and copied text so new packages start formatted
         await formatFiles(files, toolchain);
