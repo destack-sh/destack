@@ -235,26 +235,27 @@ export async function notesBuild(
                 name: entry.name,
             })),
     };
+
+    // show a home view in one output when the sandbox has browser abilities
     const browser = BROWSER_SANDBOX.filter((name) => sandbox[name] !== undefined);
-    const output = (runtime: string) => ({
+    const home = {
+        entrypoint: "view.js",
+        stylesheets: [],
+        sandbox: Sandbox.select(sandbox, browser),
+        routes: [],
+        panels: [],
+        actions: [],
+        opens: [],
+        categories: [],
+        audience: "person",
+        packages: [],
+        render: { mode: "client", module: "view-module.js" },
+    };
+    const output = (runtime: string, views = {}) => ({
         runtime,
         emit: true,
         workloads: Object.fromEntries(workloads.map((name) => [name, used])),
-        views:
-            browser.length === 0
-                ? {}
-                : {
-                      home: {
-                          entrypoint: "view.js",
-                          stylesheets: [],
-                          sandbox: Sandbox.select(sandbox, browser),
-                          routes: [],
-                          categories: [],
-                          audience: "person",
-                          packages: [],
-                          render: { mode: "client", module: "view-module.js" },
-                      },
-                  },
+        views,
     });
 
     // declare each resource as its provisioned kind's, and each other declaration as its definer's
@@ -267,8 +268,17 @@ export async function notesBuild(
         description: entry.description,
     }));
     // bundle a minimal server export for the dependency build
-    const outputs = fixtureOutputs({ server: output("bun"), worker: output("workerd") });
+    const outputs = fixtureOutputs({
+        server: output("bun", browser.length === 0 ? {} : { home }),
+        worker: output("workerd"),
+    });
     const built = await MemoryBuild.of({ ...notesPackage, version }, listed, crypto, {
+        files: new Map(
+            ["view.js", "view-module.js"].map((path) => [
+                path,
+                new TextEncoder().encode("export {};\n"),
+            ]),
+        ),
         outputs,
         requires,
         ...describedBuild(listed, outputs),
