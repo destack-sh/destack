@@ -2,7 +2,7 @@ import { Message, t } from "@destack/locale";
 import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
 import * as objectExports from "./exports.ts";
-import { type GrantPermission, Policy, PolicySubject, PRESENT, WILDCARD } from "@destack/access";
+import { GrantPermission, Policy, PolicySubject, PRESENT, WILDCARD } from "@destack/access";
 import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
 import {
     defineKind,
@@ -23,8 +23,11 @@ import {
     JsonValue,
 } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
+import type { GrantRequest } from "../access/request.ts";
+import type { AskedPermission } from "../approval/approval.ts";
 import { ObjectError } from "../error/error.ts";
 import { field, Field, FIELD_MODIFIERS } from "../field/field.ts";
+import type { MethodCall } from "../method/call.ts";
 import { Method } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import { PackageDescription, SERVER_EXPORT } from "../declare/description.ts";
@@ -318,6 +321,23 @@ export const ObjectDescription = Object.assign(objectDescription, {
                 ? undefined
                 : ObjectDescription.describe(description, name);
         }
+    },
+
+    /** Describe a permission a request asks for, by its type, else by its name. */
+    asked(
+        { permission, until }: GrantRequest["row"]["permissions"][number],
+        call: Pick<MethodCall, "type">,
+    ): AskedPermission {
+        const description = ObjectDescription.explain(permission, (reference) => {
+            const type = call.type(reference);
+
+            return type === undefined ? undefined : ObjectDescription.of(type);
+        });
+
+        return {
+            description: description ?? GrantPermission.name(permission),
+            ...(until === undefined ? {} : { until }),
+        };
     },
 
     /** Describe a type's permission as a person reads it: as declared, else from its phrase. */

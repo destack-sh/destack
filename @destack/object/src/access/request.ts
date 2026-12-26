@@ -14,17 +14,11 @@ import type { Snapshot } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
-import {
-    Approval,
-    approval,
-    type ApprovalState,
-    type AskedPermission,
-} from "../approval/approval.ts";
+import { Approval, approval, type ApprovalState } from "../approval/approval.ts";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectReconciliation } from "../object/controller.ts";
-import { ObjectDescription } from "../object/description.ts";
 import { defineObject } from "../object/object.ts";
 import { nested, presentable } from "../trait/index.ts";
 import { grant } from "./grant.ts";
@@ -140,22 +134,6 @@ export class GrantRequest {
         return permissions.every(
             ({ objectId, where }) => where !== undefined && objectId === parent?.id,
         );
-    }
-
-    /** Describe each permission it asks for, by its type, else by its name. */
-    describe(call: Pick<MethodCall, "type">): AskedPermission[] {
-        return this.row.permissions.map(({ permission, until }) => {
-            const description = ObjectDescription.explain(permission, (reference) => {
-                const type = call.type(reference);
-
-                return type === undefined ? undefined : ObjectDescription.of(type);
-            });
-
-            return {
-                description: description ?? GrantPermission.name(permission),
-                ...(until === undefined ? {} : { until }),
-            };
-        });
     }
 
     /** Decide the request from its approvals, a rejected one anew. */
