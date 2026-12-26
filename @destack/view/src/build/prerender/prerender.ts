@@ -119,7 +119,7 @@ async function runRenderer(
     timeout: number,
     environment: Environment<"process">,
 ): Promise<void> {
-    // start the renderer without the host's environment, keeping the user's path and home
+    // start the renderer on Bun without the host's environment, keeping the user's path and home
     const { process } = environment;
     const { PATH: path, HOME: home } = process.variables;
     const child = process.spawn([process.executable, "run", "--no-env-file", module, directory], {
@@ -128,6 +128,7 @@ async function runRenderer(
             ...(path === undefined ? {} : { PATH: path }),
             ...(home === undefined ? {} : { HOME: home }),
             NO_COLOR: "1",
+            BUN_BE_BUN: "1",
         },
         stdout: "pipe",
         stderr: "pipe",
