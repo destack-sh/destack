@@ -44,6 +44,7 @@ import type { DurableObjectWorkloadInstance } from "@destack/object/cloudflare";
 import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
+import { SPACE_RETRY_MILLISECONDS } from "../space/partition.ts";
 import { MachineError } from "../error/index.ts";
 import { BundleFiles } from "../gateway/file.ts";
 import { OriginView } from "../gateway/view.ts";
@@ -484,7 +485,7 @@ export class CloudflareMachine {
                     throw MachineError.of(
                         "MACHINE_UNAVAILABLE",
                         `object '${name}' is unavailable: Cloudflare restarts it`,
-                        { cause: error },
+                        { cause: error, retryAfter: SPACE_RETRY_MILLISECONDS },
                     );
                 }
             },
