@@ -459,7 +459,10 @@ export class ConnectionCredential {
             }),
         ]);
 
-        return present(registered, `the client registered in ${scope}`);
+        // read its row whole, as the answer shows only what the system may read
+        const { id } = present(registered, `the client registered in ${scope}`);
+
+        return await ConnectionCredential.find(runner, integration.reference(scope, id));
     }
 
     /** Store a connection's credential in the vault. */
