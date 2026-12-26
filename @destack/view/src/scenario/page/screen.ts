@@ -499,14 +499,19 @@ export class Screen {
         }
 
         // refuse to go on while a boundary still loads, listing what each shows meanwhile
-        const loading = [...this.container.querySelectorAll(LOADING)].map((element) =>
-            Screen.#loading(element),
-        );
+        const loading = this.loading();
         if (loading.length > 0) {
             throw new TypeError(
                 `the page still loads after ${WAIT_TIMEOUT} ms: ${JSON.stringify(loading)}`,
             );
         }
+    }
+
+    /** Describe what each loading element of the page shows. */
+    loading(): JsonValue[] {
+        return [...this.container.querySelectorAll(LOADING)].map((element) =>
+            Screen.#loading(element),
+        );
     }
 
     /** Wait for a DOM change inside the container or one frame tick on paused time. */

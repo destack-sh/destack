@@ -1,8 +1,9 @@
-import { JsonValue, present, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { OriginPath } from "@destack/package";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { Deadline } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { testHost } from "@destack/test/host";
 import { STEP_LIMIT } from "@destack/test/scenario";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -646,6 +647,20 @@ export class BrowserScreen {
         );
 
         return [["page", page], ...framed];
+    }
+
+    /** List what the page and each framed page wait on, or why one does not answer. */
+    async pending(): Promise<JsonObject[]> {
+        // ask the page and its frames in parallel
+        const asked = [this.page.mainFrame(), ...this.#framed()].map(async (frame) => {
+            const answer = await this.#call(frame, "synthetic", "pending", [])
+                .then((value) => schema.json().parse(value))
+                .catch((error: unknown) => Failure.of(error).message);
+
+            return { url: frame.url(), pending: answer };
+        });
+
+        return await Promise.all(asked);
     }
 
     /** Call a verb of an object the page exposes, such as its screen. */

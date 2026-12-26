@@ -249,9 +249,9 @@ export class SyntheticScreen {
         );
     }
 
-    /** List where each of the world's unsettled tasks started. */
-    pending(): readonly string[] {
-        return [...this.#tasks.values()];
+    /** List where each of the world's unsettled tasks started, and what the page still loads. */
+    pending(): JsonObject {
+        return { tasks: [...this.#tasks.values()], loading: this.screen.loading() };
     }
 
     /** Read the memory space of the view. */
