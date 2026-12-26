@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { PackageVersion } from "@destack/package";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Installation } from "./installation.ts";
 import { installationRevision } from "./revision.ts";
 
@@ -50,6 +50,39 @@ function refuse(
 
     return [failure.reason, failure.retryAfter ?? null];
 }
+
+test("tell a revision nobody approved from one that still deploys", () => {
+    // target the second revision while the first runs and an update's plan waits
+    const [first, second] = ["left", "right"].map((name) =>
+        installationRevision.reference(
+            `space-${numbered("tasks")}`,
+            schema
+                .identifier("installation-revision")
+                .parse(`installation-revision-${numbered(name)}`),
+        ),
+    );
+    const target = (reason: string) =>
+        Installation.isUnapproved({
+            conditions: {
+                deployed: {
+                    status: "unknown",
+                    reason,
+                    message: "",
+                    observedGeneration: 1,
+                    changedAt: 0,
+                },
+            },
+            desired: present(second, "the second revision"),
+            deployed: present(first, "the first revision"),
+            current: null,
+            inputs: null,
+            plan: { steps: [] },
+        });
+
+    // expect the waits that release 187 wrote alone to stand for a missing approval
+    const reasons = ["AwaitingApproval", "PLAN_BLOCKED", "WaitingForMachine", "WaitingForSpace"];
+    expect(reasons.map((reason) => target(reason))).toEqual([true, true, false, false]);
+});
 
 test("keep required installations", () => {
     // tasks, a root, requires contacts, which requires vault; an old unreached search stays from before
