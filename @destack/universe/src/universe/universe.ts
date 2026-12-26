@@ -92,6 +92,40 @@ const REALM = "destack";
 /** The status of a request without valid credentials (RFC 9110 15.5.2). */
 const UNAUTHORIZED_STATUS = 401;
 
+/** The headers git and npm clients send that a home reads: content, ranges, caches and protocol. */
+const REQUEST_HEADERS = [
+    "accept",
+    "accept-encoding",
+    "content-encoding",
+    "content-length",
+    "content-type",
+    "git-protocol",
+    "if-modified-since",
+    "if-none-match",
+    "range",
+    "user-agent",
+];
+
+/** The headers of a home's answer that git and npm clients read: content, ranges and caches. */
+const RESPONSE_HEADERS = [
+    "accept-ranges",
+    "cache-control",
+    "content-encoding",
+    "content-range",
+    "content-type",
+    "etag",
+    "expires",
+    "last-modified",
+    "retry-after",
+    "vary",
+];
+
+/** The headers of every home's answer: a document that loads and runs nothing, in no frame. */
+const INERT_HEADERS = {
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    "x-content-type-options": "nosniff",
+};
+
 /** The path of a handle's packages below the universe's npm address. */
 const HANDLE_PATH = /^\/\.npm\/(universe-[^/]+)(\/@([^/%]+)(?:\/|%2[fF]).+)$/u;
 
@@ -643,35 +677,14 @@ export class Universe implements AsyncDisposable {
             return new Response(null, { status: 404 });
         }
 
-        // address the registry in the account's home, passing the caller's registry token on and dropping its cookie
-        const { environment } = this.store;
-        const home = Account.home(owner.id);
-        const mount = await new Directory(snapshot).package(
-            home,
-            registryPackage.id,
-            environment.clock.now(),
-        );
-        const { search } = new URL(request.url);
-        const headers = new Headers(request.headers);
-        headers.delete("cookie");
-        headers.set(
-            NPM_PREFIX_HEADER,
-            new URL(UniverseOrigin.npm(this.origin.origin, this.id)).pathname,
-        );
-        const url = `${mount}${registryPackage.mounts.npm.path}${path}${search}`;
+        // forward it with the npm address its listings link to
+        const { pathname } = new URL(UniverseOrigin.npm(this.origin.origin, this.id));
 
-        // refuse as a gateway does when the network cannot reach the forge's machine
-        return await this.#send(new Request(url, { method: request.method, headers })).catch(
-            (cause: unknown) => {
-                if (!(cause instanceof TypeError)) {
-                    throw cause;
-                }
-                const message = `could not reach the registry at '${mount}'`;
-                const refusal = UniverseError.of("REGISTRY_UNREACHABLE", message, { cause });
-
-                return CallError.response(refusal, environment.telemetry);
-            },
-        );
+        return await this.#forward(request, owner, snapshot, registryPackage.id, {
+            mount: registryPackage.mounts.npm.path,
+            path,
+            headers: { [NPM_PREFIX_HEADER]: pathname },
+        });
     }
 
     /** Answer destack.json's JSON Schema. */
@@ -824,7 +837,14 @@ export class Universe implements AsyncDisposable {
         owner: Account,
         snapshot: Snapshot,
         packageId: PackageId,
-        target: { readonly mount: string; readonly path: string },
+        target: {
+            /** The path of the mount. */
+            readonly mount: string;
+            /** The path below the mount. */
+            readonly path: string;
+            /** The headers the mount reads beside the caller's. */
+            readonly headers?: Readonly<Record<string, string>>;
+        },
     ): Promise<Response> {
         // locate the package in the owner's home, on its machine now
         const home = Account.home(owner.id);
@@ -834,8 +854,8 @@ export class Universe implements AsyncDisposable {
         const url = `${endpoint}${target.mount}${target.path}${search}`;
 
         // exchange the caller's account token for the package's in the home, an anonymous caller going on as one
-        const headers = new Headers(request.headers);
-        const authorization = headers.get("authorization");
+        const headers = selectHeaders(request.headers, REQUEST_HEADERS, target.headers);
+        const authorization = request.headers.get("authorization");
         const presented =
             Bearer.token(authorization) ?? BasicCredential.read(authorization)?.password;
         if (presented !== undefined) {
@@ -863,7 +883,7 @@ export class Universe implements AsyncDisposable {
             headers.set("authorization", `Bearer ${exchanged.granted.accessToken}`);
         }
 
-        // send it on to the home
+        // send it on to the home, refusing as a gateway does when the network cannot reach its machine
         const answer = await this.#send(
             new Request(url, {
                 method: request.method,
@@ -871,17 +891,23 @@ export class Universe implements AsyncDisposable {
                 body: request.body,
                 redirect: "manual",
             }),
-        );
+        ).catch((cause: unknown) => {
+            if (!(cause instanceof TypeError)) {
+                throw cause;
+            }
+            const message = `could not reach the registry at '${endpoint}'`;
+            const refusal = UniverseError.of("REGISTRY_UNREACHABLE", message, { cause });
 
-        // challenge an unauthenticated caller for the credentials git sends
-        if (answer.status === UNAUTHORIZED_STATUS && !answer.headers.has("www-authenticate")) {
-            const challenged = new Headers(answer.headers);
-            challenged.set("www-authenticate", BasicCredential.challenge(REALM));
+            return CallError.response(refusal, this.store.environment.telemetry);
+        });
 
-            return new Response(answer.body, { status: answer.status, headers: challenged });
+        // answer inert content, challenging an unauthenticated caller for the credentials git sends
+        const answered = selectHeaders(answer.headers, RESPONSE_HEADERS, INERT_HEADERS);
+        if (answer.status === UNAUTHORIZED_STATUS) {
+            answered.set("www-authenticate", BasicCredential.challenge(REALM));
         }
 
-        return answer;
+        return new Response(answer.body, { status: answer.status, headers: answered });
     }
 
     /** Wait until the store's loop is idle, or until a deadline. */
@@ -899,4 +925,22 @@ export class Universe implements AsyncDisposable {
         // close the publishers the store followed through
         this.#publishers.dispose();
     }
+}
+
+/** Select the listed headers, adding others. */
+function selectHeaders(
+    headers: Headers,
+    names: readonly string[],
+    added: Readonly<Record<string, string>> = {},
+): Headers {
+    // start from the added ones, then take each listed one that is there
+    const selected = new Headers(added);
+    for (const name of names) {
+        const value = headers.get(name);
+        if (value !== null) {
+            selected.set(name, value);
+        }
+    }
+
+    return selected;
 }

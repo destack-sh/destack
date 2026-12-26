@@ -21,6 +21,7 @@ import { Failure } from "@destack/error";
 import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
 import accountPackage from "@destack/account/package";
+import { TestBrowser } from "@destack/account/test";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
 test("start a universe", async () => {
@@ -287,6 +288,95 @@ test("forward Git requests", async () => {
         urls: [registry, registry, registry, registry.replace("/site.git/", "/private.git/")],
         anonymous: null,
         claims: [exchanged, exchanged],
+    });
+});
+
+test("exchange listed headers with a home", async () => {
+    // place ada's home on a machine that answers with a page, a cookie, a redirect and a worker
+    await using started = await TestUniverse.open();
+    const ada = await started.signIn("ada@example.test");
+    const machine = await started.machine();
+    await started.simulation.idle();
+    const url = new URL(await machine.directory.answering(machine.id, started.clock.now()));
+    const received: Record<string, string>[] = [];
+    const listener = started.simulation.network.server("registry-machine").http({
+        hostname: url.hostname,
+        port: Number(url.port || "443"),
+        fetch: (request) => {
+            received.push(Object.fromEntries(request.headers));
+
+            return new Response("<script>run()</script>", {
+                status: 302,
+                headers: {
+                    location: "https://attacker.test/",
+                    refresh: "0; url=https://attacker.test/",
+                    "service-worker-allowed": "/",
+                    etag: '"1"',
+                    "content-type": "text/html",
+                    "set-cookie": "better-auth.session_token=fixed",
+                    "clear-site-data": '"cookies"',
+                },
+            });
+        },
+    });
+    onTestFinished(() => listener.stop(true));
+
+    // open links below ada's handle in a browser signed in as bob
+    await started.signIn("bob@example.test");
+    const browser = new TestBrowser(
+        TEST_UNIVERSE.issuer,
+        (request) => started.universe.fetch(request),
+        "en",
+        started.simulation.environment(UNIVERSE_NODE),
+        started.simulation,
+    );
+    await browser.signIn(
+        "bob@example.test",
+        async () => present((await started.mail.codes()).at(-1), "the mailed code").otp,
+    );
+    const isSignedIn = browser.cookies.size > 0;
+    const npm = UniverseOrigin.npm(TEST_UNIVERSE.origin, started.universe.id);
+    const account = (await ada.token()).token;
+    const answers = [];
+    for (const link of [
+        `${TEST_UNIVERSE.origin}/@${ada.handle}/site.git/info/refs`,
+        `${npm}/@${ada.handle}%2fnotes`,
+    ]) {
+        const { status, headers } = await browser.request(
+            new Request(link, {
+                headers: {
+                    accept: "text/html",
+                    authorization: `Bearer ${account}`,
+                    forwarded: "for=203.0.113.9",
+                    "git-protocol": "version=2",
+                    "destack-space": "space-1",
+                },
+            }),
+        );
+        answers.push([status, Object.fromEntries(headers)]);
+    }
+
+    // expect the listed headers alone each way, and a token of the home in place of the account's
+    const sent = received.map(({ authorization, traceparent: _traceparent, ...others }) => [
+        Object.keys(others).toSorted(),
+        authorization?.startsWith("Bearer ") === true && !authorization.includes(account),
+    ]);
+    const inert = {
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+        "content-type": "text/html",
+        etag: '"1"',
+        "x-content-type-options": "nosniff",
+    };
+    expect({ isSignedIn, sent, answers }).toEqual({
+        isSignedIn: true,
+        sent: [
+            [["accept", "git-protocol"], true],
+            [["accept", "git-protocol", NPM_PREFIX_HEADER], true],
+        ],
+        answers: [
+            [302, inert],
+            [302, inert],
+        ],
     });
 });
 
