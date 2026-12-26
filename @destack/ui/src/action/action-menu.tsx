@@ -360,15 +360,10 @@ export function mainActions(
         return action === undefined ? [] : [{ entry, action }];
     });
 
-    // start with what the app gave keys
-    const keyed = bulk
-        .filter(({ entry }) => !entry.isRemoval && entry.origin.kind === "app" && hasKeys(entry))
-        .map(({ action }) => action);
+    // choose the first main properties in the order of the type
     const picks = bulk
         .filter(({ entry }) => !entry.isRemoval && entry.state.kind === "pick")
         .map(({ action }) => action);
-
-    // choose the first main properties in the order of the type, then other things, those with keys first
     const setters = picks
         .flatMap((action) => {
             const place = propertyOf(action);
@@ -376,7 +371,17 @@ export function mainActions(
             return place === undefined ? [] : [{ action, place }];
         })
         .toSorted((one, other) => one.place - other.place)
+        .slice(0, BAR_SETTERS)
         .map(({ action }) => action);
+
+    // start with what the app gave keys, unless a property beside it sets the same
+    const offered = new Set(setters.map(({ call }) => call?.field));
+    const keyed = bulk
+        .filter(({ entry }) => !entry.isRemoval && entry.origin.kind === "app" && hasKeys(entry))
+        .map(({ action }) => action)
+        .filter((action) => !setsOnly(action, offered));
+
+    // add other choices, those with keys first
     const others = bulk
         .filter(({ entry, action }) => {
             const isEntered = entry.state.kind === "enter" && hasKeys(entry);
@@ -395,9 +400,18 @@ export function mainActions(
         .toSorted((one, other) => Number(isDeletion(one)) - Number(isDeletion(other)));
 
     // leave room for one other choice
-    const main = [...keyed, ...setters.slice(0, BAR_SETTERS)].slice(0, BAR_ACTIONS - 1);
+    const main = [...keyed, ...setters].slice(0, BAR_ACTIONS - 1);
 
     return [...[...main, ...others].slice(0, BAR_ACTIONS), ...removals];
+}
+
+/** Report whether an action only sets some fields, such as a task's assignee to oneself. */
+function setsOnly({ call }: Action, fields: ReadonlySet<string | undefined>): boolean {
+    // read what it writes, whichever values it gives
+    const isUpdate = call?.object.method(call.method).kind === "update";
+    const written = call?.template.fields ?? [];
+
+    return isUpdate && written.length > 0 && written.every((field) => fields.has(field));
 }
 
 /** Report whether an entry has a key combination. */

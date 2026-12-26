@@ -83,6 +83,15 @@ const sweep = defineAction({
     title: t`Sweep`,
     icon: "circle",
     input: { chores: selected(chore) },
+    call: ({ chores }) => chores.prepare("update", { room: "kitchen" }),
+});
+
+/** Finish the chores the person is at, which the status beside it does too. */
+const finish = defineAction({
+    name: "chore.finish",
+    title: t`Finish`,
+    icon: "circle",
+    input: { chores: selected(chore) },
     call: ({ chores }) => chores.prepare("update", { status: "done" }),
 });
 
@@ -524,9 +533,11 @@ test("list a bar's keyed action, main properties and another choice, then archiv
         connect,
         stamp,
         sweep,
+        finish,
     ];
     const keys = new Map<Action, string>([
         [sweep, "e"],
+        [finish, "f"],
         [stamp, "m"],
     ]);
     const entries = actions.map((action): MenuEntry => {
@@ -539,7 +550,7 @@ test("list a bar's keyed action, main properties and another choice, then archiv
             shortcut: keys.get(action) ?? null,
             isDestructive: false,
             isRemoval: action.isRemoval,
-            origin: { kind: action === sweep ? "app" : "engine" },
+            origin: { kind: action === sweep || action === finish ? "app" : "engine" },
             state:
                 picked === undefined
                     ? { kind: "run" }
