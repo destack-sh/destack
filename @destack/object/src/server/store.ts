@@ -2837,8 +2837,11 @@ export class ObjectStore {
                 return await this.check(context.access(input.scope), input);
             }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
-                // send as the request's caller, in the scope it entered, refusing a type outside its protocol
+                // refuse a type outside the caller's protocol, and a caller reading alone
                 this.requireProtocolType(context, input.object);
+                ObjectStore.#requireWrite(context, input.scope);
+
+                // send as the request's caller, in the scope it entered
                 await this.enter(context, input.scope, false);
                 await this.source.broadcast(
                     input.scope,
@@ -2850,13 +2853,13 @@ export class ObjectStore {
                 return {};
             }),
             stream: store.stream.handler(({ input, context }) => this.source.relay(input, context)),
-            apply: store.apply.handler(async ({ input, context }) =>
-                this.#applyAs(
-                    input.subscription,
-                    input.pages,
-                    context.access(input.subscription.scope),
-                ),
-            ),
+            apply: store.apply.handler(async ({ input, context }) => {
+                // publish as the request's caller, refusing one reading alone
+                const { subscription, pages } = input;
+                ObjectStore.#requireWrite(context, subscription.target);
+
+                return await this.#applyAs(subscription, pages, context.access(subscription.scope));
+            }),
             request: store.request.handler(async ({ input, context }) => {
                 // record the caller's request of its own stream
                 await this.source.requestFrom(input.subscription, context);

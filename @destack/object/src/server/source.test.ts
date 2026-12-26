@@ -89,6 +89,7 @@ import {
 } from "../../tests/fixture/schema.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { testLocal } from "../test/server.ts";
+import { TestObjectStore } from "../test/index.ts";
 
 /** How long a test waits for a replica: 5 s, far above its milliseconds. */
 const REPLICA_MILLISECONDS = 5000;
@@ -1517,6 +1518,59 @@ test("refuse read-only pushes", async () => {
         ],
         [],
     ]);
+});
+
+test("refuse a publication and a broadcast by a credential that reads alone", async () => {
+    // serve the universe's own rows, with a space below it
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const publisher = spacePrincipal(spaceId);
+    const objects = await TestObjectStore.open({
+        packages: [objectPackage],
+        scope: Scope.universe,
+        scopes: [publisher],
+        simulation,
+        node: "universe",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+
+    // publish the space's rows and send an event about the space, reading alone or not
+    const { apply, broadcast } = objects.store.procedures();
+    const send = async (access?: "read") => {
+        const context = subjectContext(publisher, Scope.universe.id, {
+            environment: objects.environment,
+            ...(access === undefined ? {} : { access }),
+        });
+        const subscription = {
+            name: DURABLE_PUBLICATION,
+            publication: DURABLE_PUBLICATION,
+            scope: spaceId,
+            target: Scope.universe.id,
+            parameters: { queries: {} },
+            revision: FOLLOWER_REVISION,
+        };
+        const { scope, ...object } = publisher;
+        const event = { reaction: "wave" };
+
+        return {
+            published: await refusal(call(apply, { subscription, pages: [] }, { context })),
+            sent: await refusal(call(broadcast, { scope, object, event }, { context })),
+        };
+    };
+
+    // expect both refused to the credential reading alone
+    const refused = [
+        "FORBIDDEN",
+        "WRITE_DENIED",
+        `write to scope '${Scope.universe.id}' is forbidden: the caller's credential reads alone`,
+    ];
+    expect({ reading: await send("read"), writing: await send() }).toEqual({
+        reading: { published: refused, sent: refused },
+        writing: {
+            published: "done",
+            // look for the space's object, which this store lacks
+            sent: ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${spaceId}' not found`],
+        },
+    });
 });
 
 /** Store a realm's row as a replica of its home, reached through a remote when given. */
