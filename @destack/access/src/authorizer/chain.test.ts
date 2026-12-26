@@ -563,10 +563,11 @@ async function replicated(database: DatabaseConnection) {
     };
 }
 
-test("decide who serves an account", async () => {
-    // decide every person of the matrix in each residence at the home and in the space's replica
-    const refuted: unknown[] = [];
-    for (const residence of RESIDENCES) {
+test.each(RESIDENCES.map((residence) => [residence.join(" and ") || "none", residence] as const))(
+    "decide who serves an account that resides in regions: %s",
+    async (_name, residence) => {
+        // decide every person of the matrix at the home and in the space's replica
+        const refuted: unknown[] = [];
         const world = await openWorld({ residence, people: MATRIX });
         for (const person of MATRIX) {
             const expected = person.roles.some(
@@ -577,14 +578,14 @@ test("decide who serves an account", async () => {
                 await serves(world.app, person.subject),
             ];
             if (decided.some((each) => each !== expected)) {
-                refuted.push({ residence, person: person.subject.id, expected, decided });
+                refuted.push({ person: person.subject.id, expected, decided });
             }
         }
-    }
 
-    // decide by the rule everywhere, at the home and in the replica alike
-    expect(refuted).toEqual([]);
-});
+        // decide by the rule everywhere, at the home and in the replica alike
+        expect(refuted).toEqual([]);
+    },
+);
 
 test("revoke a server in the replica", async () => {
     // let ada serve the first account as the server of the region it resides in
