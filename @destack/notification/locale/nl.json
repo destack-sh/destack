@@ -113,6 +113,11 @@
                 "* {{samenvattingen}}"
             ]
         },
+        "1gzlgp7eynjv2": {
+            "source": "Approve it with: {$command}",
+            "locations": ["src/server/state.ts"],
+            "translation": "Keur goed met: {$command}"
+        },
         "1hc2cmvkscj72": {
             "source": [
                 ".input {$count :number}",
@@ -324,7 +329,7 @@
         "2jy5ki9a87vky": {
             "source": "Approve",
             "context": "action",
-            "locations": ["src/object/access.ts", "src/object/approval.ts"],
+            "locations": ["src/object/access.ts"],
             "translation": "Goedkeuren"
         },
         "2lnavznz0shkm": {
@@ -511,7 +516,7 @@
         "3j575ncxao69q": {
             "source": "Reject",
             "context": "action",
-            "locations": ["src/object/access.ts", "src/object/approval.ts"],
+            "locations": ["src/object/access.ts"],
             "translation": "Afwijzen"
         },
         "3js31jscmw91t": {

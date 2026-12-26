@@ -12,6 +12,7 @@ import type { Controller } from "@destack/db/database";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import {
     accessRequest,
+    approval,
     grantRequest,
     type MethodCall,
     type MethodCallOf,
@@ -61,6 +62,9 @@ const ENDING = t`${argument("permission")} until ${argument("time")}`;
 
 /** How long permissions without an end hold. */
 const LASTING = t`Until you take it back`;
+
+/** How a person approves in the terminal, as no app may approve for them. */
+const APPROVING = t`Approve it with: ${argument("command")}`;
 
 /** What a grant request asks for. */
 const GrantRow = schema.looseObject({
@@ -141,7 +145,7 @@ export async function tell(
         : type.same(accessRequest)
           ? readAccess(row)
           : undefined;
-    const body = (locale: Localization) => asked?.(locale) ?? passage;
+    const isApproval = state.rows !== undefined && approval.isTypeOf(state.rows.object);
 
     // tell each person, naming whoever came last and counting the others
     for (const { person, reason, thread, counted } of recipients) {
@@ -160,6 +164,18 @@ export async function tell(
         const actor = by ?? Subject.object(call.caller.subject);
         const named = by === undefined ? "" : Mention.link(by, await readTitle(call, by));
         const others = first.size - 1;
+
+        // say what is asked, with the command that approves it
+        const command = `destack approvals ${thread} approve --space ${source.scope}`;
+        const body = (locale: Localization) =>
+            [
+                asked?.(locale) ?? passage,
+                ...(isApproval ? [locale.render(APPROVING, { command })] : []),
+            ]
+                .filter((line) => line !== "")
+                .join("\n");
+
+        // tell them, with the emoji of whoever came last
         const marked = state.rows?.emoji;
         const emoji =
             marked === undefined ? undefined : schema.string().parse(last?.fields[marked]);
