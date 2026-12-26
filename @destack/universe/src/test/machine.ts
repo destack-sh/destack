@@ -9,7 +9,7 @@ import { Bookmark, ObjectCollection } from "@destack/object/client";
 import { IdentityRegistry } from "@destack/account/identity";
 import { assignment, Identity } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { TestDatabase } from "@destack/db/test";
+import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import type { Clock, Environment } from "@destack/environment";
 import { LocalKeyring, MemoryKeychain } from "@destack/identity";
 import { type Fetch, Package, PackageMount, type Shape, tablesOf } from "@destack/object";
@@ -153,7 +153,7 @@ export class TestMachine implements AsyncDisposable {
             environment,
         ).connect(accountPackage, origin.origin);
 
-        // follow the directory, the identities and the machine's assignments as the machine, into the given database or a new one
+        // migrate the given database, a new one by default
         const shapes = TestMachine.#shapes(id);
         const handle = Package.of(PackageVersion.of(universePackage), { objects: [] });
         const storage =
@@ -162,6 +162,9 @@ export class TestMachine implements AsyncDisposable {
                 environment,
                 isMigrated: true,
             }));
+        await storage.database.migrate(TestMachine.database.tables, { scope: TEST_SCOPE });
+
+        // follow the directory, the identities and the machine's assignments as the machine
         const replica = new ObjectStore({
             blobs: new BlobStore({
                 storage: new MemoryBlobStorage(environment.crypto),
