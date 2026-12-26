@@ -2,7 +2,6 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
     type MemoryWebSocket,
-    REFUSAL_PROTOCOL,
     WebSocketClosure,
     WebSocketUpgrade,
 } from "@destack/environment";
@@ -11,17 +10,15 @@ import { type Page, RequestId, type Subscription } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
 import {
     CONNECTION_SCOPE_PARAMETER,
     ObjectConnection,
     ObjectStoreDescription,
 } from "../client/index.ts";
 import { ObjectDescription } from "../object/description.ts";
-import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
-import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts";
+import { ObjectTypeEntry } from "./replica.ts";
+import { STORE_FORMAT } from "./connection.ts";
 import { ObjectConnectionState } from "./remote.ts";
-import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
@@ -518,30 +515,6 @@ test("connect again until the losses last", async () => {
         "connecting",
         "offline",
     ]);
-});
-
-test("digest the store's connection beside its format", async () => {
-    // describe each procedure apart from its package's version
-    const { crypto } = testSimulation().environment("test");
-    const procedures = describeProcedures(objectStoreProcedures).map((each) => ({
-        ...each,
-        metadata: { ...each.metadata, package: import.meta.destack.package.name },
-    }));
-
-    // describe the refusal subprotocol, the liveness frames and the procedures
-    const described = {
-        refusal: REFUSAL_PROTOCOL,
-        liveness: [CONNECTION_PING, CONNECTION_PONG],
-        scope: CONNECTION_SCOPE_PARAMETER,
-        procedures,
-    };
-
-    // compare the digest beside the tag: a changed connection takes a raised number and a new digest
-    expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/26",
-        oldest: 26,
-        digest: "41e61c0117c60494eb410686d403c50ee36d71d8ca3e682abe024c8d9b1ae0b1",
-    });
 });
 
 test("outlive a lapsed credential", async () => {

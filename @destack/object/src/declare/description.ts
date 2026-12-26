@@ -39,6 +39,9 @@ export const PayloadDescription = schema.union([
     }),
 ]);
 
+/** A value or event stream described as JSON Schemas. */
+export type PayloadDescription = schema.Infer<typeof PayloadDescription>;
+
 /** A procedure's address, payloads and errors. */
 export const ProcedureDescription = schema.object({
     /** The procedure's key path. */
