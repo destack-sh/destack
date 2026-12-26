@@ -65,7 +65,8 @@ export class ObjectWatch {
             });
             const label = ObjectAppearance.label(type, row, context.terminal.localization);
             const message = cause?.condition?.message;
-            const detail = message === undefined || message === "" ? cause?.name : message;
+            const unmet = isDelete ? cause?.name : `not yet '${cause?.name}'`;
+            const detail = message === undefined || message === "" ? unmet : message;
 
             // end once current
             if (cause === null && !isDelete) {
