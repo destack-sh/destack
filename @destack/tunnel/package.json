@@ -6,7 +6,8 @@
     "description": "Tunnel HTTP requests over one WebSocket session between a machine and a relay.",
     "exports": {
         ".": "./src/index.ts",
-        "./error": "./src/error/index.ts"
+        "./error": "./src/error/index.ts",
+        "./inspect": "./src/inspect/index.ts"
     },
     "dependencies": {
         "@destack/environment": "workspace:*",
