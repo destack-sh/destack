@@ -63,32 +63,38 @@ export const objectLayoutTabsSave = defineScenario({
     ],
 });
 
+/** The identifier of the unread letter. */
+const POSTERS = "letter-01996ab0-0000-7000-8000-000000000401";
+
 /** The letters the wiki received, the newest first. */
 const LETTERS = [
     {
+        id: POSTERS,
         author: "$mira.reference",
         title: "Posters for the launch",
         excerpt: "Here is the new version, with the date twice as large.",
         topic: "Launch",
-        isRead: false,
         receivedAt: Date.UTC(2026, 8, 30, 12, 10),
     },
     {
         author: "$emil.reference",
         title: "Demo film",
         excerpt: "",
+        state: "read",
         receivedAt: Date.UTC(2026, 8, 29, 9, 30),
     },
     {
         author: "$mira.reference",
         title: "A long question about the number of copies we print for the opening",
         excerpt: "Two hundred or three hundred?",
+        state: "read",
         receivedAt: Date.UTC(2026, 8, 12, 14, 5),
     },
     {
         author: "$emil.reference",
         title: "Contract",
         excerpt: "Signed, thank you.",
+        state: "read",
         receivedAt: Date.UTC(2025, 10, 3, 8, 0),
     },
 ] as const;
@@ -126,6 +132,31 @@ export const objectLayoutListLetters = defineScenario({
                 { count: { css: "[role=row] [data-slot=avatar]" }, is: 4 },
                 { count: { role: "img", name: "Unread" }, is: 1 },
             ],
+        },
+    ],
+});
+
+/** Open the unread letter, which reads it once, and mark it unread again while it is open. */
+export const objectLayoutListRead = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "read",
+    from: objectLayoutListLetters,
+    parameters: {},
+    when: [
+        {
+            click: { text: "Posters for the launch" },
+            then: [{ count: { role: "heading", name: "Posters for the launch" }, is: 1 }],
+        },
+        {
+            click: { role: "link", name: "Letters" },
+            then: [{ count: { role: "img", name: "Unread" }, is: 0 }],
+        },
+        { click: { text: "Posters for the launch" } },
+        { press: "u" },
+        {
+            click: { role: "link", name: "Letters" },
+            then: [{ count: { role: "img", name: "Unread" }, is: 1 }],
         },
     ],
 });
