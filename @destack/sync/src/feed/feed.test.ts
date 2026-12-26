@@ -1,7 +1,7 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
-import { type JsonObject, nth, schema } from "@destack/schema";
+import { type JsonObject, nth, present, schema } from "@destack/schema";
 import { DatabaseError, defineRelations, defineTable, eq, json, TABLE, text } from "@destack/db";
 import { Feed } from "./feed.ts";
 import { EVERYONE, type Audience } from "./audience.ts";
@@ -1602,6 +1602,53 @@ async function boardsQueries(parameters: JsonObject) {
     };
 }
 
+test("start over with other queries once another access decides", async () => {
+    // follow the inbox's notes on two streams of one audience, which share an evaluation
+    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+    await database.transaction(
+        async (transaction) => await transaction.insert(note).values({ ...first, scope: "inbox" }),
+    );
+    const feed = new Feed(database, [note]);
+    let access = "before";
+    const audience: Audience = { ...EVERYONE, digest: async () => access };
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const queries = { notes: { table: note, scopes: ["inbox"] } };
+    const streams: Stream[] = [];
+    const [moving, staying] = [0, 1].map(() =>
+        feed.subscribe(queries, undefined, stopping.signal, {
+            audience,
+            opened: (stream) => streams.push(stream),
+        }),
+    );
+    const pages = [present(moving, "a stream"), present(staying, "a stream")] as const;
+    for (const each of pages) {
+        while (!(await nextValue(each)).complete) {
+            // read up to the complete page
+        }
+    }
+    const waiting = pages.map((each) => nextValue(each));
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values({ ...first, id: "b", scope: "inbox" }),
+    );
+    await Promise.all(waiting);
+
+    // ask for other queries under another access
+    access = "after";
+    const archive = { archived: { table: note, scopes: ["archive"] } };
+    nth(streams, 0).reshape(archive, { place: "archive" });
+    const read: Page[] = [];
+    do {
+        read.push(await nextValue(pages[0]));
+    } while (read.at(-1)?.complete !== true);
+
+    // replace every row, with the parameters on the complete page
+    expect(read.map((page) => [page.reset, page.complete, page.access, page.parameters])).toEqual([
+        [true, true, "after", { place: "archive" }],
+    ]);
+});
+
 test("stop a stream that catches up without completing", async () => {
     // follow the inbox's notes to their snapshot, then write one more
     const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
@@ -1638,6 +1685,73 @@ test("stop a stream that catches up without completing", async () => {
     // complete no position whose rows were not sent
     expect(read).toEqual([]);
 });
+
+test("apply other queries once the log dropped the stream's position", async () => {
+    // follow the inbox's notes on two streams, which share an evaluation
+    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+    const write = async (id: string) =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(note).values({ ...first, id, scope: "inbox" }),
+        );
+    await write("a");
+    const feed = new Feed(database, [note]);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+
+    // read the access at no position before the log's start
+    let logStart = 0;
+    const audience: Audience = {
+        ...EVERYONE,
+        refresh: async ({ sequence }) => {
+            if (sequence < logStart) {
+                throw DatabaseError.of("CHANGES_NOT_FOUND", `changes after ${sequence} not found`);
+            }
+        },
+    };
+    const queries = { notes: { table: note, scopes: ["inbox"] } };
+    const streams: Stream[] = [];
+    const [slow, fast] = [0, 1].map(() =>
+        feed.subscribe(queries, undefined, stopping.signal, {
+            audience,
+            opened: (stream) => streams.push(stream),
+        }),
+    );
+    const pages = [present(slow, "a stream"), present(fast, "a stream")] as const;
+    await Promise.all(pages.map(readRun));
+    const waiting = pages.map(readRun);
+    await write("b");
+    await Promise.all(waiting);
+
+    // let the fast stream read on alone, then drop the log's changes
+    for (const id of ["c", "d", "e"]) {
+        const next = readRun(pages[1]);
+        await write(id);
+        await next;
+    }
+    logStart = (await database.log.position()).sequence;
+
+    // start over with the queries before, then move to the others with their parameters
+    nth(streams, 0).reshape(
+        { archived: { table: note, scopes: ["archive"] } },
+        { place: "archive" },
+    );
+    const runs = [await readRun(pages[0]), await readRun(pages[0])];
+    expect(runs.map((run) => run.map((page) => [page.reset, page.parameters]))).toEqual([
+        [[true, undefined]],
+        [[false, { place: "archive" }]],
+    ]);
+});
+
+/** Read a stream's pages up to the next complete one. */
+async function readRun(pages: AsyncGenerator<Page>): Promise<readonly Page[]> {
+    const run: Page[] = [];
+    do {
+        run.push(await nextValue(pages));
+    } while (run.at(-1)?.complete !== true);
+
+    return run;
+}
 
 test("resume without resending", async () => {
     const simulation = testSimulation({ seed: 1, start: START });

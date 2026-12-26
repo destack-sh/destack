@@ -225,8 +225,9 @@ export class Stream {
                     if (!isLost) {
                         throw error;
                     }
-                    this.#alone();
-                    epoch = (await this.#feed.database.log.position()).epoch;
+                    const head = await this.#feed.database.log.position();
+                    await this.#leave(head);
+                    epoch = head.epoch;
                     after = undefined;
                     sequence = undefined;
                 }
@@ -335,6 +336,7 @@ export class Stream {
         // publish from the start until aborted, or drained between completed pages
         const { log, epoch } = start;
         let position = start;
+        let access = await this.#evaluation.access();
         let published = start.sequence;
         let hasWaited = false;
         const waking = drain === undefined ? signal : AbortSignal.any([signal, drain]);
@@ -345,10 +347,13 @@ export class Stream {
             // move to the queries a subscriber asked for, alone, at the current position
             const requested = this.#requested;
             if (requested !== undefined) {
-                this.#requested = undefined;
-                yield* this.#reshapeAt(requested, position);
-                this.#queries = requested.queries;
-                published = position.sequence;
+                const sequence = yield* this.#reshapeAt(requested, position, access, signal);
+                if (this.#requested === requested) {
+                    this.#requested = undefined;
+                }
+                position = { log, epoch, sequence };
+                access = await this.#evaluation.access();
+                published = sequence;
             }
 
             // join the shared evaluation, taking its advances from the position afresh once it is another
@@ -362,14 +367,15 @@ export class Stream {
             // catch up alone once the shared evaluation moved on
             if (advance === undefined) {
                 this.#isBeaten ||= isBeaten;
-                this.#alone();
-                await this.#audience.refresh();
+                const isSame = (await this.#leave(position)) === access;
                 const next = await this.#audience.next(position);
                 const isLapsed = next !== undefined && next <= this.#feed.clock.now();
-                const resumed = isLapsed
-                    ? yield* this.#snapshot(signal)
-                    : yield* this.#resume(position, signal, next);
-                position = { log, epoch, sequence: resumed };
+                const sequence =
+                    isSame && !isLapsed
+                        ? yield* this.#resume(position, signal, next)
+                        : yield* this.#snapshot(signal);
+                position = { log, epoch, sequence };
+                access = await this.#evaluation.access();
             }
             // publish the decided pages before waiting or moving on
             else {
@@ -399,6 +405,7 @@ export class Stream {
 
                 // wait at or past the feed for a commit, a reshape or a beat
                 position = { log, epoch, sequence };
+                access = advance.access;
                 const isCaughtUp =
                     sequence >= this.#feed.sequence &&
                     (until === undefined || until > this.#feed.clock.now());
@@ -432,42 +439,64 @@ export class Stream {
         }
     }
 
-    /** Move the evaluation to other queries at a position, sending the difference. */
-    async *#reshapeAt(requested: Reshape, position: LogPosition): AsyncGenerator<Page> {
-        // take a separate evaluation, collected at the position when others share it
-        if (this.#alone()) {
+    /** Move to other queries at a position its access decided, returning the sequence reached. */
+    async *#reshapeAt(
+        { queries, parameters }: Reshape,
+        position: LogPosition,
+        access: string | undefined,
+        signal: AbortSignal,
+    ): AsyncGenerator<Page, number> {
+        // take an evaluation of its own where others share it, under the access at the position
+        const isShared = this.#feed.leave(this.#evaluation);
+        const isSame = !isShared || (await this.#renew(position)) === access;
+        const reshaped = parameters === undefined ? {} : { parameters };
+
+        // start over with the queries where another access decided the position
+        if (!isSame) {
+            this.#queries = queries;
+
+            return yield* this.#snapshot(signal, reshaped);
+        }
+
+        // collect a new evaluation's rows at the position, where the stream's own one stands already
+        if (isShared) {
             await this.#evaluation.collect(position);
         }
-        // keep the stream's own evaluation, which stands at the position
-        else {
-            const at = this.#evaluation.position;
-            if (at === undefined || !LogPosition.same(at, position)) {
-                throw new TypeError(
-                    `a stream's own evaluation stands at ${JSON.stringify(at)}, not at its position ${JSON.stringify(position)}`,
-                );
-            }
+        const at = this.#evaluation.position;
+        if (at === undefined || !LogPosition.same(at, position)) {
+            throw new TypeError(
+                `a stream's own evaluation stands at ${JSON.stringify(at)}, not at its position ${JSON.stringify(position)}`,
+            );
         }
 
         // send what entered and left at the position
-        const page = await this.#evaluation.reshape(requested.queries);
-        const { parameters } = requested;
+        const page = await this.#evaluation.reshape(queries);
+        this.#queries = queries;
         this.#scope.log.debug("destack.stream.reshaped", {
             ...this.#attributes(),
             "destack.stream.changes": page.changes.length,
         });
-        yield { ...page, complete: true, ...(parameters === undefined ? {} : { parameters }) };
+        yield { ...page, complete: true, ...reshaped };
+
+        return position.sequence;
     }
 
     /** Send a snapshot at the latest position and what followed, returning the last sequence. */
-    async *#snapshot(signal: AbortSignal): AsyncGenerator<Page, number> {
+    async *#snapshot(
+        signal: AbortSignal,
+        reshaped: Pick<Page, "parameters"> = {},
+    ): AsyncGenerator<Page, number> {
         // wait for the feed to establish its in-memory window, then hydrate the queries before catching up
         await this.#feed.ready(signal);
         const start = await this.#feed.database.log.position();
         const prior = await this.#committedBefore(start.sequence);
+
+        // decide by the access at the position
+        await this.#renew(start);
         this.#evaluation.forget(start);
         const last = yield* await this.#evaluation.hydrate(start);
 
-        return yield* this.#catchUp(start, last, signal, prior);
+        return yield* this.#catchUp(start, last, signal, prior, reshaped);
     }
 
     /** Look up which of the follower's pending mutations committed at or before a sequence. */
@@ -534,6 +563,7 @@ export class Stream {
         pending: Page,
         signal: AbortSignal,
         prior: readonly CommitRequest[] = [],
+        reshaped: Pick<Page, "parameters"> = {},
     ): AsyncGenerator<Page, number> {
         // replay the changes except the last page
         const target = (await this.#feed.database.log.position()).sequence;
@@ -572,6 +602,7 @@ export class Stream {
         const mutations = this.#mutationsOf(commits);
         yield {
             ...last,
+            ...reshaped,
             complete: true,
             ...(mutations.length === 0 ? {} : { mutations }),
             position: { ...position, sequence: final },
@@ -599,15 +630,22 @@ export class Stream {
         return mutations;
     }
 
-    /** Leave a shared evaluation for a separate one of the stream. */
-    #alone(): boolean {
-        // leave the share, keeping the evaluation unless other streams still share it
-        const isShared = this.#feed.leave(this.#evaluation);
-        if (isShared) {
-            this.#evaluation = new Evaluation(this.#feed, this.#queries, this.#audience);
+    /** Leave the evaluation for a new one at a position, returning the access deciding there. */
+    async #leave(position: LogPosition): Promise<string | undefined> {
+        // disarm the evaluation, unless other streams still share it
+        if (!this.#feed.leave(this.#evaluation)) {
+            this.#evaluation.disarm();
         }
 
-        return isShared;
+        return await this.#renew(position);
+    }
+
+    /** Take a new evaluation under the access at a position, returning that access. */
+    async #renew(position: LogPosition): Promise<string | undefined> {
+        await this.#audience.refresh(position);
+        this.#evaluation = new Evaluation(this.#feed, this.#queries, this.#audience);
+
+        return await this.#evaluation.access();
     }
 
     /** Publish pages at most once per interval, merging those within it. */

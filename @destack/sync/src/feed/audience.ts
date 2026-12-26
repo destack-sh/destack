@@ -107,8 +107,10 @@ export interface Audience {
     readonly until: () => Promise<number | undefined>;
     /** Read when the decisions first change by themselves after a position, absent for never. */
     readonly next: (after: LogPosition) => Promise<number | undefined>;
-    /** Decide as of now once the `until` moment passed. */
-    readonly refresh: () => Promise<void>;
+    /** Decide by the access at a position, as of now. */
+    readonly refresh: (position: LogPosition) => Promise<void>;
+    /** Copy the audience for an evaluation, which refreshes it alone, absent without state. */
+    readonly fork?: () => Audience;
     /** Read what some changes invalidate: the access, every row, or some rows. */
     readonly invalidates: (changes: readonly Change[]) => Promise<Invalidation>;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */

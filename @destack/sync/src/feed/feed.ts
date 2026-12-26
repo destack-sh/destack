@@ -602,15 +602,16 @@ export class Feed implements Cache {
                 const isFirst = last === undefined;
                 const beats = this.beats.signal;
 
-                // decide by the audience's access as it is now
+                // decide by the audience's access at the position
+                const head = isFirst ? await this.database.log.position() : await this.#head();
                 if (!isFirst) {
-                    await audience.refresh();
+                    await audience.refresh(head);
                 }
                 const read = await this.#useShared(
                     { [name]: query },
                     audience,
                     undefined,
-                    async () => (isFirst ? this.database.log.position() : this.#head()),
+                    async () => head,
                     async (shared) => ({
                         changed: shared.changed,
                         position: present(shared.dataflow.position, "the dataflow's position"),
