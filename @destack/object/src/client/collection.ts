@@ -1,15 +1,15 @@
 import { ActionContext } from "../declare/template.ts";
 import {
     Composite,
-    Condition,
     type Extras,
     type LogPosition,
+    type Moment,
     Order,
     Row,
     TABLE,
     Table,
 } from "@destack/db";
-import type { Environment } from "@destack/environment";
+import { type Clock, type Environment, waitUntil } from "@destack/environment";
 import {
     type JsonObject,
     JsonValue,
@@ -44,6 +44,7 @@ import { ObjectLink, ObjectTransport } from "./link.ts";
 import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
 import { Subscription, ObjectQuery } from "./query.ts";
 import { QueryPhase } from "../query/query.ts";
+import { QueryTime } from "../query/time.ts";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
@@ -75,8 +76,13 @@ export interface ReadOptions {
     readonly phase?: QueryPhase;
 }
 
+/** A query a source reads of one object type. */
+type SourceQuery = Omit<ObjectQueryInput, "object" | "package">;
+
 /** Where a collection's reads and calls go: a replica followed live, a server's layout, or HTTP. */
 export interface ObjectSource {
+    /** The clock its live reads follow, absent where each read shows one moment. */
+    readonly clock: Pick<Clock, "now" | "sleep"> | undefined;
     /** Whether the remote that makes the source's queries whole answers now. */
     readonly connection: Observable<ObjectConnectionState>;
     /** Follow a query's objects live, each selected and nested as the query asks. */
@@ -160,6 +166,7 @@ export const ObjectSource = {
         };
 
         return {
+            clock: undefined,
             connection: source.connection,
             rows: (object, query) => Subscription.once(find(object, query), at),
             results: (object) => ObjectSource.refuseAggregate(object),
@@ -168,6 +175,56 @@ export const ObjectSource = {
             measure: (object) => ObjectSource.refuseAggregate(object),
             check: source.check,
             ...ObjectSource.readOnly("a past version"),
+        };
+    },
+
+    /** Read a source's queries at the present moment, its live ones again as their times come. */
+    live(source: ObjectSource, moment: () => Moment): ObjectSource {
+        // bind the times a query has, reading the moment only for one with times
+        const once = (query: SourceQuery) =>
+            QueryTime.all(query).length === 0 ? query : QueryTime.bind(query, moment());
+
+        // follow a query, again at each time its condition changes
+        const follow = <Value>(
+            object: ObjectType,
+            query: SourceQuery,
+            read: (query: SourceQuery) => Subscription<Value>,
+        ): Subscription<Value> => {
+            // read a query without times, or of a source of one moment, once
+            const { clock } = source;
+            const times = QueryTime.all(query);
+            if (clock === undefined || times.length === 0) {
+                return read(once(query));
+            }
+
+            // read the query again at the next day, and as the time reaches a field's value
+            const open = () => {
+                const started = moment();
+                const exact = QueryTime.exact(object, query, started);
+
+                return {
+                    live: read(QueryTime.bind(query, started)),
+                    times: times.flatMap((time) => time.next(started) ?? []),
+                    due: exact.map((time) => time.follow(source, object, query, started)),
+                };
+            };
+
+            return Subscription.renew(open, (time, signal) => waitUntil(clock, time, signal));
+        };
+
+        return {
+            clock: source.clock,
+            connection: source.connection,
+            rows: (object, query) => follow(object, query, (each) => source.rows(object, each)),
+            results: (object, query) =>
+                follow(object, query, (each) => source.results(object, each)),
+            find: (object, query) => source.find(object, once(query)),
+            get: (object, query, references) => source.get(object, once(query), references),
+            measure: (object, query) => source.measure(object, once(query)),
+            call: (object, name, input) => source.call(object, name, input),
+            ask: (object, name, input, options) => source.ask(object, name, input, options),
+            upload: (object, body, input) => source.upload(object, body, input),
+            check: (object, check) => source.check(object, check),
         };
     },
 
@@ -225,7 +282,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     /** Read one object type through a source, and call each method a client may call. */
     private constructor(source: ObjectSource, object: Object, context: () => ActionContext) {
         // read through the source, binding layouts where they run
-        this.#source = source;
+        this.#source = ObjectSource.live(source, () => context().moment);
         this.object = object;
         this.#context = context;
 
@@ -740,12 +797,13 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
-        // bind the time and the caller the condition compares with
+        // bind the caller the condition compares with, its times left to each read
         const { layout, window, phase, where, ...others } = options;
-        const bind = (name: string) => ActionContext.comparable(this.#context(), name);
         const given = {
             ...others,
-            ...(where === undefined ? {} : { where: Condition.bind(where, bind) }),
+            ...(where === undefined
+                ? {}
+                : { where: ActionContext.bindVariables(where, this.#context) }),
         };
 
         // select the phase's objects alone, then narrow to what the layout shows where it runs

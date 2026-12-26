@@ -348,6 +348,16 @@ export interface LazySubscription<Value> extends Omit<Subscription<Value>, "list
     readonly watch: (signal: AbortSignal) => AsyncGenerator<QuerySnapshot<Value>>;
 }
 
+/** One opening of a subscription that opens again as a time comes. */
+export interface SubscriptionOpening<Value> {
+    /** The subscription. */
+    readonly live: Subscription<Value>;
+    /** The times it opens again at. */
+    readonly times: readonly number[];
+    /** The times it opens again at that change with the objects, absent while there is none. */
+    readonly due: readonly Subscription<number | undefined>[];
+}
+
 /** The verbs of subscriptions: read once, count, shape and combine. */
 export const Subscription = {
     /** Follow a lazy subscription, reading it while anyone listens. */
@@ -731,6 +741,131 @@ export const Subscription = {
             },
             close: async () => {
                 await Promise.all([live, ...others].map((each) => each.close()));
+            },
+        };
+    },
+
+    /** Follow a subscription, opened again as the earliest of its times comes. */
+    renew<Value>(
+        open: () => SubscriptionOpening<Value>,
+        wait: (time: number, signal: AbortSignal) => Promise<void>,
+    ): Subscription<Value> {
+        // follow one opening at a time, the one before staying open until the next is ready
+        const closing = new AbortController();
+        const listeners = new Set<{
+            readonly observer: SubscriptionObserver<Value>;
+            stop: () => void;
+        }>();
+        let earlier: Subscription<Value> | undefined;
+        let current = open();
+
+        // tell every listener a failure
+        const fail = (error: unknown) => {
+            listeners.forEach(({ observer }) => observer.error(error));
+        };
+
+        // wait for the earliest time of an opening, again at each change of it
+        const follow = ({ times, due }: SubscriptionOpening<Value>) => {
+            // remember the time each reads, and the wait for the earliest
+            let waiting = new AbortController();
+            const latest = new Map<Subscription<number | undefined>, number | undefined>();
+            const waitEarliest = () => {
+                // stop waiting for an earlier read's time
+                waiting.abort();
+                waiting = new AbortController();
+                const signal = AbortSignal.any([waiting.signal, closing.signal]);
+
+                // open again once the earliest time comes
+                const known = [...times, ...latest.values()].filter((time) => time !== undefined);
+                if (known.length > 0) {
+                    wait(Math.min(...known), signal).then(
+                        () => {
+                            if (!signal.aborted) {
+                                stop();
+                                renew();
+                            }
+                        },
+                        (error: unknown) => {
+                            if (!signal.aborted) {
+                                fail(error);
+                            }
+                        },
+                    );
+                }
+            };
+
+            // follow each time that changes with the objects
+            const stops = due.map((each) =>
+                each.listen({
+                    next: ({ value }) => {
+                        if (!latest.has(each) || latest.get(each) !== value) {
+                            latest.set(each, value);
+                            waitEarliest();
+                        }
+                    },
+                    error: fail,
+                    complete: () => undefined,
+                }),
+            );
+
+            // stop waiting and following
+            const stop = () => {
+                waiting.abort();
+                stops.forEach((each) => each());
+                due.forEach((each) => void each.close().catch(reportError));
+            };
+            waitEarliest();
+
+            return stop;
+        };
+
+        // open again, moving each listener, and close the opening before once this one is ready
+        const renew = () => {
+            // open again at the present time
+            void earlier?.close().catch(reportError);
+            const last = current.live;
+            earlier = last;
+            current = open();
+            stopWaiting = follow(current);
+
+            // move each listener
+            listeners.forEach((listener) => {
+                const { stop } = listener;
+                listener.stop = current.live.listen(listener.observer);
+                stop();
+            });
+
+            // close the opening before
+            const close = async () => {
+                if (earlier === last) {
+                    earlier = undefined;
+                    await last.close();
+                }
+            };
+            current.live.ready.then(close, () => undefined).catch(reportError);
+        };
+        let stopWaiting = follow(current);
+
+        return {
+            get ready() {
+                return current.live.ready;
+            },
+            read: () => current.live.read(),
+            latest: () => current.live.latest() ?? earlier?.latest(),
+            listen(observer) {
+                const listener = { observer, stop: current.live.listen(observer) };
+                listeners.add(listener);
+
+                return () => {
+                    listeners.delete(listener);
+                    listener.stop();
+                };
+            },
+            close: async () => {
+                // stop waiting, then close what is open
+                closing.abort();
+                stopWaiting();
+                await Promise.all([current.live.close(), earlier?.close()]);
             },
         };
     },
