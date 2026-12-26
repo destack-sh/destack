@@ -3,15 +3,8 @@
 The declarations of each release people still run, as the release wrote them, a line per package.
 `src/machine/release.test.ts` reads each file with this engine.
 
-Write a release's file from its `releases` directory, the one with `index.json` and `blobs`:
-
-```sh
-layer=<releases directory> version=<release version>
-for build in $(jq -r '.builds | keys[]' "$layer/index.json"); do
-    declarations=$(jq -r .lists.declarations.digest "$layer/blobs/$build")
-    jq -c --slurpfile declared "$layer/blobs/$declarations" \
-        'select($declared[0] != []) | {package, declarations: $declared[0]}' "$layer/blobs/$build"
-done | gzip -9n > "$version.ndjson.gz"
-```
+Write the files of the published release with `bun run src/main.ts release describe` in `@platform/distribution`.
+Each nightly release compares itself with the published one, but CI knows only the files here.
+So add the files after a release that changed what a description contains.
 
 Delete a file once nobody runs its release.
