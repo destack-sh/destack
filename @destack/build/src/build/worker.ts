@@ -508,7 +508,7 @@ export class CompilerWorker implements AsyncDisposable {
 
         // write the manifest
         const source = opened.primary.packageJson.package;
-        const destack = options.versions?.[TOOLCHAIN.name] ?? TOOLCHAIN.version;
+        const destack = options.versions?.[TOOLCHAIN.name] ?? options.engine.version;
         const requires = CompilerWorker.#requires(
             opened.packageJson,
             compiled.outputs,
