@@ -1,5 +1,5 @@
-import type { schema } from "@destack/schema";
-import { Metadata, MetadataKind, type Root, type Timestamp } from "@tufjs/models";
+import { nth, type schema } from "@destack/schema";
+import { Metadata, MetadataKind, type Root, type TargetFile, type Timestamp } from "@tufjs/models";
 import type { Environment } from "@destack/environment";
 import { TrustedRoot } from "@destack/update/publish";
 import { TargetCustom } from "@destack/update/release";
@@ -146,16 +146,29 @@ export class RepositoryRenewal {
         return this.#customs().every((custom) => custom.commit === commit);
     }
 
+    /** The version of the published release. */
+    get version(): string {
+        return nth(this.#customs(), 0).version;
+    }
+
+    /** Find a published target by its path, absent for one the release lacks. */
+    target(path: string): TargetFile | undefined {
+        return this.#files()[path];
+    }
+
     /** Read the release fields of each target the published targets authorize. */
     #customs(): schema.Infer<typeof TargetCustom>[] {
+        return Object.values(this.#files()).map((target) => TargetCustom.parse(target.custom));
+    }
+
+    /** Read the published files by path. */
+    #files(): Readonly<Record<string, TargetFile>> {
         const targets = Metadata.fromJSON(
             MetadataKind.Targets,
             MetadataDocument.parse(this.targets.toString()),
         );
 
-        return Object.values(targets.signed.targets).map((target) =>
-            TargetCustom.parse(target.custom),
-        );
+        return targets.signed.targets;
     }
 }
 

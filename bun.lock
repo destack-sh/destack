@@ -1645,6 +1645,7 @@
         "@destack/setting": "workspace:*",
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
+        "@destack/tunnel": "workspace:*",
         "@destack/universe": "workspace:*",
         "@destack/update": "workspace:*",
         "@destack/vault": "workspace:*",

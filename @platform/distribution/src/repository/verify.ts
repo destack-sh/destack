@@ -4,13 +4,11 @@ import { Metadata, MetadataKind, type TargetFile } from "@tufjs/models";
 import { isDeepStrictEqual } from "node:util";
 import { Readable } from "node:stream";
 import { join, resolve } from "node:path";
+import { present } from "@destack/schema";
 import { type Environment, FileSystemError, type HostCapability } from "@destack/environment";
 import { RepositoryConfiguration } from "./index.ts";
 import { print } from "../distribution/output.ts";
 import { MetadataDocument } from "./document.ts";
-
-/** How long downloading one published target may take, in milliseconds. */
-const DOWNLOAD_TIMEOUT_MILLISECONDS = 120_000;
 
 /** Verify the published repository against the one this release or renewal signed. */
 export async function verifyUpdate(
@@ -80,14 +78,6 @@ async function verifyTarget(
     }
 
     // download the published target and verify its bytes
-    const response = await environment.network.fetch(
-        new Request(new URL(`targets/${path}`, configuration.url), {
-            redirect: "error",
-            signal: environment.clock.timeout(DOWNLOAD_TIMEOUT_MILLISECONDS),
-        }),
-    );
-    if (!response.ok || !response.body) {
-        throw new Error(`cannot verify published target: '${path}' (${response.status})`);
-    }
-    await target.verify(Readable.from(response.body));
+    const { body } = await configuration.download(target, environment);
+    await target.verify(Readable.from(present(body, "the body of a published target")));
 }
