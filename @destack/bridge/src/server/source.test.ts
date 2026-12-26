@@ -2381,7 +2381,7 @@ test("send more changes than one batch", async () => {
     const { entry: entries } = ada.client(agendaPackage);
     const { source: sources } = ada.client(bridgePackage);
     const place = { spaceId: scope, parent: { id: parent.id } };
-    const titles = Array.from({ length: 101 }, (_, index) => `Made ${index}`);
+    const titles = Array.from({ length: 101 }, (_each, index) => `Made ${index}`);
     await Promise.all(titles.map((title) => entries.create({ ...place, title, notes: [] })));
 
     // send each once
