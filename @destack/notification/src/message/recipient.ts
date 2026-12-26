@@ -9,7 +9,7 @@ import type { Subject } from "@destack/sync";
 /** The capability of delivering a person's notifications from their home. */
 export const DELIVER_CAPABILITY = "deliver";
 
-/** A destination a person receives notifications at: a desktop, a browser or an email address. */
+/** A destination a person receives notifications at: a desktop, a browser or their email. */
 export type RecipientDestination = Exclude<Destination, { readonly channel: "webhook" }>;
 
 /** Where a person receives notifications beyond the inbox, and in which language. */
@@ -27,7 +27,7 @@ export class Recipient {
         this.locale = row.locale;
         this.timeZone = row.timeZone;
 
-        // list the desktops, the browsers with their person, and the email address
+        // list the desktops, the browsers and the email with their person
         this.destinations = [
             ...row.desktops.map((id) => ({ channel: "desktop" as const, client: id })),
             ...row.browsers.map(({ id }) => ({
@@ -35,7 +35,7 @@ export class Recipient {
                 client: id,
                 user: person,
             })),
-            ...(row.email === undefined ? [] : [{ channel: "email" as const, address: row.email }]),
+            ...(row.email === undefined ? [] : [{ channel: "email" as const, user: person }]),
         ];
     }
 

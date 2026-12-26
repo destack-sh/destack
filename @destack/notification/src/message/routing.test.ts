@@ -81,7 +81,7 @@ test("route by the first rule", () => {
     } satisfies Partial<Settings>;
     const quiet = { availability: { kind: "busy" as const, until: SATURDAY + HOUR } };
     const desktop: Destination = { channel: "desktop", client: LAPTOP };
-    const email: Destination = { channel: "email", address: "dana@example.com" };
+    const email: Destination = { channel: "email", user: PERSON };
     const summarized: Changes["settings"] = {
         delivery: "summary",
         summaryTimes: ["18:00"],
