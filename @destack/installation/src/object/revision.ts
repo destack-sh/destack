@@ -1,4 +1,4 @@
-import { Installation, installation } from "./installation.ts";
+import { installation } from "./installation.ts";
 import { none, through } from "@destack/access";
 import { and, eq, gte, isNotNull, isNull, lt, max, or, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
@@ -159,22 +159,6 @@ export const InstallationRevision = {
         const built = await InstallationRevision.build(snapshot, revisionId);
 
         return builds.root(packageId, built.image);
-    },
-
-    /** Read the revision an installation follows, absent before its first. */
-    async followed(
-        database: DatabaseConnection,
-        target: Pick<Installation, "desired">,
-    ): Promise<InstallationRevision | undefined> {
-        const followed = target.desired;
-        if (followed === null) {
-            return undefined;
-        }
-
-        return await database
-            .snapshot()
-            .read(installationRevision.table)
-            .findFirst({ where: { id: followed.id } });
     },
 
     /** List the images a space ran since a time, with the one each installation ran then. */
