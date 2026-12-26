@@ -390,6 +390,7 @@ export const task = defineObject({
 | `declarable`   | lets stacks declare objects                                                 | `declarable(["release"])`                                   |
 | `customizable` | lets people add their own fields to the type                                | `customizable()`                                            |
 | `verifiable`   | marks objects verified until a time, or flagged as outdated                 | `verifiable({ by: "manage", flag: "read" })`                |
+| `snoozable`    | takes objects out of a list until a time or their next news                 | `snoozable({ by: "write", since: "activeAt" })`             |
 
 Each object is in one phase, which its traits give it.
 An object is in the first phase whose mark it has, in this order.

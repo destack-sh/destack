@@ -228,6 +228,11 @@ import {
     type VerifiableDefinition,
     type VerifiableMethodMap,
 } from "../trait/verifiable.ts";
+import {
+    snoozable,
+    type SnoozableDefinition,
+    type SnoozableMethodMap,
+} from "../trait/snoozable.ts";
 import { archivable, type ArchivableMethodMap } from "../trait/archivable.ts";
 import { authored } from "../trait/authored.ts";
 import { Templated, type TemplatedMethodMap, templated } from "../trait/templated.ts";
@@ -682,6 +687,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly suspendable?: SuspendableDefinition<Permissions>;
     /** Holders of the permissions verify the objects until a time, and flag them as outdated. */
     readonly verifiable?: VerifiableDefinition<Permissions>;
+    /** Holders of the permission snooze the objects until a time or their next news. */
+    readonly snoozable?: SnoozableDefinition<Permissions>;
     /** Holders of the permission fence the objects' scope while it moves, and lift the fence. */
     readonly fencing?: TraitPermission<Permissions>;
     /** Every change stays in the log, grouped into revisions. */
@@ -6849,6 +6856,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             shareable,
             suspendable,
             verifiable,
+            snoozable,
             fencing,
             bindable,
             attachments,
@@ -7212,6 +7220,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly controlled: Option<Definition, "controlled">;
     readonly suspendable: Option<Definition, "suspendable">;
     readonly verifiable: Option<Definition, "verifiable">;
+    readonly snoozable: Option<Definition, "snoozable">;
     readonly fencing: Option<Definition, "fencing">;
     readonly bindable: Option<Definition, "bindable">;
     readonly tracked: Option<Definition, "tracked">;
@@ -7430,6 +7439,7 @@ export type TraitMethods<
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
     SuspendableMethodMap<TraitPermissionOf<TraitOf<Traits, "suspendable">>> &
     VerifiableMethodMap<TraitOf<Traits, "verifiable">> &
+    SnoozableMethodMap<TraitOf<Traits, "snoozable">> &
     FencingMethodMap<TraitPermissionOf<TraitOf<Traits, "fencing">>> &
     BindableMethodMap<TraitOf<Traits, "bindable">> &
     TrackedMethodMap<TraitOf<Traits, "tracked">> &
