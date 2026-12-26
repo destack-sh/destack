@@ -33,6 +33,12 @@ export const loan = defineObject(
                 .json(schema.array(schema.string().min(1)))
                 .immutable()
                 .hidden(),
+            /** The API it is for, absent for the connection's own. */
+            resource: field
+                .string(schema.url({ protocol: /^https$/u }))
+                .optional()
+                .immutable()
+                .hidden(),
             /** The account as people know it, such as ada@example.com. */
             title: field.string(schema.string().min(1)).immutable(),
             /** When its person was last found in the borrower's space. */
@@ -60,7 +66,7 @@ export const loan = defineObject(
         /** Lend a connection to an installation for the caller. */
         create: method.create({
             permission: "write",
-            fields: ["borrower", "object", "scopes"],
+            fields: ["borrower", "object", "scopes", "resource"],
             isPredicted: false,
         }),
         /** Record that its person was found in the borrower's space, as the connection package. */

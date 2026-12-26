@@ -259,11 +259,12 @@ export async function lend(
 
 The app calls `loan.lease` for the current credential, and each lease requires that the person is in the app's space and that the account has the `scopes`.
 
-| What happens                      | What the loan does                   |
-| --------------------------------- | ------------------------------------ |
-| the person leaves the app's space | refuses at once, ends within an hour |
-| the person or the app ends it     | ends                                 |
-| the connection is deleted         | ends                                 |
+| What happens                                         | What the loan does                   |
+| ---------------------------------------------------- | ------------------------------------ |
+| the person leaves the app's space                    | refuses at once, ends within an hour |
+| the person or the app ends it                        | ends                                 |
+| the connection is deleted                            | ends                                 |
+| `integration.resources` does not list its `resource` | refuses at once                      |
 
 ### Signatures
 

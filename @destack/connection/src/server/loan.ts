@@ -29,7 +29,7 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                 const call = membership(person.id, context.input.borrower.scope);
                 requireMembership(await context.query(await context.delegated(), call));
 
-                // title it by the account
+                // title it by the account, for its API unless given another
                 const lent = present(
                     await context.read(connection.table).findFirst({
                         where: { id: connection.identifier(context.input.parent.id) },
@@ -37,9 +37,15 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                     "the connection of a new loan",
                 );
                 const title = lent.title ?? lent.name;
+                const resource = context.input.resource ?? lent.spec.resource;
+
+                // refuse an API that the account is not for
+                await tokens.requireResource(context, lent, resource);
 
                 return await next(
-                    context.with({ input: { ...context.input, title, checkedAt: context.now } }),
+                    context.with({
+                        input: { ...context.input, title, resource, checkedAt: context.now },
+                    }),
                 );
             },
             lease: {
@@ -67,7 +73,11 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                         );
                     }
 
-                    return await tokens.lease(context, row);
+                    // lease it for the API of the loan, while the account is for it
+                    const resource = target.resource ?? row.spec.resource;
+                    await tokens.requireResource(context, row, resource);
+
+                    return { ...(await tokens.lease(context, row)), resource };
                 },
                 handle: async (context) => context.prepared,
             },
