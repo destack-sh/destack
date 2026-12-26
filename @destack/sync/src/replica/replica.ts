@@ -56,6 +56,7 @@ import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { scopeTable } from "../scope/table.ts";
 import {
+    OUTAGE_RETRY,
     exceptionAttributes,
     Backoff,
     type Network,
@@ -93,11 +94,8 @@ const LAPSE_RETRY = RetryPolicy.of({ maximumAttempts: 5 });
 /** How a follow waits out its issuer refusing the follower: from 1 s, at most 100 s apart. */
 const REFUSAL_RETRY = RetryPolicy.of();
 
-/** How a follow waits out a lost source: from 1 s, at most 5 s apart, jittered, as sockets do. */
-const LOSS_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
-
-/** How long a stream stays open to restore its follow: the longest loss wait. */
-const RESTORE_MILLISECONDS = LOSS_RETRY.maximumInterval;
+/** How long a stream stays open to restore its follow: the longest wait of `OUTAGE_RETRY`. */
+const RESTORE_MILLISECONDS = OUTAGE_RETRY.maximumInterval;
 
 /** A group's values as a retained group's canonical JSON text has them. */
 const GroupValues = schema.record(schema.string(), Scalar);
@@ -1192,7 +1190,7 @@ export class Replica {
         const refusals = new Backoff(REFUSAL_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} refused ${failures}`),
         );
-        const losses = new Backoff(LOSS_RETRY, clock, options.network, (failures) =>
+        const losses = new Backoff(OUTAGE_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} lost ${failures}`),
         );
         let changes = 0;
