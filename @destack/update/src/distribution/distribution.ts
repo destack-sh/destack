@@ -504,10 +504,15 @@ export class Install {
         return `toolchain-${architecture}.json`;
     }
 
-    /** Find the toolchain the manifest in the release's resources lists, checking it out once. */
+    /** Find the toolchain: the source workspace's, else the release's, checked out once. */
     async toolchain(): Promise<Toolchain> {
-        // read the host's toolchain manifest from the resources, its digest naming its directory
+        // take the workspace's when running from source
         const { environment, executable, home } = this.options;
+        if (!environment.process.runtime.isStandalone) {
+            return Toolchain.workspace();
+        }
+
+        // read the host's toolchain manifest from the resources, its digest naming its directory
         const resources = Install.resources(executable);
         const { files, crypto, host } = environment;
         const manifest = join(resources, Install.toolchainManifest(host.architecture));

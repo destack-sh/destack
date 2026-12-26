@@ -100,7 +100,7 @@ export class Install {
     ): Promise<string | undefined>;
     /** Remove the profile's launcher from the user's shell and menus, keeping the files. */
     async unlink(options: { readonly isShell: boolean }): Promise<void>;
-    /** Find the toolchain the manifest in the release's resources lists, checking it out once. */
+    /** Find the toolchain: the source workspace's, else the release's, checked out once. */
     async toolchain(): Promise<Toolchain>;
 }
 ```

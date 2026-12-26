@@ -8,6 +8,7 @@ import { ReleaseRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { Install, type InstallEnvironment } from "./distribution.ts";
 import { testSimulation } from "@destack/object/test";
+import { Process } from "@destack/environment";
 
 /** Offline signers shared as immutable key material. */
 let rootKeys: SigningKey[];
@@ -74,7 +75,9 @@ test("check a toolchain out once", async () => {
         "2026.9.1",
         TestUpdate.world(),
     );
-    const { files } = repository.environment;
+    const { files, process } = repository.environment;
+    const runtime = { ...process.runtime, isStandalone: true };
+    const environment = { ...repository.environment, process: Process.with(process, { runtime }) };
     const home = await files.makeTemporaryDirectory("destack-distribution-");
     const resources = join(home, "bin");
     const distribution = new Install({
@@ -85,7 +88,7 @@ test("check a toolchain out once", async () => {
         executable: join(resources, "destack"),
         applications: join(home, "Applications"),
         profile: new Profile("release"),
-        environment: repository.environment,
+        environment,
     });
 
     // list three toolchains over the published files: both, the command alone, the desktop alone
