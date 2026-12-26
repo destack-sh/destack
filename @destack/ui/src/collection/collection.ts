@@ -2,6 +2,7 @@ import {
     type Accessor,
     createMemo,
     createProjection,
+    createRoot,
     createSignal,
     getOwner,
     isHydrating,
@@ -223,8 +224,8 @@ export class CollectionBuilder<Item> {
     readonly #element: ((item: Item) => Element | undefined) | undefined;
     /** Read an item's key, the latest item of a key standing for it, as a move remounts. */
     readonly #key: ((item: Item) => string) | undefined;
-    /** The reactive owner that created this builder, which owns deferred ordering callbacks. */
-    readonly #owner = getOwner();
+    /** The builder's own reactive owner, which counts its hydration keys apart from the page's. */
+    readonly #owner = createRoot(() => getOwner());
     /** The immutable item list cached for the latest read version. */
     #layout: { readonly version: number; readonly items: readonly Item[] } | undefined;
     /** Whether an order of the items waits for the render to settle. */
@@ -250,7 +251,7 @@ export class CollectionBuilder<Item> {
         this.#key = key;
 
         // stop watching the elements' order with the owner, which orders them as renders settle
-        if (element !== undefined && this.#owner !== null) {
+        if (element !== undefined && getOwner() !== null) {
             onCleanup(() => this.#unobserve?.());
         }
     }
