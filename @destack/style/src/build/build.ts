@@ -127,12 +127,20 @@ function stylePlugin(
     const own = new Map<string, Rule[]>();
     let added: string | undefined;
 
+    // keep each module's own sheet on a development server, which writes no bundle
+    const sheets = new Map<string, string>();
+    let isServed = false;
+
     return {
         name: "destack:style",
         enforce: "pre",
-        resolveId: (id) => (withoutQuery(id) === SHEET_ID ? RESOLVED_SHEET_ID : undefined),
-        // load the sheet module empty, as the bundle appends the rules to its stylesheet
-        load: (id) => (withoutQuery(id) === RESOLVED_SHEET_ID ? "" : undefined),
+        configResolved({ command }) {
+            isServed = command === "serve" && runtime === "browser";
+        },
+        resolveId: (id) => (withoutQuery(id) === SHEET_ID ? `\0${id}` : undefined),
+        // load a module's sheet, and the document's empty, whose rules the bundle appends
+        load: (id) =>
+            withoutQuery(id) === RESOLVED_SHEET_ID ? (sheets.get(id.slice(1)) ?? "") : undefined,
         transform: {
             filter: { id: MODULE_PATTERN, code: IMPORT_SOURCE_PATTERN },
             async handler(code, id) {
@@ -163,7 +171,24 @@ function stylePlugin(
                     own.delete(id);
                 }
 
-                return { code: compiled.code, map: compiled.map ?? null };
+                // import the module's sheet on a development server
+                //  NOTE #Incomplete: constants that the package itself defines are missing in it
+                const map = compiled.map ?? null;
+                if (isServed && rules.length > 0) {
+                    const packages = [
+                        ...Object.values(dependencies),
+                        ...resolver.packages.values(),
+                    ];
+                    const constants = await builtConstants(packages, environment);
+                    const css = await cachedSheet([...constants, [id, rules]], cache, environment);
+                    const digest = await Digest.of(css, environment.crypto);
+                    const sheet = `${SHEET_ID}?rules=${digest}`;
+                    sheets.set(sheet, css);
+
+                    return { code: `${compiled.code}\nimport ${JSON.stringify(sheet)};\n`, map };
+                }
+
+                return { code: compiled.code, map };
             },
         },
         async generateBundle(_options, bundle) {
