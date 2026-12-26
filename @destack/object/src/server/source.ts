@@ -1136,8 +1136,12 @@ export class ObjectSource {
                       feed: this.store.feed,
                       parameters,
                       queries: async (requested) => {
+                          // acquire what the parameters ask for
                           parameters = requested;
                           await followed.reshaped?.(requested);
+
+                          // compile them under the access now
+                          await audience.refresh();
 
                           return queries(requested);
                       },
@@ -1433,13 +1437,8 @@ export class ObjectSource {
                 // read what the changes invalidate
                 const { access, all, rows } = await audience.invalidates(page.changes);
 
-                // refresh the access
-                if (access.length > 0) {
-                    await audience.refresh();
-                }
-
-                // abort on changed decisions
-                if (all.length > 0 || rows !== undefined) {
+                // abort on a changed access or changed decisions
+                if (access.length > 0 || all.length > 0 || rows !== undefined) {
                     revised.abort();
                     break;
                 }

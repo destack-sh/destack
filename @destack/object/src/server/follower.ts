@@ -62,7 +62,7 @@ export class Follower implements Audience {
     /** The types whose personal values the stream showed, journaled once each. */
     readonly #revealed = new Set<ObjectType>();
     /** Authorize the follower again, as it resolves access once access changes. */
-    readonly #reauthorize: () => Promise<Authorization>;
+    readonly #reauthorize: (at?: LogPosition) => Promise<Authorization>;
     /** The caller's access, resolved again once access changes. */
     #authorization: Authorization;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */
@@ -85,8 +85,8 @@ export class Follower implements Audience {
 
     /** The key of the caller's access inputs. */
     #key: string | undefined;
-    /** The digest of the caller's access. */
-    #digest: Promise<Digest> | undefined;
+    /** The digest of the caller's access, by the key it was digested for. */
+    #digest: { readonly key: string; readonly value: Promise<Digest> } | undefined;
     /** The earliest time the caller's access changes by itself. */
     #until: number | undefined;
     /** Where the followed objects live. */
@@ -107,7 +107,7 @@ export class Follower implements Audience {
         store: ObjectStore,
         scope: string,
         caller: AccessContext,
-        reauthorize: () => Promise<Authorization>,
+        reauthorize: (at?: LogPosition) => Promise<Authorization>,
         authorization: Authorization,
         storage: ObjectStorage,
         decided: LogPosition | undefined,
@@ -155,10 +155,13 @@ export class Follower implements Audience {
                 : await Follower.#relays(store, options.via, reader, options.within);
 
         // authorize the reader now as a principal, a contained caller or a remote caller this store serves
-        const reauthorize = async () => {
-            // decide at the current time
+        const reauthorize = async (at?: LogPosition) => {
+            // decide at the current time, by the access at the position
             const current: AccessContext = { ...reader, now: store.clock.now() };
-            const stopping = options.signal === undefined ? {} : { signal: options.signal };
+            const stopping = {
+                ...(options.signal === undefined ? {} : { signal: options.signal }),
+                ...(at === undefined ? {} : { at }),
+            };
             const authorization = await (!AccessContext.isRemote(current)
                 ? store.authorize(Transaction.reading(store.database), scope, current, {
                       within: options.within ?? [],
@@ -378,8 +381,9 @@ export class Follower implements Audience {
     /** Digest what decides the caller's rows: scope, caller, roles, subjects and chain. */
     digest(): Promise<Digest> {
         // answer the digest until the access changes
-        if (this.#digest !== undefined) {
-            return this.#digest;
+        const { key } = this;
+        if (this.#digest?.key === key) {
+            return this.#digest.value;
         }
 
         // canonicalize the caller's access as the rows are decided by it
@@ -401,9 +405,10 @@ export class Follower implements Audience {
         });
 
         // digest it once for this access
-        this.#digest = Digest.of(decided, this.#store.environment.crypto);
+        const value = Digest.of(decided, this.#store.environment.crypto);
+        this.#digest = { key, value };
 
-        return this.#digest;
+        return value;
     }
 
     /** Read the access deciding the caller's rows now: the caller's own and the types' rules. */
@@ -534,9 +539,28 @@ export class Follower implements Audience {
         return next?.expiresAt ?? undefined;
     }
 
-    /** Resolve the caller's access again. */
-    async refresh(): Promise<void> {
-        await this.#authorize();
+    /** Resolve the caller's access again, at a position of the log when given. */
+    async refresh(position?: LogPosition): Promise<void> {
+        await this.#authorize(position);
+    }
+
+    /** Copy the follower with the access it decides by, to refresh apart. */
+    fork(): Follower {
+        const fork = new Follower(
+            this.#store,
+            this.#scope,
+            this.#caller,
+            this.#reauthorize,
+            this.#authorization,
+            this.#storage,
+            this.#decided,
+            this.#isContained,
+            this.#via,
+            this.#concealment,
+        );
+        fork.#digest = this.#digest;
+
+        return fork;
     }
 
     /** Read what some changes invalidate: the access, every row, or some rows. */
@@ -990,11 +1014,11 @@ export class Follower implements Audience {
     }
 
     /** Resolve the caller's access again and reset derived state. */
-    async #authorize(): Promise<void> {
-        // authorize again and reset
-        this.#authorization = await this.#reauthorize();
+    async #authorize(position?: LogPosition): Promise<void> {
+        // authorize again and reset, as of now where the position is of another storage's log
+        const at = this.#storage === "durable" ? position : undefined;
+        this.#authorization = await this.#reauthorize(at);
         this.#key = undefined;
-        this.#digest = undefined;
         this.#until = this.#authorization.access.until;
         if (this.#storage !== "durable") {
             this.#decided = await this.#store.database.log.position();
