@@ -71,7 +71,7 @@ export const InstallationError = defineErrorFamily({
         HOSTNAME_BLOCKED: {},
         INSTALLATION_BLOCKED: { description: t`The app cannot run. Open Apps to check it.` },
         OUTPUT_ENTRY_BLOCKED: {},
-        PLAN_BLOCKED: { description: t`An update of the app is blocked.` },
+        PLAN_BLOCKED: { description: t`The app could not be updated.` },
         PROVIDER_BLOCKED: {},
         REDIRECT_BLOCKED: {},
         RELEASE_BLOCKED: {},
@@ -83,7 +83,7 @@ export const InstallationError = defineErrorFamily({
         RESTORE_BLOCKED: {},
         ROLLBACK_BLOCKED: {},
         SERVING_BLOCKED: {},
-        SETTINGS_BLOCKED: { description: t`Set the app's settings to open it.` },
+        SETTINGS_BLOCKED: { description: t`Fill in the app’s settings to open it.` },
         TARGET_BLOCKED: {},
         TRANSFER_BLOCKED: {},
 
