@@ -1,4 +1,5 @@
-import { eq } from "@destack/db";
+import { accessRelationship, principal } from "@destack/access";
+import { and, eq } from "@destack/db";
 import { type Identifier } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { ids, TestSpace } from "@destack/machine/test";
@@ -42,6 +43,11 @@ async function installConsumer(
     return fixture.space.install(build, {
         bindings: { [CONSUMER.id]: { [name]: { target } } },
     });
+}
+
+/** Read a package at another version. */
+function releaseAt(released: PackageVersion, version: string): PackageVersion {
+    return PackageVersion.parse({ ...released, version });
 }
 
 /** Put a value of a secret named token through a vault as an installation. */
@@ -307,4 +313,82 @@ test("trash vaults with installations", async () => {
         await database.select({ deletedAt: vault.table.deletedAt }).from(vault.table),
         await database.select({ deletedAt: secret.table.deletedAt }).from(secret.table),
     ]).toEqual([[{ deletedAt: removedAt }], [{ deletedAt: removedAt }]]);
+});
+
+test("keep an installation's consumers across its update", async () => {
+    // bind the consumer to a declared secret, and to a granted secret with its version
+    const fixture = await TestVault.open();
+    const { space } = fixture;
+    const client = fixture.owner.client(vaultPackage);
+    const credentials = await fixture.vault();
+    const create = async (name: string) => {
+        const created = await client.secret.create({
+            scope: ids.space,
+            parent: { id: credentials },
+            name,
+        });
+        const version = await client.version.create({
+            scope: ids.space,
+            parent: { id: created.id },
+            value: { encoding: "text", value: name },
+        });
+
+        return { secret: created.id, version: version.id };
+    };
+    const declared = await create("declared");
+    const granted = await create("granted");
+    const installation = await installConsumer(fixture, { type: "secret", id: declared.secret });
+    const consumer = principal.installation.reference(ids.space, installation);
+    await client.secret.bindConsumer({ scope: ids.space, id: granted.secret, consumer });
+    await client.version.bindConsumer({ scope: ids.space, id: granted.version, consumer });
+
+    // put a secret as the application, which grants it the secret and its version
+    const target = { vault: credentials, secret: secret.generateId(fixture.environment) };
+    await put(fixture, fixture.installation, target, "kept");
+    const consumed = async (id: Identifier<"installation">) =>
+        (
+            await space.database
+                .select({ id: accessRelationship.objectId })
+                .from(accessRelationship)
+                .where(
+                    and(
+                        eq(accessRelationship.relation, "consumer"),
+                        eq(accessRelationship.subjectId, id),
+                    ),
+                )
+        )
+            .map((row) => row.id)
+            .toSorted();
+    const before = [await consumed(installation), await consumed(fixture.installation)];
+
+    // update both twice, the consumer to releases declaring no secret
+    const { crypto } = fixture.environment;
+    const vaults = [TestVault.declare(CREDENTIALS)];
+    for (const version of ["2026.11.0", "2026.12.0"]) {
+        await space.update(
+            await TestVault.build(releaseAt(APPLICATION, version), vaults, [], crypto),
+        );
+        await space.update(await TestVault.build(releaseAt(CONSUMER, version), [], [], crypto));
+    }
+    const after = [await consumed(installation), await consumed(fixture.installation)];
+    const read = await fixture
+        .installed(fixture.installation)
+        .client(vaultPackage)
+        .secret.access({ scope: ids.space, id: target.secret });
+
+    // remove the consumer
+    await space.uninstall("consumer");
+
+    expect({
+        declared: before[0]?.includes(declared.secret),
+        after,
+        read,
+        removed: await consumed(installation),
+    }).toEqual({
+        declared: true,
+        after: [before[0]?.filter((id) => id !== declared.secret), before[1]],
+        read: { version: 1, value: { encoding: "text", value: "kept" } },
+        removed: [],
+    });
+    expect(after[0]).toEqual([granted.secret, granted.version].toSorted());
 });
