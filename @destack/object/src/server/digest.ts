@@ -1,3 +1,6 @@
+/** The name of the caller's digest in the text of a record, beside the digests of the types. */
+const CALLER = "caller";
+
 /** The digest of what decided a replica's rows: the caller's access and the rule of each type. */
 export class AccessDigest {
     /** The digest of the caller's access. */
@@ -11,24 +14,23 @@ export class AccessDigest {
         this.rules = rules;
     }
 
-    /** Read the text a replica recorded. */
+    /** Read the text a replica recorded, without a caller where the text does not name it so. */
     static parse(text: string): AccessDigest {
-        const [caller = "", ...marks] = text.split(" ");
-        const rules = marks.map((mark): readonly [string, string] => {
-            const [type = "", rule = ""] = mark.split(":");
+        const marks = text.split(" ").flatMap((mark): (readonly [string, string])[] => {
+            const [name, digest] = mark.split(":");
 
-            return [type, rule];
+            return name === undefined || digest === undefined ? [] : [[name, digest]];
         });
+        const { [CALLER]: caller = "", ...rules } = Object.fromEntries<string>(marks);
 
-        return new AccessDigest(caller, Object.fromEntries<string>(rules));
+        return new AccessDigest(caller, rules);
     }
 
     /** Write the text a replica records. */
     toString(): string {
-        return [
-            this.caller,
-            ...Object.entries(this.rules).map(([type, rule]) => `${type}:${rule}`),
-        ].join(" ");
+        return Object.entries({ [CALLER]: this.caller, ...this.rules })
+            .map(([name, digest]) => `${name}:${digest}`)
+            .join(" ");
     }
 
     /** Report whether another decides alike, for the same caller by the rules both know. */

@@ -20,7 +20,7 @@ import {
     permission,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { eq, type Change, Table, TABLE, asc, defineDatabase } from "@destack/db";
+import { eq, type Change, type LogPosition, Table, TABLE, asc, defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema, nth, type Identifier, Uuid, type UuidEnvironment } from "@destack/schema";
 import { type Page, Scope, type Subject, ReplicaSet } from "@destack/sync";
@@ -322,25 +322,30 @@ test("tell the access with a role from the access without", async () => {
         origin: { package: notebook.package },
     });
 
-    // name her access, then again once she lost the role, which a replica resumes by
-    const named = async () => {
+    // name her access, at a position when given
+    const named = async (position?: LogPosition) => {
         const context = AccessContext.of(Caller.of(ada), world.clock.now());
         const audience = await Follower.of(store, spaceId, context);
+        await audience.refresh(position);
 
-        return [audience.key, await audience.digest(world.crypto)];
+        return [audience.key, await audience.digest()];
     };
     const [before, again] = [await named(), await named()];
+
+    // take the role, then name her access now and at the position before that
+    const position = await database.log.position();
     await database.transaction(
         async (transaction) =>
             await transaction
                 .delete(accessRelationship)
                 .where(eq(accessRelationship.roleId, schema.identifier("role").parse(role))),
     );
-    const after = await named();
+    const [after, earlier] = [await named(), await named(position)];
     expect({
         again: before.map((name, index) => name === again[index]),
         after: before.map((name, index) => name === after[index]),
-    }).toEqual({ again: [true, true], after: [false, false] });
+        earlier: before.map((name, index) => name === earlier[index]),
+    }).toEqual({ again: [true, true], after: [false, false], earlier: [true, true] });
 });
 
 test("tell the access under a wide grant from the access under a narrow one", async () => {
@@ -376,7 +381,7 @@ test("tell the access under a wide grant from the access under a narrow one", as
         await access.approve(app, approved);
         const audience = await Follower.of(store, spaceId, AccessContext.of(caller, now));
 
-        return [audience.key, await audience.digest(world.crypto)];
+        return [audience.key, await audience.digest()];
     };
     const [wide, again, narrow] = [await named([read]), await named([read]), await named([])];
     expect({
