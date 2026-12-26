@@ -216,13 +216,22 @@ test("release only committed working trees", async () => {
     await git(repository, "commit", "--quiet", "--message=Change README");
     const head = await git(repository, "rev-parse", "HEAD");
 
-    // refuse both uncommitted files, then answer HEAD once they are committed
-    expect([refused, await new Git(host).release(repository)]).toEqual([
+    // detach HEAD after releasing it on its branch
+    const released = await new Git(host).release(repository);
+    await git(repository, "switch", "--quiet", "--detach");
+    const detached = await new Git(host).release(repository).catch((error: unknown) => error);
+
+    // refuse both uncommitted files, answer HEAD on its branch, then refuse it detached
+    expect([refused, released, detached]).toEqual([
         MachineError.of(
             "RELEASE_BLOCKED",
             `cannot release checkout '${repository}': uncommitted changes in 'README.md', 'new.ts'`,
         ),
-        head,
+        { commit: head, branch: "main" },
+        MachineError.of(
+            "RELEASE_BLOCKED",
+            `cannot release checkout '${repository}': HEAD is on no branch, so run 'git switch -c <branch>'`,
+        ),
     ]);
 });
 
@@ -356,6 +365,25 @@ test("initialize clone and relocate", async () => {
         ),
         // read the origin a clone tracks
         { directory: join(scratch, "moved"), root: join(scratch, "moved"), remote },
+    ]);
+});
+
+test("connect a clone by the remote it has", async () => {
+    // initialize a repository whose origin is the universe's
+    const url = "http://destack.localhost/@ada/notes.git";
+    const scratch = await files.realPath(await files.makeTemporaryDirectory("destack-checkout-"));
+    onTestFinished(() => files.remove(scratch, { recursive: true }));
+    const tree = await new Git(host).initialize(join(scratch, "notes"), url, "origin");
+
+    // connect it to the same URL, which adds no remote
+    const connected = await new Git(host).connect(tree.root, url, REMOTE);
+    const found = await new Git(host).remote(tree.root, url);
+    const other = await new Git(host).remote(tree.root, `${url}?moved`);
+    expect([connected, found, other, await git(tree.root, "remote")]).toEqual([
+        { directory: tree.root, root: tree.root, remote: url },
+        "origin",
+        undefined,
+        "origin",
     ]);
 });
 

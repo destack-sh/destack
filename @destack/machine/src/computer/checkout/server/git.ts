@@ -203,10 +203,25 @@ export class Git {
         return this.root(directory, name);
     }
 
-    /** Point a working tree's remote of the name at a URL, adding the remote where it has none. */
+    /** Find the name of a working tree's remote that has a URL, absent without one. */
+    async remote(root: string, url: string): Promise<string | undefined> {
+        // list the URL of each remote, which Git answers with exit code 1 without any
+        const listing = ["config", "--get-regexp", String.raw`^remote\..*\.url$`];
+        const { output } = await this.#run(root, listing, { outcomes: [1] });
+        const found = output.split("\n").find((line) => line.endsWith(`.url ${url}`));
+
+        return found?.slice("remote.".length, -`.url ${url}`.length);
+    }
+
+    /** Connect a working tree to a URL: the remote that has it, else the one of the name. */
     async connect(directory: string, remote: string, name: string): Promise<WorkingTree> {
-        // set the remote's URL, else add the remote
+        // keep a remote that has the URL, such as the origin of a clone
         const tree = await this.root(directory, name);
+        if ((await this.remote(tree.root, remote)) !== undefined) {
+            return { ...tree, remote };
+        }
+
+        // set the URL of the name's remote, else add it
         const verb = tree.remote === null ? "add" : "set-url";
         await this.#git(tree.root, "remote", verb, name, remote);
 
@@ -250,8 +265,8 @@ export class Git {
               );
     }
 
-    /** Read the HEAD a release builds, refusing a working tree with uncommitted changes. */
-    async release(root: string): Promise<string> {
+    /** Read HEAD and its branch for a release, refusing uncommitted changes and a detached HEAD. */
+    async release(root: string): Promise<{ readonly commit: string; readonly branch: string }> {
         // list the files where the working tree differs from HEAD, untracked ones included
         const head = await this.#head(root);
         const tree = await this.tree(root);
@@ -266,7 +281,16 @@ export class Git {
             );
         }
 
-        return head;
+        // refuse a HEAD on no branch, where nobody finds the release's commit
+        const branch = await this.#branch(root);
+        if (branch === undefined) {
+            throw MachineError.of(
+                "RELEASE_BLOCKED",
+                `cannot release checkout '${root}': HEAD is on no branch, so run 'git switch -c <branch>'`,
+            );
+        }
+
+        return { commit: head, branch };
     }
 
     /** Commit every file of a new working tree as the person, answering the commit and branch. */
@@ -281,6 +305,17 @@ export class Git {
         const branch = await this.#git(root, "symbolic-ref", "--short", "HEAD");
 
         return { commit: await this.#git(root, "rev-parse", "HEAD"), branch };
+    }
+
+    /** Record the commit a remote's branch is at, as Git does after a push. */
+    async record(root: string, remote: string, branch: string, commit: string): Promise<void> {
+        await this.#git(root, "update-ref", `refs/remotes/${remote}/${branch}`, commit);
+    }
+
+    /** Make a branch track the remote's branch of its name. */
+    async track(root: string, remote: string, branch: string): Promise<void> {
+        const upstream = `--set-upstream-to=${remote}/${branch}`;
+        await this.#git(root, "branch", "--quiet", upstream, branch);
     }
 
     /** Write a working tree's files as they are into a Git tree, answering the tree's name. */
@@ -410,6 +445,14 @@ export class Git {
         }
 
         return output.trim();
+    }
+
+    /** Read the branch HEAD is on, absent for a detached HEAD. */
+    async #branch(root: string): Promise<string | undefined> {
+        const read = ["symbolic-ref", "--quiet", "--short", "HEAD"];
+        const { code, output } = await this.#run(root, read, { outcomes: [1] });
+
+        return code === 0 ? output.trim() : undefined;
     }
 
     /** Run a local Git command as the person running the machine, with more variables. */

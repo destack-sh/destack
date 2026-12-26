@@ -74,7 +74,7 @@ export const checkout = defineObject(
             output: schema.array(schema.string().min(1)),
             prepared: schema.array(schema.string().min(1)),
         }),
-        /** Commit the working tree as it is and point the checkout's reference at the commit. */
+        /** Push the working tree to the checkout's reference, or HEAD to its branch. */
         push: method.mutation({
             title: t.context("action")`Push`,
             permission: "push",

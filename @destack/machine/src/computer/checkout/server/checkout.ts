@@ -17,6 +17,7 @@ import type { CommandHost } from "../../process/command.ts";
 import { join } from "node:path";
 import { GitReference } from "@destack/git";
 import { GitLease } from "@destack/git/local";
+import type { Lease } from "@destack/resource";
 import { canonicalize, Commit, Digest, Identifier, present, schema } from "@destack/schema";
 import {
     type Checkout,
@@ -167,19 +168,24 @@ export class CheckoutServer {
                 },
                 push: {
                     prepare: async (context) => {
-                        // push the working tree as it is, or HEAD for a release
+                        // push HEAD to its branch for a release
                         const { directory: root, id } = context.target;
+                        const { of, lease, author } = context.input;
                         const git = new Git(host);
-                        const commit =
-                            context.input.of === "head"
-                                ? await git.release(root)
-                                : await git.snapshot(root, `Snapshot ${id}`, context.input.author);
-                        const reference = GitReference.checkout(this.machine.id, id);
-
-                        // push the commit with the person's lease
-                        const { lease } = context.input;
-                        const signal = host.clock.timeout(PUSH_MILLISECONDS);
-                        await GitLease.set(lease, root, reference, commit, host, signal);
+                        let commit: string;
+                        if (of === "head") {
+                            const released = await git.release(root);
+                            commit = released.commit;
+                            const { remote } = context.target;
+                            await this.#advance(root, remote, released.branch, commit, lease);
+                        }
+                        // else push the working tree as it is to the checkout's reference
+                        else {
+                            commit = await git.snapshot(root, `Snapshot ${id}`, author);
+                            const reference = GitReference.checkout(this.machine.id, id);
+                            const signal = host.clock.timeout(PUSH_MILLISECONDS);
+                            await GitLease.set(lease, root, reference, commit, host, signal);
+                        }
 
                         return { commit: Commit.parse(commit) };
                     },
@@ -676,13 +682,45 @@ export class CheckoutServer {
         await host.scheduler.run(() => configure(root, toolchain, host.files), { isLong: true });
 
         // commit everything as the person, and push the commit to its branch
-        const { commit, branch } = await new Git(host).introduce(
+        const git = new Git(host);
+        const { commit, branch } = await git.introduce(
             root,
             `Introduce ${source.name}`,
             source.author,
         );
+        await this.#advance(root, source.remote, branch, commit, source.lease);
+        await git.track(root, await this.#remoteOf(root, source.remote), branch);
+    }
+
+    /** Read the name of a checkout's remote for the server: the one with its URL, else today's. */
+    async #remoteOf(root: string, url: string | null): Promise<string> {
+        const found = url === null ? undefined : await new Git(this.host).remote(root, url);
+
+        return found ?? (await this.#remote());
+    }
+
+    /** Move the server's branch forward to a commit, refusing one with other commits. */
+    async #advance(
+        root: string,
+        url: string | null,
+        branch: string,
+        commit: string,
+        lease: Lease,
+    ): Promise<void> {
+        // move the branch with the person's lease
+        const { host } = this;
+        const remote = await this.#remoteOf(root, url);
         const signal = host.clock.timeout(PUSH_MILLISECONDS);
-        await GitLease.set(source.lease, root, GitReference.branch(branch), commit, host, signal);
+        const isAdvanced = await GitLease.advance(lease, root, branch, commit, host, signal);
+        if (!isAdvanced) {
+            throw MachineError.of(
+                "RELEASE_BLOCKED",
+                `cannot release checkout '${root}': branch '${branch}' at '${remote}' has other commits, so pull '${branch}' from '${remote}' first`,
+            );
+        }
+
+        // record where the server's branch is
+        await new Git(host).record(root, remote, branch, commit);
     }
 
     /** Write a package made from a template's published release into a new directory. */
