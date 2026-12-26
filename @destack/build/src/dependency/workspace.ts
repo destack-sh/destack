@@ -397,13 +397,14 @@ export class Workspace {
         const { files } = environment;
         await Workspace.#run(["remove", ...names], directory, environment, options);
 
-        // keep the routes of the scopes the package still depends on
+        // keep the routes of its own scope and of the scopes it still depends on
         const manifest = DeclaredPackage.parse(
             JSON.parse(await files.readTextFile(join(directory, "package.json"))),
         );
-        const used = new Set(Workspace.#declared(manifest).map((name) => Workspace.#scope(name)));
+        const packages = [manifest.name, ...Workspace.#declared(manifest)];
+        const scopes = new Set(packages.map((name) => Workspace.#scope(name)));
         const bunfig = await Bunfig.read(directory, files);
-        const routed = bunfig.with(bunfig.scopes.filter((scope) => used.has(scope)));
+        const routed = bunfig.with(bunfig.scopes.filter((scope) => scopes.has(scope)));
         if (routed.text !== bunfig.text) {
             await routed.write(directory, files);
         }

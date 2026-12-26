@@ -510,10 +510,12 @@ test("add and remove a Destack dependency, routing its scope", async () => {
     });
     onTestFinished(() => server.stop(true));
 
-    // write a package without dependencies, npm sent to the empty registry
+    // write a package without dependencies, its own scope routed and npm sent to the empty registry
     const root = await files.realPath(await files.makeTemporaryDirectory("destack-add-"));
     await files.writeTextFile(join(root, "package.json"), JSON.stringify({ name: "@ada/notes" }));
     await files.writeTextFile(join(root, ".npmrc"), `registry=${server.url.origin}/npm/\n`);
+    const own = '"@ada" = { url = "$DESTACK_REGISTRY" }\n';
+    await files.writeTextFile(join(root, "bunfig.toml"), `[install.scopes]\n${own}`);
     const registry = new WorkspaceRegistry(
         async () => `${server.url.origin}/.npm/universe/`,
         fetch,
@@ -549,17 +551,17 @@ test("add and remove a Destack dependency, routing its scope", async () => {
         signal,
     });
 
-    // expect the scope routed while the package depends on it, and the engine's refused
+    // expect the scope routed while the package depends on it, its own always, the engine's refused
     expect({ added, refused, removed: await read() }).toEqual({
         added: {
             dependencies: { "@ben/charts": "^1.0.0" },
-            bunfig: '[install.scopes]\n"@ben" = { url = "$DESTACK_REGISTRY" }\n',
+            bunfig: `[install.scopes]\n${own}"@ben" = { url = "$DESTACK_REGISTRY" }\n`,
         },
         refused: [
             "BAD_REQUEST",
             "DEPENDENCY_INVALID",
             "dependencies '@destack/object' are invalid: the engine provides them",
         ],
-        removed: { dependencies: undefined, bunfig: "[install.scopes]\n" },
+        removed: { dependencies: undefined, bunfig: `[install.scopes]\n${own}` },
     });
 });
