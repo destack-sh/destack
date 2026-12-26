@@ -1,4 +1,9 @@
-import { type Environment, Once } from "@destack/environment";
+import {
+    Deadline,
+    type Environment,
+    Once,
+    REQUEST_TIMEOUT_MILLISECONDS,
+} from "@destack/environment";
 import type { GrantDetail } from "../authentication/request.ts";
 import { type Fetch, PackageMount } from "@destack/object";
 import type { StepUp } from "@destack/access";
@@ -245,7 +250,7 @@ export class Issuer {
     async #discover(): Promise<schema.Infer<typeof IssuerMetadata>> {
         // fetch the metadata below the issuer's URL
         const [path] = METADATA_PATHS;
-        const response = await this.#fetch(new Request(`${this.url}${path}`));
+        const response = await this.#send(new Request(`${this.url}${path}`));
         if (!response.ok) {
             throw AccountError.peer(
                 "ISSUER",
@@ -680,7 +685,7 @@ export class Issuer {
         body?: object,
     ): Promise<schema.Infer<Definition>> {
         // send JSON with the browser's session
-        const response = await this.#fetch(
+        const response = await this.#send(
             new Request(`${this.url}${path}`, {
                 method: body === undefined ? "GET" : "POST",
                 headers: { "content-type": "application/json", accept: "application/json" },
@@ -764,7 +769,7 @@ export class Issuer {
     /** Post a form to one of the issuer's endpoints, keeping the position it answers. */
     async #post(path: string, form: Readonly<Record<string, string>>): Promise<Response> {
         // post the form, then keep each position the answer reports
-        const response = await this.#fetch(
+        const response = await this.#send(
             new Request(`${this.url}${path}`, {
                 method: "POST",
                 headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -776,6 +781,26 @@ export class Issuer {
         }
 
         return response;
+    }
+
+    /** Send a request to the issuer, failing once it does not answer in a request's time. */
+    async #send(request: Request): Promise<Response> {
+        const signal = this.#environment.clock.timeout(REQUEST_TIMEOUT_MILLISECONDS);
+        try {
+            return await this.#fetch(new Request(request, { signal }));
+        } catch (error) {
+            // rethrow a failure that came before the time was up
+            if (!Deadline.isPassed(signal)) {
+                throw error;
+            }
+
+            const seconds = REQUEST_TIMEOUT_MILLISECONDS / SECOND_MILLISECONDS;
+            throw AccountError.of(
+                "ISSUER_UNREACHABLE",
+                `could not reach '${this.url}': it did not answer within ${seconds} seconds`,
+                { cause: error },
+            );
+        }
     }
 
     /** Read an issuer's JSON answer, failing as a bad gateway on a malformed answer. */

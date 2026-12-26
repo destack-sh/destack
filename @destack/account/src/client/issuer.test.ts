@@ -33,6 +33,12 @@ function session(body: unknown): Fetch {
     return async () => Response.json(body);
 }
 
+/** Take a request without an answer, until its signal ends it. */
+const silent: Fetch = ({ signal }) =>
+    new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+
 test("poll a device code", async () => {
     // poll once per answer the device flow defines and once with an error it does not
     await using simulation = testSimulation();
@@ -133,4 +139,31 @@ test("read the person from a session answer", async () => {
         signedIn: await issuer(signedIn).person(),
         signedOut: await issuer(session(null)).person(),
     }).toEqual({ signedIn: USER, signedOut: undefined });
+});
+
+test("fail once the issuer does not answer", async () => {
+    // send to an issuer that never answers
+    await using simulation = testSimulation();
+    const issuer = new Issuer(
+        "https://accounts.destack.test/oauth",
+        silent,
+        simulation.environment("issuer"),
+        new Bookmark(),
+    );
+
+    // fail each kind of request with the same reason
+    const reason = [
+        "BAD_GATEWAY",
+        "ISSUER_UNREACHABLE",
+        "could not reach 'https://accounts.destack.test/oauth': it did not answer within 30 seconds",
+    ];
+    expect(
+        await simulation.wait(
+            Promise.all([
+                refusal(issuer.universeId()),
+                refusal(issuer.sendCode("florian@destack.test")),
+                refusal(issuer.poll(CLIENT, "device-code")),
+            ]),
+        ),
+    ).toEqual([reason, reason, reason]);
 });
