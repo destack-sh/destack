@@ -25,8 +25,8 @@ const TIMESTAMP = "metadata/timestamp.json";
 /** The files a publication replaces in place, the timestamp first. */
 const MUTABLE_FILES = [TIMESTAMP, "downloads.json", "install"];
 
-/** The uploads a publication runs at once. */
-const UPLOAD_CONCURRENCY = 16;
+/** The uploads a publication runs at once, which send 14,000 small files in a few minutes. */
+const UPLOAD_CONCURRENCY = 64;
 
 /** The media type of each publication file suffix. */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
