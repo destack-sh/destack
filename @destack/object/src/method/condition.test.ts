@@ -102,6 +102,9 @@ test("meet a method's condition on a count of related objects", async () => {
     const closed = [await offered(), (await alice.crate.ship({ scope, id })).isShipped];
     const shipped = [await offered(), await refusal(alice.crate.ship({ scope, id }))];
 
+    // leave a crate read without its count to the call
+    expect(crate.meets("ship", { id, isShipped: false }, 0)).toBe(true);
+
     const refused = [
         "PRECONDITION_FAILED",
         "OBJECT_BLOCKED",

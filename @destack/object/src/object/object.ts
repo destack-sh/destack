@@ -1705,6 +1705,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }),
         );
     }
+
     /** Refuse writing one of the type's predefined rows. */
     refusePredefined(id: string): void {
         if (Key.isPredefined(this.table, { id })) {
@@ -4253,8 +4254,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const method = this.method(name);
         const isFit = this.lifecycle.allows(method, this.lifecycle.phase(row, at));
 
-        // run only on objects that meet the method's condition
-        const isMet = this.derived.matchers().get(method)?.(row) !== false;
+        // run only on objects that meet the condition, leaving a row without its count to the call
+        const isMet =
+            this.derived.matchers().get(method)?.(row) !== false ||
+            this.measuresOf(method).some((each) => row[each] === undefined);
 
         // run a transition only from the states it leaves
         const isLeft =
