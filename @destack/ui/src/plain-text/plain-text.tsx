@@ -112,13 +112,20 @@ function blocksOf(text: string, isQuoting: boolean): PlainBlock[] {
     return blocks.map(({ kind, lines }) => ({ kind, text: lines.join("\n").trimEnd() }));
 }
 
+/** Add the ")" after an address that closes a "(" within it, as in the address of an article. */
+function closed(address: string, next: string | undefined): string {
+    const opened = address.split("(").length - address.split(")").length;
+
+    return next === ")" && opened > 0 ? `${address})` : address;
+}
+
 /** Split a paragraph at its addresses, each a link. */
 function spansOf(text: string): TextSpan[] {
     // take the words before each address, then the address
     let end = 0;
     const spans = [...text.matchAll(ADDRESS)].flatMap((match): TextSpan[] => {
         // link the address to its site or to a new email
-        const [address] = match;
+        const address = closed(match[0], text[match.index + match[0].length]);
         const before = text.slice(end, match.index);
         end = match.index + address.length;
         const href = /^https?:/iu.test(address) ? address : `mailto:${address}`;
