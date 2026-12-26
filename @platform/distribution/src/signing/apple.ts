@@ -111,8 +111,8 @@ export class MacSigning implements Signer {
         }
     }
 
-    /** Notarize applications in one submission and staple each one's ticket. */
-    async notarize(applications: readonly string[]): Promise<void> {
+    /** Notarize a signed application and staple its ticket. */
+    async notarize(application: string): Promise<void> {
         if (this.profile === undefined) {
             return;
         }
@@ -120,25 +120,15 @@ export class MacSigning implements Signer {
         const { files } = environment;
         const directory = await files.makeTemporaryDirectory("destack-notarize-");
         try {
-            // copy each application into the submission, numbered apart as several share a name
-            const submission = join(directory, "submission");
-            for (const [index, application] of applications.entries()) {
-                const copy = join(submission, String(index), basename(application));
-                await files.mkdir(dirname(copy), { recursive: true });
-                await run("ditto", [application, copy], environment);
-            }
-
-            // wait for Apple's verdict on all of them at once
-            const archive = join(directory, "applications.zip");
-            await run("ditto", ["-c", "-k", submission, archive], environment);
+            // submit an archive of it, as Apple takes no directory
+            const archive = join(directory, "application.zip");
+            await run("ditto", ["-c", "-k", "--keepParent", application, archive], environment);
             await this.submit(archive);
 
-            // staple and assess each application where it is
-            for (const application of applications) {
-                await this.staple(application);
-                const assessed = ["--assess", "--type", "execute", "--verbose", application];
-                await run("spctl", assessed, environment);
-            }
+            // staple and assess it
+            await this.staple(application);
+            const assessed = ["--assess", "--type", "execute", "--verbose", application];
+            await run("spctl", assessed, environment);
         } finally {
             await files.remove(directory, { recursive: true, force: true });
         }

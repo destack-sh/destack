@@ -11,8 +11,8 @@ export interface Signer {
     readonly sign: (application: string) => Promise<void>;
     /** Sign the native code below a directory, such as a toolchain's. */
     readonly signNative: (directory: string) => Promise<void>;
-    /** Notarize or timestamp signed applications in one submission. */
-    readonly notarize: (applications: readonly string[]) => Promise<void>;
+    /** Notarize or timestamp a signed application. */
+    readonly notarize: (application: string) => Promise<void>;
     /** Verify the signatures of an application. */
     readonly verify: (application: string) => Promise<void>;
 }

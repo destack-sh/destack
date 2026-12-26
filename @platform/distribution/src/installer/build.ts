@@ -19,15 +19,15 @@ export async function buildInstaller(
     print(await buildFormat(installer, environment), environment);
 }
 
-/** Build an installer with its format's builder, from signed applications or the archives. */
+/** Build an installer with its format's builder, from a notarized application or the archive. */
 export async function buildFormat(
     installer: Installer,
     environment: Environment<HostCapability>,
-    signed: Readonly<Record<string, string>> = {},
+    notarized?: string,
 ): Promise<string> {
     // build a disk image on macOS
     switch (installer.format) {
         case "dmg":
-            return await buildMacInstaller(installer, environment, signed);
+            return await buildMacInstaller(installer, environment, notarized);
     }
 }

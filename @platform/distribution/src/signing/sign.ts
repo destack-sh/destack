@@ -52,23 +52,21 @@ export async function signPlatform(
             const signer = present(Signer.of(each, environment), `the signer of ${each.target}`);
             const built = join(CHECKOUT, "dist", version, each.target);
             await Signer.certify(built, each, signer, environment);
-            applications[each.target] = join(built, each.bundle.application);
+            const application = join(built, each.bundle.application);
+            await signer.notarize(application);
+            applications[each.target] = application;
         }
 
-        // refuse a signed platform no installer ships, as its installer notarizes it
+        // build each installer from its target's notarized application
         const shipped = Installer.list().filter(({ platforms }) =>
             platforms.some((each) => signed.includes(each)),
         );
-        const unshipped = signed.find(
-            (each) => !shipped.some(({ platforms }) => platforms.includes(each)),
-        );
-        if (unshipped !== undefined) {
-            throw new Error(`'${unshipped.target}' has a signer and no installer to notarize it`);
-        }
-
-        // build each installer, notarizing its application with the signed ones in one submission
         for (const { installer } of shipped) {
-            print(await buildFormat(installer, environment, applications), environment);
+            const application = present(
+                applications[installer.name],
+                `the application of '${installer.name}'`,
+            );
+            print(await buildFormat(installer, environment, application), environment);
         }
 
         // run each signed distribution, as signing and the hardened runtime can stop it from starting

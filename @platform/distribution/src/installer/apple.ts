@@ -9,11 +9,11 @@ import type { Environment, HostCapability } from "@destack/environment";
 /** The format of a disk image, whose small files take twice the space on APFS. */
 const IMAGE_FORMAT = ["-format", "ULFO", "-fs", "HFS+"] as const;
 
-/** Build a disk image of one target's application, from its signed application or its archive. */
+/** Build a disk image of a target's application, from the notarized one or the archive. */
 export async function buildMacInstaller(
     installer: Installer,
     environment: Environment<HostCapability>,
-    signed: Readonly<Record<string, string>> = {},
+    notarized?: string,
 ): Promise<string> {
     // require macOS, and stage below a private temporary directory
     if (environment.host.os !== "darwin") {
@@ -27,16 +27,19 @@ export async function buildMacInstaller(
     const title = new Profile("release").title;
     const signing = new MacSigning(environment);
     try {
-        // copy the installer target's application into the image, then sign it
+        // copy the notarized application into the image, else the archive's
         await files.mkdir(image);
-        const source = await unpack(installer.name, staging, output, version, signed, environment);
+        const source =
+            notarized ?? (await unpack(installer.name, staging, output, version, environment));
         const application = join(image, `${title}.app`);
         await run("ditto", [source, application], environment);
-        await signing.sign(application);
-        await signing.verify(application);
 
-        // notarize the image's application with the signed ones in one submission
-        await signing.notarize([application, ...Object.values(signed)]);
+        // sign and notarize the archive's, as a second signature needs a ticket of its own
+        if (notarized === undefined) {
+            await signing.sign(application);
+            await signing.notarize(application);
+        }
+        await signing.verify(application);
         const name = `destack-${version}-${installer.name}.${installer.format}`;
 
         return await createImage(title, name, image, staging, output, signing);
@@ -45,21 +48,14 @@ export async function buildMacInstaller(
     }
 }
 
-/** Take a target's signed application, else unpack it from its distribution archive. */
+/** Unpack a target's application from its distribution archive. */
 async function unpack(
     target: string,
     staging: string,
     output: string,
     version: string,
-    signed: Readonly<Record<string, string>>,
     environment: Environment<"files" | "process">,
 ): Promise<string> {
-    // take the signed application of the target given one
-    const application = signed[target];
-    if (application !== undefined) {
-        return application;
-    }
-
     // unpack the application from its archive, its compiled CLI payload unchanged
     await environment.files.mkdir(join(staging, target));
     await run(
