@@ -3,6 +3,8 @@ import { InstallationFollow } from "@destack/installation/client";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
 import { DEPLOYED_CONDITION, installation } from "@destack/installation/object";
+import { placement } from "@destack/account/object";
+import { eq } from "@destack/db";
 import { ObjectCollection } from "@destack/object/client";
 import { BuildManifest } from "@destack/package/manifest";
 import { type Identifier, present } from "@destack/schema";
@@ -214,4 +216,39 @@ test("refuse a follow whose signal aborts", async () => {
     // refuse the follow once its signal aborts
     const [status, code] = await refusal(world.simulation.wait(following));
     expect([status, code]).toEqual(["SERVICE_UNAVAILABLE", "FOLLOW_UNAVAILABLE"]);
+});
+
+test("report a space once its last installation waits for its channel", async () => {
+    // open the owner's space
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const {
+        computer,
+        login,
+        space: spaceId,
+    } = await TestComputer.serve(world, world.owner.account, "journal");
+    const { stacks } = await openFollow(computer, login, spaceId);
+
+    // record it as starting again at the universe
+    const { database } = world.universe.storage;
+    const where = eq(placement.table.spaceId, spaceId);
+    await database.transaction(async (transaction) => {
+        await transaction.update(placement.table).set({ status: "starting" }).where(where);
+    });
+
+    // follow a channel the published journal does not have
+    const build = await TestDistribution.fixture("journal");
+    await home.publish(TestDistribution.imageOf("journal"));
+    await stacks.installation.create({
+        scope: spaceId,
+        packageId: BuildManifest.package(build.manifest).id,
+        name: "journal",
+        source: { kind: "channel", channel: "canary" },
+        trust: "untrusted",
+    });
+    await world.simulation.idle();
+
+    // expect the space reported, as the installation is decided after its replica arrives
+    const [row] = await database.select().from(placement.table).where(where);
+    expect(row?.status).toBe("serving");
 });

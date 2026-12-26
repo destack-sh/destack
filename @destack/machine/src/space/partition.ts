@@ -1981,6 +1981,11 @@ export class SpacePartition {
             }
         }
 
+        // tell the universe once every installation of a primary is decided
+        if (start.role === "primary") {
+            await this.#reportServing();
+        }
+
         // rethrow any transient failure after healthy installations converged so the loop retries
         if (transientError !== undefined) {
             throw transientError;
@@ -3143,7 +3148,6 @@ export class SpacePartition {
         const serving = present(this.#start, `the serving of ${this.id}`);
         let unavailable: readonly Digest[] = [];
         let failed: readonly string[] = [];
-        let isServing = false;
 
         // report a leaving space up
         if (serving.role === "leaving") {
@@ -3179,15 +3183,6 @@ export class SpacePartition {
                         : `the space serves its installed set except ${failed.join(", ")}`,
                 );
             }
-            isServing =
-                rows.length > 0 && rows.every((row) => installation.progress(row) !== "waiting");
-        }
-
-        // tell the universe once a primary serves or refuses each installation at its revision
-        if (isServing) {
-            await this.machine.scope.span("destack.space.serve.report", {}, () =>
-                this.#reportServing(),
-            );
         }
 
         // retry once a build the space's forges cannot answer yet arrives, as an image pull backs off
@@ -3260,9 +3255,18 @@ export class SpacePartition {
         return { rows, installed, unavailable, failed };
     }
 
-    /** Report to the universe that this machine serves the space, unless its placement says so. */
+    /** Report to the universe that the space serves once each installation is decided. */
     async #reportServing(): Promise<void> {
-        // read the placement, reporting at its current epoch
+        // wait until each installation is decided, leaving a space without any
+        const rows = await this.database
+            .snapshot()
+            .read(installation.table)
+            .findMany({ where: { scope: this.id, deletedAt: { isNull: true } } });
+        if (rows.length === 0 || rows.some((row) => installation.progress(row) === "waiting")) {
+            return;
+        }
+
+        // read the placement, reported once at its current epoch
         const { placement, status } = present(
             await this.machine.directory.placement(this.id),
             `the placement of ${this.id}`,
@@ -3271,12 +3275,15 @@ export class SpacePartition {
             return;
         }
 
-        await this.session(this.machine.credential).client(accountPackage).placement.report({
-            accountId: placement.scope,
-            id: this.id,
-            epoch: placement.epoch,
-            status: "serving",
-        });
+        // report it at the placement's epoch
+        await this.machine.scope.span("destack.space.serve.report", {}, () =>
+            this.session(this.machine.credential).client(accountPackage).placement.report({
+                accountId: placement.scope,
+                id: this.id,
+                epoch: placement.epoch,
+                status: "serving",
+            }),
+        );
     }
 
     /** Read whether the space and its instances serve. */
