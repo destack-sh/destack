@@ -37,9 +37,6 @@ import * as scenarios from "../../scenario/home.ts";
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../../tests/fixture/start/", import.meta.url));
 
-/** Poll a machine following its status every few milliseconds, for as long as a replica takes. */
-const PAUSE_POLL = { interval: 20 };
-
 /** Connect to the stack package of a space at its machine as a person signed in on a computer. */
 async function stackOf(
     computer: TestComputer,
@@ -540,14 +537,17 @@ test("pause while draining", async () => {
         `server '${machine.id}' is unavailable: down: its account set its status to draining`,
     ];
 
-    // drain the machine until it refuses the space's calls, and its starts once the space closed
+    // drain the machine until its space closed, refusing the space's calls and starts
+    const { simulation } = opened.world;
     await change("drain");
-    await expect.poll(list, PAUSE_POLL).toEqual(paused);
-    await expect.poll(() => refusal(machine.space(created)), PAUSE_POLL).toEqual(paused);
+    await simulation.until(
+        async () => machine.health.status === "down" && (await machine.spaces()).length === 0,
+    );
+    expect([await list(), await refusal(machine.space(created))]).toEqual([paused, paused]);
 
     // enable it until it serves the space again
     await change("enable");
-    await expect.poll(list, PAUSE_POLL).toBe("done");
+    await simulation.until(async () => (await list()) === "done");
 });
 
 test("decide checkout permissions", async () => {
