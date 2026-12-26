@@ -101,7 +101,7 @@ export const { list } = holiday.handle({
 
         return {
             root: null,
-            records: holidays.map(([key, values]) => holiday.record(key, values)),
+            records: holidays.map(([key, values]) => EventRecord.record(key, values)),
             gone: "unseen",
             refusals: [],
             cursor: null,

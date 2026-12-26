@@ -369,29 +369,6 @@ export class CollectionType<Values extends schema.Schema = schema.Schema> implem
             write: async (given, call) => await writeBatch(writes, BatchInput.parse(given), call),
         };
     }
-
-    /** Build a record, refusing invalid values. */
-    record(
-        key: string,
-        values: schema.Infer<Values>,
-        given: Partial<
-            Pick<CollectionRecord, "parent" | "version" | "updatedAt" | "fields" | "isDeletable">
-        > = {},
-    ): CollectionRecord {
-        const read = JsonValue.object(this.type.values.parse(values));
-
-        return {
-            type: this.type.reference,
-            key,
-            parent: null,
-            version: null,
-            updatedAt: null,
-            fields: null,
-            isDeletable: true,
-            ...given,
-            values: read,
-        };
-    }
 }
 
 /** The exported code of a collection. */

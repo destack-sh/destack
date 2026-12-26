@@ -103,11 +103,8 @@ test("refuse an unknown field", async () => {
 });
 
 test("refuse invalid values", () => {
-    // list a calendar with an invalid name
-    const calendars = defineCollection({ name: "calendar", record: CalendarRecord }, (method) => ({
-        list: method.list(),
-    }));
-    const entry = calendars.record("work", { name: "Work" });
+    // build a calendar, then read one with an invalid name
+    const entry = CalendarRecord.record("work", { name: "Work" });
     const damaged: unknown = JSON.parse('{ "name": 7 }');
 
     expect([entry, CalendarRecord.values.safeParse(damaged).success]).toEqual([

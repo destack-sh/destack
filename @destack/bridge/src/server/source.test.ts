@@ -320,7 +320,7 @@ const { list } = events.handle({
                         fields: null,
                         isDeletable: true,
                     }));
-                    const own = events.record(key, values);
+                    const own = EventRecord.record(key, values);
 
                     return {
                         before: [own, ...listed],
@@ -377,7 +377,7 @@ type ApiItem = schema.Infer<typeof ApiItem>;
 
 /** Convert an item to a record. */
 const entryOf = ({ key, values, version, updatedAt, isLocked }: ApiItem) =>
-    items.record(key, values, {
+    EventRecord.record(key, values, {
         version: String(version),
         updatedAt: updatedAt ?? null,
         ...(isLocked ? { fields: [], isDeletable: false } : {}),
