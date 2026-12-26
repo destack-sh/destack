@@ -454,6 +454,28 @@ test("capitalize the first character as the locale writes it", () => {
     expect(capitalized("en", "")).toBe("");
 });
 
+test("write a phrase inside a sentence as the locale does", () => {
+    // lower the first letter, and leave German nouns
+    const phrases = [
+        ["en", "Change drafts"],
+        ["fr", "\u2068Écrire des brouillons\u2069"],
+        ["tr", "İzle"],
+        ["de", "Entwürfe ändern"],
+        ["en", ""],
+    ] as const;
+    expect(
+        phrases.map(([tag, text]) =>
+            Localization.of(tag, [], { timeZone: "UTC" }).uncapitalize(text),
+        ),
+    ).toEqual([
+        "change drafts",
+        "\u2068écrire des brouillons\u2069",
+        "izle",
+        "Entwürfe ändern",
+        "",
+    ]);
+});
+
 /** Capitalize text in a locale with no catalogs. */
 function capitalized(tag: string, text: string): string {
     return Localization.of(tag, [], { timeZone: "UTC" }).capitalize(text);

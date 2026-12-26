@@ -145,6 +145,8 @@ export interface Localization {
     readonly duration: (milliseconds: number) => string;
     /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
     readonly capitalize: (text: string) => string;
+    /** Write a phrase as inside a sentence, its first character lower case but in German. */
+    readonly uncapitalize: (text: string) => string;
     /** Write a language as the locale names it, such as Deutsch for de in German. */
     readonly language: (language: LocaleTag) => string;
     /** Write a time zone by its generic name, such as Central European Time for Europe/Zurich. */
@@ -370,6 +372,7 @@ export const Localization = {
             relativeDay: (day, today) => relatives().format(PlainDate.daysUntil(today, day), "day"),
             duration: (milliseconds) => duration(milliseconds, numbers),
             capitalize: (text) => capitalize(text, tag, graphemes()),
+            uncapitalize: (text) => uncapitalize(text, tag, graphemes()),
             language: (language) => present(languages().of(language), `language '${language}'`),
             zone: (zone) => {
                 // read the zone's name under its current rules
@@ -658,12 +661,25 @@ function cached<Options, Formatter>(
 
 /** Write a text's first character a person sees upper case, as the locale writes it. */
 function capitalize(text: string, tag: LocaleTag, graphemes: Intl.Segmenter): string {
-    // write the first grapheme past direction isolates upper case, such as a letter with its marks
+    return replaceFirst(text, graphemes, (segment) => segment.toLocaleUpperCase(tag));
+}
+
+/** Write a phrase's first character lower case, but in German, whose nouns stay upper case. */
+function uncapitalize(text: string, tag: LocaleTag, graphemes: Intl.Segmenter): string {
+    return new Intl.Locale(tag).language === "de"
+        ? text
+        : replaceFirst(text, graphemes, (segment) => segment.toLocaleLowerCase(tag));
+}
+
+/** Replace a text's first grapheme past direction isolates, such as a letter with its marks. */
+function replaceFirst(
+    text: string,
+    graphemes: Intl.Segmenter,
+    replace: (segment: string) => string,
+): string {
     for (const { index, segment } of graphemes.segment(text)) {
         if (!ISOLATES.has(segment)) {
-            const upper = segment.toLocaleUpperCase(tag);
-
-            return `${text.slice(0, index)}${upper}${text.slice(index + segment.length)}`;
+            return `${text.slice(0, index)}${replace(segment)}${text.slice(index + segment.length)}`;
         }
     }
 
