@@ -10,9 +10,16 @@ import {
     WILDCARD,
     PRESENT,
 } from "@destack/access";
-import { Version } from "@destack/schema";
+import { canonicalize, Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
+import { invitation } from "../access/invitation.ts";
+import { relationship } from "../access/relationship.ts";
+import { comment } from "../comment/comment.ts";
+import { revision } from "../history/revision.ts";
+import { ObjectType } from "../object/object.ts";
+import { preview } from "../preview/preview.ts";
 import type { Package, PackageIdentity } from "../declare/package.ts";
+import { compareSandbox } from "./sandbox.ts";
 
 /** The address of the oldest caller release a package serves in its release plans. */
 const SINCE_TARGET = "since";
@@ -32,13 +39,21 @@ const ASKED_FOR: Record<(typeof DELEGATORS)[number], string> = {
     user: " for each person",
 };
 
+/** The types that attach themselves to the objects of every package. */
+const ATTACHING: readonly ObjectType[] = [comment, invitation, preview, relationship, revision];
+
 /** Describe a package: its objects, mounts and views. */
 export function describePackage(handle: Package & PackageIdentity): PackageDescription {
     // refuse an object type whose members or traits it cannot serve
     const objects = Object.values(handle.objects);
+    const types = objects.filter((object) => object instanceof ObjectType);
+    const attaching = ATTACHING.filter((type) => !types.some((each) => each.same(type)));
     for (const object of objects) {
         try {
-            object.requireValid();
+            // take the attachments a space adds, as it serves the object with them
+            const composed = ObjectType.compose([...types, ...attaching]);
+            const served = composed[types.findIndex((each) => each === object)] ?? object;
+            served.requireValid();
         } catch (error) {
             const { message } = Failure.of(error);
             throw PackageError.of(
@@ -95,7 +110,7 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
     });
 }
 
-/** Plan a package's caller, mount and access changes between releases. */
+/** Plan a package's caller, mount, access and sandbox changes between releases. */
 export const comparePackage: Comparator = (earlier, later) => {
     // read what the space approves at both releases
     const before = PackageDescription.parse(earlier.description);
@@ -107,6 +122,7 @@ export const comparePackage: Comparator = (earlier, later) => {
         () => compareSince(before.since, after.since),
         () => compareMounts(before.mounts, after.mounts),
         () => compareAccess(approved, approving),
+        () => compareSandbox(PackageDescription.sandbox(before), PackageDescription.sandbox(after)),
     ]);
 };
 
@@ -137,36 +153,43 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                       ];
             }
 
-            // grant each new permission or condition
+            // read what the earlier release asks
             const asked = new Set(
                 earlier === WILDCARD ? [] : earlier.map((each) => PermissionSet.key(each)),
             );
 
+            // grant each other permission, but one asked without a condition before
+            const added = later.filter(
+                (each) =>
+                    !asked.has(PermissionSet.key(each)) &&
+                    (each === PRESENT ||
+                        !asked.has(PermissionSet.key(PermissionSet.permission(each)))),
+            );
+
             return earlier === WILDCARD
                 ? []
-                : later
-                      .filter((each) => !asked.has(PermissionSet.key(each)))
-                      .map((each) => {
-                          // request PRESENT
-                          if (each === PRESENT) {
-                              return {
-                                  action: "grant",
-                                  target: target(WILDCARD, PRESENT),
-                                  risk: "privileged",
-                                  detail: `request ${PRESENT} on every type${reach}`,
-                              };
-                          }
-
-                          // request one type's permission
-                          const { packageId, type, name } = PermissionSet.permission(each);
-
+                : added.map((each) => {
+                      // request PRESENT
+                      if (each === PRESENT) {
                           return {
                               action: "grant",
-                              target: target(packageId, type, name),
+                              target: target(WILDCARD, PRESENT),
                               risk: "privileged",
-                              detail: `request ${name} on ${type}${reach}`,
+                              detail: `request ${PRESENT} on every type${reach}`,
                           };
-                      });
+                      }
+
+                      // request one type's permission, with its condition
+                      const { packageId, type, name } = PermissionSet.permission(each);
+                      const where = "where" in each ? ` where ${canonicalize(each.where)}` : "";
+
+                      return {
+                          action: "grant",
+                          target: target(packageId, type, name),
+                          risk: "privileged",
+                          detail: `request ${name} on ${type}${where}${reach}`,
+                      };
+                  });
         }),
     );
 

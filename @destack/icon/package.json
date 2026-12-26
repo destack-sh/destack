@@ -9,7 +9,8 @@
         "./declare": "./src/declare/index.ts",
         "./inspect": "./src/inspect/index.ts",
         "./library": "./src/library/index.ts",
-        "./icons": "./src/core/catalog/index.ts"
+        "./icons": "./src/core/catalog/index.ts",
+        "./logo": "./src/core/catalog/logo.ts"
     },
     "scripts": {
         "common": "bun run src/icon/common.ts",

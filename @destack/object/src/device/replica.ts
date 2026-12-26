@@ -424,6 +424,7 @@ export class DeviceReplica<
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
+            clock: options.environment.clock,
             check: (_object, check) => this.$permits(check),
         };
 
@@ -3354,6 +3355,7 @@ export class DeviceReplica<
             },
             invalidates: (changes) => follower.invalidates(changes),
             until: () => follower.until(),
+            next: (after) => follower.next(after),
             refresh: async () => {
                 follower = await follow();
             },

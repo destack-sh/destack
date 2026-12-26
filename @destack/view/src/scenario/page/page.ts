@@ -1,6 +1,7 @@
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Clock, Environment, type Scheduler } from "@destack/environment";
+import { Failure } from "@destack/error";
 import {
     LineExporter,
     LOG_LEVEL_VARIABLE,
@@ -248,9 +249,9 @@ export class SyntheticScreen {
         );
     }
 
-    /** List where each of the world's unsettled tasks started. */
-    pending(): readonly string[] {
-        return [...this.#tasks.values()];
+    /** List where each of the world's unsettled tasks started, and what the page still loads. */
+    pending(): JsonObject {
+        return { tasks: [...this.#tasks.values()], loading: this.screen.loading() };
     }
 
     /** Read the memory space of the view. */
@@ -561,11 +562,18 @@ export class ScenarioPage {
         });
         const environment = Environment.instrument(system, telemetry);
 
-        // log the page's uncaught errors and unhandled rejections
+        // log the page's uncaught errors and unhandled rejections, silencing an abort
         const { captureException, log } = TelemetryScope.of(import.meta.destack.package, telemetry);
         const window = globalThis.window;
-        window.addEventListener("error", (event) => captureException(event.error ?? event.message));
-        window.addEventListener("unhandledrejection", (event) => captureException(event.reason));
+        const record = (event: Event, failure: unknown) => {
+            if (Failure.isAbort(failure)) {
+                event.preventDefault();
+            } else {
+                captureException(failure);
+            }
+        };
+        window.addEventListener("error", (event) => record(event, event.error ?? event.message));
+        window.addEventListener("unhandledrejection", (event) => record(event, event.reason));
 
         // log each move of the focus with the code that moved it, as focus events run inside the call
         window.addEventListener(

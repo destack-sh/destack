@@ -134,8 +134,9 @@ export class Partition {
         // greet by name, or write until the run ends and a little longer
         const { clock, telemetry } = WorkerdEnvironment.system;
         const settled: string[] = [];
-        const imports: Readonly<Record<string, RunImport>> = {
-            greet: async ({ name }) => `Hello ${schema.string().parse(name)}`,
+        const name = url.searchParams.get("name") ?? "";
+        const calls: Readonly<Record<string, RunImport>> = {
+            greet: async (input) => `Hello ${schema.string().parse(input["name"])}`,
             write: async (_input, signal) => {
                 // settle a little after the run ends
                 await waitAborted(signal);
@@ -149,7 +150,7 @@ export class Partition {
         // run it within the deadline the scenario gives
         const { context } = telemetry;
         const deadline = Deadline.after(Number(url.searchParams.get("within")), clock);
-        const name = url.searchParams.get("name") ?? "";
+        const imports = name === "compute" ? {} : calls;
         const input = name === "converse" ? [["Ada", "Ben"]] : [];
         const outcome = await context.with(Deadline.set(context.active(), deadline), () =>
             this.#runtime

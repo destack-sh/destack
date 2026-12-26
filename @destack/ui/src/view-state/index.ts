@@ -1,5 +1,6 @@
 export {
     PageErrored,
+    PageWaiting,
     ViewErrored,
     ViewLoading,
     ViewStateInline,

@@ -32,9 +32,9 @@ const REPLY = {
     text: { placeholder: "Reply", button: "Send" },
 };
 
-/** Read an entry of the inbox whose notice tells a revision or a state, with some actions. */
-function entryOf(revisionId: Notice["revisionId"], actions: Notice["actions"]): InboxEntry {
-    const { notice: told, ...noted } = inboxRow({ revisionId, actions });
+/** Read an entry of the inbox whose notice has some fields. */
+function entryOf(given: Partial<Notice>): InboxEntry {
+    const { notice: told, ...noted } = inboxRow(given);
 
     return new InboxEntry(noted, present(told, "the notice"), undefined, 0);
 }
@@ -88,16 +88,17 @@ function rowOf<Selected extends Parameters<typeof Table.selectSchema>[0]>(
     return rows.parse({ ...empty, detachedFields: [], ...given });
 }
 
-test("wait for the person on a state with an action", () => {
-    // tell a state and an event, each with an action, a reply or neither
+test("wait for the person on a state with a request or an action", () => {
+    // tell states with a request, an action, a reply or neither, and an event
     const entries = [
-        entryOf(null, [DONE]),
-        entryOf(null, [REPLY]),
-        entryOf(null, []),
-        entryOf(REVISION, [DONE]),
+        entryOf({ reason: "requested" }),
+        entryOf({ actions: [DONE] }),
+        entryOf({ actions: [REPLY] }),
+        entryOf({}),
+        entryOf({ revisionId: REVISION, reason: "requested", actions: [DONE] }),
     ];
 
-    expect(entries.map((entry) => entry.isActionable)).toEqual([true, false, false, false]);
+    expect(entries.map((entry) => entry.isActionable)).toEqual([true, true, false, false, false]);
 });
 
 test("group by the object, what waits for the person first", () => {

@@ -327,7 +327,7 @@ test("tell the access with a role from the access without", async () => {
         const context = AccessContext.of(Caller.of(ada), world.clock.now());
         const audience = await Follower.of(store, spaceId, context);
 
-        return [audience.key, await audience.digest(world.crypto)];
+        return [audience.key, await audience.digest()];
     };
     const [before, again] = [await named(), await named()];
     await database.transaction(
@@ -376,7 +376,7 @@ test("tell the access under a wide grant from the access under a narrow one", as
         await access.approve(app, approved);
         const audience = await Follower.of(store, spaceId, AccessContext.of(caller, now));
 
-        return [audience.key, await audience.digest(world.crypto)];
+        return [audience.key, await audience.digest()];
     };
     const [wide, again, narrow] = [await named([read]), await named([read]), await named([])];
     expect({

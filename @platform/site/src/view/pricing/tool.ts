@@ -1,5 +1,5 @@
 import type { IconName } from "@destack/icon";
-import { LOGO_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/logo";
 import { present } from "@destack/schema";
 
 /** What a team rents a tool for, as it shops for one. */

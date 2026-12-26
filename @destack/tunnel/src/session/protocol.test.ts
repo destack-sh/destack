@@ -1,44 +1,46 @@
-import { toJsonShape } from "@destack/schema";
+import { compareJsonSchemas } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
-import { Frame, FrameFlag, FrameType, GoAwayCode, MAX_FRAME_BYTES } from "./frame.ts";
-import { Head, RequestHead, ResponseHead } from "./head.ts";
+import { testHost } from "@destack/test/host";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { Head, type RequestHead, type ResponseHead } from "./head.ts";
 import { TunnelMetadata } from "../client/client.ts";
-import { PING_MESSAGE, PONG_MESSAGE, Renewal, SESSION_FORMAT } from "./protocol.ts";
-import { MAX_STREAMS, SESSION_WINDOW_BYTES } from "./session.ts";
-import { MAX_WINDOW_BYTES, WINDOW_BYTES } from "./stream.ts";
-import { WebSocketOpcode } from "./websocket.ts";
+import { describeSession, SessionDescription } from "../inspect/session.ts";
+import { Renewal, SESSION_FORMAT } from "./protocol.ts";
 
-test("digest the tunnel protocol beside its format", async () => {
-    // describe the frames with one encoded, the limits, the liveness texts, the heads and the renewal
-    const { crypto } = testSimulation().environment("test");
-    const frame = new Frame(FrameType.data, FrameFlag.syn | FrameFlag.fin, 7, 9, Uint8Array.of(1));
-    const described = {
-        frame: {
-            types: FrameType,
-            flags: FrameFlag,
-            codes: GoAwayCode,
-            encoded: frame.encode().toHex(),
-        },
-        limits: [
-            MAX_FRAME_BYTES,
-            WINDOW_BYTES,
-            MAX_WINDOW_BYTES,
-            SESSION_WINDOW_BYTES,
-            MAX_STREAMS,
-        ],
-        liveness: [PING_MESSAGE, PONG_MESSAGE],
-        heads: [toJsonShape(RequestHead), toJsonShape(ResponseHead)],
-        opcodes: WebSocketOpcode,
-        renewal: toJsonShape(Renewal),
-    };
+/** The directory of the session of each release people still run. */
+const RELEASES = new URL("../../tests/fixture/release/", import.meta.url);
 
-    // compare the digest beside the tag: a changed protocol takes a raised number and a new digest
-    expect(await SESSION_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.tunnel.session/1",
-        oldest: 1,
-        digest: "5d07b22a93f897816e8b08b3b40f8b656095f219eb7adfa2c10672298e7c5fd2",
-    });
+test("talk to the relays and machines of earlier releases", async () => {
+    // read each release's session
+    const { files } = testHost();
+    const entries = await files.readDirectory(fileURLToPath(RELEASES));
+    const names = entries.map(({ name }) => name).filter((name) => name.endsWith(".json.gz"));
+    const releases = await Promise.all(
+        names.map(async (name) => {
+            const bytes = await files.readFile(fileURLToPath(new URL(name, RELEASES)));
+
+            return SessionDescription.parse(
+                JSON.parse(new TextDecoder().decode(gunzipSync(bytes))),
+            );
+        }),
+    );
+
+    // read the formats of those releases and no older one
+    const numbers = releases.map(({ format }) => Number(format.split("/")[1]));
+    expect(SESSION_FORMAT.oldest).toBe(Math.min(...numbers));
+
+    // send the same frames, and messages either side reads without the fields it lacks
+    const session = describeSession();
+    for (const { frames, messages } of releases) {
+        const changed = Object.entries(messages).filter(
+            ([name, before]) =>
+                compareJsonSchemas(before, session.messages[name] ?? {}, { unknown: "ignore" }) !==
+                "same",
+        );
+        expect(changed.map(([name]) => name)).toEqual([]);
+        expect(frames).toEqual(session.frames);
+    }
 });
 
 test("read messages with later fields", () => {

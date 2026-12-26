@@ -1,10 +1,15 @@
-import { Installation, installation, installationRevision } from "@destack/installation/object";
-import { Scope, Subject } from "@destack/sync";
+import {
+    Installation,
+    installation,
+    installationRevision,
+    PLANNED_CONDITION,
+} from "@destack/installation/object";
+import { type ObjectReference, Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import { Identifier, present, Digest, schema } from "@destack/schema";
 import { InstallationId, principal } from "@destack/access";
-import { type InstanceOf } from "@destack/object";
+import type { InstallationSource, InstanceOf } from "@destack/object";
 import { BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
 import {
@@ -214,6 +219,125 @@ test("deploy each release its channel moves to", async () => {
         { release: "2026.12.2", image: next },
         { release: "2026.12.3", image: last },
     ]);
+});
+
+/** An engine older than the fixtures' releases need. */
+const ENGINE = "2026.1.0";
+
+/** Publish a version of notes that runs on a range of engines. */
+async function publishNotes(
+    fixture: TestSpace,
+    version: string,
+    destack: string,
+): Promise<ObjectReference> {
+    const { crypto } = fixture.environment;
+    await fixture.publish(
+        await fixtureBuild(ids.package, version, crypto, "@example/notes", { destack }),
+    );
+
+    return await fixture.releaseRow(ids.package, version);
+}
+
+/** Install notes from a source as the owner. */
+async function installNotes(
+    fixture: TestSpace,
+    source: InstallationSource,
+): Promise<Identifier<"installation">> {
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const { id } = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source,
+        trust: "untrusted",
+    });
+
+    return id;
+}
+
+/** Read an approved installation's release, plan and wait. */
+async function readPlan(fixture: TestSpace, id: Identifier<"installation">) {
+    await fixture.approve(id);
+    const installed = await readInstalled(fixture.database, id);
+    const { reason, message } = present(installed.conditions[PLANNED_CONDITION], "its plan");
+
+    return {
+        release: installed.version?.id,
+        planned: [reason, message],
+        waiting: causeOf(installation, installed).reason,
+    };
+}
+
+test("stay on a release until the engine runs the next one", async () => {
+    // follow latest on an engine that runs its release
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const first = await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "channel", channel: "latest" });
+    const running = await readPlan(fixture, id);
+
+    // publish the next release on an older engine
+    await fixture.restart({ destack: ENGINE });
+    const next = await publishNotes(fixture, "2026.12.2", ">=2026.1.0");
+    const staying = await readPlan(fixture, id);
+
+    // update the engine
+    await fixture.restart({ destack: import.meta.destack.package.version });
+    const updated = await readPlan(fixture, id);
+
+    const needed = ["WaitingForEngine", `release '2026.12.2' does not run on Destack '${ENGINE}'`];
+    expect({ running, staying, updated }).toEqual({
+        running: { release: first.id, planned: ["Synced", ""], waiting: null },
+        staying: { release: first.id, planned: needed, waiting: null },
+        updated: { release: next.id, planned: ["Synced", ""], waiting: null },
+    });
+});
+
+test("serve a release until the engine runs the one pinned next", async () => {
+    // run a pinned release, then pin the next on an older engine
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const next = await publishNotes(fixture, "2026.12.2", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "release", version: "2026.12.1" });
+    await readPlan(fixture, id);
+    const before = await readInstalled(fixture.database, id);
+    await fixture.restart({ destack: ENGINE });
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const source = { kind: "release", version: "2026.12.2" } as const;
+    await installer.installation.update({ scope: ids.space, id, source });
+    const waiting = await readPlan(fixture, id);
+    const during = await readInstalled(fixture.database, id);
+
+    // update the engine
+    await fixture.restart({ destack: import.meta.destack.package.version });
+    const updated = await readPlan(fixture, id);
+
+    const needed = ["WaitingForEngine", `release '2026.12.2' does not run on Destack '${ENGINE}'`];
+    expect({ waiting, current: during.current, updated }).toEqual({
+        waiting: { release: undefined, planned: needed, waiting: "WaitingForEngine" },
+        current: present(before.current, "the revision it serves"),
+        updated: { release: next.id, planned: ["Synced", ""], waiting: null },
+    });
+});
+
+test("wait for an engine that runs a pinned release", async () => {
+    // pin a release the engine does not run
+    const fixture = await TestSpace.open({ destack: ENGINE });
+    await fixture.serve();
+    const pinned = await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "release", version: "2026.12.1" });
+    const waiting = await readPlan(fixture, id);
+
+    // update the engine
+    await fixture.restart({ destack: import.meta.destack.package.version });
+    const updated = await readPlan(fixture, id);
+
+    const needed = ["WaitingForEngine", `release '2026.12.1' does not run on Destack '${ENGINE}'`];
+    expect({ waiting, updated }).toEqual({
+        waiting: { release: undefined, planned: needed, waiting: "WaitingForEngine" },
+        updated: { release: pinned.id, planned: ["Synced", ""], waiting: null },
+    });
 });
 
 test("wait for the release of a shipped installation moved to a channel", async () => {

@@ -41,6 +41,8 @@ type LevelItem = {
 
 /** Follow queries over a call's view, which stays the same through the call: one read each. */
 export class ViewSource implements ObjectSource {
+    /** A call's view shows one moment. */
+    readonly clock = undefined;
     /** Online: a call's view is whole as it is. */
     readonly connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
     /** The relations between the object types the queries reach. */
@@ -343,7 +345,7 @@ export class ViewSource implements ObjectSource {
         return Map.groupBy(reads.flat(), (item) => ViewSource.#key(item.row[column]));
     }
 
-    /** Split a condition's conjuncts into those on stored fields and those on computed values. */
+    /** Split a condition's conjuncts into those on stored fields and those on related rows. */
     static #split(
         where: Condition,
         fields: ReadonlySet<string>,
@@ -352,10 +354,14 @@ export class ViewSource implements ObjectSource {
         const conjuncts = Object.entries(where).map(([key, value]): Condition => ({
             [key]: value,
         }));
-        const isComputed = (conjunct: Condition) =>
-            [...Predicate.fields(Condition.resolve(conjunct, fields))].some((name) =>
-                ViewSource.#isComputed(name, names),
+        const isComputed = (conjunct: Condition) => {
+            const predicate = Condition.resolve(conjunct, fields);
+
+            return (
+                Predicate.relations(predicate).length > 0 ||
+                [...Predicate.fields(predicate)].some((name) => ViewSource.#isComputed(name, names))
             );
+        };
 
         return {
             stored: conjuncts.filter((conjunct) => !isComputed(conjunct)),

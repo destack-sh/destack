@@ -73,7 +73,7 @@ test("provision a space's databases", async () => {
             0,
         );
 
-    // provision it as a file at the generation carrying the space's approval threshold
+    // provision it as a file at its first generation, which the space's approval threshold leaves
     await fixture.simulation.idle();
     const provisioned = await stored();
 
@@ -122,7 +122,7 @@ test("provision a space's databases", async () => {
         causeOf(object.database, provisioned).reason,
         causeOf(object.database, fenced).reason,
         changed && causeOf(object.database, changed).reason,
-    ]).toEqual(["sqlite", 2, null, null, null]);
+    ]).toEqual(["sqlite", 1, null, null, null]);
 });
 
 test("retry failed provisioning", async () => {

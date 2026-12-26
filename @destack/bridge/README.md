@@ -58,6 +58,9 @@ The package defines these record types.
 | ---------------- | ------------------------------------- |
 | `CalendarRecord` | a calendar: its name and time zone    |
 | `EventRecord`    | an event, after JSCalendar (RFC 8984) |
+| `MailboxRecord`  | a mailbox: its address and its start  |
+| `ThreadRecord`   | a conversation in a mailbox           |
+| `EmailRecord`    | an email, after JMAP (RFC 8621)       |
 
 #### defineRecord
 
@@ -101,10 +104,11 @@ export const { list } = holiday.handle({
 
         return {
             root: null,
-            records: holidays.map(([key, values]) => holiday.record(key, values)),
+            records: holidays.map(([key, values]) => EventRecord.record(key, values)),
             gone: "unseen",
             refusals: [],
             cursor: null,
+            isCreatable: false,
             hasMore: false,
             interval: null,
         };
@@ -135,8 +139,8 @@ The server adds the account's credential to each request.
 
 #### Writes
 
-Declare each change that the provider supports.
-The server sends the changes.
+Declare each change that the provider supports, and with an account the `paths` below its API that take changes, such as `["/items/*"]`.
+The server sends the changes, and refuses a change of any other path before it adds the credential.
 
 | Method   | What the declaration means           |
 | -------- | ------------------------------------ |
@@ -263,6 +267,7 @@ Return the provider's records, and let the server compare them.
 | Sort several pages in a stable order              | the server lists unstable pages twice   |
 | Return `{ kind: "expired" }` for an old cursor    | the server starts a full listing        |
 | Return `{ kind: "busy" }` at a limit              | the server tries again later            |
+| Leave out a record whose answer `isTooLarge`      | the other records still arrive          |
 | Declare the `limit` of requests a minute          | the server sends fewer requests         |
 
 ## Comparison

@@ -62,7 +62,6 @@ import {
     DirectoryGrant,
     PackageId,
     PackageVersion,
-    Sandbox,
 } from "@destack/package";
 import {
     type BuildReader,
@@ -213,6 +212,7 @@ export const WaitingReason = schema.enum([
     "WaitingForReplica",
     "WaitingForChannel",
     "WaitingForRelease",
+    "WaitingForEngine",
     "WaitingForPlan",
     "WaitingForFinalizers",
     "WaitingForTypes",
@@ -226,6 +226,7 @@ const STALLS: ReadonlyMap<string, "PLAN_BLOCKED" | "RELEASE_UNAVAILABLE" | "SETT
         [AWAITING_APPROVAL, "PLAN_BLOCKED"],
         ["WaitingForChannel", "RELEASE_UNAVAILABLE"],
         ["WaitingForRelease", "RELEASE_UNAVAILABLE"],
+        ["WaitingForEngine", "RELEASE_UNAVAILABLE"],
         ["WaitingForSettings", "SETTINGS_BLOCKED"],
     ]);
 
@@ -378,6 +379,12 @@ export const installation = defineObject(
             inputs: field.json(InstallationInputs).optional(),
             /** The changes its deploy waits for, all before it runs, absent while none. */
             waits: field.json(schema.array(InstallationWait)).optional(),
+            /** The revision it deployed last, absent before the first deploy. */
+            deployed: field
+                .reference(() => installationRevision)
+                .local()
+                .optional()
+                .labeled(t.context("label")`deployed`),
             /** The revision that takes traffic now, absent before the space serves one. */
             current: field
                 .reference(() => installationRevision)
@@ -420,6 +427,12 @@ export const installation = defineObject(
             desiredInstallation: {
                 kind: "foreignKey",
                 on: ["id", "desired"],
+                references: { object: () => installationRevision, on: ["installation", "id"] },
+                onDelete: "no action",
+            },
+            deployedInstallation: {
+                kind: "foreignKey",
+                on: ["id", "deployed"],
                 references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
@@ -647,10 +660,13 @@ export const ServingReason = schema.enum([
 /** Why a space does not serve an installation. */
 export type ServingReason = schema.Infer<typeof ServingReason>;
 
-/** What a space serves of an installation: a revision, or why it serves none. */
-export type Serving =
-    | { readonly revisionId: Identifier<"installation-revision"> }
-    | { readonly reason: ServingReason; readonly message: string };
+/** What a space serves of an installation. */
+export interface Serving {
+    /** The revision it serves, null while it serves none. */
+    readonly revisionId: Identifier<"installation-revision"> | null;
+    /** Why it does not serve the revision it targets, null while it does. */
+    readonly refusal: { readonly reason: ServingReason; readonly message: string } | null;
+}
 
 /** How an installation's package presents itself: title, icon, color, main view and places. */
 export interface InstallationPresentation {
@@ -761,6 +777,14 @@ export const Installation = {
         );
     },
 
+    /** Describe an installation waiting for an engine that runs its release. */
+    waitingForEngine(version: string, destack: string): Report {
+        return Installation.waiting(
+            "WaitingForEngine",
+            `release '${version}' does not run on Destack '${destack}'`,
+        );
+    },
+
     /** Describe a deleted installation waiting for its code to finalize its records. */
     waitingForFinalizers(name: string): Report {
         return Installation.waiting(
@@ -771,11 +795,11 @@ export const Installation = {
 
     /** Report whether one following the host's release runs an image this machine does not. */
     isSuperseded(
-        installed: Pick<Installation, "version">,
+        installed: Pick<Installation, "source">,
         image: Digest,
         trusted: ReadonlySet<Digest>,
     ): boolean {
-        return installed.version === null && !trusted.has(image);
+        return InstallationSource.isDistribution(installed.source) && !trusted.has(image);
     },
 
     /** List the packages an installation requires installed: every dependency of its build. */
@@ -862,15 +886,6 @@ export const Installation = {
         return ordered;
     },
 
-    /** Join the sandbox abilities a package's capabilities unlock. */
-    sandbox(description: PackageDescription | undefined): Sandbox {
-        return Sandbox.merge(
-            ...Object.values(description?.capabilities ?? {}).map(
-                (capability) => capability.sandbox ?? {},
-            ),
-        );
-    },
-
     /** Grant a set in the context's scopes and describe each permission as a person reads it. */
     describe(
         set: PermissionSet,
@@ -948,8 +963,7 @@ export const Installation = {
         const calls = rows.flatMap((row) => {
             // describe what the space serves of it, and skip one it records already
             const outcome = serving.get(row.id);
-            const served =
-                outcome !== undefined && "revisionId" in outcome ? outcome.revisionId : null;
+            const served = outcome?.revisionId ?? null;
             const report = Installation.served(outcome);
             const isRecorded =
                 (row.current?.id ?? null) === served &&
@@ -1032,10 +1046,10 @@ export const Installation = {
     },
 
     /** Describe a serving outcome as the refusal it is, absent for a served or waiting one. */
-    refusal(installed: Pick<Installation, "desired">, outcome: Serving): Error | undefined {
-        return "revisionId" in outcome || outcome.reason === "WaitingForTypes"
+    refusal(installed: Pick<Installation, "desired">, { refusal }: Serving): Error | undefined {
+        return refusal === null || refusal.reason === "WaitingForTypes"
             ? undefined
-            : Installation.blocked(installed, outcome.message);
+            : Installation.blocked(installed, refusal.message);
     },
 
     /** Report whether a space applied and serves the revision an installation targets. */
@@ -1120,11 +1134,14 @@ export const Installation = {
         return deployed?.observedGeneration === installed.generation && isReached;
     },
 
-    /** Read the revision it runs: the desired one once deployed, else the current one. */
+    /** Read the revision it runs: the one it deployed last. */
     revision(
-        installed: Pick<Installation, "generation" | "conditions" | "desired" | "current">,
-    ): Installation["desired"] {
-        return Installation.isApplied(installed) ? installed.desired : installed.current;
+        installed: Pick<Installation, "desired" | "deployed" | "current" | "inputs">,
+    ): Installation["deployed"] {
+        // derive it for a row an earlier release deployed, which records its inputs
+        const { desired, deployed, current, inputs } = installed;
+
+        return deployed ?? current ?? (inputs === null ? null : desired);
     },
 
     /** Report whether deploy applied the latest change. */
@@ -1152,11 +1169,15 @@ export const Installation = {
         );
     },
 
-    /** Report whether the plan targeted a revision for the installation's latest change. */
-    isPlanned(installed: Pick<Installation, "generation" | "conditions">): boolean {
+    /** Report whether its latest change is planned, also where its update waits for approval. */
+    isPlanned(installed: Pick<Installation, "generation" | "conditions" | "plan">): boolean {
+        // count a waiting or refused update, which leaves the revision it runs
         const planned = installed.conditions[PLANNED_CONDITION];
 
-        return planned?.observedGeneration === installed.generation && planned.status === "true";
+        return (
+            planned?.observedGeneration === installed.generation &&
+            (planned.status === "true" || installed.plan !== null)
+        );
     },
 
     /** Report whether its space refuses to serve the generation it targets. */
@@ -1225,16 +1246,16 @@ export const Installation = {
             return {};
         }
         // decide a served one true
-        else if ("revisionId" in outcome) {
+        else if (outcome.refusal === null) {
             return { decision: { status: "true", reason: SYNCED, message: "" } };
         }
         // wait on the installation's types
-        else if (outcome.reason === "WaitingForTypes") {
-            return { decision: { status: "unknown", ...outcome } };
+        else if (outcome.refusal.reason === "WaitingForTypes") {
+            return { decision: { status: "unknown", ...outcome.refusal } };
         }
         // fail a refused one
         else {
-            return { decision: { status: "false", ...outcome } };
+            return { decision: { status: "false", ...outcome.refusal } };
         }
     },
 

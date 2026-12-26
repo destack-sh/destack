@@ -1,3 +1,4 @@
+import { type Clock, type Environment, Outage } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { DeclarationReference } from "@destack/package/declare";
 import { t } from "@destack/locale";
@@ -30,6 +31,7 @@ import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameMenu } from "./menu.ts";
 import type { PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
+import { ViewError } from "../error/error.ts";
 import type {
     FrameApp,
     FrameDirection,
@@ -115,6 +117,8 @@ export class Frame {
     readonly size: Accessor<number | null>;
     /** Why the app failed to load, connect, attach or render, null once a channel opens. */
     readonly failure: Accessor<Failure | null>;
+    /** The last failure of an app the page keeps loading until its server is back, else null. */
+    readonly wait: Accessor<Failure | null>;
     /** How the page shows the app, null before it opens. */
     readonly kind: Accessor<FrameKind | null>;
     /** How often the person asked to load the app again. */
@@ -134,6 +138,7 @@ export class Frame {
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
         readonly failure: (failure: Failure | null) => void;
+        readonly wait: (failure: Failure | null) => void;
         readonly kind: (kind: FrameKind | null) => void;
         readonly retries: (retries: number) => void;
         readonly isShown: (isShown: boolean) => void;
@@ -174,6 +179,8 @@ export class Frame {
     readonly #followed = new Map<string, () => void>();
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
+    /** The app's failures since it last showed, null before the page adopts the frame. */
+    #outage: Outage | null = null;
     /** The edge the focus enters the app at once it shows, none while nothing waits. */
     #entering: FrameEdge | null = null;
 
@@ -192,6 +199,7 @@ export class Frame {
         const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, frameSignal("sync"));
         const [size, setSize] = createSignal<number | null>(null, frameSignal("size"));
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
+        const [wait, setWait] = createSignal<Failure | null>(null, frameSignal("wait"));
         const [kind, setKind] = createSignal<FrameKind | null>(null, frameSignal("kind"));
         const [retries, setRetries] = createSignal(0, frameSignal("retries"));
         const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
@@ -202,6 +210,7 @@ export class Frame {
         this.sync = sync;
         this.size = size;
         this.failure = failure;
+        this.wait = wait;
         this.kind = kind;
         this.retries = retries;
         this.isShown = isShown;
@@ -213,6 +222,7 @@ export class Frame {
             sync: (next) => void setSync(next),
             size: (next) => void setSize(next),
             failure: (next) => void setFailure(next),
+            wait: (next) => void setWait(next),
             kind: (next) => void setKind(next),
             retries: (next) => void setRetries(next),
             isShown: (next) => void setShown(next),
@@ -306,8 +316,8 @@ export class Frame {
                 }),
             "toast.dismiss": ({ id }: { readonly id: string }) => this.#shell.dismiss(id),
             "content.show": () => {
-                // show the app, and log it
-                this.#set.isShown(true);
+                // show the app and log it
+                this.reveal();
                 log.info("destack.frame.shown", this.#attributes());
 
                 // enter the app at the edge the focus waits at
@@ -392,17 +402,41 @@ export class Frame {
         };
     }
 
-    /** Load a failed app again. */
+    /** Load a failed app again, waiting for its server anew. */
     retry(): void {
         if (untrack(this.failure) !== null) {
+            this.#outage?.reset();
+            this.#set.failure(null);
             this.#set.retries(untrack(this.retries) + 1);
         }
     }
 
+    /** Follow the app's failures on a clock, to tell passing ones from lasting ones. */
+    follow(clock: Pick<Clock, "now">): void {
+        this.#outage = new Outage(clock);
+    }
+
     /** Reset the failure and the kind before a new load. */
     reset(): void {
-        this.#set.failure(null);
+        // forget the failure, unless the page still waits for the server
+        if (untrack(this.wait) === null) {
+            this.#set.failure(null);
+        }
         this.#set.kind(null);
+    }
+
+    /** Mark the app as shown, its server back. */
+    reveal(): void {
+        // forget the wait and the failure
+        this.#outage?.reset();
+        this.#set.wait(null);
+        this.#set.failure(null);
+        this.#set.isShown(true);
+    }
+
+    /** Mark the app as hidden once its element takes it away or replaces it. */
+    hide(): void {
+        this.#set.isShown(false);
     }
 
     /** Set how the page shows the app. */
@@ -410,9 +444,32 @@ export class Frame {
         this.#set.kind(kind);
     }
 
-    /** Show and log why the frame shows no app, its failure reported where it happened. */
+    /** Show and log why the app shows nothing, waiting where it never showed. */
     fail(failure: Failure, log: Log): void {
-        this.#set.failure(failure);
+        this.#fail(failure, log, !untrack(this.isShown));
+    }
+
+    /** Show and log why the app did not open, waiting while its server may come back. */
+    lose(failure: Failure, log: Log): void {
+        this.#fail(failure, log, true);
+    }
+
+    /** Show and log a failure, or wait for a lost server where the frame may. */
+    #fail(failure: Failure, log: Log, isPatient: boolean): void {
+        // wait for a server that is down, which a stopped database of the page never is
+        const outage = this.#outage;
+        const isWaiting =
+            outage !== null &&
+            isPatient &&
+            Failure.isOutage(failure) &&
+            failure.reason !== "DATABASE_UNAVAILABLE";
+        this.#set.wait(isWaiting ? failure : null);
+
+        // show the failure at once, or once the wait lasts
+        outage?.fail();
+        this.#set.failure(isWaiting && !outage.isLasting ? null : failure);
+
+        // log it
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
@@ -704,6 +761,24 @@ export type FrameShown =
           readonly head: PageHead;
       };
 
+/** What a frame shows of an app. */
+export interface FrameSource {
+    /** The name of the app's installation, null for a view at a plain location. */
+    readonly installation: string | null;
+    /** The name of the app's panel, null for its routes. */
+    readonly panel: string | null;
+}
+
+/** A file the page loads for its mounted views. */
+interface FrameFile {
+    /** The link in the page's head. */
+    readonly link: HTMLLinkElement;
+    /** Settles once the file loads, or fails to. */
+    readonly loading: Promise<void>;
+    /** How many mounted views use it. */
+    users: number;
+}
+
 /** The frames a view shows its apps in, while each is on the page. */
 export class FrameRegistry {
     /** The frames, in the order they came. */
@@ -719,15 +794,27 @@ export class FrameRegistry {
     readonly #window: PageWindow;
     /** The mounted views resolved for this page, deduplicated by target URL. */
     readonly #mounts = new Map<string, Promise<FrameShown>>();
+    /** The files the page loads for its mounted views, by relation and address. */
+    readonly #files = new Map<string, FrameFile>();
+    /** What each frame shows. */
+    readonly #sources = new WeakMap<Frame, FrameSource>();
+    /** The clock the frames' failures run on, and the network their files load from. */
+    readonly #environment: Pick<Environment, "clock" | "network">;
 
     /** Create a registry without frames, forwarding the view's keybindings, previews and window. */
-    constructor(actions: ActionRegistry, preview: SettingPreview, pageWindow: PageWindow) {
+    constructor(
+        actions: ActionRegistry,
+        preview: SettingPreview,
+        pageWindow: PageWindow,
+        environment: Pick<Environment, "clock" | "network">,
+    ) {
         // start without frames, with the view's previews and window
         const [frames, setFrames] = createSignal<readonly Frame[]>([], { ownedWrite: true });
         this.frames = frames;
         this.#change = (change) => void setFrames(change);
         this.#preview = preview;
         this.#window = pageWindow;
+        this.#environment = environment;
 
         // read the view's keybindings once for every frame, while it has one
         this.#keybindings = createMemo(
@@ -741,7 +828,11 @@ export class FrameRegistry {
     }
 
     /** Add a frame until the signal aborts, forwarding it the view's keybindings and previews. */
-    adopt(frame: Frame, signal: AbortSignal): void {
+    adopt(frame: Frame, source: FrameSource, signal: AbortSignal): void {
+        // know what it shows, and follow its failures
+        this.#sources.set(frame, source);
+        frame.follow(this.#environment.clock);
+
         // forward the keybindings as they change
         createEffect(this.#keybindings, {
             effect: (keybindings) => frame.forward(keybindings),
@@ -770,6 +861,134 @@ export class FrameRegistry {
             () => this.#change((frames) => frames.filter((each) => each !== frame)),
             { once: true },
         );
+    }
+
+    /** Report whether a frame shows a panel of an app whose routes all wait hidden or failed. */
+    isBesideFailure(panel: Frame): boolean {
+        // leave a frame that shows no panel
+        const shown = this.#sources.get(panel);
+        if (shown === undefined || shown.panel === null) {
+            return false;
+        }
+
+        // find the frames showing the app's routes
+        const routes = this.frames().filter((frame) => {
+            const source = this.#sources.get(frame);
+
+            return source?.installation === shown.installation && source.panel === null;
+        });
+
+        return (
+            routes.length > 0 &&
+            routes.every(
+                (frame) => frame.failure() !== null || (frame.wait() !== null && !frame.isShown()),
+            )
+        );
+    }
+
+    /** Load a file of a mounted view, linked in the page until every signal asking aborts. */
+    async load(
+        relation: "stylesheet" | "modulepreload",
+        address: string,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // skip a stylesheet the page came with, whose rules every origin serves alike
+        signal.throwIfAborted();
+        const { href, pathname } = new URL(address, document.baseURI);
+        const isStylesheet = relation === "stylesheet";
+        const key = `${relation} ${isStylesheet ? pathname : href}`;
+        if (isStylesheet && !this.#files.has(key) && FrameRegistry.#isStyled(pathname)) {
+            return;
+        }
+
+        // share the link of a file the page loads already
+        const file = this.#files.get(key) ?? this.#link(relation, href, key);
+        this.#files.set(key, file);
+
+        // remove the link once the last view using it goes
+        file.users += 1;
+        signal.addEventListener(
+            "abort",
+            () => {
+                file.users -= 1;
+                if (file.users === 0) {
+                    this.#unlink(key, file);
+                }
+            },
+            { once: true },
+        );
+        await file.loading;
+    }
+
+    /** Report whether the page links a stylesheet of a path, on any origin. */
+    static #isStyled(pathname: string): boolean {
+        const links = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
+
+        return links.some((link) => new URL(link.href, document.baseURI).pathname === pathname);
+    }
+
+    /** Link a file in the page, with CORS as the page reads the rules of an app's origin. */
+    #link(relation: "stylesheet" | "modulepreload", href: string, key: string): FrameFile {
+        // link it
+        const link = Object.assign(document.createElement("link"), {
+            rel: relation,
+            crossOrigin: "anonymous",
+            href,
+        });
+        const linked = Promise.withResolvers<void>();
+        link.addEventListener("load", () => linked.resolve(), { once: true });
+        link.addEventListener(
+            "error",
+            () => linked.reject(ViewError.of("MODULE_UNREACHABLE", `could not load '${href}'`)),
+            { once: true },
+        );
+        document.head.append(link);
+
+        // fetch a lost module, as WebKit remembers the loss until the browser quits
+        const isModule = relation === "modulepreload";
+        const loaded = isModule
+            ? linked.promise.catch(async () => await this.#fetch(href))
+            : linked.promise;
+
+        // forget a failed file for the next try
+        const loading = loaded.catch((error: unknown) => {
+            this.#unlink(key, file);
+            throw error;
+        });
+        const file: FrameFile = { link, loading, users: 0 };
+
+        return file;
+    }
+
+    /** Fetch a module into the browser's cache for its import. */
+    async #fetch(href: string): Promise<void> {
+        // read the whole file, as an import reuses only a whole one
+        const response = await this.#environment.network
+            .fetch(new Request(href))
+            .then(async (answer) => {
+                await answer.arrayBuffer();
+
+                return answer;
+            })
+            .catch((cause: unknown) => {
+                throw ViewError.of("MODULE_UNREACHABLE", `could not load '${href}'`, { cause });
+            });
+
+        // refuse a file the server lacks
+        if (!response.ok) {
+            throw ViewError.of(
+                "MODULE_UNREACHABLE",
+                `could not load '${href}': its server answered '${response.status}'`,
+            );
+        }
+    }
+
+    /** Remove a file's link from the page, unless a later one took its place. */
+    #unlink(key: string, file: FrameFile): void {
+        file.link.remove();
+        if (this.#files.get(key) === file) {
+            this.#files.delete(key);
+        }
     }
 
     /** Deduplicate a mounted view's token exchange and head lookup by key. */

@@ -7,7 +7,7 @@ import { present } from "@destack/schema";
 import { useFrame } from "../frame/context.ts";
 import { contentOr } from "../render/index.ts";
 import { PanelFavorites } from "./favorite.tsx";
-import { PanelMenuLayouts, PanelMenuListing, PanelMenuPhase } from "./listing.tsx";
+import { PanelMenuListing, PanelMenuPhase } from "./listing.tsx";
 import { PanelMenuSortable } from "./sortable.tsx";
 import {
     PanelContent,
@@ -50,13 +50,7 @@ export function PanelNavigation(properties: {
                     <>
                         <PanelFavorites />
                         <PanelListings>
-                            <For each={types}>
-                                {(type) => (
-                                    <PanelMenuListing type={type}>
-                                        <PanelMenuLayouts />
-                                    </PanelMenuListing>
-                                )}
-                            </For>
+                            <For each={types}>{(type) => <PanelMenuListing type={type} />}</For>
                         </PanelListings>
                     </>
                 ))}

@@ -27,6 +27,7 @@
         "tests/fixture/journal",
         "tests/fixture/mention",
         "tests/fixture/regional",
-        "tests/fixture/start"
+        "tests/fixture/start",
+        "tests/fixture/sticker"
     ]
 }

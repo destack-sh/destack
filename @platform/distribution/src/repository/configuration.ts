@@ -1,8 +1,11 @@
 import type { Environment } from "@destack/environment";
 import { Install } from "@destack/update";
-import { Metadata, MetadataKind, type Root } from "@tufjs/models";
+import { Metadata, MetadataKind, type Root, type TargetFile } from "@tufjs/models";
 import { TrustedRoot } from "@destack/update/publish";
 import { RELEASE_ROOT } from "@destack/update/release";
+
+/** How long downloading one published target may take, in milliseconds. */
+const DOWNLOAD_TIMEOUT_MILLISECONDS = 120_000;
 
 /** The host names of loopback rehearsal servers, which may serve plain HTTP. */
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -43,6 +46,26 @@ export class RepositoryConfiguration {
         TrustedRoot.authenticate(root);
 
         return root;
+    }
+
+    /** Download a published target, whose bytes the caller verifies. */
+    async download(target: TargetFile, environment: Environment): Promise<Response> {
+        // address it by its digest
+        const path = `${target.hashes["sha256"]}.${target.path}`;
+        const response = await environment.network.fetch(
+            new Request(new URL(`targets/${path}`, this.url), {
+                redirect: "error",
+                signal: environment.clock.timeout(DOWNLOAD_TIMEOUT_MILLISECONDS),
+            }),
+        );
+
+        // refuse an answer without its bytes
+        if (!response.ok || !response.body) {
+            await response.body?.cancel();
+            throw new Error(`cannot read published target '${path}': ${response.status}`);
+        }
+
+        return response;
     }
 
     /** Report whether a URL is HTTPS, or loopback HTTP, without credentials, query or fragment. */

@@ -39,6 +39,7 @@ import type { TemplateBuilderMap } from "../trait/templated.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
 import type { SuspensionFieldMap } from "../trait/suspendable.ts";
+import type { SnoozeFieldMap } from "../trait/snoozable.ts";
 import type { VerificationFieldMap } from "../trait/verifiable.ts";
 import {
     controlled,
@@ -142,6 +143,7 @@ export type ObjectFields<
     ParentFieldMap<Identity, TraitOf<Traits, "nested">> &
     DeletionFieldMap<TraitOf<Traits, "trashable">> &
     VerificationFieldMap<TraitOf<Traits, "verifiable">> &
+    SnoozeFieldMap<TraitOf<Traits, "snoozable">> &
     SuspensionFieldMap<TraitOf<Traits, "suspendable">> &
     (TraitOf<Traits, "controlled"> extends ControlledDefinition ? DeletionFields : {});
 

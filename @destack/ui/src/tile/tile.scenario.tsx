@@ -1,14 +1,13 @@
 import { defineScenario } from "@destack/scenario";
-import { Cluster } from "../cluster/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Tile, TileMedia, TileTitle } from "./tile.tsx";
+import { Tile, TileGroup, TileMedia, TileTitle } from "./tile.tsx";
 
-/** A space's apps as tiles in their hues, one with a title longer than its tile. */
+/** A space's apps as tiles in their hues, one with a long title and one with a logo. */
 export const tileApps = defineScenario({
     of: Tile,
     name: "apps",
     render: () => (
-        <Cluster space="2" align="start">
+        <TileGroup>
             <Tile href="#tasks">
                 <TileMedia color="blue">
                     <Icon icon="app/tasks" />
@@ -21,7 +20,19 @@ export const tileApps = defineScenario({
                 </TileMedia>
                 <TileTitle>Meeting notes and minutes</TileTitle>
             </Tile>
-        </Cluster>
+            <Tile href="#google">
+                <TileMedia color="blue" icon={{ icon: "logo/google" }}>
+                    <Icon icon="logo/google" />
+                </TileMedia>
+                <TileTitle>Google</TileTitle>
+            </Tile>
+            <Tile href="#icalendar">
+                <TileMedia color="red" icon={{ icon: "file" }}>
+                    <Icon icon="file" />
+                </TileMedia>
+                <TileTitle>iCalendar</TileTitle>
+            </Tile>
+        </TileGroup>
     ),
     when: [],
 });

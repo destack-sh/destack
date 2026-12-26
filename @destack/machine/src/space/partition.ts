@@ -212,6 +212,8 @@ export interface InstallationBuild {
     readonly image: Digest;
     /** The declarations of the build the machine runs. */
     readonly declarations: graph.Declaration[];
+    /** The build served before, which serves while this one is refused. */
+    readonly previous: InstallationBuild | undefined;
 }
 
 /** One run of an installation within a start: its id, load, server or isolate and connections. */
@@ -270,6 +272,13 @@ export interface SpacePartitionStart {
     readonly cursors: readonly ((store: ObjectStore) => Cursor)[];
     /** The installations a primary serves, from the machine's builds. */
     installed: readonly InstallationBuild[];
+    /** The store's refusals of the last installed set, absent once a build failed to start. */
+    refused:
+        | {
+              readonly keys: ReadonlySet<string>;
+              readonly refusals: ReadonlyMap<Identifier<"installation">, Serving["refusal"]>;
+          }
+        | undefined;
     /** The primary's installation rows, with or without a build. */
     readonly rows: readonly Installation[];
     /** The installations that failed to open, with why. */
@@ -525,6 +534,7 @@ export class SpacePartition {
                           ]
                         : [],
                     installed,
+                    refused: undefined,
                     rows,
                     failed,
                     bootstrap: await SpacePartition.#bootstrap(machine),
@@ -633,6 +643,11 @@ export class SpacePartition {
                 // prepare the start, then serve the store and route the installations' calls through the gateway
                 const start = await this.prepare(context);
                 try {
+                    // take the build served before in place of one refused before this start
+                    start.installed = start.installed.map((each) =>
+                        Installation.isRefused(each.installation) ? (each.previous ?? each) : each,
+                    );
+
                     // start the installations whose builds the machine stores
                     const { servers, handlerClients, serving } = await this.#servers(
                         start.installed,
@@ -967,52 +982,53 @@ export class SpacePartition {
         );
     }
 
-    /** Read the image a package's installation runs, else its linked or selected release's. */
+    /** Read the image a package runs: the deployed one, else its linked release's. */
+    async running(
+        snapshot: Pick<Snapshot, "read">,
+        packageId: PackageId,
+        installed: Installation | undefined,
+    ): Promise<Digest | undefined> {
+        // read the release the machine carries for one following the distribution
+        const deployed = installed === undefined ? null : Installation.revision(installed);
+        if (installed !== undefined && deployed !== null) {
+            return new InstallationTarget(installed, this).isDistribution
+                ? this.machine.cache.require(packageId).image
+                : (await InstallationRevision.build(snapshot, deployed.id)).image;
+        }
+
+        return this.machine.distribution.builtins.get(packageId)?.image;
+    }
+
+    /** Read the image a package runs, else the one its installation targets or selects. */
     async image(
         snapshot: Pick<Snapshot, "read">,
         scope: Identifier<"space">,
         packageId: PackageId,
         installationId: Identifier<"installation"> | undefined,
     ): Promise<Digest | undefined> {
-        // read the package's installations in the scope, refusing several unless one is named
-        const installed = await snapshot.read(installation.table).findMany({
-            where: {
-                scope,
-                packageId,
-                ...(installationId === undefined ? {} : { id: installationId }),
-            },
-        });
-        const [found] = installed;
-        const linked = this.machine.distribution.builtins.get(packageId);
-        const target = found === undefined ? undefined : new InstallationTarget(found, this);
-        if (installed.length > 1) {
-            throw InstallationError.of(
-                "TARGET_BLOCKED",
-                "cannot pick an installation: several installations in this space follow builds of this package",
-            );
+        // read the image it runs, none for a package the space neither installs nor links
+        const found = await this.#installed(snapshot, scope, packageId, installationId);
+        const running = await this.running(snapshot, packageId, found);
+        if (found === undefined) {
+            return running;
         }
-        // answer none for a package the space neither installs nor links
-        else if (installed.length === 0 && linked === undefined) {
-            return undefined;
-        }
+        const target = new InstallationTarget(found, this);
+
         // read the release the machine carries for one following the distribution
-        else if (target?.isDistribution === true) {
+        if (target.isDistribution) {
             return this.machine.cache.require(packageId).image;
         }
-        // read the revision's image
-        else if (found !== undefined && found.desired !== null) {
+        // read the image of the revision it targets before its first deploy
+        else if (Installation.revision(found) === null && found.desired !== null) {
             return (await InstallationRevision.build(snapshot, found.desired.id)).image;
         }
-        // read the release the machine links, which runs until a revision replaces it
-        else if (linked !== undefined) {
-            return linked.image;
+        // read the image it runs, or the linked release until a revision replaces it
+        else if (running !== undefined) {
+            return running;
         }
         // resolve a planned installation's release or channel, none while it is unpublished
-        else if (
-            target !== undefined &&
-            (target.row.source.kind === "release" || target.row.source.kind === "channel")
-        ) {
-            const resolved = await target.resolve(snapshot);
+        else if (found.source.kind === "release" || found.source.kind === "channel") {
+            const { target: resolved } = await target.resolve(snapshot);
             const release = await resolved?.release(snapshot);
 
             return release?.image;
@@ -1023,6 +1039,31 @@ export class SpacePartition {
             "INSTALLATION_NOT_FOUND",
             "installation in this space following a build of this package not found",
         );
+    }
+
+    /** Read a package's one installation in a scope, refusing several unless one is named. */
+    async #installed(
+        snapshot: Pick<Snapshot, "read">,
+        scope: Identifier<"space">,
+        packageId: PackageId,
+        installationId: Identifier<"installation"> | undefined,
+    ): Promise<Installation | undefined> {
+        // read the package's installations
+        const installed = await snapshot.read(installation.table).findMany({
+            where: {
+                scope,
+                packageId,
+                ...(installationId === undefined ? {} : { id: installationId }),
+            },
+        });
+        if (installed.length > 1) {
+            throw InstallationError.of(
+                "TARGET_BLOCKED",
+                "cannot pick an installation: several installations in this space follow builds of this package",
+            );
+        }
+
+        return installed[0];
     }
 
     /** Read the build a package's installation runs, else its linked or selected release. */
@@ -1045,11 +1086,13 @@ export class SpacePartition {
         imports: Readonly<Record<string, RunImport>>,
     ): Promise<JsonValue> {
         // find the package's build, refusing one the space does not run
-        const image = await this.image(this.database.snapshot(), this.id, packageId, undefined);
+        const snapshot = this.database.snapshot();
+        const installed = await this.#installed(snapshot, this.id, packageId, undefined);
+        const image = await this.running(snapshot, packageId, installed);
         if (image === undefined) {
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
-                `installation of package '${packageId}' in this space not found`,
+                `running installation of package '${packageId}' in this space not found`,
             );
         }
 
@@ -1215,7 +1258,7 @@ export class SpacePartition {
         return this.#inFlight === 0 && !this.volume.sockets.hasOpen(this.id);
     }
 
-    /** Report an installation serving nothing, once per failure. */
+    /** Report a build the space cannot serve, once per failure. */
     #reportFailed(
         row: Pick<Installation, "id" | "name">,
         description:
@@ -1237,7 +1280,7 @@ export class SpacePartition {
             import.meta.destack.package,
             this.machine.environment.telemetry,
         ).captureException(
-            new Error(`installation '${name}' serves nothing: ${description}`, { cause: error }),
+            new Error(`cannot serve installation '${name}': ${description}`, { cause: error }),
             { isEscaped: true },
         );
     }
@@ -1613,11 +1656,13 @@ export class SpacePartition {
         return new Map(waiting.map((row) => [row.id, row.packageId]));
     }
 
-    /** List the installations a start serves, leaving out the failed ones. */
+    /** List the installations a start serves, leaving out the refused ones. */
     static #started(
         serving: ReadonlyMap<Identifier<"installation">, Serving>,
     ): ReadonlySet<Identifier<"installation">> {
-        return new Set([...serving].flatMap(([id, each]) => ("revisionId" in each ? [id] : [])));
+        return new Set(
+            [...serving].flatMap(([id, { revisionId }]) => (revisionId === null ? [] : [id])),
+        );
     }
 
     /** Report whether an image is the distribution's, run in the space's own process. */
@@ -1737,7 +1782,7 @@ export class SpacePartition {
             );
         const rest = await Promise.all(indexes.filter((index) => !isNewClient(index)).map(runAt));
 
-        // serve the rest with the new handler clients' earlier runs, the new ones pending
+        // serve the rest with the earlier runs of the failed and new ones, the new ones pending
         const newClients = indexes.filter((index) => isNewClient(index));
         if (newClients.length > 0) {
             const pending = new Set(
@@ -1746,8 +1791,13 @@ export class SpacePartition {
                         present(installed[index], "the installation's build").installation.id,
                 ),
             );
-            const previous = [...earlier.values()].filter((each) =>
-                pending.has(each.installationId),
+            const failed = new Set(
+                rest.flatMap(([, { entry, outcome }]) =>
+                    outcome.kind === "failed" ? [entry.installation.id] : [],
+                ),
+            );
+            const previous = [...earlier.values()].filter(({ installationId }) =>
+                pending.union(failed).has(installationId),
             );
             const current = SpacePartition.#collect([
                 ...rest.map(([, result]) => result),
@@ -1766,32 +1816,52 @@ export class SpacePartition {
 
         // collect the started servers and handler clients in installation order
         const { servers, handlerClients } = SpacePartition.#collect(started);
-        const runs = new Map<string, InstallationRun>();
+        const runs = new Map(earlier);
         const serving = new Map<Identifier<"installation">, Serving>();
         for (const { entry, key, connections, load, outcome } of started) {
-            runs.set(key, { installationId: entry.installation.id, connections, load, outcome });
-
-            // serve each installation in its store or its isolate, else record why it failed
+            // close the connections of a failed run started again
             const { id: installationId } = entry.installation;
-            if (outcome.kind === "failed") {
-                serving.set(installationId, {
-                    reason: outcome.reason,
-                    message: Failure.of(outcome.error).message,
-                });
-            } else {
-                serving.set(installationId, { revisionId: entry.revisionId });
-                this.#failed.delete(installationId);
-            }
-        }
-        // close the connections of the runs no longer reused
-        for (const [key, previous] of earlier) {
-            if (runs.get(key)?.connections !== previous.connections) {
+            const previous = runs.get(key);
+            if (previous !== undefined && previous.connections !== connections) {
                 previous.connections.dispose();
             }
+            runs.set(key, { installationId, connections, load, outcome });
+
+            // serve each installation in its store or its isolate, else record why it failed
+            serving.set(
+                installationId,
+                outcome.kind === "failed"
+                    ? {
+                          revisionId: null,
+                          refusal: {
+                              reason: outcome.reason,
+                              message: Failure.of(outcome.error).message,
+                          },
+                      }
+                    : { revisionId: entry.revisionId, refusal: null },
+            );
         }
         this.#runs = { start, runs };
 
         return { servers, handlerClients, serving };
+    }
+
+    /** Close the runs of a start that its installed set no longer needs. */
+    #closeRuns(start: SpacePartitionStart): void {
+        // keep the runs of the installed set
+        const keys = SpacePartition.#keys(start.installed);
+        const runs = new Map<string, InstallationRun>();
+        for (const [key, run] of this.#runs?.runs ?? []) {
+            // keep a run in the set
+            if (keys.has(key)) {
+                runs.set(key, run);
+            }
+            // close another
+            else {
+                run.connections.dispose();
+            }
+        }
+        this.#runs = { start, runs };
     }
 
     /** Split started installations into the store's servers and the handler clients, in order. */
@@ -1993,32 +2063,14 @@ export class SpacePartition {
         },
         signal: AbortSignal,
     ): Promise<readonly Installation[]> {
-        // load the set's servers, reusing this start's, and hand them to the store once the served set changes
+        // wait for the store, as installations read settings along its chain
         const start = this.#current();
         const store = await start.store.promise;
-        const before = this.#runs?.start === start ? this.#serving() : undefined;
-
-        // wait for the store, as installations read settings along its chain
         await store.ready(signal);
         const { scope } = this.machine;
-        const { servers, handlerClients, serving } = await scope.span(
-            "destack.space.serve.load",
-            {},
-            () =>
-                this.#servers(installed, start, (first, firstIsolates, started) => {
-                    // serve the first servers, the other installations' types waiting meanwhile
-                    store.setPending(SpacePartition.#pending(rows, started));
-                    start.context.serve(store.apply(this.#storeServers(first), firstIsolates));
-                }),
-        );
-        const after = this.#serving();
-        if (before === undefined || before.symmetricDifference(after).size > 0) {
-            await scope.span("destack.space.serve.apply", {}, async () => {
-                start.context.serve(store.apply(this.#storeServers(servers), handlerClients));
-            });
-        }
 
-        // wait for the live installations it does not serve
+        // serve the set, and wait for the live installations it leaves out
+        const { served, serving } = await this.#serveBuilds(installed, rows, start);
         store.setPending(SpacePartition.#pending(rows, SpacePartition.#started(serving)));
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
@@ -2032,27 +2084,30 @@ export class SpacePartition {
             ),
         );
 
-        // record what the start serves of each installation, the ones its store leaves out with why
-        const left = [
-            ...store.refused.map((each) => ({ ...each, reason: "Refused" as const })),
-            ...store.waiting.map((each) => ({ ...each, reason: "WaitingForTypes" as const })),
-        ];
+        // fail an installation whose bound build refused to open
         const outcomes = new Map(serving);
-        for (const each of left) {
-            outcomes.set(each.installation, { reason: each.reason, message: each.error.message });
-        }
-
-        // fail an installation whose build refused to open
         for (const [id, error] of failed) {
-            if (!outcomes.has(id)) {
-                const row = present(
-                    rows.find((each) => each.id === id),
-                    `the installation ${id}`,
-                );
+            const row = present(
+                rows.find((each) => each.id === id),
+                `the installation ${id}`,
+            );
+            const revisionId = outcomes.get(id)?.revisionId ?? null;
+            const isServed = revisionId !== null && revisionId === row.desired?.id;
+            if (revisionId === null || (Installation.isBound(row) && !isServed)) {
                 this.#reportFailed(row, "its build did not open", error);
-                outcomes.set(id, { reason: "LoadFailed", message: Failure.of(error).message });
+                const { message } = Failure.of(error);
+                outcomes.set(id, { revisionId, refusal: { reason: "LoadFailed", message } });
             }
         }
+
+        // forget the last failure of each installation that starts
+        for (const [id, outcome] of outcomes) {
+            if (hasStarted(outcome)) {
+                this.#failed.delete(id);
+            }
+        }
+
+        // record what the start serves of each installation
         const refusals = Installation.refusals(followed, outcomes);
         const recorded = await scope.span("destack.space.serve.record", {}, () =>
             Installation.serve(store, this.id, followed, outcomes, signal),
@@ -2063,25 +2118,129 @@ export class SpacePartition {
             import.meta.destack.package,
             this.machine.environment.telemetry,
         );
-        for (const each of store.refused) {
-            const refusal = refusals.get(each.installation);
-            if (refusal !== undefined) {
+        for (const [id, refusal] of refusals) {
+            if (outcomes.get(id)?.refusal?.reason === "Refused") {
                 telemetry.captureException(refusal, { isEscaped: true });
             }
         }
 
-        // record the set the start serves
-        start.installed = installed;
+        // record the set the start serves, and close the other runs
+        start.installed = served;
+        this.#closeRuns(start);
 
         return recorded;
     }
 
-    /** List the keys of the installations this start serves. */
-    #serving(): Set<string> {
+    /** Serve a set of builds, each refused one replaced by the build served before. */
+    async #serveBuilds(
+        installed: readonly InstallationBuild[],
+        rows: readonly Installation[],
+        start: SpacePartitionStart,
+    ): Promise<{
+        readonly served: readonly InstallationBuild[];
+        readonly serving: ReadonlyMap<Identifier<"installation">, Serving>;
+    }> {
+        // take the refusals of an unchanged set
+        const keys = SpacePartition.#keys(installed);
+        const isUnchanged = start.refused?.keys.symmetricDifference(keys).size === 0;
+        const refusals = new Map(isUnchanged ? start.refused?.refusals : []);
+
+        // try every other build, then the ones served before in place of the refused ones
+        let served = installed.map((each) =>
+            refusals.has(each.installation.id) ? (each.previous ?? each) : each,
+        );
+        let applied = await this.#applyBuilds(served, this.#serving(start.installed), rows, start);
+        let refused = served.filter((each) => isReplaceable(each, applied.serving));
+        while (refused.length > 0) {
+            // note why each build is refused
+            for (const { installation: row } of refused) {
+                refusals.set(row.id, applied.serving.get(row.id)?.refusal ?? null);
+            }
+
+            // serve the ones before in their place
+            const left = new Set(refused);
+            served = served.map((each) => (left.has(each) ? (each.previous ?? each) : each));
+            applied = await this.#applyBuilds(served, applied.keys, rows, start);
+            const { serving } = applied;
+            refused = served.filter((each) => isReplaceable(each, serving));
+        }
+
+        // answer why each replaced build is refused beside the one serving
+        const serving = new Map(
+            [...applied.serving].map(([id, each]) => [
+                id,
+                { ...each, refusal: refusals.get(id) ?? each.refusal },
+            ]),
+        );
+
+        // remember the refusals of a set whose builds all start
+        const isStarted = [...serving.values()].every(hasStarted);
+        start.refused = isStarted ? { keys, refusals } : undefined;
+
+        return { served, serving };
+    }
+
+    /** Start a set of builds and apply a changed set to the store, answering what serves. */
+    async #applyBuilds(
+        builds: readonly InstallationBuild[],
+        applied: ReadonlySet<string> | undefined,
+        rows: readonly Installation[],
+        start: SpacePartitionStart,
+    ): Promise<{
+        readonly keys: ReadonlySet<string> | undefined;
+        readonly serving: ReadonlyMap<Identifier<"installation">, Serving>;
+    }> {
+        // start the builds, the other installations' types waiting while new isolates start
+        const { scope } = this.machine;
+        const store = await start.store.promise;
+        let earlier = applied;
+        const { servers, handlerClients, serving } = await scope.span(
+            "destack.space.serve.load",
+            {},
+            () =>
+                this.#servers(builds, start, (first, firstIsolates, started) => {
+                    store.setPending(SpacePartition.#pending(rows, started));
+                    start.context.serve(store.apply(this.#storeServers(first), firstIsolates));
+                    earlier = undefined;
+                }),
+        );
+
+        // leave the store while a build that failed to start has one served before
+        if (builds.some((each) => isReplaceable(each, serving))) {
+            return { keys: earlier, serving };
+        }
+
+        // hand a changed set to the store
+        const keys = this.#serving(builds);
+        if (earlier === undefined || earlier.symmetricDifference(keys).size > 0) {
+            await scope.span("destack.space.serve.apply", {}, async () => {
+                start.context.serve(store.apply(this.#storeServers(servers), handlerClients));
+            });
+        }
+
+        // answer the ones its store leaves out with why
+        const left = [
+            ...store.refused.map((each) => ({ ...each, reason: "Refused" as const })),
+            ...store.waiting.map((each) => ({ ...each, reason: "WaitingForTypes" as const })),
+        ];
+        const outcomes = new Map(serving);
+        for (const { installation: id, reason, error } of left) {
+            outcomes.set(id, { revisionId: null, refusal: { reason, message: error.message } });
+        }
+
+        return { keys, serving: outcomes };
+    }
+
+    /** List the keys of an installed set's runs that started. */
+    #serving(installed: readonly InstallationBuild[]): Set<string> {
         const runs = this.#runs?.runs ?? new Map<string, InstallationRun>();
 
         return new Set(
-            [...runs].flatMap(([key, run]) => (run.outcome.kind === "failed" ? [] : [key])),
+            [...SpacePartition.#keys(installed)].filter((key) => {
+                const kind = runs.get(key)?.outcome.kind;
+
+                return kind !== undefined && kind !== "failed";
+            }),
         );
     }
 
@@ -2178,11 +2337,15 @@ export class SpacePartition {
         );
 
         // select each one whose revision binds its own resources, since servers open them at start and read secrets on use
-        const installed = served.flat().flatMap(({ installation: entry, revisionId }) => {
+        const buildOf = (
+            entry: Installation,
+            revisionId: Identifier<"installation-revision">,
+            previous: InstallationBuild | undefined,
+        ): InstallationBuild | undefined => {
             // read the served revision's build and declarations, leaving out one whose build is absent
             const opened = declared.get(revisionId);
             if (opened === undefined) {
-                return [];
+                return undefined;
             }
             const { image, declarations } = opened;
 
@@ -2199,10 +2362,32 @@ export class SpacePartition {
                         ),
                 );
 
-            return hasBindings ? [{ installation: entry, revisionId, image, declarations }] : [];
+            return hasBindings
+                ? { installation: entry, revisionId, image, declarations, previous }
+                : undefined;
+        };
+        const installed = served.flat().flatMap(({ installation: entry, revisionId }) => {
+            // keep the build served before beside a new one
+            const { current } = entry;
+            const previous =
+                current === null || current.id === revisionId
+                    ? undefined
+                    : buildOf(entry, current.id, undefined);
+            const built = buildOf(entry, revisionId, previous);
+
+            return built === undefined ? [] : [built];
         });
 
         return { rows: installations, installed, failed };
+    }
+
+    /** Key the runs of an installed set. */
+    static #keys(installed: readonly InstallationBuild[]): ReadonlySet<string> {
+        return new Set(
+            installed.map(({ installation: row, revisionId, image }) =>
+                SpacePartition.#key(row.id, revisionId, image),
+            ),
+        );
     }
 
     /** Key an installation's server by its installation, revision and image. */
@@ -2347,7 +2532,7 @@ export class SpacePartition {
         isGrantRequired: boolean,
         signal: AbortSignal,
     ): Promise<void> {
-        // wait for the applied revision and for the replica of the grant its space gives it
+        // wait for the revision, applied or served before, and for the replica of its space's grant
         const parties = {
             delegator: principal.space.reference(Scope.universe.id, target.scope),
             delegate: principal.installation.reference(target.scope, target.id),
@@ -2361,7 +2546,8 @@ export class SpacePartition {
                     .read(installation.table)
                     .findMany({ where: { id: target.id } });
                 const isApplied =
-                    row !== undefined && Installation.revision(row)?.id === revisionId;
+                    row !== undefined &&
+                    [Installation.revision(row)?.id, row.current?.id].includes(revisionId);
                 const isGranted =
                     !isGrantRequired ||
                     (await Grant.find(snapshot, parties, this.machine.environment.clock.now())) !==
@@ -2702,7 +2888,7 @@ export class SpacePartition {
         const named = row;
         const network = new SpaceNetwork(this.machine.environment.network).for(
             named.name,
-            Installation.sandbox(description),
+            PackageDescription.sandbox(description),
         );
         const { clock, scheduler, random, crypto, compression, telemetry, locale, timeZone } =
             machine.environment;
@@ -2955,7 +3141,9 @@ export class SpacePartition {
         unavailable: readonly Digest[],
     ): Promise<void> {
         // read the images it runs, and those open pages may run
-        const images = installed.map((each) => each.image);
+        const images = installed.flatMap((each) =>
+            each.previous === undefined ? [each.image] : [each.image, each.previous.image],
+        );
         const revisions = await this.revisions();
         const ran = revisions.map((each) => each.image);
         await this.machine.cache.retain(this.id, [...images, ...unavailable, ...ran]);
@@ -3537,3 +3725,16 @@ export const spaceWorkload = defineWorkload({
     name: "machine",
     start: (context) => machineSpace.get(context.resources).serve(context),
 });
+
+/** Report whether a build is refused and has one served before. */
+function isReplaceable(
+    built: InstallationBuild,
+    serving: ReadonlyMap<Identifier<"installation">, Serving>,
+): boolean {
+    return built.previous !== undefined && serving.get(built.installation.id)?.revisionId === null;
+}
+
+/** Report whether a space's build of an installation started, served or refused by the store. */
+function hasStarted({ refusal }: Serving): boolean {
+    return refusal?.reason !== "LoadFailed" && refusal?.reason !== "StartFailed";
+}

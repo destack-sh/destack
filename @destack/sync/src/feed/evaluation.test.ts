@@ -5,8 +5,7 @@ import { type Audience, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
 import type { Page, RowChange } from "../query/page.ts";
-import { ConditionAudience } from "./test/audience.ts";
-import { SimulatedClock } from "@destack/environment/simulation";
+import { ConditionAudience, TimedAudience } from "./test/audience.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** An audience deciding by some conditions, then by others once it decides again. */
@@ -68,6 +67,11 @@ class SwitchingAudience implements Audience {
         return undefined;
     }
 
+    /** Decide the same after every position. */
+    async next(): Promise<number | undefined> {
+        return undefined;
+    }
+
     /** Decide by the next conditions. */
     async refresh(): Promise<void> {
         this.#current = this.#next;
@@ -79,82 +83,11 @@ class SwitchingAudience implements Audience {
     }
 }
 
-/** An audience seeing open notes until a moment and done notes once deciding after it. */
-class TimedAudience implements Audience {
-    /** List the tables whose changes decide visibility: none. */
-    watches(): readonly Watch[] {
-        return [];
-    }
-    /** The name of the audience. */
-    readonly key = "timed";
-    /** The clock telling the time. */
-    readonly #clock: SimulatedClock;
-    /** The moment the audience sees done notes from. */
-    readonly #moment: number;
-    /** The conditions deciding before the moment. */
-    readonly #before = new ConditionAudience(new Map([[note, { title: "Open" }]]));
-    /** The conditions deciding from the moment on. */
-    readonly #after = new ConditionAudience(new Map([[note, { title: "Done" }]]));
-    /** The conditions decided last. */
-    #current: ConditionAudience;
-
-    /** Decide by a clock with a moment the decisions change at. */
-    constructor(clock: SimulatedClock, moment: number) {
-        this.#clock = clock;
-        this.#moment = moment;
-        this.#current = this.#decided();
-    }
-
-    /** Match the candidates of a table's visible rows as of now. */
-    candidates(table: Table, extent: "some" | "all") {
-        return this.#current.candidates(table, extent);
-    }
-
-    /** Match exactly the visible rows of a table as of now. */
-    readable(table: Table) {
-        return this.#current.readable(table);
-    }
-
-    /** Show the rows visible now. */
-    visible(table: Table, rows: readonly Row[]) {
-        return this.#current.visible(table, rows);
-    }
-
-    /** List no concealed columns. */
-    concealable(): readonly string[] {
-        return [];
-    }
-
-    /** List no guards, as nothing is concealed. */
-    guards(): readonly string[] {
-        return [];
-    }
-
-    /** Conceal nothing. */
-    async conceals(_table: Table, rows: readonly Row[]): Promise<readonly (readonly string[])[]> {
-        return rows.map(() => []);
-    }
-
-    /** Read the moment the decisions change, absent once decided after it. */
-    async until(): Promise<number | undefined> {
-        return this.#current === this.#before ? this.#moment : undefined;
-    }
-
-    /** Decide as of now. */
-    async refresh(): Promise<void> {
-        this.#current = this.#decided();
-    }
-
-    /** Keep the access and the decisions on every change. */
-    async invalidates(_changes: readonly Change[]): Promise<Invalidation> {
-        return Invalidation.none;
-    }
-
-    /** Read the conditions deciding as of now. */
-    #decided(): ConditionAudience {
-        return this.#clock.now() < this.#moment ? this.#before : this.#after;
-    }
-}
+/** The conditions of a moment that shows the open notes, then the done ones. */
+const OPEN_THEN_DONE = [
+    new ConditionAudience(new Map([[note, { title: "Open" }]])),
+    new ConditionAudience(new Map([[note, { title: "Done" }]])),
+] as const;
 
 /** An audience showing every note, deciding again on each project change. */
 class ProjectAudience extends ConditionAudience {
@@ -383,7 +316,7 @@ test("reread expired windows", async () => {
     const evaluation = new Evaluation(
         feed,
         { notes: { table: note, scopes: ["inbox"] } },
-        new TimedAudience(clock, 2000),
+        new TimedAudience(clock, 2000, ...OPEN_THEN_DONE),
     );
     const position = await database.log.position();
     await evaluation.collect(position);
@@ -405,9 +338,11 @@ test("wake streams at expiry", async () => {
     const evaluation = new Evaluation(
         feed,
         { notes: { table: note, scopes: ["inbox"] } },
-        new TimedAudience(clock, 2000),
+        new TimedAudience(clock, 2000, ...OPEN_THEN_DONE),
     );
-    const { sequence } = await database.log.position();
+    const position = await database.log.position();
+    const { sequence } = position;
+    await evaluation.collect(position);
 
     // wait from two streams, the first stopping halfway to the expiry
     const woken: string[] = [];

@@ -161,6 +161,8 @@ export const draft = defineObject(
             sendOn: field.date().optional(),
             /** The folder holding the draft, absent outside one. */
             folder: field.reference(folder).optional(),
+            /** The folder listing the draft, which does not contain it. */
+            parent: field.reference(folder).optional(),
         },
         attachments: [approval.attach({ by: "write" })],
         access: {
@@ -177,7 +179,7 @@ export const draft = defineObject(
         ],
     },
     (method) => ({
-        create: method.create({ fields: ["title", "folder"] }),
+        create: method.create({ fields: ["title", "folder", "parent"] }),
         update: method.update({
             fields: ["title", "assignee", "status", "dueAt", "sendOn", "isWaiting"],
         }),

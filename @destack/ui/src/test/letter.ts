@@ -24,10 +24,30 @@ export const letter = defineObject(
                 .optional()
                 .labeled(t.context("label")`topic`),
             /** Whether somebody read the letter. */
-            isRead: field
-                .boolean()
-                .default(true)
-                .labeled(t.context("label")`read`),
+            state: field
+                .state({
+                    initial: "unread",
+                    final: [],
+                    states: {
+                        unread: { title: t.context("option")`Unread` },
+                        read: { title: t.context("option")`Read` },
+                    },
+                    transitions: {
+                        read: {
+                            title: t.context("action")`Mark as read`,
+                            from: ["unread"],
+                            to: "read",
+                            permission: "write",
+                        },
+                        unread: {
+                            title: t.context("action")`Mark as unread`,
+                            from: ["read"],
+                            to: "unread",
+                            permission: "write",
+                        },
+                    },
+                })
+                .labeled(t.context("label")`status`),
             /** When the letter came. */
             receivedAt: field.time().labeled(t.context("label")`received`),
         },
@@ -38,7 +58,7 @@ export const letter = defineObject(
             presentable({
                 byline: "author",
                 subtitle: "excerpt",
-                unread: { isRead: false },
+                unread: { when: { state: "unread" }, read: "read" },
                 layouts: [
                     Layout.of({
                         name: "all",
@@ -53,7 +73,10 @@ export const letter = defineObject(
             }),
         ],
     },
-    (method) => ({ create: method.create(), update: method.update() }),
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+    }),
 );
 
 /** A letter as a read gives it. */

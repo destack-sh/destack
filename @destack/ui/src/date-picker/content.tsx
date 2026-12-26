@@ -1,5 +1,6 @@
-import { t } from "@destack/locale";
-import { PlainDate, PlainTime, TimeZone } from "@destack/schema";
+import { type Localization, type Message, t } from "@destack/locale";
+import { DAY_START } from "@destack/object";
+import { PlainDate, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -24,6 +25,12 @@ const PRESETS = [
     { label: t.context("option")`Tomorrow`, days: 1 },
     { label: t.context("option")`In one week`, days: 7 },
 ] as const;
+
+/** The milliseconds of an hour. */
+const HOUR = 3_600_000;
+
+/** How far off "Later today" is, in hours, as mail apps put a message off. */
+const LATER_HOURS = 3;
 
 /** The styles of a date picker's blocks. */
 const styles = style.create({
@@ -185,16 +192,21 @@ function DatePickerClear(properties: DatePickerCalendarProperties): JSX.Element 
     );
 }
 
+/** A day or an instant a date picker offers. */
+interface Preset {
+    /** What people call it, such as "Tomorrow". */
+    readonly label: Message;
+    /** The day, or the day and time. */
+    readonly description: string;
+    /** Pick it. */
+    readonly pick: () => void;
+}
+
 /** Render a preset: its label, described by its day. */
-function DatePickerPreset(properties: {
-    /** What people call the day, such as "Tomorrow". */
-    readonly label: string;
-    /** The day. */
-    readonly day: PlainDate;
-    /** Take the day. */
-    readonly onPick: (day: PlainDate) => void;
-}): JSX.Element {
+function DatePickerPreset(properties: Preset): JSX.Element {
+    // write the label
     const locale = useLocale();
+    const label = () => locale().render(properties.label);
     const id = createUniqueId();
 
     return (
@@ -202,17 +214,13 @@ function DatePickerPreset(properties: {
             variant="ghost"
             size="sm"
             xstyle={styles.preset}
-            aria-label={properties.label}
+            aria-label={label()}
             aria-describedby={id}
-            onClick={() => properties.onPick(properties.day)}
+            onClick={() => properties.pick()}
         >
-            {properties.label}
+            {label()}
             <span id={id} {...style.attrs(styles.day)}>
-                {locale().plainDate(properties.day, {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                })}
+                {properties.description}
             </span>
         </Button>
     );
@@ -220,32 +228,20 @@ function DatePickerPreset(properties: {
 
 /** Render a date picker's presets above its calendar. */
 function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
-    // read today in the reader's time zone once the view knows the time
+    // offer presets once the view knows the time
     const locale = useLocale();
     const now = useNow();
-    const today = (): PlainDate | undefined => {
+    const presets = () => {
         const time = now();
 
-        return time === undefined ? undefined : TimeZone.date(locale().timeZone, time);
+        return time === undefined ? [] : presetsOf(properties, time, locale());
     };
 
     return (
         <>
             {/* Presets */}
             <div data-slot="date-picker-presets" {...style.attrs(styles.presets)}>
-                <Show when={today()}>
-                    {(start) => (
-                        <For each={PRESETS}>
-                            {(preset) => (
-                                <DatePickerPreset
-                                    label={locale().render(preset.label)}
-                                    day={PlainDate.add(start(), { days: preset.days })}
-                                    onPick={(day) => pickDay(properties, day, locale().timeZone)}
-                                />
-                            )}
-                        </For>
-                    )}
-                </Show>
+                <For each={presets()}>{(preset) => <DatePickerPreset {...preset} />}</For>
             </div>
 
             {/* Calendar */}
@@ -256,6 +252,57 @@ function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
             />
         </>
     );
+}
+
+/** List what a date picker offers above its calendar: days, or instants still to come. */
+function presetsOf(
+    properties: DatePickerCalendarProperties,
+    now: number,
+    localization: Localization,
+): readonly Preset[] {
+    // offer days
+    const zone = localization.timeZone;
+    const today = TimeZone.date(zone, now);
+    const day = { weekday: "short", month: "short", day: "numeric" } as const;
+    if (properties.granularity === "day") {
+        return PRESETS.map(({ label, days }) => {
+            const date = PlainDate.add(today, { days });
+
+            return {
+                label,
+                description: localization.plainDate(date, day),
+                pick: () => properties.onPick(date),
+            };
+        });
+    }
+
+    // offer a later hour of today, and the mornings of tomorrow and of the next Monday
+    const later = Math.floor(now / HOUR + LATER_HOURS) * HOUR;
+    const monday = PlainDate.add(today, { days: 8 - PlainDate.dayOfWeek(today) });
+    const instants = [
+        ...(TimeZone.date(zone, later) === today
+            ? [{ label: t.context("option")`Later today`, instant: later }]
+            : []),
+        {
+            label: t.context("option")`Tomorrow`,
+            instant: TimeZone.instant(zone, PlainDate.add(today, { days: 1 }), DAY_START),
+        },
+        // leave out a Monday that is tomorrow
+        ...(PlainDate.dayOfWeek(today) === 7
+            ? []
+            : [
+                  {
+                      label: t.context("option")`Next week`,
+                      instant: TimeZone.instant(zone, monday, DAY_START),
+                  },
+              ]),
+    ];
+
+    return instants.map(({ label, instant }) => ({
+        label,
+        description: localization.date(instant, { ...day, hour: "numeric", minute: "2-digit" }),
+        pick: () => properties.onPick(instant),
+    }));
 }
 
 /** Render the typed field of a date picker's content: a day's, else an instant's. */
@@ -312,7 +359,7 @@ function pickTyped(properties: DatePickerContentProperties): void {
     }
 }
 
-/** Pick a day, or none, as a date picker's value: an instant keeps its time, else midnight. */
+/** Pick a day, or none, as a date picker's value: an instant keeps its time, else a morning. */
 function pickDay(
     properties: DatePickerCalendarProperties,
     day: PlainDate | undefined,
@@ -326,10 +373,10 @@ function pickDay(
     else if (day === undefined) {
         properties.onPick(undefined);
     }
-    // pick an instant on the day at its time, else at midnight
+    // pick an instant on the day at its time, else as a working day starts
     else {
         const { value } = properties;
-        const time = value === undefined ? PlainTime.of(0) : TimeZone.time(zone, value);
+        const time = value === undefined ? DAY_START : TimeZone.time(zone, value);
         properties.onPick(TimeZone.instant(zone, day, time));
     }
 }

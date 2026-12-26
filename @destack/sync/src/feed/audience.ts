@@ -27,6 +27,7 @@ export const EVERYONE: Audience = {
     conceals: async (_table, rows) => rows.map(() => []),
     invalidates: async () => Invalidation.none,
     until: async () => undefined,
+    next: async () => undefined,
     refresh: async () => {},
 };
 
@@ -70,10 +71,21 @@ export interface Audience {
         permission?: string,
         scopes?: Query["scopes"],
     ) => Promise<"all" | SQL>;
-    /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
-    readonly readable: (table: Table, permission?: string, where?: Condition) => Promise<SQL>;
+    /**
+     * Match exactly the related rows the subscriber may have, where SQL reads them whole.
+     *
+     * The condition holds within the given scopes alone, which the caller matches too.
+     */
+    readonly readable: (
+        table: Table,
+        permission?: string,
+        scopes?: Query["scopes"],
+        where?: Condition,
+    ) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
+    /** Digest the access that decides now, which a replica records with its rows. */
+    readonly digest?: () => Promise<string>;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
     readonly visible: (
         table: Table,
@@ -93,8 +105,12 @@ export interface Audience {
     ) => Promise<readonly (readonly string[])[]>;
     /** Read when the decisions next change by themselves. */
     readonly until: () => Promise<number | undefined>;
-    /** Decide as of now once the `until` moment passed. */
-    readonly refresh: () => Promise<void>;
+    /** Read when the decisions first change by themselves after a position, absent for never. */
+    readonly next: (after: LogPosition) => Promise<number | undefined>;
+    /** Decide by the access at a position, as of now. */
+    readonly refresh: (position: LogPosition) => Promise<void>;
+    /** Copy the audience for an evaluation, which refreshes it alone, absent without state. */
+    readonly fork?: () => Audience;
     /** Read what some changes invalidate: the access, every row, or some rows. */
     readonly invalidates: (changes: readonly Change[]) => Promise<Invalidation>;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */

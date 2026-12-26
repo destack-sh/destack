@@ -52,17 +52,23 @@ export class Evaluation {
         readonly advance: Promise<Advance>;
     }[];
     /** The last advance that went no further, while it stands: its order, sequence and expiry. */
-    #idle: Pick<Advance, "index" | "from" | "until"> | undefined;
+    #idle: Pick<Advance, "index" | "from" | "access" | "until"> | undefined;
     /** The order of the last advance decided. */
     #index = 0;
     /** Each query's dataflow, by name. */
     readonly #dataflows: Map<string, Dataflow>;
     /** Cached name of the queries and the audience, cleared on reshape. */
     #key: string | undefined;
+    /** Whether the dataflows have the rows and results of the queries at the position. */
+    #isCollected = false;
+    /** When decisions on rows it has not collected next change by themselves, absent for never. */
+    #until: number | undefined;
     /** The rows any query's dataflow has, which the subscriber has, by key. */
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
     #position: LogPosition | undefined;
+    /** The position an advance starts from while it is decided, absent between advances. */
+    #from: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
     /** The shared feed wait at a sequence, absent while no stream waits. */
@@ -86,6 +92,7 @@ export class Evaluation {
         // start with empty state
         this.#advances = [];
         this.#idle = undefined;
+        this.#from = undefined;
         this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
@@ -98,7 +105,7 @@ export class Evaluation {
             import.meta.destack.package,
             feed.database.state.environment.telemetry,
         );
-        this.#audience = audience;
+        this.#audience = audience.fork?.() ?? audience;
         this.#dataflows = new Map(
             Object.entries(queries).map(([name, query]) => [name, this.#compile(name, query)]),
         );
@@ -146,9 +153,9 @@ export class Evaluation {
         return [...this.#dataflows.values()].map((dataflow) => dataflow.inspect());
     }
 
-    /** The current log position, absent before the first hydration. */
+    /** The log position its rows are complete at, absent before the first or after a failure. */
     get position(): LogPosition | undefined {
-        return this.#position;
+        return this.#from ?? this.#position;
     }
 
     /** Every node of the queries. */
@@ -205,7 +212,9 @@ export class Evaluation {
             this.#feed.sequence <= sequence &&
             (idle.until === undefined || idle.until > now)
         ) {
-            return { index, from: sequence, pages: [], commits: [], sequence, until: idle.until };
+            const { access, until } = idle;
+
+            return { index, from: sequence, pages: [], commits: [], sequence, access, until };
         }
 
         return await this.#decide(position);
@@ -213,7 +222,8 @@ export class Evaluation {
 
     /** Decide the next advance from a position, keeping a few recent ones for sharing streams. */
     #decide(position: LogPosition): Promise<Advance> {
-        // decide the pages in order
+        // decide the pages in order, one advance at a time
+        this.#from = position;
         this.#index += 1;
         const decided = {
             index: this.#index,
@@ -226,11 +236,14 @@ export class Evaluation {
         // note the last advance once it went no further, and forget a failed one
         decided.advance.then(
             (advance) => {
+                this.#from = undefined;
                 if (advance.sequence === advance.from && this.#advances.at(-1) === decided) {
                     this.#idle = advance;
                 }
             },
             () => {
+                this.#from = undefined;
+                this.#position = undefined;
                 this.#advances = this.#advances.filter((each) => each !== decided);
             },
         );
@@ -238,10 +251,19 @@ export class Evaluation {
         return decided.advance;
     }
 
+    /** Read when the decisions on the subscriber's rows next change by themselves. */
+    async until(): Promise<number | undefined> {
+        const moments = [this.#until, await this.#audience.until()].filter(
+            (moment) => moment !== undefined,
+        );
+
+        return moments.length === 0 ? undefined : Math.min(...moments);
+    }
+
     /** Wait until the feed passes a change in some scopes, the decisions expire, or aborts. */
     async wait(sequence: number, signal: AbortSignal, scopes: readonly string[]): Promise<void> {
         // combine the waiter's signal with the shared expiry signal when decisions can expire
-        const until = await this.#audience.until();
+        const until = await this.until();
         let combined = signal;
         if (until !== undefined) {
             // wake the waiters of an earlier deadline, and arm one timer for this one
@@ -362,9 +384,9 @@ export class Evaluation {
 
     /** Move to other queries at the current position, sending the difference. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
-        // collect the subscriber's rows at the position, which rowwise queries hold only until a change
+        // collect the subscriber's rows at the position
         const position = this.#requirePosition();
-        if (this.isRowwise) {
+        if (!this.#isCollected) {
             await this.collect(position);
         }
 
@@ -425,6 +447,11 @@ export class Evaluation {
         });
     }
 
+    /** Digest the access that decided the rows at the position. */
+    async access(): Promise<string | undefined> {
+        return await this.#audience.digest?.();
+    }
+
     /** Decide the subscriber's rows again after some changes, sending the difference. */
     async redecide(
         previous: LogPosition,
@@ -432,12 +459,12 @@ export class Evaluation {
         isComplete: boolean,
         changes: readonly Change[],
     ): Promise<Page> {
-        // take the subscriber's rows before the changes, collecting those of rowwise queries there
-        if (this.isRowwise) {
+        // take the subscriber's rows before the changes
+        if (!this.#isCollected) {
             await this.collect(previous);
         }
         const before = this.rows();
-        await this.#refreshAudience();
+        await this.#refreshAudience(position);
         const after = await this.collect(position);
 
         // send the difference
@@ -536,19 +563,15 @@ export class Evaluation {
 
             // read what the run's changes invalidate, from the run's start
             const previous = { ...after, sequence: from };
-            let invalidation = await this.#audience.invalidates(changes);
+            const before = await this.access();
+            let patch: Patch | undefined;
 
-            // refresh the access, reading the invalidation again under it
-            if (invalidation.access.length > 0) {
-                await this.#refreshAudience();
-                invalidation = await this.#audience.invalidates(changes);
-            }
-
-            // decide every row again on a changed decision, or on invalidated rows unless rowwise
-            const { all, rows } = invalidation;
-            if (all.length > 0 || (rows !== undefined && !this.isRowwise)) {
-                const reason = all.length > 0 ? "all" : "rows";
-                const deciding = reason === "all" ? all : changes;
+            // decide every row again on a changed access or decision, or on invalidated rows unless rowwise
+            const { access, all, rows } = await this.#audience.invalidates(changes);
+            const isDecidedAnew = access.length > 0 || all.length > 0;
+            if (isDecidedAnew || (rows !== undefined && !this.isRowwise)) {
+                const reason = isDecidedAnew ? "all" : "rows";
+                const deciding = isDecidedAnew ? [...access, ...all] : changes;
                 const attributes = {
                     "destack.evaluation.reason": reason,
                     "destack.evaluation.changed": [
@@ -562,20 +585,23 @@ export class Evaluation {
             }
             // decide the changed rows and the rows they invalidate by their images
             else if (this.isRowwise) {
-                const patch = await this.#decideImages(previous, position, changes, rows);
-                if (patch.size > 0) {
-                    yield dependent(
-                        await patch.page(position, this.#audience, this.#feed, this.#record, {
-                            reset: false,
-                            complete: isComplete,
-                        }),
-                    );
-                }
+                patch = await this.#decideImages(previous, position, changes, rows);
             }
             // step each query whose watched rows changed
             else {
                 const patches: Patch[] = [];
                 const base = this.#run(position);
+
+                // collect the rows before the first changes that the queries read
+                const watched = [...this.#dataflows.values()].flatMap((each) => each.reads());
+                if (
+                    !this.#isCollected &&
+                    changes.some((change) => Watch.matches(watched, change))
+                ) {
+                    await this.collect(previous);
+                }
+
+                // step each query
                 for (const dataflow of this.#dataflows.values()) {
                     const reads = dataflow.reads();
                     const relevant = changes.filter((change) => Watch.matches(reads, change));
@@ -590,17 +616,18 @@ export class Evaluation {
                         patches.push(run.patch);
                     }
                 }
-                if (patches.length > 0) {
-                    const patch = this.#union(patches, true);
-                    if (patch.size > 0) {
-                        yield dependent(
-                            await patch.page(position, this.#audience, this.#feed, this.#record, {
-                                reset: false,
-                                complete: isComplete,
-                            }),
-                        );
-                    }
-                }
+                patch = this.#union(patches, true);
+            }
+
+            // send what changed, and a changed access without rows too, as the position moves under it
+            const isMoved = (await this.access()) !== before;
+            if (patch !== undefined && (patch.size > 0 || isMoved)) {
+                yield dependent(
+                    await patch.page(position, this.#audience, this.#feed, this.#record, {
+                        reset: false,
+                        complete: isComplete,
+                    }),
+                );
             }
             from = position.sequence;
         }
@@ -669,6 +696,7 @@ export class Evaluation {
         // send what remains as the last page, then take the rows the queries have as the subscriber's
         const patch = this.#union(pending, false);
         this.#rememberRows();
+        this.#isCollected = true;
 
         return await patch.page(position, this.#audience, this.#feed, this.#record, {
             reset: isFirst,
@@ -692,6 +720,7 @@ export class Evaluation {
         }
         const patch = this.#union(patches, false);
         this.#rememberRows();
+        this.#isCollected = true;
 
         return patch;
     }
@@ -704,13 +733,15 @@ export class Evaluation {
         }
     }
 
-    /** Forget everything and select nothing as of a position. */
-    forget(position: LogPosition): void {
+    /** Forget everything and select nothing as of a position, with decisions until a moment. */
+    forget(position: LogPosition, until?: number): void {
         // empty each dataflow at the position
         for (const dataflow of this.#dataflows.values()) {
             dataflow.forget(position);
         }
         this.#present.clear();
+        this.#isCollected = false;
+        this.#until = until;
         this.#position = position;
     }
 
@@ -778,11 +809,12 @@ export class Evaluation {
         // decide the images before the changes, then refresh the access and decide them after
         const was = await this.#selected(previous, images, "before");
         if (rows !== undefined) {
-            await this.#refreshAudience();
+            await this.#refreshAudience(position);
         }
         const is = await this.#selected(position, images, "after");
 
-        // send the rows entering and leaving, and the changed rows staying
+        // send the rows entering and leaving, and the changed rows staying, without collecting them
+        this.#isCollected = false;
         const patch = new Patch();
         for (const [key, { table, after }] of images) {
             if (after !== null && is.has(key) && !was.has(key)) {
@@ -875,9 +907,11 @@ export class Evaluation {
         return union;
     }
 
-    /** Refresh the audience and drop cached watches and wake routes. */
-    async #refreshAudience(): Promise<void> {
-        await this.#audience.refresh();
+    /** Decide by the access at a position, dropping cached watches and wake routes. */
+    async #refreshAudience(position: LogPosition): Promise<void> {
+        // take over the moment of the decisions that stay
+        this.#until = await this.until();
+        await this.#audience.refresh(position);
         this.#watches = undefined;
         this.#routes = undefined;
     }
@@ -914,11 +948,11 @@ export class Evaluation {
 
         // refresh once the decisions expired
         const sequence = next.value;
-        let until = await this.#audience.until();
+        let until = await this.until();
         if (until !== undefined && until <= this.#feed.clock.now()) {
             const at = { ...position, sequence };
             pages.push(await this.redecide(at, at, true, []));
-            until = await this.#audience.until();
+            until = await this.until();
         }
 
         // move the last page to the sequence the pages arrive at, past commits outside the queries
@@ -933,6 +967,7 @@ export class Evaluation {
             pages,
             commits,
             sequence,
+            access: await this.access(),
             until,
         };
     }
@@ -988,6 +1023,8 @@ export interface Advance {
     readonly commits: readonly CommitRequest[];
     /** The sequence the pages arrive at. */
     readonly sequence: number;
+    /** The digest of the access that decided the rows there. */
+    readonly access: string | undefined;
     /** When the audience's decisions expire. */
     readonly until: number | undefined;
 }

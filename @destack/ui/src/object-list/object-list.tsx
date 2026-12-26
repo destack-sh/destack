@@ -51,6 +51,7 @@ import {
 } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
+import { indentAt } from "../disclosure/index.ts";
 import {
     GridList,
     GridListCell,
@@ -114,7 +115,7 @@ const styles = style.create({
         gridTemplate: `${icon.base} / ${icon.base}`,
         placeItems: "unsafe center",
         flexShrink: 0,
-        marginInlineStart: `calc(${String(depth)} * ${LEVEL})`,
+        marginInlineStart: indentAt(depth, LEVEL),
     }),
     // keep an icon's place before the icon, empty on objects without others under them
     itemFold: {

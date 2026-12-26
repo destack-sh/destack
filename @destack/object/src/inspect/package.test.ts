@@ -20,6 +20,8 @@ import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
 import { ObjectTypeReference, RequestId } from "@destack/sync";
 import {
+    authored,
+    comment,
     defineObject,
     field,
     HandlerClient,
@@ -270,11 +272,22 @@ test("plan a widened condition", () => {
         MODULE,
     );
 
-    // plan a step only for the dropped condition
+    // plan a step with the condition, and one without it once dropped
+    const first = definePackage(testIdentity, MODULE);
     expect({
+        asked: comparePackage(entry(first, "2026.8.0"), entry(earlier, RELEASE)).steps,
         same: comparePackage(entry(earlier, "2026.8.0"), entry(earlier, RELEASE)).steps,
         widened: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps,
+        narrowed: comparePackage(entry(later, "2026.8.0"), entry(earlier, RELEASE)).steps,
     }).toEqual({
+        asked: [
+            {
+                action: "grant",
+                target: `access/user/space/${other.id}/task/write`,
+                risk: "privileged",
+                detail: 'request write on task where {"installation":{"placeholder":"installation"}} for each person',
+            },
+        ],
         same: [],
         widened: [
             {
@@ -284,6 +297,7 @@ test("plan a widened condition", () => {
                 detail: "request write on task for each person",
             },
         ],
+        narrowed: [],
     });
 });
 
@@ -353,6 +367,36 @@ test("describe a package", () => {
             },
         },
         errors: [{ domain: MODULE.package.name, reason: "QUERY_DENIED", code: "FORBIDDEN" }],
+    });
+});
+
+test("describe a shareable type that people write, without attachments of its own", () => {
+    // take comments by the permission that sharing gives, as a space adds them
+    const book = defineObject(
+        {
+            name: "book",
+            plural: "books",
+            title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
+            scope: space,
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            access: { permissions: {} },
+            traits: [authored({ by: "write" }), shareable({})],
+        },
+        (method) => ({ create: method.create({ permission: "write" }) }),
+        MODULE,
+    );
+    const described = describePackage(definePackage({ ...testIdentity, objects: [book] }, MODULE));
+    const [served] = ObjectType.compose([book, comment]);
+
+    expect({
+        objects: Object.keys(described.objects),
+        by: served?.attachments.map(({ object, by }) => [object.name, by]),
+    }).toEqual({
+        objects: ["book"],
+        by: [
+            ["comment", "comment"],
+            ["reaction", "comment"],
+        ],
     });
 });
 

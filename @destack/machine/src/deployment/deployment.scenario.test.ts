@@ -1,18 +1,27 @@
 import installationPackage from "@destack/installation/package";
 import { installation } from "@destack/installation/object";
-import { field, InstallationBindingSpec } from "@destack/object";
+import {
+    defineObject,
+    field,
+    InstallationBindingSpec,
+    nested,
+    ObjectDescription,
+    tracked,
+} from "@destack/object";
 import { BucketKind } from "@destack/bucket/declare";
 import { DatabaseKind, eq, isNotNull, sql, Table } from "@destack/db";
 import { ReleaseTypes } from "../space/storage.ts";
+import { SpaceStore } from "../space/store.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
 import { testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
-import { expect, refusal, single, test } from "@destack/test";
+import { expect, refusal, single, test, vi } from "@destack/test";
 import type { DatabaseConnection } from "@destack/db/database";
-import { nth, Identifier, present, schema } from "@destack/schema";
-import { principal } from "@destack/access";
+import { nth, present, schema } from "@destack/schema";
+import { principal, relation, through } from "@destack/access";
+import { space } from "@destack/account/object";
 import { BuildImage, BuildReader } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
 import {
@@ -27,6 +36,7 @@ import {
 import { t } from "@destack/locale";
 
 import {
+    archiveBucket,
     type Declaration,
     deployments,
     ExitingRuntime,
@@ -51,6 +61,9 @@ import {
     submitRevision,
     tasks,
 } from "../test/deployment.ts";
+
+/** The types the releases of notes declare. */
+const TYPES: ReadonlySet<string> = new Set(["note", "folder", "card"]);
 
 test("retire a suspended deployment", async () => {
     // install notes, whose notes the space's main database stores
@@ -447,6 +460,173 @@ test("open a space while an app's start never ends", async () => {
     }).toEqual({ health: "up", listed: ["home", "notes"], started: [notes.id] });
 });
 
+/** Declare cards with history in folders without it, which a store refuses. */
+function refusedTypes(): Declaration[] {
+    // define both types, the cards tracked in the untracked folders
+    const folder = defineObject(
+        {
+            name: "folder",
+            plural: "folders",
+            title: t`Folder`,
+            scope: space,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: { permissions: { read: relation("owner") } },
+        },
+        undefined,
+        { package: notesPackage },
+    );
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`Card`,
+            scope: space,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: folder, add: "read" }), tracked({ by: "read" })],
+        },
+        undefined,
+        { package: notesPackage },
+    );
+
+    // describe them for the release's build
+    return [folder, card].map((type) => ({
+        kind: "object",
+        definer: objectPackage,
+        name: type.name,
+        description: ObjectDescription.of(type),
+    }));
+}
+
+/** Declare a release's types, and the notes package serving them. */
+function serving(types: readonly Declaration[]): Declaration[] {
+    const served = requesting({});
+    const objects = Object.fromEntries(
+        types.map(({ name }) => [name, { packageId: ids.package, type: name }]),
+    );
+
+    return [...types, { ...served, description: { ...served.description, objects } }];
+}
+
+test("serve the earlier revision of a release the store refuses", async () => {
+    // run the first release of notes
+    const { fixture, approve } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const notes = await installNotes(fixture, ids.notes, await notesBuild(serving([main]), crypto));
+    await fixture.simulation.idle();
+    const read = async () => {
+        // read what the space deploys and serves of notes, and which types its store serves
+        await fixture.simulation.idle();
+        const { deployed, current, conditions } = await readInstalled(fixture.database, notes.id);
+        const store = await fixture.store();
+
+        return {
+            deployed: deployed?.id,
+            current: current?.id,
+            ready: conditions["ready"]?.reason,
+            types: store.objects.map(({ name }) => name).filter((name) => TYPES.has(name)),
+        };
+    };
+    const first = await read();
+    const { telemetry } = fixture.simulation;
+    const applies = () =>
+        telemetry.spans.filter(({ name }) => name === "destack.space.serve.apply").length;
+
+    // deploy a release whose cards read through folders without history
+    const before = applies();
+    const refused = await submitRevision(
+        fixture,
+        notes.id,
+        await notesBuild(serving([main, ...refusedTypes()]), crypto),
+    );
+    const held = await read();
+    const captured = fixture.takeRefusals().length;
+    const applied = applies() - before;
+
+    // restart the space, which serves the first release from its opening
+    const opening = vi.spyOn(SpaceStore.prototype, "open");
+    await fixture.restart({});
+    const [, clients] = nth(opening.mock.calls, 0);
+    const opened = clients
+        .flatMap(({ declarations }) => declarations.filter(({ kind }) => kind === "object"))
+        .map(({ description }) => description["name"]);
+    opening.mockRestore();
+    const restarted = await read();
+
+    // deploy a release without them
+    const titled = noteType({ body: field.string().optional(), title: field.string().optional() });
+    const next = await submitRevision(
+        fixture,
+        notes.id,
+        await notesBuild(serving([titled]), crypto),
+    );
+    await fixture.simulation.idle();
+    await approve(notes.id);
+
+    // expect the first release to serve until the next, the refused one applied once
+    const unchanged = { ...first, deployed: refused.id, ready: "Refused" };
+    expect({ first, held, captured, applied, opened, restarted, next: await read() }).toEqual({
+        first: { ...first, current: first.deployed, ready: "Synced", types: ["note"] },
+        held: unchanged,
+        captured: 1,
+        applied: 2,
+        opened: ["note"],
+        restarted: unchanged,
+        next: { deployed: next.id, current: next.id, ready: "Synced", types: ["note"] },
+    });
+});
+
+test("serve the earlier revision of a release that fails to start", async () => {
+    // run the first release of notes, then lose the bundles of every later one
+    const { fixture, approve } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const notes = await installNotes(fixture);
+    await fixture.simulation.idle();
+    const first = await readInstalled(fixture.database, notes.id);
+    const lost = new Error("the bundle is lost");
+    const bundle = vi.spyOn(fixture.machine.cache.store, "bundle").mockRejectedValue(lost);
+    const read = async () => {
+        // read what the space deploys and serves of notes, and whether it reports it
+        const { deployed, current, conditions } = await readInstalled(fixture.database, notes.id);
+
+        return {
+            deployed: deployed?.id,
+            current: current?.id,
+            ready: [conditions["ready"]?.reason, conditions["ready"]?.message],
+            health: (await fixture.space).health.reason,
+        };
+    };
+
+    // deploy a second release, then find its bundles again
+    const titled = noteType({ body: field.string().optional(), title: field.string().optional() });
+    const next = await submitRevision(fixture, notes.id, await notesBuild([titled], crypto));
+    await fixture.simulation.idle();
+    await approve(notes.id);
+    await fixture.simulation.idle();
+    const held = await read();
+    const captured = fixture.telemetry.take().map(({ message }) => message);
+    bundle.mockRestore();
+    await fixture.simulation.sleep(60_000);
+    await fixture.simulation.idle();
+
+    // expect the first release to serve until the second one starts
+    expect({ held, captured, started: await read() }).toEqual({
+        held: {
+            deployed: next.id,
+            current: first.desired?.id,
+            ready: ["StartFailed", lost.message],
+            health: "the space serves its installed set except notes",
+        },
+        captured: ["cannot serve installation 'notes': its server did not start"],
+        started: {
+            deployed: next.id,
+            current: next.id,
+            ready: ["Synced", ""],
+            health: "the space serves its installed set",
+        },
+    });
+});
+
 test("replace a running deployment", async () => {
     // run the first revision of notes with its applied database
     const { fixture, approve } = await openSpace(TestRuntime);
@@ -539,32 +719,11 @@ test("redeploy on binding change", async () => {
         await notesBuild([main, files], fixture.environment.crypto),
     );
     await fixture.simulation.idle();
-    const owned = nth(await database.select().from(object.bucket.table), 0);
 
     // rebind the files a millisecond later to a second bucket of the same declaration
     await fixture.simulation.sleep(1);
-    const now = fixture.machine.clock.now();
-    const second = nth(
-        await database.transaction(
-            async (transaction) =>
-                await transaction
-                    .insert(object.bucket.table)
-                    .values({
-                        ...owned,
-                        id: Identifier.create("bucket", fixture.environment),
-                        name: "notes.archive",
-                        managerInstallationId: null,
-                        managerPackageId: null,
-                        managerName: null,
-                        managerObject: null,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .returning(),
-        ),
-        0,
-    );
-    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: second.id });
+    const { owned, archived } = await archiveBucket(fixture);
+    await selectBinding(fixture, notes.id, "files", { type: "bucket", id: archived });
 
     // redeploy with the new target and retire the old deployment
     await fixture.simulation.idle();
@@ -583,8 +742,8 @@ test("redeploy on binding change", async () => {
     }).toEqual({
         deployments: ["retired", "active"],
         captures: [
-            [nth(deployed, 0).id, owned.id],
-            [nth(deployed, 1).id, second.id],
+            [nth(deployed, 0).id, owned],
+            [nth(deployed, 1).id, archived],
         ],
     });
 });
@@ -794,13 +953,23 @@ test("refuse undeployable builds", async () => {
     );
     const mounts = await refusedNow();
 
+    // move it to a build listing a page type, which it does not export
+    const listed = declaring({ pages: { packageId: ids.package, type: "page" } }, {});
+    await recordBuild(fixture, await notesBuild([main, listed], fixture.environment.crypto));
+    const objects = await refusedNow();
+
     // refuse each, deploying nothing and reporting why on the installation
     const of = (at: typeof databases) => ({
         deployments: at.deployments,
         refused: at.refused,
         synced: Object.values(causeOf(installation, at.installed)),
     });
-    expect({ databases: of(databases), handlers: of(handlers), mounts: of(mounts) }).toEqual({
+    expect({
+        databases: of(databases),
+        handlers: of(handlers),
+        mounts: of(mounts),
+        objects: of(objects),
+    }).toEqual({
         databases: refusedAs(
             "DATABASE_BLOCKED",
             `${ids.package} declares the databases archive: the space's main database keeps every installation's tables`,
@@ -813,11 +982,15 @@ test("refuse undeployable builds", async () => {
             "MOUNT_BLOCKED",
             `${notesPackage.name} declares mounts, but its build's workloads do not answer them`,
         ),
+        objects: refusedAs(
+            "BUILD_BLOCKED",
+            `cannot deploy '${notesPackage.name}': missing export of object 'page'`,
+        ),
     });
 });
 
 test("run workloads with their capabilities", async () => {
-    // install notes with a git workload and three capabilities
+    // install notes with four capabilities, whose workload asks for every host on its own
     const { fixture, runtime } = await openSpace(TestRuntime);
     const { database } = fixture;
     const base = Sandbox.parse({ run: { commands: ["git"] } });
@@ -827,6 +1000,7 @@ test("run workloads with their capabilities", async () => {
         description: {
             ...declared.description,
             capabilities: {
+                history: { reason: t`Read your changes`, on: "install", sandbox: base },
                 issues: {
                     reason: t`Link issues`,
                     on: "use",
@@ -844,7 +1018,9 @@ test("run workloads with their capabilities", async () => {
     const notes = await installNotes(
         fixture,
         ids.notes,
-        await notesBuild([main, request], fixture.environment.crypto, base),
+        await notesBuild([main, request], fixture.environment.crypto, {
+            network: { connect: ["*"] },
+        }),
     );
     const sandbox = {
         ...base,
@@ -930,7 +1106,7 @@ test("fail files on workerd", async () => {
     await installNotes(
         fixture,
         ids.notes,
-        await notesBuild([main], fixture.environment.crypto, files),
+        await notesBuild([main, requesting({}, files)], fixture.environment.crypto),
     );
     await fixture.simulation.idle();
 

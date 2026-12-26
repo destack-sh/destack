@@ -1,5 +1,5 @@
 import { Simulation } from "@destack/environment/simulation";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { sql } from "../sql/index.ts";
 import { LOG_EPOCH } from "./schema.ts";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
@@ -779,6 +779,15 @@ test("stamp changes by clock", async () => {
     expect(changes.map((change) => [change.operation, change.changedAt])).toEqual([
         ["insert", Date.UTC(2026, 0, 1)],
         ["update", Date.UTC(2026, 0, 2)],
+    ]);
+
+    // read the time of each position from its last entry
+    const head = await database.log.position();
+    const [created] = changes;
+    const start = { ...head, sequence: present(created?.sequence, "the sequence of the insert") };
+    expect([await database.log.time(start), await database.log.time(head)]).toEqual([
+        Date.UTC(2026, 0, 1),
+        Date.UTC(2026, 0, 2),
     ]);
 });
 

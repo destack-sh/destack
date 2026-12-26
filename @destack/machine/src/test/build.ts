@@ -111,6 +111,7 @@ export async function fixtureBuild(
     version: string,
     crypto: Crypto,
     name = "@example/notes",
+    engines: Readonly<Record<string, string>> = {},
 ): Promise<BuildReader> {
     // build the version declaring its archive action and the release's own declarations, of the package's kinds
     const built = await MemoryBuild.of(
@@ -131,12 +132,17 @@ export async function fixtureBuild(
         ],
         crypto,
         {
-            files: new Map(
-                ["view.js", "view-module.js", "editor.js", "editor-module.js"].map((path) => [
-                    path,
-                    new TextEncoder().encode("export {};\n"),
-                ]),
-            ),
+            files: new Map([
+                ...["view.js", "view-module.js", "editor.js", "editor-module.js"].map(
+                    (path) => [path, new TextEncoder().encode("export {};\n")] as const,
+                ),
+                [
+                    "package.json",
+                    new TextEncoder().encode(
+                        JSON.stringify({ name, version, type: "module", exports: {}, engines }),
+                    ),
+                ],
+            ]),
             outputs: fixtureOutputs({
                 browser: {
                     runtime: "browser",

@@ -347,11 +347,14 @@ test("invert trait methods", () => {
     const target = { spaceId: "space-1", id: "page-1" };
     const methods = new Map(Object.entries(page.methods));
     const invert = (name: string, step: Omit<Step, "object" | "name">) =>
-        found(methods, name).inverse?.({
-            object: page,
-            name,
-            ...step,
-        });
+        found(methods, name).inverse?.(
+            {
+                object: page,
+                name,
+                ...step,
+            },
+            0,
+        );
 
     // delete a created page, restore a deleted one, and delete a restored one again
     expect([

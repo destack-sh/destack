@@ -37,9 +37,6 @@ import * as scenarios from "../../scenario/home.ts";
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../../tests/fixture/start/", import.meta.url));
 
-/** Poll a machine following its status every few milliseconds, for as long as a replica takes. */
-const PAUSE_POLL = { interval: 20 };
-
 /** Connect to the stack package of a space at its machine as a person signed in on a computer. */
 async function stackOf(
     computer: TestComputer,
@@ -447,27 +444,36 @@ test("provision each person's spaces on one machine", async () => {
         .select({
             account: accountObject.space.table.scope,
             role: accountObject.space.table.role,
+            title: accountObject.space.table.title,
             machine: accountObject.placement.table.machineId,
+            name: accountObject.machine.table.name,
         })
         .from(accountObject.space.table)
         .innerJoin(
             accountObject.placement.table,
             eq(accountObject.placement.table.spaceId, accountObject.space.table.id),
         )
+        .innerJoin(
+            accountObject.machine.table,
+            eq(accountObject.machine.table.id, accountObject.placement.table.machineId),
+        )
         .where(ne(accountObject.space.table.role, "regular"));
 
-    // keep one local and one sandbox space per person, each in their account on this machine
+    // keep one sandbox space per person, each in their account on this machine
     expect({
         spaces: spaces
-            .map((each) => [each.account === owner.account, each.role, each.machine])
+            .map((each) => [
+                each.account === owner.account,
+                each.role,
+                each.title === `Sandbox on ${each.name}`,
+                each.machine,
+            ])
             .toSorted((left, right) => String(left).localeCompare(String(right))),
         captured: opened.captured(),
     }).toEqual({
         spaces: [
-            [false, "local", machine.id],
-            [false, "sandbox", machine.id],
-            [true, "local", machine.id],
-            [true, "sandbox", machine.id],
+            [false, "sandbox", true, machine.id],
+            [true, "sandbox", true, machine.id],
         ],
         captured: [],
     });
@@ -540,14 +546,17 @@ test("pause while draining", async () => {
         `server '${machine.id}' is unavailable: down: its account set its status to draining`,
     ];
 
-    // drain the machine until it refuses the space's calls, and its starts once the space closed
+    // drain the machine until its space closed, refusing the space's calls and starts
+    const { simulation } = opened.world;
     await change("drain");
-    await expect.poll(list, PAUSE_POLL).toEqual(paused);
-    await expect.poll(() => refusal(machine.space(created)), PAUSE_POLL).toEqual(paused);
+    await simulation.until(
+        async () => machine.health.status === "down" && (await machine.spaces()).length === 0,
+    );
+    expect([await list(), await refusal(machine.space(created))]).toEqual([paused, paused]);
 
     // enable it until it serves the space again
     await change("enable");
-    await expect.poll(list, PAUSE_POLL).toBe("done");
+    await simulation.until(async () => (await list()) === "done");
 });
 
 test("decide checkout permissions", async () => {

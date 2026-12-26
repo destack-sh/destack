@@ -1333,15 +1333,18 @@ test("undo a revert", () => {
         throw new TypeError("the revert has no inverse");
     }
     expect(
-        revert.inverse({
-            object: page,
-            name: "revert",
-            input,
-            result: { inverse: {}, contents: [] },
-            before,
-            after,
-            current: { title: "Plan", body: "edited" },
-        }),
+        revert.inverse(
+            {
+                object: page,
+                name: "revert",
+                input,
+                result: { inverse: {}, contents: [] },
+                before,
+                after,
+                current: { title: "Plan", body: "edited" },
+            },
+            0,
+        ),
     ).toEqual([
         {
             type: page.typeReference,

@@ -1,6 +1,6 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Scope } from "@destack/sync";
-import { and, asc, eq, ne, Table } from "@destack/db";
+import { and, asc, eq, type LogPosition, ne, Table } from "@destack/db";
 import { Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { present, schema } from "@destack/schema";
@@ -141,6 +141,54 @@ async function openRoleFixture() {
 
     return { ...fixture, query, readable, defineRole, relate };
 }
+
+test("decide as of a snapshot", async () => {
+    // give carol a role reading the whole space
+    const { database, query, defineRole, relate, environment } = await openRoleFixture();
+    const reader = await defineRole(1, [node.permission("read")]);
+    const personal = space.reference(Scope.universe.id, "personal");
+    await relate({ object: personal, role: reader, subject: carol.subject });
+
+    // decide one node and its row at a position, or now
+    const decide = async (position?: LogPosition) =>
+        await Authorization.run(
+            query,
+            database,
+            () => carol,
+            environment,
+            async (authorization) => {
+                const snapshot =
+                    position === undefined ? authorization.snapshot : database.log.at(position);
+                const reading = node.permission("read");
+                const target = node.reference("personal", "a");
+                const rows = await snapshot.read(item).findMany({ where: { id: "a" } });
+                const { isAllowed } = await authorization.check(reading, target, snapshot);
+                const checked = await authorization.checkRows(reading, "personal", rows, snapshot);
+
+                return [isAllowed, checked.permitted.size];
+            },
+        );
+    const given = await database.log.position();
+    const before = await decide();
+
+    // take the role away, and decide at both positions in turn
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.roleId, reader)),
+    );
+    const taken = [await decide(given), await decide(), await decide(given), await decide()];
+    expect([before, taken]).toEqual([
+        [true, 1],
+        [
+            [true, 1],
+            [false, 0],
+            [true, 1],
+            [false, 0],
+        ],
+    ]);
+});
 
 test("bind roles on ancestors", async () => {
     const { database, readable, defineRole, relate } = await openRoleFixture();

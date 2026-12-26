@@ -132,6 +132,7 @@ import {
 } from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
 import {
+    type CalendarType,
     isCalendarType,
     ValueCalendar,
     FilesContext,
@@ -194,8 +195,15 @@ const styles = style.create({
             [style.when.ancestor(":hover", itemMarker)]: { default: null, [media.hover]: 1 },
         },
     },
+    // a dialog as wide as its calendar needs
+    calendar: {
+        maxWidth: "22rem",
+    },
     target: {
         display: "flex",
+    },
+    // set the target on the edges of the list under it
+    listTarget: {
         paddingBlockStart: space[3],
         paddingInline: space[3],
     },
@@ -379,7 +387,7 @@ interface Prompt {
     readonly answer: (answer: ActionAnswer | undefined) => void;
 }
 
-/** Ask for what actions still need: a list for one choice, a form, and to confirm removals. */
+/** Ask for what actions still need: a list, a calendar or a form, and to confirm removals. */
 export function ActionDialog(properties: {
     /** The questions it answers, all by default. */
     readonly questions?: ActionQuestions;
@@ -449,6 +457,19 @@ export function ActionDialog(properties: {
         return isPicked ? single : undefined;
     };
 
+    // pick the one day or time left on a calendar, but in a new object's form
+    const dated = ({ question }: Prompt): DatedInput | undefined => {
+        const [single, ...others] = question.asked;
+        const isCreation = question.action.call?.isCreation === true;
+
+        return single !== undefined &&
+            others.length === 0 &&
+            !isCreation &&
+            isCalendarType(single.type)
+            ? { input: single, type: single.type }
+            : undefined;
+    };
+
     return (
         <For each={prompts()}>
             {(current) => (
@@ -456,7 +477,14 @@ export function ActionDialog(properties: {
                     when={current.question.asked.length > 0}
                     fallback={<ActionConfirm prompt={current} />}
                 >
-                    <Show when={picked(current)} fallback={<ActionForm prompt={current} />}>
+                    <Show
+                        when={picked(current)}
+                        fallback={
+                            <Show when={dated(current)} fallback={<ActionForm prompt={current} />}>
+                                {(found) => <ActionCalendar prompt={current} dated={found()} />}
+                            </Show>
+                        }
+                    >
                         {(input) => <ActionPick prompt={current} input={input()} />}
                     </Show>
                 </Show>
@@ -536,10 +564,79 @@ function ActionPick(properties: {
             {...start}
         >
             <AsyncBoundary fallback={null}>
-                <ActionTarget question={question} />
+                <ActionTarget question={question} xstyle={styles.listTarget} />
             </AsyncBoundary>
             {list()}
         </CommandDialog>
+    );
+}
+
+/** An input that takes a day or a time. */
+interface DatedInput {
+    /** The input. */
+    readonly input: ActionInput;
+    /** Its type. */
+    readonly type: CalendarType;
+}
+
+/** Render an input's calendar: beside the button that asked, else over the page. */
+function ActionCalendar(properties: {
+    /** The question. */
+    readonly prompt: Prompt;
+    /** The input to give a day or a time. */
+    readonly dated: DatedInput;
+}): JSX.Element {
+    // start from the value every target shares, then follow what the person types
+    const locale = useLocale();
+    const { question, answer } = properties.prompt;
+    const { action, element } = question;
+    const title = () => locale().render(action.title);
+    const own = useAction(() => ({ action, element, given: question.values }));
+    const [typed, setTyped] = createSignal<JsonValue | undefined>(undefined, { ownedWrite: true });
+    const shared = () => (own.values().length === 1 ? own.values()[0] : undefined);
+    const close = (isOpen: boolean): void => {
+        if (!isOpen) {
+            answer(undefined);
+        }
+    };
+
+    // answer with a picked value, or clear it as null
+    const calendar = () => (
+        <ValueCalendar
+            type={properties.dated.type}
+            aria-label={properties.dated.input.title(locale())}
+            value={typed() ?? shared()}
+            onValueChange={(value) => setTyped(value)}
+            onPick={(value) =>
+                answer({ values: { [properties.dated.input.name]: value ?? null }, again: null })
+            }
+        />
+    );
+
+    // stand beside the pressed control
+    const { anchor } = question;
+    if (anchor !== null) {
+        return (
+            <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
+                <PopoverContent anchor={anchor} align="start" aria-label={title()}>
+                    {calendar()}
+                </PopoverContent>
+            </Popover>
+        );
+    }
+
+    return (
+        <Dialog open={properties.prompt.isOpen()} onOpenChange={close}>
+            <DialogContent xstyle={styles.calendar}>
+                <DialogHeader>
+                    <DialogTitle>{title()}</DialogTitle>
+                    <AsyncBoundary fallback={null}>
+                        <ActionTarget question={question} />
+                    </AsyncBoundary>
+                </DialogHeader>
+                {calendar()}
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -547,6 +644,8 @@ function ActionPick(properties: {
 function ActionTarget(properties: {
     /** The question. */
     readonly question: ActionQuestion;
+    /** The styles after its own. */
+    readonly xstyle?: style.Styles;
 }): JSX.Element {
     // read the title from the page or its replica
     const actions = useActions();
@@ -563,7 +662,7 @@ function ActionTarget(properties: {
     return (
         <Show when={target()}>
             {(title) => (
-                <div data-slot="action-target" {...style.attrs(styles.target)}>
+                <div data-slot="action-target" {...style.attrs([styles.target, properties.xstyle])}>
                     <Badge variant="soft" color="gray" xstyle={styles.targetText}>
                         {title()}
                     </Badge>

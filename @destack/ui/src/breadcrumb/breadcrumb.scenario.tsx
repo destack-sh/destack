@@ -35,6 +35,28 @@ export const breadcrumbNoteTrail = defineScenario({
     ),
 });
 
+/** A short trail in a header, a button at the row's end. */
+export const breadcrumbHeader = defineScenario({
+    of: Breadcrumb,
+    name: "header",
+    render: () => (
+        <div style={{ width: "360px" }}>
+            <Header>
+                <Breadcrumb>
+                    <BreadcrumbList>
+                        <BreadcrumbItem>
+                            <BreadcrumbPage>Settings</BreadcrumbPage>
+                        </BreadcrumbItem>
+                    </BreadcrumbList>
+                </Breadcrumb>
+                <button type="button" style={{ width: "24px" }}>
+                    +
+                </button>
+            </Header>
+        </div>
+    ),
+});
+
 /** A long trail in a narrow header, its middle steps in a menu beside the header's actions. */
 export const breadcrumbLongTrail = defineScenario({
     of: Breadcrumb,

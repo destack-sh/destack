@@ -86,6 +86,15 @@ export const ActionContext = {
         return Condition.bind(condition, (name) => ActionContext.comparable(context, name));
     },
 
+    /** Bind a condition's variables but its times, which each read of a live query binds. */
+    bindVariables(condition: OpenCondition, context: () => ActionContext): JsonCondition {
+        return Condition.bind(condition, (name) =>
+            Now.parse(name) === undefined
+                ? ActionContext.comparable(context(), name)
+                : { placeholder: name },
+        );
+    },
+
     /** Bind a condition's entry on a field, with `{ id: me.id }` as the whole reference of `me`. */
     bindEntry(entry: JsonCondition[string], context: ActionContext): JsonValue {
         // read the variable of an `id` comparison

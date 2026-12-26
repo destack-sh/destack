@@ -41,7 +41,7 @@ export class SpaceNetwork {
                     "unix" in address ? address.unix : `${address.hostname}:${address.port}`;
                 throw InstallationError.of(
                     "NETWORK_DENIED",
-                    `network access to '${target}' is forbidden: undeclared by installation '${name}'`,
+                    `network access to '${target}' is forbidden: not in the capabilities of installation '${name}'`,
                 );
             }
 
@@ -91,7 +91,7 @@ export class SpaceNetwork {
                 if (allow(address)) {
                     throw InstallationError.of(
                         "NETWORK_DENIED",
-                        `WebSocket to '${address.hostname}' is forbidden: not listed by installation '${name}'`,
+                        `WebSocket to '${address.hostname}' is forbidden: not in the capabilities of installation '${name}'`,
                     );
                 }
 

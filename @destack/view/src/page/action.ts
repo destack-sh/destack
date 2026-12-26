@@ -126,9 +126,10 @@ export const PRINCIPALS = [
 /** The relation of a group's members. */
 const MEMBER = "member";
 
-/** The kinds of input a menu takes in place, as a day or in a field. */
+/** The kinds of input a menu takes in place, on a calendar or in a field. */
 const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
     "date",
+    "time",
     "text",
     "number",
     "duration",
@@ -525,8 +526,16 @@ export const ActionQuestion = {
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
 export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | undefined>;
 
-/** The questions a prompt answers: all, or those beside a control, which create nothing. */
-export type ActionQuestions = "all" | "beside";
+/** The form a part of the page asks one action's questions with. */
+export interface ActionForm {
+    /** The action. */
+    readonly action: Action;
+    /** The title the page shows for the action while it has the form. */
+    readonly title: Message;
+}
+
+/** The questions a prompt answers: all, those beside a control, or those of one action's form. */
+export type ActionQuestions = "all" | "beside" | ActionForm;
 
 /** What a person answers a question with. */
 export const ActionAnswer = schema.object({
@@ -1113,14 +1122,17 @@ export class ActionRegistry {
         localization: Localization,
         given: Partial<ValuesOf<Inputs>> = {},
     ): string {
-        // title a creation under an object of its own type as adding one inside
+        // follow the forms of the page
         const { call } = action;
+        this.#revision();
+        const title = this.#form(action)?.title ?? action.title;
 
+        // title a creation under an object of its own type as adding one inside
         return call !== undefined && ActionRegistry.#isInside(call, given)
             ? localization.render(t.context("action")`Add ${argument("type")} inside`, {
                   type: localization.render(call.object.declared.title, { count: 1 }),
               })
-            : localization.render(action.title);
+            : localization.render(title);
     }
 
     /** Read what a menu does with an action: pick or enter its one input, turn it on, or run it. */
@@ -2245,24 +2257,43 @@ export class ActionRegistry {
         return [...(this.#host?.clients.values() ?? [])];
     }
 
-    /** Prompt the person for missing inputs through a part of the page until it stops. */
+    /**
+     * Prompt the person for missing inputs through a part of the page until it stops.
+     *
+     * An action's own form opens for missing inputs only: a run with every value given skips it.
+     */
     prompt(prompt: ActionPrompt, questions: ActionQuestions = "all"): () => void {
+        // add it as the latest
         const entry = { prompt, questions };
         this.#prompts = [...this.#prompts, entry];
+        this.#changed();
 
         return () => {
             this.#prompts = this.#prompts.filter((each) => each !== entry);
+            this.#changed();
         };
+    }
+
+    /** Find the latest prompt with a form of its own for an action. */
+    #form(action: Action): { readonly prompt: ActionPrompt; readonly title: Message } | undefined {
+        // compare the references
+        const key = DeclarationReference.key(action.reference);
+        const forms = this.#prompts.flatMap(({ prompt, questions }) =>
+            typeof questions === "object" ? [{ ...questions, prompt }] : [],
+        );
+
+        return forms.findLast((form) => DeclarationReference.key(form.action.reference) === key);
     }
 
     /** Answer a question through the page's latest prompt, refusing without a part that prompts. */
     async answer(question: ActionQuestion): Promise<ActionAnswer | undefined> {
-        // prompt through the latest part that answers it
+        // prompt through the action's own part, else the latest part that answers it
         const [missing] = question.asked;
         const isBeside = ActionQuestion.isBeside(question);
-        const prompt = this.#prompts.findLast(
-            (each) => each.questions === "all" || isBeside,
-        )?.prompt;
+        const shared = this.#prompts.findLast(
+            ({ questions }) => questions === "all" || (questions === "beside" && isBeside),
+        );
+        const prompt = (this.#form(question.action) ?? shared)?.prompt;
         if (prompt === undefined) {
             const key = DeclarationReference.key(question.action.reference);
             throw new TypeError(
@@ -2614,12 +2645,13 @@ export class ActionRegistry {
         );
 
         // run what the press completes: an own action, else a forwarded one on its page
-        const isTaken = this.type(event, [...bindings, ...forwarding], part, (binding) => {
-            const action = this.find(binding.action);
-            if (forwarding.includes(binding)) {
+        const isTaken = this.type(event, [...bindings, ...forwarding], part, (completed) => {
+            const [binding] = completed;
+            const own = completed.filter((each) => !forwarding.includes(each));
+            if (own.length > 0) {
+                this.startFirst(own, focus);
+            } else if (binding !== undefined) {
                 forwarded?.run(binding);
-            } else if (action !== undefined) {
-                this.start(action, focus, binding.input);
             }
         });
 
@@ -2643,7 +2675,7 @@ export class ActionRegistry {
         event: KeyboardEvent,
         bindings: readonly Keybinding[],
         part: Element | undefined,
-        run: (binding: Keybinding) => void,
+        run: (completed: readonly Keybinding[]) => void,
     ): boolean {
         // leave what something took, and a button's own
         if (event.defaultPrevented || isPressing(event)) {
@@ -2661,7 +2693,7 @@ export class ActionRegistry {
 
         // read any other key that breaks them off anew
         const isEscaped = isBroken && event.key === "Escape";
-        const { binding, isTaken } =
+        const { bindings: completed, isTaken } =
             isBroken && !isEscaped
                 ? this.sequence.press(event, bindings, this.keyboard())
                 : pressed;
@@ -2671,11 +2703,44 @@ export class ActionRegistry {
 
         // take the press, and run what it completes
         event.preventDefault();
-        if (binding !== undefined) {
-            run(binding);
+        if (completed.length > 0) {
+            run(completed);
         }
 
         return true;
+    }
+
+    /** Start the first of the actions on one key that applies to the objects at an element. */
+    startFirst(bindings: readonly Keybinding[], element: Element | null): void {
+        // take the actions, the innermost first
+        const bound = bindings.flatMap((binding) => {
+            const action = this.find(binding.action);
+
+            return action === undefined ? [] : [{ action, input: binding.input }];
+        });
+        const [first, ...others] = bound;
+        if (first === undefined) {
+            return;
+        }
+
+        // start one alone at once, and one that runs on no object
+        if (others.length === 0 || first.action.call?.target === undefined) {
+            this.start(first.action, element, first.input);
+        }
+        // read which apply, and start the first of the key where none does, which tells why
+        else {
+            void this.at(element).then(
+                (listed) => {
+                    const { action, input } =
+                        bound.find((each) =>
+                            listed.some(({ name }) => name === each.action.name),
+                        ) ?? first;
+                    this.start(action, element, input);
+                },
+                (error: unknown) =>
+                    this.fail(ActionRegistry.change(first.action, first.input, null), error),
+            );
+        }
     }
 
     /** Run another page's keybindings on that page, after this page's own, until aborted. */
@@ -3576,7 +3641,7 @@ export class ActionRegistry {
     /** Tell the person a change failed, and report a failure nothing declares. */
     fail(change: ActionChange, error: unknown): void {
         // leave a change a closing client still queues
-        if (error instanceof DOMException && error.name === "AbortError") {
+        if (Failure.isAbort(error)) {
             return;
         }
 

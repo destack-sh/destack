@@ -1,9 +1,9 @@
 import { testSimulation } from "@destack/test/world";
 import type { Environment } from "@destack/environment";
-import { schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { present, schema } from "@destack/schema";
+import { expect, onTestFinished, test } from "@destack/test";
 import { fileURLToPath } from "node:url";
-import { build, type Plugin, type Rolldown } from "vite";
+import { build, createServer, type InlineConfig, type Plugin, type Rolldown } from "vite";
 import { styleExtension } from "./build.ts";
 import { Resolver } from "@destack/package/resolver";
 
@@ -96,12 +96,9 @@ function fixtures(): Plugin {
     };
 }
 
-/** Build entries with styles compiled as a package that uses `@destack/style` does. */
-async function bundle(
-    environment: Environment<"files">,
-    entry: string | readonly string[],
-): ReturnType<typeof build> {
-    return await build({
+/** Configure a package that uses `@destack/style`. */
+function configure(environment: Environment<"files">): InlineConfig {
+    return {
         root: ROOT,
         configFile: false,
         logLevel: "silent",
@@ -119,6 +116,16 @@ async function bundle(
                 environment,
             }),
         ],
+    };
+}
+
+/** Build entries with styles compiled as a package that uses `@destack/style` does. */
+async function bundle(
+    environment: Environment<"files">,
+    entry: string | readonly string[],
+): ReturnType<typeof build> {
+    return await build({
+        ...configure(environment),
         build: {
             write: false,
             minify: false,
@@ -285,4 +292,37 @@ test("reset between builds", async () => {
     expect(sheets).toEqual({
         "stylex.css": layered(TEAL),
     });
+});
+
+test("serve each module's own styles on a development server", async () => {
+    // serve the teal and the plum module
+    await using simulation = testSimulation();
+    const server = await createServer({
+        ...configure(simulation.environment("test")),
+        server: { middlewareMode: true, ws: false },
+        optimizeDeps: { noDiscovery: true },
+    });
+    onTestFinished(() => server.close());
+    const { client } = server.environments;
+    const served = async (path: string) => {
+        // read the sheet that the module imports
+        const module = await client.transformRequest(path);
+        const sheet = /["']([^"']*virtual:stylex\.css\?rules=[0-9a-f]{64})["']/u.exec(
+            present(module, `module '${path}'`).code,
+        )?.[1];
+
+        return await client.pluginContainer.load(
+            present(
+                await client.pluginContainer.resolveId(
+                    present(sheet, "its sheet").replace(/^.*?virtual:/u, "virtual:"),
+                ),
+                "the sheet",
+            ).id,
+        );
+    };
+
+    expect([await served("/fixture/teal"), await served("/fixture/plum")]).toEqual([
+        layered(TEAL),
+        layered(PLUM),
+    ]);
 });

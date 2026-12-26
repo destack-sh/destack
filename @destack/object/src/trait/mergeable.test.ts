@@ -831,7 +831,7 @@ test("restore a merged duplicate with its follower, then redo a merge", async ()
 
     // read what redoes the merge once undone
     const step = { object: person, name: "unmerge", input: merge };
-    const redo = Step.inverse(step, undefined).map(({ method, input }) => ({ method, input }));
+    const redo = Step.inverse(step, undefined, 0).map(({ method, input }) => ({ method, input }));
 
     expect({ merged, restored, redo }).toEqual({
         merged: { names: ["C. Meier"], follows: [carol.id] },

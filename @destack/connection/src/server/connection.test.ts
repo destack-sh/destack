@@ -524,6 +524,43 @@ test("handle slowed device polls", async () => {
     });
 });
 
+test.each([
+    ["an expired", "expired_token", "Expired"],
+    ["a denied", "access_denied", "Denied"],
+] as const)("authorize %s connection again", async (_name, answer, reason) => {
+    // refuse a device authorization
+    const fixture = await open();
+    const registered = await fixture.staticIntegration();
+    const reference = await create(fixture, {
+        protocol: { kind: "device-code" },
+        integration: registered,
+    });
+    const start = async () => {
+        const [{ userCode }] = await fixture.objects.mutate(fixture.context().access(), {
+            id: RequestId.create(fixture.environment),
+            calls: [connection.call("authorize", { scope: fixture.scope.id, id: reference.id })],
+        });
+
+        return present(userCode, "the user code");
+    };
+    fixture.server.answerDevice(await start(), answer);
+    await fixture.control();
+    const refused = await authorized(fixture, reference);
+
+    // authorize it again, and approve that
+    const userCode = await start();
+    const waiting = await authorized(fixture, reference);
+    fixture.server.approveDevice(userCode);
+    await fixture.control();
+    await fixture.control();
+
+    expect({ refused, waiting, approved: await authorized(fixture, reference) }).toEqual({
+        refused: [false, reason, false],
+        waiting: [false, "Pending", false],
+        approved: [true, "Synced", true],
+    });
+});
+
 test("revoke and destroy credentials", async () => {
     const fixture = await open();
     const registered = await fixture.staticIntegration();

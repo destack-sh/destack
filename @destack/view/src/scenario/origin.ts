@@ -32,6 +32,7 @@ import {
 } from "../declare/context.ts";
 import { FrameFailure, PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
+import { FailurePage } from "../static/failure.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
 import { VIEW_PARAMETER } from "./page/address.ts";
 import { ViewError } from "../error/error.ts";
@@ -83,8 +84,10 @@ export interface ScenarioOriginOptions {
     readonly compilers: CompilerPool;
     /** The host environment providing files, HTTP server, clock, process, and telemetry. */
     readonly environment: ScenarioEnvironment;
-    /** Whether to build eagerly and reuse warm compiler bundles across rebuilds. */
+    /** Whether to build before the first request, with warm bundles. */
     readonly isOpen?: boolean;
+    /** Whether to reuse warm compiler bundles across rebuilds. */
+    readonly isWarm?: boolean;
     /** Relative scenario files to include in the scenario page, all scenarios when absent. */
     readonly scenarios?: readonly string[];
     /** Report build phases to a watchdog or logger. */
@@ -146,7 +149,7 @@ export class ScenarioOrigin implements AsyncDisposable {
             options.compilers,
             isOpen,
             workspaces,
-            isOpen,
+            isOpen || options.isWarm === true,
             options.scenarios,
             host,
         );
@@ -770,7 +773,12 @@ export class ScenarioServer {
 
         // answer the document
         if (pathname === OriginPath.scenario) {
-            return PageHead.document(build.context, build.head, null);
+            return PageHead.document(
+                build.context,
+                build.head,
+                FailurePage.templates(build.context.locale),
+                null,
+            );
         }
         // share serialized post-setup memory space snapshots across tabs of this build
         else if (pathname.startsWith(SNAPSHOT_PATH)) {

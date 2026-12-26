@@ -2,8 +2,11 @@ import {
     Condition,
     type Dialect,
     Expression,
+    type Extras,
     FindOptions,
-    type Namespace,
+    Namespace,
+    type OpenCondition,
+    Predicate,
     type Relation,
     Relations,
     TABLE,
@@ -11,7 +14,7 @@ import {
 import * as sync from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { Policy, type TableMapping } from "@destack/access";
-import { Scope, type Query } from "@destack/sync";
+import { type Aggregate, Scope, type Query } from "@destack/sync";
 
 import { present, schema } from "@destack/schema";
 import type { ObjectQueryInput } from "../replica/replica.ts";
@@ -728,11 +731,13 @@ const QueryDerivation = {
 
         // filter a root's trashed and archived rows, which relations leave out for included ones
         const where = QueryDerivation.joined([
-            ...(options.where === undefined ? [] : [Searchable.expand(object, options.where)]),
+            ...(options.where === undefined
+                ? []
+                : [QueryDerivation.expandCounts(object, Searchable.expand(object, options.where))]),
             ...(isRoot ? QueryDerivation.selected(object, options) : []),
         ]);
 
-        // compute the requested values over the type's rollups, and the rollups for a read of objects
+        // compute the requested values over the type's rollups, and the rollups the query reads
         const computed =
             options.extras === undefined
                 ? undefined
@@ -742,11 +747,15 @@ const QueryDerivation = {
                           Expression.inline(each, object.rollups),
                       ]),
                   );
-        const extras =
-            options.aggregate === undefined ? { ...object.rollups, ...computed } : computed;
+        const { aggregate } = options;
+        const rollups =
+            aggregate === undefined
+                ? object.rollups
+                : QueryDerivation.rollups(object, where, aggregate, computed);
+        const extras = { ...rollups, ...computed };
 
         return {
-            ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),
+            ...(Object.keys(extras).length === 0 ? {} : { extras }),
             ...(where === undefined ? {} : { where }),
             ...(options.orderBy !== undefined
                 ? { orderBy: options.orderBy }
@@ -757,6 +766,62 @@ const QueryDerivation = {
             ...(options.aggregate === undefined ? {} : { aggregate: options.aggregate }),
             ...(Object.keys(included).length === 0 ? {} : { with: included }),
         };
+    },
+
+    /** Expand the counts above zero of a condition to any related object. */
+    expandCounts(object: ObjectType, condition: OpenCondition): OpenCondition {
+        // expand the conditions a condition combines
+        const { AND: all, OR: any, NOT: negated, ...fields } = condition;
+        const expand = (nested: OpenCondition) => QueryDerivation.expandCounts(object, nested);
+        const combined = Searchable.readConditions(all).map(expand);
+
+        // read each count above zero as its relation
+        const compared: [string, OpenCondition[string]][] = [];
+        for (const [name, comparison] of Object.entries(fields)) {
+            const rollup = object.rollups[name];
+            const isAny =
+                Searchable.isCondition(comparison) &&
+                Object.keys(comparison).length === 1 &&
+                comparison["gt"] === 0;
+            if (isAny && rollup?.kind === "rollup" && rollup.function === "count") {
+                combined.push({ [rollup.via]: rollup.where });
+            } else {
+                compared.push([name, comparison]);
+            }
+        }
+
+        return {
+            ...Object.fromEntries(compared),
+            ...(combined.length === 0 ? {} : { AND: combined }),
+            ...(any === undefined ? {} : { OR: Searchable.readConditions(any).map(expand) }),
+            ...(negated === undefined ? {} : { NOT: expand(Searchable.readCondition(negated)) }),
+        };
+    },
+
+    /** List the rollups an aggregate reads in its condition, groups and measures. */
+    rollups(
+        object: ObjectType,
+        where: Condition | undefined,
+        aggregate: Aggregate,
+        computed: Extras = {},
+    ): Extras {
+        // list the fields the condition compares
+        const { rollups, table } = object;
+        const fields = Namespace.fields(table, { extras: { ...rollups, ...computed } });
+        const condition = Condition.resolve(table[TABLE].condition(where ?? {}), fields);
+
+        // add the fields the groups and the measures read
+        const measured = Object.values(aggregate.values).flatMap((measure) => [
+            ...("column" in measure ? [measure.column] : []),
+            ...("by" in measure ? [measure.by] : []),
+        ]);
+        const read = new Set([
+            ...Predicate.fields(condition),
+            ...(aggregate.groupBy ?? []),
+            ...measured,
+        ]);
+
+        return Object.fromEntries(Object.entries(rollups).filter(([name]) => read.has(name)));
     },
 
     /** Refuse selecting the trash or archive of a type without one, or of an included type. */

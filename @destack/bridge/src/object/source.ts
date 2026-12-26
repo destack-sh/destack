@@ -127,6 +127,8 @@ export const source = defineObject(
             listing: field.json(SourceListing).optional().guard({ read: "write" }).hidden(),
             /** The number of records in the current listing, absent for none. */
             count: field.integer().optional().hidden(),
+            /** Whether the person may create records at the provider. */
+            isCreatable: field.boolean().default(true).hidden(),
             /** The latest records that the bridge cannot describe. */
             refusals: field
                 .json(schema.array(Refusal))
@@ -199,6 +201,7 @@ export const source = defineObject(
             title: t.context("action")`Remove here too`,
             icon: "trash",
             permission: "write",
+            isDestructive: true,
         }),
         /** Continue a source with the caller's access. */
         connect: method.mutation({

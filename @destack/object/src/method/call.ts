@@ -1089,12 +1089,15 @@ export class MethodCall<
         object: ObjectType,
         permission: Permission,
         records: readonly Recorded[],
-        options: Parameters<Authorization["filter"]>[3] = {},
+        options: Omit<Parameters<Authorization["filter"]>[3], "snapshot"> = {},
     ): Promise<readonly Recorded[]> {
         // check the records as their rows store them
         const table = object.table[TABLE];
         const rows = records.map((record) => table.row(record));
-        const permitted = await authorization.filter(object, permission, rows, options);
+        const permitted = await authorization.filter(object, permission, rows, {
+            ...options,
+            snapshot: authorization.snapshot,
+        });
         const ids = new Set(permitted.rows.map((row) => row["id"]));
 
         return records.filter((record) => ids.has(record["id"]));
@@ -1178,6 +1181,21 @@ export class MethodCall<
         const namespace = this.relations.namespace(node, visibility, view.database.dialect);
 
         return (await view.row(object.table, { id }, namespace)) ?? undefined;
+    }
+
+    /** Read the rollups of the target that the method's condition compares. */
+    async measures(id: string | undefined): Promise<JsonObject> {
+        // skip a condition on stored fields alone
+        const object: ObjectType = this.object;
+        const names = object.measuresOf(this.method);
+        if (names.length === 0 || id === undefined) {
+            return {};
+        }
+
+        // read them in the call's view, whose conflicts the call meets
+        const row: JsonObject = (await this.read(object).findFirst({ where: { id } })) ?? {};
+
+        return Object.fromEntries(names.map((name) => [name, row[name] ?? null]));
     }
 
     /** Reference the object the call acts on, in the call's scope. */

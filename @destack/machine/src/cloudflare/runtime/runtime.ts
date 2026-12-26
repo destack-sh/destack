@@ -282,8 +282,16 @@ export class WorkerdRuntime implements Runtime {
         input: readonly JsonValue[],
         imports: Readonly<Record<string, RunImport>>,
     ): Promise<JsonValue> {
-        // load the module with one that runs its export, whose calls come to the space's object
+        // let a run with imports call the space's object, and any other nothing
         const { modules, main, path } = program;
+        const isCalling = Object.keys(imports).length > 0;
+        const outbound = isCalling
+            ? this.#instances.get(
+                  this.#instances.idFromName(PartitionName.of({ space: this.#space })),
+              )
+            : null;
+
+        // load the module with one that runs its export
         const run = new ExportRun(this.#random.bytes(SECRET_BYTES).toHex(), name, imports);
         const isolate = this.#loader.get(run.id, async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
@@ -294,9 +302,7 @@ export class WorkerdRuntime implements Runtime {
                 [RUN_MODULE]: { js: WorkerdRuntime.#program(main) },
             },
             env: {},
-            globalOutbound: this.#instances.get(
-                this.#instances.idFromName(PartitionName.of({ space: this.#space })),
-            ),
+            globalOutbound: outbound,
         }));
 
         // run the export, ending it at the deadline or a limit

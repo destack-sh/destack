@@ -1,0 +1,7 @@
+{
+    "$schema": "https://destack.app/schemas/destack.json",
+    "id": "package-01996ab0-0000-7000-8000-0000000000fb",
+    "role": "app",
+    "language": "typescript",
+    "runtimes": ["bun"]
+}

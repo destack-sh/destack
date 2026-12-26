@@ -160,11 +160,14 @@ test("undo removing a tag by creating it again from its key", () => {
         id: "task-01996ab0-0000-7000-8000-000000000002",
     };
     const tag = { id: "tag-01996ab0-0000-7000-8000-000000000003" };
-    const inverse = tagging.method("untag").inverse?.({
-        object: tagging,
-        name: "untag",
-        input: { parent, tag },
-    });
+    const inverse = tagging.method("untag").inverse?.(
+        {
+            object: tagging,
+            name: "untag",
+            input: { parent, tag },
+        },
+        0,
+    );
 
     // expect the same parent and tag created again
     expect(inverse).toEqual([tagging.call("create", { parent, tag })]);

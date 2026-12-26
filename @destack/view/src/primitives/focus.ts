@@ -1,5 +1,5 @@
 import { isServer } from "@solidjs/web";
-import { type Accessor, onSettled } from "solid-js";
+import { type Accessor, onCleanup, onSettled } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import { createEventListener, makeEventListener } from "./event-listener.ts";
 import { isEditableTarget } from "./keyboard.ts";
@@ -77,6 +77,21 @@ export function autofocus(): (element: HTMLElement) => void {
 
     return (element) => {
         target = element;
+    };
+}
+
+/**
+ * Give the focus back to the page before the frame the ref receives goes.
+ *
+ * Chromium leaves a page without the focus when it removes the frame that has it.
+ */
+export function releaseFocus(): (frame: HTMLIFrameElement) => void {
+    // blur the frame while the document still has it
+    let target: HTMLIFrameElement | undefined;
+    onCleanup(() => target?.blur());
+
+    return (frame) => {
+        target = frame;
     };
 }
 

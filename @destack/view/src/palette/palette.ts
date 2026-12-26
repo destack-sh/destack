@@ -144,14 +144,20 @@ export class Palette {
             return (allowed === "any" || !isField) && isAllowed && !isLate;
         });
 
-        return nth(this.#actions.around(focus), 0).type(event, bindings, undefined, (binding) => {
-            // start it where it runs, else open the palette at it
-            const actions = this.#at(binding.action, focus);
-            const action = actions?.require(binding.action);
-            if (action !== undefined && actions?.has(action, focus) === true) {
-                actions.start(action, focus, binding.input);
+        return nth(this.#actions.around(focus), 0).type(event, bindings, undefined, (completed) => {
+            // take those the first one's view runs there
+            const actions = completed[0] && this.#at(completed[0].action, focus);
+            const running = completed.filter(({ action }) => {
+                const found = actions?.find(action);
+
+                return found !== undefined && actions?.has(found, focus) === true;
+            });
+
+            // start the one that applies, else open the palette at the first
+            if (actions !== undefined && running.length > 0) {
+                actions.startFirst(running, focus);
             } else {
-                this.open(focus, binding.action);
+                this.open(focus, completed[0]?.action);
             }
         });
     }

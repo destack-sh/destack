@@ -5,6 +5,7 @@ import {
     SyncError,
     ObjectTypeReference,
     replica,
+    replicaKey,
     replicaPosition,
 } from "@destack/sync";
 import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
@@ -26,6 +27,7 @@ import {
     DatabaseError,
     sql,
     Condition,
+    Key,
     type Row,
     type SQL,
     TABLE,
@@ -34,7 +36,7 @@ import {
     type LogPosition,
 } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
-import { canonicalize, Digest, type DigestCrypto, present } from "@destack/schema";
+import { canonicalize, Digest, present } from "@destack/schema";
 import { Journal } from "../audit/journal.ts";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
@@ -44,6 +46,9 @@ import type { ObjectStore } from "./store.ts";
 
 /** The principals whose stores serve others, which keep rows whole: spaces and machines. */
 const SERVING = [principal.space, principal.machine];
+
+/** The next ends of relationships read at once, a few milliseconds of an index range. */
+const ENDING_ROWS = 1000;
 
 /** What a guard conceals: whole rows from a store serving others, guarded fields from a caller. */
 type Concealment = "rows" | "fields";
@@ -59,7 +64,7 @@ export class Follower implements Audience {
     /** The types whose personal values the stream showed, journaled once each. */
     readonly #revealed = new Set<ObjectType>();
     /** Authorize the follower again, as it resolves access once access changes. */
-    readonly #reauthorize: () => Promise<Authorization>;
+    readonly #reauthorize: (at?: LogPosition) => Promise<Authorization>;
     /** The caller's access, resolved again once access changes. */
     #authorization: Authorization;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */
@@ -82,6 +87,8 @@ export class Follower implements Audience {
 
     /** The key of the caller's access inputs. */
     #key: string | undefined;
+    /** The digest of the caller's access, by the key it was digested for. */
+    #digest: { readonly key: string; readonly value: Promise<Digest> } | undefined;
     /** The earliest time the caller's access changes by itself. */
     #until: number | undefined;
     /** Where the followed objects live. */
@@ -102,7 +109,7 @@ export class Follower implements Audience {
         store: ObjectStore,
         scope: string,
         caller: AccessContext,
-        reauthorize: () => Promise<Authorization>,
+        reauthorize: (at?: LogPosition) => Promise<Authorization>,
         authorization: Authorization,
         storage: ObjectStorage,
         decided: LogPosition | undefined,
@@ -150,10 +157,13 @@ export class Follower implements Audience {
                 : await Follower.#relays(store, options.via, reader, options.within);
 
         // authorize the reader now as a principal, a contained caller or a remote caller this store serves
-        const reauthorize = async () => {
-            // decide at the current time
+        const reauthorize = async (at?: LogPosition) => {
+            // decide at the current time, by the access at the position
             const current: AccessContext = { ...reader, now: store.clock.now() };
-            const stopping = options.signal === undefined ? {} : { signal: options.signal };
+            const stopping = {
+                ...(options.signal === undefined ? {} : { signal: options.signal }),
+                ...(at === undefined ? {} : { at }),
+            };
             const authorization = await (!AccessContext.isRemote(current)
                 ? store.authorize(Transaction.reading(store.database), scope, current, {
                       within: options.within ?? [],
@@ -310,7 +320,12 @@ export class Follower implements Audience {
     }
 
     /** Match exactly the rows the caller may list, for reads of related rows. */
-    async readable(table: Table, permission?: string, where?: Condition): Promise<SQL> {
+    async readable(
+        table: Table,
+        permission?: string,
+        scopes?: "every" | readonly string[],
+        where?: Condition,
+    ): Promise<SQL> {
         // leave replica records to their queries and unlisted tables empty
         const listing = this.#listing(table, permission);
         if (listing === "query") {
@@ -331,6 +346,7 @@ export class Follower implements Audience {
             listing.object,
             listing.permission,
             listing.required,
+            scopes,
             where,
         );
     }
@@ -365,7 +381,13 @@ export class Follower implements Audience {
     }
 
     /** Digest what decides the caller's rows: scope, caller, roles, subjects and chain. */
-    async digest(crypto: DigestCrypto): Promise<Digest> {
+    digest(): Promise<Digest> {
+        // answer the digest until the access changes
+        const { key } = this;
+        if (this.#digest?.key === key) {
+            return this.#digest.value;
+        }
+
         // canonicalize the caller's access as the rows are decided by it
         const access = this.#authorization.access;
         const { actors, groups, grants, linkSecrets } = access.context;
@@ -384,14 +406,18 @@ export class Follower implements Audience {
             chain: access.chainKey,
         });
 
-        return await Digest.of(decided, crypto);
+        // digest it once for this access
+        const value = Digest.of(decided, this.#store.environment.crypto);
+        this.#digest = { key, value };
+
+        return value;
     }
 
     /** Read the access deciding the caller's rows now: the caller's own and the types' rules. */
-    async access(crypto: DigestCrypto): Promise<AccessDigest> {
-        const rules = await this.#store.authorizer.schema.rules(crypto);
+    async access(): Promise<AccessDigest> {
+        const rules = await this.#store.authorizer.schema.rules(this.#store.environment.crypto);
 
-        return new AccessDigest(await this.digest(crypto), rules);
+        return new AccessDigest(await this.digest(), rules);
     }
 
     /** Decide which rows the caller may list, under a query's permission too. */
@@ -490,9 +516,53 @@ export class Follower implements Audience {
         return this.#until;
     }
 
-    /** Resolve the caller's access again. */
-    async refresh(): Promise<void> {
-        await this.#authorize();
+    /** Read the first end of a relationship that may alter the caller's access after a position. */
+    async next(after: LogPosition): Promise<number | undefined> {
+        // start at the position's time, or at the first end for another storage's log
+        const { log } = this.#store.database;
+        const since = this.#storage === "durable" ? ((await log.time(after)) ?? 0) : 0;
+
+        // read the next ends as of the position, as the log has every change since
+        const ending = await log
+            .at(this.#decided ?? after)
+            .read(accessRelationship)
+            .findMany({
+                where: { expiresAt: { gt: since } },
+                orderBy: { expiresAt: "asc" },
+                limit: ENDING_ROWS,
+            });
+
+        // take the first one of the caller, else the last one read when more follow
+        const related = ending.find((row) =>
+            this.#isRelatedBy(row.subject, row.relation, row.object),
+        );
+        const next = related ?? (ending.length < ENDING_ROWS ? undefined : ending.at(-1));
+
+        return next?.expiresAt ?? undefined;
+    }
+
+    /** Resolve the caller's access again, at a position of the log when given. */
+    async refresh(position?: LogPosition): Promise<void> {
+        await this.#authorize(position);
+    }
+
+    /** Copy the follower with the access it decides by, to refresh apart. */
+    fork(): Follower {
+        const fork = new Follower(
+            this.#store,
+            this.#scope,
+            this.#caller,
+            this.#reauthorize,
+            this.#authorization,
+            this.#storage,
+            this.#decided,
+            this.#isContained,
+            this.#via,
+            this.#concealment,
+        );
+        fork.#digest = this.#digest;
+
+        return fork;
     }
 
     /** Read what some changes invalidate: the access, every row, or some rows. */
@@ -527,16 +597,20 @@ export class Follower implements Audience {
 
         // find the other rows from every change's objects and scopes at once
         const seeds = changes.flatMap((change) => this.#seed(change) ?? []);
+        const included = this.#included(changes);
         const rows =
-            seeds.length === 0
+            seeds.length === 0 && included.size === 0
                 ? undefined
-                : this.#rows({
-                      objects: seeds.flatMap((seed) => seed.objects),
-                      keys: seeds.flatMap((seed) => seed.keys),
-                      scopes: seeds
-                          .flatMap((seed) => seed.scopes)
-                          .filter((scope) => !createdScopes.has(scope)),
-                  });
+                : this.#rows(
+                      {
+                          objects: seeds.flatMap((seed) => seed.objects),
+                          keys: seeds.flatMap((seed) => seed.keys),
+                          scopes: seeds
+                              .flatMap((seed) => seed.scopes)
+                              .filter((scope) => !createdScopes.has(scope)),
+                      },
+                      included,
+                  );
 
         return { access, all, rows };
     }
@@ -687,9 +761,37 @@ export class Follower implements Audience {
         return { objects, keys, scopes };
     }
 
+    /** Match the rows whose replica keys some changes write or delete without the rows. */
+    #included(changes: readonly Change[]): Map<Table, Condition> {
+        // take the changes of keys, as most changes have none
+        const keyed = changes.filter((change) => change.table === replicaKey);
+        if (keyed.length === 0) {
+            return new Map();
+        }
+
+        // leave out the rows that change too, which are decided by their own change
+        const tables = new Map(
+            this.#store.durable.map(({ table }) => [table[TABLE].sqlName, table] as const),
+        );
+        const changed = new Set(changes.map((change) => Key.name(change.table, change.key)));
+        const found = new Map<Table, Set<string>>();
+        for (const change of keyed) {
+            const row = Change.after(change) ?? Change.before(change);
+            const table = row === null ? undefined : tables.get(Follower.#identifier(row, "table"));
+            const name = row === null ? undefined : Follower.#identifier(row, "key");
+            if (table !== undefined && name !== undefined && !changed.has(name)) {
+                const ids = found.get(table) ?? new Set();
+                found.set(table, ids.add(Follower.#identifier(Key.parse(table, name), "id")));
+            }
+        }
+
+        return new Map([...found].map(([table, ids]) => [table, { id: { in: [...ids] } }]));
+    }
+
     /** Find some objects, the objects granting their sets, and the rows reading through them. */
     #rows(
         related: Related,
+        included: ReadonlyMap<Table, Condition>,
     ): (snapshots: readonly Snapshot[]) => Promise<ReadonlyMap<Table, Condition>> {
         return async (snapshots) => {
             // add the objects granting the related objects' sets
@@ -699,6 +801,7 @@ export class Follower implements Audience {
 
             // read their rows, what reads through them, and the rows within the scopes
             return Condition.union([
+                included,
                 await this.#dependents(snapshots, objects),
                 await this.#scopedRows(snapshots, scopes),
             ]);
@@ -925,26 +1028,31 @@ export class Follower implements Audience {
                 ...(relation === null ? {} : { relation }),
             });
 
-            // take every subject set, the caller's identities and arrows, as one run may add the caller
-            const via = row["relation"];
-            const type = { packageId: row["objectPackageId"], type: row["objectType"] };
+            // decide by the subject, the relation and the object's type
+            const type = ObjectTypeReference.parse({
+                packageId: row["objectPackageId"],
+                type: row["objectType"],
+            });
 
-            return (
-                subject.relation !== undefined ||
-                this.#authorization.access.authority.matches(subject) ||
-                (typeof via === "string" &&
-                    this.#authorization.authorizer.schema.isArrow(
-                        ObjectTypeReference.parse(type),
-                        via,
-                    ))
-            );
+            return this.#isRelatedBy(subject, row["relation"], type);
         });
     }
 
+    /** Decide whether a relationship to a subject on an object of a type may alter the access. */
+    #isRelatedBy(subject: Subject, via: unknown, type: ObjectTypeReference): boolean {
+        // take every subject set, the caller's identities and arrows, as one run may add the caller
+        return (
+            subject.relation !== undefined ||
+            this.#authorization.access.authority.matches(subject) ||
+            (typeof via === "string" && this.#authorization.authorizer.schema.isArrow(type, via))
+        );
+    }
+
     /** Resolve the caller's access again and reset derived state. */
-    async #authorize(): Promise<void> {
-        // authorize again and reset
-        this.#authorization = await this.#reauthorize();
+    async #authorize(position?: LogPosition): Promise<void> {
+        // authorize again and reset, as of now where the position is of another storage's log
+        const at = this.#storage === "durable" ? position : undefined;
+        this.#authorization = await this.#reauthorize(at);
         this.#key = undefined;
         this.#until = this.#authorization.access.until;
         if (this.#storage !== "durable") {
@@ -957,7 +1065,7 @@ export class Follower implements Audience {
         return [...this.#deciding(tables), ...this.#via.flatMap((relay) => relay.watches)];
     }
 
-    /** List the rows deciding what the caller lists: the chain's access rows and mapped rows. */
+    /** List the rows deciding what the caller lists: access, mapped rows and replicas' keys. */
     #deciding(tables?: Iterable<Table>): Watch[] {
         // watch nothing for another storage, which decides as of one position
         if (this.#storage !== "durable") {
@@ -976,7 +1084,13 @@ export class Follower implements Audience {
                 : authorizer.schema.dependencyTables(tables);
         const mapped = mappedTables.map((table): Watch => ({ table, scopes: "every" }));
 
-        return [...access, ...mapped];
+        // watch the replicas' keys of the followed tables
+        const followed = [...(tables ?? this.#store.durable.map((object) => object.table))];
+        const keys = Watch.of(replicaKey, "every", {
+            table: { in: followed.map((table) => table[TABLE].sqlName) },
+        });
+
+        return [...access, ...mapped, keys];
     }
 
     /** The caller's access, resolved again once access changes. */

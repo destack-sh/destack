@@ -94,7 +94,7 @@ export const Searchable = {
         });
     },
 
-    /** Refuse a role pointing at an unknown field, or a field its role cannot read. */
+    /** Refuse a role of an unknown field or struct member, or of one its role cannot read. */
     requireRoles(object: ObjectType, options: SearchFields): void {
         const roles = [
             ["text", options.text, SEARCHED_TYPES],
@@ -103,7 +103,7 @@ export const Searchable = {
         ] as const;
         for (const [role, names, types] of roles) {
             for (const name of names) {
-                const declared = object.fields[name];
+                const declared = object.leaves[name];
                 if (declared === undefined || !types.has(declared.type)) {
                     throw new TypeError(
                         `object ${object.name} declares ${name} '${role}', which is not a '${role}' field`,

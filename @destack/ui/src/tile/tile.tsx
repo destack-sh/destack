@@ -2,14 +2,13 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
-import type { SwatchName } from "@destack/style";
 import { type JSX, omit } from "@destack/view";
-import { icons, weights } from "../icon/icons.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { plateFill } from "./plate.ts";
+import { type PlateProperties, usePlate } from "./plate.ts";
 import { plate } from "./plate.stylex.ts";
 
-/** The width of a tile: its media, with room for a title of about twelve characters. */
+/** The most width of a tile: its media, with room for a title of about twelve characters. */
 const TILE_WIDTH = `calc(2 * ${size[4]})`;
 
 /** The size of a tile's media: its icon with a fifth of the plate around it. */
@@ -20,13 +19,22 @@ const ICON_SIZE = `calc(${MEDIA_SIZE} * 3 / 5)`;
 
 /** The styles of a tile and its parts. */
 const styles = style.create({
-    // start the title at the icon's edge
+    // start each tile at a column of its own, its media in line with a heading
+    group: {
+        display: "grid",
+        gridTemplateColumns: `repeat(auto-fill, ${TILE_WIDTH})`,
+        alignItems: "start",
+        justifyItems: "start",
+        gap: space[2],
+        marginInline: `calc(-1 * ${space[2]})`,
+    },
+    // wrap the media and the title closely
     tile: {
         display: "grid",
         justifyItems: "start",
         gap: space[2],
         boxSizing: "border-box",
-        inlineSize: TILE_WIDTH,
+        maxInlineSize: TILE_WIDTH,
         padding: space[2],
         borderRadius: radius[4],
         color: color.foreground,
@@ -50,10 +58,6 @@ const styles = style.create({
         boxShadow: `inset 0 0 0 ${stroke.border} ${plate.ring}`,
         [icons.size]: ICON_SIZE,
     },
-    // thicken a glyph on a color
-    heavier: {
-        [icons.weight]: weights.tile,
-    },
     title: {
         maxInlineSize: "100%",
         overflow: "hidden",
@@ -73,23 +77,27 @@ export type TileElementProperties<Element extends HTMLElement> = Omit<
 export type TileProperties = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "class"> &
     ElementProperties;
 
+/** Render tiles in columns, wrapped into rows. */
+export function TileGroup(properties: TileElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "tile-group", properties, styles.group);
+}
+
 /** Render a tile that opens what it shows, such as an app: its media over its title. */
 export function Tile(properties: TileProperties): JSX.Element {
     return renderElement("a", "tile", properties, styles.tile);
 }
 
-/** The properties of a tile's media: its element's, and the hue its plate fills with. */
-export type TileMediaProperties = TileElementProperties<HTMLSpanElement> & {
-    /** The hue the plate fills with, such as its app's, else none. */
-    readonly color?: SwatchName | undefined;
-};
+/** The properties of a tile's media: its element's, and what its plate shows. */
+export type TileMediaProperties = Omit<TileElementProperties<HTMLSpanElement>, "color"> &
+    PlateProperties;
 
-/** Render a tile's icon on its plate, filled with its hue. */
+/** Render a tile's icon on its plate, filled with its hue or white for a logo. */
 export function TileMedia(properties: TileMediaProperties): JSX.Element {
-    return renderElement("span", "tile-media", omit(properties, "color"), () => [
+    const filled = usePlate(properties);
+
+    return renderElement("span", "tile-media", omit(properties, "color", "icon"), () => [
         styles.media,
-        plateFill(properties.color),
-        properties.color !== undefined && styles.heavier,
+        filled(),
     ]);
 }
 

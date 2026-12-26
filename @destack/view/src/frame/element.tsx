@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import type { Environment } from "@destack/environment";
+import { Backoff, type Environment, LOSS_RETRY, RetryPolicy } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
@@ -19,6 +19,7 @@ import {
 } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
+import { releaseFocus } from "../primitives/focus.ts";
 import { Show } from "../solid/flow.ts";
 import {
     type Accessor,
@@ -51,6 +52,12 @@ const Token = schema.looseObject({
     access_token: schema.string().min(1),
     head: PageHead.exactOptional(),
     mount_blocked: schema.boolean().exactOptional(),
+});
+
+/** A page's import map. */
+const PageImports = schema.looseObject({
+    /** The address each import resolves to, by the address it names. */
+    imports: schema.record(schema.string(), schema.string()).exactOptional(),
 });
 
 /** How the element shows the view. */
@@ -99,7 +106,14 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     onCleanup(() => closing.abort());
     const frame = untrack(() => properties.frame);
     const frames = useFrames()();
-    frames.adopt(frame, closing.signal);
+    const source = untrack(() => ({
+        installation:
+            properties.address instanceof URL
+                ? null
+                : (ViewAddress.from(properties.address)?.installation ?? HOME_INSTALLATION),
+        panel: properties.panel ?? null,
+    }));
+    frames.adopt(frame, source, closing.signal);
     const mount = useMount();
     const actions = useActions();
     const environment = useEnvironment();
@@ -113,11 +127,10 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
         into: HTMLElement,
         signal: AbortSignal,
     ) => {
-        // link stylesheets and modulepreloads not already in the document (deduped by pathname)
+        // link its files while it shows
         const { head, session, location } = shown;
         const context = present(head.context, "the context of a mounted view");
-        appendHeadLinks("stylesheet", head.stylesheets, signal);
-        appendHeadLinks("modulepreload", head.preloads, signal);
+        await loadFiles(head, frames, signal);
 
         // attach it over a port
         const attaching = present(mount().attach, "a browser page mounting the view");
@@ -157,7 +170,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
             const signal = AbortSignal.any([closing.signal, attaching.signal]);
             attach(shown, into, signal).catch((error: unknown) => {
                 if (!signal.aborted) {
-                    frame.fail(ViewState.report(error), log);
+                    frame.lose(ViewState.report(error), log);
                 }
             });
 
@@ -165,7 +178,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
         },
     );
 
-    // draw nothing while the app fails, as the kit draws the failure
+    // draw nothing once the app failed for good, as the kit draws the failure
     return (
         <Show when={opened.failure() === undefined}>
             <Show when={opened.shown()} keyed>
@@ -183,7 +196,11 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                     >
                         {/* Frame on the view's origin */}
                         <iframe
-                            ref={(framing) => frame.attach(framing, closing.signal, log)}
+                            ref={[
+                                (framing: HTMLIFrameElement) =>
+                                    frame.attach(framing, closing.signal, log),
+                                releaseFocus(),
+                            ]}
                             src={shown.location}
                             title={properties.title}
                             allow="clipboard-read; clipboard-write; fullscreen"
@@ -214,10 +231,16 @@ function useView(
 } {
     // open the view
     const mount = useMount();
-    const { network } = useEnvironment();
+    const { clock, network } = useEnvironment();
     const frame = untrack(() => properties.frame);
     const [shown, setShown] = createSignal<Shown>();
-    const failure = () => frame.failure() ?? undefined;
+    const failure = () => (frame.wait() === null ? (frame.failure() ?? undefined) : undefined);
+
+    // replace what the element shows, or take it away
+    const replace = (next: Shown | undefined) => {
+        setShown(next);
+        frame.hide();
+    };
 
     // read each value a load shows
     const address = createMemo(() => properties.address);
@@ -225,12 +248,14 @@ function useView(
     const revision = createMemo(() => properties.installation?.revision);
     const category = createMemo(() => properties.category);
     const panel = createMemo(() => properties.panel);
+    const isFailing = () => untrack(frame.failure) !== null || untrack(frame.wait) !== null;
+    const isKept = () => untrack(frame.wait) !== null && untrack(frame.isShown);
     let loading = new AbortController();
     const load = (reason: FrameLoad) => {
-        // end the last load
+        // end the last load, and take away what failed
         loading.abort();
-        if (untrack(frame.failure) !== null) {
-            setShown(undefined);
+        if (isFailing() && !isKept()) {
+            replace(undefined);
         }
         frame.reset();
         loading = new AbortController();
@@ -253,47 +278,71 @@ function useView(
             "destack.frame.trust": installation?.trust ?? "own",
         });
 
-        // show the view, else its refusal
-        const opening: Promise<Shown> =
-            target.address instanceof URL
-                ? Promise.resolve({ kind: "frame", location: target.address.href })
-                : show(mount(), frames, target.address, installation, reason, network, loadSignal);
-        opening.then(
-            (opened) => {
-                // add the host, category and panel
-                const at = new URL(opened.location);
-                at.searchParams.set(HOST_PARAMETER, new URL(mount().origin("/").url).origin);
-                at.searchParams.set(CATEGORY_PARAMETER, target.category);
-                if (target.panel !== undefined) {
-                    at.searchParams.set(PANEL_PARAMETER, target.panel);
+        // open the view, else show its refusal
+        const open = async () => {
+            // find it
+            const opened: Shown =
+                target.address instanceof URL
+                    ? { kind: "frame", location: target.address.href }
+                    : await show(
+                          mount(),
+                          frames,
+                          target.address,
+                          installation,
+                          reason,
+                          network,
+                          loadSignal,
+                      );
+
+            // add the host, category and panel
+            const at = new URL(opened.location);
+            at.searchParams.set(HOST_PARAMETER, new URL(mount().origin("/").url).origin);
+            at.searchParams.set(CATEGORY_PARAMETER, target.category);
+            if (target.panel !== undefined) {
+                at.searchParams.set(PANEL_PARAMETER, target.panel);
+            }
+
+            // compare the build of the mounted view
+            const current = untrack(shown);
+            const isSame =
+                current?.kind === "mount" &&
+                opened.kind === "mount" &&
+                current.location === at.href &&
+                current.head.context?.link === opened.head.context?.link;
+
+            // leave a trusted view mounted until the outdated page reloads
+            const isBlocked =
+                current?.kind === "mount" && opened.kind === "frame" && trusted === "trusted";
+            if (reason === "revision" && (isSame || isBlocked)) {
+                frame.open("mount");
+                if (untrack(frame.isShown)) {
+                    frame.reveal();
                 }
 
-                // compare the build of the mounted view
-                const current = untrack(shown);
-                const isSame =
-                    current?.kind === "mount" &&
-                    opened.kind === "mount" &&
-                    current.location === at.href &&
-                    current.head.context?.link === opened.head.context?.link;
+                return;
+            }
 
-                // leave the mounted view until the outdated page reloads
-                const isBlocked = current?.kind === "mount" && opened.kind === "frame";
-                if (reason === "revision" && (isSame || isBlocked)) {
-                    frame.open("mount");
+            // load every file before the last view goes
+            if (opened.kind === "mount") {
+                await loadFiles(opened.head, frames, loadSignal);
+            }
+            frame.open(opened.kind);
+            replace({ ...opened, location: at.href });
+        };
+        open().catch((error: unknown) => {
+            // leave a load that another one replaced
+            if (loadSignal.aborted) {
+                return;
+            }
 
-                    return;
-                }
-                frame.open(opened.kind);
-                setShown({ ...opened, location: at.href });
-            },
-            (error: unknown) => {
-                // fail the frame on a refused view, which its shell reads too
-                if (!loadSignal.aborted) {
-                    setShown(undefined);
-                    frame.fail(ViewState.report(error), log);
-                }
-            },
-        );
+            // take the view away, unless it shows and waits for its update's server
+            const failed = ViewState.report(error);
+            const isUpdate = reason === "revision" && untrack(frame.isShown);
+            if (!isUpdate || !Failure.isOutage(failed)) {
+                replace(undefined);
+            }
+            frame.lose(failed, log);
+        });
     };
 
     // open it first, then again only when revision or trust actually changes
@@ -320,7 +369,7 @@ function useView(
             else if (
                 next.revision !== undefined &&
                 next.revision !== previous.revision &&
-                (previous.revision !== undefined || untrack(frame.failure) !== null)
+                (previous.revision !== undefined || isFailing())
             ) {
                 load("revision");
             }
@@ -330,9 +379,36 @@ function useView(
     // reopen a failed frame at a new address
     createEffect(address, (next, previous) => {
         const isMoved = previous !== undefined && String(next) !== String(previous);
-        if (isMoved && untrack(frame.failure) !== null) {
+        if (isMoved && isFailing()) {
             load("address");
         }
+    });
+
+    // open it again after a wait while its server gives no answer
+    const losses = new Backoff(LOSS_RETRY, clock, network, (failures) =>
+        RetryPolicy.draw(`${String(untrack(address))} ${String(failures)}`),
+    );
+    createEffect(frame.wait, (waiting) => {
+        // forget the losses once it shows or fails for good
+        if (waiting === null) {
+            losses.reset();
+
+            return undefined;
+        }
+
+        // wait for the server, until another load
+        losses.fail();
+        const ending = new AbortController();
+        losses.wait(AbortSignal.any([signal, loading.signal, ending.signal])).then(
+            () => load(isKept() ? "revision" : "retry"),
+            (error: unknown) => {
+                if (!Failure.isAbort(error)) {
+                    reportError(error);
+                }
+            },
+        );
+
+        return () => ending.abort();
     });
 
     // open it again on each retry
@@ -341,12 +417,26 @@ function useView(
         () => frame.retries(),
         (retries) => {
             if (retries > 0) {
-                load("retry");
+                load(isKept() ? "revision" : "retry");
             }
         },
     );
 
     return { shown, failure };
+}
+
+/** Load a view's files before its import, as Safari never repeats a failed import. */
+async function loadFiles(
+    head: PageHead,
+    frames: FrameRegistry,
+    signal: AbortSignal,
+): Promise<void> {
+    const modules = new Set([head.script, ...head.preloads, ...unmapped(head.imports ?? {})]);
+    await Promise.all([
+        ...head.stylesheets.map((href) => frames.load("stylesheet", href, signal)),
+        ...[...modules].map((href) => frames.load("modulepreload", href, signal)),
+    ]);
+    signal.throwIfAborted();
 }
 
 /** Find how a page shows an address's view. */
@@ -454,6 +544,15 @@ async function exchangeMount(
     return { kind: "mount", location: at, session, head: PageHead.parse(await answered.json()) };
 }
 
+/** List the modules a mounted view imports by addresses the page's import map leaves alone. */
+function unmapped(imports: Readonly<Record<string, string>>): string[] {
+    // read the map the page came with
+    const element = document.querySelector<HTMLScriptElement>("script[type=importmap]");
+    const map = element === null ? {} : PageImports.parse(JSON.parse(element.textContent)).imports;
+
+    return Object.keys(imports).filter((address) => map?.[address] === undefined);
+}
+
 /** Read a server-embedded mount head matching a target URL, absent when none matches. */
 function readEmbeddedMount(location: string): EmbeddedMount | undefined {
     // read the embedded script element, ignoring non-browser environments
@@ -476,31 +575,4 @@ function readEmbeddedMount(location: string): EmbeddedMount | undefined {
     }
 
     return embedded;
-}
-
-/** Append deduplicated head link elements for a relation and remove them when the signal aborts. */
-function appendHeadLinks(
-    rel: "stylesheet" | "modulepreload",
-    hrefs: readonly string[],
-    signal: AbortSignal,
-): void {
-    // skip hrefs already linked under this relation by pathname
-    const loaded = new Set(
-        [...document.head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`)].map(
-            (existing) => new URL(existing.href, document.baseURI).pathname,
-        ),
-    );
-
-    // load them with CORS, so the page reads the rules of an app's origin, as a preview does
-    const links = hrefs
-        .filter((href) => !loaded.has(new URL(href, document.baseURI).pathname))
-        .map((href) =>
-            Object.assign(document.createElement("link"), { rel, crossOrigin: "anonymous", href }),
-        );
-    if (links.length > 0) {
-        document.head.append(...links);
-        signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {
-            once: true,
-        });
-    }
 }

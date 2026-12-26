@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "@destack/test";
-import { abortable, waitAborted, yieldToEventLoop } from "./wait.ts";
+import { abortable, waitAborted, waitUntil, yieldToEventLoop } from "./wait.ts";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -103,3 +103,19 @@ function outcome(promise: Promise<unknown>): Promise<readonly [string, unknown]>
         (error: unknown) => ["error", String(error)] as const,
     );
 }
+
+test("reach a time a machine slept past within a minute", async () => {
+    // sleep eight hours during the third part of a wait
+    let time = 0;
+    const sleeps: number[] = [];
+    const clock = {
+        now: () => time,
+        sleep: async (milliseconds: number) => {
+            sleeps.push(milliseconds);
+            time += sleeps.length === 3 ? 8 * 3_600_000 : milliseconds;
+        },
+    };
+    await waitUntil(clock, 3_600_000, new AbortController().signal);
+
+    expect(sleeps).toEqual([60_000, 60_000, 60_000]);
+});

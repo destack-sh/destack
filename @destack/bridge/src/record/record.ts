@@ -1,6 +1,7 @@
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
+import type { CollectionRecord } from "../declare/collection.ts";
 
 /** A record type, shared by providers and apps. */
 export class RecordType<Values extends schema.Schema = schema.Schema> {
@@ -26,6 +27,29 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
     /** Build a reference to a record. */
     key(key: string): RecordKey {
         return { $type: this.reference, key };
+    }
+
+    /** Build a record, refusing invalid values. */
+    record(
+        key: string,
+        values: schema.Infer<Values>,
+        given: Partial<
+            Pick<CollectionRecord, "parent" | "version" | "updatedAt" | "fields" | "isDeletable">
+        > = {},
+    ): CollectionRecord {
+        const read = JsonValue.object(this.values.parse(values));
+
+        return {
+            type: this.reference,
+            key,
+            parent: null,
+            version: null,
+            updatedAt: null,
+            fields: null,
+            isDeletable: true,
+            ...given,
+            values: read,
+        };
     }
 }
 

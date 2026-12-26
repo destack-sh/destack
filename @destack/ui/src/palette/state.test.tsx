@@ -4,7 +4,13 @@ import { renderHook } from "@destack/view/test";
 import { AutocompleteState } from "../autocomplete/index.ts";
 import { CommandState } from "../command/index.ts";
 import type { PaletteUse } from "@destack/view/setting";
-import { type PaletteItem, PaletteState, type PalettePage } from "./state.ts";
+import {
+    type PaletteGroup,
+    type PaletteItem,
+    PaletteState,
+    type PalettePage,
+    type PaletteResults,
+} from "./state.ts";
 
 /** Make an entry that records its runs. */
 function entryOf(id: string, title: string, ran: string[], keywords?: readonly string[]) {
@@ -14,6 +20,16 @@ function entryOf(id: string, title: string, ran: string[], keywords?: readonly s
         ...(keywords === undefined ? {} : { keywords }),
         actions: [{ id: "run", title: "Run", run: () => void ran.push(id) }],
     } satisfies PaletteItem;
+}
+
+/** Make a whole group of entries by their titles. */
+function groupOf(id: string, titles: () => readonly string[]): PaletteGroup {
+    return {
+        id,
+        title: id,
+        status: () => "complete",
+        items: () => titles().map((title) => entryOf(title, title, [])),
+    };
 }
 
 /** Open a palette over a root of tasks and a page of people, recording runs, uses and closes. */
@@ -308,6 +324,130 @@ test("list the entries at hand while a group waits", () => {
             ],
         },
     });
+});
+
+test("keep an entry that opens with the text above later ones until the text changes", () => {
+    // search commands, beside settings and notes that come later
+    const [settings, setSettings] = createSignal<readonly string[]>([]);
+    const [commands, setCommands] = createSignal(["Show keyboard", "Keyboard shortcuts"]);
+    const root: PalettePage = {
+        id: "root",
+        title: "Launch",
+        groups: [groupOf("commands", commands), groupOf("settings", settings)],
+    };
+    const { result } = renderHook(() => {
+        const palette = new PaletteState({
+            command: new CommandState(new AutocompleteState({})),
+            root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
+            uses: () => [],
+            onUsesChange: () => undefined,
+            close: () => undefined,
+        });
+
+        return { palette, results: createMemo<PaletteResults>((last) => palette.results(last)) };
+    });
+    const read = () =>
+        result.results().groups.map(({ group, items }) => [group.id, items.map(({ id }) => id)]);
+    const type = (text: string) => {
+        result.palette.command.search.type(text);
+        flush();
+
+        return read();
+    };
+
+    // find better matches in another group and in the same one
+    const first = type("keyboard");
+    setSettings(["Keyboard"]);
+    setCommands(["Show keyboard", "Keyboard settings", "Keyboard shortcuts"]);
+    flush();
+    const later = read();
+
+    // type the text anew
+    type("keyboar");
+    expect({ first, later, again: type("keyboard") }).toEqual({
+        first: [["commands", ["Keyboard shortcuts", "Show keyboard"]]],
+        later: [
+            ["commands", ["Keyboard shortcuts", "Keyboard settings", "Show keyboard"]],
+            ["settings", ["Keyboard"]],
+        ],
+        again: [
+            ["settings", ["Keyboard"]],
+            ["commands", ["Keyboard settings", "Keyboard shortcuts", "Show keyboard"]],
+        ],
+    });
+});
+
+test("keep a found note above a command and a setting that come later", () => {
+    // find a note by its content, and list a command and a setting later
+    const [commands, setCommands] = createSignal<readonly string[]>([]);
+    const [settings, setSettings] = createSignal<readonly string[]>([]);
+    const root: PalettePage = {
+        id: "root",
+        title: "Launch",
+        groups: [
+            { ...groupOf("notes", () => ["Weekly plan"]), ranking: "owner" },
+            groupOf("commands", commands),
+            { ...groupOf("settings", settings), ranking: "owner" },
+        ],
+    };
+    const { result } = renderHook(() => {
+        const palette = new PaletteState({
+            command: new CommandState(new AutocompleteState({})),
+            root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
+            uses: () => [],
+            onUsesChange: () => undefined,
+            close: () => undefined,
+        });
+
+        return { palette, results: createMemo<PaletteResults>((last) => palette.results(last)) };
+    });
+    const read = () => result.results().groups.map(({ group }) => group.id);
+    result.palette.command.search.type("keyboard");
+    flush();
+    const first = read();
+    setCommands(["Keyboard shortcuts"]);
+    setSettings(["Keyboard"]);
+    flush();
+
+    expect({ first, later: read() }).toEqual({
+        first: ["notes"],
+        later: ["notes", "settings", "commands"],
+    });
+});
+
+test("list a found note above the command that creates one", () => {
+    // offer a new note at once, and find a note later
+    const [notes, setNotes] = createSignal<readonly string[]>([]);
+    const root: PalettePage = {
+        id: "root",
+        title: "Launch",
+        groups: [groupOf("notes", notes), groupOf("create", () => ["New note “groceries”"])],
+    };
+    const { result } = renderHook(() => {
+        const palette = new PaletteState({
+            command: new CommandState(new AutocompleteState({})),
+            root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
+            uses: () => [],
+            onUsesChange: () => undefined,
+            close: () => undefined,
+        });
+
+        return { palette, results: createMemo<PaletteResults>((last) => palette.results(last)) };
+    });
+    const read = () => result.results().groups.map(({ group }) => group.id);
+    result.palette.command.search.type("groceries");
+    flush();
+    const first = read();
+    setNotes(["Weekend groceries"]);
+    flush();
+
+    expect({ first, later: read() }).toEqual({ first: ["create"], later: ["notes", "create"] });
 });
 
 test("list once per change", () => {

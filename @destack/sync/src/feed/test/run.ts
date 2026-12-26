@@ -21,8 +21,8 @@ import {
 } from "../../test/fixture.ts";
 import { Follower } from "./replica.ts";
 import { evaluate, evaluateOnce, groupName, type SubscriberState } from "./oracle.ts";
-import type { ConditionAudience } from "./audience.ts";
-import { AUDIENCE } from "./query.ts";
+import { type ConditionAudience, TimedAudience } from "./audience.ts";
+import { AUDIENCE, NARROW_AUDIENCE } from "./query.ts";
 import { Random } from "./random.ts";
 import { Workload } from "./workload.ts";
 import { testSimulation } from "@destack/test/world";
@@ -38,6 +38,12 @@ const READ_WRITES = 40;
 
 /** The writes of each burst. */
 const WRITES = 8;
+
+/** The tasks and comments seeded before a moment that decides anew. */
+const MOMENT_ROWS = 60;
+
+/** The time until the moment. */
+const MOMENT_MILLISECONDS = 60_000;
 
 /** The longest a run may take, in milliseconds. */
 const RUN_MILLISECONDS = 15_000;
@@ -59,6 +65,8 @@ export interface Run {
     readonly reshape?: Readonly<Record<string, Query>>;
     /** Whether the subscriber moves to them on its open stream, else by reconnecting. */
     readonly isReshapedInPlace?: boolean;
+    /** The writes while the subscriber is away at each reconnect, none by default. */
+    readonly away?: number;
     /** Whether the pages pass through a replica into a second database. */
     readonly isReplicated?: boolean;
     /** The tasks and comments inserted before following. */
@@ -94,7 +102,7 @@ export function seededRuns(
     return Object.fromEntries(
         Object.entries(sets).flatMap(([name, queries]) => [
             [`${name} (seed 5)`, { queries, seed: 5, bursts: 20, reconnect: 4 }],
-            [`${name} (seed 11)`, { queries, seed: 11, bursts: 20, reconnect: 7 }],
+            [`${name} (seed 11)`, { queries, seed: 11, bursts: 20, reconnect: 3, away: 12 }],
         ]),
     );
 }
@@ -124,6 +132,13 @@ async function matchExactly(run: Run): Promise<void> {
     });
     follower.start();
 
+    // write while the subscriber is away
+    const away = async () => {
+        for (let index = 0; index < (run.away ?? 0); index += 1) {
+            await workload.write(source);
+        }
+    };
+
     // write bursts and match the oracle after each
     let queries = run.queries;
     for (let burst = 0; burst < run.bursts; burst += 1) {
@@ -151,13 +166,60 @@ async function matchExactly(run: Run): Promise<void> {
             if (run.isReshapedInPlace === true) {
                 follower.reshape(queries);
             } else {
-                await follower.reconnect(queries);
+                await follower.reconnect(queries, away);
             }
         } else if (burst % run.reconnect === run.reconnect - 1) {
-            await follower.reconnect();
+            await follower.reconnect(undefined, away);
         }
     }
     await follower.stop();
+}
+
+/** Resume before or after a moment that decides anew, and match exactly what an oracle selects. */
+export function followMoments(
+    sets: Readonly<Record<string, Readonly<Record<string, Query>>>>,
+): void {
+    const cases = Object.entries(sets).flatMap(([name, queries]) =>
+        [true, false].map((isAway) => [name, isAway ? "away" : "resumed", queries] as const),
+    );
+    test.each(cases)("decide %s anew at a moment while %s", async (_name, state, queries) => {
+        // follow the queries under an audience that sees fewer rows from a moment on
+        const simulation = testSimulation({ seed: 1, start: START });
+        const { clock } = simulation;
+        const source = await open({ simulation });
+        const feed = new Feed(source, TABLES);
+        const workload = new Workload(new Random(3));
+        await workload.seed(source, MOMENT_ROWS);
+        const moment = clock.now() + MOMENT_MILLISECONDS;
+        const audience = new TimedAudience(clock, moment, AUDIENCE, NARROW_AUDIENCE);
+        const follower = new Follower(feed, queries, TABLES, { audience });
+        follower.start();
+        await follower.wait(await source.log.position());
+
+        // resume after the moment or before it, without a write
+        let sent = follower.replica.pages.length;
+        await follower.reconnect(undefined, async () => {
+            if (state === "away") {
+                await simulation.jump(moment);
+            }
+            await audience.refresh();
+        });
+        const arrived = () => follower.replica.pages.at(-1)?.complete === true;
+        const next = () => follower.replica.pages.length > sent && arrived();
+        await simulation.until(next, MOMENT_MILLISECONDS);
+
+        // pass the moment on the open stream
+        if (state === "resumed") {
+            sent = follower.replica.pages.length;
+            await simulation.jump(moment);
+            await simulation.until(next, MOMENT_MILLISECONDS);
+        }
+
+        // match the rows of the audience from the moment on
+        const expected = sorted(await evaluate(source, queries, NARROW_AUDIENCE));
+        expect(sorted(follower.replica)).toEqual(expected);
+        await follower.stop();
+    });
 }
 
 /** Read each query once after bursts of writes and match exactly what an oracle selects. */

@@ -14,12 +14,13 @@ import {
     template,
     templated,
 } from "@destack/object";
+import { connection, integration } from "@destack/connection/object";
 import { letter } from "./letter.ts";
 import { person } from "./person.ts";
 import { session } from "./session.ts";
 import { term } from "./term.ts";
 import { schema } from "@destack/schema";
-import { definePhaseRoute, defineRoute, defineView } from "@destack/view/declare";
+import { definePhaseRoute, defineRoute, defineRoutes, defineView } from "@destack/view/declare";
 
 /** A note of a space, which can be a term of the space's dictionary. */
 export const note = defineObject(
@@ -77,6 +78,12 @@ export const sessionRoute = defineRoute("/sessions", {
     component: () => import("./sessions.tsx"),
 });
 
+/** The routes of the letters, and of one letter. */
+export const letterRoutes = defineRoutes(letter, {
+    list: () => import("./letters.tsx"),
+    object: () => import("./letter-page.tsx"),
+});
+
 /** A wiki of notes and their terms, whose scenarios render one part at a time or its terms. */
 export const wiki = defineView({
     name: "wiki",
@@ -94,8 +101,14 @@ export const wiki = defineView({
         property,
         revision,
         accessRequest,
+        connection,
+        integration,
     ],
     component: () => import("./root.tsx"),
+    keybindings: [
+        { key: "u", action: letter.action("read") },
+        { key: "u", action: letter.action("unread") },
+    ],
     routes: [
         defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),
         sessionRoute,
@@ -107,10 +120,7 @@ export const wiki = defineView({
             collection: person,
             component: () => import("./people.tsx"),
         }),
-        defineRoute("/letters", {
-            collection: letter,
-            component: () => import("./letters.tsx"),
-        }),
+        ...Object.values(letterRoutes),
         definePhaseRoute(() => import("./phases.tsx")),
     ],
 });

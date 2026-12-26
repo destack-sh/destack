@@ -36,11 +36,11 @@ import {
     type ImportMap,
 } from "@destack/package/manifest";
 import { RegistryError } from "@destack/registry/error";
-import { packageObject, Release, release } from "@destack/registry/object";
+import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { type Digest, type Identifier, Version } from "@destack/schema";
 import type { Setting } from "@destack/setting";
-import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectTypeReference } from "@destack/sync";
 import { VIEW_EXPORT } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 import { findOwnerHome } from "./registry.ts";
@@ -743,30 +743,11 @@ export class BuildCache {
         return declared.filter((type) => type.package.id === root);
     }
 
-    /** Resolve the release a source names: its registry row or the distribution's image. */
-    async select(
-        packageId: PackageId,
-        source: ReleaseSource,
-    ): Promise<{
-        readonly version: ObjectReference | undefined;
-        readonly hostImage: Digest | null;
-    }> {
-        // use the distribution release without a registry row
-        if (source.kind === "distribution") {
-            return {
-                version: undefined,
-                hostImage: this.distribution.release(packageId)?.image ?? null,
-            };
-        }
-
-        return { version: await this.#published(packageId, source), hostImage: null };
-    }
-
     /** Find the release a version or channel selects at its registry, none if unpublished. */
-    async #published(
+    async release(
         packageId: PackageId,
         source: Exclude<ReleaseSource, { readonly kind: "distribution" }>,
-    ): Promise<ObjectReference | undefined> {
+    ): Promise<Release | undefined> {
         // locate the publisher's home
         const publisher = await this.#options.directory.owner(packageObject, packageId);
         if (publisher === undefined) {
@@ -780,15 +761,12 @@ export class BuildCache {
             partition: home,
             url: this.#options.directory,
         });
-        const found = await Release.find(registry, home, packageId, source).catch(
-            (error: unknown) => {
-                if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
-                    return undefined;
-                }
-                throw error;
-            },
-        );
 
-        return found === undefined ? undefined : release.reference(found.scope, found.id);
+        return await Release.find(registry, home, packageId, source).catch((error: unknown) => {
+            if (Failure.of(error).reason === "RELEASE_NOT_FOUND") {
+                return undefined;
+            }
+            throw error;
+        });
     }
 }

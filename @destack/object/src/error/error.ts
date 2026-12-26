@@ -107,6 +107,7 @@ export const ObjectError = defineErrorFamily({
         SCOPE_OUTSIDE_CHAIN_INVALID: {},
         SELECTION_INVALID: {},
         SELF_APPROVAL_INVALID: {},
+        SNOOZE_INVALID: {},
         STORAGE_INVALID: {},
         SUSPENSION_INVALID: {},
         TEXT_EDIT_INVALID: {},

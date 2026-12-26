@@ -10,7 +10,9 @@ import {
     installationRevision,
     type InstallationRevisionSpec,
     type ResourceRequirement,
+    type Resolution,
     DEPLOYED_CONDITION,
+    PLANNED_CONDITION,
 } from "@destack/installation/object";
 import type { Machine } from "../machine/machine.ts";
 import type { SpacePartition } from "../space/partition.ts";
@@ -36,6 +38,7 @@ import {
     type graph,
     type PackageBuild,
     PackageId,
+    PackageJson,
     type PackageVersion,
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -143,6 +146,21 @@ export class InstallationTarget {
         return this.row.conditions[DEPLOYED_CONDITION]?.reason === "WaitingForReplica";
     }
 
+    /** Report whether its last plan waited for another engine to run a release. */
+    isWaitingForEngine(version: string): boolean {
+        const { decision } = Installation.waitingForEngine(version, this.space.machine.destack);
+        const planned = this.row.conditions[PLANNED_CONDITION];
+
+        return planned?.reason === decision?.reason && planned?.message === decision?.message;
+    }
+
+    /** Report whether its machine's engine runs a release. */
+    isRunnable({ npm }: Pick<Release, "npm">): boolean {
+        const engines = PackageJson.shape.engines.safeParse(npm.manifest["engines"]).data;
+
+        return Version.meets(this.space.machine.destack, engines?.["destack"] ?? "*");
+    }
+
     /** The report while a pinned or followed release waits to be published. */
     get wait(): Report | undefined {
         // read the pinned release or the followed channel of a pending source
@@ -153,8 +171,13 @@ export class InstallationTarget {
         const pinned = InstallationSource.pinned(source);
         const followed = InstallationSource.channel(source);
 
+        // wait for the engine as planned
+        const planned = this.row.conditions[PLANNED_CONDITION];
+        if (planned?.reason === "WaitingForEngine") {
+            return Installation.waiting("WaitingForEngine", planned.message);
+        }
         // wait for the pinned release
-        if (pinned !== undefined) {
+        else if (pinned !== undefined) {
             return Installation.waitingForRelease(pinned);
         }
         // wait for the followed channel's replica, as the last plan did
@@ -241,29 +264,58 @@ export class InstallationTarget {
         );
     }
 
-    /** Resolve the row its source names: itself once it runs one, none while unbuilt. */
-    async resolve(reader: Pick<Snapshot, "read">): Promise<InstallationTarget | undefined> {
+    /** Read the latest release of its channel from the space's replica. */
+    async latestRelease(reader: Pick<Snapshot, "read">): Promise<Release | undefined> {
+        // read the channel it follows
+        const { source, packageId } = this.row;
+        const found =
+            source.kind === "channel"
+                ? await reader.read(channel.table).findFirst({
+                      where: { parent: { id: packageId }, name: source.channel },
+                  })
+                : undefined;
+
+        // read the release replicated beside it
+        return found === undefined
+            ? undefined
+            : await reader.read(release.table).findFirst({
+                  where: { scope: found.scope, id: found.release.id },
+              });
+    }
+
+    /** Resolve the row its source names. */
+    async resolve(reader: Pick<Snapshot, "read">): Promise<{
+        /** The installation at the resolved row, absent while unbuilt. */
+        readonly target: InstallationTarget | undefined;
+        /** The wait for an engine that runs the selected release. */
+        readonly waiting: Report | undefined;
+    }> {
         // keep a resolved row, resolving a moving source again
         const { source, packageId, scope } = this.row;
         const isMoving = source.kind === "channel" || source.kind === "checkout";
         if (!this.isPending && !isMoving) {
-            return this;
+            return { target: this, waiting: undefined };
         }
 
-        // resolve a release at the machine, a channel's by the space's replica, a build or a checkout's
+        // resolve a release
         let version: ObjectReference | undefined;
-        if (source.kind === "release" || source.kind === "distribution") {
-            ({ version } = await this.space.machine.cache.select(packageId, source));
-        }
-        // take the release the followed channel points at, none before the channel arrives
-        else if (source.kind === "channel") {
-            const followed = await reader.read(channel.table).findFirst({
-                where: { parent: { id: packageId }, name: source.channel },
-            });
-            version =
-                followed === undefined
-                    ? undefined
-                    : release.reference(followed.scope, followed.release.id);
+        let waiting: Report | undefined;
+        if (source.kind === "release" || source.kind === "channel") {
+            const selected =
+                source.kind === "release"
+                    ? await this.space.machine.cache.release(packageId, source)
+                    : await this.latestRelease(reader);
+
+            // stay on the current release until the engine runs the next
+            if (selected !== undefined && !this.isRunnable(selected)) {
+                const { destack } = this.space.machine;
+                waiting = Installation.waitingForEngine(selected.version, destack);
+                version = this.version;
+            }
+            // take the selected release
+            else if (selected !== undefined) {
+                version = release.reference(selected.scope, selected.id);
+            }
         }
         // take the named build
         else if (source.kind === "build") {
@@ -274,12 +326,14 @@ export class InstallationTarget {
             const latest = this.failed === undefined ? await this.latest(reader) : undefined;
             version = latest?.state === "succeeded" ? build.reference(scope, latest.id) : undefined;
         }
-        if (version === undefined) {
-            return undefined;
-        }
 
         // take it at the resolved row
-        return new InstallationTarget({ ...this.row, version }, this.space);
+        const target =
+            version === undefined
+                ? undefined
+                : new InstallationTarget({ ...this.row, version }, this.space);
+
+        return { target, waiting };
     }
 
     /** The checkout build its machine's declarations ask for, absent for another source. */
@@ -312,7 +366,7 @@ export class InstallationTarget {
     async select(
         call: MethodCallOf<typeof installation, "reconcile">,
         resolved: InstallationTarget | undefined,
-        isSynced: boolean,
+        prepared: Pick<Resolution, "isSynced" | "waiting">,
         pending: Record<string, unknown> = {},
     ): Promise<Installation | undefined> {
         // wait while the source names nothing yet
@@ -320,8 +374,12 @@ export class InstallationTarget {
             const { source } = this.row;
             const pinned = InstallationSource.pinned(source);
             let waiting: Report;
+            // wait for an engine that runs the release
+            if (prepared.waiting !== null) {
+                waiting = { decision: prepared.waiting };
+            }
             // wait for a pinned release
-            if (pinned !== undefined) {
+            else if (pinned !== undefined) {
                 waiting = Installation.waitingForRelease(pinned);
             }
             // fail with its checkout's failure
@@ -361,7 +419,7 @@ export class InstallationTarget {
             // wait for the followed channel's replica, then for its first release
             else {
                 const followed = present(InstallationSource.channel(source), "a followed channel");
-                waiting = isSynced
+                waiting = prepared.isSynced
                     ? Installation.waitingForChannel(followed)
                     : Installation.waitingForReplica(followed);
             }

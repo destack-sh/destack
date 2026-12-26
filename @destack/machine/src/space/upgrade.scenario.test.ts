@@ -56,6 +56,7 @@ const coloredCard = defineObject(
             title: field.string(schema.string().min(1)),
             color: field.string().default("gray"),
         },
+        convert: { 2: {} },
     },
     (method) => ({ create: method.create({ permission: "write" }), get: method.get() }),
     { package: LATER_BOARD },

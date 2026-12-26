@@ -92,6 +92,8 @@ export const ObjectTransport = {
 
 /** A package's methods over a transport. */
 export class ObjectLink implements ObjectSource {
+    /** A link reads once, so each read shows one moment. */
+    readonly clock = undefined;
     /** Reach the package's methods. */
     readonly #transport: ObjectTransport;
 

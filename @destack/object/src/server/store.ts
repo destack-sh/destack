@@ -93,6 +93,7 @@ import {
     Digest,
     Duration,
     Identifier,
+    isSameList,
     type JsonObject,
     JsonValue,
     nth,
@@ -369,6 +370,8 @@ export interface AuthorizeOptions {
     readonly now?: number;
     /** The signal that stops a wait for stale access replicas. */
     readonly signal?: AbortSignal;
+    /** The position of the log whose access decides, the transaction's when absent. */
+    readonly at?: LogPosition;
 }
 
 /** How a store authorizes a caller for work it serves, beyond its authorization. */
@@ -700,6 +703,8 @@ export class ObjectStore {
     #pending: ReadonlyMap<Identifier<"installation">, PackageId> = new Map();
     /** The packages, types, routes, tables and access rules the store serves. */
     #catalog: Catalog;
+    /** The sources the catalog was compiled from, those it refuses among them. */
+    #sources: Required<Pick<CatalogOptions, "servers" | "handlerClients">>;
     /** The handler of each served package, by its catalog entry. */
     #handlers = new Map<
         Catalog["served"][number],
@@ -851,11 +856,8 @@ export class ObjectStore {
             ...(partition === undefined ? {} : { partition }),
         };
         const start = this.#startCompile();
-        this.#catalog = Catalog.compile({
-            ...this.#compiling,
-            servers: given.servers,
-            handlerClients: given.handlerClients ?? [],
-        });
+        this.#sources = { servers: given.servers, handlerClients: given.handlerClients ?? [] };
+        this.#catalog = Catalog.compile({ ...this.#compiling, ...this.#sources });
         this.#recordCompile("open", this.#catalog, undefined, start);
         this.feed = new dataflow.Feed(this.database, this.#catalog.tables, {});
         this.#feedTables = new Set(this.feed.tables);
@@ -910,8 +912,7 @@ export class ObjectStore {
         const catalog = Catalog.compile(
             {
                 ...this.#compiling,
-                servers: this.servers,
-                handlerClients: this.handlerClients,
+                ...this.#sources,
                 policies: combined,
             },
             this.#catalog,
@@ -998,11 +999,10 @@ export class ObjectStore {
         handlerClients: readonly HandlerClient[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
         // skip recompilation when the servers and handler clients are unchanged
+        const before = this.#sources;
         if (
-            servers.length === this.servers.length &&
-            handlerClients.length === this.handlerClients.length &&
-            servers.every((each, index) => each === this.servers[index]) &&
-            handlerClients.every((each, index) => each === this.handlerClients[index])
+            isSameList(servers, before.servers) &&
+            isSameList(handlerClients, before.handlerClients)
         ) {
             return this.packages;
         }
@@ -1016,6 +1016,7 @@ export class ObjectStore {
             throw new TypeError("a store started without methods has no journal for new ones");
         }
         this.#established = compiled.established;
+        this.#sources = { servers, handlerClients };
         this.#catalog = catalog;
 
         // declare its tables to the database, the feed and the search index, then implement its packages
@@ -4973,7 +4974,7 @@ export class ObjectStore {
         options: AuthorizeOptions = {},
     ): Promise<Authorization> {
         // place the caller in its request's scopes, at the work's time
-        const { request, within } = options;
+        const { request, within, at } = options;
         const now = options.now ?? this.clock.now();
         const placed: AccessContext = {
             ...caller,
@@ -4985,7 +4986,7 @@ export class ObjectStore {
         };
 
         // resolve its access, reading the scopes its principal's row places it inside unless given
-        const snapshot = transaction.view();
+        const snapshot = at === undefined ? transaction.view() : this.database.log.at(at);
         const reader =
             within === undefined
                 ? (view: Snapshot) => this.source.within(caller.subject, view)
@@ -5922,7 +5923,8 @@ export class ObjectStore {
             );
         }
         if (target !== undefined) {
-            object.refuseBlocked(method, target, context.now);
+            const measures = await context.measures(targetId);
+            object.refuseBlocked(method, target, measures, context.now);
         }
 
         return target;
@@ -5965,7 +5967,7 @@ export class ObjectStore {
                           types.object,
                           permission,
                           [types.object.table[TABLE].row(row)],
-                          { scope },
+                          { scope, snapshot: authorization.snapshot },
                       )
                   ).rows;
         if (allowed.length === 0) {

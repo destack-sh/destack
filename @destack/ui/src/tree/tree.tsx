@@ -123,8 +123,20 @@ const styles = style.create({
         whiteSpace: "nowrap",
         textOverflow: "ellipsis",
     },
-    // show while the row is pointed at or holds focus, keeping its height and end inset to every row's
+    // show while the row is pointed at or holds focus, leaving their room to the title at rest
     actions: {
+        position: {
+            default: "absolute",
+            ":focus-within": "static",
+            ":has(button[aria-expanded=true])": "static",
+            [style.when.ancestor(":hover", rowMarker)]: {
+                default: "absolute",
+                [media.hover]: "static",
+            },
+        },
+        insetInlineEnd: space.rowInset,
+        // leave a touch at the row's end to the row
+        pointerEvents: { default: "none", ":focus-within": "auto", [media.hover]: "auto" },
         display: "flex",
         alignItems: "center",
         gap: space[1],

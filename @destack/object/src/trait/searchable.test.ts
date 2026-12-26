@@ -26,7 +26,7 @@ import { ObjectStore } from "../server/store.ts";
 /** The space with the notes. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d2");
 
-/** Notes searched by their title and status. */
+/** Notes searched by their title, their status and the name of their source. */
 const note = defineObject(
     {
         name: "note",
@@ -37,11 +37,12 @@ const note = defineObject(
             owner: field.reference(principal.user).caller(),
             title: field.string(),
             status: field.enum(["draft", "published"]),
+            source: field.struct({ name: field.string().default("") }).default({ name: "" }),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [searchable({ text: ["title", "status"], sort: ["title"] })],
+        traits: [searchable({ text: ["title", "status", "sourceName"], sort: ["title"] })],
     },
     (method) => ({
         create: method.create(),
@@ -84,7 +85,12 @@ test("search searchable fields", async () => {
         calls: [
             note.call("create", { spaceId, title: "Ada Lovelace", status: "draft" }),
             note.call("create", { spaceId, title: "Analytical Engine", status: "published" }),
-            note.call("create", { spaceId, title: "Café notes", status: "published" }),
+            note.call("create", {
+                spaceId,
+                title: "Café notes",
+                status: "published",
+                source: { name: "Mara Lind" },
+            }),
         ],
     });
     await store.mutate(context.access(), {
@@ -105,12 +111,14 @@ test("search searchable fields", async () => {
         publishedAda: await titles({ SEARCH: "ada pub" }),
         draftAda: await titles({ AND: [{ SEARCH: "ada" }, { status: "draft" }] }),
         cafe: await titles({ SEARCH: "CAFÉ" }),
+        source: await titles({ SEARCH: "lind" }),
         none: await titles({ SEARCH: "zzz" }),
     }).toEqual({
         ada: ["Ada Lovelace", "Engine of Ada"],
         publishedAda: ["Engine of Ada"],
         draftAda: ["Ada Lovelace"],
         cafe: ["Café notes"],
+        source: ["Café notes"],
         none: [],
     });
 });

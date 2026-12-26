@@ -32,7 +32,17 @@ Each step of a release can run again, and changes only what differs.
 1. **Deploy**: `platform deploy production` applies the roots and releases the Workers.
 2. **Publish the platform**: `platform publish production` publishes the checkout's releases through the universe, signed in as the workflow's trusted publisher.
 3. **Publish the apps**: publish each app again, so that a new space finds its packages in the Workers.
-4. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
+4. **Approve the platform's updates**: `destack approvals --space @destack` lists what waits in the platform's home, and `destack approvals <id> approve --space @destack` approves it, signed in as the operator.
+   Until then the home goes on serving the releases before, the sign-in page's among them.
+5. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
+   It runs on the operator's computer, which needs Destack installed, running and signed in at `https://destack.app`.
+
+Before release 2026.12.188, look for updates that wait or were rejected, as it deploys both without asking:
+
+- `destack approvals --space @destack` lists those of the platform's home, and rejecting one does not stop it.
+- Count the users in the account database, and look at the spaces of any person among them.
+
+Until Home is published, no page signs the operator in, so sign in with `destack login --email <email>`.
 
 `platform seed` refuses a changed price, which only archiving replaces.
 It registers the Google client of `@bridge/google` from `GOOGLE_BRIDGE_CLIENT_ID` and `GOOGLE_BRIDGE_CLIENT_SECRET`.

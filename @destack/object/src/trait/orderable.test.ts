@@ -411,27 +411,33 @@ test("move between field values", async () => {
     const after = await order();
 
     // undo the move by its inverse
-    const undone = card.methods.move.inverse?.({
-        object: card,
-        name: "move",
-        input,
-        before: review,
-        after: moved,
-    });
+    const undone = card.methods.move.inverse?.(
+        {
+            object: card,
+            name: "move",
+            input,
+            before: review,
+            after: moved,
+        },
+        0,
+    );
     await store.mutate(context.access(), {
         id: RequestId.create(store.environment),
         calls: present(undone, "the calls undoing the move"),
     });
 
     // undo nothing once someone else moved it to another column
-    const changed = card.methods.move.inverse?.({
-        object: card,
-        name: "move",
-        input,
-        before: review,
-        after: moved,
-        current: review,
-    });
+    const changed = card.methods.move.inverse?.(
+        {
+            object: card,
+            name: "move",
+            input,
+            before: review,
+            after: moved,
+            current: review,
+        },
+        0,
+    );
     expect(changed).toBeUndefined();
 
     expect([after, await order()]).toEqual([
@@ -492,13 +498,16 @@ test("move between states along their transitions", async () => {
 
     // undo the move by its inverse, which writes back only what the move wrote
     const undone = present(
-        ticket.methods.move.inverse?.({
-            object: ticket,
-            name: "move",
-            input: { spaceId, ...input },
-            before: build,
-            after: moved,
-        }),
+        ticket.methods.move.inverse?.(
+            {
+                object: ticket,
+                name: "move",
+                input: { spaceId, ...input },
+                before: build,
+                after: moved,
+            },
+            0,
+        ),
         "the calls undoing the move",
     );
     expect(undone.map((call) => call.input)).toEqual([

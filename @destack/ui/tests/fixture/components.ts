@@ -21,6 +21,7 @@ const STATE = new Set([
 /** The components only browser scenarios show: painters, and readers of a view's objects. */
 const BROWSER: ReadonlySet<string> = new Set([
     "backdrop",
+    "connection",
     "favicon",
     "frame",
     "object-activity",
@@ -32,10 +33,12 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-phase",
     "object-picture",
     "object-presence",
+    "object-progress",
     "object-request",
     "object-share",
     "object-type",
     "object-upload",
+    "source",
 ]);
 
 /** The component directories the package exports with examples, outside its styles. */

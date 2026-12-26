@@ -34,15 +34,15 @@ export class ShortcutSequence {
         this.#at = 0;
     }
 
-    /** Read a press: what it runs, and whether it is a stroke of some shortcut. */
+    /** Read a press: the keybindings it completes, and whether it is a stroke of some shortcut. */
     press(
         event: KeyPress & Pick<KeyboardEvent, "timeStamp">,
         bindings: readonly Keybinding[],
         keyboard: Keyboard,
-    ): { readonly binding?: Keybinding; readonly isTaken: boolean } {
+    ): { readonly bindings: readonly Keybinding[]; readonly isTaken: boolean } {
         // wait while a modifier alone is down, and forget strokes typed too long ago
         if (KeyPress.isModifier(event)) {
-            return { isTaken: false };
+            return { bindings: [], isTaken: false };
         }
         if (this.#typed !== undefined && event.timeStamp - this.#at > STROKE_TIME) {
             this.cancel();
@@ -65,7 +65,7 @@ export class ShortcutSequence {
             }),
         );
         const longer = matches.filter(({ strokes }) => strokes.length > prefix.length + 1);
-        const exact = matches.find(({ strokes }) => strokes.length === prefix.length + 1);
+        const exact = matches.filter(({ strokes }) => strokes.length === prefix.length + 1);
         const [first] = longer;
 
         // wait for the next stroke of a longer one
@@ -75,16 +75,16 @@ export class ShortcutSequence {
                 ...new Set(longer.map(({ binding }) => binding)),
             ]);
 
-            return { isTaken: true };
+            return { bindings: [], isTaken: true };
         }
-        // run the one it completes
-        else if (exact !== undefined) {
+        // take each one it completes, as several actions may share a key
+        else if (exact.length > 0) {
             this.cancel();
 
-            return { binding: exact.binding, isTaken: true };
+            return { bindings: [...new Set(exact.map((each) => each.binding))], isTaken: true };
         }
 
-        return { isTaken: false };
+        return { bindings: [], isTaken: false };
     }
 
     /** Report whether strokes of a longer shortcut are typed. */

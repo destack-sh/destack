@@ -11,8 +11,8 @@ import type { Command } from "../shell/index.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import * as scenarios from "@destack/machine/scenario";
 
-/** The tray's tooltip while the laptop serves the owner's two spaces. */
-const SERVING = "Destack: ⁨Serving 2 spaces⁩";
+/** The tray's tooltip while the laptop serves the owner's sandbox. */
+const SERVING = "Destack: ⁨Serving 1 space⁩";
 
 /** Report whether a command sets a menu offering an entry of a title. */
 function isOffered(title: string): (command: Command) => boolean {
@@ -49,7 +49,7 @@ test("follow sign-in and sign-out", async () => {
     const running = desktop.run(undefined);
     await world.simulation.wait(next(isAction("browser.open")));
 
-    // sign in by mail and enroll the laptop as the CLI does, and see the desktop show them, their start page and both spaces
+    // sign in by mail and enroll the laptop as the CLI does, and see the desktop show them, their start page and their sandbox
     const offering = next(isOffered("Sign Out"));
     const opened = next(isAction("window.open"));
     const serving = next(isTooltip(SERVING));
@@ -119,7 +119,7 @@ test("follow sign-in and sign-out", async () => {
                     { kind: "action", id: "settings.open", title: "Settings…", shortcut: "mod+," },
                 ],
                 tray: [
-                    { kind: "label", id: "serving.label.0", title: "Serving 2 spaces" },
+                    { kind: "label", id: "serving.label.0", title: "Serving 1 space" },
                     ...served,
                     { kind: "separator" },
                     { kind: "action", id: "settings.open", title: "Settings…", shortcut: "mod+," },

@@ -98,7 +98,7 @@ export class ResourceController {
     /** Active reconciliations by resource identifier, serializing direct and watched passes. */
     readonly #inFlight = new Map<
         string,
-        { readonly generation: number; readonly run: Promise<void | "waiting"> }
+        { readonly row: Resource; readonly run: Promise<void | "waiting"> }
     >();
     /** The table commit versions of the last converged provision pass, by scope. */
     readonly #provisionedVersion = new Map<string, string>();
@@ -251,22 +251,38 @@ export class ResourceController {
 
     /** Reconcile one resource, serializing concurrent passes for the same identifier. */
     #reconcile(row: Resource, reconciliation: ResourcePass): Promise<void | "waiting"> {
-        // join an active pass for the same generation, or queue behind an older generation
+        // join an active pass for the same generation and approval
         const existing = this.#inFlight.get(row.id);
-        if (existing !== undefined && existing.generation === row.generation) {
+        if (
+            existing !== undefined &&
+            existing.row.generation === row.generation &&
+            existing.row.approval === row.approval &&
+            existing.row.approvedPlan === row.approvedPlan
+        ) {
             return existing.run;
         }
 
-        // run the reconciliation after any older pass settles, then release the slot
+        // reconcile after an active pass, then release the slot
         const run = (async (): Promise<void | "waiting"> => {
-            if (existing !== undefined) {
-                await existing.run.catch(() => undefined);
+            // wait for the active pass
+            await existing?.run.catch(() => undefined);
+
+            // read the row again after that pass
+            const left =
+                existing === undefined
+                    ? row
+                    : await reconciliation.database
+                          .snapshot()
+                          .read(this.#object.table)
+                          .findFirst({ where: { id: row.id } });
+            if (left === undefined) {
+                return undefined;
             }
 
             return await ResourceController.#reconcileRow(
                 this.#object,
                 this.#kind,
-                row,
+                left,
                 reconciliation,
                 {
                     ...this.#options,
@@ -279,7 +295,7 @@ export class ResourceController {
                 this.#inFlight.delete(row.id);
             }
         });
-        this.#inFlight.set(row.id, { generation: row.generation, run });
+        this.#inFlight.set(row.id, { row, run });
 
         return run;
     }
@@ -481,7 +497,8 @@ export class ResourceController {
         // wait for an approval of this exact plan when its risk is at the approval threshold
         const isApproved = !Plan.isAtLeast(plan, approval) || row.approvedPlan === planDigest;
         if (!isApproved) {
-            const message = `waiting for approval of ${String(plan.steps.length)} steps`;
+            const { length } = plan.steps;
+            const message = `waiting for approval of ${length} step${length === 1 ? "" : "s"}`;
             await ResourceController.#observe(
                 object,
                 row,

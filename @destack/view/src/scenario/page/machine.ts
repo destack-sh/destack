@@ -160,9 +160,11 @@ export class MemoryMachine {
 
     /** Connect the device to a scope's home, opening enclosing homes' connections as asked. */
     connect(scope: string): ObjectConnection {
+        const network = this.network(this.#environment.network);
+
         return ObjectConnection.at(MEMORY_ORIGIN, scope, {
             websocket: (url, protocols) => this.socket(url, protocols),
-            environment: this.#environment,
+            environment: { ...this.#environment, network },
         });
     }
 

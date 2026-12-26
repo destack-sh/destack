@@ -145,6 +145,21 @@ export class Now extends Placeholder {
             : instant * this.scale;
     }
 
+    /** Read when the time takes its next value, none for an exact time, which always changes. */
+    next(moment: Moment): number | undefined {
+        // leave an exact time
+        if (this.unit === undefined && this.scale !== "date") {
+            return undefined;
+        }
+
+        // take the next day's start, less the part of a day an unrounded date is offset by
+        const days = Math.trunc(this.offset / DAY_MILLISECONDS);
+        const rest = this.unit === undefined ? this.offset - days * DAY_MILLISECONDS : 0;
+        const shifted = { now: moment.now + rest, timeZone: moment.timeZone };
+
+        return startOf(shifted, "day", 1) - rest;
+    }
+
     /** Read the UTC time the time reaches or passes a field's value from, none for no value. */
     due(value: unknown, isInclusive: boolean): number | undefined {
         // read the first millisecond the time must reach, none for a value of another kind

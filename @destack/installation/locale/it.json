@@ -211,6 +211,12 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Distribuisci"
         },
+        "2f1jzdwoiiptp": {
+            "source": "deployed",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "distribuito"
+        },
         "2hrgk1cgw4hk8": {
             "source": "Publish your builds under your account",
             "locations": ["src/package.ts"],

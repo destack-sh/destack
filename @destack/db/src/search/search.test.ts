@@ -227,3 +227,19 @@ test("refuse empty or long searches", () => {
     expect(Search.of(many).words.length).toBe(32);
     expect(Search.parse("Ada LOV").words).toEqual(["ada", "lov"]);
 });
+
+test("mark long texts in time", () => {
+    // search words that match everywhere, nowhere, and in one long run
+    const length = 200_000;
+    const texts = ["a ".repeat(length / 2), "a".repeat(length), "漢".repeat(length)];
+    const marked = texts.map((text) =>
+        ["a", "漢", "zz"].map((word) => Search.of(word).ranges(text).length),
+    );
+
+    // count the places of each word, a run of letters having one
+    expect(marked).toEqual([
+        [length / 2, 0, 0],
+        [1, 0, 0],
+        [0, length, 0],
+    ]);
+});

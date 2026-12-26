@@ -15,7 +15,15 @@ import {
     type SideEffects,
     TEST_EXPORT,
 } from "@destack/package";
-import { Digest, found, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import {
+    Digest,
+    found,
+    type JsonObject,
+    JsonValue,
+    present,
+    schema,
+    Version,
+} from "@destack/schema";
 import type {
     BuildExtension,
     BundleMode,
@@ -500,11 +508,13 @@ export class CompilerWorker implements AsyncDisposable {
 
         // write the manifest
         const source = opened.primary.packageJson.package;
+        const destack = options.versions?.[TOOLCHAIN.name] ?? options.engine.version;
         const requires = CompilerWorker.#requires(
             opened.packageJson,
             compiled.outputs,
             opened.primary.tree,
-            opened.primary.engine,
+            BuildEngine.resolver(options.engine, this.environment.files, options.versions),
+            destack,
         );
         const described = DeclarationGraph.describe(
             source,
@@ -521,7 +531,7 @@ export class CompilerWorker implements AsyncDisposable {
             options.tree,
         );
         await files.finish({
-            destack: options.versions?.[TOOLCHAIN.name] ?? TOOLCHAIN.version,
+            destack,
             package: source,
             role: opened.packageJson.definition.role,
             ...metadata,
@@ -587,6 +597,14 @@ export class CompilerWorker implements AsyncDisposable {
 
             return { runtime: output.runtime, plugins, entries: created.entries };
         });
+
+        // serve the files of the packages it links, such as fonts
+        const linked = [...opened.planned.keys()].flatMap((name) =>
+            Object.values(found(opened.projects, name).tree.directories),
+        );
+        const directories = await Promise.all(
+            [...new Set(linked)].map((directory) => files.realPath(directory)),
+        );
         const socket = join(sockets, SOCKET);
         const vite = await startVite(
             options.directory,
@@ -596,8 +614,23 @@ export class CompilerWorker implements AsyncDisposable {
             (line) => this.environment.process.stderr.writeSync(`${line}\n`),
             modulePlugin(opened.transformer),
             outputs,
+            directories,
         );
         this.#serving = { vite, directories: [written, sockets] };
+
+        // resolve the page's npm modules, which Vite then bundles once
+        const { pluginContainer } = present(vite.environments[CLIENT_ENVIRONMENT], "its client");
+        for (const [name, { runtime }] of opened.planned) {
+            const { tree } = found(opened.projects, name);
+            const imports =
+                runtime === "browser" ? await tree.imports(runtime, this.environment) : [];
+            for (const [directory, specifiers] of imports) {
+                const importer = join(directory, "package.json");
+                await Promise.all(
+                    specifiers.map((each) => pluginContainer.resolveId(each, importer)),
+                );
+            }
+        }
 
         return { socket, modules };
     }
@@ -710,6 +743,7 @@ export class CompilerWorker implements AsyncDisposable {
             options.directory,
             options.dependencies,
             options.tree,
+            options.engine,
             options.versions ?? {},
             options.members ?? [],
         ]);
@@ -1032,7 +1066,8 @@ export class CompilerWorker implements AsyncDisposable {
         packageJson: PackageJson,
         outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
         tree: BuildTree,
-        engine: ReadonlyMap<string, string>,
+        engine: Resolver,
+        destack: string,
     ): Record<string, string> {
         // take the imports of every output but the prerender one, which never ships
         const imported = new Set(
@@ -1054,7 +1089,7 @@ export class CompilerWorker implements AsyncDisposable {
             range === undefined
                 ? []
                 : [...imported]
-                      .filter((name) => engine.has(name))
+                      .filter((name) => engine.packages.has(name))
                       .map((name) => [name, range] as const);
 
         // add the fixture apps the scenario page imports
@@ -1062,7 +1097,22 @@ export class CompilerWorker implements AsyncDisposable {
             ([name]) => imported.has(name) && tree.ids.has(name),
         );
 
-        return Object.fromEntries([...engined, ...declared, ...fixtures]);
+        // refuse a range without the building engine
+        if (range !== undefined && !Version.meets(destack, range)) {
+            throw BuildError.of(
+                "MANIFEST_INVALID",
+                `package '${packageJson.package.name}' is invalid: requires Destack '${range}', built with '${destack}'`,
+            );
+        }
+
+        // require each engine package at the version built with or later
+        const required = [...engined, ...declared, ...fixtures].map(([name, spec]) => {
+            const isEngined = range !== undefined && engine.packages.has(name);
+
+            return [name, isEngined ? Version.narrow(spec, engine.version(name)) : spec] as const;
+        });
+
+        return Object.fromEntries(required);
     }
 
     /** Compile a module output with the extensions' plugins and write its files. */
@@ -1536,6 +1586,7 @@ async function startVite(
     log: (line: string) => void,
     shared: PluginOption,
     outputs: readonly ViteOutput[],
+    directories: readonly string[],
 ): Promise<ViteDevServer> {
     // scope each output's plugins to its environment, the server runtimes running modules
     const environments: Record<string, EnvironmentOptions> = {};
@@ -1555,7 +1606,7 @@ async function startVite(
     }
 
     // serve the package's sources through them, with hot updates
-    const { createServer } = await import("vite");
+    const { createServer, searchForWorkspaceRoot } = await import("vite");
     const vite = await createServer({
         root: directory,
         base: BASE,
@@ -1564,7 +1615,7 @@ async function startVite(
         logLevel: "info",
         customLogger: viteLogger(log),
         appType: "custom",
-        server: { hmr: true },
+        server: { hmr: true, fs: { allow: [searchForWorkspaceRoot(directory), ...directories] } },
         environments,
         plugins,
     });

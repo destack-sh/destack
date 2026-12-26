@@ -165,7 +165,9 @@ test("follow and promote a scope", async () => {
     const stored = async () =>
         (await local.select({ key: replicaKey.key }).from(replicaKey)).map((row) => row.key);
     const before = await stored();
-    await new ReplicaSet(local).release(note, [{ id: "a" }]);
+    await local.transaction(
+        async (transaction) => await new ReplicaSet(transaction).release(note, [{ id: "a" }]),
+    );
     expect([before, await stored()]).toEqual([[Key.name(note, { id: "a" })], []]);
 
     // retain the rows once promoted
@@ -860,13 +862,19 @@ test("reshape past deletes", async () => {
         await transaction.insert(task).values(taskOf("p1", "open", 1));
     });
 
-    // follow a replica's queries from its position until its first complete page, moved from other queries when asked
-    const follow = async (replica: Replica, isMoved = false) => {
+    // follow a replica's queries from its position until its first complete page, moved from another's when given it
+    const follow = async (replica: Replica, previous?: Replica) => {
         const controller = new AbortController();
         const synced = Promise.withResolvers<void>();
         const following = replica.follow(
             local,
-            (from, signal) => feed.subscribe(replica.queries, from.after, signal, { isMoved }),
+            (from, signal) =>
+                feed.subscribe(
+                    replica.queries,
+                    from.after,
+                    signal,
+                    previous === undefined ? {} : { previous: previous.queries },
+                ),
             controller.signal,
             { network: simulation.network.of("replica"), synced: () => synced.resolve() },
         );
@@ -877,7 +885,7 @@ test("reshape past deletes", async () => {
 
     // replicate projects with tasks, then projects alone, whose source deletes the tasks they leave
     await follow(work);
-    await follow(projects, true);
+    await follow(projects, work);
 
     // keep the projects, without the left tasks, at the source's position
     expect({

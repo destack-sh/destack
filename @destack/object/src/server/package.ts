@@ -65,12 +65,12 @@ const accessRequestServer: ObjectServer<typeof accessRequest> = {
     ],
 };
 
-/** Decide each open grant request as its approvals change. */
+/** Decide each open or rejected grant request as its approvals change. */
 const grantRequestServer: ObjectServer<typeof grantRequest> = {
     controllers: [
         {
             name: "decide",
-            when: { state: "open" },
+            when: { state: { in: ["open", "rejected"] } },
             // decide again as an approval changes
             reads: [
                 {

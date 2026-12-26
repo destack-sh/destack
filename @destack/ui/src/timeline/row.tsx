@@ -118,7 +118,7 @@ export function TimelineRowList(properties: TimelineRowListProperties): JSX.Elem
                         {...style.attrs(
                             styles.rowDrop,
                             places.top(timeline.rowTop(gap().index)),
-                            places.inset(space[4], gap().depth),
+                            places.inset(space[4], gap().depth, timeline.labelWidth()),
                         )}
                     />
                 )}

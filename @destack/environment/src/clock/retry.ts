@@ -75,6 +75,12 @@ export const RetryPolicy = {
     },
 };
 
+/** How a page waits out a lost server: from 1 s, at most 5 s apart, jittered, as sockets do. */
+export const LOSS_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
+
+/** How long a person waits for a lost server without news: 10 s, by Nielsen's response times. */
+export const LOSS_WAIT = 10_000;
+
 /** The waits of one failing operation under a retry policy. */
 export class Backoff {
     /** The policy the waits follow. */

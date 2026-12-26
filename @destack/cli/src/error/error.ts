@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { schema } from "@destack/schema";
 
 /** The cli package's failures, each reason with the call error code it answers. */
 export const CliError = defineErrorFamily({
@@ -53,7 +54,12 @@ export const CliError = defineErrorFamily({
 
         // blocked
 
-        APPROVAL_BLOCKED: {},
+        APPROVAL_BLOCKED: {
+            data: schema.object({
+                /** The approval that waits, absent for a plan of another object. */
+                approval: schema.identifier("approval").exactOptional(),
+            }),
+        },
 
         COMMAND_BLOCKED: {},
 

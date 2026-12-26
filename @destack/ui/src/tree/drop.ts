@@ -13,8 +13,8 @@ export interface TreeDroppableOptions {
     readonly projection: TreeProjection;
     /** The scrolling element around the rows. */
     readonly element: Accessor<HTMLElement | undefined>;
-    /** The width a level indents by, as a CSS length. */
-    readonly indent: string;
+    /** The way the pointer travels to nest a level, as a CSS length. */
+    readonly travel: string;
     /** Read the gap nearest an offset from the top of the rows. */
     readonly gapAt: (offset: number) => number;
     /** Read the name of a row, which announcements call it by. */
@@ -40,18 +40,18 @@ export class TreeDroppable {
     /** The droppable's options. */
     readonly #options: TreeDroppableOptions;
 
-    /** Take rows in the gaps between rows, nesting a level per indent the pointer travels. */
+    /** Take rows in the gaps between rows, nesting a level per step the pointer travels. */
     constructor(
         options: TreeDroppableOptions,
         manager: DragManager,
         locale: ReturnType<typeof useLocale>,
     ) {
-        // measure the rows and a level's indent at the start of each drag
+        // measure the rows and a level's step at the start of each drag
         this.manager = manager;
         this.#options = options;
         const { projection } = options;
         let bounds: DOMRect | undefined;
-        let indent: number | undefined;
+        let distance: number | undefined;
         void new Droppable(
             {
                 id: options.id,
@@ -62,12 +62,13 @@ export class TreeDroppable {
                 measure: () => {
                     const element = options.element();
                     bounds = element?.getBoundingClientRect();
-                    indent = element === undefined ? undefined : indentOf(element, options.indent);
+                    distance =
+                        element === undefined ? undefined : pixelsOf(element, options.travel);
                 },
                 targetAt: (_x, y, operation) => {
                     // read the gap nearest the pointer
                     const element = options.element();
-                    if (bounds === undefined || indent === undefined || element === undefined) {
+                    if (bounds === undefined || distance === undefined || element === undefined) {
                         return undefined;
                     }
                     const index = projection.gapOf(
@@ -78,10 +79,10 @@ export class TreeDroppable {
                         return undefined;
                     }
 
-                    // nest a level per indent the pointer travels along the text
+                    // nest a level per step the pointer travels along the text
                     const travel =
                         locale().direction === "rtl" ? -operation.offsetX : operation.offsetX;
-                    const levels = Math.round(travel / indent);
+                    const levels = Math.round(travel / distance);
                     const from = gapOf(operation.from).depth;
                     const depth = projection.depthIn(operation.item, index, from + levels);
 
@@ -194,18 +195,18 @@ function gapOf(target: DragTarget): DragTarget & { readonly kind: "list"; readon
     return { ...target, depth: target.depth };
 }
 
-/** Measure the pixels a level of depth indents by, as the theme scales it. */
-function indentOf(element: HTMLElement, indent: string): number {
-    // lay out a probe as wide as the indent, then take it away
+/** Measure the pixels of a length, as the theme scales it. */
+function pixelsOf(element: HTMLElement, length: string): number {
+    // lay out a probe as wide as the length, then take it away
     const probe = document.createElement("div");
-    probe.style.width = indent;
+    probe.style.width = length;
     element.append(probe);
     const width = probe.getBoundingClientRect().width;
     probe.remove();
 
-    // refuse an indent without width, which no travel could nest by
+    // refuse a length without width, which no travel could nest by
     if (width === 0) {
-        throw new RangeError("tree indent is invalid: measures no width");
+        throw new RangeError("tree travel is invalid: measures no width");
     }
 
     return width;

@@ -1,8 +1,9 @@
-import { JsonValue, present, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { OriginPath } from "@destack/package";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { Deadline } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { testHost } from "@destack/test/host";
 import { STEP_LIMIT } from "@destack/test/scenario";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -51,6 +52,10 @@ const SOLID_DIAGNOSTIC = /^\[[A-Z_]+\] /u;
 /** The page's script handing the test each uncaught error's causes and each warning's stack. */
 const CAUSES_SCRIPT = `
 const report = (thrown) => {
+    // repeat Failure.isAbort, which a script cannot import
+    if (thrown instanceof DOMException && thrown.name === "AbortError") {
+        return;
+    }
     const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
     if (thrown instanceof Error && !stack.includes(thrown.message)) {
         void globalThis.${CAUSES_BINDING}("message: " + thrown.message);
@@ -110,6 +115,10 @@ console.error = (...values) => {
 
 /** Chromium's notice of an autofocus attribute it leaves to the frame's own code. */
 const AUTOFOCUS_NOTICE = /^Blocked autofocusing on a <\w+> element in a cross-origin subframe\.$/u;
+
+/** Chromium's notice of what a content policy or a sandbox refuses. */
+const POLICY_NOTICE =
+    /violates the following Content Security Policy directive|^Blocked form submission to /u;
 
 /** The milliseconds a wheel or key that scrolls nothing is waited for, in real time. */
 const SCROLL_TIME = 500;
@@ -189,11 +198,14 @@ export class BrowserScreen {
         // record each logged error and warning with its source, such as a failed resource
         page.on("console", (message) => {
             // record warnings and errors, leaving Solid's diagnostics to Screen.faults
+            const { url } = message.location();
             const isRecorded = message.type() === "error" || message.type() === "warning";
             const isLeft =
-                SOLID_DIAGNOSTIC.test(message.text()) || AUTOFOCUS_NOTICE.test(message.text());
+                SOLID_DIAGNOSTIC.test(message.text()) ||
+                AUTOFOCUS_NOTICE.test(message.text()) ||
+                // leave what the page refuses a foreign text in a frame of its own
+                (url === "about:srcdoc" && POLICY_NOTICE.test(message.text()));
             if (isRecorded && !isLeft) {
-                const { url } = message.location();
                 errors.push(
                     url === undefined || url === ""
                         ? message.text()
@@ -635,6 +647,20 @@ export class BrowserScreen {
         );
 
         return [["page", page], ...framed];
+    }
+
+    /** List what the page and each framed page wait on, or why one does not answer. */
+    async pending(): Promise<JsonObject[]> {
+        // ask the page and its frames in parallel
+        const asked = [this.page.mainFrame(), ...this.#framed()].map(async (frame) => {
+            const answer = await this.#call(frame, "synthetic", "pending", [])
+                .then((value) => schema.json().parse(value))
+                .catch((error: unknown) => Failure.of(error).message);
+
+            return { url: frame.url(), pending: answer };
+        });
+
+        return await Promise.all(asked);
     }
 
     /** Call a verb of an object the page exposes, such as its screen. */

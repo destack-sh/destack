@@ -56,6 +56,20 @@ test("locate a frame by its title and refuse searching its page", () => {
     expect(counted).toBe(1);
 });
 
+test("describe what a page still loads", () => {
+    // draw a list and a picture that load beside a title
+    const container = document.createElement("div");
+    container.innerHTML = `<h1>Notes</h1><p data-slot="loading">Loading notes</p><p data-slot="loading">Loading picture</p>`;
+    document.body.append(container);
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // describe each by its text
+    const loading = screen.loading();
+    container.remove();
+
+    expect(loading).toEqual(["Loading notes", "Loading picture"]);
+});
+
 test("report a control under another box", () => {
     // draw a button and a bar
     const container = document.createElement("div");

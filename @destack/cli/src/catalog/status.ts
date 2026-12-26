@@ -1,4 +1,9 @@
 import { AWAITING_APPROVAL, ObjectAppearance, type ObjectType } from "@destack/object";
+import { type Row, Table } from "@destack/db";
+import { Installation, installation } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
+import objectPackage from "@destack/object/package";
+import { type JsonObject, schema } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -15,22 +20,34 @@ export class ObjectWatch {
     readonly id: string;
     /** The command the watch runs in. */
     readonly context: CommandContext;
+    /** The page the call returned, if any. */
+    readonly page: string | undefined;
+    /** The object as the watch last read it, absent before its first read. */
+    #row: Row | undefined;
 
-    /** Take the type, its replica, the object and the command. */
+    /** Take the type, its replica, the object, the command and its page. */
     constructor(
         type: ObjectType,
         objects: DeviceClient<{ readonly type: ObjectType }>,
         id: string,
         context: CommandContext,
+        page?: string,
     ) {
-        // set the type, its objects, the object and the command
+        // set the type, its objects, the object, the command and its page, its address escaped
         this.type = type;
         this.objects = objects;
         this.id = id;
         this.context = context;
+        this.page = page === undefined ? undefined : new URL(page).href;
+        this.#row = undefined;
     }
 
-    /** Wait until the object is current, or removed when deleting, showing what it waits on. */
+    /** The object as JSON as the watch last read it, absent before its first read. */
+    get row(): JsonObject | undefined {
+        return this.#row === undefined ? undefined : Table.json(this.type.table, this.#row);
+    }
+
+    /** Wait until the object is current, or removed when deleting, else refuse what blocks it. */
     async settle(isDelete: boolean, json: boolean): Promise<void> {
         // follow the object's row until the command ends
         const { type, objects, id, context } = this;
@@ -40,6 +57,7 @@ export class ObjectWatch {
             context.environment.telemetry,
         );
         using interrupted = new Interrupt(context.environment.process);
+        let opened: string | undefined;
         for await (const [row] of objects.type
             .findMany({ where: { id } })
             .watch(interrupted.signal)) {
@@ -55,7 +73,9 @@ export class ObjectWatch {
             }
 
             // log what it waits on
+            this.#row = row;
             const cause = type.cause(row);
+            const isServing = cause === null && !isDelete && !this.#isServed(row);
             const reason = cause?.condition?.reason;
             log.info("destack.object.wait", {
                 "destack.id": id,
@@ -65,10 +85,15 @@ export class ObjectWatch {
             });
             const label = ObjectAppearance.label(type, row, context.terminal.localization);
             const message = cause?.condition?.message;
-            const detail = message === undefined || message === "" ? cause?.name : message;
+            const unmet = isDelete ? cause?.name : `not yet '${cause?.name}'`;
+            const detail = isServing
+                ? "its space does not serve it yet"
+                : message === undefined || message === ""
+                  ? unmet
+                  : message;
 
-            // end once current
-            if (cause === null && !isDelete) {
+            // end once current, an installation once its space serves it
+            if (cause === null && !isDelete && !isServing) {
                 return;
             }
             // refuse a failed condition
@@ -78,21 +103,32 @@ export class ObjectWatch {
                     `cannot wait on ${type.name} '${label}': '${cause.name}' failed: ${detail}`,
                 );
             }
-            // show the condition it waits on, and how to approve a plan
-            else if (cause !== null && !json) {
-                const hint =
-                    cause.condition?.reason === AWAITING_APPROVAL
-                        ? `approve it with 'destack approvals'`
-                        : undefined;
+
+            // show the condition it waits on
+            if ((cause !== null || isServing) && !json) {
                 const title = isDelete ? "Removing" : "Waiting";
                 await live.show(
-                    context.terminal.event(
-                        title,
-                        "running",
-                        `${type.name} '${label}': ${detail}`,
-                        hint,
-                    ),
+                    context.terminal.event(title, "running", `${type.name} '${label}': ${detail}`),
                 );
+            }
+
+            // ask for a plan's approval
+            if (reason === AWAITING_APPROVAL) {
+                await this.#approve(label, detail, json);
+                live.release();
+            }
+            // open the page the person signs in on, refusing any other wait only a person ends
+            else if (cause?.progress === "stalled" && reason !== opened) {
+                const isOpened = opened === undefined && (await this.#open(json));
+                if (!isOpened) {
+                    const linkDetail = this.page === undefined ? "" : `, so open '${this.page}'`;
+                    throw CliError.of(
+                        "COMMAND_BLOCKED",
+                        `cannot wait on ${type.name} '${label}': ${detail}${linkDetail}`,
+                    );
+                }
+                opened = reason;
+                live.release();
             }
         }
 
@@ -101,5 +137,83 @@ export class ObjectWatch {
             "FOLLOW_UNAVAILABLE",
             `'${id}' is unavailable: following stopped before it was current`,
         );
+    }
+
+    /** Report whether the space serves an installation's revision, true for other types. */
+    #isServed(row: Row): boolean {
+        // count another type or a suspended installation as served
+        if (!this.type.same(installation) || row["status"] === "suspended") {
+            return true;
+        }
+
+        // read what its space serves
+        const served = Table.selectSchema(installation.table)
+            .pick({ desired: true, current: true, conditions: true, generation: true })
+            .loose()
+            .parse(row);
+
+        return Installation.isServed(served);
+    }
+
+    /** Ask the person to open the call's page in their browser, reporting whether it opened. */
+    async #open(json: boolean): Promise<boolean> {
+        // leave a call without a page, and one whose output a program reads
+        const { page, context } = this;
+        if (page === undefined || json) {
+            return false;
+        }
+
+        // show the host it leads to, and open it as the person says
+        const { host } = new URL(page);
+        const question = [
+            "The app asks to open a page:",
+            `  ${host}`,
+            `  ${page}`,
+            "Open it?",
+        ].join("\n");
+        const answer = await context.terminal.prompt.confirm(question);
+        if (answer === "yes") {
+            await context.environment.opener.openUrl(page);
+        }
+
+        return answer === "yes";
+    }
+
+    /** Ask the person to approve the plan it waits on, refusing one they leave open. */
+    async #approve(label: string, detail: string | undefined, json: boolean): Promise<void> {
+        // leave the plan of another type to its installation
+        const { type, objects, context } = this;
+        const message = `cannot wait on ${type.name} '${label}': ${detail}, so approve it with 'destack approvals'`;
+        if (!type.same(installation)) {
+            throw CliError.of("APPROVAL_BLOCKED", message, { data: {} });
+        }
+
+        // read the plan, and wait while its approval opens or closes
+        const id = schema.identifier("installation").parse(this.id);
+        const scope = schema.identifier("space").parse(objects.$scope);
+        const place = await context.place(scope);
+        const { installation: installations } = await context.package(installationPackage, place);
+        const planned = await installations.plan({ scope, id });
+        if (planned?.approval?.state !== "requested") {
+            return;
+        }
+
+        // ask with each step in words
+        const steps = planned.plan.steps.map((step) => `  - ${step.detail}`);
+        const question = [
+            `${type.name} '${label}' waits for approval:`,
+            ...steps,
+            "Approve it?",
+        ].join("\n");
+        const answer = json ? "unanswered" : await context.terminal.prompt.confirm(question);
+        if (answer !== "yes") {
+            throw CliError.of("APPROVAL_BLOCKED", message, {
+                data: { approval: planned.approval.id },
+            });
+        }
+
+        // approve it as the person
+        const { approval } = await context.package(objectPackage, place);
+        await approval.approve({ scope, id: planned.approval.id });
     }
 }

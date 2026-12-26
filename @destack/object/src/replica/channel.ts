@@ -669,6 +669,7 @@ export class ObjectChannel implements ObjectRemote {
         const groups = schema.array(sync.AggregateGroup);
 
         return {
+            clock: this.#environment.clock,
             connection: this.connection,
             find: (object, query) =>
                 this.#found({ verb: "find", scope, query: ObjectChannel.#whole(object, query) }),

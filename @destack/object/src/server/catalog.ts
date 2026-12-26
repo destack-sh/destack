@@ -13,7 +13,7 @@ import { Authorizer } from "@destack/access/authorizer";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { TABLE, type Table } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
-import { found, type Identifier, zip } from "@destack/schema";
+import { found, type Identifier, present, zip } from "@destack/schema";
 import { PackageContext, type ServerContext } from "../workload/workload.ts";
 import { PackageDescription } from "../declare/description.ts";
 import { Package } from "../declare/package.ts";
@@ -253,7 +253,76 @@ export class Catalog {
 
     /** Compile a store's servers and handler clients into its types, routes, tables and access. */
     static compile(given: CatalogOptions, previous?: Catalog): Catalog {
-        return Catalog.#compile(given, previous, []);
+        try {
+            return Catalog.#compile(given, previous, []);
+        } catch (error) {
+            // find the installations at fault, and serve the others
+            if (!(error instanceof Error)) {
+                throw error;
+            }
+
+            return Catalog.#isolate(given, previous, error);
+        }
+    }
+
+    /** Compile a catalog without the installations that fail it. */
+    static #isolate(given: CatalogOptions, previous: Catalog | undefined, failure: Error): Catalog {
+        // separate the installations from the store's own packages
+        const { servers, handlerClients = [] } = given;
+        const installed: readonly Pick<Served, "source" | "server">[] = [
+            ...servers.flatMap((source) =>
+                source.kind === "installation" ? [{ source, server: source.server }] : [],
+            ),
+            ...handlerClients.map((source) => ({ source, server: source.server })),
+        ];
+        const without = (left: ReadonlySet<PackageSource | HandlerClient>): CatalogOptions => ({
+            ...given,
+            servers: servers.filter((each) => !left.has(each)),
+            handlerClients: handlerClients.filter((each) => !left.has(each)),
+        });
+        const failing = (left: ReadonlySet<PackageSource | HandlerClient>): Error | undefined => {
+            try {
+                Catalog.#compile(without(left), previous, []);
+
+                return undefined;
+            } catch (error) {
+                if (!(error instanceof Error)) {
+                    throw error;
+                }
+
+                return error;
+            }
+        };
+
+        // start with those the previous catalog served, else without any
+        const known = new Set(previous?.served.map((each) => each.source));
+        const added = installed.filter(({ source }) => !known.has(source));
+        const isKnownSound =
+            added.length < installed.length &&
+            failing(new Set(added.map(({ source }) => source))) === undefined;
+        const suspects = isKnownSound ? added : installed;
+        const left = new Set(suspects.map(({ source }) => source));
+        if (!isKnownSound && failing(left) !== undefined) {
+            throw failure;
+        }
+
+        // add each installation that compiles beside the earlier ones, whose identifiers sort by time
+        const refused: CatalogExclusion[] = [];
+        const ordered = suspects.toSorted((one, other) =>
+            (one.server?.installation ?? "") < (other.server?.installation ?? "") ? -1 : 1,
+        );
+        for (const { source, server } of ordered) {
+            left.delete(source);
+            const error = failing(left);
+            if (error !== undefined) {
+                left.add(source);
+                const { installation, build } = present(server, "the installation of a suspect");
+                const { id: packageId } = BuildManifest.package(build.manifest);
+                refused.push({ installation, packageId, error });
+            }
+        }
+
+        return Catalog.#compile(without(left), previous, refused);
     }
 
     /** Compile a catalog, leaving out the installations refused so far. */

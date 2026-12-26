@@ -3,6 +3,12 @@ import { type JsonSchema, REGISTERED } from "../json/schema.ts";
 /** How the values a schema accepts changed, from the same values to unrelated ones. */
 export type SchemaComparison = "same" | "wider" | "narrower" | "incompatible";
 
+/** How a comparison reads objects. */
+export interface SchemaComparisonOptions {
+    /** What a reader does with the fields its schema does not declare: refuse them by default. */
+    readonly unknown?: "refuse" | "ignore";
+}
+
 /** The JSON value types a schema may accept. */
 const TYPES = ["string", "number", "integer", "boolean", "null", "array", "object"] as const;
 
@@ -52,15 +58,19 @@ const KEYWORDS = new Set([
 ]);
 
 /** Compare two JSON Schema Draft 2020-12 descriptions by the values each accepts. */
-export function compareJsonSchemas(before: JsonSchema, after: JsonSchema): SchemaComparison {
+export function compareJsonSchemas(
+    before: JsonSchema,
+    after: JsonSchema,
+    { unknown = "refuse" }: SchemaComparisonOptions = {},
+): SchemaComparison {
     // answer equal descriptions at once, as they accept the same values
     if (equals(before, after)) {
         return "same";
     }
 
     // prove each direction's inclusion
-    const isWider = new Inclusion(after, before).includes(after, before);
-    const isNarrower = new Inclusion(before, after).includes(before, after);
+    const isWider = new Inclusion(after, before, unknown).includes(after, before);
+    const isNarrower = new Inclusion(before, after, unknown).includes(before, after);
 
     return isWider && isNarrower
         ? "same"
@@ -80,13 +90,16 @@ class Inclusion {
     readonly #outerRoot: JsonSchema;
     /** The document the included schema's references resolve in. */
     readonly #innerRoot: JsonSchema;
+    /** Whether readers ignore the fields their schema does not declare. */
+    readonly #isIgnoring: boolean;
     /** The node pairs under proof, assumed included when a recursive schema reaches them again. */
     readonly #assumed = new Map<Node, Set<Node>>();
 
     /** Prove inclusions between nodes of two documents. */
-    constructor(outerRoot: JsonSchema, innerRoot: JsonSchema) {
+    constructor(outerRoot: JsonSchema, innerRoot: JsonSchema, unknown: "refuse" | "ignore") {
         this.#outerRoot = outerRoot;
         this.#innerRoot = innerRoot;
+        this.#isIgnoring = unknown === "ignore";
     }
 
     /** Report whether the outer node accepts every value the inner node accepts. */
@@ -142,9 +155,12 @@ class Inclusion {
         }
         // require every inner alternative
         else if (innerBranches !== undefined) {
-            const { anyOf, oneOf, ...rest } = inner;
+            const { anyOf: _any, oneOf: _one, ...rest } = inner;
+            const branches = innerBranches.map((branch) => ({ allOf: [rest, branch] }));
 
-            return innerBranches.every((branch) => this.includes(outer, { allOf: [rest, branch] }));
+            return outerBranches === undefined
+                ? branches.every((branch) => this.includes(outer, branch))
+                : this.#includesBranches(outer, outerBranches, branches);
         }
         // split inner type lists into one alternative per type
         else if (Array.isArray(inner.type) && inner.type.length > 1) {
@@ -169,6 +185,63 @@ class Inclusion {
         }
 
         return this.#includesTyped(outer, inner);
+    }
+
+    /** Report whether outer alternatives accept the inner ones, an open object one alone. */
+    #includesBranches(
+        outer: JsonSchema,
+        outerBranches: readonly Node[],
+        innerBranches: readonly Node[],
+    ): boolean {
+        // require the keywords beside the alternatives, then an alternative for each inner one
+        const { anyOf: _any, oneOf: _one, ...rest } = outer;
+        const taken = new Map<Node, Node>();
+
+        return innerBranches.every(
+            (branch) =>
+                this.includes(rest, branch) &&
+                this.#take(branch, outerBranches, taken, new Set<Node>()),
+        );
+    }
+
+    /** Take an alternative that accepts an inner one, moving the inner one that took it before. */
+    #take(
+        inner: Node,
+        outerBranches: readonly Node[],
+        taken: Map<Node, Node>,
+        tried: Set<Node>,
+    ): boolean {
+        for (const branch of outerBranches) {
+            // skip an alternative tried before, or one that refuses the inner one
+            if (tried.has(branch) || !this.includes(branch, inner)) {
+                continue;
+            }
+            tried.add(branch);
+
+            // take a shared or free one, or one whose inner alternative finds another
+            const earlier = taken.get(branch);
+            const isFree =
+                !this.#isOpen(branch) ||
+                earlier === undefined ||
+                this.#take(earlier, outerBranches, taken, tried);
+            if (isFree) {
+                taken.set(branch, inner);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Report whether an outer node declares fields and accepts others beside them. */
+    #isOpen(outer: Node): boolean {
+        const node = resolve(outer, this.#outerRoot);
+
+        return (
+            typeof node !== "boolean" &&
+            node.properties !== undefined &&
+            (this.#isIgnoring || node.additionalProperties !== false)
+        );
     }
 
     /** Report whether outer keywords accept every value of some part of an inner conjunction. */
@@ -255,6 +328,13 @@ class Inclusion {
         const innerRest = inner.additionalProperties ?? true;
         const names = new Set([...Object.keys(outerProperties), ...Object.keys(innerProperties)]);
         for (const name of names) {
+            // ignore a field that only one side declares
+            const isShared = name in outerProperties && name in innerProperties;
+            if (this.#isIgnoring && !isShared && isPlain(outerRest) && isPlain(innerRest)) {
+                continue;
+            }
+
+            // compare the field, or what the other side accepts in its place
             const outerProperty = outerProperties[name] ?? outerRest;
             const innerProperty = innerProperties[name] ?? innerRest;
             const isNamed =
@@ -272,6 +352,7 @@ class Inclusion {
 
         return (
             innerRest === false ||
+            (this.#isIgnoring && isPlain(outerRest) && isPlain(innerRest)) ||
             (this.includes(outerRest, innerRest) && this.includes(outerNames, innerNames))
         );
     }
@@ -384,6 +465,11 @@ function isAny(node: Node): boolean {
     return (
         node === true || (node !== false && Object.keys(node).every((key) => ANNOTATIONS.has(key)))
     );
+}
+
+/** Report whether an object's undeclared fields have no schema of their own. */
+function isPlain(rest: Node): boolean {
+    return typeof rest === "boolean" || isAny(rest);
 }
 
 /** Report whether the comparison reads or ignores a keyword. */

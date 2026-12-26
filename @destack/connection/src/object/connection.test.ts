@@ -10,7 +10,7 @@ import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { ConnectionProtocol } from "../declare/protocol.ts";
-import { AUTHORIZED_CONDITION, connection, REFRESH_CONTROLLER } from "./connection.ts";
+import { AUTHORIZED_CONDITION, Connection, connection, REFRESH_CONTROLLER } from "./connection.ts";
 
 /** The release before a specification had its protocol. */
 const EARLIER = PackageVersion.parse({ ...connection.package, version: "2026.11.0" });
@@ -115,4 +115,12 @@ test("move the protocol into the specification and delete disconnected connectio
         { id: connected, spec: { ...spec, protocol }, deletedAt: null },
         { id: disconnected, spec: { ...spec, protocol }, deletedAt: START },
     ]);
+});
+
+test("write the redirect address of a hosted and a local universe", () => {
+    // providers compare it exactly, and take only the plain host without HTTPS
+    expect([
+        Connection.redirectUri("https://destack.app"),
+        Connection.redirectUri("http://destack.localhost:4100"),
+    ]).toEqual(["https://destack.app/connect", "http://localhost:4100/connect"]);
 });

@@ -30,8 +30,10 @@ import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject, useObjects } from "../scope/lookup.ts";
+import { LayoutCatalog } from "../scope/catalog.ts";
 import { useActionContext } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
+import { followUnread } from "../scope/unread.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The styles of an outlet. */
@@ -115,6 +117,11 @@ export function Outlet<State extends schema.Object>(
             return hosted().filter((object) => ids.has(object.id));
         };
         onBrowser(() => followRoute(found, () => root));
+    }
+
+    // mark the route's objects as read, those of types that say how
+    if (properties.view.objects.some((type) => type.presentation.unread !== undefined)) {
+        onBrowser(() => followUnread(objects));
     }
 
     // keep the path's looked up objects in its entry for the panels
@@ -428,6 +435,20 @@ function followShell<State extends schema.Object>(
             : Place.currents(actions.places(null)).at(0),
     );
 
+    // find the place the address shows, where the route's layouts are places
+    const catalog = createMemo(() => {
+        const { collection, layouts } = route();
+
+        return layouts === "places" && collection !== null
+            ? new LayoutCatalog(collection)
+            : undefined;
+    });
+    const place = () => {
+        const { layout, phase } = location().query;
+
+        return phase === undefined ? catalog()?.shown(layout) : undefined;
+    };
+
     // tell the shown title and icon once each changes
     const object = useObject(current);
     const context = useActionContext();
@@ -446,13 +467,15 @@ function followShell<State extends schema.Object>(
             if (isPlain && app !== null && route() === view.start()) {
                 return { title: app.title, icon: null, object: null };
             }
-            // title another route without an object by its own title
+            // title another route without an object by its place, else by its own title
             else if (isPlain) {
-                return {
-                    title: route().title(localization(), location().query),
-                    icon: null,
-                    object: null,
-                };
+                const shownPlace = place();
+                const title =
+                    shownPlace === undefined
+                        ? route().title(localization(), location().query)
+                        : localization().render(shownPlace.title);
+
+                return { title, icon: null, object: null };
             }
             // title a missing object as its route's content shows it
             else if (found === undefined) {

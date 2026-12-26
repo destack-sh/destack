@@ -31,7 +31,7 @@ export const Refusal = schema.object({
     key: schema.string().min(1).nullable(),
     /** The title, empty for none. */
     title: schema.string(),
-    /** The reason, as people read it. */
+    /** The reason for the app's developer, which people do not read. */
     reason: schema.string().min(1),
 });
 /** A record that the collection cannot describe. */
@@ -52,6 +52,8 @@ export const Listing = schema.object({
     gone: schema.union([schema.array(schema.string().min(1)), schema.enum(["unseen", "unknown"])]),
     /** The records that the collection cannot describe. */
     refusals: schema.array(Refusal),
+    /** Whether the person may create records. */
+    isCreatable: schema.boolean(),
     /** The cursor of the next listing, null for a full listing. */
     cursor: schema.string().nullable(),
     /** Whether another page follows. */
@@ -121,6 +123,26 @@ export const DeleteInput = UpdateInput.omit({ values: true });
 /** The input of `delete`. */
 export type DeleteInput = schema.Infer<typeof DeleteInput>;
 
+/** Why a change is not at the provider. */
+export const WriteRefusal = schema.enum([
+    /** The person may only read there. */
+    "readonly",
+    /** The change is about one date of a series. */
+    "series",
+    /** A value is too long. */
+    "length",
+    /** The change refers to an object without a record. */
+    "reference",
+    /** The bridge cannot read the record. */
+    "unreadable",
+    /** The provider calls the values invalid. */
+    "invalid",
+    /** The provider gives another reason. */
+    "unknown",
+]);
+/** Why a change is not at the provider. */
+export type WriteRefusal = schema.Infer<typeof WriteRefusal>;
+
 /** The answer to a change. */
 export const Write = schema.discriminatedUnion("kind", [
     schema.object({
@@ -136,8 +158,10 @@ export const Write = schema.discriminatedUnion("kind", [
     schema.object({
         /** The provider refused the change. */
         kind: schema.literal("refused"),
-        /** The provider's reason. */
-        reason: schema.string().min(1),
+        /** The reason. */
+        reason: WriteRefusal,
+        /** The provider's text for the log, absent for none. */
+        message: schema.string().exactOptional(),
     }),
 ]);
 /** The answer to a change. */
@@ -222,8 +246,10 @@ export const ProviderResponse = schema.object({
     status: schema.number().int(),
     /** The headers, by lowercase name. */
     headers: schema.record(schema.string(), schema.string()),
-    /** The body as text. */
+    /** The body as text, empty for one over the limit. */
     body: schema.string(),
+    /** Whether the body is over the limit of 8 MB, absent for any other. */
+    isTooLarge: schema.literal(true).exactOptional(),
 });
 /** A response of a provider. */
 export type ProviderResponse = schema.Infer<typeof ProviderResponse>;
@@ -286,6 +312,8 @@ export const CollectionDescription = schema.object({
     interval: Duration.nullable(),
     /** The limit of requests per person and minute, null for none. */
     limit: schema.number().int().positive().nullable(),
+    /** The paths below the API that take changes, where "*" is any one segment. */
+    paths: schema.array(schema.string().startsWith("/")),
     /** The methods. */
     methods: CollectionMethods,
 });
@@ -343,29 +371,6 @@ export class CollectionType<Values extends schema.Schema = schema.Schema> implem
                         .parse(await list(ListInput.parse(given), contextOf(call))),
                 ),
             write: async (given, call) => await writeBatch(writes, BatchInput.parse(given), call),
-        };
-    }
-
-    /** Build a record, refusing invalid values. */
-    record(
-        key: string,
-        values: schema.Infer<Values>,
-        given: Partial<
-            Pick<CollectionRecord, "parent" | "version" | "updatedAt" | "fields" | "isDeletable">
-        > = {},
-    ): CollectionRecord {
-        const read = JsonValue.object(this.type.values.parse(values));
-
-        return {
-            type: this.type.reference,
-            key,
-            parent: null,
-            version: null,
-            updatedAt: null,
-            fields: null,
-            isDeletable: true,
-            ...given,
-            values: read,
         };
     }
 }
@@ -458,12 +463,24 @@ export function defineCollection<Values extends schema.Schema>(
         readonly interval?: Duration;
         /** The limit of requests per person and minute, absent for none. */
         readonly limit?: number;
+        /** The paths below the API that take changes, such as `/items/*`, absent for none. */
+        readonly paths?: readonly string[];
     },
     methods: (method: typeof METHODS) => CollectionMethods,
     module?: ModuleMetadata,
 ): CollectionType<Values> {
+    // read the package and the methods
     const owner = ModuleMetadata.require(module, "defineCollection").package;
-    const { name, record } = definition;
+    const { name, record, paths = [] } = definition;
+    const declared = methods(METHODS);
+
+    // require paths for the changes of an account
+    const isChanging = Object.keys(declared).some((method) => method !== "list");
+    if (definition.account !== undefined && isChanging !== paths.length > 0) {
+        throw new TypeError(
+            `collection '${name}' is invalid: changes need paths, and paths changes`,
+        );
+    }
 
     return new CollectionType(
         record,
@@ -475,7 +492,8 @@ export function defineCollection<Values extends schema.Schema>(
             of: definition.of?.name ?? null,
             interval: definition.interval ?? null,
             limit: definition.limit ?? null,
-            methods: methods(METHODS),
+            paths,
+            methods: declared,
         }),
     );
 }

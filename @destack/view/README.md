@@ -356,7 +356,11 @@ export class ActionRegistry {
     async on(element: Element | null): Promise<Action[]>;
     /** Find the nearest target of actions around an element, undefined for none. */
     targetAt(element: Element | null): ActionTarget | undefined;
-    /** Prompt the person for missing inputs through a part of the page until it stops. */
+    /**
+     * Prompt the person for missing inputs through a part of the page until it stops.
+     *
+     * An action's own form opens for missing inputs only: a run with every value given skips it.
+     */
     prompt(prompt: ActionPrompt, questions: ActionQuestions = "all"): () => void;
     /** Report results to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void;
@@ -855,6 +859,7 @@ export const notes = defineView({
 ```
 
 `defineRoutes` declares both routes of a type at once: its list at its plural, and an object's page below it by its key.
+The list shows its type's layouts as tabs, or with `layouts: "places"` the sidebar lists each as a place of its own, such as an inbox and an archive.
 
 ```tsx
 import { defineRoutes } from "@destack/view/declare";

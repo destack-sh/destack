@@ -1,6 +1,7 @@
 {
     "name": "@example/notes",
     "type": "module",
+    "description": "Keep notebooks.",
     "exports": {
         "./package": "./src/package.ts",
         "./object": "./src/object/index.ts",

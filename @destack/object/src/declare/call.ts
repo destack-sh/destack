@@ -388,6 +388,10 @@ export class ActionCall {
         if (!object.isChangeable(row, field === undefined ? { method } : { field })) {
             return false;
         }
+        // leave out a row whose phase or fields the method refuses
+        else if (!object.meets(method, row, context.moment.now)) {
+            return false;
+        }
         const where = this.#where(this.target);
 
         return where === undefined || ActionContext.matches(where, object, row, context);

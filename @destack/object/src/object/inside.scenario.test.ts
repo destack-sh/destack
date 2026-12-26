@@ -685,6 +685,46 @@ test("read related objects only as a person may", async () => {
     });
 });
 
+test("list objects by a count of what a person may read", async () => {
+    // give the open page an open canvas and a private one, and its sub-page a private one alone
+    const { objects, scope, open } = await openInside();
+    await using _objects = objects;
+    const alice = objects.as(users.alice).client(insidePackage);
+    const draw = async (kind: "open" | "private", at: ObjectReference) =>
+        await alice.canvas.create({ scope, title: kind, access: kind, page: { id: at.id } });
+    await draw("open", open.page);
+    await draw("private", open.page);
+    await draw("private", open.subPage);
+
+    // read each page's number, and list the pages above zero and from one
+    const see = async (user: keyof typeof users) => {
+        const client = objects.as(users[user]).client(insidePackage);
+        const where = { id: { in: [open.page.id, open.subPage.id] } };
+        const read = async (condition: { canvasCount?: { gt: number } | { gte: number } }) => {
+            const pages = await client.page.findMany({ scope, where: { ...where, ...condition } });
+            const numbers = new Map(pages.map(({ id, canvasCount }) => [id, canvasCount]));
+
+            return [open.page, open.subPage].map(({ id }) => numbers.get(id));
+        };
+
+        return {
+            all: await read({}),
+            above: await read({ canvasCount: { gt: 0 } }),
+            from: await read({ canvasCount: { gte: 1 } }),
+        };
+    };
+
+    expect({
+        alice: await see("alice"),
+        carol: await see("carol"),
+        dave: await see("dave"),
+    }).toEqual({
+        alice: { all: [2, 1], above: [2, 1], from: [2, 1] },
+        carol: { all: [1, 0], above: [1, undefined], from: [1, undefined] },
+        dave: { all: [1, 0], above: [1, undefined], from: [1, undefined] },
+    });
+});
+
 test("open files only of what a person may read", async () => {
     // put an image on the shape of each canvas
     const { objects, scope, open, secret } = await openInside();

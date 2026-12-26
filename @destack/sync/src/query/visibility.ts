@@ -1,7 +1,7 @@
 import { type Dialect, render, sql, type SQL, TABLE } from "@destack/db";
 import { present } from "@destack/schema";
 import type { Audience } from "../feed/audience.ts";
-import { Node } from "./node.ts";
+import type { Node } from "./node.ts";
 
 /** The rows an audience shows each relation below a node. */
 export class Visibility {
@@ -83,20 +83,20 @@ export class Visibility {
             path?.kind === "key" &&
             path.parent === "id" &&
             parent?.parent === undefined;
-        const where = isNarrow ? { AND: [Node.scoped(scopes), { [path.column]: id }] } : {};
+        const where = isNarrow ? { [path.column]: id } : {};
 
-        return [table, permission, where];
+        return [table, permission, scopes, where];
     }
 
     /** Describe the read of a relation's join rows, absent without a join table. */
     static #joins(relation: Node): Parameters<Audience["readable"]> | undefined {
-        const { path, joinPermission: permission } = relation;
+        const { path, joinPermission: permission, scopes } = relation;
 
-        return path?.kind === "junction" ? [path.table, permission, {}] : undefined;
+        return path?.kind === "junction" ? [path.table, permission, scopes] : undefined;
     }
 
-    /** Name a read by its table, permission and condition. */
-    static #name([table, permission, where]: Parameters<Audience["readable"]>): string {
-        return JSON.stringify([table[TABLE].sqlName, permission ?? null, where]);
+    /** Name a read by its table, permission, scopes and condition. */
+    static #name([table, permission, scopes, where]: Parameters<Audience["readable"]>): string {
+        return JSON.stringify([table[TABLE].sqlName, permission ?? null, scopes, where]);
     }
 }

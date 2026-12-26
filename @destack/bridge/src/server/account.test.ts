@@ -10,12 +10,52 @@ const LOAN = loan.reference(
     "loan-01996ab0-0000-7000-8000-000000000441",
 );
 
+/** The address of a mail API. */
+const MAIL = "https://mail.example.org/v1/me";
+
 /** Read the problem of a failed lease. */
 async function lease(error: Error): Promise<string | undefined> {
     const [, , message] = await refusal(SourceAccount.lease(LOAN, () => Promise.reject(error)));
 
     return message;
 }
+
+test("allow changes at the paths of a collection only", () => {
+    // change labels at a mail API, whose permission also covers sending
+    const account = new SourceAccount({
+        protocol: { kind: "key", header: "authorization" },
+        credential: { material: { kind: "key", key: "key-of-ada" } },
+        resource: MAIL,
+    });
+    const covers = (method: "GET" | "POST" | "DELETE", url: string, headers = {}) =>
+        account.covers({ url, method, headers }, ["/threads/*/modify"]);
+
+    expect({
+        read: covers("GET", `${MAIL}/messages?maxResults=500`),
+        modify: covers("POST", `${MAIL}/threads/a1/modify`),
+        send: covers("POST", `${MAIL}/messages/send`),
+        trash: covers("POST", `${MAIL}/threads/a1/trash`),
+        delete: covers("DELETE", `${MAIL}/threads/a1`),
+        above: covers("POST", `${MAIL}/threads/../messages/send`),
+        dots: covers("POST", `${MAIL}/threads/%2e%2e/messages/send`),
+        encoded: covers("POST", `${MAIL}/threads/..%2Fmessages%2Fsend/modify`),
+        empty: covers("POST", `${MAIL}/threads//modify`),
+        replaced: covers("GET", `${MAIL}/messages/send`, { "X-HTTP-Method-Override": "POST" }),
+        elsewhere: covers("GET", "https://mail.example.com/v1/messages"),
+    }).toEqual({
+        read: true,
+        modify: true,
+        send: false,
+        trash: false,
+        delete: false,
+        above: false,
+        dots: false,
+        encoded: false,
+        empty: false,
+        replaced: false,
+        elsewhere: false,
+    });
+});
 
 test("separate an ended account from a missing permission", async () => {
     const missing = InstallationError.of("INSTALLATION_NOT_FOUND", "installation not found");

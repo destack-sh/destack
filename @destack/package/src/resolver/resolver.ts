@@ -265,9 +265,7 @@ export class Resolver {
 
         // take an installation's version, which its release wrote, else the one given its source
         const isInstalled = directory.split(sep).includes("node_modules");
-        const version = isInstalled
-            ? manifest.version
-            : (this.versions[manifest.name] ?? this.source);
+        const version = isInstalled ? manifest.version : this.version(manifest.name);
         if (version === undefined) {
             throw PackageError.of(
                 "DEFINITION_INVALID",
@@ -276,6 +274,11 @@ export class Resolver {
         }
 
         return { directory, name: manifest.name, version };
+    }
+
+    /** Read the version a source package resolves at. */
+    version(name: string): Version {
+        return this.versions[name] ?? this.source;
     }
 
     /** Look a package's directory up in the engine's, else from a directory towards the root. */

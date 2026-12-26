@@ -982,15 +982,23 @@ export class LocalUniverse {
         );
     }
 
-    /** Build the checkout at the next version, reusing the latest releases that did not change. */
+    /** Build the checkout after its source's version, reusing the releases that did not change. */
     async #build(latest: ReadonlyMap<string, PackageRelease>): Promise<PlatformBuild> {
+        // leave out releases from before the source's version, as engines never go back
+        const { PlatformBuild, releaseVersion } = await import("@platform/distribution");
+        const source = Version.parse(releaseVersion(this.environment));
+        const reused = new Map(
+            [...latest].filter(
+                ([, each]) => Version.compare(each.package.version, Version.release(source)) > 0,
+            ),
+        );
+
         // read the version changed packages take, then build
-        const { PlatformBuild } = await import("@platform/distribution");
-        const version = PlatformBuild.next(latest, this.environment.clock.now());
+        const version = PlatformBuild.next(reused, source, this.environment.clock.now());
 
         return await PlatformBuild.build(CHECKOUT, this.environment, {
             ...this.#buildOptions(version),
-            latest,
+            latest: reused,
         });
     }
 

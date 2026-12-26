@@ -2407,6 +2407,15 @@ test("refuse a tab a notebook after its access is revoked", async () => {
     const before = (await listed.read()).map((each) => each.name);
     await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
 
+    // refuse a read and a write at the home at once, whatever the tab still shows
+    const { id } = travel;
+    const bob = connect(users.bob);
+    const atOnce = [
+        await refusal(bob.notebook.get({ scope: spaceId, id })),
+        await refusal(bob.notebook.update({ spaceId, id, name: "Mine" })),
+    ];
+    await expect.poll(async () => (await listed.read()).length).toBe(0);
+
     // open the notebook for the first time, noting each value until the home refuses it
     const seen: (readonly [string, boolean])[] = [];
     const opened = tab.notebook.get({ scope: spaceId, id: travel.id }).subscribe();
@@ -2421,14 +2430,15 @@ test("refuse a tab a notebook after its access is revoked", async () => {
         })(),
     );
     await opened.close();
-    await expect.poll(async () => (await listed.read()).length).toBe(0);
     await listed.close();
     await tab.$close();
 
-    expect({ before, seen, refused }).toEqual({
+    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", `notebook '${travel.id}' not found`];
+    expect({ before, atOnce, seen, refused }).toEqual({
         before: ["Travel"],
+        atOnce: [hidden, hidden],
         seen: [],
-        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `notebook '${travel.id}' not found`],
+        refused: hidden,
     });
 });
 
@@ -3128,7 +3138,7 @@ test("compute rollups in method reads as clients do", async () => {
     const { connect, database, relations } = await serveNotes();
     const alice = connect(users.alice);
 
-    // file two notes into travel, one into work beside a trashed one, one loose, and leave one empty
+    // file two notes into travel, one into work beside a trashed one, one loose, and a trashed one alone
     const create = (name: string) => alice.notebook.create({ spaceId, name });
     const file = (title: string, words: number, parentId?: string) =>
         alice.note.create({
@@ -3142,13 +3152,15 @@ test("compute rollups in method reads as clients do", async () => {
         });
     const travel = await create("Travel");
     const work = await create("Work");
-    await create("Empty");
+    const empty = await create("Empty");
     await file("Packing", 3, travel.id);
     await file("Tickets", 4, travel.id);
     await file("Plan", 5, work.id);
     await file("Ideas", 6);
     const draft = await file("Draft", 10, work.id);
     await alice.note.delete({ spaceId, id: draft.id });
+    const scrap = await file("Scrap", 1, empty.id);
+    await alice.note.delete({ spaceId, id: scrap.id });
 
     // measure the notebooks, filter and sort by rollups, fields and relations, and look up notebooks
     const measured = {
@@ -3167,6 +3179,8 @@ test("compute rollups in method reads as clients do", async () => {
         limit: 1,
     } as const;
     const starred = { where: { noteCount: { gt: 0 }, notes: { starred: true } } } as const;
+    const related = { where: { notes: { starred: true } } } as const;
+    const filled = { where: { noteCount: { gt: 0 } }, orderBy: { name: "asc" } } as const;
     const either = {
         where: { OR: [{ noteCount: { gt: 1 } }, { notes: { starred: true } }] },
         orderBy: { name: "asc" },
@@ -3195,6 +3209,8 @@ test("compute rollups in method reads as clients do", async () => {
         ),
         fullest: columns(await queries.books(fullest), "name"),
         starred: columns(await queries.books(starred), "name"),
+        related: columns(await queries.books(related), "name"),
+        filled: columns(await queries.books(filled), "name"),
         either: columns(await queries.books(either), "name"),
         notes: columns(await queries.notes(looked), "title", "book"),
     });
@@ -3219,6 +3235,8 @@ test("compute rollups in method reads as clients do", async () => {
         ],
         fullest: [["Work"]],
         starred: [["Work"]],
+        related: [["Work"]],
+        filled: [["Travel"], ["Work"]],
         either: [["Travel"], ["Work"]],
         notes: [
             ["Ideas", null],

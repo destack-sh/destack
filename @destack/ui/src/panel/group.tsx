@@ -1,4 +1,5 @@
 import { DeclarationReference } from "@destack/package/declare";
+import type * as style from "@destack/style";
 import { type JSX, useSetting } from "@destack/view";
 import { sidebars } from "@destack/view/setting";
 import { Collapsible } from "../collapsible/index.ts";
@@ -10,6 +11,8 @@ import { DECLARED } from "./sortable.tsx";
 export function PanelGroupCollapsible(properties: {
     /** The name the person's sidebar stores the group under. */
     readonly name: string;
+    /** The StyleX styles applied after the group's styles. */
+    readonly xstyle?: style.Styles;
     /** The group's trigger, then its content. */
     readonly children?: JSX.Element;
 }): JSX.Element {
@@ -27,7 +30,7 @@ export function PanelGroupCollapsible(properties: {
     };
 
     return (
-        <PanelGroup>
+        <PanelGroup xstyle={properties.xstyle}>
             <Collapsible open={isOpen()} onOpenChange={open}>
                 {properties.children}
             </Collapsible>

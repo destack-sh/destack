@@ -347,6 +347,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
     // read and call on each type's node
     const source: ObjectSource = {
+        clock: environment.clock,
         connection: connections.connection,
         rows: (object, read) =>
             Subscription.defer(async () => (await opened(object)).$source.rows(object, read)),

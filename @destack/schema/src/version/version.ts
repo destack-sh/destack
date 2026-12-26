@@ -1,4 +1,4 @@
-import { satisfies, validRange } from "semver";
+import { satisfies, subset, validRange } from "semver";
 import * as z from "zod";
 
 /** A version: a calendar release such as 2026.9.0, or source on its way to one: 2026.9.1-dev. */
@@ -35,6 +35,22 @@ export const Version = Object.assign(versionSchema, {
             satisfies(version, spec, options) ||
             (isSource && satisfies(Version.release(version), spec, options))
         );
+    },
+
+    /** Narrow a dependency spec to a version's release or later. */
+    narrow(spec: string, oldest: string): string {
+        // take every later release the spec allows
+        const later = `>=${Version.release(oldest)}`;
+        const range = validRange(spec);
+        if (range === null || subset(later, range)) {
+            return later;
+        }
+
+        // narrow each alternative of the range
+        return range
+            .split("||")
+            .map((each) => `${each} ${later}`)
+            .join(" || ");
     },
 
     /** Order versions by release, source just before the release it is on its way to. */

@@ -32,7 +32,7 @@ import { ControlLoop } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Package, definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
-import { canonicalize, Identifier, schema, Uuid } from "@destack/schema";
+import { canonicalize, Identifier, nth, schema, Uuid } from "@destack/schema";
 import {
     Scope,
     type Subscription,
@@ -58,6 +58,7 @@ import {
     Shape,
     type CallableName,
     type MethodOutput,
+    type ObjectQueryInput,
 } from "../index.ts";
 import { defineServer, ObjectStore } from "./index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -695,8 +696,9 @@ test.for([
                 ]),
             );
 
-            // end at the page with the replicas, or at the mark
-            if (replicas.length > 0 || elsewhere.length < rows.length) {
+            // end at the mention with the replicas, or at the mark without one to send
+            const isReplicated = replicas.length > 0 && (!isSent || changes.length > 0);
+            if (isReplicated || (!isSent && elsewhere.length < rows.length)) {
                 return { changes, replicas };
             }
         }
@@ -1623,6 +1625,24 @@ const GRANT_MILLISECONDS = 300;
 /** A grant of every permission in the space. */
 const EVERYTHING: GrantPermission = { permission: WILDCARD, scope: spaceId };
 
+/** Open the space's store of tasks, as each start of its server does. */
+async function openTaskStore(
+    database: TestDatabase["database"],
+    world: Environment,
+): Promise<ObjectStore> {
+    return await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, team, remark, taskVersion, folder, relationship]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: {
+            package: task.package,
+        },
+    });
+}
+
 /** Serve two tasks of the first user and follow them as the second, or an app acting for them. */
 async function serveTasks(world: Environment, approved?: readonly GrantPermission[]) {
     const storage = await TestDatabase.create(objectDatabase, {
@@ -1634,7 +1654,7 @@ async function serveTasks(world: Environment, approved?: readonly GrantPermissio
     await openSpace(database, world, spaceId);
 
     // insert two tasks of the first user
-    const insert = async (title: string) => {
+    const insert = async (title: string, writer = users.frank) => {
         const id = Identifier.create("task", world);
         await database.transaction(
             async (transaction) =>
@@ -1644,7 +1664,7 @@ async function serveTasks(world: Environment, approved?: readonly GrantPermissio
                         Table.values(task.table, {
                             id,
                             scope: spaceId,
-                            owner: principal.user.reference(Scope.universe.id, users.frank),
+                            owner: principal.user.reference(Scope.universe.id, writer),
                             title,
                             estimate: 5,
                             createdAt: world.clock.now(),
@@ -1660,17 +1680,7 @@ async function serveTasks(world: Environment, approved?: readonly GrantPermissio
     const second = await insert("Second");
 
     // serve methods as each user and follow the tasks the second user sees
-    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-        chain: async () => undefined,
-        environment: world,
-        principal: spacePrincipal(spaceId),
-        servers: serversOf([task, team, remark, taskVersion, folder, relationship]),
-        callKey: testCallKey,
-        events: await testEvents(database, world),
-        origin: {
-            package: task.package,
-        },
-    });
+    const store = await openTaskStore(database, world);
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
 
@@ -1745,7 +1755,7 @@ async function serveTasks(world: Environment, approved?: readonly GrantPermissio
     }
     expect(snapshot.flatMap(taskChanges)).toEqual([]);
 
-    return { database, execute, next, approve, first, second };
+    return { database, store, insert, execute, next, approve, first, second };
 }
 
 test("follow visible tasks", async () => {
@@ -1873,6 +1883,590 @@ test("follow team grants", async () => {
     });
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 });
+
+/** The changes that leave a stream behind the decisions an evaluation keeps, more than four. */
+const BEHIND = 6;
+
+/** The ways to a task that a person gains while connected and loses while away. */
+const WAYS = ["a share", "a team", "a role in the space"] as const;
+
+test.each(WAYS)("take a task back that %s gave while connected", async (way) => {
+    // connect a device of a person who sees no task, and give the way to it
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const give = await openWay(served, world, way);
+    let take: (() => Promise<unknown>) | undefined;
+    await device.follow(async () => {
+        take = await give();
+    }, served.first);
+    const connected = device.has(served.first);
+
+    // take the way while the device is away, and connect it again until a later task arrives
+    await take?.();
+    await device.follow(undefined, await served.insert("Later", users.grace));
+
+    // take the task back, and refuse to change it
+    const renamed = served.execute(users.grace, task, "update", {
+        id: served.first,
+        requestId: RequestId.create(world),
+        revision: 1,
+        title: "Renamed",
+    });
+    expect([connected, device.has(served.first), await refusal(renamed)]).toEqual([
+        true,
+        false,
+        ["NOT_FOUND", "OBJECT_NOT_FOUND", `task '${served.first}' not found`],
+    ]);
+});
+
+test("start over once from a record of an earlier release", async () => {
+    // follow a task to its first complete page
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const own = await served.insert("Own", users.grace);
+    await device.follow(undefined, own);
+
+    // connect with the record as release 187 wrote it, which starts with the caller's digest alone
+    device.access = device.access?.replace("caller:", "");
+    await device.follow(undefined, await served.insert("Second", users.grace));
+    const started = device.resets;
+
+    // connect again with the record of this release
+    await device.follow(undefined, await served.insert("Third", users.grace));
+    expect([started, device.resets]).toEqual([2, 2]);
+});
+
+test("take a task back that two teams gave in turn", async () => {
+    // read a task through the red team
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const { red, blue } = await openTeams(served, world);
+    const leaveRed = await red.join();
+    const unshareRed = await red.share();
+    await blue.share();
+    await device.follow();
+
+    // move to the blue team while connected, so that the task stays and the red share ends
+    const leaves: (() => Promise<unknown>)[] = [];
+    await device.follow(async () => {
+        leaves.push(await blue.join());
+        await leaveRed();
+        await unshareRed();
+    });
+    const connected = device.has(served.first);
+
+    // go back to the red team while away
+    await nth(leaves, 0)();
+    await red.join();
+    await device.follow();
+    expect([connected, device.has(served.first)]).toEqual([true, false]);
+});
+
+test("show a task shared with a team that a person left and joined again", async () => {
+    // follow as a member of a team without a task
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const { red } = await openTeams(served, world);
+    const leave = await red.join();
+    await device.follow();
+
+    // leave the team while connected, and share a task with it then
+    await device.follow(async () => {
+        await leave();
+        await red.share();
+    });
+    const connected = device.has(served.first);
+
+    // join it again while away
+    await red.join();
+    await device.follow();
+    expect([connected, device.has(served.first)]).toEqual([false, true]);
+});
+
+test.each(["before", "after"])(
+    "take a task back from a slow device, lost %s it fell behind",
+    async (moment) => {
+        // connect two devices of a person who sees a task through a team
+        const world = testSimulation().environment("test");
+        const served = await serveTasks(world);
+        const stopping = new AbortController();
+        onTestFinished(() => stopping.abort());
+        const { red } = await openTeams(served, world);
+        const leave = await red.join();
+        await red.share();
+        const [slow, fast] = [new TaskDevice(served.store), new TaskDevice(served.store)];
+        const [later, sooner] = [slow.open(stopping.signal), fast.open(stopping.signal)];
+        await slow.read(later);
+        await fast.read(sooner);
+
+        // read a task on both at once, so that they share one evaluation
+        const shared = await served.insert("Shared", users.grace);
+        await Promise.all([slow.read(later, shared), fast.read(sooner, shared)]);
+
+        // leave the team before or after the fast device reads on alone
+        if (moment === "before") {
+            await leave();
+        }
+        for (let index = 0; index < BEHIND; index += 1) {
+            await fast.read(sooner, await served.insert(`Later ${index}`, users.grace));
+        }
+        if (moment === "after") {
+            await leave();
+        }
+
+        // read both to the head, the slow one first
+        await slow.read(later);
+        await fast.read(sooner);
+        expect([slow.has(served.first), fast.has(served.first)]).toEqual([false, false]);
+    },
+);
+
+test("start a slow device over once the log dropped its position", async () => {
+    // connect two devices of a person who sees a task through a team, sharing one evaluation
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const { red } = await openTeams(served, world);
+    const leave = await red.join();
+    await red.share();
+    const [slow, fast] = [new TaskDevice(served.store), new TaskDevice(served.store)];
+    const [later, sooner] = [slow.open(stopping.signal), fast.open(stopping.signal)];
+    await slow.read(later);
+    await fast.read(sooner);
+    const shared = await served.insert("Shared", users.grace);
+    await Promise.all([slow.read(later, shared), fast.read(sooner, shared)]);
+
+    // leave the team, let the fast device read on alone, and drop the log's changes
+    await leave();
+    for (let index = 0; index < BEHIND; index += 1) {
+        await fast.read(sooner, await served.insert(`Later ${index}`, users.grace));
+    }
+    const now = world.clock.now();
+    await served.database.log.compact(now + 1, now);
+
+    // read on with the slow device, which cannot know the access at its position
+    await slow.read(later);
+    expect([slow.has(served.first), slow.resets]).toEqual([false, 2]);
+});
+
+test("take a task back that is lost as the space changes", async () => {
+    // connect a member of a team that sees a task
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const { red } = await openTeams(served, world);
+    await red.join();
+    await red.share();
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const pages = device.open(stopping.signal);
+    await device.read(pages);
+
+    // take every membership and change the space's row in one step, before the device reads on
+    await served.database.transaction(async (transaction) => {
+        await transaction
+            .delete(accessRelationship)
+            .where(eq(accessRelationship.relation, "member"));
+        await transaction
+            .update(Scope.table)
+            .set({ cappedAt: 1 })
+            .where(eq(Scope.table.scope, spaceId));
+    });
+    await simulation.idle();
+    await device.read(pages);
+    expect(device.has(served.first)).toBe(false);
+});
+
+/** The queries that read a replica's task: change by change, and as a whole. */
+const REPLICA_QUERIES = {
+    plain: task.query(),
+    limited: task.query({ limit: 10 }),
+    related: task.query({ with: { taskVersions: true } }),
+};
+
+/** The moments at which a task leaves a replica, as a device follows it. */
+const MOMENTS = ["connected", "away", "restarted"] as const;
+
+test.each(
+    Object.entries(REPLICA_QUERIES).flatMap(([name, query]) =>
+        MOMENTS.map((moment) => [moment, name, query] as const),
+    ),
+)("drop a replica's task while %s from a %s query", async (moment, _name, query) => {
+    // read the task on two devices
+    const world = testSimulation().environment("test");
+    const { database, store } = await serveTasks(world);
+    const { id, insert, include, exclude } = await openReplicaTask(database, world);
+    await insert();
+    await include();
+    const devices = [new TaskDevice(store, query), new TaskDevice(store, query)];
+    await Promise.all(devices.map((device) => device.follow()));
+    const before = devices.map((device) => device.has(id));
+
+    // delete it as the replica does, before a new server when it restarts
+    if (moment === "connected") {
+        await nth(devices, 0).follow(exclude);
+        await nth(devices, 1).follow();
+    } else {
+        await exclude();
+        if (moment === "restarted") {
+            const restarted = await openTaskStore(database, world);
+            devices.forEach((device) => device.move(restarted));
+        }
+        await Promise.all(devices.map((device) => device.follow()));
+    }
+    expect([before, devices.map((device) => device.has(id))]).toEqual([
+        [true, true],
+        [false, false],
+    ]);
+});
+
+test.each(Object.entries(REPLICA_QUERIES))(
+    "send a task once its key arrives to a %s query",
+    async (_name, query) => {
+        // store the task without its key
+        const world = testSimulation().environment("test");
+        const { database, store } = await serveTasks(world);
+        const { id, insert, include } = await openReplicaTask(database, world);
+        await insert();
+        const device = new TaskDevice(store, query);
+        await device.follow();
+        const before = device.has(id);
+
+        // write the key while the device follows
+        await device.follow(include);
+        expect([before, device.has(id)]).toEqual([false, true]);
+    },
+);
+
+test.each(["connected", "away"])(
+    "drop a replica's task its person may no longer write while %s",
+    async (moment) => {
+        // store another space's task of the person, following the tasks they may write
+        const world = testSimulation().environment("test");
+        const { database, store } = await serveTasks(world);
+        const { id, other, insert, include } = await openReplicaTask(database, world, users.grace);
+        await openSpace(database, world, other);
+        await insert();
+        await include();
+        const device = new TaskDevice(store, task.query({ permission: "write" }));
+        await device.follow();
+        const before = device.has(id);
+
+        // give the task to another person, who alone may write it
+        const owner = principal.user.reference(Scope.universe.id, users.frank);
+        const give = async () =>
+            await database.transaction(
+                async (transaction) =>
+                    await transaction
+                        .update(task.table)
+                        .set(Table.values(task.table, { owner }))
+                        .where(eq(task.table.id, id)),
+            );
+        if (moment === "connected") {
+            await device.follow(give);
+        } else {
+            await give();
+            await device.follow();
+        }
+        expect([before, device.has(id), device.resets]).toEqual([true, false, 1]);
+    },
+);
+
+/** Open a replica for a person, with ways to store another space's task in it and to drop it. */
+async function openReplicaTask(
+    database: TestDatabase["database"],
+    world: Environment,
+    owner = users.frank,
+) {
+    // record the replica with its subscription
+    const other = Identifier.create("space", world);
+    const id = Identifier.create("task", world);
+    const reader = principal.user.reference(Scope.universe.id, users.grace);
+    const now = world.clock.now();
+    const table = task.table[TABLE].sqlName;
+    const record = { name: "tasks", scope: other };
+    const key = JSON.stringify([table, id]);
+    await database.transaction(async (transaction) => {
+        await transaction.upsert(replica, [{ ...record, tables: [table] }]);
+        await transaction.upsert(replicaScope, [{ ...record, table, living: other }]);
+        await transaction.insert(replicaSubscription).values(
+            ReplicaSet.subscriptionColumns(
+                record,
+                {
+                    ...record,
+                    publication: DURABLE_PUBLICATION,
+                    target: spaceId,
+                    subject: reader,
+                    parameters: {},
+                },
+                "caller",
+                "pull",
+            ),
+        );
+    });
+
+    // write the task, and its key
+    const row = Table.completeRow(
+        task.table,
+        Table.values(task.table, {
+            id,
+            scope: other,
+            owner: principal.user.reference(Scope.universe.id, owner),
+            title: "Elsewhere",
+            createdAt: now,
+            updatedAt: now,
+        }),
+    );
+    const insert = async () =>
+        await database.transaction(
+            async (transaction) => await transaction.upsert(task.table, [row]),
+        );
+    const include = async () =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.upsert(replicaKey, [{ ...record, table, key, concealed: [] }]),
+        );
+
+    // drop the task with its key
+    const exclude = async () =>
+        await database.transaction(async (transaction) => {
+            await transaction.delete(replicaKey).where(eq(replicaKey.key, key));
+            await transaction.delete(task.table).where(eq(task.table.id, id));
+        });
+
+    return { id, other, insert, include, exclude };
+}
+
+/** Open two teams of the space, with ways to join each and to share the first task with it. */
+async function openTeams(
+    served: Awaited<ReturnType<typeof serveTasks>>,
+    world: Environment,
+): Promise<Record<"red" | "blue", Awaited<ReturnType<typeof openTeam>>>> {
+    return { red: await openTeam(served, world), blue: await openTeam(served, world) };
+}
+
+/** Open a team of the space, with a way to join it and to share the first task with it. */
+async function openTeam(
+    { database, execute, first }: Awaited<ReturnType<typeof serveTasks>>,
+    world: Environment,
+) {
+    // insert the team
+    const id = Identifier.create("team", world);
+    const owner = principal.user.reference(Scope.universe.id, users.frank);
+    const now = world.clock.now();
+    const values = { id, scope: spaceId, owner, createdAt: now, updatedAt: now };
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(team.table)
+                .values(Table.completeRow(team.table, Table.values(team.table, values))),
+    );
+
+    // relate to it, returning how to end that
+    const group = team.reference(spaceId, id);
+    const joining = principal.user.reference("universe", users.grace);
+    const object = task.reference(spaceId, first);
+
+    return {
+        join: () => relate(execute, world, { object: group, relation: "member", subject: joining }),
+        share: () =>
+            relate(execute, world, {
+                object,
+                relation: "viewer",
+                subject: { ...group, relation: "member" },
+            }),
+    };
+}
+
+/** Create a relationship, returning how to delete it. */
+async function relate(
+    execute: Awaited<ReturnType<typeof serveTasks>>["execute"],
+    world: Environment,
+    input: Omit<RequestInput<typeof relationship, "create">, "requestId">,
+): Promise<() => Promise<unknown>> {
+    const { id } = await execute(users.frank, relationship, "create", {
+        ...input,
+        requestId: RequestId.create(world),
+    });
+
+    return () =>
+        execute(users.frank, relationship, "delete", { id, requestId: RequestId.create(world) });
+}
+
+/** Prepare a way to the first task for a caller, returning how to give it and take it back. */
+async function openWay(
+    served: Awaited<ReturnType<typeof serveTasks>>,
+    world: Environment,
+    way: (typeof WAYS)[number],
+): Promise<() => Promise<() => Promise<unknown>>> {
+    const { database, execute, first } = served;
+    const subject = principal.user.reference("universe", users.grace);
+    // share the task itself
+    if (way === "a share") {
+        const object = task.reference(spaceId, first);
+
+        return () => relate(execute, world, { object, relation: "viewer", subject });
+    }
+    // share it with a team that the person joins
+    else if (way === "a team") {
+        const { join, share } = await openTeam(served, world);
+        await share();
+
+        return join;
+    }
+    // give a role that reads every task of the space
+    else {
+        return async () => {
+            const id = Identifier.create("relationship", world);
+            await new TestAccess(database, world).relate({
+                id,
+                object: space.reference(Scope.universe.id, spaceId),
+                role: Role.EDITOR.id,
+                subject,
+                createdAt: 0,
+                expiresAt: null,
+            });
+
+            return () =>
+                database.transaction(
+                    async (transaction) =>
+                        await transaction
+                            .delete(accessRelationship)
+                            .where(eq(accessRelationship.id, id)),
+                );
+        };
+    }
+}
+
+/** A device of a person following the tasks of a space, as it records its position and access. */
+class TaskDevice {
+    /** The store it follows. */
+    #store: ObjectStore;
+    /** The query it follows. */
+    readonly #query: ObjectQueryInput;
+    /** The identifiers of its tasks. */
+    readonly #tasks: Set<string>;
+    /** The pages of an unfinished run. */
+    readonly #staged: Page[] = [];
+    /** The position of its last complete page. */
+    #after: Page["position"] | undefined;
+    /** The access it recorded. */
+    access: string | undefined;
+    /** The number of times it started over. */
+    resets: number;
+
+    /** Start without a task. */
+    constructor(store: ObjectStore, query = task.query()) {
+        // take the store with nothing recorded
+        this.#store = store;
+        this.#query = query;
+        this.#tasks = new Set();
+        this.#after = undefined;
+        this.access = undefined;
+        this.resets = 0;
+    }
+
+    /** Report whether it has a task. */
+    has(id: string): boolean {
+        return this.#tasks.has(id);
+    }
+
+    /** Follow another store from here on, as the server started again. */
+    move(store: ObjectStore): void {
+        this.#store = store;
+    }
+
+    /** Connect until a task arrives, or the head of the log, doing some work once connected. */
+    async follow(work?: () => Promise<unknown>, until?: string): Promise<void> {
+        const stopping = new AbortController();
+        const pages = this.open(stopping.signal);
+        await this.read(pages);
+        await work?.();
+        await this.read(pages, until);
+        stopping.abort();
+    }
+
+    /** Read pages until a task is there, or up to the head of the log. */
+    async read(pages: AsyncGenerator<Page>, until?: string): Promise<void> {
+        // start the stream, then wait until its feed read the head
+        let page = nextPage(pages);
+        const { feed, database } = this.#store;
+        const { sequence } = await database.log.position();
+        await feed.next(sequence - 1, AbortSignal.timeout(REPLICA_MILLISECONDS));
+
+        // take pages, making the stream publish its position
+        const isRead = () =>
+            this.#staged.length === 0 &&
+            (until === undefined ? (this.#after?.sequence ?? 0) >= sequence : this.has(until));
+        feed.beat();
+        this.#take(await page);
+        while (!isRead()) {
+            page = nextPage(pages);
+            feed.beat();
+            this.#take(await page);
+        }
+    }
+
+    /** Open a stream from the recorded position. */
+    open(signal: AbortSignal): AsyncGenerator<Page> {
+        const { environment } = this.#store;
+        const context = userContext(users.grace, spaceId, { environment, signal });
+        const subscription = {
+            ...this.#store.source.durablePublication.subscription({
+                name: "objects",
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { tasks: this.#query } },
+            }),
+            revision: FOLLOWER_REVISION,
+            ...(this.#after === undefined ? {} : { after: this.#after }),
+            ...(this.access === undefined ? {} : { access: this.access }),
+        };
+
+        return this.#store.source.relay(subscription, context);
+    }
+
+    /** Take a page, applying a run of them at its complete one. */
+    #take(page: Page): void {
+        this.#staged.push(page);
+        if (page.complete) {
+            for (const staged of this.#staged.splice(0)) {
+                this.#apply(staged);
+            }
+        }
+    }
+
+    /** Apply a page's tasks, its position and its access. */
+    #apply(page: Page): void {
+        // start over on a reset
+        if (page.reset) {
+            this.#tasks.clear();
+            this.resets += 1;
+        }
+
+        // take or let go of each task
+        for (const { operation, row } of taskChanges(page)) {
+            const id = schema.string().parse(row["id"]);
+            if (operation === "delete") {
+                this.#tasks.delete(id);
+            } else {
+                this.#tasks.add(id);
+            }
+        }
+
+        // record how far it is, and what decided it
+        if (page.complete) {
+            this.#after = page.position;
+            this.access = page.access ?? this.access;
+        }
+    }
+}
 
 test("drop expired grants", async () => {
     // run in a world of its own, moving its time while the stream waits

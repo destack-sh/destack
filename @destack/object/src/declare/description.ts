@@ -39,6 +39,9 @@ export const PayloadDescription = schema.union([
     }),
 ]);
 
+/** A value or event stream described as JSON Schemas. */
+export type PayloadDescription = schema.Infer<typeof PayloadDescription>;
+
 /** A procedure's address, payloads and errors. */
 export const ProcedureDescription = schema.object({
     /** The procedure's key path. */
@@ -200,6 +203,17 @@ export const PackageDescription = Object.assign(packageDescription, {
         return GrantDeclaration.approval(
             PackageDescription.grants(description, "install"),
             packageId,
+        );
+    },
+
+    /** Merge the sandbox abilities the capabilities unlock, none for a library. */
+    sandbox(
+        description: Pick<schema.Infer<typeof packageDescription>, "capabilities"> | undefined,
+    ): Sandbox {
+        return Sandbox.merge(
+            ...Object.values(description?.capabilities ?? {}).map(
+                (capability) => capability.sandbox ?? {},
+            ),
         );
     },
 

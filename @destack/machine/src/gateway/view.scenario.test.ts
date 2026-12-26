@@ -6,7 +6,9 @@ import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { OriginPath, PackageModule, Sandbox, PackageVersion } from "@destack/package";
 import { ObjectReference, Scope } from "@destack/sync";
-import { nth, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
+import { eq } from "@destack/db";
+import * as installationObject from "@destack/installation/object";
 import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
 import {
@@ -725,6 +727,72 @@ test("serve a view's modules and assets", async () => {
         revalidated: 304,
     });
 });
+test("sign a visitor in to a checkout's view", async () => {
+    // install a greeting open to anyone
+    const { crypto } = testHost();
+    const greeting = await TestViewBuild.of(
+        GREETING,
+        {
+            greeting: {
+                entrypoint: "browser/greeting.js",
+                stylesheets: ["browser/greeting.css"],
+                sandbox: {},
+                routes: [],
+                panels: [],
+                actions: [],
+                opens: [],
+                categories: ["main"],
+                audience: "anyone" as const,
+                packages: [],
+                render: { mode: "client", module: "browser/greeting-module.js" },
+            },
+        },
+        {
+            files: new Map([["browser/greeting.css", new TextEncoder().encode(".greeting {}\n")]]),
+        },
+        crypto,
+    );
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { id } = await install(opened, greeting, "greeting");
+    const { origin, fetch } = await openPage(
+        opened,
+        ViewAddress.of({ space: opened.address, installation: "greeting", path: "/" }),
+    );
+    const load = async () => {
+        const headers = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" };
+        const answer = await computer.computer.fetch(new Request(`${origin}/`, { headers }));
+
+        return answer.status;
+    };
+    const released = await load();
+
+    // run it from a checkout
+    const { database, machine } = await computer.computer.machine.space(spaceId);
+    const { table } = installationObject.installation;
+    const checkout = Identifier.create("checkout", machine.environment);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(table)
+                .set({ source: { kind: "checkout", machine: machine.id, checkout } })
+                .where(eq(table.id, id)),
+    );
+    expect({ released, checkout: await load() }).toEqual({ released: 200, checkout: 303 });
+
+    // link the live module over the stylesheets of the last build
+    const page = await (await fetch(new Request(`${origin}/`))).text();
+    const linked = [
+        ...page.matchAll(
+            /<(?:script type="module" src|link rel="stylesheet"[^>]* href)="([^"]+)"/gu,
+        ),
+    ];
+    expect(linked.map((match) => match[1]?.replace(/[0-9a-f]{64}/u, "<digest>"))).toEqual([
+        "/.destack/chunk/asset/<digest>/browser/greeting.css",
+        "/.destack/development/@id/virtual:@destack/view/view/greeting",
+    ]);
+});
+
 test("serve development scenario pages", async () => {
     // install a development build with a scenario page and a build without one
     const { crypto } = testHost();

@@ -115,6 +115,13 @@ test("renew freshness safely", async () => {
         expect(renewal.targets).toEqual(targets);
         expect(renewal.root.toJSON()).toEqual(root.toJSON());
 
+        // read the published version and targets
+        expect([
+            renewal.version,
+            renewal.target("x86_64-unknown-linux-gnu.tar.gz")?.length,
+            renewal.target("descriptions.tar.gz"),
+        ]).toEqual(["2026.9.1", 16, undefined]);
+
         // report the commit the published targets were built from
         expect(renewal.isBuiltFrom(COMMIT)).toBe(true);
         expect(renewal.isBuiltFrom("0".repeat(40))).toBe(false);

@@ -1,6 +1,6 @@
 import { argument, t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
-import { creating, type ObjectRow, Place } from "@destack/object";
+import { creating, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import {
     type JSX,
     Match,
@@ -9,9 +9,12 @@ import {
     place,
     Show,
     Switch,
+    untrack,
     useActionContext,
     useActions,
+    useClient,
     useLocale,
+    useQuery,
 } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
 import { Button } from "../button/index.ts";
@@ -82,6 +85,34 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
             .catalog.layouts()
             .find((layout) => layout.where === undefined && layout.name !== query().name());
 
+    // find the parent that objects need, for a type that people cannot create
+    const parent = () => {
+        const { parent: declared } = type();
+        const isNeeded =
+            type().creation() === undefined && declared !== undefined && !declared.optional;
+
+        return !isNeeded || declared.object === "any" ? undefined : declared.object;
+    };
+
+    // offer the creation with the values of the layout
+    const creation = () => (
+        <ObjectLayoutNone type={type()}>
+            <Show when={type().creation()}>
+                {(action) => (
+                    <EmptyContent
+                        ref={place(() =>
+                            new Place().with(creating(type()), () =>
+                                type().defaults(query().layout(), context()),
+                            ),
+                        )}
+                    >
+                        <ActionButton action={action()} variant="outline" />
+                    </EmptyContent>
+                )}
+            </Show>
+        </ObjectLayoutNone>
+    );
+
     return (
         <Empty status={query().groups.status()} role="status">
             <Switch>
@@ -99,34 +130,9 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
 
                 {/* None at all: the type, what it is, and its creation with the layout's values */}
                 <Match when={query().isNone()}>
-                    <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon={type().declared.icon ?? "inbox"} />
-                        </EmptyMedia>
-                        <EmptyTitle>
-                            {locale().render(t.context("title")`No ${argument("type")}`, {
-                                type: locale().render(type().declared.title, { count: 0 }),
-                            })}
-                        </EmptyTitle>
-                        <Show when={type().declared.description}>
-                            {(description) => (
-                                <EmptyDescription>
-                                    {locale().render(description())}
-                                </EmptyDescription>
-                            )}
-                        </Show>
-                    </EmptyHeader>
-                    <Show when={type().creation()}>
-                        {(action) => (
-                            <EmptyContent
-                                ref={place(() =>
-                                    new Place().with(creating(type()), () =>
-                                        type().defaults(query().layout(), context()),
-                                    ),
-                                )}
-                            >
-                                <ActionButton action={action()} variant="outline" />
-                            </EmptyContent>
+                    <Show when={parent()} fallback={creation()}>
+                        {(needed) => (
+                            <ObjectLayoutParent parent={needed()}>{creation()}</ObjectLayoutParent>
                         )}
                     </Show>
                 </Match>
@@ -176,5 +182,65 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
                 </Match>
             </Switch>
         </Empty>
+    );
+}
+
+/** Render that there are no objects of a type: its icon, its title and what it is. */
+function ObjectLayoutNone(properties: {
+    /** The type. */
+    readonly type: ObjectType;
+    /** What a person can do about it. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const locale = useLocale();
+    const declared = () => properties.type.declared;
+
+    return (
+        <>
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <Icon icon={declared().icon ?? "inbox"} />
+                </EmptyMedia>
+                <EmptyTitle>
+                    {locale().render(t.context("title")`No ${argument("type")}`, {
+                        type: locale().render(declared().title, { count: 0 }),
+                    })}
+                </EmptyTitle>
+                <Show when={declared().description}>
+                    {(description) => (
+                        <EmptyDescription>{locale().render(description())}</EmptyDescription>
+                    )}
+                </Show>
+            </EmptyHeader>
+            {properties.children}
+        </>
+    );
+}
+
+/** Render that the parent which objects need is missing, else what is inside. */
+function ObjectLayoutParent(properties: {
+    /** The type of the parent. */
+    readonly parent: ObjectType;
+    /** What shows once there is a parent. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // look for one parent
+    const type = untrack(() => properties.parent);
+    const client = useClient({ parent: type });
+    const parents = useQuery(() => client.parent.findMany({ limit: 1 }));
+
+    return (
+        <Show
+            when={parents().length === 0 ? type.creation() : undefined}
+            fallback={properties.children}
+        >
+            {(action) => (
+                <ObjectLayoutNone type={type}>
+                    <EmptyContent>
+                        <ActionButton action={action()} />
+                    </EmptyContent>
+                </ObjectLayoutNone>
+            )}
+        </Show>
     );
 }

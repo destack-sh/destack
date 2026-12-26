@@ -337,10 +337,13 @@ function groupOf(entry: MenuEntry): MenuGroup {
     }
 }
 
-/** The most properties a bar sets itself, as many as fit a phone's width beside the rest. */
+/** The most properties a bar sets itself. */
 const BAR_SETTERS = 3;
 
-/** Pick the actions a bar lists itself: main properties to choose, one more, then removals. */
+/** The most actions a bar lists before the removals, as many as fit a phone's width. */
+const BAR_ACTIONS = 5;
+
+/** Pick the actions a bar lists: the app's with keys, properties, other choices, removals. */
 export function mainActions(
     entries: readonly MenuEntry[],
     listed: readonly Action[],
@@ -356,11 +359,11 @@ export function mainActions(
 
         return action === undefined ? [] : [{ entry, action }];
     });
+
+    // choose the first main properties in the order of the type
     const picks = bulk
         .filter(({ entry }) => !entry.isRemoval && entry.state.kind === "pick")
         .map(({ action }) => action);
-
-    // choose the first main properties in the order of the type, and one other thing, such as a tag
     const setters = picks
         .flatMap((action) => {
             const place = propertyOf(action);
@@ -368,10 +371,27 @@ export function mainActions(
             return place === undefined ? [] : [{ action, place }];
         })
         .toSorted((one, other) => one.place - other.place)
+        .slice(0, BAR_SETTERS)
         .map(({ action }) => action);
-    const others = picks.filter(
-        (action) => action.call?.object.setters().includes(action) !== true,
-    );
+
+    // start with what the app gave keys, unless a property beside it sets the same
+    const offered = new Set(setters.map(({ call }) => call?.field));
+    const keyed = bulk
+        .filter(({ entry }) => !entry.isRemoval && entry.origin.kind === "app" && hasKeys(entry))
+        .map(({ action }) => action)
+        .filter((action) => !setsOnly(action, offered));
+
+    // add other choices, those with keys first
+    const others = bulk
+        .filter(({ entry, action }) => {
+            const isEntered = entry.state.kind === "enter" && hasKeys(entry);
+            const isSetter = action.call?.object.setters().includes(action) === true;
+
+            return (picks.includes(action) || isEntered) && !entry.isRemoval && !isSetter;
+        })
+        .filter(({ action }) => !keyed.includes(action))
+        .toSorted((one, other) => Number(hasKeys(other.entry)) - Number(hasKeys(one.entry)))
+        .map(({ action }) => action);
 
     // remove the objects themselves, deleting last
     const removals = bulk
@@ -379,7 +399,24 @@ export function mainActions(
         .map(({ action }) => action)
         .toSorted((one, other) => Number(isDeletion(one)) - Number(isDeletion(other)));
 
-    return [...setters.slice(0, BAR_SETTERS), ...others.slice(0, 1), ...removals];
+    // leave room for one other choice
+    const main = [...keyed, ...setters].slice(0, BAR_ACTIONS - 1);
+
+    return [...[...main, ...others].slice(0, BAR_ACTIONS), ...removals];
+}
+
+/** Report whether an action only sets some fields, such as a task's assignee to oneself. */
+function setsOnly({ call }: Action, fields: ReadonlySet<string | undefined>): boolean {
+    // read what it writes, whichever values it gives
+    const isUpdate = call?.object.method(call.method).kind === "update";
+    const written = call?.template.fields ?? [];
+
+    return isUpdate && written.length > 0 && written.every((field) => fields.has(field));
+}
+
+/** Report whether an entry has a key combination. */
+function hasKeys({ shortcut }: MenuEntry): boolean {
+    return shortcut !== null;
 }
 
 /** Report whether an action deletes objects. */

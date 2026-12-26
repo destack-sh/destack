@@ -11,6 +11,7 @@ import {
     type Change,
     type LogPosition,
 } from "@destack/db";
+import type { Clock } from "@destack/environment";
 import { type Audience, Invalidation, type Watch } from "../audience.ts";
 
 /** Columns that only a permission reads, on the rows it is given for. */
@@ -126,6 +127,11 @@ export class ConditionAudience implements Audience {
         return undefined;
     }
 
+    /** Decide the same after every position. */
+    async next() {
+        return undefined;
+    }
+
     /** Continue deciding as before. */
     async refresh() {}
 
@@ -168,6 +174,107 @@ export class ConditionAudience implements Audience {
         }
 
         return match;
+    }
+}
+
+/** An audience deciding by some conditions until a moment and by others once deciding after it. */
+export class TimedAudience implements Audience {
+    /** The name of the audience. */
+    readonly key: string;
+    /** The clock telling the time. */
+    readonly #clock: Pick<Clock, "now">;
+    /** The moment the other conditions decide from. */
+    readonly #moment: number;
+    /** The conditions deciding before the moment. */
+    readonly #before: ConditionAudience;
+    /** The conditions deciding from the moment on. */
+    readonly #after: ConditionAudience;
+    /** The conditions that decided last. */
+    #current: ConditionAudience;
+    /** Whether it decided any rows since, as an audience knows the end of its decisions alone. */
+    #isDeciding = false;
+
+    /** Decide by a clock with a moment the decisions change at. */
+    constructor(
+        clock: Pick<Clock, "now">,
+        moment: number,
+        before: ConditionAudience,
+        after: ConditionAudience,
+    ) {
+        // store the clock, the moment and the conditions
+        this.#clock = clock;
+        this.#moment = moment;
+        this.#before = before;
+        this.#after = after;
+
+        // decide as of now
+        this.key = JSON.stringify([moment, before.key, after.key]);
+        this.#current = this.#decided();
+    }
+
+    /** List the tables whose changes decide visibility: none. */
+    watches(): readonly Watch[] {
+        return [];
+    }
+
+    /** Match the candidates of a table's visible rows as decided last. */
+    candidates(table: Table, extent: "some" | "all", permission?: string) {
+        this.#isDeciding = true;
+
+        return this.#current.candidates(table, extent, permission);
+    }
+
+    /** Match exactly the visible rows of a table as decided last. */
+    readable(table: Table, permission?: string) {
+        return this.#current.readable(table, permission);
+    }
+
+    /** Show the rows visible as decided last. */
+    visible(table: Table, rows: readonly Row[], position?: LogPosition, permission?: string) {
+        this.#isDeciding = true;
+
+        return this.#current.visible(table, rows, position, permission);
+    }
+
+    /** List the columns hidden on some rows. */
+    concealable(table: Table): readonly string[] {
+        return this.#current.concealable(table);
+    }
+
+    /** List the permissions guarding some columns. */
+    guards(table: Table, columns: readonly string[]): readonly string[] {
+        return this.#current.guards(table, columns);
+    }
+
+    /** List the columns hidden on each row as decided last. */
+    conceals(table: Table, rows: readonly Row[]): Promise<readonly (readonly string[])[]> {
+        return this.#current.conceals(table, rows);
+    }
+
+    /** Read the moment the decisions change, absent before any and once decided after it. */
+    async until(): Promise<number | undefined> {
+        return this.#isDeciding && this.#current === this.#before ? this.#moment : undefined;
+    }
+
+    /** Read the moment the decisions change, whenever a subscriber left. */
+    async next(): Promise<number | undefined> {
+        return this.#moment;
+    }
+
+    /** Decide as of now. */
+    async refresh(): Promise<void> {
+        this.#current = this.#decided();
+        this.#isDeciding = false;
+    }
+
+    /** Keep the access and the decisions on every change. */
+    async invalidates(_changes: readonly Change[]): Promise<Invalidation> {
+        return Invalidation.none;
+    }
+
+    /** Read the conditions deciding as of now. */
+    #decided(): ConditionAudience {
+        return this.#clock.now() < this.#moment ? this.#before : this.#after;
     }
 }
 

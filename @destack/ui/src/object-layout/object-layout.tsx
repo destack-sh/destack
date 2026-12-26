@@ -7,11 +7,13 @@ import {
     type JSX,
     type LayoutQuery,
     Show,
+    untrack,
     useContext,
     useLocale,
 } from "@destack/view";
 import { present } from "@destack/schema";
 import { ActionButton } from "../action/index.ts";
+import { FrameContext } from "../frame/context.ts";
 import { saveLayout } from "./actions.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -54,7 +56,12 @@ function useObjectLayoutChoice(): ObjectLayoutChoice {
 
 /** Render the layouts as tabs, with a menu for those that do not fit. */
 export function ObjectLayoutTabs(properties: ObjectLayoutChoiceProperties): JSX.Element {
+    // refuse layouts the sidebar lists as places
     const locale = useLocale();
+    const { type } = untrack(() => properties.query.catalog);
+    if (useContext(FrameContext)?.listing(type)?.layouts === "places") {
+        throw new TypeError(`the layouts of '${type.name}' are places, so they show no tabs`);
+    }
 
     return (
         <ObjectLayoutChoiceContext value={properties.query}>

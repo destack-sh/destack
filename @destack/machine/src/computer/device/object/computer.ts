@@ -64,7 +64,7 @@ export const computer = defineObject(
             }),
             prepared: MachineEnrollment,
         }),
-        /** Provision the person's local and sandbox spaces on the machine, keeping theirs. */
+        /** Provision the person's sandbox space on the machine, keeping theirs. */
         provision: method.mutation({
             title: t.context("action")`Provision`,
             permission: "write",

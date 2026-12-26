@@ -28,6 +28,7 @@ import {
     InstallationSource,
     type MethodCall,
     type MethodCallOf,
+    type Report,
     type ObjectServer,
     type ObjectType,
     PackageDescription,
@@ -155,7 +156,7 @@ export function installationServer(
                     // resolve the row its source names and pull a release it follows onto the machine
                     const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
                     const selected = new InstallationTarget(call.target, options.space);
-                    const resolved = await selected.resolve(reader);
+                    const { target: resolved, waiting } = await selected.resolve(reader);
                     const pulled = await options.space.machine.scope.span(
                         "destack.installation.pull",
                         selected.attributes,
@@ -169,6 +170,7 @@ export function installationServer(
                     return {
                         isSynced,
                         resolved: resolved === undefined ? null : { version: resolved.row.version },
+                        waiting: waiting?.decision ?? null,
                         pulled: pulled?.image ?? null,
                     };
                 },
@@ -197,11 +199,12 @@ export function installationServer(
                             ? await new InstallationTarget(call.target, options.space).select(
                                   call,
                                   resolved,
-                                  prepared.isSynced,
+                                  prepared,
                                   pending,
                               )
                             : call.target;
                     // record a pulled release as the space's build, which it runs unless the call requests another
+                    let waiting: Report | undefined;
                     if (target !== undefined) {
                         const application = new InstallationController(target, options);
                         const built =
@@ -209,37 +212,40 @@ export function installationServer(
                         const runs = call.input.build ?? built?.id;
 
                         // reconcile it at the build it runs, committing any pending fields in the same observe
-                        await application.reconcile(call, runs, pending);
+                        waiting = await application.reconcile(call, runs, pending);
                     }
 
-                    // record the installation planned in the same mutation
+                    // record the plan with its wait for an approval or for the engine
+                    const { reason, message } = prepared.waiting ?? { reason: SYNCED, message: "" };
                     await call.observe(
                         installation,
                         call.target,
-                        { decision: { status: "true", reason: SYNCED, message: "" } },
+                        waiting ?? { decision: { status: "true", reason, message } },
                         PLANNED_CONDITION,
                     );
 
-                    return stored(call);
+                    // ask for the approval, or withdraw the request of a former wait
+                    const planned = await stored(call);
+                    if (waiting !== undefined || call.target.plan !== null) {
+                        await requestRollout(call, planned, options);
+                    }
+
+                    return planned;
                 },
             },
             deploy: async (call) => {
                 // apply the revision it targets
                 await new InstallationController(call.target, options).deploy(call);
 
-                // ask the space to roll out the waiting plan, and record it
-                if (call.target.deletedAt === null) {
-                    const current = await stored(call);
-                    const resources = await options.binder.plannedResources(call, current.scope);
-                    const rollout = await Rollout.read(
-                        call,
-                        resources,
-                        current,
-                        call.environment.crypto,
-                    );
-                    const asked = await rollout.request(call);
-                    if (asked !== undefined) {
-                        await call.update({ rollout: asked });
+                // ask for the approval of its resources' plans, leaving its own to its reconcile
+                const current = call.target.deletedAt === null ? await stored(call) : undefined;
+                if (current !== undefined && current.plan === null) {
+                    const rollout = await requestRollout(call, current, options);
+
+                    // fail the pass on a rejected plan until the plan changes
+                    const rejection = await rollout.findRejection(call, call.environment.crypto);
+                    if (rejection !== undefined) {
+                        throw rejection;
                     }
                 }
 
@@ -276,6 +282,27 @@ export function installationServer(
             },
         },
     };
+}
+
+/** Ask the space to roll out the plans an installation waits on, and record what it asked. */
+async function requestRollout(
+    call:
+        | MethodCallOf<typeof installation, "reconcile">
+        | MethodCallOf<typeof installation, "deploy">,
+    target: Installation,
+    options: InstallationOptions,
+): Promise<Rollout> {
+    // ask for its own plan and those of its resources
+    const resources = await options.binder.plannedResources(call, target.scope);
+    const rollout = await Rollout.read(call, resources, target, call.environment.crypto);
+    const asked = await rollout.request(call);
+
+    // record a plan it newly asked
+    if (asked !== undefined) {
+        await call.update({ rollout: asked });
+    }
+
+    return rollout;
 }
 
 /** Read a call's installation after its writes. */
@@ -414,7 +441,7 @@ async function requested(
     return { home: homed.id, permissions };
 }
 
-/** Open a view the installation's applied revision declares at a location, in the opener's home. */
+/** Open a view the installation's served revision declares at a location, in the opener's home. */
 async function open(
     context: MethodCallOf<typeof installation, "open">,
     target: Installation,
@@ -422,12 +449,12 @@ async function open(
 ): Promise<ResultOf<typeof installation, "open">> {
     // refuse an installation without a revision yet
     const { path } = context.input;
-    const running = Installation.revision(target);
+    const running = target.current ?? Installation.revision(target);
     if (running === null) {
         throw Installation.unavailable(target);
     }
 
-    // read the revision it applies, whose build serves its views
+    // read the revision whose build serves its views
     const revision = present(
         await context.read(installationRevision).findFirst({ where: { id: running.id } }),
         `the revision '${running.id}' of '${target.name}'`,

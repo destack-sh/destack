@@ -9,7 +9,6 @@ import { inject, type TestContext } from "@destack/test";
 import { Driver, STEP_LIMIT } from "@destack/test/scenario";
 import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
-import { Failure } from "@destack/error";
 import { PageDebugger } from "./debugger.ts";
 import { Heap } from "./heap.ts";
 import type { JSX } from "@solidjs/web";
@@ -353,9 +352,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     async halt(): Promise<string> {
         // sample the page's stacks and unsettled tasks, and save the halted step's trace when the run profiles
         const stacks = await this.#tab.debugger.stacks();
-        const pending = await Deadline.after(STEP_LIMIT, testHost().clock)
-            .race(this.#screen.call("synthetic", "pending"), "the page did not answer")
-            .catch((error: unknown) => `(${Failure.of(error).message})`);
+        const pending = await this.#screen.pending();
         if (this.#profiler !== undefined) {
             await this.#trace();
         }
@@ -363,7 +360,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // close the tab's context, leaving the shared browser connection open for sibling tabs
         await this.#tab.page.context().close();
 
-        return `the page ran:\n${stacks}\nthe page waited on tasks started at:\n${JSON.stringify(pending, null, 1)}`;
+        return `the page ran:\n${stacks}\nthe pages waited on:\n${JSON.stringify(pending, null, 1)}`;
     }
 
     /** Take one step with real input, saving its trace and allocations when the run profiles. */

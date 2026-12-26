@@ -3,7 +3,7 @@ import type { Environment } from "@destack/environment";
 import { PackageJson, PackageModule } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
-import { type Digest, Ordinal, present, schema } from "@destack/schema";
+import { type Digest, Ordinal, present, schema, Version } from "@destack/schema";
 import { NpmRelease } from "./packument.ts";
 
 /** The directory npm clients expect every file of a tarball below. */
@@ -55,17 +55,30 @@ export const NpmTarball = {
             files.map(async (file) => [file.path, await reader.load(file.path)] as const),
         );
 
-        // release the package file at the build's version, and archive every other file as the build has it
+        // read the package file as the build has it
         const owner = BuildManifest.package(reader.manifest);
         const authored = present(
             loaded.find(([path]) => path === PACKAGE_FILE),
             "the build's package file",
         )[1];
+        const source = schema.jsonObject().parse(JSON.parse(new TextDecoder().decode(authored)));
+
+        // require the building engine or later
+        const engines = PackageJson.shape.engines.safeParse(source["engines"]).data;
+        const range = engines?.["destack"];
+        const required =
+            range === undefined
+                ? {}
+                : {
+                      engines: {
+                          ...engines,
+                          destack: Version.narrow(range, reader.manifest.destack),
+                      },
+                  };
+
+        // release the package file at the build's version
         const manifest = PackageJson.release(
-            {
-                ...schema.jsonObject().parse(JSON.parse(new TextDecoder().decode(authored))),
-                version: owner.version,
-            },
+            { ...source, ...required, version: owner.version },
             versions,
         );
         const released = new TextEncoder().encode(`${JSON.stringify(manifest, null, 4)}\n`);

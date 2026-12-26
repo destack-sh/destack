@@ -16,6 +16,7 @@ import {
     Format,
 } from "@destack/schema";
 import {
+    LOSS_WAIT,
     abortable,
     BearerProtocol,
     type ClientSocket,
@@ -674,6 +675,8 @@ class ObjectConnectionSocket {
     #live: ClientSocket | undefined;
     /** The losses since the socket was last online. */
     readonly #outage: Outage;
+    /** The same losses, which last once a person waited long enough for news. */
+    readonly #absence: Outage;
     /** Why the socket closed for good, absent while it serves. */
     #closure: string | undefined;
 
@@ -683,6 +686,7 @@ class ObjectConnectionSocket {
         this.#options = options;
         this.#locate = locate;
         this.#outage = new Outage(options.environment.clock);
+        this.#absence = new Outage(options.environment.clock, LOSS_WAIT);
         this.#callLink = this.#link();
     }
 
@@ -717,13 +721,10 @@ class ObjectConnectionSocket {
 
     /** Change the connection's state, and log a new status. */
     #change(state: ObjectConnectionState, url: string | undefined): void {
-        // count each loss
-        if (state.status === "offline") {
-            this.#lose(state.failure);
-        }
         // forget the losses once online
-        else if (state.status === "online") {
+        if (state.status === "online") {
             this.#outage.reset();
+            this.#absence.reset();
         }
 
         // take a changed state, logging only a new status
@@ -760,21 +761,32 @@ class ObjectConnectionSocket {
         }
     }
 
-    /** Count a loss, and report the losses once they last. */
-    #lose(failure: Failure): void {
-        // start over while the link is down, as being offline is no fault
+    /** Count a loss, connecting again until the losses last. */
+    #lose(error: unknown, url: string | undefined): void {
+        // go offline at once while the link is down, which is no fault
+        const offline = ObjectConnectionState.offline(error);
         if (!this.#options.environment.network.isOnline) {
             this.#outage.reset();
+            this.#absence.reset();
+            this.#change(offline, url);
 
             return;
         }
 
-        // count it, going on once the losses last
-        if (!this.#outage.fail()) {
-            return;
-        }
+        // go offline at a refusal, or once the losses last
+        this.#absence.fail();
+        const isRefused = ObjectConnectionState.refusal(offline) !== undefined;
+        const isOffline = isRefused || this.#absence.isLasting;
+        this.#change(isOffline ? offline : ObjectConnectionState.connecting, url);
 
-        // report it as an error
+        // report the losses once they last longer
+        if (this.#outage.fail()) {
+            this.#report(Failure.of(error));
+        }
+    }
+
+    /** Report the losses as an error. */
+    #report(failure: Failure): void {
         const scope = TelemetryScope.of(
             import.meta.destack.package,
             this.#options.environment.telemetry,
@@ -812,7 +824,7 @@ class ObjectConnectionSocket {
 
         // drop the socket
         this.#drop(refusal.message);
-        this.#change(ObjectConnectionState.offline(error), undefined);
+        this.#lose(error, undefined);
 
         return error;
     }
@@ -862,7 +874,7 @@ class ObjectConnectionSocket {
                 (error: unknown) => {
                     // report a failed opening of a socket still serving
                     if (this.#closure === undefined) {
-                        this.#change(ObjectConnectionState.offline(error), undefined);
+                        this.#lose(error, undefined);
                     }
 
                     // forget the failed opening, unless another took its place
@@ -907,8 +919,9 @@ class ObjectConnectionSocket {
             throw error;
         });
         const token = Bearer.token(credential["authorization"] ?? null);
+        const formats: readonly string[] = STORE_FORMAT.tokens;
         const protocols = [
-            STORE_FORMAT.token,
+            ...formats,
             REFUSAL_PROTOCOL,
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
@@ -931,7 +944,7 @@ class ObjectConnectionSocket {
         socket.addEventListener("message", (event) => {
             // read a refused socket's one frame as its refusal, take a liveness answer, and hand any other frame to the peer
             const frame = String(event.data);
-            if (socket.protocol !== STORE_FORMAT.token) {
+            if (!formats.includes(socket.protocol)) {
                 refused = ObjectConnectionSocket.#refused(frame);
             } else if (frame === CONNECTION_PONG) {
                 isAnswered = true;
@@ -947,7 +960,7 @@ class ObjectConnectionSocket {
             "open",
             () => {
                 // probe only a socket that speaks the store's protocol
-                if (socket.protocol !== STORE_FORMAT.token) {
+                if (!formats.includes(socket.protocol)) {
                     return;
                 }
                 void (async () => {
@@ -989,7 +1002,7 @@ class ObjectConnectionSocket {
             if (this.#live === socket) {
                 this.#live = undefined;
                 this.#opened = undefined;
-                this.#change(ObjectConnectionState.offline(lost), located);
+                this.#lose(lost, located);
             }
         });
 
@@ -998,7 +1011,7 @@ class ObjectConnectionSocket {
             socket.addEventListener(
                 "open",
                 () => {
-                    if (socket.protocol === STORE_FORMAT.token) {
+                    if (formats.includes(socket.protocol)) {
                         resolve({ url: located, socket, peer });
                     }
                 },

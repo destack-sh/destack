@@ -56,6 +56,7 @@ import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { scopeTable } from "../scope/table.ts";
 import {
+    LOSS_RETRY,
     exceptionAttributes,
     Backoff,
     type Network,
@@ -92,9 +93,6 @@ const LAPSE_RETRY = RetryPolicy.of({ maximumAttempts: 5 });
 
 /** How a follow waits out its issuer refusing the follower: from 1 s, at most 100 s apart. */
 const REFUSAL_RETRY = RetryPolicy.of();
-
-/** How a follow waits out a lost source: from 1 s, at most 5 s apart, jittered, as sockets do. */
-const LOSS_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
 
 /** How long a stream stays open to restore its follow: the longest loss wait. */
 const RESTORE_MILLISECONDS = LOSS_RETRY.maximumInterval;
@@ -1196,6 +1194,7 @@ export class Replica {
             RetryPolicy.draw(`${this.name} ${this.scope} lost ${failures}`),
         );
         let changes = 0;
+        let isReset = false;
         const tables: Record<string, number> = {};
         let replicas: readonly ReplicaTables[] = [];
         try {
@@ -1266,6 +1265,7 @@ export class Replica {
                         silence();
                         await options.received?.(page);
                         changes += page.changes.length;
+                        isReset ||= page.reset;
                         for (const change of page.changes) {
                             tables[change.table] = (tables[change.table] ?? 0) + 1;
                         }
@@ -1278,6 +1278,7 @@ export class Replica {
                             this.#scope(database).log.info("destack.replica.synced", {
                                 "destack.replica.name": this.name,
                                 "destack.replica.scope": this.scope,
+                                "destack.replica.reset": isReset,
                                 "destack.replica.changes": changes,
                                 "destack.replica.tables": canonicalize(tables),
                                 "destack.replica.replicas": canonicalize(replicas),

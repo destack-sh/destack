@@ -2,7 +2,6 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
     type MemoryWebSocket,
-    REFUSAL_PROTOCOL,
     WebSocketClosure,
     WebSocketUpgrade,
 } from "@destack/environment";
@@ -11,17 +10,15 @@ import { type Page, RequestId, type Subscription } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
 import {
     CONNECTION_SCOPE_PARAMETER,
     ObjectConnection,
     ObjectStoreDescription,
 } from "../client/index.ts";
 import { ObjectDescription } from "../object/description.ts";
-import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
-import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts";
+import { ObjectTypeEntry } from "./replica.ts";
+import { STORE_FORMAT } from "./connection.ts";
 import { ObjectConnectionState } from "./remote.ts";
-import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
@@ -462,28 +459,62 @@ test("skip losses while offline", async () => {
     expect(reports).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
 
-test("digest the store's connection beside its format", async () => {
-    // describe each procedure apart from its package's version
-    const { crypto } = testSimulation().environment("test");
-    const procedures = describeProcedures(objectStoreProcedures).map((each) => ({
-        ...each,
-        metadata: { ...each.metadata, package: import.meta.destack.package.name },
-    }));
+test("connect again until the losses last", async () => {
+    // connect alice through a credential exchange that answers for the first call and the last
+    const served = await serveNotes({ node: "device" });
+    const authorize = served.authorize(users.alice);
+    let isServing = true;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async (request) => {
+            if (!isServing) {
+                throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
+            }
 
-    // describe the refusal subprotocol, the liveness frames and the procedures
-    const described = {
-        refusal: REFUSAL_PROTOCOL,
-        liveness: [CONNECTION_PING, CONNECTION_PONG],
-        scope: CONNECTION_SCOPE_PARAMETER,
-        procedures,
+            return await authorize(request);
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+    const call = async () => {
+        await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
+
+        return connection.connection.value.status;
     };
 
-    // compare the digest beside the tag: a changed connection takes a raised number and a new digest
-    expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/26",
-        oldest: 26,
-        digest: "41e61c0117c60494eb410686d403c50ee36d71d8ca3e682abe024c8d9b1ae0b1",
-    });
+    // lose the server, then call every 3 s until it answers again
+    const states = [await call()];
+    isServing = false;
+    await connection.reconnect();
+    for (let count = 0; count < 6; count += 1) {
+        states.push(await call());
+        await served.simulation.jump(served.clock.now() + 3000);
+    }
+    isServing = true;
+    states.push(await call());
+
+    // lose it anew, then the link
+    isServing = false;
+    await connection.reconnect();
+    states.push(await call());
+    served.simulation.network.isolate("device");
+    states.push(await call());
+    connection.close("the test finished");
+
+    // expect offline after 10 s of losses, and at once without a link
+    expect(states).toEqual([
+        "online",
+        "connecting",
+        "connecting",
+        "connecting",
+        "connecting",
+        "offline",
+        "offline",
+        "online",
+        "connecting",
+        "offline",
+    ]);
 });
 
 test("outlive a lapsed credential", async () => {

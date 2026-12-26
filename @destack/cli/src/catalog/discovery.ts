@@ -456,7 +456,7 @@ export class Discovery {
         return Discovery.#of(context, cache, listed, "listing");
     }
 
-    /** Describe the stores of this machine, the universe once signed in, and the space in one. */
+    /** Describe the device's store, the person's once signed in, and the space's in one. */
     static async describe(context: CommandContext): Promise<Discovery> {
         // describe the stores at once, with each listed digest
         const keys = await Discovery.#keys(context);
@@ -510,12 +510,9 @@ export class Discovery {
             person === undefined ? undefined : (context.spaceOption ?? (await context.space()));
 
         // key the device's stores by the device, the person's by the person, and the space by itself
-        const keys = new Map<DiscoveryStore, string>([
-            ["device", device.id],
-            ["machine", device.id],
-        ]);
+        const keys = new Map<DiscoveryStore, string>([["device", device.id]]);
         if (person !== undefined) {
-            keys.set("universe", person).set("registry", person);
+            keys.set("machine", device.id).set("universe", person).set("registry", person);
         }
         if (space !== undefined) {
             keys.set("space", space);
@@ -700,7 +697,10 @@ export class Discovery {
         // list a noun's objects by its plural, in its app's help group
         else if (entry.lists(word)) {
             const app = entry.package.installation?.name;
-            const isGrouped = app !== undefined && entry.entry.isPresentable;
+            const { isPresentable, levels } = entry.entry;
+
+            // group presentable nouns that live in some scope type
+            const isGrouped = app !== undefined && isPresentable && levels.length > 0;
 
             return {
                 description: `List ${entry.plural} (${entry.qualifier})`,

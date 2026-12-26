@@ -18,7 +18,6 @@ import {
     ScopePath,
 } from "@destack/object";
 import {
-    Build,
     InstallationRevision,
     InstallationView,
     Installation,
@@ -66,6 +65,7 @@ import {
     ViewContext,
     ViewState,
 } from "@destack/view/declare";
+import { FailurePage } from "@destack/view/static/failure";
 import { PARTITION_HEADER, PARTITION_PARAMETER } from "@destack/object/workload";
 import { ScopePrimary } from "./primary.ts";
 import { MachineError } from "../error/index.ts";
@@ -1254,7 +1254,7 @@ export class Origin {
         const visitor = isAnonymous ? ANONYMOUS_VISITOR : await this.#visitor(request, url, found);
         const linkSecrets = isAnonymous ? [] : OriginSigner.linkSecrets(request, url);
 
-        // serve the image of the revision the installation follows
+        // serve the image of the installation's current revision
         const { image, reader } = await this.#image(found);
 
         return { installation: found, image, reader, visitor, linkSecrets, mount };
@@ -1265,8 +1265,8 @@ export class Origin {
         found: Installation,
     ): Promise<{ readonly image: Digest; readonly reader: BuildReader }> {
         // refuse an installation the space serves no revision of yet
-        const following = found.current;
-        if (following === null) {
+        const { current } = found;
+        if (current === null) {
             throw MachineError.of(
                 "REVISION_UNAVAILABLE",
                 `'${found.name}' is unavailable: missing revision to serve yet`,
@@ -1274,19 +1274,10 @@ export class Origin {
         }
 
         // read the revision's image and root once per revision
-        const followed = following.id;
-
-        return await this.#builds.read(followed, async () => {
+        return await this.#builds.read(current.id, async () => {
             // pull the revision's image and open its root
-            const revision = present(
-                await InstallationRevision.followed(this.#space.database, found),
-                `the revision ${followed}`,
-            );
-            const built = await Build.require(
-                this.#space.database.snapshot(),
-                this.#space.id,
-                revision.build.id,
-            );
+            const snapshot = this.#space.database.snapshot();
+            const built = await InstallationRevision.build(snapshot, current.id);
             const packageId = PackageId.parse(found.packageId);
             const root = await this.#space.root(packageId, built.image);
 
@@ -2015,7 +2006,9 @@ export class Origin {
         const staticView = ViewDescription.site(reader.manifest.outputs, routed);
         const isLive = found.source.kind === "checkout" && staticView !== undefined;
         if (isLive && (resolved !== undefined || !isMounted)) {
-            return await this.#site(request, url, page, staticView.name, siteHeaders);
+            const described = present(views[staticView.name], `view '${staticView.name}'`);
+
+            return await this.#site(request, url, page, staticView.name, described, siteHeaders);
         }
 
         // link a released site's prerendered page to its view's bundle
@@ -2095,9 +2088,13 @@ export class Origin {
             path = read.path;
         }
 
+        // open a checkout's view to a person alone, as its files
+        const isCheckout = found.source.kind === "checkout";
+
         return this.#document(opened, {
             name,
             ...view,
+            audience: isCheckout ? "person" : view.audience,
             module: view.render.mode === "client" ? view.render.module : null,
             path,
         });
@@ -2216,7 +2213,7 @@ export class Origin {
         // link the live module or the bundle, preloading what a client view's entry starts
         const isLive = found.source.kind === "checkout";
         const head = isLive
-            ? OriginView.live(base, name)
+            ? await this.#views.live(page.image, shown, base, name)
             : await this.#views.head(
                   page.image,
                   shown.entrypoint,
@@ -2228,8 +2225,8 @@ export class Origin {
         if (request.headers.get("accept") === "application/json") {
             if (isLive || shown.module === null) {
                 throw MachineError.of(
-                    "VIEW_NOT_FOUND",
-                    `page of view '${name}' of '${found.name}' not found: only a built view has one`,
+                    "MOUNT_BLOCKED",
+                    `cannot mount view '${name}' of '${found.name}': only a built view has a module`,
                 );
             }
             const home = await Installation.requireServed(this.#space.database, {
@@ -2274,7 +2271,13 @@ export class Origin {
                 : undefined;
 
         // send the document the view renders into
-        const rendered = PageHead.document(context, head, domain, embedded);
+        const rendered = PageHead.document(
+            context,
+            head,
+            FailurePage.templates(language.locale),
+            domain,
+            embedded,
+        );
         const document = new Response(rendered.body, rendered);
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);
@@ -2325,6 +2328,7 @@ export class Origin {
         url: URL,
         page: Page,
         name: string,
+        view: ViewDescription,
         headers: Readonly<Record<string, string>>,
     ): Promise<Response> {
         // render the path with the view's live module
@@ -2332,7 +2336,7 @@ export class Origin {
         const rendered = await this.#gateway.render(page.installation.id, {
             view: name,
             url: url.href,
-            head: OriginView.live(base, name),
+            head: await this.#views.live(page.image, view, base, name),
         });
 
         // send a moved path below the mount's base, under the site's headers
@@ -2448,14 +2452,11 @@ export class Origin {
         return undefined;
     }
 
-    /** Write the Permissions Policy of an installation's pages from its views and capabilities. */
+    /** Write the Permissions Policy of an installation's pages from its capabilities. */
     async #policy(page: Page): Promise<string> {
-        const views = Object.values(ViewDescription.list(page.reader.manifest));
         const description = await PackageDescription.of(page.reader);
 
-        return Sandbox.policy(
-            Sandbox.merge(...views.map((view) => view.sandbox), Installation.sandbox(description)),
-        );
+        return Sandbox.policy(PackageDescription.sandbox(description));
     }
 
     /** Open a session of a page's person through the installation. */
