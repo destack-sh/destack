@@ -190,6 +190,39 @@ jobs:
               run: bun run src/main.ts distribution build ${{ matrix.target }}
             - name: Pack distribution
               run: bun run src/main.ts distribution pack ${{ matrix.target }}
+            - name: Start PostgreSQL on Linux
+              if: runner.os == 'Linux'
+              run: |
+                  docker run --detach --name postgres --network host \
+                      --env POSTGRES_HOST_AUTH_METHOD=trust mirror.gcr.io/library/postgres:18 \
+                      -c port=55432 -c listen_addresses=127.0.0.1 -c max_connections=300
+                  timeout 60 bash -c 'until docker exec postgres pg_isready --host 127.0.0.1 --port 55432 --quiet; do sleep 1; done'
+                  # let bubblewrap create user namespaces, which Ubuntu 24.04 restricts through AppArmor
+                  sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+            - name: Start PostgreSQL on macOS
+              if: runner.os == 'macOS'
+              run: |
+                  brew install --quiet postgresql@18
+                  just postgres up
+            - name: Check distribution as a new person
+              working-directory: "@platform/universe"
+              timeout-minutes: 10
+              env:
+                  DIST: ${{ github.workspace }}/dist/${{ needs.prepare.outputs.version }}
+                  TARGET: ${{ matrix.target }}
+                  STARTED: ${{ github.workspace }}/target/check/start.json
+              run: |
+                  # start a universe with the release's builds, then sign in, restart, publish and call an app
+                  bun run src/main.ts local universe --universe check > "$RUNNER_TEMP/universe.log" 2>&1 &
+                  universe=$!
+                  until [ -f "$STARTED" ]; do
+                      kill -0 "$universe"
+                      sleep 1
+                  done
+                  bun run src/main.ts local check "$DIST/destack-$DESTACK_VERSION-$TARGET.tar.gz" "$DIST/$TARGET/toolchain" --universe check
+            - name: Print the universe's log
+              if: failure()
+              run: tail -n 300 "$RUNNER_TEMP/universe.log"
             - name: Upload unsigned distribution
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
