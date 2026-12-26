@@ -31,6 +31,10 @@ const TOKEN_PATTERN = /const wsToken = "([^"]+)"/u;
 /** How many modules a page loads at once, below the 128 connections a socket queues. */
 const LOADED_MODULES = 32;
 
+/** A file a module names by its address, such as a worker's module. */
+const MODULE_ADDRESS =
+    /new URL\(\s*(?:\/\*.*?\*\/\s*)?(["'])([^"']+)\1\s*,[^)]*?import\.meta\.url\s*\)/gu;
+
 /** A quoted string, as a dynamic import names its module. */
 const STRING_LITERAL = /^(["'])(.*)\1$/u;
 
@@ -129,7 +133,17 @@ function readModule(url: URL, code: string): PageModule {
         }
     }
 
+    // read what it loads by address, such as a worker
+    for (const [, , address] of code.matchAll(MODULE_ADDRESS)) {
+        add(present(address, "its address"), []);
+    }
+
     return { exports, stars, imports };
+}
+
+/** Report whether an answer is JavaScript. */
+function isScript({ headers }: Response): boolean {
+    return headers.get("content-type")?.includes("javascript") === true;
 }
 
 /** Load a page's modules by URL, each once, or the status refusing one. */
@@ -147,7 +161,9 @@ async function loadModules(
                 const response = await fetch(new URL(href));
                 const code = await response.text();
 
-                return response.ok ? readModule(new URL(href), code) : response.status;
+                return response.ok
+                    ? readModule(new URL(href), isScript(response) ? code : "")
+                    : response.status;
             }),
         );
 
@@ -663,8 +679,13 @@ test("load every module of a live page", async () => {
     const paths = [...loaded.keys()].map((each) => new URL(each).pathname);
     const repeated = paths.filter((path, index) => paths.indexOf(path) !== index);
 
-    // expect every import to load, each module once
-    expect({ broken: brokenImports(loaded), repeated }).toEqual({ broken: [], repeated: [] });
+    // expect every import to load, each module once, and the device's module among them
+    const device = `${DEVELOPMENT}/@id/virtual:@destack/view/device`;
+    expect({
+        broken: brokenImports(loaded),
+        repeated,
+        hasDevice: paths.includes(device),
+    }).toEqual({ broken: [], repeated: [], hasDevice: true });
 });
 
 // NOTE #Robustness: failed once among 24 parallel files, passing alone and its file whole

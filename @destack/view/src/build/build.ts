@@ -526,8 +526,18 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
     // the theme sheet the last build linked, which a warm rebuild replaces
     let added: string | undefined;
 
+    // bind `worker` to the URL of the device module, beside the page's own
+    let worker = `const worker = new URL("${DEVICE_ENTRYPOINT}.js", import.meta.url);`;
+
     return {
         name: VIEW_PACKAGE,
+        configResolved({ command, base }) {
+            // take its address on a development server, which Vite reads as a file unless told
+            if (command === "serve") {
+                const path = JSON.stringify(`${base}@id/${DEVICE_MODULE}`);
+                worker = `const worker = new URL(/* @vite-ignore */ ${path}, import.meta.url);`;
+            }
+        },
         config: () => ({
             // build the package's device worker with the views' framework and entries
             worker: {
@@ -617,10 +627,10 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                         declared,
                     );
                 } else if (moduleView !== undefined) {
-                    return viewModule(moduleView, compilation, declared);
+                    return viewModule(moduleView, compilation, declared, worker);
                 }
 
-                return view && entryModule(view, isServer, compilation, declared);
+                return view && entryModule(view, isServer, compilation, declared, worker);
             },
         },
     };
@@ -774,22 +784,20 @@ function packageObjects(
 }
 
 /** Write a client view's module. */
-function viewModule(view: LocatedView, compilation: ViewPackage, declared: string): string {
+function viewModule(
+    view: LocatedView,
+    compilation: ViewPackage,
+    declared: string,
+    worker: string,
+): string {
     return [
         `import { ViewModule } from "${VIEW_PACKAGE}/browser";`,
         `import { ${view.export} as defined } from ${JSON.stringify(view.file)};`,
         PackageModule.import(compilation.package.id),
-        ...workerLines(),
+        worker,
         `export const view = new ViewModule(defined, ${declared}, worker);`,
         ``,
     ].join("\n");
-}
-
-/** Write the lines binding `worker` to the URL of the package's device module. */
-function workerLines(): string[] {
-    const entry = JSON.stringify(`${DEVICE_ENTRYPOINT}.js`);
-
-    return [`const worker = new URL(${entry}, import.meta.url);`];
 }
 
 /** Write a view's entry: rendering its pages on the server, or mounting or hydrating it. */
@@ -798,6 +806,7 @@ function entryModule(
     isServer: boolean,
     compilation: ViewPackage,
     declared: string,
+    worker: string,
 ): string {
     // import the view, its package and its stylesheets
     const imported = [
@@ -831,7 +840,7 @@ function entryModule(
         return [
             baseline,
             ...stylesheets,
-            ...workerLines(),
+            worker,
             ``,
             `const preloaded = new Worker(worker, { type: "module" });`,
             `const [{ BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,
