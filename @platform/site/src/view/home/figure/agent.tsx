@@ -1,5 +1,5 @@
 import type { IconName } from "@destack/icon";
-import { LOGO_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/logo";
 import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
 import { type Accessor, createContext, useContext } from "@destack/view";

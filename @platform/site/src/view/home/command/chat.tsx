@@ -1,4 +1,4 @@
-import { LOGO_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/logo";
 import { media } from "@destack/style/media.stylex";
 import { color, font, motion } from "@destack/theme/tokens.stylex";
 import { present } from "@destack/schema";
