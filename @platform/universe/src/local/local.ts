@@ -218,6 +218,7 @@ const INHERITED = [
     "HOME",
     "PATH",
     "TMPDIR",
+    "XDG_RUNTIME_DIR",
     "LANG",
     "LC_ALL",
     "USER",
