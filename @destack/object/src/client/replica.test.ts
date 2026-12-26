@@ -3128,7 +3128,7 @@ test("compute rollups in method reads as clients do", async () => {
     const { connect, database, relations } = await serveNotes();
     const alice = connect(users.alice);
 
-    // file two notes into travel, one into work beside a trashed one, one loose, and leave one empty
+    // file two notes into travel, one into work beside a trashed one, one loose, and a trashed one alone
     const create = (name: string) => alice.notebook.create({ spaceId, name });
     const file = (title: string, words: number, parentId?: string) =>
         alice.note.create({
@@ -3142,13 +3142,15 @@ test("compute rollups in method reads as clients do", async () => {
         });
     const travel = await create("Travel");
     const work = await create("Work");
-    await create("Empty");
+    const empty = await create("Empty");
     await file("Packing", 3, travel.id);
     await file("Tickets", 4, travel.id);
     await file("Plan", 5, work.id);
     await file("Ideas", 6);
     const draft = await file("Draft", 10, work.id);
     await alice.note.delete({ spaceId, id: draft.id });
+    const scrap = await file("Scrap", 1, empty.id);
+    await alice.note.delete({ spaceId, id: scrap.id });
 
     // measure the notebooks, filter and sort by rollups, fields and relations, and look up notebooks
     const measured = {
@@ -3168,6 +3170,7 @@ test("compute rollups in method reads as clients do", async () => {
     } as const;
     const starred = { where: { noteCount: { gt: 0 }, notes: { starred: true } } } as const;
     const related = { where: { notes: { starred: true } } } as const;
+    const filled = { where: { noteCount: { gt: 0 } }, orderBy: { name: "asc" } } as const;
     const either = {
         where: { OR: [{ noteCount: { gt: 1 } }, { notes: { starred: true } }] },
         orderBy: { name: "asc" },
@@ -3197,6 +3200,7 @@ test("compute rollups in method reads as clients do", async () => {
         fullest: columns(await queries.books(fullest), "name"),
         starred: columns(await queries.books(starred), "name"),
         related: columns(await queries.books(related), "name"),
+        filled: columns(await queries.books(filled), "name"),
         either: columns(await queries.books(either), "name"),
         notes: columns(await queries.notes(looked), "title", "book"),
     });
@@ -3222,6 +3226,7 @@ test("compute rollups in method reads as clients do", async () => {
         fullest: [["Work"]],
         starred: [["Work"]],
         related: [["Work"]],
+        filled: [["Travel"], ["Work"]],
         either: [["Travel"], ["Work"]],
         notes: [
             ["Ideas", null],

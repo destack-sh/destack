@@ -1,8 +1,10 @@
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
+import { nth } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { users } from "../../tests/fixture/user.ts";
+import type { ConditionOf } from "../query/index.ts";
 import { defineHandler, defineObject, definePackage, field, shareable } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -42,6 +44,7 @@ const crate = defineObject(
                 .default(false)
                 .labeled(t.context("label")`shipped`),
             closedCount: field.rollup("count", "parcels", { where: { isOpen: { eq: false } } }),
+            openCount: field.rollup("count", "parcels", { where: { isOpen: { eq: true } } }),
         },
         traits: [shareable({})],
     },
@@ -117,7 +120,7 @@ test("meet a method's condition on a count of related objects", async () => {
     });
 });
 
-test("measure objects by a count of related objects", async () => {
+test("measure and list objects by a count of related objects", async () => {
     // serve crates with two, one and no closed parcels
     const cratePackage = definePackage({
         ...testIdentity,
@@ -130,8 +133,10 @@ test("measure objects by a count of related objects", async () => {
     });
     const { scope } = objects;
     const alice = objects.as(users.alice).client(cratePackage);
+    const created: string[] = [];
     for (const count of [2, 1, 0]) {
         const { id } = await alice.crate.create({ scope });
+        created.push(id);
         for (let index = 0; index < count; index += 1) {
             await alice.parcel.create({ scope, crate: crate.reference(scope, id), isOpen: false });
         }
@@ -153,12 +158,31 @@ test("measure objects by a count of related objects", async () => {
         scope,
         values: { closed: { function: "sum", column: "closedCount" } },
     });
-    expect({ filled, grouped, total }).toEqual({
+
+    // open a parcel of the second crate
+    const second = crate.reference(scope, nth(created, 1));
+    await alice.parcel.create({ scope, crate: second, isOpen: true });
+
+    // list them by the count, negated and beside other conditions
+    const list = async (where: ConditionOf<typeof crate, typeof parcel>) => {
+        const listed = await alice.crate.findMany({ scope, where, orderBy: { id: "asc" } });
+
+        return listed.map(({ id }) => created.indexOf(id));
+    };
+    const lists = {
+        some: await list({ closedCount: { gt: 0 } }),
+        none: await list({ NOT: { closedCount: { gt: 0 } } }),
+        several: await list({ OR: [{ closedCount: { gt: 1 } }, { closedCount: { eq: 0 } }] }),
+        shipped: await list({ closedCount: { gt: 0 }, isShipped: true }),
+        both: await list({ closedCount: { gt: 0 }, openCount: { gt: 0 } }),
+    };
+    expect({ filled, grouped, total, lists }).toEqual({
         filled: [{ group: {}, values: { crates: 2 } }],
         grouped: [0, 1, 2].map((closedCount) => ({
             group: { closedCount },
             values: { crates: 1 },
         })),
         total: [{ group: {}, values: { closed: 3 } }],
+        lists: { some: [0, 1], none: [2], several: [0, 2], shipped: [], both: [1] },
     });
 });

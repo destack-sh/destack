@@ -5,6 +5,7 @@ import {
     type Extras,
     FindOptions,
     Namespace,
+    type OpenCondition,
     Predicate,
     type Relation,
     Relations,
@@ -730,7 +731,9 @@ const QueryDerivation = {
 
         // filter a root's trashed and archived rows, which relations leave out for included ones
         const where = QueryDerivation.joined([
-            ...(options.where === undefined ? [] : [Searchable.expand(object, options.where)]),
+            ...(options.where === undefined
+                ? []
+                : [QueryDerivation.expandCounts(object, Searchable.expand(object, options.where))]),
             ...(isRoot ? QueryDerivation.selected(object, options) : []),
         ]);
 
@@ -762,6 +765,36 @@ const QueryDerivation = {
             ...(options.limit === undefined ? {} : { limit: options.limit }),
             ...(options.aggregate === undefined ? {} : { aggregate: options.aggregate }),
             ...(Object.keys(included).length === 0 ? {} : { with: included }),
+        };
+    },
+
+    /** Expand the counts above zero of a condition to any related object. */
+    expandCounts(object: ObjectType, condition: OpenCondition): OpenCondition {
+        // expand the conditions a condition combines
+        const { AND: all, OR: any, NOT: negated, ...fields } = condition;
+        const expand = (nested: OpenCondition) => QueryDerivation.expandCounts(object, nested);
+        const combined = Searchable.readConditions(all).map(expand);
+
+        // read each count above zero as its relation
+        const compared: [string, OpenCondition[string]][] = [];
+        for (const [name, comparison] of Object.entries(fields)) {
+            const rollup = object.rollups[name];
+            const isAny =
+                Searchable.isCondition(comparison) &&
+                Object.keys(comparison).length === 1 &&
+                comparison["gt"] === 0;
+            if (isAny && rollup?.kind === "rollup" && rollup.function === "count") {
+                combined.push({ [rollup.via]: rollup.where });
+            } else {
+                compared.push([name, comparison]);
+            }
+        }
+
+        return {
+            ...Object.fromEntries(compared),
+            ...(combined.length === 0 ? {} : { AND: combined }),
+            ...(any === undefined ? {} : { OR: Searchable.readConditions(any).map(expand) }),
+            ...(negated === undefined ? {} : { NOT: expand(Searchable.readCondition(negated)) }),
         };
     },
 
