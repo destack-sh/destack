@@ -1,18 +1,29 @@
 import { media } from "@destack/style/media.stylex";
 import { color, font, stroke, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
-import { type JSX, Show } from "@destack/view";
+import { createSignal, type JSX, Show } from "@destack/view";
+import { writeClipboard } from "@destack/view/primitives/clipboard";
+import { Timeout } from "@destack/view/primitives/timer";
 
 import { installCommand } from "../content/site";
 import { press } from "../layout/press";
 import { type Download, type System, systems } from "./catalog";
 import { createDownloads } from "./download";
 import { Icon } from "@destack/ui/icon";
-import { createCopy } from "../layout/copy";
 import { typeScale } from "../layout/type.stylex";
 import { typography } from "../layout/type";
 import { brand } from "../brand";
 import { surfaces } from "@destack/theme/surface.stylex";
+
+/** How long a field tells what came of a press, long enough to read it. */
+const TOLD_MILLISECONDS = 3000;
+
+/** What a field says under each icon of its key, its text at rest. */
+const OUTCOMES = {
+    copy: undefined,
+    check: "Copied",
+    "triangle-exclamation-point": "Not copied",
+} as const;
 
 /** The detected system and published build the download field shows. */
 type Desktop = Pick<ReturnType<typeof createDownloads>, "system" | "selected">;
@@ -89,22 +100,33 @@ function Product() {
     );
 }
 
-/** Copy a text from the whole field, and show a check on its key for a moment. */
+/** Copy a text from the whole field, and show on its key for a moment what came of it. */
 function CopyField(properties: { name: string; text: string; children: JSX.Element }) {
-    // copy the text and show it as copied for a moment
-    const copied = createCopy();
+    // copy the text and show for a moment whether the browser copied or refused it
+    const [icon, setIcon] = createSignal<keyof typeof OUTCOMES>("copy", { ownedWrite: true });
+    const timeout = new Timeout();
+    const tell = (next: keyof typeof OUTCOMES): void => {
+        setIcon(next);
+        timeout.set(() => setIcon("copy"), TOLD_MILLISECONDS);
+    };
+    const copy = (): void => {
+        void writeClipboard(properties.text).then(
+            () => tell("check"),
+            () => tell("triangle-exclamation-point"),
+        );
+    };
 
     return (
         <button
             type="button"
             aria-label={`Copy ${properties.name}`}
-            title={copied.isCopied() ? "Copied" : properties.text}
-            onClick={() => void copied.copy(properties.text)}
+            title={OUTCOMES[icon()] ?? properties.text}
+            onClick={copy}
             {...style.attrs(press.key, styles.field)}
         >
             {properties.children}
             <Key>
-                <Icon icon={copied.isCopied() ? "check" : "copy"} size={16} />
+                <Icon icon={icon()} size={16} />
             </Key>
         </button>
     );
