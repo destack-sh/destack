@@ -1,8 +1,9 @@
 import { AWAITING_APPROVAL, ObjectAppearance, type ObjectType } from "@destack/object";
 import { ObjectTypeReference } from "@destack/sync";
-import { installation } from "@destack/installation/object";
+import { Installation, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
+import { type Row, Table } from "@destack/db";
 import { schema } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
@@ -73,8 +74,8 @@ export class ObjectWatch {
             const unmet = isDelete ? cause?.name : `not yet '${cause?.name}'`;
             const detail = message === undefined || message === "" ? unmet : message;
 
-            // end once current
-            if (cause === null && !isDelete) {
+            // end once current, and served where the object is an installation
+            if (cause === null && !isDelete && this.#isServed(row)) {
                 return;
             }
             // refuse a failed condition
@@ -116,14 +117,29 @@ export class ObjectWatch {
         );
     }
 
+    /** Whether the object is an installation. */
+    get #isInstallation(): boolean {
+        return (
+            ObjectTypeReference.key(this.type.typeReference) ===
+            ObjectTypeReference.key(installation.typeReference)
+        );
+    }
+
+    /** Report whether a current object serves, an enabled installation once its space runs it. */
+    #isServed(row: Row): boolean {
+        if (!this.#isInstallation) {
+            return true;
+        }
+        const installed = Table.parse(installation.table, schema.jsonObject().parse(row));
+
+        return installed.status === "suspended" || Installation.isServed(installed);
+    }
+
     /** Ask the person to approve an installation's plan, reporting whether to wait on. */
     async #approve(label: string, json: boolean): Promise<boolean> {
         // leave the plan of another type to its installation
         const { type, objects, context } = this;
-        const isInstallation =
-            ObjectTypeReference.key(type.typeReference) ===
-            ObjectTypeReference.key(installation.typeReference);
-        if (!isInstallation) {
+        if (!this.#isInstallation) {
             return false;
         }
 
