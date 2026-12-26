@@ -22,6 +22,7 @@ import {
     property,
     Property,
     QueryPhase,
+    QueryTime,
     RelationGraph,
 } from "@destack/object";
 import { principal } from "@destack/access";
@@ -687,7 +688,8 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     display,
                     ...(named === undefined ? {} : { fields: named }),
                 };
-                const laidOut = noun.type.narrow(drawn, query, acting, window);
+                const narrowed = noun.type.narrow(drawn, query, acting, window);
+                const laidOut = QueryTime.bind(narrowed, acting.moment);
 
                 return { layout: drawn, window, query: laidOut };
             };
