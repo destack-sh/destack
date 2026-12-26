@@ -241,7 +241,7 @@ export const actionButtonRefused = defineScenario({
         { texts: { css: "[data-slot=toast-title]" }, is: ["“Publish” did not work"] },
         {
             texts: { css: "[data-slot=toast-description]" },
-            is: ["Not possible in the current state."],
+            is: ["This is not possible right now."],
         },
     ],
 });

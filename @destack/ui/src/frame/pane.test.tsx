@@ -242,8 +242,8 @@ test("tell a framed app's refused sign-in in its pane, with a reload once outdat
 
     // expect the failure in the pane
     expect(told).toEqual([
-        ["UnavailableThis app could not sign you in.Try again", []],
-        ["New versionReload to open the new version.Reload", []],
+        ["Not available right nowThis app could not sign you in.Try again", []],
+        ["New versionReload the page to get it.Reload", []],
     ]);
 
     // expect an empty panel

@@ -77,7 +77,7 @@ const styles = style.create({
 /** The words of a page whose person never signed in, apart from an ended session. */
 const SIGN_IN = {
     title: t.context("title")`Sign in`,
-    description: t`This page opens once you sign in.`,
+    description: t`Sign in to see this page.`,
 };
 
 /** Hold a view's place while it waits. */

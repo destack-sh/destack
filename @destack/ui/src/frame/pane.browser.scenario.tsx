@@ -241,7 +241,7 @@ export const paneRestart = defineScenario({
         {
             wait: 10_000,
             then: [
-                { count: { text: "Unavailable" }, is: 1 },
+                { count: { text: "Not available right now" }, is: 1 },
                 { text: { css: "[data-slot=inspector]" }, is: "" },
             ],
         },
@@ -251,7 +251,7 @@ export const paneRestart = defineScenario({
             then: [
                 { count: { text: "Board" }, is: 1 },
                 { count: { text: "Details" }, is: 1 },
-                { count: { text: "Unavailable" }, is: 0 },
+                { count: { text: "Not available right now" }, is: 0 },
             ],
         },
     ],

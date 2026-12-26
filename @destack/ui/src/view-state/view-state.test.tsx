@@ -53,13 +53,13 @@ test("draw each state's text and way out", () => {
             ];
         }),
     ).toEqual([
-        ["Not foundNo page has this address.Go to start", "alert", null],
-        ["Sign inThis page opens once you sign in.Sign in", "alert", null],
-        ["Session endedSign in to continue.Sign in", "alert", null],
-        ["New versionReload to open the new version.Reload", "alert", null],
+        ["Page not foundThe link may be wrong, or the page was deleted.Go to start", "alert", null],
+        ["Sign inSign in to see this page.Sign in", "alert", null],
+        ["You are signed outSign in to continue.Sign in", "alert", null],
+        ["New versionReload the page to get it.Reload", "alert", null],
         ["StartingThe app opens in a moment.", "status", "true"],
-        ["UnavailableDestack should be back in a moment.Try again", "alert", null],
-        ["Not foundDeleted, or no longer shared with you.Go to start", "alert", null],
+        ["Not available right nowTry again in a moment.Try again", "alert", null],
+        ["Page not foundDeleted, or no longer shared with you.Go to start", "alert", null],
     ]);
 });
 
@@ -141,7 +141,7 @@ test("load the page again for a failed device", () => {
         reloads: reloaded.mock.calls.length,
         retries,
     }).toEqual({
-        text: "UnavailableThe database in your browser stopped. Load the page again.Try again",
+        text: "Not available right nowSomething stopped in your browser. Reload the page.Try again",
         reloads: 1,
         retries: [],
     });
@@ -172,7 +172,7 @@ test("request what the person lifts on continue", () => {
 
     // request the grant once
     expect([container.textContent, consented]).toEqual([
-        "Approval requiredAllow the app to continue.Continue",
+        "This app needs your permissionAllow it to open the page.Continue",
         ["VIEW_GRANT_DENIED"],
     ]);
 });
@@ -201,7 +201,7 @@ test("sign in again on the page for a revoked session", () => {
 
     // ask for a fresh sign-in once
     expect([container.textContent, consented]).toEqual([
-        "Session endedSign in to continue.Sign in",
+        "You are signed outSign in to continue.Sign in",
         [{ assurance: "1" }],
     ]);
 });

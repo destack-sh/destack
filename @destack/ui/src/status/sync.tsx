@@ -127,8 +127,8 @@ export function SyncStatus(): JSX.Element {
             change,
             locale().render(
                 ViewState.of(change.error) === "not-found"
-                    ? t`What it belongs to is gone. Your change is kept on this device.`
-                    : t`The server has a problem. Your change is kept on this device.`,
+                    ? t`This was deleted. Your change is kept on this device.`
+                    : t`Could not save this yet. Your change is kept on this device.`,
             ),
         );
 

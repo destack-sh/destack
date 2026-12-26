@@ -151,7 +151,7 @@ test("show and focus refusals", () => {
         sent,
         document.activeElement === title,
         title.getAttribute("aria-invalid"),
-    ]).toEqual([[], ["Enter a value", "Check this to go on"], [], true, "true"]);
+    ]).toEqual([[], ["Enter a value", "Check this to continue"], [], true, "true"]);
 });
 
 test("show what controls and the draft refuse at once", () => {
@@ -200,8 +200,8 @@ test("show what controls and the draft refuse at once", () => {
     typeInto(name, "Ada");
 
     expect({ refused, left: errors(), sent }).toEqual({
-        refused: [["Enter a value", "Enter an email address", "Check this to go on"], true],
-        left: ["Enter an email address", "Check this to go on"],
+        refused: [["Enter a value", "Enter an email address", "Check this to continue"], true],
+        left: ["Enter an email address", "Check this to continue"],
         sent: [],
     });
 });

@@ -426,7 +426,7 @@ function ConnectionFailure(properties: {
     return (
         <p role="alert" {...style.attrs(text.sm, styles.title)}>
             <Show when={properties.isReported !== true}>
-                {locale().render(t`This account does not answer.`)}{" "}
+                {locale().render(t`Cannot reach this account.`)}{" "}
             </Show>
             <Button type="button" variant="ghost" size="sm" onClick={properties.onRetry}>
                 {locale().render(t.context("action")`Try again`)}
@@ -451,7 +451,7 @@ function ConnectionProviders(): JSX.Element {
             when={adding.isPermitted() === false}
             fallback={
                 <p {...style.attrs(text.sm, styles.title)}>
-                    {locale().render(t`First add the app of your provider.`)}{" "}
+                    {locale().render(t`Add your provider’s app first.`)}{" "}
                     <Show when={shell}>
                         {(home) => (
                             <Button
@@ -473,7 +473,7 @@ function ConnectionProviders(): JSX.Element {
             }
         >
             <p {...style.attrs(text.sm, styles.title)}>
-                {locale().render(t`Ask a manager of this space to add the app of your provider.`)}
+                {locale().render(t`Ask a manager of this space to add your provider’s app.`)}
             </p>
         </Show>
     );

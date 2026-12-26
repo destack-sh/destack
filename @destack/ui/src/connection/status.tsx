@@ -59,11 +59,11 @@ const PROBLEMS: Readonly<
     Record<SourceProblem, { readonly text: Message<"title">; readonly action?: Action }>
 > = {
     Unreachable: {
-        text: t`${argument("title")} does not answer. Trying again…`,
+        text: t`Cannot reach ${argument("title")}. Trying again…`,
         action: source.action("refresh"),
     },
     Invalid: {
-        text: t`${argument("title")} gives an answer that cannot be read.`,
+        text: t`${argument("title")} sent something Destack cannot read.`,
         action: source.action("refresh"),
     },
     Unauthorized: { text: t`${argument("title")} needs a new sign-in.` },
@@ -71,14 +71,14 @@ const PROBLEMS: Readonly<
         text: t`The person who connected ${argument("title")} can no longer change it here.`,
     },
     Missing: {
-        text: t`${argument("title")} is not there any more.`,
+        text: t`${argument("title")} no longer exists.`,
         action: source.action("unfollow"),
     },
     Emptied: {
-        text: t`Most of ${argument("title")} is gone at its provider. Nothing was removed here.`,
+        text: t`Most of ${argument("title")} was deleted at its source. Nothing was deleted here.`,
         action: source.action("prune"),
     },
-    Uninstalled: { text: t`The app that reads ${argument("title")} is not installed.` },
+    Uninstalled: { text: t`${argument("title")} needs an app that is not installed.` },
 };
 
 /** Keep an app's sources up to date while it shows, and tell what they wait for. */

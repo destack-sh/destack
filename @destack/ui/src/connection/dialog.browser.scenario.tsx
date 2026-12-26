@@ -36,7 +36,7 @@ export const sourceWithoutBridge = defineScenario({
             click: OPEN,
             then: [
                 {
-                    count: { text: "First add the app of your provider.", within: DIALOG },
+                    count: { text: "Add your provider’s app first.", within: DIALOG },
                     is: 1,
                 },
             ],
