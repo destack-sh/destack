@@ -5,14 +5,17 @@ import { readReleaseKeys } from "../key/key.ts";
 import { RootHistory } from "./renewal.ts";
 import { Release, type Target } from "@destack/update/release";
 import { Installer, Platform, readCommit, releaseVersion } from "../distribution/index.ts";
-import { Install, Manifest, TOOLCHAIN_DIRECTORY } from "@destack/update";
+import { DISTRIBUTION_DIRECTORY, Install, Manifest, TOOLCHAIN_DIRECTORY } from "@destack/update";
+import { DISTRIBUTION_LAYER } from "@destack/package";
+import { ReleaseDescription } from "../release/description.ts";
+import { DESCRIPTION_PATH } from "./layout.ts";
 import { run } from "../distribution/command.ts";
 import { RepositoryConfiguration } from "./index.ts";
 import { writeBootstrap } from "./bootstrap.ts";
 import { SignedRepository } from "@destack/update/publish";
 import type * as publish from "@destack/update/publish";
 import { print } from "../distribution/output.ts";
-import { Version } from "@destack/schema";
+import { nth, Version } from "@destack/schema";
 
 /** Sign the selected targets' releases, archives and installers into `dist/update`. */
 export async function signUpdate(
@@ -60,6 +63,27 @@ export async function signUpdate(
             { kind: "toolchain", target, version, commit, ...toolchain },
         );
     }
+
+    // sign the descriptions, which every target ships alike
+    const first = nth(selected, 0);
+    const releases = join(
+        resourcesOf(join(unpacked, first), new Release(version, first).target),
+        DISTRIBUTION_DIRECTORY,
+        DISTRIBUTION_LAYER,
+    );
+    const descriptions = join(unpacked, DESCRIPTION_PATH);
+    await environment.files.writeFile(
+        descriptions,
+        await new ReleaseDescription(version).archive(releases, environment),
+    );
+    distributions.push({
+        kind: "installer",
+        target: "descriptions",
+        version,
+        commit,
+        archive: descriptions,
+        format: "tar.gz",
+    });
 
     // sign each installer whose applications are all selected
     for (const { installer, platforms } of Installer.list()) {
@@ -111,6 +135,13 @@ export async function signUpdate(
     print(`Signed Destack ${version} for ${distributions.length} targets.`, environment);
 }
 
+/** Locate the resources in a target's unpacked release. */
+function resourcesOf(release: string, target: Target): string {
+    const { bundle } = Platform.of(target);
+
+    return Install.resources(join(release, bundle.application, bundle.helpers, "destack"));
+}
+
 /** Read a target's toolchain: its files from its CI artifact, its manifest from its release. */
 async function readToolchain(
     directory: string,
@@ -119,10 +150,8 @@ async function readToolchain(
     environment: Environment<"files">,
 ): Promise<{ readonly directory: string; readonly manifest: Manifest }> {
     // read the manifest the release's resources list for its architecture
-    const { bundle, architecture, signer } = Platform.of(target);
-    const helpers = join(release, bundle.application, bundle.helpers);
-    const resources = Install.resources(join(helpers, "destack"));
-    const listed = join(resources, Install.toolchainManifest(architecture));
+    const { architecture, signer } = Platform.of(target);
+    const listed = join(resourcesOf(release, target), Install.toolchainManifest(architecture));
     const manifest = Manifest.parse(await environment.files.readTextFile(listed));
 
     // take the files from the artifact of the job that signed them, else the build's

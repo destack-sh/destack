@@ -31,6 +31,14 @@ test("publish installers", async () => {
             unrecognizedFields: { custom: { version: "2026.9.1", commit: COMMIT } },
         }),
     );
+    targets.signed.addTarget(
+        new TargetFile({
+            path: "descriptions.tar.gz",
+            length: 300,
+            hashes: { sha256: "c".repeat(64) },
+            unrecognizedFields: { custom: { version: "2026.9.1", commit: COMMIT } },
+        }),
+    );
     try {
         // preserve both file identities without letting insertion order replace either format
         const feed = new URL("https://download.destack.sh/");

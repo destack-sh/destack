@@ -4,6 +4,7 @@ import type { FileSystem } from "@destack/environment";
 import type { Metadata, Targets } from "@tufjs/models";
 import { TargetCustom } from "@destack/update/release";
 import type { Catalog, CatalogDistribution } from "../distribution/catalog.ts";
+import { DESCRIPTION_PATH } from "./layout.ts";
 import { downloadNameOf, INSTALLER_FORMATS, InstallerFormat } from "../distribution/catalog.ts";
 
 /** A signed target path of a target or installer name with its archive or installer extension. */
@@ -24,6 +25,12 @@ export async function writeBootstrap(
     const cases: string[] = [];
     const versions = new Set<string>();
     for (const [path, file] of Object.entries(targets.signed.targets)) {
+        // leave out the descriptions, which the next release reads
+        if (path === DESCRIPTION_PATH) {
+            continue;
+        }
+
+        // read its target and format
         const [, target, format] = TARGET_PATH.exec(path) ?? [];
         if (target === undefined || format === undefined) {
             throw new Error(`invalid target path: '${path}'`);
