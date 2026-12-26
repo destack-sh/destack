@@ -156,6 +156,13 @@ export type AuthorizationGrant = schema.Infer<typeof AuthorizationGrant>;
 /** The refresh decision of an authorized connection. */
 export const AUTHORIZED: Decision = { status: "true", reason: SYNCED, message: "" };
 
+/** The refresh decision of a connection that waits for a person. */
+export const PENDING: Decision = {
+    status: "unknown",
+    reason: "Pending",
+    message: "waiting for a person to authorize the connection",
+};
+
 /** Whether a connection's authorization has a valid token. */
 export const AUTHORIZED_CONDITION = "authorized";
 

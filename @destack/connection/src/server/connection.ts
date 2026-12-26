@@ -16,6 +16,7 @@ import {
     Connection,
     connection,
     AUTHORIZED,
+    PENDING,
     AUTHORIZED_CONDITION,
     REFRESH_CONTROLLER,
 } from "../object/connection.ts";
@@ -318,9 +319,7 @@ async function awaitPerson(
 ): Promise<number | null> {
     // mark the connection pending until a person authorizes it
     if (Connection.authorization(current) === undefined) {
-        const message = "waiting for a person to authorize the connection";
-        const pending = { status: "unknown", reason: "Pending", message } as const;
-        await tokens.observe(Runner.of(reconciliation.store), current, pending, {});
+        await tokens.observe(Runner.of(reconciliation.store), current, PENDING, {});
     }
 
     // poll a pending device authorization once its poll is due

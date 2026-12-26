@@ -19,6 +19,7 @@ import {
     type AuthorizationPage,
     type AuthorizationStart,
     AUTHORIZED,
+    PENDING,
     Connection,
     connection,
     type ConnectionProvider,
@@ -245,6 +246,16 @@ export class ConnectionAuthorization {
         if (prepared.kind === "page" && prepared.registered !== null) {
             await context.updateStatus({ integration: prepared.registered });
         }
+
+        // wait for the person again, due at once, unless the connection still works
+        if (!Connection.isLeasable(target, context.now)) {
+            const report = { decision: PENDING, fields: { renewAt: context.now } };
+            await context.mutate(this.#tokens.self(context.now), [
+                Report.call(connection, target, report, AUTHORIZED_CONDITION),
+            ]);
+        }
+
+        // record the authorization
         const scopes = ConnectionAuthorization.scopes(target, context.input.scopes);
 
         return await this.#record(context, target.id, prepared, scopes);
