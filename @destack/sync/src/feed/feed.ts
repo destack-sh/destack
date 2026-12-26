@@ -599,14 +599,12 @@ export class Feed implements Cache {
             while (!signal.aborted) {
                 // decide first at the committed head, then at the feed's head
                 const since = last?.changed;
-                const isFirst = last === undefined;
                 const beats = this.beats.signal;
 
                 // decide by the audience's access at the position
-                const head = isFirst ? await this.database.log.position() : await this.#head();
-                if (!isFirst) {
-                    await audience.refresh(head);
-                }
+                const head =
+                    last === undefined ? await this.database.log.position() : await this.#head();
+                await audience.refresh(head);
                 const read = await this.#useShared(
                     { [name]: query },
                     audience,
