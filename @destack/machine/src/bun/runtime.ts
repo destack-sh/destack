@@ -451,14 +451,14 @@ export class BunRuntime implements Runtime {
         input: readonly JsonValue[],
         run: ExportRun,
     ): Promise<JsonValue> {
-        // start the run's program reading the build and its closure alone
+        // start the run's program on Bun, reading the build and its closure alone
         const { process, clock } = this.#environment;
         const sandbox = await Sandbox.start(
             {
                 executable: process.executable,
                 arguments: ["--no-env-file", "--eval", RUN_PROGRAM],
                 directory: layout.build,
-                environment: {},
+                environment: { BUN_BE_BUN: "1" },
                 read: [layout.build, ...layout.roots],
                 write: [],
                 network: [],

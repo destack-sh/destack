@@ -147,11 +147,12 @@ export class BunWorkloadSandbox {
             }
         }
 
-        // pass the path and the directories
+        // pass the path and the directories, and run a release's executable as Bun
         const path = environment["PATH"];
 
         return {
             ...granted,
+            BUN_BE_BUN: "1",
             ...(path === undefined ? {} : { PATH: path }),
             HOME: directories.data,
             XDG_DATA_HOME: directories.data,

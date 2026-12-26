@@ -102,6 +102,7 @@ test("confine a workload", () => {
         arguments: ["--no-env-file", "/workers/instance-1/bun/workload.js"],
         directory: "/workers/instance-1",
         environment: {
+            BUN_BE_BUN: "1",
             PATH: "/usr/bin:/bin",
             HOME: "/workers/installation-1/data",
             XDG_DATA_HOME: "/workers/installation-1/data",
@@ -125,19 +126,22 @@ test("confine a workload", () => {
 });
 
 test("open granted capabilities", async () => {
-    // grant hosts, directories, variables and a command the machine has
+    // grant hosts, directories, variables and a command the machine has, and the one it sets itself
     const sandbox = Sandbox.parse({
         network: { connect: ["api.github.com", "*.githubusercontent.com:443"] },
         server: {},
         files: { access: "write" },
-        env: { names: ["GITHUB_TOKEN", "GITLAB_TOKEN"] },
+        env: { names: ["GITHUB_TOKEN", "GITLAB_TOKEN", "BUN_BE_BUN"] },
         run: { commands: ["git"] },
     });
     const directories = [
         { path: "/Users/person/Notes", access: "read" as const },
         { path: "/Users/person/Exports", access: "write" as const },
     ];
-    const options = new BunWorkloadSandbox(host).options({ ...spec, sandbox, directories });
+    const options = new BunWorkloadSandbox({
+        ...host,
+        environment: { ...host.environment, BUN_BE_BUN: "0" },
+    }).options({ ...spec, sandbox, directories });
     const { files: _files, ...withoutFiles } = sandbox;
     const withheld = new BunWorkloadSandbox(host).options({
         ...spec,
@@ -171,6 +175,7 @@ test("open granted capabilities", async () => {
     }).toEqual({
         environment: {
             GITHUB_TOKEN: "token",
+            BUN_BE_BUN: "1",
             PATH: "/usr/bin:/bin",
             HOME: "/workers/installation-1/data",
             XDG_DATA_HOME: "/workers/installation-1/data",
