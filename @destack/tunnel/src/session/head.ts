@@ -5,26 +5,30 @@ import { schema } from "@destack/schema";
 const HeaderList = schema.array(schema.tuple([schema.string(), schema.string()]));
 
 /** The head of an HTTP request a stream forwards, sent with the stream's SYN. */
-export const RequestHead = schema.object({
-    /** The request's method. */
-    method: schema.string().min(1),
-    /** The request's URL, as the relay received it. */
-    url: schema.url(),
-    /** The request's headers. */
-    headers: HeaderList,
-    /** The protocol an upgrade switches to, as RFC 8441's `:protocol` names it on the stream. */
-    protocol: schema.literal("websocket").exactOptional(),
-});
+export const RequestHead = schema
+    .object({
+        /** The request's method. */
+        method: schema.string().min(1),
+        /** The request's URL, as the relay received it. */
+        url: schema.url(),
+        /** The request's headers. */
+        headers: HeaderList,
+        /** The protocol an upgrade switches to, the `:protocol` of RFC 8441. */
+        protocol: schema.literal("websocket").exactOptional(),
+    })
+    .strip();
 /** The head of an HTTP request a stream forwards. */
 export type RequestHead = schema.Infer<typeof RequestHead>;
 
 /** The head of the HTTP response answering a stream's request, sent with an ACK. */
-export const ResponseHead = schema.object({
-    /** The response's status. */
-    status: schema.number().int().min(200).max(599),
-    /** The response's headers. */
-    headers: HeaderList,
-});
+export const ResponseHead = schema
+    .object({
+        /** The response's status. */
+        status: schema.number().int().min(200).max(599),
+        /** The response's headers. */
+        headers: HeaderList,
+    })
+    .strip();
 /** The head of the HTTP response answering a stream's request. */
 export type ResponseHead = schema.Infer<typeof ResponseHead>;
 

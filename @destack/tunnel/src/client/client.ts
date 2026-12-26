@@ -59,10 +59,12 @@ export const TUNNEL_STATUSES = ["open", "dialing"] as const;
 export type TunnelStatus = (typeof TUNNEL_STATUSES)[number];
 
 /** A relay's metadata of its tunnel (RFC 9728 2): the resource the machine's tokens are for. */
-export const TunnelMetadata = schema.object({
-    /** The relay's package as an OAuth resource, the `aud` of the tokens it accepts. */
-    resource: schema.string().min(1),
-});
+export const TunnelMetadata = schema
+    .object({
+        /** The relay's package as an OAuth resource, the `aud` of the tokens it accepts. */
+        resource: schema.string().min(1),
+    })
+    .strip();
 /** A relay's metadata of its tunnel. */
 export type TunnelMetadata = schema.Infer<typeof TunnelMetadata>;
 

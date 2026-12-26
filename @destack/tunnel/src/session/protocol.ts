@@ -29,11 +29,13 @@ export const TunnelProtocol = {
 };
 
 /** The answer to a machine's renewal: its name and when its new token lapses. */
-export const Renewal = schema.object({
-    /** The name the relay routes to the machine, such as `laptop--florian.destack.computer`. */
-    name: schema.string().min(1),
-    /** When the renewed token lapses, in UTC epoch milliseconds. */
-    lapsesAt: schema.number().int(),
-});
+export const Renewal = schema
+    .object({
+        /** The name the relay routes to the machine, such as `laptop--florian.destack.computer`. */
+        name: schema.string().min(1),
+        /** When the renewed token lapses, in UTC epoch milliseconds. */
+        lapsesAt: schema.number().int(),
+    })
+    .strip();
 /** The answer to a machine's renewal. */
 export type Renewal = schema.Infer<typeof Renewal>;

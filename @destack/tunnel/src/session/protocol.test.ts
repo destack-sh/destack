@@ -2,7 +2,8 @@ import { toJsonShape } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Frame, FrameFlag, FrameType, GoAwayCode, MAX_FRAME_BYTES } from "./frame.ts";
-import { RequestHead, ResponseHead } from "./head.ts";
+import { Head, RequestHead, ResponseHead } from "./head.ts";
+import { TunnelMetadata } from "../client/client.ts";
 import { PING_MESSAGE, PONG_MESSAGE, Renewal, SESSION_FORMAT } from "./protocol.ts";
 import { MAX_STREAMS, SESSION_WINDOW_BYTES } from "./session.ts";
 import { MAX_WINDOW_BYTES, WINDOW_BYTES } from "./stream.ts";
@@ -36,6 +37,23 @@ test("digest the tunnel protocol beside its format", async () => {
     expect(await SESSION_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.tunnel.session/1",
         oldest: 1,
-        digest: "a58bf10612da0c548cfd2d401d531fa5b0a75fe52dc27e9eb6ba19059bc50252",
+        digest: "5d07b22a93f897816e8b08b3b40f8b656095f219eb7adfa2c10672298e7c5fd2",
     });
+});
+
+test("read messages with later fields", () => {
+    // write each message with a field beside its own
+    const request: RequestHead = { method: "GET", url: "https://laptop.test/", headers: [] };
+    const response: ResponseHead = { status: 200, headers: [] };
+    const renewal: Renewal = { name: "laptop.test", lapsesAt: 1 };
+    const metadata: TunnelMetadata = { resource: "urn:relay" };
+    const later = { later: 1 };
+
+    // read each without that field
+    expect({
+        request: Head.decodeRequest(Head.encode({ ...request, ...later })),
+        response: Head.decodeResponse(Head.encode({ ...response, ...later })),
+        renewal: Renewal.parse({ ...renewal, ...later }),
+        metadata: TunnelMetadata.parse({ ...metadata, ...later }),
+    }).toEqual({ request, response, renewal, metadata });
 });
