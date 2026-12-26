@@ -17,6 +17,13 @@ const LOOK_KEY = "destack-look";
 /** The browser storage key of the look's root variables, set before the page paints. */
 const VARIABLES_KEY = "destack-look-variables";
 
+/** The colors a theme's tile draws its border, its lines and its pill in. */
+const TILE_COLORS: ReadonlySet<string> = new Set([
+    color.border,
+    color.foreground,
+    swatch.accentSolid,
+]);
+
 /** The site's look: a theme, in the scheme the sky shows. */
 const Look = schema.object({
     /** The name of one of Destack's themes. */
@@ -100,12 +107,7 @@ export function LookMenu() {
                                 xstyle={styles.theme}
                                 onPointerEnter={() => preview({ theme: theme.name })}
                             >
-                                <span
-                                    {...style.attributes(
-                                        [styles.tile],
-                                        variablesOf({ ...look(), theme: theme.name }),
-                                    )}
-                                >
+                                <span {...style.attributes([styles.tile], tileVariablesOf(theme))}>
                                     <span {...style.attrs(styles.line)} />
                                     <span {...style.attrs(styles.line, styles.short)} />
                                     <span {...style.attrs(styles.pill)} />
@@ -127,6 +129,15 @@ function variablesOf(look: Look): Record<string, string> {
 
     return Object.fromEntries(
         Object.entries(variables).filter(([name]) => name !== "color-scheme"),
+    );
+}
+
+/** Return the variables a theme's tile draws in. */
+function tileVariablesOf(theme: Theme): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(theme.variables(DEFAULT_DISPLAY)).filter(([name]) =>
+            TILE_COLORS.has(`var(${name})`),
+        ),
     );
 }
 
