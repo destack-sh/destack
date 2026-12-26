@@ -15,8 +15,10 @@ import {
     useLocation,
     useTextBlocks,
 } from "@destack/view";
+import { color, stroke } from "@destack/theme/tokens.stylex";
+import { surfaces } from "@destack/theme/surface.stylex";
 import { CollapsibleContent } from "../collapsible/index.ts";
-import { INDENT } from "../disclosure/index.ts";
+import { indentAt } from "../disclosure/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { TextHeading } from "../text/outline.ts";
 import { PanelGroupCollapsible } from "./group.tsx";
@@ -24,9 +26,22 @@ import { PanelGroupTrigger, PanelMenu, PanelMenuButton, PanelMenuItem } from "./
 
 /** The styles of a page's headings. */
 const styles = style.create({
+    // stay in view below a long tree, and scroll apart from it
+    group: {
+        position: "sticky",
+        insetBlockEnd: 0,
+        zIndex: 1,
+        flexShrink: 0,
+        maxHeight: "calc(100% / 3)",
+        overflow: "auto",
+        backgroundColor: surfaces.ground,
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
+    },
     // indent a heading under the larger ones
     heading: (depth: number) => ({
-        paddingInlineStart: `calc(${String(depth)} * ${INDENT})`,
+        paddingInlineStart: indentAt(depth),
     }),
 });
 
@@ -100,7 +115,7 @@ function HeadingList(
 
     return (
         <Show when={headings().length > 0}>
-            <PanelGroupCollapsible name="headings">
+            <PanelGroupCollapsible name="headings" xstyle={styles.group}>
                 <PanelGroupTrigger>
                     {locale().render(t.context("title")`On this page`)}
                 </PanelGroupTrigger>
