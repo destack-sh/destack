@@ -188,11 +188,13 @@ export interface ComputerOptions {
     readonly toolchain: () => Promise<Toolchain>;
     /** Write tool settings when introducing a template checkout. */
     readonly configure?: PackageConfigurator;
-    /** Serve loopback CLI requests on this computer, absent when disabled. */
-    readonly command?: (
-        request: Request,
-        device: ComputerDevice<NativeClient>,
-    ) => Promise<Response>;
+    /** Serve loopback CLI requests on this computer until it closes, absent when disabled. */
+    readonly command?: Disposable & {
+        readonly fetch: (
+            request: Request,
+            device: ComputerDevice<NativeClient>,
+        ) => Promise<Response>;
+    };
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
 }
@@ -589,6 +591,9 @@ export class Computer implements AsyncDisposable {
                 const scenarios = stack.use(
                     new ScenarioPool(builds, compilers, options.environment),
                 );
+
+                // close the connections of the forwarded commands
+                stack.use(options.command);
 
                 // take the composed computer, and let the tunnel's held requests through
                 const composed = new Computer(
@@ -1404,7 +1409,7 @@ export class Computer implements AsyncDisposable {
                 return new Response(null, { status: 404 });
             }
 
-            return await this.#command(request, this.device);
+            return await this.#command.fetch(request, this.device);
         }
         // serve local development browser and scenario endpoints to the computer's owner
         else if (isLoopback && url.pathname.startsWith("/__dev/")) {
