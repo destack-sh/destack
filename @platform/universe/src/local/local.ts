@@ -12,6 +12,7 @@ import {
     type FileEvent,
     FileSystemError,
     type HostCapability,
+    Process,
 } from "@destack/environment";
 import { LOG_FORMAT_VARIABLE, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { type Keychain, KeyPair, LocalKeyring, MemoryKeychain } from "@destack/identity";
@@ -398,8 +399,7 @@ export class LocalUniverse {
         });
         const environment = {
             ...this.environment,
-            process: {
-                ...this.environment.process,
+            process: Process.with(this.environment.process, {
                 variables: { ...this.environment.process.variables, ...this.variables },
                 ...(stdin === undefined
                     ? {}
@@ -412,7 +412,7 @@ export class LocalUniverse {
                       }),
                 stdout: capture(stdout),
                 stderr: capture(stderr),
-            },
+            }),
         };
 
         // reuse a shared device, else open one for this command
