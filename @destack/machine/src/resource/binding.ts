@@ -27,7 +27,7 @@ import {
     ResourceState,
     type ResourceType,
 } from "@destack/object";
-import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
+import { AccessContext, accessRelationship, Caller, Manager, principal } from "@destack/access";
 import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
 import {
     type Controller,
@@ -1052,13 +1052,18 @@ export class Binder {
             const { packageId } = object.policy.definition;
             const current = related
                 .filter(
-                    (row) => row.object.packageId === packageId && row.object.type === object.name,
+                    (row) =>
+                        row.object.packageId === packageId &&
+                        row.object.type === object.name &&
+                        Manager.isManaged(row),
                 )
                 .map((row) => row.object.id)
                 .toSorted();
             if (canonicalize(current) !== canonicalize(ids)) {
                 const declarer = Binder.#declarer(context, target, object);
-                await context.mutate(declarer, [object.call("bind", { consumer, ids })]);
+                await context.mutate(declarer, [
+                    object.call("bind", { consumer, packageId: target.packageId, ids }),
+                ]);
             }
         }
     }
