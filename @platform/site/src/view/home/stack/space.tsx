@@ -30,7 +30,15 @@ import {
     ItemTitle,
 } from "@destack/ui/item";
 import { Section, SectionHeader, SectionTitle } from "@destack/ui/section";
-import { createEffect, createSignal, type JSX, untrack } from "@destack/view";
+import {
+    ActionRegistry,
+    ActionRegistryContext,
+    createEffect,
+    createSignal,
+    type JSX,
+    untrack,
+    useEnvironment,
+} from "@destack/view";
 import { AppRail } from "../figure/app";
 import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
@@ -196,34 +204,39 @@ export function Space(properties: { shown: App; isChanged: boolean; onShow: (app
     // arrange the shell's regions as the visitor folds and resizes them
     const [shell, setShell] = createSignal(ShellLayout.of());
 
+    // register the figure's actions apart from the page's
+    const actions = new ActionRegistry({ environment: useEnvironment() });
+
     return (
-        <Shell layout={shell()} onLayoutChange={setShell}>
-            {/* Space and its apps */}
-            <AppRail
-                open={properties.shown.name}
-                home={home}
-                apps={apps}
-                onOpen={properties.onShow}
-            />
+        <ActionRegistryContext value={actions}>
+            <Shell layout={shell()} onLayoutChange={setShell}>
+                {/* Space and its apps */}
+                <AppRail
+                    open={properties.shown.name}
+                    home={home}
+                    apps={apps}
+                    onOpen={properties.onShow}
+                />
 
-            {/* Open apps, each in its tab */}
-            <ShellContent xstyle={styles.content}>
-                <PaneGroup
-                    layout={layout()}
-                    onLayoutChange={select}
-                    label={(item) => item.value}
-                    icon={(item) => appOf(item.value).icon}
-                    content={(item) => {
-                        const AppView = appOf(item().value).view;
+                {/* Open apps, each in its tab */}
+                <ShellContent xstyle={styles.content}>
+                    <PaneGroup
+                        layout={layout()}
+                        onLayoutChange={select}
+                        label={(item) => item.value}
+                        icon={(item) => appOf(item.value).icon}
+                        content={(item) => {
+                            const AppView = appOf(item().value).view;
 
-                        return <AppView isChanged={properties.isChanged} />;
-                    }}
-                    xstyle={styles.panes}
-                >
-                    {() => <SpacePane />}
-                </PaneGroup>
-            </ShellContent>
-        </Shell>
+                            return <AppView isChanged={properties.isChanged} />;
+                        }}
+                        xstyle={styles.panes}
+                    >
+                        {() => <SpacePane />}
+                    </PaneGroup>
+                </ShellContent>
+            </Shell>
+        </ActionRegistryContext>
     );
 }
 
