@@ -88,6 +88,7 @@ A `CatalogSource` is one language's translations in `locale/<tag>.json`, like XL
 }
 ```
 
+You add a language with a catalog of no messages, and a package without catalogs stays in its source language.
 A region such as `de-CH` contains only what differs from its language.
 
 | Field         | What it is                                                     |
@@ -367,7 +368,7 @@ An extra sentence (like in a description) should add only what its title doesn't
 | confirmation | the question, with the thing and what follows, and its verb on the button                | "Delete “Groceries”? You cannot undo this."                       | "Are you sure?"                                                                                      |
 | notification | what happened as the title, the detail as the body                                       | "Ada mentioned you in Groceries"                                  | "New mention notification"                                                                           |
 | summary      | the count first                                                                          | "3 mentions"                                                      | "You have mentions (3)"                                                                              |
-| app          | what you do with it, verb first                                                          | "Keep notes."                                                     | "A note-taking application."                                                                         |
+| app          | its main objects                                                                         | "Tasks, projects and campaigns."                                  | "Keep track of your work."                                                                           |
 | scenario     | what it shows, verb first, in one clause                                                 | "Choose a dark appearance from the account menu."                 | "Open the account menu from the rail's foot, then choose a dark appearance and another theme in it." |
 
 #### Personality
