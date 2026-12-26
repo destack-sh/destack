@@ -6,9 +6,9 @@ import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { OriginPath, PackageModule, Sandbox, PackageVersion } from "@destack/package";
 import { ObjectReference, Scope } from "@destack/sync";
-import { nth, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
-import { installation } from "@destack/installation/object";
+import * as installationObject from "@destack/installation/object";
 import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
 import {
@@ -766,13 +766,15 @@ test("sign a visitor in to a checkout's view", async () => {
     const released = await load();
 
     // run it from a checkout
-    const { database } = await computer.computer.machine.space(spaceId);
+    const { database, machine } = await computer.computer.machine.space(spaceId);
+    const { table } = installationObject.installation;
+    const checkout = Identifier.create("checkout", machine.environment);
     await database.transaction(
         async (transaction) =>
             await transaction
-                .update(installation.table)
-                .set({ source: { kind: "checkout", directory: "./greeting" } })
-                .where(eq(installation.table.id, id)),
+                .update(table)
+                .set({ source: { kind: "checkout", machine: machine.id, checkout } })
+                .where(eq(table.id, id)),
     );
     expect({ released, checkout: await load() }).toEqual({ released: 200, checkout: 303 });
 });
