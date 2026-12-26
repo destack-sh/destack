@@ -177,8 +177,15 @@ export class ScenarioPool implements AsyncDisposable {
             store: this.#store,
             compilers: this.#compilers,
             environment: this.#environment,
-            isOpen: true,
+            isWarm: true,
             ...(scenarios === undefined ? {} : { scenarios }),
+            onProgress: () => {
+                // watch the packages a build adds
+                const entry = this.#entries.get(directory);
+                if (entry !== undefined) {
+                    this.#watch(entry);
+                }
+            },
         });
 
         // register the entry and watch its source files for background rebuilds
@@ -263,7 +270,6 @@ export class ScenarioPool implements AsyncDisposable {
             while (entry.isDirty && this.#entries.get(entry.directory) === entry) {
                 entry.isDirty = false;
                 await entry.served.rebuild();
-                this.#watch(entry);
             }
         })().finally(() => {
             entry.rebuilding = undefined;
