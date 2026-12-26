@@ -15,7 +15,7 @@ const DOMAINS = ["@destack/build", "@acme/full-text", "@a/b2"];
 /** The names the generated formats draw from: plain, dashed and ending in a number. */
 const NAMES = ["manifest", "frame", "full-text", "layer2", "a"];
 
-test("write, describe and select each number of a format's range", () => {
+test("write, offer and select each number of a format's range", () => {
     // declare formats over drawn names and ranges
     const random = seeded(GENERATOR_SEED);
     const mismatched = Array.from({ length: GENERATED_FORMATS }, () => {
@@ -42,11 +42,12 @@ test("write, describe and select each number of a format's range", () => {
         ];
 
         // list a format that reads or refuses otherwise
-        const found = { read, refused, own: [format.tag, format.token] };
+        const found = { read, refused, own: [format.tag, format.token], offered: format.tokens };
         const expected = {
             read: numbers.map((number) => [`${stem}/${number}`, `${stem}.${number}`]),
             refused: refused.map(() => false),
             own: [`${stem}/${current}`, `${stem}.${current}`],
+            offered: numbers.toReversed().map((number) => `${stem}.${number}`),
         };
 
         return JSON.stringify(found) === JSON.stringify(expected) ? [] : [{ found, expected }];

@@ -71,6 +71,13 @@ export class Format {
         return this.#token(this.current);
     }
 
+    /** The tokens of the range this code offers, newest first. */
+    get tokens(): readonly FormatToken[] {
+        return Array.from({ length: this.current - this.oldest + 1 }, (_, index) =>
+            this.#token(this.current - index),
+        );
+    }
+
     /** The schema of a field with a tag in the range, which refuses any other value. */
     field(): z.ZodType<FormatTag> {
         // list each tag in the range, so the field's description states the range
