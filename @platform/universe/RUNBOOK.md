@@ -32,7 +32,9 @@ Each step of a release can run again, and changes only what differs.
 1. **Deploy**: `platform deploy production` applies the roots and releases the Workers.
 2. **Publish the platform**: `platform publish production` publishes the checkout's releases through the universe, signed in as the workflow's trusted publisher.
 3. **Publish the apps**: publish each app again, so that a new space finds its packages in the Workers.
-4. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
+4. **Approve the updates**: `destack approvals --space @destack` lists the updates that ask for more access, and `destack approvals <id> approve --space @destack` approves one as the operator.
+   The platform's home (and its sign-in page) stays on the previous release until you approve.
+5. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
 
 `platform seed` refuses a changed price, which only archiving replaces.
 It registers the Google client of `@bridge/google` from `GOOGLE_BRIDGE_CLIENT_ID` and `GOOGLE_BRIDGE_CLIENT_SECRET`.
