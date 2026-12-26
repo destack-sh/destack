@@ -151,6 +151,30 @@ test("grant an agent's ask once approved", async () => {
     ]);
 });
 
+test("grant a rejected request once approved", async () => {
+    // reject what alice's agent asks
+    const fixture = await openApprovals();
+    const id = await fixture.write();
+    const scope = fixture.served.scope;
+    const agent = agentOf(scope);
+    await fixture.grant(alice, agent, [
+        { permission: grantRequest.permission("open"), scope: alice.id },
+    ]);
+    const publish = { permission: note.permission("publish"), scope, objectId: id };
+    const request = await ask(fixture.universal, alice.id, await fixture.acting(alice, agent), {
+        permissions: [publish],
+    });
+    const asked = await approvalOf(fixture, fixture.universal, request, alice);
+    await fixture.decide(alice, asked, "reject");
+    const rejected = await stateOf(fixture, fixture.universal, request);
+
+    // approve it after all, which grants the permission
+    await fixture.decide(alice, asked, "approve");
+    await follow(fixture, alice, agent, publish);
+    const approved = await stateOf(fixture, fixture.universal, request);
+    expect([rejected, approved]).toEqual(["rejected", "approved"]);
+});
+
 test("withdraw a request before decision", async () => {
     // approve after a withdraw
     const fixture = await openApprovals();
