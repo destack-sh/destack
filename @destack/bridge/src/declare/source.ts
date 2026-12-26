@@ -42,9 +42,12 @@ type MappingField<Values extends schema.Schema> =
     | { readonly name: keyof schema.Infer<Values> & string; readonly format: "markdown" };
 
 /** The mapping that an app declares. */
-export interface MappingDefinition<Values extends schema.Schema = schema.Schema> {
+export interface MappingDefinition<
+    Values extends schema.Schema = schema.Schema,
+    Object extends ObjectType = ObjectType,
+> {
     /** The object type. */
-    readonly object: ObjectType;
+    readonly object: Object;
     /** The record type. */
     readonly record: RecordType<Values>;
     /** The mapped fields. */
@@ -52,16 +55,20 @@ export interface MappingDefinition<Values extends schema.Schema = schema.Schema>
 }
 
 /** The declaration that maps record types to an app's objects. */
-export class SourceType implements Declaration {
+export class SourceType<Object extends ObjectType = ObjectType> implements Declaration {
     /** The declaring package. */
     readonly package: PackageVersion;
     /** The name, unique in the package. */
     readonly name: string;
+    /** The object type that a source fills. */
+    readonly object: Object;
     /** The description for manifests. */
     readonly description: SourceDescription;
 
-    /** Create a source from its description. */
-    constructor(description: SourceDescription) {
+    /** Create a source of an object type from its description. */
+    constructor(object: Object, description: SourceDescription) {
+        // read the identity from the description
+        this.object = object;
         this.package = description.package;
         this.name = description.name;
         this.description = description;
@@ -76,9 +83,10 @@ export class SourceType implements Declaration {
 /** Declare how records become objects of an app. */
 export function defineSource<
     Values extends schema.Schema,
+    const Object extends ObjectType,
     const Inside extends readonly schema.Schema[] = readonly [],
 >(
-    definition: MappingDefinition<Values> & {
+    definition: MappingDefinition<Values, Object> & {
         /** The name, unique in the package. */
         readonly name: string;
         /** The mappings of nested objects, parents first. */
@@ -87,13 +95,14 @@ export function defineSource<
         };
     },
     module?: ModuleMetadata,
-): SourceType {
+): SourceType<Object> {
     // describe the root mapping, then the nested ones
     const owner = ModuleMetadata.require(module, "defineSource").package;
     const { name } = definition;
     const inside: readonly MappingDefinition[] = definition.inside ?? [];
 
     return new SourceType(
+        definition.object,
         SourceDescription.parse({
             package: owner,
             name,
