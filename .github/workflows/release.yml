@@ -466,7 +466,7 @@ jobs:
         defaults:
             run:
                 working-directory: "@platform/universe"
-        needs: [prepare, releases]
+        needs: [prepare, build]
         # deploy the built releases beside the desktop's signing, on the roots and keys the operator applied once
         if: needs.prepare.outputs.publish == 'true'
         runs-on: ubuntu-24.04
