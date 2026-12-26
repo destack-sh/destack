@@ -174,6 +174,33 @@ test("split text alike", async () => {
     ]);
 });
 
+test("replace text alike", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const storage = await TestDatabase.create([sample], {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const names = ["space-1", "a space-space-b", "Space-1", "ada", "", null];
+    const rows = names.map((name, id) => ({ id, name }));
+    await storage.database.insert(sample).values(rows);
+
+    // replace every occurrence by a text with a pattern of JavaScript
+    const expression = Expression.replace(Expression.column("name"), "space-", "$&'");
+    Expression.require(expression, sample);
+    const selected = await storage.database
+        .select({ value: Expression.render(expression, sample) })
+        .from(sample)
+        .orderBy(asc(sample.id));
+    const computed = rows.map((row) => Expression.evaluate(expression, row));
+    expect([selected.map((row) => row.value), computed]).toEqual([
+        ["$&'1", "a $&'$&'b", "Space-1", "ada", "", null],
+        ["$&'1", "a $&'$&'b", "Space-1", "ada", "", null],
+    ]);
+});
+
 /** JSON documents covering objects, arrays, scalars, nesting and absence. */
 const DOCUMENTS: readonly { readonly data: JsonValue; readonly mode: string | null }[] = [
     { data: { editor: { mode: "emacs", size: 12 }, tags: ["a"] }, mode: "emacs" },

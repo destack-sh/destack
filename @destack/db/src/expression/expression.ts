@@ -80,6 +80,12 @@ export type Expression =
       }
     | { readonly kind: "scalar"; readonly of: Expression; readonly as: ScalarKind }
     | { readonly kind: "before"; readonly of: Expression; readonly separator: string }
+    | {
+          readonly kind: "replace";
+          readonly of: Expression;
+          readonly search: string;
+          readonly replacement: string;
+      }
     | { readonly kind: "relevance"; readonly columns: readonly string[]; readonly search: string };
 
 /** How a rollup measures related rows. */
@@ -271,6 +277,16 @@ const expressionSchema: schema.Schema<Expression> = schema.lazy(() =>
             separator: schema.string().min(1),
         }),
         schema.object({
+            /** Replace every occurrence of a text. */
+            kind: schema.literal("replace"),
+            /** The text. */
+            of: expressionSchema,
+            /** The text replaced. */
+            search: schema.string().min(1),
+            /** The text in its place. */
+            replacement: schema.string(),
+        }),
+        schema.object({
             /** Score how relevant searched text columns are to a search. */
             kind: schema.literal("relevance"),
             /** The columns' properties, the most important first. */
@@ -375,6 +391,13 @@ export const Expression = {
         kind: "before",
         of,
         separator,
+    }),
+    /** Replace every occurrence of a text by another. */
+    replace: (of: Expression, search: string, replacement: string): Expression => ({
+        kind: "replace",
+        of,
+        search,
+        replacement,
     }),
 
     /** Score how relevant searched text columns are to a search, the most important one first. */
@@ -517,6 +540,8 @@ export const Expression = {
                 return evaluateScalar(expression, row, related);
             case "before":
                 return evaluateBefore(expression, row, related);
+            case "replace":
+                return evaluateReplace(expression, row, related);
             case "column":
                 return jsonOf(row[expression.name], expression.name);
             case "literal":
@@ -635,7 +660,8 @@ function visit(expression: Expression, visitor: (entry: Expression) => void): vo
     } else if (
         expression.kind === "path" ||
         expression.kind === "scalar" ||
-        expression.kind === "before"
+        expression.kind === "before" ||
+        expression.kind === "replace"
     ) {
         visit(expression.of, visitor);
     } else if (expression.kind === "object") {
@@ -666,6 +692,8 @@ function renderAs(expression: Expression, kind: Kind, table: Table, namespace: N
             return renderScalar(expression, table, namespace);
         case "before":
             return renderBefore(expression, table, namespace);
+        case "replace":
+            return renderReplace(expression, table, namespace);
         case "column":
             return renderColumn(expression, kind, table);
         case "literal":
@@ -751,6 +779,16 @@ function kindOf(
             }
 
             return "text";
+        case "replace":
+            // read text only
+            if (kindOf(expression.of, table, namespace) !== "text") {
+                throw DatabaseError.of(
+                    "QUERY_INVALID",
+                    "expression is invalid: replaces text in a value that is not text",
+                );
+            }
+
+            return "text";
         case "object": {
             // require every field of a known kind
             const kinds = Object.values(expression.fields).map((value) =>
@@ -829,6 +867,20 @@ function evaluateBefore(
     const index = value.indexOf(expression.separator);
 
     return index === -1 ? value : value.slice(0, index);
+}
+
+/** Replace every occurrence of a text. */
+function evaluateReplace(
+    expression: ExpressionOf<"replace">,
+    row: Readonly<Record<string, ColumnValue>>,
+    related: RelationReader | undefined,
+): JsonValue {
+    // yield a missing value from anything but text
+    const value = Expression.evaluate(expression.of, row, related);
+
+    return typeof value === "string"
+        ? value.replaceAll(expression.search, () => expression.replacement)
+        : null;
 }
 
 /** Compute an arithmetic expression. */
@@ -943,6 +995,17 @@ function renderBefore(expression: ExpressionOf<"before">, table: Table, namespac
         sqlite: sql`substr(${of}, 1, instr(${of} || ${separator}, ${separator}) - 1)`,
         postgresql: sql`split_part(${of}, ${separator}, 1)`,
     });
+}
+
+/** Render a text with every occurrence of another replaced, alike in both dialects. */
+function renderReplace(
+    expression: ExpressionOf<"replace">,
+    table: Table,
+    namespace: Namespace,
+): SQL {
+    const of = renderAs(expression.of, "text", table, namespace);
+
+    return sql`replace(${of}, CAST(${expression.search} AS TEXT), CAST(${expression.replacement} AS TEXT))`;
 }
 
 /** Render a column read by the kind. */
@@ -1076,6 +1139,7 @@ function rewrite(
         case "path":
         case "scalar":
         case "before":
+        case "replace":
             return { ...expression, of: rewritten(expression.of) };
         case "object":
             return { ...expression, fields: mapValues(expression.fields, rewritten) };
