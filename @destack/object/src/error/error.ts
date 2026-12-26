@@ -49,7 +49,7 @@ export const ObjectError = defineErrorFamily({
         APPROVALS_CONFLICT: {},
         BUILD_CONFLICT: {},
         GENERATION_CONFLICT: {},
-        REQUEST_CONFLICT: { description: t`Undo is not possible for this change.` },
+        REQUEST_CONFLICT: { description: t`You cannot undo this change.` },
         REVISION_CONFLICT: {
             description: t`Someone else changed this at the same time. Try again.`,
         },
@@ -153,7 +153,10 @@ export const ObjectError = defineErrorFamily({
 
         // denied
         MOUNT_REFUSES_CALLER_DENIED: {},
-        APPROVAL_DENIED: { data: ApprovalDenial, description: t`Approval is required first.` },
+        APPROVAL_DENIED: {
+            data: ApprovalDenial,
+            description: t`Someone has to approve this first.`,
+        },
         CALLER_KIND_DENIED: {},
         WRITE_DENIED: { description: t`You do not have access.` },
         CHAIN_REPLICAS_DENIED: {},
@@ -179,11 +182,11 @@ export const ObjectError = defineErrorFamily({
 
         // blocked
         BRANCH_BLOCKED: {},
-        CALL_BLOCKED: { description: t`The action does not apply here.` },
+        CALL_BLOCKED: { description: t`This does not work here.` },
         DELETION_BLOCKED: { description: t`Not found in the trash.` },
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
-        OBJECT_BLOCKED: { description: t`Not possible in the current state.` },
+        OBJECT_BLOCKED: { description: t`This is not possible right now.` },
         PURGE_BLOCKED: { description: t`Already deleted permanently.` },
         RECOVERY_BLOCKED: { description: t`The time to restore has passed.` },
         REPLICA_BLOCKED: {},
@@ -213,7 +216,7 @@ export const ObjectError = defineErrorFamily({
         BUILD_FILE_UNAVAILABLE: {},
         CONNECTION_UNAVAILABLE: {},
         DATABASE_UNAVAILABLE: {
-            description: t`The database in your browser stopped. Load the page again.`,
+            description: t`Something stopped in your browser. Reload the page.`,
         },
         HOST_UNAVAILABLE: {},
         INSTANCE_UNAVAILABLE: {},
