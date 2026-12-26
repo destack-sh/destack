@@ -131,6 +131,7 @@ function inboxState(occurred: Banner["notice"], archivedAt: number | null): Noti
         notice: notice.reference(HOME, occurred.id),
         archivedAt,
         snoozedUntil: null,
+        snoozedAt: null,
         plannedAt: OCCURRED_AT,
         deliveryAt: null,
         delivered: [],
