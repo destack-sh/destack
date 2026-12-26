@@ -2239,33 +2239,38 @@ export class SpacePartition {
                         `the installation of revision ${revision.id}`,
                     );
                     const image = new InstallationTarget(installed, this).image(Build.image(built));
-                    const reader =
-                        image === undefined
-                            ? undefined
-                            : await open(installed.packageId, image).catch((error: unknown) => {
-                                  // fail this installation alone on a refusal
-                                  if (!Failure.isRefusal(error)) {
-                                      throw error;
-                                  }
-                                  failed.set(installed.id, error);
-
-                                  return undefined;
-                              });
-                    if (image === undefined || reader === undefined) {
+                    if (image === undefined) {
                         return [];
                     }
 
-                    return [
-                        [
-                            revision.id,
-                            {
-                                image,
-                                declarations: await this.machine.cache
-                                    .image(image)
-                                    .declarations(reader),
-                            },
-                        ] as const,
-                    ];
+                    // keep the declarations of a build the start has
+                    const kept = this.#start?.installed.find(
+                        (each) => each.revisionId === revision.id && each.image === image,
+                    );
+                    if (kept !== undefined) {
+                        return [[revision.id, { image, declarations: kept.declarations }] as const];
+                    }
+
+                    // read its declarations, failing this installation alone
+                    try {
+                        const reader = await open(installed.packageId, image);
+                        if (reader === undefined) {
+                            return [];
+                        }
+                        const declarations = await this.machine.cache
+                            .image(image)
+                            .declarations(reader);
+
+                        return [[revision.id, { image, declarations }] as const];
+                    } catch (error) {
+                        if (Failure.condition(Failure.of(error)) === "CANCELLED") {
+                            throw error;
+                        }
+
+                        failed.set(installed.id, error);
+
+                        return [];
+                    }
                 }),
             ).then((entries) => entries.flat()),
         );

@@ -378,27 +378,32 @@ export class InstallationController {
         const { snapshot, rows, revisions, builds } = current;
 
         // collect every installation whose target, settings or bindings moved
+        let firstError: Error | undefined;
         const pending: Installation[] = [];
         for (const row of rows) {
-            if (
-                await InstallationController.#isPlanStale(
+            try {
+                const isStale = await InstallationController.#isPlanStale(
                     served,
                     binder,
                     snapshot,
                     row,
                     revisions,
                     builds,
-                )
-            ) {
-                pending.push(row);
+                );
+                if (isStale) {
+                    pending.push(row);
+                }
+            } catch (error) {
+                // leave out one whose build does not read, trying it again on the backoff
+                reconciliation.signal.throwIfAborted();
+                firstError ??= error instanceof Error ? error : new Error(String(error));
             }
         }
         if (pending.length === 0) {
-            return { isChanged: false, error: undefined, state: current };
+            return { isChanged: false, error: firstError, state: current };
         }
 
         // plan all pending installations in one mutation, falling back per row if any fails
-        let firstError: Error | undefined;
         const isBatched =
             pending.length > 1 &&
             (await InstallationController.#planBatch(served, store, pending, reconciliation));

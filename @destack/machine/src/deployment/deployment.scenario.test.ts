@@ -12,6 +12,7 @@ import { BucketKind } from "@destack/bucket/declare";
 import { DatabaseKind, eq, isNotNull, sql, Table } from "@destack/db";
 import { ReleaseTypes } from "../space/storage.ts";
 import { SpaceStore } from "../space/store.ts";
+import { SpacePartition } from "../space/partition.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
@@ -22,6 +23,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { nth, Identifier, present, schema } from "@destack/schema";
 import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
+import { PackageError } from "@destack/package/error";
 import { BuildImage, BuildReader } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
 import {
@@ -32,6 +34,7 @@ import {
     TestRuntime,
     TestSpace,
     causeOf,
+    insertInstallation,
 } from "../test/index.ts";
 import { t } from "@destack/locale";
 
@@ -59,6 +62,8 @@ import {
     selectBinding,
     submitRevision,
     tasks,
+    dependencyBuild,
+    VAULT,
 } from "../test/deployment.ts";
 
 /** The types the releases of notes declare. */
@@ -573,6 +578,181 @@ test("serve the earlier revision of a release the store refuses", async () => {
         restarted: unchanged,
         next: { deployed: next.id, current: next.id, ready: "Synced", types: ["note"] },
     });
+});
+
+/** Restart a space with an engine that refuses a build's declarations, and read what it serves. */
+async function restartRefusing(
+    fixture: TestSpace,
+    refused: BuildReader,
+    id: Identifier<"installation">,
+) {
+    // refuse the build's declarations alone
+    const { digest } = refused.manifest.lists.declarations;
+    // oxlint-disable-next-line typescript/unbound-method -- the spy calls it on each reader
+    const { declarations } = BuildReader.prototype;
+    using _ = vi.spyOn(BuildReader.prototype, "declarations").mockImplementation(async function (
+        this: BuildReader,
+    ) {
+        if (this.manifest.lists.declarations.digest === digest) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                "declaration 'note' is invalid: must have a package",
+            );
+        }
+
+        return await declarations.call(this);
+    });
+    const refusals = await TestSpace.refusals(fixture.restart({}));
+
+    // read what the space serves of the installation
+    const { current, conditions } = await readInstalled(fixture.database, id);
+    const { reason, message } = present(conditions["ready"], "the ready condition");
+    const store = await fixture.store();
+
+    return {
+        current: current?.id,
+        ready: [reason, message],
+        health: (await fixture.space).health.reason,
+        types: store.objects.map(({ name }) => name).filter((name) => TYPES.has(name)),
+        refusals,
+    };
+}
+
+test("serve the earlier revision of a release the engine refuses", async () => {
+    // run a release of notes, and submit one whose change of a type waits for approval
+    const { fixture } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const text = await notesBuild(serving([noteType({ size: field.string().optional() })]), crypto);
+    const notes = await installNotes(fixture, ids.notes, text);
+    await fixture.simulation.idle();
+    const first = await readInstalled(fixture.database, notes.id);
+    const number = noteType({ size: field.integer().optional() }, { version: "2026.10.0" });
+    const build = await notesBuild(serving([number]), crypto);
+    await submitRevision(fixture, notes.id, build);
+
+    // restart with an engine that refuses the later one
+    expect(await restartRefusing(fixture, build, notes.id)).toEqual({
+        current: first.current?.id,
+        ready: ["Synced", ""],
+        health: "the space serves its installed set",
+        types: ["note"],
+        refusals: [
+            [
+                "BAD_REQUEST",
+                "DEFINITION_INVALID",
+                "declaration 'note' is invalid: must have a package",
+            ],
+        ],
+    });
+});
+
+test.each([
+    ["is lost", Object.assign(new Error("the connection is lost"), { code: "ECONNRESET" })],
+    ["is not available", PackageError.of("FILE_UNAVAILABLE", "file is unavailable")],
+])("keep an installation running while its build %s", async (_, failure) => {
+    // run notes
+    const { fixture } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const notes = await installNotes(fixture, ids.notes, await notesBuild(serving([main]), crypto));
+    await fixture.simulation.idle();
+    const first = await readInstalled(fixture.database, notes.id);
+
+    // install a second app while reading the build of notes fails for a moment
+    // oxlint-disable-next-line typescript/unbound-method -- the spy calls it on each partition
+    const { root } = SpacePartition.prototype;
+    let isLost = true;
+    using reading = vi.spyOn(SpacePartition.prototype, "root").mockImplementation(async function (
+        this: SpacePartition,
+        packageId,
+        image,
+    ) {
+        if (isLost && packageId === ids.package) {
+            throw failure;
+        }
+
+        return await root.call(this, packageId, image);
+    });
+    const { build } = await recordBuild(fixture, await dependencyBuild(VAULT, crypto), []);
+    const vault = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-0000000000f9");
+    await insertInstallation(
+        fixture.database,
+        {
+            id: vault,
+            scope: ids.space,
+            packageId: VAULT.id,
+            name: "vault",
+            source: { kind: "build", build },
+            version: object.build.reference(ids.space, build),
+            installer: fixture.owner.subject,
+        },
+        fixture.machine.clock.now(),
+    );
+    await fixture.simulation.sleep(3_000);
+
+    // read what the space serves of both
+    const read = async () => {
+        const rows = [
+            await readInstalled(fixture.database, notes.id),
+            await readInstalled(fixture.database, vault),
+        ];
+        const store = await fixture.store();
+
+        return {
+            ready: rows.map((row) => row.conditions["ready"]?.reason),
+            isKept: rows[0]?.current?.id === first.current?.id,
+            types: store.objects.map(({ name }) => name).filter((name) => TYPES.has(name)),
+            health: (await fixture.space).health.reason,
+        };
+    };
+    const failing = await read();
+    expect(reading.mock.calls.some(([packageId]) => packageId === ids.package)).toBe(true);
+    isLost = false;
+
+    // serve both, during the failure and after it
+    await fixture.simulation.sleep(120_000);
+    const both = {
+        ready: ["Synced", "Synced"],
+        isKept: true,
+        types: ["note"],
+        health: "the space serves its installed set",
+    };
+    expect([failing, await read()]).toEqual([both, both]);
+});
+
+test("open a space without an installation whose build the engine refuses", async () => {
+    // run notes
+    const { fixture } = await openSpace(TestRuntime);
+    const build = await notesBuild(serving([main]), fixture.environment.crypto);
+    const notes = await installNotes(fixture, ids.notes, build);
+    await fixture.simulation.idle();
+
+    // restart with an engine that refuses its build, which leaves it out and says why
+    const why = "declaration 'note' is invalid: must have a package";
+    expect(await restartRefusing(fixture, build, notes.id)).toEqual({
+        current: undefined,
+        ready: ["LoadFailed", why],
+        health: "the space serves its installed set except notes",
+        types: [],
+        refusals: [
+            [
+                "BAD_REQUEST",
+                "DEFINITION_INVALID",
+                "cannot serve installation 'notes': its build did not open",
+            ],
+            ["BAD_REQUEST", "DEFINITION_INVALID", why],
+        ],
+    });
+
+    // restart with an engine that reads it, which serves it again
+    await fixture.restart({});
+    const served = await readInstalled(fixture.database, notes.id);
+    const store = await fixture.store();
+    expect([
+        served.conditions["ready"]?.reason,
+        store.objects.map(({ name }) => name).filter((name) => TYPES.has(name)),
+    ]).toEqual(["Synced", ["note"]]);
 });
 
 test("serve the earlier revision of a release that fails to start", async () => {
