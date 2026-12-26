@@ -38,7 +38,7 @@ const StdinFrame = schema.object({ stdin: schema.string() });
 type DaemonRequest = schema.Infer<typeof DaemonRequest>;
 
 /** The local machine's side of forwarded commands, which share what they open. */
-export class DaemonServer {
+export class DaemonServer implements Disposable {
     /** Read the machine's home directory. */
     readonly #home: () => Promise<string>;
     /** The machine's environment, which each command overlays with its caller's. */
@@ -52,6 +52,11 @@ export class DaemonServer {
     constructor(home: () => Promise<string>, environment: CommandEnvironment) {
         this.#home = home;
         this.#environment = environment;
+    }
+
+    /** Close the connections the commands share, as the machine stops. */
+    [Symbol.dispose](): void {
+        this.#cache.close("the machine stopped");
     }
 
     /** Run the command of a request, answering its output as it writes it. */

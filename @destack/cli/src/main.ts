@@ -28,13 +28,10 @@ const PROCESSES: Readonly<
 
         return {
             main: () =>
-                main(
-                    async (directory, toolchain, files) => {
-                        const { configurePackage } = await import("@destack/check");
-                        await configurePackage(directory, toolchain, files);
-                    },
-                    (request, device) => commands.fetch(request, device),
-                ),
+                main(async (directory, toolchain, files) => {
+                    const { configurePackage } = await import("@destack/check");
+                    await configurePackage(directory, toolchain, files);
+                }, commands),
         };
     },
     build: () => import("@destack/build/main"),

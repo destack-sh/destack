@@ -21,6 +21,8 @@ export class CommandCache {
         string,
         { readonly digest: string; readonly opened: Promise<ObjectStoreDescription> }
     >();
+    /** Why the cache closed, absent while it is open. */
+    #reason: string | undefined;
     /** Where each space lives. */
     readonly #places = new Map<Identifier<"space">, Promise<CommandPlace>>();
 
@@ -37,7 +39,15 @@ export class CommandCache {
             elevate: (stepUp) => (this.#consents.get(key) ?? consent).elevate(stepUp),
         };
 
-        return CommandCache.#once(this.#connections, key, () => open(latest));
+        return CommandCache.#once(this.#connections, key, async () => {
+            // close one that a running command opens after the cache closed
+            const opened = await open(latest);
+            if (this.#reason !== undefined) {
+                opened.close(this.#reason);
+            }
+
+            return opened;
+        });
     }
 
     /** Open a store's description once, replacing the one of an earlier digest. */
@@ -77,6 +87,7 @@ export class CommandCache {
     /** Close every connection, saying why, and forget the rest. */
     close(reason: string): void {
         // close each connection once it opened, as a failed one has told its command
+        this.#reason = reason;
         for (const connection of this.#connections.values()) {
             void connection.then(
                 (opened) => opened.close(reason),
