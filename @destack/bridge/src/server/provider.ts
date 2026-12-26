@@ -2,10 +2,11 @@ import { principal } from "@destack/access";
 import { Account } from "@destack/account/object";
 import { loan } from "@destack/connection/object";
 import type { Snapshot } from "@destack/db/database";
-import type { Clock, Crypto, Network } from "@destack/environment";
+import type { Clock, Crypto, Network, Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { installation } from "@destack/installation/object";
 import { type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
+import { TelemetryScope } from "@destack/telemetry";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
@@ -48,6 +49,8 @@ export interface ProviderEnvironment {
     readonly clock: Clock;
     /** The WebCrypto for signatures. */
     readonly crypto: Crypto;
+    /** The telemetry that failed runs log to. */
+    readonly telemetry: Telemetry;
     /** Run an export of a bridge. */
     readonly run: NonNullable<ServerContext["run"]>;
     /** Lease the account of a loan. */
@@ -164,8 +167,9 @@ export class Provider {
         // read the address and the account
         const [collection, address, account] = [this.#collection, this.#address, this.#account];
 
-        // send requests and keep their problems
+        // send requests and keep their problems, the last status and the last error
         const problems = new Map<number | undefined, SourceProblem | undefined>();
+        const last: { host?: string; status?: number; error?: unknown } = {};
         const fetch = async (sent: JsonObject, signal: AbortSignal): Promise<ProviderResponse> => {
             // require the account's API and paths, or the host of the address
             const asked = ProviderRequest.parse(sent);
@@ -174,11 +178,13 @@ export class Provider {
                 account === undefined
                     ? URL.parse(url)?.host === new URL(address).host && verb === "GET"
                     : account.covers(asked, this.#paths);
+            last.host = URL.parse(url)?.host ?? "";
             if (!isCovered) {
-                throw BridgeError.of(
+                last.error = BridgeError.of(
                     "ADDRESS_INVALID",
                     `request '${verb}' '${url}' is invalid: must be inside the collection`,
                 );
+                throw last.error;
             }
 
             // send the request within the limit
@@ -195,6 +201,7 @@ export class Provider {
                     ? PublicFile.fetch(url, request, this.#environment)
                     : account.fetch(request, this.#environment));
                 const { status } = response;
+                last.status = status;
                 const answered = { status, headers: Object.fromEntries(response.headers) };
 
                 // read the body up to the limit, and answer without one over it
@@ -216,6 +223,7 @@ export class Provider {
                 // note the problem
                 const isAway = BridgeError.is(error, "FILE_UNAVAILABLE");
                 problems.set(change, isAway ? "Unreachable" : "Invalid");
+                last.error = error;
                 throw error;
             }
         };
@@ -246,7 +254,24 @@ export class Provider {
                 throw failure.error;
             }
             const own = Failure.of(error).code === "NOT_FOUND" ? "Uninstalled" : "Invalid";
-            throw unavailable(problems.get(undefined) ?? own, error);
+            const problem = problems.get(undefined) ?? own;
+
+            // log the cause without its message, which can have content
+            const { code, reason } = Failure.of(last.error ?? error);
+            const { telemetry } = this.#environment;
+            TelemetryScope.of(import.meta.destack.package, telemetry).log.warn(
+                "destack.source.failed",
+                {
+                    "destack.source.collection": DeclarationReference.key(collection),
+                    "destack.source.problem": problem,
+                    "error.type": reason ?? code,
+                    ...(last.host === undefined ? {} : { "server.address": last.host }),
+                    ...(last.status === undefined
+                        ? {}
+                        : { "http.response.status_code": last.status }),
+                },
+            );
+            throw unavailable(problem, error);
         }
     }
 

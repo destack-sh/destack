@@ -764,7 +764,7 @@ async function open() {
         ),
     );
     const appBuild = present(builds.get(agendaPackage.id), "the build of the app");
-    const { network, clock, crypto } = environment;
+    const { network, clock, crypto, telemetry } = environment;
     const objects = await TestObjectStore.open({
         simulation,
         release: async (_view, _scope, packageId) => builds.get(packageId),
@@ -784,6 +784,7 @@ async function open() {
                                 network,
                                 clock,
                                 crypto,
+                                telemetry,
                                 lease: async () => {
                                     if (lost.isTaken) {
                                         throw BridgeError.of(
@@ -1029,7 +1030,7 @@ test("write only changed events", async () => {
 
 test("report each problem, and keep the objects", async () => {
     // read a file, then fail in each way
-    const { running, objects, follow, read, serve } = await open();
+    const { running, simulation, objects, follow, read, serve } = await open();
     await using _ = running;
     await follow();
     const found = [];
@@ -1053,6 +1054,27 @@ test("report each problem, and keep the objects", async () => {
     // expect a report of the bridge's error alone
     const captured = worldTelemetry(objects.store.environment).take();
     expect(captured.map(({ message }) => message)).toEqual(["source is unavailable: 'Invalid'"]);
+
+    // log each failure with its cause
+    const logged = simulation.telemetry.logs
+        .filter(({ eventName }) => eventName === "destack.source.failed")
+        .map(({ attributes }) => [
+            attributes["destack.source.problem"],
+            attributes["http.response.status_code"],
+            attributes["server.address"],
+            attributes["error.type"],
+        ]);
+    const thrown = [HOST, "INTERNAL_SERVER_ERROR"];
+    expect(logged).toEqual([
+        ["Unauthorized", 401, ...thrown],
+        ["Missing", 404, ...thrown],
+        ["Unreachable", 500, ...thrown],
+        ["Unreachable", 500, ...thrown],
+        ["Unreachable", 500, ...thrown],
+        ["Unreachable", 500, ...thrown],
+        ["Invalid", 200, ...thrown],
+        ["Uninstalled", undefined, undefined, "INSTALLATION_NOT_FOUND"],
+    ]);
 
     // repair the file
     const { wait } = await read();

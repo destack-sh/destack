@@ -16,6 +16,7 @@ export default defineServer(bridgePackage, ({ environment, run }) => ({
             network: environment.network,
             clock: environment.clock,
             crypto: environment.crypto,
+            telemetry: environment.telemetry,
             lease: async (...given) => await Provider.lease(...given),
             run: present(run, "the runs of a space's store"),
         }),
