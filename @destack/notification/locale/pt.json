@@ -536,12 +536,6 @@
             "locations": ["src/server/state.ts"],
             "translation": "{$permission} até {$time}"
         },
-        "3o6n579nusnzb": {
-            "source": "Snooze",
-            "context": "action",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Adiar"
-        },
         "3oqtoyuytgez4": {
             "source": "In the summary",
             "context": "option",

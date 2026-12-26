@@ -3,9 +3,9 @@ import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import type { Message } from "@destack/message/object";
 import { defineObject, field } from "@destack/object";
-import { Identifier, Instant, schema } from "@destack/schema";
+import { Identifier, schema } from "@destack/schema";
 import { notice } from "./notice.ts";
-import { expiring } from "@destack/object";
+import { expiring, snoozable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** A person's state of one notice in their home, beside the notice's replica. */
@@ -19,8 +19,6 @@ export const notification = defineObject(
         fields: {
             /** The notice whose state it stores, its replica leaving with a revoked share. */
             notice: field.reference(notice, { delete: "keep" }).local().immutable(),
-            /** When its snooze ends. */
-            snoozedUntil: field.time().optional(),
             /** When the person last archived it, back in the inbox once the notice recurs. */
             archivedAt: field.time().optional(),
             /** The occurrence whose delivery it planned last, as its notice's occurrence time. */
@@ -40,7 +38,10 @@ export const notification = defineObject(
             permissions: { read: through("scope", "manage"), write: none() },
             reserved: ["read", "write"],
         },
-        traits: [expiring([{ after: { days: 180 }, from: "plannedAt" }])],
+        traits: [
+            snoozable({ by: "read" }),
+            expiring([{ after: { days: 180 }, from: "plannedAt" }]),
+        ],
     },
     (method) => ({
         /** Create the notification of a notice replica. */
@@ -64,17 +65,6 @@ export const notification = defineObject(
             visibility: "package",
             fields: ["summaryAt"],
             match: ["summaryAt"],
-        }),
-
-        /** Defer it until a time in the future. */
-        snooze: method.mutation({
-            title: t.context("action")`Snooze`,
-            icon: "alarm-clock",
-            permission: "read",
-            input: schema.object({
-                /** When the snooze ends, in UTC epoch milliseconds. */
-                until: Instant,
-            }),
         }),
 
         /** Move it out of the inbox until the notice occurs again. */
