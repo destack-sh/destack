@@ -917,6 +917,7 @@ test("connect an account in one call", async () => {
         isReused: abandoned.id === first.id,
         signedIn,
         scopes: new URL(wider.url).searchParams.get("scope"),
+        hints: [first.url, wider.url].map((url) => new URL(url).searchParams.get("login_hint")),
         widened,
         fewer,
         again,
@@ -925,6 +926,7 @@ test("connect an account in one call", async () => {
         isReused: true,
         signedIn: "done",
         scopes: "items:read items:write",
+        hints: [null, "ada@example.org"],
         widened: "done",
         fewer: [
             "CONFLICT",

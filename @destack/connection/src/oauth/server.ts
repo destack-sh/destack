@@ -141,6 +141,8 @@ export interface AuthorizationPage {
     readonly scopes: readonly string[];
     /** The resource the token will be for. */
     readonly resource?: string;
+    /** The account to sign in to, as people know it (OpenID Connect Core 3.1.2.1). */
+    readonly loginHint?: string;
 }
 
 /** An external OAuth 2.0 authorization server as one client calls it. */
@@ -277,6 +279,7 @@ export class AuthorizationServer implements AuthorizationClient {
             code_challenge_method: "S256",
             ...(request.scopes.length === 0 ? {} : { scope: request.scopes.join(" ") }),
             ...(request.resource === undefined ? {} : { resource: request.resource }),
+            ...(request.loginHint === undefined ? {} : { login_hint: request.loginHint }),
         };
         for (const [name, value] of Object.entries(parameters)) {
             url.searchParams.set(name, value);

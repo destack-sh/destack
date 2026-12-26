@@ -39,7 +39,8 @@ import { PERSON_KINDS, Runner, ConnectionCredential, SUPPLIED_KINDS } from "./to
 const SLOW_DOWN_SECONDS = 5;
 
 /** The connection that a person authorizes, stored or new. */
-type AuthorizationTarget = Pick<Connection, "id" | "scope" | "spec" | "integration">;
+type AuthorizationTarget = Pick<Connection, "id" | "scope" | "spec" | "integration"> &
+    Partial<Pick<Connection, "title">>;
 
 /** A call that starts an authorization. */
 type AuthorizationCall = MethodCallOf<typeof connection, "authorize" | "connect", unknown>;
@@ -513,6 +514,9 @@ export class ConnectionAuthorization {
             redirectUri,
             scopes,
             resource: target.spec.resource,
+            ...(target.title === undefined || target.title === null
+                ? {}
+                : { loginHint: target.title }),
         });
         const created =
             registered === undefined
