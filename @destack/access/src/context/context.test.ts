@@ -97,7 +97,7 @@ test("require grants per actor", async () => {
     const grant = schema.identifier("grant").parse("grant-019f5530-8000-7000-8000-0000000000c1");
     const permissions = [{ permission: "*" as const, scope: "space-1" }];
 
-    // accept a grant per actor and an impersonation, refuse a chain short of grants or for no one
+    // accept a grant per actor, an impersonation and a limited person, refuse the other chains
     expect([
         await chained({ ...alice, actors: [agent], grants: [grant] }),
         await chained({ ...alice, actors: [agent, subagent], grants: [grant, grant] }),
@@ -105,6 +105,7 @@ test("require grants per actor", async () => {
         await chained({ ...alice, grants: [grant] }),
         await chained({ ...alice, actors: [agent, subagent], grants: [grant] }),
         await chained({ ...alice, subject: ANONYMOUS, actors: [agent], grants: [grant] }),
+        await chained({ ...alice, permissions }),
         await chained({ ...alice, actors: [agent], permissions }),
     ]).toEqual([
         "done",
@@ -125,10 +126,11 @@ test("require grants per actor", async () => {
             "DELEGATION_UNAUTHENTICATED",
             "authentication required: delegation chain is inconsistent",
         ],
+        "done",
         [
             "UNAUTHORIZED",
             "DELEGATION_UNAUTHENTICATED",
-            "authentication required: permissions need a delegation chain",
+            "authentication required: a delegation chain needs a grant per actor",
         ],
     ]);
 });

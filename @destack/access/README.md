@@ -622,5 +622,5 @@ Grants follow the actor chains of OAuth token exchange, and elevation follows st
 | Standard                        | `@destack/access`          | Difference                   |
 | ------------------------------- | -------------------------- | ---------------------------- |
 | RFC 8693 actor chains           | `Grant.act`, `Grant.chain` |                              |
-| RFC 9396 authorization details  | a grant's `permissions`    | permissions on objects       |
+| RFC 9396 authorization details  | `Caller.permissions`       | permissions on objects       |
 | RFC 9470 step-up authentication | `elevated`                 | per permission in the policy |

@@ -36,6 +36,11 @@ export const Exchange = {
         const credential = PersonCredential.safeParse(presented?.id);
         const within = credential.success ? { credential: credential.data } : {};
 
+        // refuse a limited caller
+        if (caller !== undefined) {
+            Exchange.require(caller);
+        }
+
         // act for the subject under the grants of a delegated call
         if (caller !== undefined && subject !== undefined && caller.grants.length > 0) {
             return { subject, grants: [...caller.grants], ...within };
@@ -50,6 +55,16 @@ export const Exchange = {
         }
 
         return undefined;
+    },
+
+    /** Refuse a caller whose permissions no grant gives, as an exchanged token would lose them. */
+    require(caller: Caller): void {
+        if (caller.grants.length === 0 && Caller.isLimited(caller)) {
+            throw AccessError.of(
+                "DELEGATE_DENIED",
+                "acting on behalf is forbidden: the caller is limited to its permissions",
+            );
+        }
     },
 
     /** Write the header asking the egress to send a call as a subject. */

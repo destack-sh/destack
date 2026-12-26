@@ -696,6 +696,109 @@ test("fit a delegated token in a socket's header", async () => {
     ]);
 });
 
+test("limit a person's token to permissions", async () => {
+    // sign tokens with a test key the verifier trusts
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+    ]);
+    const publicKey = {
+        ...(await Jwk.export(keys.publicKey, world.crypto)),
+        kid: "current",
+        alg: "ES256",
+    };
+    const issuer = "https://account.example";
+    const sign = async (payload: JwtClaims, header: { readonly typ: string }) =>
+        Jwt.sign(
+            payload,
+            { alg: "ES256", kid: "current", ...header },
+            keys.privateKey,
+            world.crypto,
+        );
+    const authority = new TokenIssuer({ authority: { kind: "universe" }, issuer, sign });
+    const verifier = new TokenVerifier({
+        issuers: async (name) =>
+            name === issuer
+                ? { authority: { kind: "universe" }, keys: { keys: [publicKey] } }
+                : undefined,
+        environment: world,
+    });
+
+    // let a person decide one approval in one space for a minute
+    const now = TEST_START;
+    const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
+    const other = PackageId.parse("package-019f7480-0000-7000-8000-000000000006");
+    const spaceId = schema.identifier("space").parse("space-019f7480-0000-7000-8000-000000000002");
+    const permissions = ["approve", "reject"].map((method) => ({
+        permission: { packageId: audience, type: "approval", name: "decide" },
+        scope: spaceId,
+        objectId: "approval-019f7480-0000-7000-8000-000000000003",
+        method,
+        until: now + 60_000,
+    }));
+    const person = Caller.of(principal.user.reference("universe", "user-example"));
+    const authentication: Authentication = {
+        caller: { ...person, permissions },
+        credential: {
+            kind: "session",
+            id: "session-example",
+            client: "https://account.example",
+            audience,
+            scope: spaceId,
+            verifiedAt: now,
+            expiresAt: now + 60_000,
+        },
+    };
+    const { accessToken } = await authority.issue(authentication, now, world);
+    const verified = await verifier.verify(accessToken, { audience, now, partition: spaceId });
+
+    // issue it with an empty list, and with an actor under no grant
+    const emptying = new TokenIssuer({
+        authority: { kind: "universe" },
+        issuer,
+        sign: async (payload, header) => sign({ ...payload, authorization_details: [] }, header),
+    });
+    const empty = await emptying.issue(authentication, now, world);
+    const actor = principal.user.reference("universe", "user-support");
+    const acting = {
+        ...authentication,
+        caller: {
+            ...authentication.caller,
+            actors: [actor],
+        },
+    };
+    const impersonating = await authority.issue(acting, now, world);
+
+    // read the limit back, and refuse the token elsewhere, empty, or with an actor under no grant
+    expect({
+        caller: verified.caller,
+        elsewhere: await refusal(
+            verifier.verify(accessToken, { audience: other, now, partition: spaceId }),
+        ),
+        empty: await refusal(
+            verifier.verify(empty.accessToken, { audience, now, partition: spaceId }),
+        ),
+        acting: await refusal(
+            verifier.verify(impersonating.accessToken, { audience, now, partition: spaceId }),
+        ),
+    }).toEqual({
+        caller: { ...person, permissions },
+        elsewhere: ["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED", "invalid access token"],
+        empty: [
+            "UNAUTHORIZED",
+            "TOKEN_UNAUTHENTICATED",
+            "authentication required: access token claims do not verify",
+        ],
+        acting: [
+            "UNAUTHORIZED",
+            "TOKEN_UNAUTHENTICATED",
+            "authentication required: access token claims do not verify",
+        ],
+    });
+});
+
 test("verify an access token addressed to an RFC 8707 resource URL", async () => {
     // sign a token whose aud claim is a space MCP resource URL
     await using simulation = testSimulation();

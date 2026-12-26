@@ -79,11 +79,11 @@ export const Grant = {
         return reader.read(accessGrant).findFirst({ where: { id } });
     },
 
-    /** Read what a delegated caller may use at its time, all for a caller under no grant. */
+    /** Read what a limited caller may use at its time, absent for any other caller. */
     permissions(context: AccessContext): GrantPermission[] | undefined {
-        return context.grants.length === 0
-            ? undefined
-            : GrantPermission.live(context.permissions, context.now);
+        return Caller.isLimited(context)
+            ? GrantPermission.live(context.permissions, context.now)
+            : undefined;
     },
 
     /**
@@ -260,7 +260,7 @@ export const Grant = {
                 throw AccessError.of("GRANT_NOT_FOUND", `grant '${id}' not found`);
             } else if (
                 delegator === undefined ||
-                Caller.isDelegated(context) ||
+                Caller.isLimited(context) ||
                 !Subject.same(delegator, grant.delegator)
             ) {
                 throw AccessError.of(
@@ -295,7 +295,7 @@ async function write(
     // grant only a principal's authority, in its scope
     const context = authorization.context();
     const delegator = Caller.principal(context);
-    if (delegator === undefined || Caller.isDelegated(context) || delegator.id !== scope.id) {
+    if (delegator === undefined || Caller.isLimited(context) || delegator.id !== scope.id) {
         throw AccessError.of(
             "AUTHORITY_DENIED",
             "authority is forbidden: a principal can grant only its own authority",

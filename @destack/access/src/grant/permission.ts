@@ -249,15 +249,13 @@ export const GrantPermission = {
         );
     },
 
-    /** Report whether grant permissions allow a method of a type in a scope. */
-    allowsMethod(
+    /** List the entries on a type in a scope, wildcards among them. */
+    of(
         type: Pick<PermissionReference, "packageId" | "type">,
         scope: string,
-        method: string,
         permissions: readonly GrantPermission[] | undefined,
-    ): boolean {
-        // list the type's entries and wildcards in the scope
-        const entries = (permissions ?? []).filter(
+    ): GrantPermission[] {
+        return (permissions ?? []).filter(
             (entry) =>
                 (entry.permission === WILDCARD ||
                     (entry.permission !== PRESENT &&
@@ -265,8 +263,18 @@ export const GrantPermission = {
                         entry.permission.type === type.type)) &&
                 GrantPermission.overlaps(entry.scope, scope),
         );
+    },
 
+    /** Report whether grant permissions allow a method of a type in a scope. */
+    allowsMethod(
+        type: Pick<PermissionReference, "packageId" | "type">,
+        scope: string,
+        method: string,
+        permissions: readonly GrantPermission[] | undefined,
+    ): boolean {
         // allow every method of a type when no entry binds methods, else the bound and unbound ones
+        const entries = GrantPermission.of(type, scope, permissions);
+
         return (
             entries.every((entry) => entry.method === undefined) ||
             entries.some((entry) => GrantPermission.overlaps(entry.method, method))

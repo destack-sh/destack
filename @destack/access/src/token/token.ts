@@ -85,12 +85,10 @@ export const TokenIdentity = Object.assign(tokenIdentity, {
         return {
             caller: identity,
             ...(caller.actors.length === 0 ? {} : { act: [...caller.actors] }),
-            ...(caller.grants.length === 0
-                ? {}
-                : {
-                      grants: [...caller.grants],
-                      authorization_details: AuthorizationDetail.group(caller.permissions),
-                  }),
+            ...(caller.grants.length === 0 ? {} : { grants: [...caller.grants] }),
+            ...(Caller.isLimited(caller)
+                ? { authorization_details: AuthorizationDetail.group(caller.permissions) }
+                : {}),
             ...(credential.scope === undefined
                 ? {}
                 : { partition: PartitionId.parse(credential.scope) }),
@@ -138,7 +136,7 @@ const accessToken = schema
         act: schema.array(Subject).min(1).exactOptional(),
         /** The grants each actor acts under, from the one before it. */
         grants: schema.array(schema.identifier("grant")).min(1).exactOptional(),
-        /** What the grants give together, set exactly when the grants are (RFC 9396 2). */
+        /** The permissions that limit the caller, always set with grants (RFC 9396 2). */
         authorization_details: schema.array(AuthorizationDetail).exactOptional(),
         /** The partition the token is bound to, absent for a call to a universe package. */
         partition: PartitionId.exactOptional(),
@@ -253,8 +251,7 @@ export class TokenVerifier {
             client === undefined ||
             (partition !== ANY_PARTITION && result.data.partition !== partition) ||
             result.data.sub !== result.data.caller.subject.id ||
-            (result.data.grants === undefined) !==
-                (result.data.authorization_details === undefined) ||
+            !isLimitStated(result.data) ||
             result.data.exp <= result.data.iat
         ) {
             throw AccessError.of(
@@ -459,6 +456,16 @@ export const TokenIssuerAuthority = {
         requireDelegation(caller, credential.scope);
     },
 };
+
+/** Report whether a token states its limit: with grants always, else some and without actors. */
+function isLimitStated({ act, grants, authorization_details: details }: AccessToken): boolean {
+    // require the permissions of the grants
+    if (grants !== undefined) {
+        return details !== undefined;
+    }
+
+    return details === undefined || (details.length > 0 && act === undefined);
+}
 
 /** Read a token's client: none for the sender's key, else a user's client. */
 function clientOf(token: AccessToken): { readonly client?: ClientId } | undefined {

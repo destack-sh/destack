@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { type Caller } from "../context/index.ts";
-import { principal } from "../declare/index.ts";
+import { principal, WILDCARD } from "../declare/index.ts";
 import { schema } from "@destack/schema";
 import { Exchange } from "./exchange.ts";
 
@@ -28,6 +28,13 @@ test("ask the egress to act", () => {
         anyone: Exchange.of(called({ subject: anyone })),
         outside: Exchange.of(undefined),
     };
+    const limited = () =>
+        Exchange.of(
+            called({
+                subject: person,
+                permissions: [{ permission: WILDCARD }],
+            }),
+        );
 
     // write the header and read it back as the egress does
     const asked = Exchange.write(contexts.delegated);
@@ -47,6 +54,9 @@ test("ask the egress to act", () => {
         read: { subject: person, grants: [grant] },
         none: {},
     });
+    expect(limited).toThrow(
+        "acting on behalf is forbidden: the caller is limited to its permissions",
+    );
     expect(malformed).toThrow(
         `header '${Exchange.header}' is invalid: must be a token exchange header`,
     );
@@ -54,7 +64,7 @@ test("ask the egress to act", () => {
 
 /** Build a served caller without groups or contacts. */
 function called(
-    caller: Pick<Caller, "subject"> & Partial<Pick<Caller, "actors" | "grants">>,
+    caller: Pick<Caller, "subject"> & Partial<Pick<Caller, "actors" | "grants" | "permissions">>,
 ): Caller {
     return { actors: [], groups: [], contacts: [], grants: [], permissions: [], ...caller };
 }

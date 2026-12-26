@@ -67,7 +67,7 @@ export interface Caller {
     readonly contacts: readonly Contact[];
     /** The grants each actor acts under, from the one before it, none for an impersonation. */
     readonly grants: readonly Identifier<"grant">[];
-    /** What the grants give together, as the universe intersected them, none without grants. */
+    /** The permissions that limit the caller: those its grants give, or some of the subject's. */
     readonly permissions: readonly GrantPermission[];
 }
 
@@ -222,7 +222,7 @@ const callerSchema = schema.object({
     contacts: schema.array(contactSchema),
     /** The grants each actor acts under, from the one before it. */
     grants: schema.array(schema.identifier("grant")),
-    /** What the grants give together. */
+    /** The permissions that limit the caller. */
     permissions: schema.array(GrantPermission.schema),
 });
 
@@ -328,17 +328,21 @@ export const Caller = {
         return caller.grants.length > 0 && caller.actors.length > 0;
     },
 
-    /** Require a grant per actor or none, permissions only with grants, and a known subject. */
+    /**
+     * Report whether permissions limit a caller, under grants or by themselves.
+     *
+     * Without grants an empty list limits nothing, so pass a caller's permissions on whole.
+     */
+    isLimited(caller: Pick<Caller, "grants" | "permissions">): boolean {
+        return caller.grants.length > 0 || caller.permissions.length > 0;
+    },
+
+    /** Require a grant per actor of a limited caller, and a known subject. */
     requireChain(caller: Caller): void {
-        if (caller.grants.length > 0 && caller.grants.length !== caller.actors.length) {
+        if (Caller.isLimited(caller) && caller.grants.length !== caller.actors.length) {
             throw AccessError.of(
                 "DELEGATION_UNAUTHENTICATED",
                 "authentication required: a delegation chain needs a grant per actor",
-            );
-        } else if (caller.grants.length === 0 && caller.permissions.length > 0) {
-            throw AccessError.of(
-                "DELEGATION_UNAUTHENTICATED",
-                "authentication required: permissions need a delegation chain",
             );
         } else if (caller.actors.length > 0 && Caller.isAnonymous(caller)) {
             throw AccessError.of(

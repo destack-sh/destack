@@ -11,7 +11,8 @@ import {
     relation,
     through,
     union,
-    type AccessContext,
+    AccessContext,
+    Caller,
     GrantPermission,
     AuthorizationDetail,
     type PermissionReference,
@@ -488,6 +489,75 @@ test("cap permissions by grant", async () => {
         [false, []],
         [true, ["alice"]],
         [false, ["alice"]],
+    ]);
+});
+
+test("limit a person to listed permissions", async () => {
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const tables = [pageTable, sheetTable, pieceTable, ...accessTables];
+    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+    const authorizer = new Authorizer([page, sheet, piece], mappings);
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+
+    // insert two pages of alice's and one of bob's, with one piece of text each
+    const pages = [
+        { id: "one", owner: "alice" },
+        { id: "two", owner: "alice" },
+        { id: "three", owner: "bob" },
+    ];
+    await database.insert(pageTable).values(pages.map((row) => ({ ...row, scope: "personal" })));
+    await database.insert(pieceTable).values(
+        pages.map(({ id }) => ({
+            id: `text-${id}`,
+            scope: "personal",
+            parentId: id,
+            parentType: "page",
+            parentPackageId: module1.package.id,
+        })),
+    );
+
+    // limit alice to one page of hers, bob's page, and two texts, until 2000
+    const listed = [
+        { permission: page.permission("read"), scope: "personal", objectId: "one", until: 2000 },
+        { permission: page.permission("read"), scope: "personal", objectId: "three", until: 2000 },
+        {
+            permission: piece.permission("read"),
+            scope: "personal",
+            objectId: "text-two",
+            until: 2000,
+        },
+        {
+            permission: piece.permission("read"),
+            scope: "personal",
+            objectId: "text-three",
+            until: 2000,
+        },
+    ];
+    const limited = (now: number) =>
+        AccessContext.of(
+            { ...Caller.of(principal.user.reference("universe", "alice")), permissions: listed },
+            now,
+        );
+
+    // allow the text of a page she reads by herself, and nothing of bob's
+    expect([
+        await decided(database, authorizer, limited(1000), "page"),
+        await decided(database, authorizer, limited(1000), "piece"),
+        await decided(database, authorizer, limited(2000), "page"),
+    ]).toEqual([
+        { listed: ["one"], permitted: ["one"], checked: ["one"] },
+        {
+            listed: ["text-one", "text-two"],
+            permitted: ["text-one", "text-two"],
+            checked: ["text-one", "text-two"],
+        },
+        { listed: [], permitted: [], checked: [] },
     ]);
 });
 

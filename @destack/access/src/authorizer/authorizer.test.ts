@@ -760,6 +760,7 @@ databaseTest(
         await approve([editing("a"), editing("b")]);
         const refusals = await Promise.all([
             outcome(grant(bob, "alice")),
+            outcome(grant({ ...alice, permissions: [editing("a")] }, "alice")),
             outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
             outcome(grant(alice, "alice", assistant, [{ permission: WILDCARD }])),
             outcome(
@@ -831,6 +832,7 @@ databaseTest(
         }).toEqual({
             delegateScopes: ["personal", "personal"],
             refusals: [
+                "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
                 "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
                 "DELEGATE_DENIED: grant is forbidden: needs one other principal as delegate",
                 "PERMISSION_INVALID: wildcard is invalid: must have a scope",
