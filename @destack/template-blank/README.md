@@ -29,7 +29,7 @@ destack new @example/notes ./notes --template @destack/template-blank
 
 ### View
 
-The `start` view opens at the package's root for anyone.
+The `start` view opens at the package's root for signed-in people.
 
 ```ts
 import { start } from "@destack/template-blank/view";

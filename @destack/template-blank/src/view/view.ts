@@ -6,6 +6,6 @@ export const start = defineView({
     name: "start",
     title: t.context("title")`Start`,
     categories: ["main"],
-    audience: "anyone",
+    audience: "person",
     component: () => import("./app.tsx"),
 });
