@@ -15,7 +15,7 @@ import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
 import { AccountMail, type MailContent } from "./account-mail.ts";
 import { HomeLocator } from "./home.ts";
-import { BetterAuthRefusal } from "./refusal.ts";
+import { BetterAuthRefusal, refusing } from "./refusal.ts";
 import { MailError } from "@destack/email/error";
 import type { MailTransport } from "@destack/email/transport";
 import {
@@ -31,7 +31,7 @@ import { AuthorizationServer } from "../oauth/server.ts";
 import { Session, type UserSession } from "../object/session.ts";
 import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
-import { EmailCode, NETWORK_RATE } from "./code.ts";
+import { CODE_ROUTES, EmailCode, NETWORK_RATE } from "./code.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import {
@@ -497,7 +497,7 @@ function settings(
         database: betterAuthAdapter(options.database, options.objects),
         trustedOrigins: [options.universe.origin],
         telemetry: { enabled: false },
-        disabledPaths: OBJECT_ROUTES,
+        disabledPaths: [...OBJECT_ROUTES, ...CODE_ROUTES],
         logger: { log: (level) => audit.log(level) },
         onAPIError: { onError: () => audit.log("error") },
         databaseHooks: {
@@ -586,14 +586,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
                 Random.int(options.objects.environment.random, 10 ** CODE_DIGITS)
                     .toString()
                     .padStart(CODE_DIGITS, "0"),
-            sendVerificationOTP: async ({ email, otp, type }, context) => {
-                // mail another kind of code alone
-                if (type !== "sign-in") {
-                    await mail(options, email, AccountMail.code(otp, type));
-
-                    return;
-                }
-
+            sendVerificationOTP: async ({ email, otp }, context) => {
                 // link the code to the sign-in page of a known person, else to the sign-up page
                 if (context === undefined) {
                     throw new TypeError("better auth sent a sign-in code without its request");
@@ -602,7 +595,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
                 const link = new URL(person === null ? pages.signUp : pages.signIn);
                 link.searchParams.set("email", email);
                 link.searchParams.set("code", otp);
-                await mail(options, email, AccountMail.signIn(otp, link));
+                await refusing(() => mail(options, email, AccountMail.signIn(otp, link)));
             },
         }),
         betterAuthSessionPolicy(options.database, options.objects.environment.clock),
@@ -694,7 +687,7 @@ async function mail(
         if (MailError.is(error)) {
             throw AccountError.of(
                 "MAIL_UNAVAILABLE",
-                `sign-in mail to '${address}' is unavailable: ${error.message}`,
+                `sign-in mail to '${address}' is unavailable: its provider refused it`,
                 { cause: error },
             );
         }

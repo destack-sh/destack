@@ -134,7 +134,9 @@ export const AccountError = defineErrorFamily({
         ENTITLEMENTS_UNAVAILABLE: {},
         HOST_UNAVAILABLE: {},
         ISSUER_UNAVAILABLE: {},
-        MAIL_UNAVAILABLE: { description: t`The email did not send. Try again in a moment.` },
+        MAIL_UNAVAILABLE: {
+            description: t`We could not send the code. Try again in a few minutes.`,
+        },
         PROVIDER_UNAVAILABLE: {},
         SPACE_UNAVAILABLE: {},
 

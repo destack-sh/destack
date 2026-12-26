@@ -261,11 +261,6 @@
             "locations": ["src/object/domain.ts"],
             "translation": "Verifiëren"
         },
-        "26988983jycrr": {
-            "source": "The email did not send. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "De e-mail is niet verstuurd. Probeer het zo opnieuw."
-        },
         "26meldv510o22": {
             "source": [".input {$count :number}", ".match $count", "one {{agent}}", "* {{agents}}"],
             "locations": ["src/object/agent.ts"],
@@ -693,6 +688,11 @@
             "context": "action",
             "locations": ["src/object/placement.ts"],
             "translation": "Toewijzing opheffen"
+        },
+        "cffatx4el1c3": {
+            "source": "We could not send the code. Try again in a few minutes.",
+            "locations": ["src/error/error.ts"],
+            "translation": "We konden de code niet versturen. Probeer het over een paar minuten opnieuw."
         },
         "dj2araya5ysv": {
             "source": "Tunnel",

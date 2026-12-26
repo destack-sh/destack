@@ -261,11 +261,6 @@
             "locations": ["src/object/domain.ts"],
             "translation": "Verificar"
         },
-        "26988983jycrr": {
-            "source": "The email did not send. Try again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "O e-mail não foi enviado. Tenta de novo daqui a pouco."
-        },
         "26meldv510o22": {
             "source": [".input {$count :number}", ".match $count", "one {{agent}}", "* {{agents}}"],
             "locations": ["src/object/agent.ts"],
@@ -693,6 +688,11 @@
             "context": "action",
             "locations": ["src/object/placement.ts"],
             "translation": "Remover atribuição"
+        },
+        "cffatx4el1c3": {
+            "source": "We could not send the code. Try again in a few minutes.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Não foi possível enviar o código. Tente novamente em alguns minutos."
         },
         "dj2araya5ysv": {
             "source": "Tunnel",

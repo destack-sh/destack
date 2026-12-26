@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Bucket } from "@destack/db";
 import type { Clock } from "@destack/environment";
@@ -17,18 +17,39 @@ export const NETWORK_RATE = { window: 60, max: 20 } as const;
 /** The paths that send and enter a code. */
 const PATHS: ReadonlySet<string> = new Set([CODE_PATH, CODE_SIGN_IN_PATH]);
 
+/** The Better Auth routes of the codes Destack does not mail. */
+export const CODE_ROUTES = [
+    "/email-otp/check-verification-otp",
+    "/email-otp/verify-email",
+    "/email-otp/request-password-reset",
+    "/forget-password/email-otp",
+    "/email-otp/reset-password",
+    "/email-otp/request-email-change",
+    "/email-otp/change-email",
+];
+
 /** What sends or enters a code: the email it belongs to. */
 const CodeRequest = schema.looseObject({
     /** The email. */
     email: schema.string(),
+    /** What a sent code is for. */
+    type: schema.string().exactOptional(),
 });
 
 /** The mailed codes people sign in with. */
 export const EmailCode = {
-    /** Limit the codes an email gets and the tries it has, across all networks. */
+    /** Limit the codes and tries of an email, and refuse a code that did not send. */
     plugin(database: DatabaseConnection, clock: Pick<Clock, "now">): BetterAuthPlugin {
         return {
             id: "destack-code",
+            // fail the request with its mail, which Better Auth only logs
+            init: () => ({
+                context: {
+                    runInBackgroundOrAwait: async (work: Promise<unknown> | void) => {
+                        await work;
+                    },
+                },
+            }),
             hooks: {
                 before: [
                     {
@@ -40,11 +61,19 @@ export const EmailCode = {
                                 return;
                             }
 
+                            // refuse other codes, which mail only the emails of known people
+                            const { email, type = "sign-in" } = asked.data;
+                            if (type !== "sign-in") {
+                                throw new APIError("BAD_REQUEST", {
+                                    message: `code type '${type}' is unknown`,
+                                });
+                            }
+
                             // take one of the email's codes or tries
                             const outcome = await Bucket.take(database, {
                                 ...EMAIL_RATE,
                                 name: `@destack/account${context.path}`,
-                                key: asked.data.email.toLowerCase(),
+                                key: email.toLowerCase(),
                                 now: clock.now(),
                             });
                             if (outcome.kind === "limited") {
