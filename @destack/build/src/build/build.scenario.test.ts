@@ -493,6 +493,26 @@ test("require only the packages the outputs import", async () => {
     expect((await store.get(built.manifest)).requires).toEqual({});
 });
 
+test("list the packages an export imports on demand", async () => {
+    // lay out an application whose entry imports its library member when called
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { application } = await layOut(environment);
+    const entry = join(application, "src/world.ts");
+    const source = `/** Load the library. */\nexport const greetWorld = async (): Promise<unknown> => await import("${LIBRARY}");\n`;
+    await environment.files.writeTextFile(entry, source);
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+
+    // build it
+    const opened = await (
+        await Workspace.open(application, compilers)
+    ).package(application, "release");
+    const built = await opened.build({ outputs: OUTPUTS });
+
+    expect((await built.output("bun")).exports["."]?.imports).toEqual([LIBRARY]);
+});
+
 test("refuse stale caches", async () => {
     // commit the workspace, open it, then edit a committed library file
     await using simulation = testSimulation();
