@@ -51,6 +51,10 @@ const SOLID_DIAGNOSTIC = /^\[[A-Z_]+\] /u;
 /** The page's script handing the test each uncaught error's causes and each warning's stack. */
 const CAUSES_SCRIPT = `
 const report = (thrown) => {
+    // repeat Failure.isAbort, which a script cannot import
+    if (thrown instanceof DOMException && thrown.name === "AbortError") {
+        return;
+    }
     const stack = thrown instanceof Error ? (thrown.stack ?? "") : "";
     if (thrown instanceof Error && !stack.includes(thrown.message)) {
         void globalThis.${CAUSES_BINDING}("message: " + thrown.message);
