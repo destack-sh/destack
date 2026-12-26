@@ -349,7 +349,7 @@ export interface LazySubscription<Value> extends Omit<Subscription<Value>, "list
 }
 
 /** One opening of a subscription that opens again as a time comes. */
-export interface RenewedSubscription<Value> {
+export interface SubscriptionOpening<Value> {
     /** The subscription. */
     readonly live: Subscription<Value>;
     /** The times it opens again at. */
@@ -747,7 +747,7 @@ export const Subscription = {
 
     /** Follow a subscription, opened again as the earliest of its times comes. */
     renew<Value>(
-        open: () => RenewedSubscription<Value>,
+        open: () => SubscriptionOpening<Value>,
         wait: (time: number, signal: AbortSignal) => Promise<void>,
     ): Subscription<Value> {
         // follow one opening at a time, the one before staying open until the next is ready
@@ -765,7 +765,7 @@ export const Subscription = {
         };
 
         // wait for the earliest time of an opening, again at each change of it
-        const follow = ({ times, due }: RenewedSubscription<Value>) => {
+        const follow = ({ times, due }: SubscriptionOpening<Value>) => {
             // remember the time each reads, and the wait for the earliest
             let waiting = new AbortController();
             const latest = new Map<Subscription<number | undefined>, number | undefined>();
