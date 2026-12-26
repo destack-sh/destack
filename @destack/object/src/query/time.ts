@@ -42,18 +42,24 @@ export class QueryTime {
 
     /** List every time a query's condition reads, those of its relations too. */
     static all(query: Pick<ObjectQueryInput, "where">): readonly Now[] {
-        // collect each placeholder that reads the time
-        const times = new Map<string, Now>();
-        Condition.bind(query.where ?? {}, (name) => {
+        const times = QueryTime.#read(query.where ?? {});
+
+        return [...new Map(times.map((time) => [time.placeholder, time])).values()];
+    }
+
+    /** List the time of each comparison of a condition, one twice where two compare with it. */
+    static #read(where: Condition): readonly Now[] {
+        const times: Now[] = [];
+        Condition.bind(where, (name) => {
             const time = Now.parse(name);
             if (time !== undefined) {
-                times.set(name, time);
+                times.push(time);
             }
 
             return { placeholder: name };
         });
 
-        return [...times.values()];
+        return times;
     }
 
     /** List the fields a query compares with the exact time, refusing one no field follows. */
@@ -74,11 +80,10 @@ export class QueryTime {
         });
 
         // refuse a time of a relation, or one an equality compares
-        const followed = new Set(exact.map(({ time }) => time.placeholder));
-        const other = QueryTime.all(query).find(
-            (time) => time.next(moment) === undefined && !followed.has(time.placeholder),
+        const read = QueryTime.#read(query.where ?? {}).filter(
+            (time) => time.next(moment) === undefined,
         );
-        if (other !== undefined) {
+        if (read.length > exact.length) {
             throw ObjectError.of(
                 "READ_INVALID",
                 `live read of '${object.name}' is invalid: compares now outside a field's lt, lte, gt or gte`,
@@ -88,13 +93,18 @@ export class QueryTime {
         return exact;
     }
 
-    /** Follow when the comparison next changes for any object the query reads. */
+    /** Follow when the comparison next changes for any object the query may read. */
     follow(
         source: ObjectSource,
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
         moment: Moment,
     ): Subscription<number | undefined> {
+        // keep the conditions beside the compared field that read no time, which hold as it comes
+        const beside = Object.entries(query.where ?? {}).filter(
+            ([key, value]) => key !== this.name && QueryTime.#read({ [key]: value }).length === 0,
+        );
+
         // read the first value the time has yet to reach or pass
         const {
             aggregate: _aggregate,
@@ -107,7 +117,10 @@ export class QueryTime {
         const bound = time.at(moment);
         const next = source.rows(object, {
             ...others,
-            where: { [name]: isReached ? { gt: bound } : { gte: bound } },
+            where: {
+                ...Object.fromEntries(beside),
+                [name]: isReached ? { gt: bound } : { gte: bound },
+            },
             orderBy: { [name]: "asc" },
             limit: 1,
         });

@@ -1,19 +1,32 @@
 import { principal, through } from "@destack/access";
-import { now } from "@destack/db";
+import { Moment, now } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, TimeZone } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { ObjectRemote, Subscription } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
+import { ObjectError } from "../error/index.ts";
 import { field } from "../field/field.ts";
 import { device } from "../object/device.ts";
 import { defineObject } from "../object/index.ts";
 import { testSimulation } from "../test/index.ts";
+import { QueryTime } from "./time.ts";
 
 /** The milliseconds of an hour. */
 const HOUR = 3_600_000;
+
+/** Projects with the time they start at. */
+const project = defineObject({
+    name: "project",
+    plural: "projects",
+    title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
+    scope: device,
+    storage: "local",
+    fields: { startsAt: field.time().optional() },
+    access: { permissions: { read: through("device", "use") } },
+});
 
 /** Tasks with the time they start at and the day they are due on. */
 const task = defineObject(
@@ -27,6 +40,7 @@ const task = defineObject(
             title: field.string(),
             startsAt: field.time().optional(),
             dueOn: field.date().optional(),
+            project: field.reference(project).optional(),
         },
         access: {
             permissions: {
@@ -104,6 +118,45 @@ test("read an open list again once for many tasks of one time", async () => {
     expect(started.lengths).toEqual([0, 50]);
 });
 
+test("look for the next time among the tasks the list may show", async () => {
+    // follow a list with conditions beside its time, one of them with a time
+    const { client, environment } = await openClient();
+    const asked = vi.spyOn(client.$source, "rows");
+    const moment = Moment.of(environment);
+    const where = {
+        title: "Plan",
+        startsAt: { lte: now },
+        OR: [{ dueOn: { isNull: true } }, { dueOn: { gte: now.date() } }],
+    };
+    const [time] = QueryTime.exact(task, { where }, moment);
+    const next = present(time, "the time").follow(client.$source, task, { where }, moment);
+    onTestFinished(() => next.close());
+
+    expect(asked.mock.calls).toEqual([
+        [
+            task,
+            {
+                where: { title: "Plan", startsAt: { gt: moment.now } },
+                orderBy: { startsAt: "asc" },
+                limit: 1,
+            },
+        ],
+    ]);
+});
+
+test("refuse a live time of a relation beside the same time of a field", async () => {
+    // compare the start of a task and of its project
+    const { client } = await openClient();
+    const where = { startsAt: { lte: now }, project: { startsAt: { lte: now } } };
+
+    expect(() => client.task.findMany({ where }).subscribe()).toThrow(
+        ObjectError.of(
+            "READ_INVALID",
+            "live read of 'task' is invalid: compares now outside a field's lt, lte, gt or gte",
+        ),
+    );
+});
+
 /** Open a device's client of its tasks over a simulated clock. */
 async function openClient() {
     const simulation = testSimulation();
@@ -114,11 +167,11 @@ async function openClient() {
         Scope.universe.id,
         Identifier.create("device", environment),
     );
-    await DeviceReplica.migrate(database, caller.id, { task });
+    await DeviceReplica.migrate(database, caller.id, { project, task });
     const client = await DeviceReplica.open({
         environment,
         database,
-        objects: { task },
+        objects: { project, task },
         scope: caller.id,
         caller,
         device: caller,

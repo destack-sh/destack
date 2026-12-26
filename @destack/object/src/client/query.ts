@@ -347,6 +347,7 @@ export interface LazySubscription<Value> extends Omit<Subscription<Value>, "list
     /** Yield the query's value at each decision until aborted. */
     readonly watch: (signal: AbortSignal) => AsyncGenerator<QuerySnapshot<Value>>;
 }
+
 /** One opening of a subscription that opens again as a time comes. */
 export interface RenewedSubscription<Value> {
     /** The subscription. */
