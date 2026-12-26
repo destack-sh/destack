@@ -14,6 +14,8 @@ import { SpaceAddress } from "@destack/account/address";
 import { Account } from "@destack/account/object";
 import { LocalCheckout } from "./checkout.ts";
 import installationPackage from "@destack/installation/package";
+import { installation } from "@destack/installation/object";
+import { ObjectWatch } from "../catalog/status.ts";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
 import { InstallationTarget, PackageSpecifier } from "../catalog/installation.ts";
@@ -204,6 +206,13 @@ export const devCommand: CommandBody = {
                   })
                 : terminal.event("Developing", "running", `installation '${name}' ${url}`, detail),
         );
+
+        // wait until it runs
+        const installations = await context.replica({ space: spaceId }, { type: installation });
+        await new ObjectWatch(installation, installations, id, context).settle(false, json);
+        if (!json) {
+            await terminal.print(terminal.event("Ready", "done", `installation '${name}'`));
+        }
     },
 };
 

@@ -1,4 +1,9 @@
 import { AWAITING_APPROVAL, ObjectAppearance, type ObjectType } from "@destack/object";
+import { ObjectTypeReference } from "@destack/sync";
+import { installation } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
+import objectPackage from "@destack/object/package";
+import { schema } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -30,7 +35,7 @@ export class ObjectWatch {
         this.context = context;
     }
 
-    /** Wait until the object is current, or removed when deleting, showing what it waits on. */
+    /** Wait until the object is current, or removed when deleting, else refuse what blocks it. */
     async settle(isDelete: boolean, json: boolean): Promise<void> {
         // follow the object's row until the command ends
         const { type, objects, id, context } = this;
@@ -79,21 +84,28 @@ export class ObjectWatch {
                     `cannot wait on ${type.name} '${label}': '${cause.name}' failed: ${detail}`,
                 );
             }
-            // show the condition it waits on, and how to approve a plan
-            else if (cause !== null && !json) {
-                const hint =
-                    cause.condition?.reason === AWAITING_APPROVAL
-                        ? `approve it with 'destack approvals'`
-                        : undefined;
+
+            // show the condition it waits on
+            if (cause !== null && !json) {
                 const title = isDelete ? "Removing" : "Waiting";
                 await live.show(
-                    context.terminal.event(
-                        title,
-                        "running",
-                        `${type.name} '${label}': ${detail}`,
-                        hint,
-                    ),
+                    context.terminal.event(title, "running", `${type.name} '${label}': ${detail}`),
                 );
+            }
+
+            // refuse a wait only a person ends
+            if (cause?.progress === "stalled") {
+                const isApproving = reason === AWAITING_APPROVAL;
+                if (!isApproving || !(await this.#approve(label, json))) {
+                    const blockedDetail = isApproving
+                        ? `${detail}, so approve it with 'destack approvals'`
+                        : detail;
+                    throw CliError.of(
+                        "COMMAND_BLOCKED",
+                        `cannot wait on ${type.name} '${label}': ${blockedDetail}`,
+                    );
+                }
+                live.release();
             }
         }
 
@@ -102,5 +114,49 @@ export class ObjectWatch {
             "FOLLOW_UNAVAILABLE",
             `'${id}' is unavailable: following stopped before it was current`,
         );
+    }
+
+    /** Ask the person to approve an installation's plan, reporting whether to wait on. */
+    async #approve(label: string, json: boolean): Promise<boolean> {
+        // leave the plan of another type to its installation
+        const { type, objects, context } = this;
+        const isInstallation =
+            ObjectTypeReference.key(type.typeReference) ===
+            ObjectTypeReference.key(installation.typeReference);
+        if (!isInstallation) {
+            return false;
+        }
+
+        // read the plan, and wait while its approval opens or applies
+        const id = schema.identifier("installation").parse(this.id);
+        const scope = schema.identifier("space").parse(objects.$scope);
+        const place = await context.place(scope);
+        const { installation: installations } = await context.package(installationPackage, place);
+        const planned = await installations.plan({ scope, id });
+        if (planned === null || planned.approval === null) {
+            return true;
+        } else if (planned.approval.state !== "requested") {
+            return planned.approval.state === "approved";
+        } else if (json) {
+            return false;
+        }
+
+        // ask with each step in words
+        const steps = planned.plan.steps.map((step) => `  - ${step.detail}`);
+        const question = [
+            `${type.name} '${label}' waits for approval:`,
+            ...steps,
+            "Approve it?",
+        ].join("\n");
+        const answer = await context.terminal.prompt.confirm(question);
+        if (answer !== "yes") {
+            return false;
+        }
+
+        // approve it as the person
+        const { approval } = await context.package(objectPackage, place);
+        await approval.approve({ scope, id: planned.approval.id });
+
+        return true;
     }
 }

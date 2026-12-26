@@ -122,6 +122,13 @@ test("wait for approval on access that a save adds", async () => {
         space,
     );
 
+    // develop it again without an answer, then answer no, then yes
+    const size = { columns: 100, rows: 40 };
+    const unanswered = await terminal.run(["dev", directory, "--json"]);
+    const refused = await terminal.run(["dev", directory], { stdin: "no\n", terminal: size });
+    const approved = await terminal.run(["dev", directory], { stdin: "yes\n", terminal: size });
+    const served = await terminal.installation(id, () => true, space);
+
     // expect it to wait while the first build runs and serves
     expect({
         cause: installation.cause(held)?.condition?.reason,
@@ -133,6 +140,24 @@ test("wait for approval on access that a save adds", async () => {
         steps: ["request read on space"],
         deployed: first.desired?.id,
         current: first.desired?.id,
+    });
+
+    // expect the question with its step, and the installation current once approved
+    const blocked =
+        "cannot wait on installation 'notes': waiting for approval of 1 step, so approve it with 'destack approvals'";
+    const failure = { code: "PRECONDITION_FAILED", message: blocked, causes: [] };
+    const question =
+        "         ?  installation 'notes' waits for approval:\n  - request read on space\nApprove it? yes/no: ";
+    expect({
+        unanswered: [unanswered.code, unanswered.error],
+        refused: [refused.code, refused.error],
+        approved: [approved.code, approved.error, approved.output.split("\n").at(-2)],
+        progress: installation.progress(served),
+    }).toEqual({
+        unanswered: [1, `${JSON.stringify({ error: failure })}\n`],
+        refused: [1, `${question}     error  ${blocked}\n`],
+        approved: [0, question, "     Ready  installation 'notes'"],
+        progress: "current",
     });
 });
 
@@ -179,6 +204,7 @@ test("record failed syncs on the checkout and its installation", async () => {
         (row) => row.failure !== null && installation.progress(row) === "failed",
         space,
     );
+    const broken = await terminal.run(["dev", directory, "--json"]);
     await files.writeTextFile(view, source);
     await simulation.until(async () => (seen = await synced()).isSynced);
     const recovered = seen;
@@ -198,6 +224,11 @@ test("record failed syncs on the checkout and its installation", async () => {
         },
         { isSynced: true, reason: null, message: "" },
     ]);
+
+    // expect developing it meanwhile to fail with the same
+    const stopping = `cannot wait on installation 'viewer': 'deployed' failed: ${failure}`;
+    const refusal = { code: "PRECONDITION_FAILED", message: stopping, causes: [] };
+    expect([broken.code, broken.error]).toEqual([1, `${JSON.stringify({ error: refusal })}\n`]);
 
     // expect the installation to record the failure and show it as its cause, then serve again
     const causes = [stopped, resumed].map((row) => installation.cause(row)?.condition ?? null);
