@@ -4,6 +4,7 @@ import {
     type Action,
     archivable,
     defineAction,
+    selected,
     defineObject,
     field,
     presentable,
@@ -74,6 +75,40 @@ const paint = defineAction({
     title: t`Paint`,
     icon: "circle",
     input: { items, color: field.enum(["red", "blue"]).labeled(t`color`) },
+});
+
+/** Sweep the chores the person is at. */
+const sweep = defineAction({
+    name: "chore.sweep",
+    title: t`Sweep`,
+    icon: "circle",
+    input: { chores: selected(chore) },
+    call: ({ chores }) => chores.prepare("update", { room: "kitchen" }),
+});
+
+/** Finish the chores the person is at, which the status beside it does too. */
+const finish = defineAction({
+    name: "chore.finish",
+    title: t`Finish`,
+    icon: "circle",
+    input: { chores: selected(chore) },
+    call: ({ chores }) => chores.prepare("update", { status: "done" }),
+});
+
+/** Mark the chores the person is at with a time. */
+const stamp = defineAction({
+    name: "stamp",
+    title: t`Stamp`,
+    icon: "circle",
+    input: { chores: selected(chore), at: field.time().labeled(t`time`) },
+});
+
+/** Link the chores the person is at. */
+const connect = defineAction({
+    name: "connect",
+    title: t`Connect`,
+    icon: "circle",
+    input: { chores: selected(chore), other: field.enum(["one", "two"]).labeled(t`other`) },
 });
 
 /** Set when notes are due. */
@@ -488,14 +523,23 @@ test("fold actions without keys", async () => {
     });
 });
 
-test("list a bar's main properties, then archive and delete", () => {
+test("list a bar's keyed action, main properties and another choice, then archive and delete", () => {
     // list the actions as a menu does, in another order and with one on a single note
     const actions: readonly Action[] = [
         chore.action("delete"),
         chore.action("archive"),
         ...["room", "size", "effort", "mood", "status", "title"].map((name) => chore.setter(name)),
         openItem,
+        connect,
+        stamp,
+        sweep,
+        finish,
     ];
+    const keys = new Map<Action, string>([
+        [sweep, "e"],
+        [finish, "f"],
+        [stamp, "m"],
+    ]);
     const entries = actions.map((action): MenuEntry => {
         const picked = action.inputs.find((input) => input !== action.target);
 
@@ -503,21 +547,25 @@ test("list a bar's main properties, then archive and delete", () => {
             action: action.reference,
             title: action.name,
             icon: null,
-            shortcut: null,
+            shortcut: keys.get(action) ?? null,
             isDestructive: false,
             isRemoval: action.isRemoval,
-            origin: { kind: "engine" },
+            origin: { kind: action === sweep || action === finish ? "app" : "engine" },
             state:
                 picked === undefined
                     ? { kind: "run" }
-                    : { kind: "pick", input: picked.describe(), isRepeated: false },
+                    : action === stamp
+                      ? { kind: "enter", input: picked.describe() }
+                      : { kind: "pick", input: picked.describe(), isRepeated: false },
         };
     });
 
     expect(mainActions(entries, actions).map(({ name }) => name)).toEqual([
+        "chore.sweep",
         "chore.setStatus",
         "chore.setEffort",
         "chore.setSize",
+        "stamp",
         "chore.archive",
         "chore.delete",
     ]);
