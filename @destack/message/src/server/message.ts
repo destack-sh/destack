@@ -9,6 +9,7 @@ import { nth, present, schema } from "@destack/schema";
 import { endpoint } from "../object/endpoint.ts";
 import { RetryPolicy } from "@destack/environment";
 import {
+    type Destination,
     type Message,
     message,
     messageAttempt,
@@ -32,6 +33,9 @@ const RETRY = RetryPolicy.of({
 
 /** The messages sent at once by default: 16 in flight at 50 to 500 ms send 30 to 320 a second. */
 const CONCURRENCY = 16;
+
+/** A destination of one person, whose account keeps where it goes. */
+type PersonalDestination = Extract<Destination, { readonly channel: "email" | "push" }>;
 
 /** How an installation sends its messages: each channel's providers and its keys. */
 export interface MessageOptions {
@@ -71,16 +75,18 @@ export function messageServer(options: MessageOptions): ObjectServer<typeof mess
                     const source = call.input.source;
                     await call.require(endpoint.permission("manage"), source);
                 }
-                // push only from the person's home, to a browser of theirs subscribed to pushes
-                else if (to.channel === "push") {
+                // email and push only from the person's home, where they receive the channel
+                else if (to.channel !== "desktop") {
                     const recipient = await call.query(
                         await call.delegated(),
                         user.call("recipient", { id: to.user }),
                     );
-                    if (findBrowser(recipient, to.client) === undefined) {
+                    if (address(to, recipient) === undefined) {
                         throw MessageError.of(
                             "RECIPIENT_GONE_NOT_FOUND",
-                            `push subscription of client '${to.client}' not found`,
+                            to.channel === "email"
+                                ? `email address of user '${to.user}' not found`
+                                : `push subscription of client '${to.client}' not found`,
                         );
                     }
                 }
@@ -199,29 +205,36 @@ async function observe(
     );
 }
 
-/** Find a person's browser subscribed to pushes, absent for a client that is none. */
-function findBrowser(recipient: Recipient, id: string): Recipient["browsers"][number] | undefined {
-    return recipient.browsers.find((each) => each.id === id);
+/** Address a destination as its person receives it, absent without an address or subscription. */
+function address(to: PersonalDestination, recipient: Recipient): Delivery | undefined {
+    // address an email
+    if (to.channel === "email") {
+        return recipient.email === undefined ? undefined : { ...to, address: recipient.email };
+    }
+    // address a browser by its subscription
+    else {
+        const browser = recipient.browsers.find((each) => each.id === to.client);
+
+        return browser === undefined ? undefined : { ...to, url: browser.url, keys: browser.keys };
+    }
 }
 
-/** Read where a message goes now, a browser with its subscription, absent once unsubscribed. */
+/** Read where a message goes now, absent once its person no longer receives the channel. */
 async function deliver(whole: Message, store: ObjectStore): Promise<Delivery | undefined> {
-    // pass every destination but a browser on
+    // pass a webhook and a desktop on
     const { to } = whole;
-    if (to.channel !== "push") {
+    if (to.channel === "webhook" || to.channel === "desktop") {
         return to;
     }
 
-    // read the browser's subscription for the person's home, the message's space
+    // read the person's recipient for their home, the message's space
     const time = store.clock.now();
     const delegator = principal.space.reference(Scope.universe.id, whole.scope);
     const delegate = Caller.principal(store.as(message, time));
     const caller = await Grant.act(store.database.snapshot(), { delegator, delegate }, time);
     const call = user.call("recipient", { id: to.user });
-    const recipient = await store.query(AccessContext.of(caller, time), call);
-    const browser = findBrowser(recipient, to.client);
 
-    return browser === undefined ? undefined : { ...to, url: browser.url, keys: browser.keys };
+    return address(to, await store.query(AccessContext.of(caller, time), call));
 }
 
 /** Open a message's content and send it through its channel's provider, if one exists here. */
@@ -243,12 +256,15 @@ async function attempt(
         };
     }
 
-    // fail a message to a browser no longer subscribed
+    // fail a message its person no longer receives
     const delivery = await deliver(whole, store);
     if (delivery === undefined) {
         const refusal = {
             reason: "RECIPIENT_GONE_NOT_FOUND" as const,
-            message: "the browser receives no pushes",
+            message:
+                channel === "email"
+                    ? "the person does not have an email address"
+                    : "the browser receives no pushes",
         };
 
         return { kind: "failed", refusal };

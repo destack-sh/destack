@@ -1,7 +1,8 @@
 import { principal } from "@destack/access";
-import { client } from "@destack/account/object";
+import { client, user } from "@destack/account/object";
 import { eq, Table } from "@destack/db";
 import { defineServer } from "@destack/object/server";
+import { OWNER_EMAIL } from "@destack/machine/test";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
@@ -14,9 +15,6 @@ import { serveMessages } from "./serve.ts";
 
 /** The text of every email, which only its provider sees. */
 const TEXT = "title is too long";
-
-/** An email to Dana, the destination of most tests. */
-const EMAIL = { channel: "email", address: "dana@example.com" } as const;
 
 /** The content of every email. */
 const CONTENT = { channel: "email", subject: "Regressed", text: TEXT } as const;
@@ -67,15 +65,15 @@ test("settle provider outcomes", async () => {
     const fixture = await TestMessage.open({
         mails: [THROTTLED, "sent", REJECTED, ...Array.from({ length: 8 }, () => THROTTLED)],
     });
-    const retried = await fixture.send(EMAIL, CONTENT);
+    const retried = await fixture.email(CONTENT);
     await fixture.simulation.idle();
     const retrying = await fixture.sending(retried);
     await fixture.retry(retried);
 
     // refuse the second for good, and give the third up after the policy's attempts
-    const refused = await fixture.send(EMAIL, CONTENT);
+    const refused = await fixture.email(CONTENT);
     await fixture.simulation.idle();
-    const exhausted = await fixture.send(EMAIL, CONTENT);
+    const exhausted = await fixture.email(CONTENT);
     await fixture.simulation.idle();
     for (let attempt = 1; attempt < 8; attempt++) {
         await fixture.retry(exhausted);
@@ -123,6 +121,55 @@ test("settle provider outcomes", async () => {
     });
 });
 
+test("email the person of the home", async () => {
+    // let a member send messages, defer an email to the owner, and change the owner's address
+    const fixture = await TestMessage.open({ mails: [THROTTLED, "sent"] });
+    const { owner, universe } = fixture.space;
+    const sender = await fixture.member([message.permission("read"), message.permission("create")]);
+    const date = fixture.clock.now();
+    const id = await fixture.email(CONTENT);
+    await fixture.simulation.idle();
+    await universe.storage.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(user.table)
+                .set({ email: "owner.new@example.com" })
+                .where(eq(user.table.id, owner.id)),
+    );
+    await fixture.retry(id);
+
+    // refuse an email to another person, as the owner and as a member who may send messages
+    const stranger = await universe.signIn("stranger@example.com");
+    const to = { channel: "email", user: stranger.id } as const;
+    const refused = [
+        await refusal(fixture.send(to, CONTENT)),
+        await refusal(fixture.send(to, CONTENT, fixture.space.person(sender))),
+    ];
+    await fixture.simulation.idle();
+
+    // send each try to the owner's address of its time, and nothing to the other person
+    const unknown = ["NOT_FOUND", "OBJECT_NOT_FOUND", `user '${stranger.id}' not found`];
+    const mail = {
+        subject: CONTENT.subject,
+        text: CONTENT.text,
+        key: id,
+        date,
+    };
+    expect({ sending: await fixture.sending(id), refused, sent: fixture.mails.sent }).toEqual({
+        sending: {
+            status: "sent",
+            reason: "Synced",
+            isErased: true,
+            attempts: ["deferred", "sent"],
+        },
+        refused: [unknown, unknown],
+        sent: [
+            { ...mail, to: OWNER_EMAIL },
+            { ...mail, to: "owner.new@example.com" },
+        ],
+    });
+});
+
 test("unsubscribe gone browsers", async () => {
     // push to a browser the push service answers as gone
     const fixture = await TestMessage.open({ pushes: [410] });
@@ -166,7 +213,7 @@ test("show desktop messages and sign pushes", async () => {
             scope: fixture.space.id,
             id: message.identifier(id),
         });
-    const email = await fixture.send(EMAIL, CONTENT);
+    const email = await fixture.email(CONTENT);
     const desktop = await fixture.send({
         channel: "desktop",
         client: fixture.space.owner.clientId,

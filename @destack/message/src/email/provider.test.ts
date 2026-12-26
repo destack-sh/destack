@@ -11,6 +11,9 @@ import { testSimulation } from "@destack/object/test";
 /** The identifier of the message every test sends, which keys its email. */
 const ID = schema.identifier("message").parse("message-019f5530-8000-7000-8000-0000000000e1");
 
+/** The person every test emails. */
+const ADA = schema.identifier("user").parse("user-019f5530-8000-7000-8000-0000000000e5");
+
 /** The time every test's message was created at. */
 const NOW = Date.UTC(2026, 9, 5);
 
@@ -66,7 +69,7 @@ function send(
             id: ID,
             scope: SCOPE,
             createdAt: NOW,
-            to: { channel: "email", address: "ada@example.com" },
+            to: { channel: "email", user: ADA, address: "ada@example.com" },
             source: SOURCE,
             content: {
                 channel: "email",

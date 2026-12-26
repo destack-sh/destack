@@ -6,12 +6,12 @@ const SUBJECT_LENGTH = 998;
 /** The longest text or HTML body, in characters: 64 KiB per message. */
 const BODY_LENGTH = 64 * 1024;
 
-/** The email address a message goes to. */
+/** The person an email goes to, whose account keeps the address. */
 export const EmailDestination = schema.object({
     /** The email channel. */
     channel: schema.literal("email"),
-    /** The email address. */
-    address: schema.email(),
+    /** The person. */
+    user: schema.identifier("user"),
 });
 
 /** An email's subject and bodies. */

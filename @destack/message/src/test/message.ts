@@ -311,10 +311,14 @@ export class TestMessage {
         return MessageKey.of(key, this.environment).seal(content, this.space.id);
     }
 
-    /** Send a message to a destination as the owner, sealing any content to the space's key. */
-    async send(to: Destination, content?: Content): Promise<Identifier<"message">> {
+    /** Send a message to a destination as a caller, the owner by default, sealing any content. */
+    async send(
+        to: Destination,
+        content?: Content,
+        caller = this.owner,
+    ): Promise<Identifier<"message">> {
         const id = message.generateId(this.environment);
-        await this.owner.client(messagePackage).message.create({
+        await caller.client(messagePackage).message.create({
             ...message.target({ scope: this.space.id, id }),
             to,
             source: space.reference(this.space.account, this.space.id),
@@ -322,6 +326,13 @@ export class TestMessage {
         });
 
         return id;
+    }
+
+    /** Email the space's owner. */
+    email(
+        content: Extract<Content, { readonly channel: "email" }>,
+    ): Promise<Identifier<"message">> {
+        return this.send({ channel: "email", user: this.space.owner.id }, content);
     }
 
     /** Reach a pending message's next attempt, running what is due then. */

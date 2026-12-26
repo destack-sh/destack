@@ -18,12 +18,14 @@ import { BunEnvironment } from "@destack/environment/bun";
 import { MessageKey } from "@destack/message/client";
 import type messagePackage from "@destack/message/package";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 
 /** Email a person that an issue was resolved. */
 export async function emailResolved(
     client: ObjectClient<ObjectsOf<typeof messagePackage>>,
     issue: ObjectReference,
+    person: Identifier<"user">,
 ) {
     // encrypt the content for the scope
     const scope = issue.scope;
@@ -38,7 +40,7 @@ export async function emailResolved(
     // send it
     await client.message.create({
         scope,
-        to: { channel: "email", address: "dana@example.com" },
+        to: { channel: "email", user: person },
         source: issue,
         ciphertext,
     });
@@ -49,7 +51,8 @@ export async function emailResolved(
 
 ### Channels
 
-Each channel has its destination and its content, and a push goes to one browser client of a person.
+Each channel has its destination and its content.
+An email goes to the address of the person whose home the scope is, read as it sends, and a push to one of their browsers.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -91,7 +94,7 @@ A push's `urgency` is `"very-low"`, `"low"`, `"normal"` or `"high"`, and its `to
 
 | Channel     | `Destination`                           | `Content`                                                                          |
 | ----------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `"email"`   | `{ address }`                           | `{ subject, text, html }`                                                          |
+| `"email"`   | `{ user }`, the owner of the home       | `{ subject, text, html }`                                                          |
 | `"push"`    | `{ client, user }`, a browser           | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
 | `"webhook"` | `{}`, the endpoint of the source        | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
 | `"desktop"` | `{ client }`, a signed-in native client |                                                                                    |
@@ -161,7 +164,7 @@ test("send an email on the first try", async () => {
 
     // send an email, and read how it went
     const id = await kit.send(
-        { channel: "email", address: "dana@example.com" },
+        { channel: "email", user: kit.space.owner.id },
         { channel: "email", subject: "Hello", text: "Hi Dana" },
     );
     const sending = await kit.sending(id);

@@ -32,15 +32,15 @@ const DestinationSchema = schema.discriminatedUnion("channel", [
     DesktopDestination,
 ]);
 
-/** Where a message goes: an email address, a browser, a webhook or a desktop client. */
+/** Where a message goes: a person's email, a browser, a webhook or a desktop client. */
 export const Destination = Object.assign(DestinationSchema, {
-    /** Key a destination by its channel and its address or client. */
+    /** Key a destination by its channel and its person or client. */
     key(to: Destination): string {
-        // key a desktop or a browser by its client, and an email by its address
+        // key a desktop or a browser by its client, and an email by its person
         if (to.channel === "desktop") {
             return `desktop:${to.client}`;
         } else if (to.channel === "email") {
-            return `email:${to.address}`;
+            return `email:${to.user}`;
         } else if (to.channel === "push") {
             return `push:${to.client}`;
         }
@@ -50,7 +50,7 @@ export const Destination = Object.assign(DestinationSchema, {
         }
     },
 
-    /** Report whether two destinations reach the same address or client. */
+    /** Report whether two destinations reach the same person or client. */
     same(left: Destination, right: Destination): boolean {
         return Destination.key(left) === Destination.key(right);
     },

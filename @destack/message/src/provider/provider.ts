@@ -102,9 +102,13 @@ export const Outcome = Object.assign(outcome, {
     },
 });
 
-/** Where a provider sends: a message's destination, a browser's with its push subscription. */
+/** Where a provider sends: a message's destination, with its email address or subscription. */
 export type Delivery =
-    | Exclude<Destination, { readonly channel: "push" }>
+    | Exclude<Destination, { readonly channel: "email" | "push" }>
+    | (Extract<Destination, { readonly channel: "email" }> & {
+          /** The person's address. */
+          readonly address: string;
+      })
     | (Extract<Destination, { readonly channel: "push" }> & PushSubscription);
 
 /** A provider sending one channel's messages, such as a mail transport or Standard Webhooks. */
