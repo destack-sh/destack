@@ -139,6 +139,8 @@ const styles = style.create({
         // take the shell's rail column, its whole height
         gridArea: "rail",
     },
+    // hide the served rail on phones
+    served: { display: { default: "flex", [media.maxMd]: "none" } },
     // stand over the content of a narrow shell, beside its start region
     sheet: {
         position: "absolute",
@@ -423,6 +425,7 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
         () => [
             surface.sidebar,
             styles.rail,
+            shell?.isServed() === true && styles.served,
             isOver() && [styles.sheet, transition.fold],
             isOver() && isFolded() && [styles.aside, transition.folded],
         ],

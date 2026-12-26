@@ -74,6 +74,9 @@ const EPSILON = 1e-6;
 /** The pixels around a crossing of two lines that take both. */
 const CROSSING = 8;
 
+/** Selects a group whose own panes have a bar. */
+const BARRED = ":has(> * > [data-slot=pane] [data-slot=pane-header])";
+
 /** The styles of panes. */
 const styles = style.create({
     tabs: {
@@ -113,6 +116,7 @@ const styles = style.create({
         minHeight: 0,
         overflow: "hidden",
         isolation: "isolate",
+        [bands.bar]: { default: "0px", [BARRED]: bar.height },
     },
     sortable: {
         display: "contents",
@@ -130,6 +134,11 @@ const styles = style.create({
         top,
         width,
         height: length,
+    }),
+    // place an unmeasured body below the bar
+    unmeasured: (top: string, length: string) => ({
+        top: `calc(${top} + ${bands.bar})`,
+        height: `calc(${length} - ${bands.bar})`,
     }),
     layer: (layer: number) => ({ zIndex: layer }),
     // reset the room for inner panes
@@ -632,16 +641,17 @@ function PaneHost(properties: {
         const at = placement();
         const inset = at === undefined ? undefined : group.insets().get(pane()?.id ?? "");
 
-        return at === undefined || inset === undefined
+        return at === undefined
             ? null
             : [
                   placeOf(at.box, inset),
+                  inset === undefined &&
+                      styles.unmeasured(percent(at.box.top), percent(at.box.height)),
                   styles.layer(at.height * LAYERS + 2),
                   cornersOf(group.layout(), at, inset),
               ];
     };
-    const isShown = (): boolean =>
-        placement() !== undefined && group.insets().has(pane()?.id ?? "");
+    const isShown = (): boolean => placement() !== undefined;
     const tabs = (): TabsState | undefined => group.entry(pane()?.id ?? "")?.tabs;
     const hasTabs = (): boolean => (tabs()?.items.items().length ?? 0) > 0;
     let element: HTMLElement | undefined;

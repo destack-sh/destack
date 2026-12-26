@@ -3,9 +3,11 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
+    createSignal,
     For,
     type JSX,
     omit,
+    onSettled,
     Show,
     untrack,
     useContext,
@@ -22,6 +24,7 @@ import {
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
+import { isRenderedAtOnce } from "../near/index.ts";
 import { type MenuContentProperties, useMenu } from "../menu/index.ts";
 import {
     contentOr,
@@ -74,6 +77,8 @@ const styles = style.create({
         marginInline: `calc(-1 * ${space[1]})`,
         gridTemplateColumns: "minmax(0, 1fr)",
     },
+    // size the served markup by its content
+    served: { contain: "none" },
     vertical: {
         gridTemplateRows: "minmax(0, 1fr)",
         height: "100%",
@@ -124,6 +129,10 @@ export const Overflow = defineComponent({
         // hide by the room of the element
         const orientation = (): Axis => properties.orientation;
         const state = new OverflowState(orientation, useEnvironment());
+        const [isServed, setServed] = createSignal(isRenderedAtOnce(), { ownedWrite: true });
+        onSettled(() => {
+            setServed(false);
+        });
 
         return (
             <OverflowContext value={state}>
@@ -132,7 +141,7 @@ export const Overflow = defineComponent({
                         "div",
                         "overflow",
                         omit(properties, "orientation", "children"),
-                        () => [styles.overflow, styles[orientation()]],
+                        () => [styles.overflow, styles[orientation()], isServed() && styles.served],
                         {
                             get "data-orientation"() {
                                 return orientation();

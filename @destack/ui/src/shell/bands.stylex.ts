@@ -45,6 +45,8 @@ export const bands = defineVars({
     "--destack-bar-least": { default: "0px", [media.pointerCoarse]: "44px" },
     /** The room the first bar leaves the window's buttons at its start. */
     room: "0px",
+    /** The height of the bar above a group's panes, zero without one. */
+    bar: "0px",
     /** The gap around and between panes, zero on phones. */
     gap: "0px",
     /** The gap before the first pane, zero beside a rail or a sidebar. */

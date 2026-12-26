@@ -14,6 +14,7 @@ import {
     type JSX,
     omit,
     onCleanup,
+    onSettled,
     Show,
     useActions,
     useContext,
@@ -27,6 +28,7 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { DrawerState } from "../drawer/index.ts";
 import { createBack } from "../layer/index.ts";
+import { isRenderedAtOnce } from "../near/index.ts";
 import { createKeyboardInset, OverlaySheetGrip, touch } from "../position/index.ts";
 import { Move, Swipe } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
@@ -128,6 +130,25 @@ const styles = style.create({
     },
     // reach the bottom of the screen under a dialog or sheet of the app
     covered: { gridTemplateRows: "minmax(0, 1fr) 0" },
+    // remove the gaps of the served shell on phones
+    served: {
+        [bands.gap]: {
+            default: "0px",
+            [TABBED]: { default: space[2], [media.maxMd]: "0px" },
+        },
+        [bands.corner]: {
+            default: "0px",
+            [TABBED]: { default: radius[4], [media.maxMd]: "0px" },
+        },
+    },
+    servedEdge: {
+        [bands.edge]: { default: stroke.border, [media.maxMd]: "0px" },
+        backgroundColor: { default: color.sidebar, [media.maxMd]: color.background },
+        "--destack-surface-ground": {
+            default: color.sidebar,
+            [media.maxMd]: color.background,
+        },
+    },
     // remove the gaps on phones
     compact: {
         [bands.gap]: "0px",
@@ -321,6 +342,12 @@ const closed = style.create({
     },
 });
 
+/** The regions the served shell hides by the screen's width. */
+const unread = style.create({
+    start: { display: { default: "flex", [media.maxMd]: "none" } },
+    end: { display: { default: "flex", [media.maxLg]: "none" } },
+});
+
 /** The handle of each region, on the edge it moves. */
 const handles = style.create({
     start: {
@@ -374,6 +401,8 @@ export class ShellState {
     readonly size: Accessor<WindowSize>;
     /** The region open over the content, null with none. */
     readonly sheet: Accessor<PanelRegion | null>;
+    /** Whether the shell shows served markup, without a measured size. */
+    readonly isServed: Accessor<boolean>;
     /** Whether a dialog or sheet of the content covers it. */
     readonly isCovered: Accessor<boolean>;
     /** Change the number of dialogs and sheets covering the content. */
@@ -389,6 +418,11 @@ export class ShellState {
         // NOTE #Incomplete: move the focus into an opened sheet and back once it closes, as drawers do
         const [sheet, setSheet] = createSignal<PanelRegion | null>(null, { ownedWrite: true });
         const [covers, setCovers] = createSignal(0, { ownedWrite: true });
+        const [isServed, setServed] = createSignal(isRenderedAtOnce(), { ownedWrite: true });
+        onSettled(() => {
+            setServed(false);
+        });
+        this.isServed = isServed;
         this.isCovered = () => covers() > 0;
         this.#setCovers = (change) => void setCovers(change);
         this.layout = () => properties.layout;
@@ -590,7 +624,12 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                   styles.compact,
                                   shell.isCovered() && styles.covered,
                               ]
-                            : [surface.sidebar, styles.shell, styles.cards],
+                            : [
+                                  surface.sidebar,
+                                  styles.shell,
+                                  styles.cards,
+                                  shell.isServed() && [styles.served, styles.servedEdge],
+                              ],
                         REGIONS.every(
                             (region) =>
                                 shell.arrangement(region) === "beside" && !shell.isFolded(region),
@@ -749,6 +788,7 @@ function ShellRegion(
                 styles.region,
                 surface.sidebar,
                 styles[properties.region],
+                shell.isServed() && unread[properties.region],
                 transition.fold,
                 sized,
                 shell.arrangement(properties.region) === "over" && [
