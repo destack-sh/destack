@@ -155,7 +155,7 @@ test("fail once the issuer does not answer", async () => {
     const reason = [
         "BAD_GATEWAY",
         "ISSUER_UNREACHABLE",
-        "could not reach 'https://accounts.destack.test/oauth': it did not answer within 30 seconds",
+        "could not reach 'https://accounts.destack.test/oauth': it did not answer within 35 seconds",
     ];
     expect(
         await simulation.wait(

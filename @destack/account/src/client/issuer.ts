@@ -59,6 +59,13 @@ import type { SignUp } from "../better-auth/sign-up.ts";
 import { AccountError } from "../error/error.ts";
 import { UniverseOrigin } from "../address/address.ts";
 
+/**
+ * The longest to wait for an issuer's answer, in milliseconds.
+ *
+ * Its server ends a request after `REQUEST_TIMEOUT_MILLISECONDS`, and five seconds bring the answer.
+ */
+const ANSWER_TIMEOUT_MILLISECONDS = REQUEST_TIMEOUT_MILLISECONDS + 5000;
+
 /** The default wait between device polls, in seconds (RFC 8628 3.2). */
 const DEVICE_INTERVAL_SECONDS = 5;
 
@@ -783,9 +790,9 @@ export class Issuer {
         return response;
     }
 
-    /** Send a request to the issuer, failing once it does not answer in a request's time. */
+    /** Send a request to the issuer, failing once it does not answer in time. */
     async #send(request: Request): Promise<Response> {
-        const signal = this.#environment.clock.timeout(REQUEST_TIMEOUT_MILLISECONDS);
+        const signal = this.#environment.clock.timeout(ANSWER_TIMEOUT_MILLISECONDS);
         try {
             return await this.#fetch(new Request(request, { signal }));
         } catch (error) {
@@ -794,7 +801,7 @@ export class Issuer {
                 throw error;
             }
 
-            const seconds = REQUEST_TIMEOUT_MILLISECONDS / SECOND_MILLISECONDS;
+            const seconds = ANSWER_TIMEOUT_MILLISECONDS / SECOND_MILLISECONDS;
             throw AccountError.of(
                 "ISSUER_UNREACHABLE",
                 `could not reach '${this.url}': it did not answer within ${seconds} seconds`,
