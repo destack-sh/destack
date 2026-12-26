@@ -2,6 +2,7 @@ import { currentLogin, currentSpace } from "@destack/account/native";
 import { Account } from "@destack/account/object";
 import { OWNER_EMAIL } from "@destack/machine/computer/test";
 import { schema } from "@destack/schema";
+import { setImmediate } from "node:timers/promises";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
@@ -56,6 +57,56 @@ test("sign in by mailed code", async () => {
         },
         stored: [[terminal.login.id, terminal.login.subject.id]],
     });
+});
+
+test("act after signing in again", async () => {
+    // act as the owner in the machine and in a command, as open windows and terminals do
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    const { device } = terminal.computer;
+    const running = await device.signedIn(terminal.login.id);
+    const act = async () => ({
+        command: (await terminal.run(["spaces", "--json"])).code,
+        machine: (await running.session.personal(running.user.userId)).id,
+    });
+    const before = await act();
+
+    // sign the owner in again twice while windows read their token, acting after each
+    const again = [];
+    while (again.length < 2) {
+        const signing = { isDone: false };
+        const reading = (async () => {
+            while (!signing.isDone) {
+                await (await device.signedIn(terminal.login.id)).user.accountToken();
+                await setImmediate();
+            }
+        })();
+        await terminal
+            .signIn(["login", "--email", OWNER_EMAIL], OWNER_EMAIL, [], typed)
+            .finally(() => {
+                signing.isDone = true;
+            });
+        await reading;
+        again.push(await act());
+    }
+
+    const acting = { command: 0, machine: world.owner.account };
+    expect([before, ...again]).toEqual([acting, acting, acting]);
+});
+
+test("sign out of an earlier sign-in", async () => {
+    // read the login as a sign-out does, and sign the owner in again before it arrives
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    const { device, login } = terminal;
+    await device.set(currentLogin, login.id);
+    await terminal.signIn(["login", "--email", OWNER_EMAIL], OWNER_EMAIL, [], typed);
+    await device.credential.forget(login);
+    await device.forget(login);
+
+    // expect the later sign-in and its setting to stay
+    const spaces = await terminal.run(["spaces", "--json"]);
+    expect([spaces.code, await device.setting(currentLogin)]).toEqual([0, login.id]);
 });
 
 test("report a refused sign-in", async () => {
