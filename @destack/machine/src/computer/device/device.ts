@@ -964,13 +964,14 @@ export class ComputerDevice<
     async url(
         session: Session<UserIdentity>,
         address: Address,
+        consent: SessionConsent = {},
     ): Promise<{ readonly url: string; readonly space: Identifier<"space"> }> {
         // address the page
         const { url, view, place } = await this.#page(session, address);
 
         // sign the shell in to Home with a launch token
         const home = { space: view.space, installation: HOME_INSTALLATION, path: "/" };
-        const signed = await this.#token(session, home, place, [], {});
+        const signed = await this.#token(session, home, place, [], consent);
         url.searchParams.set(TOKEN_PARAMETER, signed.token);
 
         return { url: url.href, space: place.placement.space };

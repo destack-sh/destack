@@ -1,10 +1,12 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
+import { UniverseOrigin } from "@destack/account/address";
+import { GRANT_DETAIL } from "@destack/account/authentication";
 import { Issuer } from "@destack/account/client";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
-import { TestBrowser } from "@destack/account/test";
+import { TestBrowser, type TestPerson } from "@destack/account/test";
 import { TEST_UNIVERSE } from "@destack/universe/test";
-import { accessGrant, ANONYMOUS, anyone, Role } from "@destack/access";
+import { accessGrant, ANONYMOUS, anyone, principal, Role } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     PackageMount,
@@ -15,6 +17,8 @@ import {
     Bookmark,
     ScopePath,
     comment,
+    draft,
+    ObjectDescription,
     ShareLink,
     relationship,
 } from "@destack/object";
@@ -23,7 +27,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { OriginPath, PackageId } from "@destack/package";
-import { Digest, type Identifier, nth, present, schema } from "@destack/schema";
+import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
@@ -214,6 +218,127 @@ test("give a foreign Home a token of its own space alone", async () => {
     });
 });
 
+/** Open a space's Home as a person in their browser, up to a page of it or of the universe. */
+async function visitHome(opened: Awaited<ReturnType<typeof openHome>>, person: TestPerson) {
+    // sign the person in at the universe
+    const { world, computer: listener } = opened.computer;
+    const { universe } = world;
+    const environment = world.simulation.environment("browser");
+    const browser = new TestBrowser(
+        TEST_UNIVERSE.issuer,
+        (request) => environment.network.fetch(request),
+        "en",
+        environment,
+        world.simulation,
+    );
+    await browser.signIn(
+        person.email,
+        async () => present((await universe.mail.codes()).at(-1), "the mailed code").otp,
+    );
+
+    // follow Home's sign-in until it answers a page of its own, or the universe asks
+    const origin = await spaceOriginOf(opened);
+    let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+    let location = header(response, "location");
+    while (URL.canParse(location)) {
+        const cookie = firstCookie(response);
+        const next = header(await browser.navigate(location), "location");
+        if (new URL(next).origin !== origin) {
+            return { browser, asked: new URL(next) };
+        }
+        response = await listener.fetch(new Request(next, { headers: { cookie } }));
+        location = header(response, "location");
+    }
+
+    return { browser, asked: undefined };
+}
+
+test("open one's own Home without a question, and ask a guest", async () => {
+    // open the owner's home and a space on their own computer, and the home as a guest
+    const home = await openHome();
+    const work = await openWork(home);
+    const { owner, universe } = home.computer.world;
+    const own = [await visitHome(home, owner), await visitHome(work, owner)];
+    const guest = await universe.signIn("guest@example.test");
+    const { asked, browser } = await visitHome(home, guest);
+
+    // read what the page asks the guest
+    const reference = present(asked?.searchParams.get("request_uri"), "the request's reference");
+    const { grant } = await browser.issuer.authorization(reference).review();
+    const places = new Set(present(grant, "the grant").permissions.map((each) => each.within));
+
+    expect({
+        own: own.map((each) => each.asked),
+        page: asked?.pathname,
+        places: [...places].toSorted(),
+    }).toEqual({
+        own: [undefined, undefined],
+        page: UniverseOrigin.page("consent"),
+        places: ["account", "home"],
+    });
+});
+
+test("ask a guest for what an installation requests, whatever it says of itself", async () => {
+    // open a space's Home as a guest, and act as the space with the identifier
+    //  of an installation of the guest
+    const opened = await openHome();
+    const { universe } = opened.computer.world;
+    const person = await universe.signIn("guest@example.test");
+    await visitHome(opened, person);
+    const space = await opened.computer.computer.machine.space(opened.spaceId);
+    const own = Identifier.create("installation", opened.computer.environment);
+    const delegate = principal.installation.reference(opened.spaceId, own);
+    const sessions = await universe.storage.database
+        .select({ id: accountObject.session.table.id })
+        .from(accountObject.session.table)
+        .where(eq(accountObject.session.table.userId, person.id));
+
+    // request a permission in the guest's home, their account and everywhere
+    const { user } = accountObject;
+    const permission = user.permission("write");
+    const description = ObjectDescription.describe(ObjectDescription.of(user), "write");
+    const entries = {
+        everywhere: { permission },
+        home: { permission, scope: person.home },
+        package: {
+            permission: setting.permission("write"),
+            scope: person.home,
+            where: { "package-id": setting.package.id },
+        },
+        installation: {
+            permission: draft.permission("read"),
+            scope: person.id,
+            where: { installation: own },
+        },
+        wildcard: { permission: "*" as const, scope: person.id },
+    };
+    const outcomes = [];
+    for (const [name, entry] of Object.entries(entries)) {
+        for (const within of ["space", "home", "universe"] as const) {
+            for (const installation of [accountObject.HOME_INSTALLATION, "notes"]) {
+                const request = space.identityOf(delegate).exchange(accountPackage.id, {
+                    subject: person.subject,
+                    credential: present(sessions.at(-1), "the guest's session").id,
+                    requested: {
+                        type: GRANT_DETAIL,
+                        delegate,
+                        installation,
+                        package: setting.package.name,
+                        packageId: setting.package.id,
+                        space: opened.address,
+                        permissions: [{ entry, within, description }],
+                    },
+                });
+                outcomes.push([name, within, installation, (await refusal(request))[1]]);
+            }
+        }
+    }
+
+    // expect the universe to ask each time
+    expect(outcomes.filter(([, , , reason]) => reason !== "CONSENT_REQUIRED")).toEqual([]);
+    expect(outcomes.length).toBe(30);
+});
+
 test("comment on an article under the articles grant", async () => {
     // create an article as the owner
     const home = await openHome();
@@ -358,9 +483,9 @@ test("share articles by link and with anyone", async () => {
     const revoked = await read(visit(cookie));
 
     // create a second article and let anyone edit it
-    const draft = Identified.parse(await owner.run(article, "create", { title: "Draft" }));
+    const started = Identified.parse(await owner.run(article, "create", { title: "Draft" }));
     await owner.run(relationship, "create", {
-        object: article.reference(home.spaceId, draft.id),
+        object: article.reference(home.spaceId, started.id),
         role: Role.EDITOR,
         subject: anyone.reference("*", "*"),
     });
@@ -375,7 +500,7 @@ test("share articles by link and with anyone", async () => {
             return listener.fetch(new Request(request, { headers }));
         });
     const edit = (from: string, title: string) =>
-        refusal(editor(from).run(article, "update", { id: draft.id, title }));
+        refusal(editor(from).run(article, "update", { id: started.id, title }));
     const first = await edit("192.0.2.1", "Plan");
     const again = await edit("192.0.2.1", "Plans");
     const other = await edit("192.0.2.2", "Plans");
