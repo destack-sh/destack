@@ -1,7 +1,9 @@
-import type { Environment, HostCapability } from "@destack/environment";
+import { Failure } from "@destack/error";
+import { Backoff, type Environment, type HostCapability, RetryPolicy } from "@destack/environment";
 import { IssuerCredential, Session } from "@destack/account/client";
 import { Bookmark } from "@destack/object/client";
 import { ComputerDevice } from "@destack/machine/device";
+import { TelemetryScope } from "@destack/telemetry";
 import {
     CHECKOUT,
     PlatformBuild,
@@ -13,6 +15,9 @@ import { Cloudflare } from "../cloudflare/cloudflare.ts";
 import { ActionsToken } from "../github/oidc.ts";
 import { Deployment } from "./deployment.ts";
 import { Root } from "./root.ts";
+
+/** The waits of a publish: Cloudflare restarts each object once, up to 5 minutes after a deploy. */
+const PUBLISH_RETRY = RetryPolicy.of({ maximumAttempts: 8 });
 
 /** Validate every deployment's root. */
 export async function validatePlatform(
@@ -101,7 +106,27 @@ export async function publishPlatform(
         version: releaseVersion(environment),
         mode: "release",
     });
-    await build.publish(session, { commit });
+
+    // publish what is left again after a restart of a space
+    const { clock, network, telemetry } = environment;
+    const { log } = TelemetryScope.of(import.meta.destack.package, telemetry);
+    const backoff = new Backoff(PUBLISH_RETRY, clock, network, () => 1);
+    const { signal } = new AbortController();
+    let isPublished = false;
+    while (!isPublished) {
+        try {
+            await build.publish(session, { commit });
+            isPublished = true;
+        } catch (error) {
+            // fail for good on a lasting failure
+            const failure = Failure.of(error);
+            if (!Failure.isTransient(failure) || !backoff.fail()) {
+                throw error;
+            }
+            log.warn("platform.release.interrupted", { "error.message": failure.message });
+            await backoff.wait(signal);
+        }
+    }
 }
 
 /** Set up the platform's home as this computer's operator: `platform seed <universe>`. */
