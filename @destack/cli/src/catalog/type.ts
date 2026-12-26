@@ -1601,23 +1601,23 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             );
             const { kind } = noun.type.method(method);
             if (texts.length < calls.length) {
-                await context.terminal.print(
-                    json
-                        ? JSON.stringify(result)
-                        : await renderResult(
-                              context,
-                              noun,
-                              method,
-                              result,
-                              id,
-                              await noun.context(context, remote),
-                              before,
-                          ),
-                );
-                if (options["wait"] === true) {
-                    const follow = await noun.watch(result, target, remote, context);
-                    await follow.settle(kind === "delete", json);
-                }
+                const show = async (answer: JsonValue) =>
+                    await context.terminal.print(
+                        json
+                            ? JSON.stringify(answer)
+                            : await renderResult(
+                                  context,
+                                  noun,
+                                  method,
+                                  answer,
+                                  id,
+                                  await noun.context(context, remote),
+                                  before,
+                              ),
+                    );
+                const returned = { object: noun.type, method, result, target };
+                const isWaiting = options["wait"] === true;
+                await report(noun, returned, { isWaiting, json }, remote, context, show);
             }
 
             // report the texts after, by the new title
@@ -1800,32 +1800,33 @@ function actionCommand(
                 const result = await invoke(noun, call, remote, values, acting, context);
 
                 // show what it answered, or tell what it did to the host
-                const shown = given.isJson
-                    ? JSON.stringify(result)
-                    : isHosted
-                      ? context.terminal.event(
-                            "Done",
-                            "done",
-                            `${word} ${noun.name} '${id}'`,
-                            positional === undefined ? undefined : String(options[positional.name]),
-                        )
-                      : await renderResult(
-                            context,
-                            noun,
-                            call.method,
-                            result,
-                            target,
-                            acting,
-                            applies,
-                        );
-                await context.terminal.print(shown);
-
-                // follow the result until its conditions settle, when asked
-                if (given.options["wait"] === true) {
-                    const isDelete = call.object.method(call.method).kind === "delete";
-                    const follow = await noun.watch(result, target, remote, context);
-                    await follow.settle(isDelete, given.isJson);
-                }
+                const show = async (answer: JsonValue) => {
+                    const shown = given.isJson
+                        ? JSON.stringify(answer)
+                        : isHosted
+                          ? context.terminal.event(
+                                "Done",
+                                "done",
+                                `${word} ${noun.name} '${id}'`,
+                                positional === undefined
+                                    ? undefined
+                                    : String(options[positional.name]),
+                            )
+                          : await renderResult(
+                                context,
+                                noun,
+                                call.method,
+                                answer,
+                                target,
+                                acting,
+                                applies,
+                            );
+                    await context.terminal.print(shown);
+                };
+                const { object, method } = call;
+                const waiting = { isWaiting: given.options["wait"] === true, json: given.isJson };
+                const returned = { object, method, result, target };
+                await report(noun, returned, waiting, remote, context, show);
             }
         },
     };
@@ -1956,26 +1957,96 @@ async function runBatch(
                   present(renderContext, "render context"),
               );
 
-    // print NDJSON line by line, or JSON array once all items succeed
-    if (parsed.kind === "stream") {
-        for (const result of results) {
-            await context.terminal.print(await format(result));
+    // show every result at once unless a program waits
+    const isWaiting = options["wait"] === true;
+    const isArray = json && parsed.kind !== "stream";
+    const print = async (answers: readonly JsonValue[]) => {
+        const lines = isArray ? [JSON.stringify(answers)] : await Promise.all(answers.map(format));
+        if (lines.length > 0) {
+            await context.terminal.print(lines.join("\n"));
         }
-    } else if (json) {
-        await context.terminal.print(JSON.stringify(results));
-    } else {
-        const rendered = await Promise.all(results.map(format));
-        if (rendered.length > 0) {
-            await context.terminal.print(rendered.join("\n"));
-        }
+    };
+    if (!isWaiting || !json) {
+        await print(results);
+    }
+    if (!isWaiting) {
+        return;
     }
 
-    // wait for each result to settle when requested
-    if (options["wait"] === true) {
-        const isDelete = noun.type.method(method).kind === "delete";
+    // wait for each result, and show a program every last row even if a wait fails
+    const answers: JsonValue[] = [];
+    const show = async (answer: JsonValue) => {
+        answers.push(answer);
+        if (!isArray) {
+            await print([answer]);
+        }
+    };
+    try {
         for (const result of results) {
-            const follow = await noun.watch(result, undefined, remote, context);
-            await follow.settle(isDelete, json);
+            const returned = { object: noun.type, method, result, target: undefined };
+            await settle(noun, returned, json, remote, context, show);
+        }
+    } finally {
+        const rest = results.slice(answers.length);
+        if (json) {
+            await print(isArray ? [...answers, ...rest] : rest);
+        }
+    }
+}
+
+/** What a call returned, with its method and the object it was called on. */
+interface CallResult {
+    /** The type of the method. */
+    readonly object: ObjectType;
+    /** The method. */
+    readonly method: string;
+    /** What the call returned. */
+    readonly result: JsonValue;
+    /** The object it was called on, absent for a call on the scope. */
+    readonly target: string | undefined;
+}
+
+/** Show what a call answered: at once to a person, after the wait to a program. */
+async function report(
+    noun: DiscoveryType,
+    call: CallResult,
+    options: { readonly isWaiting: boolean; readonly json: boolean },
+    remote: ObjectConnection,
+    context: CommandContext,
+    show: (answer: JsonValue) => Promise<void>,
+): Promise<void> {
+    // show it at once unless a program waits
+    const { isWaiting, json } = options;
+    if (!isWaiting || !json) {
+        await show(call.result);
+    }
+
+    // wait on its object
+    if (isWaiting) {
+        await settle(noun, call, json, remote, context, show);
+    }
+}
+
+/** Wait until the object of a call settles, then show a program the row last read. */
+async function settle(
+    noun: DiscoveryType,
+    call: CallResult,
+    json: boolean,
+    remote: ObjectConnection,
+    context: CommandContext,
+    show: (answer: JsonValue) => Promise<void>,
+): Promise<void> {
+    // wait on its object, and show a program its last row even if the wait fails
+    const { result, target } = call;
+    const { kind, result: answer } = call.object.method(call.method);
+    const isRow = answer === "object" && kind !== "delete";
+    let follow: ObjectWatch | undefined;
+    try {
+        follow = await noun.watch(result, target, remote, context);
+        await follow.settle(kind === "delete", json);
+    } finally {
+        if (json) {
+            await show((isRow ? follow?.row : undefined) ?? result);
         }
     }
 }

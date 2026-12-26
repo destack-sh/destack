@@ -5,7 +5,7 @@ import { expect, test } from "@destack/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
-import { installation } from "@destack/installation/object";
+import { Installation, installation } from "@destack/installation/object";
 import { call, revision } from "@destack/object";
 import { Table } from "@destack/db";
 
@@ -17,9 +17,61 @@ function rows<Definition extends Table>(table: Definition, printed: unknown) {
         .map((row) => Table.parse(table, row));
 }
 
+/** Read what a command printed, without the conditions it waited on. */
+function linesOf(output: string): string[] {
+    return output.split("\n").filter((line) => !line.startsWith("Waiting"));
+}
+
 /** Write the options that set an installation's source and wait on it. */
 function sourceOptions(value: JsonObject): string[] {
     return ["--input", JSON.stringify({ source: value }), "--wait"];
+}
+
+/** Write a batch as NDJSON. */
+function jsonLinesOf(batch: readonly JsonObject[]): string {
+    return batch.map((item) => JSON.stringify(item)).join("\n");
+}
+
+/** Read each installation's name, whether it is served and why it waits. */
+function progress(found: unknown) {
+    return rows(installation.table, found).map((row) => [
+        row.name,
+        row.current !== null,
+        installation.cause(row)?.condition?.reason,
+    ]);
+}
+
+/** Install three apps in a batch and wait, the second at a release nobody published. */
+async function installBatch(write: (batch: readonly JsonObject[]) => string, json: boolean) {
+    // publish three apps
+    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
+    const computer = await world.computer(HOME);
+    const terminal = await TestCli.open(computer, world.owner, { NO_COLOR: "1" });
+    await terminal.publish("notes");
+    await terminal.publish("viewer");
+    const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
+    const identify = async (name: string) => {
+        const { output } = await run(["packages", `@example/${name}`, "--json"]);
+
+        return schema.looseObject({ id: schema.string() }).parse(JSON.parse(output)).id;
+    };
+
+    // install them at once, the second at a release nobody published
+    const missing = { kind: "release", version: "2020.1.0" };
+    const input = write([
+        { packageId: await identify("notebooks"), name: "notebooks" },
+        { packageId: await identify("notes"), name: "notes", source: missing },
+        { packageId: await identify("viewer"), name: "viewer" },
+    ]);
+    const options = ["--input", input, "--wait", ...(json ? ["--json"] : [])];
+    const { code, output, error } = await run(["installations", "new", ...options]);
+
+    // read the identifiers the installations have
+    const listed = await run(["installations", "--json"]);
+    const installed = rows(installation.table, JSON.parse(listed.output));
+    const ids = new Map(installed.map(({ name, id }) => [name, id]));
+
+    return { code, output, error, ids };
 }
 
 test("install, update and place an app", async () => {
@@ -64,6 +116,7 @@ test("install, update and place an app", async () => {
     const pinned = await run(["installation", "notebooks", "update", ...sourceOptions(release)]);
     const latest = { kind: "channel", channel: "latest" };
     const followed = await run(["installation", "notebooks", "update", ...sourceOptions(latest)]);
+    const servedAgain = await terminal.installation(id, () => true);
 
     // place the installation each way, refusing a missing parent
     const placement = async () => {
@@ -83,15 +136,16 @@ test("install, update and place an app", async () => {
 
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
-        installing: [installing.code, installing.output, installing.error],
+        installing: [installing.code, linesOf(installing.output), installing.error],
         again: [again.code, again.error],
         renamed: [renamed.code, renamed.error],
         pinned: [pinned.code, pinned.output, pinned.error],
-        followed: [followed.code, followed.output, followed.error],
+        followed: [followed.code, linesOf(followed.output), followed.error],
         placements: { kept, top, below },
         missing: [missing.code, missing.error],
         source: installed?.source,
         served: served.current?.id,
+        servedAgain: [servedAgain.generation, Installation.isServed(servedAgain)],
         watched: [watched.code, jsonLines(watched.output), watched.error],
         callWatch: [callWatch.code, callWatch.error],
         calls: calls
@@ -104,12 +158,8 @@ test("install, update and place an app", async () => {
             changes,
         })),
     }).toEqual({
-        // install it, then wait for a release on its channel
-        installing: [
-            0,
-            `Created  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\nWaiting  installation 'notebooks': deploying its revision\nWaiting  installation 'notebooks': its space does not serve it yet\n`,
-            "",
-        ],
+        // install it and wait until the home serves it
+        installing: [0, [`Created  installation 'notebooks' ${id}`, ""], ""],
         // refuse a second installation of the package, by any name
         again: [
             1,
@@ -121,11 +171,7 @@ test("install, update and place an app", async () => {
         ],
         // pin the release, then follow the latest channel again
         pinned: [0, `Updated  installation 'notebooks' ${id}\n`, ""],
-        followed: [
-            0,
-            `Updated  installation 'notebooks' ${id}\nWaiting  installation 'notebooks': looking up its release on channel 'latest'\n`,
-            "",
-        ],
+        followed: [0, [`Updated  installation 'notebooks' ${id}`, ""], ""],
         // place it below home as asked, then at the top, then below home again
         placements: { kept: "home", top: null, below: "home" },
         missing: [
@@ -135,6 +181,7 @@ test("install, update and place an app", async () => {
         // follow the latest channel by default
         source: { kind: "channel", channel: "latest" },
         served: served.desired?.id,
+        servedAgain: [3, true],
         watched: [130, [[], [JSON.parse(created.output)]], ""],
         callWatch: [
             2,
@@ -213,6 +260,71 @@ test("delete an installation and purge its data", async () => {
         ],
         unconfirmed: 1,
         purged: [0, "main", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
+    });
+});
+
+test("print an installation as JSON once its wait ends", async () => {
+    // install the example notebooks and wait
+    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
+    const listed = async () => {
+        const { output } = await run(["installations", "--json"]);
+        const installations = schema.array(schema.jsonObject()).parse(JSON.parse(output));
+
+        return installations.find(({ name }) => name === "notebooks");
+    };
+    const waiting = ["--wait", "--json"];
+    const install = ["installations", "new", "--package-id", "@example/notebooks"];
+    const installing = await run([...install, "--name", "notebooks", ...waiting]);
+    const installed = await listed();
+
+    // wait for a release that nobody published
+    const source = JSON.stringify({ source: { kind: "release", version: "2020.1.0" } });
+    const update = ["installation", "notebooks", "update", "--input", source];
+    const failing = await run([...update, ...waiting]);
+    const failed = await listed();
+    const error = {
+        code: "PRECONDITION_FAILED",
+        message:
+            "cannot wait on installation 'notebooks': waiting for release '2020.1.0' to be published",
+        causes: [],
+    };
+    expect({
+        installing: [installing.code, jsonLines(installing.output), installing.error],
+        failing: [failing.code, jsonLines(failing.output), failing.error],
+    }).toEqual({
+        installing: [0, [installed], ""],
+        failing: [1, [failed], `${JSON.stringify({ error })}\n`],
+    });
+});
+
+test("print every installation of a batch whose wait fails", async () => {
+    // install three apps in a batch, the second at a release nobody published
+    const array = await installBatch(JSON.stringify, true);
+    const stream = await installBatch(jsonLinesOf, true);
+    const person = await installBatch(jsonLinesOf, false);
+
+    // show a program the first served, the second waiting and the third as created
+    const message =
+        "cannot wait on installation 'notes': waiting for release '2020.1.0' to be published";
+    const failure = { error: { code: "PRECONDITION_FAILED", message, causes: [] } };
+    const installed = [
+        ["notebooks", true, undefined],
+        ["notes", false, "WaitingForRelease"],
+        ["viewer", false, undefined],
+    ];
+    const created = ["notebooks", "notes", "viewer"].map(
+        (name) => `Created  installation '${name}' ${person.ids.get(name)}`,
+    );
+    expect({
+        array: [array.code, progress(JSON.parse(array.output)), jsonLines(array.error)],
+        stream: [stream.code, progress(jsonLines(stream.output)), jsonLines(stream.error)],
+        person: [person.code, linesOf(person.output), person.error],
+    }).toEqual({
+        array: [1, installed, [failure]],
+        stream: [1, installed, [failure]],
+        person: [1, [...created, ""], `error  ${message}\n`],
     });
 });
 

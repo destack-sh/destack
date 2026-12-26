@@ -3,10 +3,11 @@ import { space } from "@destack/account/object";
 import { TestDatabase } from "@destack/db/test";
 import { waitAborted, yieldToEventLoop } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
+import { Installation } from "@destack/installation/object";
 import { controlled, defineObject, field, ObjectConnectionState } from "@destack/object";
 import { ObjectRemote, Observable, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Identifier } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -32,6 +33,8 @@ test("wait for a sign-in the person opens", async () => {
     // wait on a pending mailbox which its person signs in to
     const pending = { status: "unknown", reason: "Pending", message: "waiting for you" };
     const expired = { status: "unknown", reason: "Expired", message: "the code expired" };
+    const { decision } = Installation.waitingForReplica("latest");
+    const looking = present(decision, "the decision of a waiting installation");
     const current = { status: "true", reason: "Synced", message: "" };
     const page = "https://mail.example/sign-in";
     const blocked = ["PRECONDITION_FAILED", "COMMAND_BLOCKED"];
@@ -45,6 +48,7 @@ test("wait for a sign-in the person opens", async () => {
             "yes\n",
             true,
         ),
+        followed: await settle([looking, current], undefined, ""),
         signedIn: await settle([pending, pending, current], page, "yes\n"),
         expired: await refusal(settle([pending, expired], page, "yes\n")),
         unopened: await refusal(settle([pending, current], page, "no\n")),
@@ -60,6 +64,11 @@ test("wait for a sign-in the person opens", async () => {
             output: "   Waiting  mailbox 'Work': waiting for you\n",
             asked: "         ?  The app asks to open a page:\n  evil.example\n  https://google.com@evil.example/%1B[2K\nOpen it? yes/no: ",
             opened: ["https://google.com@evil.example/%1B[2K"],
+        },
+        followed: {
+            output: "Waiting  mailbox 'Work': looking up its release on channel 'latest'\n",
+            asked: "",
+            opened: [],
         },
         signedIn: {
             output: "Waiting  mailbox 'Work': waiting for you\n",

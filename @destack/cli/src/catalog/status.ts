@@ -1,9 +1,9 @@
 import { AWAITING_APPROVAL, Controlled, ObjectAppearance, type ObjectType } from "@destack/object";
-import type { Row } from "@destack/db";
+import { type Row, Table } from "@destack/db";
 import { Installation, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
-import { present, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
@@ -36,6 +36,8 @@ export class ObjectWatch {
     readonly context: CommandContext;
     /** The page the call returned, if any. */
     readonly page: string | undefined;
+    /** The object as the watch last read it, absent before its first read. */
+    #row: Row | undefined;
 
     /** Take the type, its replica, the object, the command and its page. */
     constructor(
@@ -51,6 +53,12 @@ export class ObjectWatch {
         this.id = id;
         this.context = context;
         this.page = page === undefined ? undefined : new URL(page).href;
+        this.#row = undefined;
+    }
+
+    /** The object as JSON as the watch last read it, absent before its first read. */
+    get row(): JsonObject | undefined {
+        return this.#row === undefined ? undefined : Table.json(this.type.table, this.#row);
     }
 
     /** Wait until the object is current, or removed when deleting, else refuse what blocks it. */
@@ -79,6 +87,7 @@ export class ObjectWatch {
             }
 
             // log what it waits on
+            this.#row = row;
             const cause = type.cause(row);
             const isServing = cause === null && !isDelete && !this.#isServed(row);
             const reason = cause?.condition?.reason;
