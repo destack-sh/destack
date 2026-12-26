@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type Clock, type Environment, Pipe } from "@destack/environment";
 import {
     Metadata,
@@ -18,12 +18,19 @@ import { TrustedRoot } from "./root.ts";
 import { TargetCustom } from "../release/release.ts";
 import { UpdateError } from "../error/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
+import { Digest } from "@destack/schema";
 
 /** The milliseconds in a day. */
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 /** The days each online role's metadata stays valid after signing. */
 export const LIFETIME_DAYS = { targets: 365, snapshot: 14, timestamp: 14 } as const;
+
+/** The directory of the blobs of releases and toolchains in a repository, each at its digest. */
+export const BLOBS = "targets/blobs/";
+
+/** The file in a release's resources with the manifest of its toolchain. */
+const TOOLCHAIN_MANIFEST = /^toolchain-(?:arm64|x64)\.json$/u;
 
 /** Keys authorized to publish routine release metadata. */
 export interface ReleaseKeys extends RenewalKeys {
@@ -75,6 +82,7 @@ export type Distribution = {
 /** A signed release repository on disk, as clients download it. */
 export const ReleaseRepository = {
     read: readRepository,
+    list: listBlobs,
     create: createRepository,
     write: writeMetadata,
     renew: renewMetadata,
@@ -168,6 +176,65 @@ async function readRepository(
     }
 
     return { root, timestamp, snapshot, targets };
+}
+
+/** List the paths of the blobs that a repository's releases and their toolchains need. */
+async function listBlobs(
+    directory: string,
+    targets: Targets,
+    environment: Environment<"files">,
+): Promise<ReadonlySet<string>> {
+    // read each release's manifest, except of a release that is in the published repository alone
+    const paths = new Set<string>();
+    const { files } = environment;
+    for (const target of Object.values(targets.targets)) {
+        const path = join(directory, "targets", `${target.hashes["sha256"]}.${target.path}`);
+        if (!target.path.endsWith(".json") || !(await files.exists(path))) {
+            continue;
+        }
+        const release = Manifest.parse(await files.readTextFile(path));
+
+        // read the toolchain's manifest from the release's blob of it
+        const file = release.files.find((each) => TOOLCHAIN_MANIFEST.test(basename(each.path)));
+        if (file === undefined) {
+            throw UpdateError.of(
+                "METADATA_INVALID",
+                `release '${target.path}' is invalid: missing its toolchain's manifest`,
+            );
+        }
+        const toolchain = Manifest.parse(await readBlob(directory, file.digest, environment));
+
+        // take the blobs of both
+        for (const each of [...release.files, ...toolchain.files]) {
+            paths.add(`${BLOBS}${each.digest}`);
+        }
+    }
+
+    return paths;
+}
+
+/** Read a blob of a repository on disk as text, refusing one that differs from its digest. */
+async function readBlob(
+    directory: string,
+    name: Digest,
+    environment: Environment<"files">,
+): Promise<string> {
+    // decompress the blob
+    const { compression, crypto, files } = environment;
+    await using file = await files.open(join(directory, BLOBS, name), { read: true });
+    const text = await new Response(
+        Pipe.through(file.readable(), compression.decompress("gzip")),
+    ).text();
+
+    // compare it with its digest
+    if ((await Digest.of(text, crypto)) !== name) {
+        throw UpdateError.of(
+            "METADATA_INVALID",
+            `blob '${name}' is invalid: differs from its digest`,
+        );
+    }
+
+    return text;
 }
 
 /** Write a complete signed repository, writing timestamp.json after the files it lists. */
