@@ -201,6 +201,7 @@ export const source = defineObject(
             title: t.context("action")`Remove here too`,
             icon: "trash",
             permission: "write",
+            isDestructive: true,
         }),
         /** Continue a source with the caller's access. */
         connect: method.mutation({
