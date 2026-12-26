@@ -7,13 +7,11 @@ import { flush } from "solid-js";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { testBrowser } from "../test/browser.ts";
 import { installHydration, wait } from "../test/dom.ts";
-import { hydrateIsland } from "./hydrate.ts";
+import { hydrateIsland, islandSlot } from "./hydrate.ts";
 import { present } from "@destack/schema";
 import { renderOnServer } from "../test/hydration.ts";
 import { PackageVersion } from "@destack/package";
 import { Counter, Disclosure } from "./island.fixture.tsx";
-import { createComponent } from "solid-js";
-import { IslandSlot } from "./island.tsx";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The package the island records its telemetry for. */
@@ -74,17 +72,17 @@ test("hydrate an island alone", async () => {
             "<button _hk=/src/islands/counter.tsx#000000100100>Count: <!--$-->3<!--/--></button>",
             "</div><!--/-->",
             '<!--$--><div data-island="/src/islands/disclosure.tsx" data-island-id="/src/islands/disclosure.tsx#1" data-island-properties="{&quot;label&quot;:&quot;More&quot;}" data-island-children="" style="display:contents">',
-            "<section _hk=/src/islands/disclosure.tsx#100000100100><button><!--$-->More<!--/-->: <!--$-->closed<!--/--></button>",
+            "<section _hk=/src/islands/disclosure.tsx#100000100100><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button>",
             '<!--$--><div data-island-slot style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
             "</div><!--/--></main>",
         ].join(""),
-        text: "StaticCount: 5More: closedStatic text",
+        text: "StaticCount: 5More: openStatic text",
         warnings: [],
     });
 });
 
 test("hydrate around server children", async () => {
-    // hydrate the disclosure's root with its slot, then open it
+    // hydrate the disclosure's root with its slot, then close and open it
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const container = document.createElement("div");
     container.innerHTML = html;
@@ -97,7 +95,7 @@ test("hydrate around server children", async () => {
     const dispose = hydrateIsland(
         root,
         Disclosure,
-        { label: "More", children: createComponent(IslandSlot, {}) },
+        { label: "More", children: islandSlot(root) },
         {
             isOutdated: () => false,
             package: PAGE_PACKAGE,
@@ -110,7 +108,11 @@ test("hydrate around server children", async () => {
     );
     await wait(0);
     flush();
-    present(root.querySelector("button"), "the disclosure's button").click();
+    const button = present(root.querySelector("button"), "the disclosure's button");
+    button.click();
+    flush();
+    const closed = root.textContent;
+    button.click();
     flush();
     const warnings = [...warn.mock.calls];
     const section = root.innerHTML;
@@ -119,8 +121,9 @@ test("hydrate around server children", async () => {
     uninstall();
     container.remove();
 
-    // open the disclosure, its static children kept
-    expect({ section, warnings }).toEqual({
+    // show its static children again
+    expect({ closed, section, warnings }).toEqual({
+        closed: "More: closed",
         section:
             '<section _hk="/src/islands/disclosure.tsx#100000100100"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
         warnings: [],

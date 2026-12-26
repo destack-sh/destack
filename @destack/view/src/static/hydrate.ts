@@ -15,13 +15,13 @@ import { IconLibrary } from "@destack/icon/library";
 import { themeOf } from "@destack/theme/declare";
 import { ViewState } from "../declare/state.ts";
 import { type Component, createComponent } from "solid-js";
-import { hydrate } from "@solidjs/web";
+import { hydrate, type JSX } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
 import { recordVisits } from "../browser/visit.ts";
 import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
-import { type IslandProperties, IslandSlot } from "./island.tsx";
+import type { IslandProperties } from "./island.tsx";
 import { INTERACTIVE_MARK } from "./mark.ts";
 import { TELEMETRY_META } from "../declare/render.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
@@ -107,11 +107,24 @@ async function loadIsland(
         );
     }
     const properties =
-        "islandChildren" in root.dataset
-            ? { ...parsed, children: createComponent(IslandSlot, {}) }
-            : parsed;
+        "islandChildren" in root.dataset ? { ...parsed, children: islandSlot(root) } : parsed;
 
     return { root, Island, properties };
+}
+
+/** Find the served slot with an island's children. */
+export function islandSlot(root: HTMLElement): JSX.Element {
+    const slot = [...root.querySelectorAll<HTMLElement>("[data-island-slot]")].find(
+        (each) => each.closest("[data-island]") === root,
+    );
+    if (slot === undefined) {
+        throw ViewError.of(
+            "ISLAND_INVALID",
+            `island '${root.dataset["island"] ?? "without a module"}' is invalid: rendered no slot for its children`,
+        );
+    }
+
+    return slot;
 }
 
 /** Hydrate one island root under the view's root, as the server rendered it inside its id. */

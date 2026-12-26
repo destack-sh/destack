@@ -1,4 +1,4 @@
-import { createSignal, NoHydration } from "solid-js";
+import { createSignal, NoHydration, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { PackageVersion } from "@destack/package";
 import { island, IslandContext, IslandPage } from "./island.tsx";
@@ -22,14 +22,14 @@ export function Disclosure(properties: {
     readonly label: string;
     readonly children?: JSX.Element;
 }) {
-    const [isOpen, setIsOpen] = createSignal(false);
+    const [isOpen, setIsOpen] = createSignal(true);
 
     return (
         <section>
             <button onClick={() => setIsOpen(!isOpen())}>
                 {properties.label}: {isOpen() ? "open" : "closed"}
             </button>
-            {properties.children}
+            <Show when={isOpen()}>{properties.children}</Show>
         </section>
     );
 }

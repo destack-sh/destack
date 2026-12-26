@@ -93,12 +93,11 @@ export function island<Properties extends IslandProperties<Properties>>(
     };
 }
 
-/** Render an island's children as static HTML the browser keeps, as Astro's slots. */
+/** Render an island's children as static HTML, like Astro's slots. */
 export function IslandSlot(properties: { readonly children?: JSX.Element }): JSX.Element {
-    // render the children unhydrated on the server, and claim their element alone in the browser
     return (
         <div data-island-slot style={{ display: "contents" }}>
-            {isServer ? <NoHydration>{properties.children}</NoHydration> : undefined}
+            <NoHydration>{properties.children}</NoHydration>
         </div>
     );
 }
