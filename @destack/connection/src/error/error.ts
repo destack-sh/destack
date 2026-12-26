@@ -87,7 +87,7 @@ export const ConnectionError = defineErrorFamily({
         },
         EXCHANGE_SOURCE_DENIED: {},
         LOAN_DENIED: {
-            description: t`You can only lend your own accounts, to apps of spaces you are in.`,
+            description: t`You can only connect your own accounts, to apps in your spaces.`,
         },
         PRIMARY_DENIED: {},
         SESSION_DENIED: {

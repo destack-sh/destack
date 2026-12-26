@@ -320,7 +320,7 @@ export const connection = defineObject(
             title: t.context("action")`Disconnect`,
             permission: "manage",
             question: t`Disconnect ${argument("objects")}?`,
-            description: t`Apps keep what they have, and no longer read or change it.`,
+            description: t`Apps keep what they already loaded, but can no longer use the account.`,
             success: t`${argument("objects")} disconnected`,
         }),
     }),

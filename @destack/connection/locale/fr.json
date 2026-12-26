@@ -8,6 +8,11 @@
             "locations": ["src/object/integration.ts"],
             "translation": "Lire l’enregistrement"
         },
+        "1ah59bgtx25r1": {
+            "source": "Apps keep what they already loaded, but can no longer use the account.",
+            "locations": ["src/object/connection.ts"],
+            "translation": "Les apps gardent ce qu’elles ont déjà chargé, mais ne peuvent plus utiliser le compte."
+        },
         "1auuzdivrv52": {
             "source": "{$objects} disconnected",
             "locations": ["src/object/connection.ts"],
@@ -27,11 +32,6 @@
             ],
             "locations": ["src/object/integration.ts"],
             "translation": ".input {$count :number} .match $count one {{intégration}} * {{intégrations}}"
-        },
-        "1hqol8a4iabgj": {
-            "source": "You can only lend your own accounts, to apps of spaces you are in.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Vous ne pouvez prêter que vos propres comptes, à des apps d’espaces où vous êtes."
         },
         "1t8lalii62dgi": {
             "source": [".input {$count :number}", ".match $count", "one {{loan}}", "* {{loans}}"],
@@ -111,15 +111,15 @@
             "locations": ["src/object/loan.ts"],
             "translation": "app"
         },
-        "34cfrt7pjk58f": {
-            "source": "Apps keep what they have, and no longer read or change it.",
-            "locations": ["src/object/connection.ts"],
-            "translation": "Les apps gardent ce qu’elles ont, sans plus le lire ni le modifier."
-        },
         "35hd4yzu97idb": {
             "source": "Connect external accounts once, and call their APIs with credentials in a vault.",
             "locations": ["src/package.ts"],
             "translation": "Connecte des comptes externes une fois et appelle leurs API avec des identifiants d'un coffre."
+        },
+        "36c7j4jos83yd": {
+            "source": "You can only connect your own accounts, to apps in your spaces.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Tu ne peux connecter que tes propres comptes, à des apps de tes espaces."
         },
         "3k3oso56hhik6": {
             "source": "provider",
