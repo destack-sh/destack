@@ -419,8 +419,8 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 .read(machine.table)
                 .findFirst({ where: { id: machineId } });
             throw AccountError.of(
-                "ENDPOINT_NOT_FOUND",
-                `published endpoint of '${present(named, `machine ${machineId}`).name}' not found`,
+                "MACHINE_UNAVAILABLE",
+                `machine '${present(named, `machine ${machineId}`).name}' is unavailable: it is off or offline`,
             );
         }
 

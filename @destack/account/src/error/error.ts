@@ -10,7 +10,6 @@ export const AccountError = defineErrorFamily({
         CLIENT_KEY_NOT_FOUND: {},
         CONSENT_NOT_FOUND: {},
         DEVICE_CODE_NOT_FOUND: {},
-        ENDPOINT_NOT_FOUND: {},
         FACTOR_NOT_FOUND: {},
         HOST_NOT_FOUND: {},
         IDENTITY_NOT_FOUND: {},
@@ -134,6 +133,7 @@ export const AccountError = defineErrorFamily({
         ENTITLEMENTS_UNAVAILABLE: {},
         HOST_UNAVAILABLE: {},
         ISSUER_UNAVAILABLE: {},
+        MACHINE_UNAVAILABLE: {},
         MAIL_UNAVAILABLE: {
             description: t`We could not send the code. Try again in a few minutes.`,
         },

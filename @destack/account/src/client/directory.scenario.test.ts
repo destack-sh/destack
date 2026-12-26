@@ -121,6 +121,21 @@ test("resolve a place's address", async () => {
     ]);
 });
 
+test("refuse a place whose machine is off", async () => {
+    // locate notes once its machine's tunnel lapsed
+    const opened = await openNotes();
+    await using fixture = opened.fixture;
+    const resolver = new Directory(fixture.database.snapshot());
+    const lapsed = fixture.clock.now() + TUNNEL_MILLISECONDS;
+
+    const name = `machine-${opened.machine.subject.id.slice(-12)}`;
+    expect(await refusal(resolver.locate(opened.spaceId, lapsed))).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "MACHINE_UNAVAILABLE",
+        `machine '${name}' is unavailable: it is off or offline`,
+    ]);
+});
+
 test("refuse a publisher closed while it locates", async () => {
     // place notes, then close a publisher of it before it locates the space
     const opened = await openNotes();
