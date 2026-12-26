@@ -11,6 +11,7 @@
         "./bun": "./src/bun.ts",
         "./line": "./src/telemetry/line.ts",
         "./browser": "./src/browser/index.ts",
+        "./browser/display": "./src/browser/display/display.ts",
         "./baseline": "./src/browser/baseline/install.ts",
         "./simulation": "./src/simulation/index.ts",
         "./simulation/step": "./src/simulation/step.ts",
