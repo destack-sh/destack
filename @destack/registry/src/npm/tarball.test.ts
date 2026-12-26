@@ -4,6 +4,7 @@ import { Tarball, TarballEntry } from "@destack/package/archive";
 import { BuildImage } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
 import { PackageModule, PackageVersion } from "@destack/package";
+import { Version } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { NpmTarball } from "./tarball.ts";
@@ -41,6 +42,7 @@ test("pack an image's root build", async () => {
         peerDependencies: { "@destack/test": "workspace:*" },
         peerDependenciesMeta: { "@destack/test": { optional: true } },
         devDependencies: { "@destack/test": "workspace:*" },
+        engines: { bun: ">=1.5.0", destack: ">=2026.11.0" },
     };
     const root = await store.put(
         await MemoryBuild.write(
@@ -72,13 +74,15 @@ test("pack an image's root build", async () => {
         read.push([entry.path, new TextDecoder().decode(await TarballEntry.bytes(entry))]);
     }
 
-    // release the package file at the build's version, its workspace dependencies as the default tag, and add its package's module
+    // release the package file at the build's version and engine
+    const engine = Version.release((await store.get(root)).destack);
     const released = {
         ...authored,
         version: NOTES.version,
         dependencies: { "@destack/object": "latest", zod: "4.1.0" },
         peerDependencies: { "@destack/test": "*" },
         devDependencies: { "@destack/test": "latest" },
+        engines: { bun: ">=1.5.0", destack: `>=${engine}` },
     };
     expect({
         read,
@@ -95,6 +99,7 @@ test("pack an image's root build", async () => {
                 dependencies: released.dependencies,
                 peerDependencies: released.peerDependencies,
                 peerDependenciesMeta: authored.peerDependenciesMeta,
+                engines: released.engines,
             },
             integrity: `sha512-${new Uint8Array(await crypto.digest("SHA-512", packed.bytes)).toBase64()}`,
         },
