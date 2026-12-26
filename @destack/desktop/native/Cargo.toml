@@ -50,4 +50,4 @@ objc2-user-notifications = { version = "0.3", features = [
 ] }
 
 [build-dependencies]
-tauri-build = { version = "=2.7.0", features = [] }
+tauri-build = { version = "=2.7.6", features = [] }
