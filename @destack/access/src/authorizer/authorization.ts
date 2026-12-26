@@ -173,9 +173,9 @@ export class Authorization {
         return this.#context();
     }
 
-    /** Resolve the caller's access in a scope as the transaction sees it, through the cache. */
-    async in(scope: string): Promise<Access> {
-        const access = await this.resolve(scope);
+    /** Resolve the caller's access in a scope as of a snapshot, through the cache. */
+    async in(scope: string, snapshot: Snapshot = this.snapshot): Promise<Access> {
+        const access = await this.resolve(scope, snapshot);
 
         return this.isGranted ? access : access.subject();
     }
@@ -192,11 +192,15 @@ export class Authorization {
         });
     }
 
-    /** Decide whether the caller has a permission on one object and until when. */
-    async check(permission: PermissionReference, target: ObjectReference): Promise<Decision> {
-        const access = await this.in(this.authorizer.chain.governingScope(target));
+    /** Decide whether the caller has a permission on one object at a snapshot, and until when. */
+    async check(
+        permission: PermissionReference,
+        target: ObjectReference,
+        snapshot: Snapshot = this.snapshot,
+    ): Promise<Decision> {
+        const access = await this.in(this.authorizer.chain.governingScope(target), snapshot);
 
-        return this.authorizer.check(this.snapshot, permission, target, access);
+        return this.authorizer.check(snapshot, permission, target, access);
     }
 
     /** Require the caller to have a permission on one object. */
@@ -213,7 +217,7 @@ export class Authorization {
         snapshot = this.snapshot,
         below?: ReadonlyMap<string, Access>,
     ): Promise<RowAccess> {
-        const access = await this.in(scope);
+        const access = await this.in(scope, snapshot);
 
         return this.authorizer.checkRows(snapshot, permission, access, rows, below);
     }
