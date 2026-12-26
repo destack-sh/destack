@@ -402,6 +402,11 @@ export class Setup {
         return true;
     }
 
+    /** Stop the machine or end one that does not answer, reporting whether there was one. */
+    async halt(): Promise<boolean> {
+        return (await this.stop()) || (await this.machine.end());
+    }
+
     /** Download, stage and activate the universe's latest release, and register it. */
     async #installRelease(source: string | undefined): Promise<void> {
         // open the first installation, refusing to replace a native package with an archive
@@ -538,7 +543,7 @@ export class Setup {
         // remove supervision and stop the machine
         const isDesktop = await this.desktop.isRunning();
         await this.autostart.unregister();
-        await this.stop();
+        await this.halt();
 
         // wait for the desktop, which quits once its machine stops
         if (isDesktop) {

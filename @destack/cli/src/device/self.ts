@@ -41,7 +41,7 @@ export const selfCommand: CommandBody = {
             isJson: true,
             async run({ isJson: json }, context) {
                 // stop the machine, reporting whether one ran
-                const stopped = await (await Setup.current(context.environment)).stop();
+                const stopped = await (await Setup.current(context.environment)).halt();
                 const line = stopped
                     ? context.terminal.event("Stopped", "done", "the machine")
                     : context.terminal.hint("none", "no machine was running");
