@@ -19,6 +19,7 @@ import {
     clearSelection,
     moveItems,
     nextItem,
+    openMenu,
     previousItem,
     selectAll,
     toggleSelection,
@@ -149,10 +150,10 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         run: () => copy(actions.command(action, place(), {}, locale())),
     });
 
-    // put the steps of a list last
+    // skip the actions that open the palette or a menu, and sort list steps last
     const items = (): readonly PaletteItem[] =>
         listed()
-            .filter(({ action }) => action !== palette)
+            .filter(({ action }) => action !== palette && action !== openMenu)
             .toSorted((one, two) => Number(STEPS.has(one.action)) - Number(STEPS.has(two.action)))
             .map((each) => itemOf(each));
 
