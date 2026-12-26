@@ -23,7 +23,7 @@ import { SourceDeclaration } from "./declaration.ts";
 import { RecordLookup } from "./lookup.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
-import { type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
+import { EQUAL, type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
 import { isTrashed, readRow } from "./row.ts";
 
 /** The records of one transaction: about 200 KB of rows and audit at 2 KB each. */
@@ -75,7 +75,15 @@ interface PageResult {
 type SourceFields = Partial<
     Pick<
         Source,
-        "prunedAt" | "cursor" | "listing" | "count" | "refusals" | "title" | "readAt" | "dueAt"
+        | "prunedAt"
+        | "cursor"
+        | "listing"
+        | "count"
+        | "isCreatable"
+        | "refusals"
+        | "title"
+        | "readAt"
+        | "dueAt"
     >
 >;
 
@@ -200,6 +208,7 @@ export class SourceReconciliation {
                 return;
             }
             const { fields } = page;
+            await this.#retry(fields.isCreatable ?? this.row.isCreatable, transaction);
             const isBusy = sent.wait !== undefined;
             const changed = await this.#changed(this.#waiting.size + 1, transaction);
             const isLeft = changed.some(({ id }) => !this.#waiting.has(id));
@@ -224,6 +233,31 @@ export class SourceReconciliation {
                 transaction,
             );
         });
+    }
+
+    /** Send the refused objects again once the person may create records. */
+    async #retry(isCreatable: boolean, transaction: Transaction): Promise<void> {
+        // skip a source without a new permission
+        if (!isCreatable || this.row.isCreatable) {
+            return;
+        }
+
+        // change the refused records
+        const { id } = this.row;
+        const refused = await transaction
+            .view()
+            .read(record.table)
+            .findMany({ where: { source: { id }, refusedReason: "readonly" } });
+        await this.#reconciliation.mutate(
+            refused.map((row) =>
+                record.call("replace", {
+                    ...record.target(row),
+                    ...EQUAL,
+                    changedAt: this.now,
+                }),
+            ),
+            { transaction },
+        );
     }
 
     /** Read the next page of a listing. */
@@ -269,6 +303,14 @@ export class SourceReconciliation {
             (page.hasMore || listing.page > 1 || listing.againAt !== null);
         const refused = page.refusals.flatMap(({ key }) => (key === null ? [] : [key]));
         const keys = new Set([...page.records.map(({ key }) => key), ...refused]);
+        const named = typeof page.gone === "string" ? [] : page.gone;
+        const torn = named.find((key) => keys.has(key));
+        if (torn !== undefined) {
+            throw BridgeError.of(
+                "RECORD_INVALID",
+                `listing is invalid: record '${torn}' is both listed and deleted`,
+            );
+        }
         const isGone = ({ key, listedAt }: RecordState) =>
             isMarked ? (listedAt ?? 0) < listing.startedAt : !keys.has(key);
         if (!isMarked) {
@@ -288,16 +330,17 @@ export class SourceReconciliation {
         } while (waiting.length < count);
 
         // store the next page
-        const named = new Set([...keys, ...(typeof page.gone === "string" ? [] : page.gone)]);
+        const read = new Set([...keys, ...named]);
         const before = listing.page === 1 && isWhole ? [] : row.refusals;
         const refusals = [
-            ...before.filter(({ key }) => key === null || !named.has(key)),
+            ...before.filter(({ key }) => key === null || !read.has(key)),
             ...page.refusals,
         ];
         const [first] = waiting;
         const next = { ...listing, waiting: listing.waiting ?? first?.key ?? null };
         const fields = {
             cursor: row.cursor,
+            isCreatable: page.isCreatable && declaration.methods.create !== undefined,
             refusals: refusals.slice(-MAX_REFUSALS),
             count: (row.count ?? 0) + page.records.length,
         };
@@ -530,8 +573,17 @@ export class SourceReconciliation {
                         if (answer.kind === "written") {
                             await run.accept(answer.record, change.values);
                         } else {
-                            const reason = answer.kind === "refused" ? answer.reason : undefined;
+                            const reason = answer.kind === "refused" ? answer.reason : "unknown";
                             run.refuse(reason, change.values);
+
+                            // log the provider's text
+                            if (answer.kind === "refused" && answer.message !== undefined) {
+                                this.store.instruments.log.warn("destack.record.refused", {
+                                    "destack.source.id": this.row.id,
+                                    "destack.record.reason": reason,
+                                    "destack.record.message": answer.message,
+                                });
+                            }
                         }
                     });
                 }
@@ -734,13 +786,7 @@ export class SourceReconciliation {
         // read a public address
         const { loan: lent, collection, address, delegator } = this.row;
         if (lent === null) {
-            return new Provider(
-                this.#environment,
-                collection,
-                address,
-                undefined,
-                declaration.limit,
-            );
+            return new Provider(this.#environment, collection, address, undefined, declaration);
         }
         const caller = this.store.as(source, this.now);
         const { account, title } = await this.#environment.lease(
@@ -761,7 +807,7 @@ export class SourceReconciliation {
             throw unavailable("Unauthorized");
         }
 
-        return new Provider(this.#environment, collection, address, account, declaration.limit);
+        return new Provider(this.#environment, collection, address, account, declaration);
     }
 
     /** Store a problem, and wait longer after each failure. */

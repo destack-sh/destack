@@ -17,18 +17,21 @@ export class SourceDeclaration {
     readonly interval: number | undefined;
     /** The limit of requests a minute, absent for none. */
     readonly limit: number | undefined;
+    /** The paths that take changes. */
+    readonly paths: readonly string[];
     /** The mappings from record types to object types. */
     readonly #mappings: readonly RecordMapping[];
 
     /** Combine a collection with the mappings of an app. */
     private constructor(
-        { methods, interval, limit }: CollectionDescription,
+        { methods, interval, limit, paths }: CollectionDescription,
         mappings: readonly RecordMapping[],
     ) {
         // store the collection and the mappings
         this.methods = methods;
         this.interval = interval === null ? undefined : Duration.milliseconds(interval);
         this.limit = limit ?? undefined;
+        this.paths = paths;
         this.#mappings = mappings;
     }
 

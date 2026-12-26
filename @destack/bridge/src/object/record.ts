@@ -1,10 +1,11 @@
 import { none, permission, through } from "@destack/access";
 import { space } from "@destack/account/object";
-import type { SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, nested } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
+import { RefusalReason } from "../declare/collection.ts";
 import { source } from "./source.ts";
 
 /** A provider's record and its link to an object. */
@@ -42,12 +43,8 @@ export const record = defineObject(
             changedAt: field.time().optional().hidden(),
             /** The time of the provider's refusal, absent for none. */
             refusedAt: field.time().optional().hidden(),
-            /** The provider's reason, absent for none. */
-            refusedReason: field
-                .string(schema.string().min(1))
-                .optional()
-                .guard({ read: "write" })
-                .hidden(),
+            /** The reason of the refusal, absent for none and for one of an earlier edition. */
+            refusedReason: field.string(RefusalReason).optional().guard({ read: "write" }).hidden(),
             /** The refused values, absent for a deletion. */
             refusedValues: field
                 .json(schema.jsonObject())
@@ -58,6 +55,10 @@ export const record = defineObject(
             listedAt: field.time().optional().hidden(),
             /** The time of the deletion at the provider, absent for none. */
             goneAt: field.time().optional().hidden(),
+        },
+        convert: {
+            // drop the provider's sentences
+            2: { refusedReason: Expression.literal(null) },
         },
         constraints: {
             key: { kind: "index", on: ["source", "key"], unique: true },
@@ -98,8 +99,8 @@ export const record = defineObject(
                 changedAt: schema.number().nullable().exactOptional(),
                 /** The time of the provider's refusal. */
                 refusedAt: schema.number().nullable().exactOptional(),
-                /** The provider's reason. */
-                refusedReason: schema.string().min(1).nullable().exactOptional(),
+                /** The reason of the refusal. */
+                refusedReason: RefusalReason.nullable().exactOptional(),
                 /** The refused values. */
                 refusedValues: schema.jsonObject().nullable().exactOptional(),
                 /** The last time that a listing had the record. */

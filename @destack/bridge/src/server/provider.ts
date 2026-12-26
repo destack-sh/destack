@@ -5,7 +5,7 @@ import type { Snapshot } from "@destack/db/database";
 import type { Clock, Crypto, Network } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { installation } from "@destack/installation/object";
-import type { MethodCall, MethodCallOf } from "@destack/object";
+import { type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
@@ -32,6 +32,9 @@ import type { ProviderDescription, source } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
 import { problemOf, unavailable } from "./problem.ts";
+
+/** The maximum response size: 2500 events of about 3 KB. */
+const ANSWER_BYTES = 8 * 1024 * 1024;
 
 /** A minute in milliseconds. */
 const MINUTE = 60_000;
@@ -73,6 +76,8 @@ export class Provider {
 
     /** The limit of requests a minute, absent for none. */
     readonly #limit: number | undefined;
+    /** The paths that take changes. */
+    readonly #paths: readonly string[];
     /** The earliest time of the next request. */
     #nextAt = 0;
 
@@ -82,14 +87,18 @@ export class Provider {
         collection: DeclarationReference,
         address: string,
         account: SourceAccount | undefined,
-        limit?: number,
+        {
+            limit,
+            paths = [],
+        }: { readonly limit?: number | undefined; readonly paths?: readonly string[] } = {},
     ) {
-        // store the environment, the address and the account
+        // store the environment, the address, the account and what it may do
         this.#environment = environment;
         this.#collection = collection;
         this.#address = address;
         this.#account = account;
         this.#limit = limit;
+        this.#paths = paths;
     }
 
     /** List one page. */
@@ -157,20 +166,18 @@ export class Provider {
         // send requests and keep their problems
         const problems = new Map<number | undefined, SourceProblem | undefined>();
         const fetch = async (sent: JsonObject, signal: AbortSignal): Promise<ProviderResponse> => {
-            // require the account's API or the host of the address
-            const {
-                url,
-                headers = {},
-                method: verb = "GET",
-                body,
-                change,
-            } = ProviderRequest.parse(sent);
+            // require the account's API and paths, or the host of the address
+            const asked = ProviderRequest.parse(sent);
+            const { url, headers = {}, method: verb = "GET", body, change } = asked;
             const isCovered =
                 account === undefined
                     ? URL.parse(url)?.host === new URL(address).host && verb === "GET"
-                    : account.covers(url);
+                    : account.covers(asked, this.#paths);
             if (!isCovered) {
-                throw BridgeError.of("ADDRESS_INVALID", `address '${url}' is invalid: elsewhere`);
+                throw BridgeError.of(
+                    "ADDRESS_INVALID",
+                    `request '${verb}' '${url}' is invalid: must be inside the collection`,
+                );
             }
 
             // send the request within the limit
@@ -187,14 +194,25 @@ export class Provider {
                     ? PublicFile.fetch(url, request, this.#environment)
                     : account.fetch(request, this.#environment));
                 const { status } = response;
+                const answered = { status, headers: Object.fromEntries(response.headers) };
+
+                // read the body up to the limit, and answer without one over it
+                const text = await RequestBody.text(response, "the answer", ANSWER_BYTES).catch(
+                    (error: unknown) => {
+                        if (Failure.of(error).reason !== "BODY_INVALID") {
+                            throw error;
+                        }
+
+                        return undefined;
+                    },
+                );
                 problems.set(change, problemOf(status));
 
-                return {
-                    status,
-                    headers: Object.fromEntries(response.headers),
-                    body: await response.text(),
-                };
+                return text === undefined
+                    ? { ...answered, body: "", isTooLarge: true }
+                    : { ...answered, body: text };
             } catch (error) {
+                // note the problem
                 const isAway = BridgeError.is(error, "FILE_UNAVAILABLE");
                 problems.set(change, isAway ? "Unreachable" : "Invalid");
                 throw error;
@@ -285,7 +303,11 @@ export class Provider {
                     },
                 ],
                 loans: lent.items
-                    .filter(({ object }) => object.id === bridge.id)
+                    .filter(
+                        ({ object, scopes: granted }) =>
+                            object.id === bridge.id &&
+                            scopes.every((each) => granted.includes(each)),
+                    )
                     .map((each) => ({
                         loan: loan.reference(each.scope, each.id),
                         title: each.title,
