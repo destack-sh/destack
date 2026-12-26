@@ -62,7 +62,9 @@ function planUpgrade(
         // add a new declaration
         if (previous === undefined) {
             const step = { action: "create", target: key(declaration), risk: "safe" } as const;
-            plans.push(() => ({ steps: [{ ...step, detail: `add ${declaration.kind}` }] }));
+            plans.push(() => ({
+                steps: [{ ...step, detail: `add ${declaration.kind} '${declaration.name}'` }],
+            }));
         }
         // compare a kept declaration its kind compares
         else if (comparison !== undefined) {
@@ -73,7 +75,7 @@ function planUpgrade(
     // remove declarations without terms, then plan the terms
     for (const [target, previous] of remaining) {
         if (previous.vocabulary === undefined) {
-            const detail = `remove ${previous.kind}: earlier releases still serve it`;
+            const detail = `remove ${previous.kind} '${previous.name}': earlier releases still serve it`;
             const step = {
                 action: "delete",
                 target,
