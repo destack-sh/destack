@@ -14,6 +14,7 @@ import {
     template,
     templated,
 } from "@destack/object";
+import { connection, integration } from "@destack/connection/object";
 import { letter } from "./letter.ts";
 import { person } from "./person.ts";
 import { session } from "./session.ts";
@@ -100,6 +101,8 @@ export const wiki = defineView({
         property,
         revision,
         accessRequest,
+        connection,
+        integration,
     ],
     component: () => import("./root.tsx"),
     keybindings: [

@@ -651,6 +651,12 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Recolher {$p0}"
         },
+        "19r64qhrveqv1": {
+            "source": "Not used",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Não usada"
+        },
         "19sgbkzj5oj1n": {
             "source": "Space between",
             "context": "label",
@@ -2835,7 +2841,7 @@
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/view-state/view-state.tsx"],
+            "locations": ["src/connection/connection.tsx", "src/view-state/view-state.tsx"],
             "translation": "Iniciar sessão"
         },
         "2575t1621vcn0": {
@@ -3969,6 +3975,12 @@
             "locations": ["src/value-field/bezier.tsx", "src/value-field/repeat.tsx"],
             "translation": "Personalizada"
         },
+        "2k0mm4a5enyf3": {
+            "source": "Not signed in",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Sessão não iniciada"
+        },
         "2k2ztvksi8sdm": {
             "source": "Remove all",
             "context": "action",
@@ -4791,6 +4803,11 @@
             "source": "No more events until {$p0}",
             "locations": ["src/event-calendar/month.tsx"],
             "translation": "Sem mais eventos até {$p0}"
+        },
+        "2v366v96gpoqg": {
+            "source": "{$apps} in {$space}",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "{$apps} em {$space}"
         },
         "2v36gcas6foeu": {
             "source": "orange",
@@ -6127,6 +6144,12 @@
             "locations": ["src/timeline/row.tsx"],
             "translation": "Mover {$p0}"
         },
+        "3dozig0ghm98h": {
+            "source": "Not responding. Retrying…",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Não responde. A tentar novamente…"
+        },
         "3dro5anonr7xk": {
             "source": "Hidden columns",
             "context": "title",
@@ -7205,7 +7228,11 @@
         "3soo5h4y214wt": {
             "source": "More actions",
             "context": "label",
-            "locations": ["src/action/action-bar.tsx", "src/action/action-menu.tsx"],
+            "locations": [
+                "src/action/action-bar.tsx",
+                "src/action/action-menu.tsx",
+                "src/connection/connection.tsx"
+            ],
             "translation": "Mais ações"
         },
         "3ssnk9lw8it9j": {
@@ -7536,6 +7563,11 @@
             "context": "action",
             "locations": ["src/text/media.tsx"],
             "translation": "Centralizar"
+        },
+        "43r22scm68ti": {
+            "source": "Not used in {$space}",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Não usada em {$space}"
         },
         "45v44gudp4gs": {
             "source": "Timeline",
@@ -7908,6 +7940,12 @@
             "context": "label",
             "locations": ["src/object-presence/object-presence.tsx"],
             "translation": "Ausente"
+        },
+        "9zna879mhjpf": {
+            "source": "Signed out",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Sessão terminada"
         },
         "a0l4ue52c7rb": {
             "source": "Press Space to pick up an item. Use the arrow keys to move it, Space to drop it and Escape to cancel.",
@@ -8732,6 +8770,12 @@
             "context": "option",
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Lista de tarefas"
+        },
+        "lyiwi59n3dx4": {
+            "source": "Connections",
+            "context": "title",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Ligações"
         },
         "m2hjagjh42ne": {
             "source": "Panes",
@@ -9733,6 +9777,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "Adicionar objeto"
+        },
+        "y8sc0qjj3j9v": {
+            "source": "Sign-in failed",
+            "context": "label",
+            "locations": ["src/connection/connection.tsx"],
+            "translation": "Falha ao iniciar sessão"
         },
         "ycaer1nw60od": {
             "source": "Pin to the bottom",
