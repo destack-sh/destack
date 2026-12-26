@@ -6987,17 +6987,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     return [];
                 }
 
-                // attach by the host's read or grant permission, else the trait's
+                // attach by the host's permission of the same name, else its read, grant or trait's one
                 const options: unknown = "trait" in on ? host.declared[on.trait] : undefined;
+                const add = attachment.parent?.add;
+                const declared = ObjectPermissions.expressions(host.declared.permissions ?? []);
                 const by =
-                    on.by === "read"
-                        ? host.reading?.name
-                        : on.by === "grant"
-                          ? (host.policy.definition.grantedBy ?? undefined)
-                          : TraitPermission.of(options);
+                    add !== undefined && Object.hasOwn(declared, add)
+                        ? add
+                        : on.by === "read"
+                          ? host.reading?.name
+                          : on.by === "grant"
+                            ? (host.policy.definition.grantedBy ?? undefined)
+                            : TraitPermission.of(options);
                 if (by === undefined) {
                     throw new TypeError(
-                        `cannot attach '${attachment.name}' to '${host.name}': it lacks a permission to attach by`,
+                        `object '${host.name}' takes '${attachment.plural}' by its trait '${"trait" in on ? on.trait : ""}', so it must declare a permission for them, such as 'read'`,
                     );
                 }
 
