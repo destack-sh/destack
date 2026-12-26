@@ -7,6 +7,8 @@ import { Failure } from "@destack/error";
 import { OriginPath, PackageModule, Sandbox, PackageVersion } from "@destack/package";
 import { ObjectReference, Scope } from "@destack/sync";
 import { nth, present, schema } from "@destack/schema";
+import { eq } from "@destack/db";
+import { installation } from "@destack/installation/object";
 import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
 import {
@@ -725,6 +727,56 @@ test("serve a view's modules and assets", async () => {
         revalidated: 304,
     });
 });
+test("sign a visitor in to a checkout's view", async () => {
+    // install a greeting open to anyone
+    const { crypto } = testHost();
+    const greeting = await TestViewBuild.of(
+        GREETING,
+        {
+            greeting: {
+                entrypoint: "browser/greeting.js",
+                stylesheets: [],
+                sandbox: {},
+                routes: [],
+                panels: [],
+                actions: [],
+                opens: [],
+                categories: ["main"],
+                audience: "anyone" as const,
+                packages: [],
+                render: { mode: "client", module: "browser/greeting-module.js" },
+            },
+        },
+        {},
+        crypto,
+    );
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { id } = await install(opened, greeting, "greeting");
+    const { origin } = await openPage(
+        opened,
+        ViewAddress.of({ space: opened.address, installation: "greeting", path: "/" }),
+    );
+    const load = async () => {
+        const headers = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" };
+        const answer = await computer.computer.fetch(new Request(`${origin}/`, { headers }));
+
+        return answer.status;
+    };
+    const released = await load();
+
+    // run it from a checkout
+    const { database } = await computer.computer.machine.space(spaceId);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(installation.table)
+                .set({ source: { kind: "checkout", directory: "./greeting" } })
+                .where(eq(installation.table.id, id)),
+    );
+    expect({ released, checkout: await load() }).toEqual({ released: 200, checkout: 303 });
+});
+
 test("serve development scenario pages", async () => {
     // install a development build with a scenario page and a build without one
     const { crypto } = testHost();

@@ -2095,9 +2095,13 @@ export class Origin {
             path = read.path;
         }
 
+        // open a checkout's view to a person alone, as its files
+        const isCheckout = found.source.kind === "checkout";
+
         return this.#document(opened, {
             name,
             ...view,
+            audience: isCheckout ? "person" : view.audience,
             module: view.render.mode === "client" ? view.render.module : null,
             path,
         });
@@ -2228,8 +2232,8 @@ export class Origin {
         if (request.headers.get("accept") === "application/json") {
             if (isLive || shown.module === null) {
                 throw MachineError.of(
-                    "VIEW_NOT_FOUND",
-                    `page of view '${name}' of '${found.name}' not found: only a built view has one`,
+                    "MOUNT_BLOCKED",
+                    `cannot mount view '${name}' of '${found.name}': only a built view has a module`,
                 );
             }
             const home = await Installation.requireServed(this.#space.database, {
