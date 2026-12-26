@@ -513,7 +513,7 @@ export class CompilerWorker implements AsyncDisposable {
             opened.packageJson,
             compiled.outputs,
             opened.primary.tree,
-            opened.primary.engine,
+            BuildEngine.resolver(options.engine, this.environment.files, options.versions),
             destack,
         );
         const described = DeclarationGraph.describe(
@@ -1056,7 +1056,7 @@ export class CompilerWorker implements AsyncDisposable {
         packageJson: PackageJson,
         outputs: ReadonlyMap<string, Pick<OutputBuild, "destack" | "npm">>,
         tree: BuildTree,
-        engine: ReadonlyMap<string, string>,
+        engine: Resolver,
         destack: string,
     ): Record<string, string> {
         // take the imports of every output but the prerender one, which never ships
@@ -1079,7 +1079,7 @@ export class CompilerWorker implements AsyncDisposable {
             range === undefined
                 ? []
                 : [...imported]
-                      .filter((name) => engine.has(name))
+                      .filter((name) => engine.packages.has(name))
                       .map((name) => [name, range] as const);
 
         // add the fixture apps the scenario page imports
@@ -1095,11 +1095,11 @@ export class CompilerWorker implements AsyncDisposable {
             );
         }
 
-        // require the building engine or later
+        // require each engine package at the version built with or later
         const required = [...engined, ...declared, ...fixtures].map(([name, spec]) => {
-            const isEngined = range !== undefined && engine.has(name);
+            const isEngined = range !== undefined && engine.packages.has(name);
 
-            return [name, isEngined ? Version.narrow(spec, destack) : spec] as const;
+            return [name, isEngined ? Version.narrow(spec, engine.version(name)) : spec] as const;
         });
 
         return Object.fromEntries(required);

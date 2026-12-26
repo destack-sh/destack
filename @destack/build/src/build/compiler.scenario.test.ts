@@ -13,7 +13,7 @@ import {
     isNoteModule,
     type NoteModule,
 } from "../../tests/fixture/fixture.ts";
-import { present, Version } from "@destack/schema";
+import { present } from "@destack/schema";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
@@ -1138,7 +1138,7 @@ test("require the engine that builds a package", async () => {
         await files.writeTextFile(join(directory, path), text);
     }
 
-    // build it on a later engine
+    // build it on a later engine, whose packages have versions of their own
     await using store = await LocalBuildStore.temporary(environment);
     await using builder = await Compiler.start(directory, {
         store,
@@ -1148,15 +1148,15 @@ test("require the engine that builds a package", async () => {
         directory,
         dependencies: {},
         links: {},
-        engine: await testEngine(),
+        engine: { ...(await testEngine()), versions: { "@destack/schema": "2026.12.5" } },
         mode: "release",
         outputs: { bun: { kind: "module", runtime: "bun" } },
     };
     const { build: built } = await builder.build(options);
 
-    // require the building engine or later
+    // require each package at the version built with or later
     const { destack, requires } = built.manifest;
-    expect(requires).toEqual({ "@destack/schema": `>=${Version.release(destack)}` });
+    expect(requires).toEqual({ "@destack/schema": ">=2026.12.5" });
 
     // refuse a range without the building engine
     const older = contents["package.json"]?.replace(">=2026.9.0", "<2026.9.0") ?? "";

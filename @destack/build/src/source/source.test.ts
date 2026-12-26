@@ -55,7 +55,7 @@ test("read a source package at its engine's version", async () => {
     await using simulation = testSimulation();
     const { files } = simulation.environment("test");
     const directory = await writePackage([], files);
-    const engine = { packages: {}, version: "2026.12.2" };
+    const engine = { packages: {}, versions: {}, version: "2026.12.2" };
     const read = await readPackageJson(directory, BuildEngine.resolver(engine, files));
     const asked = await readPackageJson(
         directory,
@@ -93,7 +93,11 @@ test("expand pattern exports", async () => {
             directory,
             runtime: "bun",
             tree: {},
-            engine: { packages: { "@destack/package": "/engine/package" }, version: "2026.12.0" },
+            engine: {
+                packages: { "@destack/package": "/engine/package" },
+                versions: {},
+                version: "2026.12.0",
+            },
         },
         environment,
         program,
