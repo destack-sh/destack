@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadTransforms } from "@destack/build/local";
+import type { Environment } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
 import {
     type AfterTransform,
@@ -9,7 +10,7 @@ import {
     registerAfterTransform,
 } from "@destack/package/bun";
 import { Resolver } from "@destack/package/resolver";
-import { Digest } from "@destack/schema";
+import { Digest, present } from "@destack/schema";
 import { readFont } from "../build/font.ts";
 
 /** Minimal Vite/Rolldown plugin shape consumed by the DOM Bun preload. */
@@ -46,6 +47,48 @@ async function collectPlugins(
         }
         collected.push(resolved);
     }
+}
+
+/** Digest the code of the build extensions and the versions of their compilers. */
+async function digestTransforms(
+    resolver: Resolver,
+    { files, crypto }: Pick<Environment<"files">, "files" | "crypto">,
+): Promise<Digest> {
+    // list this module and those of the extensions
+    const view = fileURLToPath(import.meta.resolve("../build"));
+    const style = dirname(fileURLToPath(import.meta.resolve("@destack/style/build")));
+    const modules = [fileURLToPath(import.meta.url)];
+    for (const directory of [view, style]) {
+        const entries = await files.readDirectory(directory, { recursive: true });
+        const names = entries
+            .map((entry) => entry.name)
+            .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+        modules.push(...names.toSorted().map((name) => join(directory, name)));
+    }
+
+    // list the manifest of each compiler, installed beside the package that runs it
+    const plugin = present(
+        await resolver.directory("@solidjs/vite-plugin", view),
+        "Solid's plugin",
+    );
+    const compiler = present(
+        await resolver.directory("@solidjs/compiler", plugin),
+        "Solid's compiler",
+    );
+    const stylex = present(
+        await resolver.directory("@stylexswc/rs-compiler", style),
+        "the style compiler",
+    );
+    const manifests = [plugin, compiler, stylex].map((directory) =>
+        join(directory, "package.json"),
+    );
+
+    // digest their texts in that order
+    const texts = await Promise.all(
+        [...modules, ...manifests].map((path) => files.readTextFile(path)),
+    );
+
+    return await Digest.of(texts.join("\0"), crypto);
 }
 
 /** Run the package's Solid + StyleX transforms with a content-addressed disk cache. */
@@ -110,9 +153,10 @@ async function registerDomTransforms(): Promise<void> {
         },
     });
 
-    // cache transformed Solid/StyleX modules on disk by mode, source version, path, and content hash
+    // cache transformed Solid/StyleX modules on disk by mode, transforms, source version, path and content
     const cacheDirectory = join(await environment.files.cacheDirectory(), "destack", "dom-modules");
     const cache = new DirectoryTransformCache(cacheDirectory, environment);
+    const transforms = await digestTransforms(resolver, environment);
     const after: AfterTransform = async (code, path) => {
         // skip plain TypeScript files that use neither JSX, StyleX, nor browser import.meta.url assets
         const hasBrowserUrl = !isServer && code.includes("import.meta.url");
@@ -134,7 +178,10 @@ async function registerDomTransforms(): Promise<void> {
         }
 
         // read from disk cache on hit
-        const key = await Digest.of(`v2\0${mode}\0${source}\0${path}\0${code}`, environment.crypto);
+        const key = await Digest.of(
+            [transforms, mode, source, path, code].join("\0"),
+            environment.crypto,
+        );
         const cached = await cache.read(key);
         if (cached !== undefined) {
             return { contents: new TextDecoder().decode(cached), loader: "ts" };
