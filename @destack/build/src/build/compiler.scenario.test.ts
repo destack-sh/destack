@@ -13,7 +13,7 @@ import {
     isNoteModule,
     type NoteModule,
 } from "../../tests/fixture/fixture.ts";
-import { present } from "@destack/schema";
+import { present, Version } from "@destack/schema";
 import { LocalBuildStore } from "../store/local.ts";
 import { Toolchain } from "@destack/check/toolchain";
 
@@ -1104,6 +1104,68 @@ test("retain foreign declarations", async () => {
     expect(await files.readTextFile(join(directory, "build/src/browser.d.ts"))).toBe(
         contents["src/browser.d.ts"],
     );
+});
+
+test("require the engine that builds a package", async () => {
+    // write a package on the engine that imports one of its packages
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.realPath(
+        await files.makeTemporaryDirectory("destack-build-engine-"),
+    );
+    const contents: Record<string, string> = {
+        "bun.lock": JSON.stringify({ lockfileVersion: 1, workspaces: {}, packages: {} }),
+        "destack.json": JSON.stringify({
+            $schema: "https://destack.app/schemas/destack.json",
+            id: "package-01996ab0-0000-7000-8000-000000000014",
+            role: "library",
+            language: "typescript",
+            runtimes: ["bun"],
+        }),
+        "package.json": JSON.stringify({
+            name: "@example/notes",
+            version: "2026.9.0",
+            type: "module",
+            exports: { ".": "./src/index.ts" },
+            engines: { destack: ">=2026.9.0" },
+        }),
+        "src/index.ts":
+            'import { present } from "@destack/schema";\n\n/** The first note. */\nexport const first = present(["note"][0], "a note");\n',
+    };
+    for (const [path, text] of Object.entries(contents)) {
+        await files.mkdir(join(directory, path, ".."), { recursive: true });
+        await files.writeTextFile(join(directory, path), text);
+    }
+
+    // build it on a later engine
+    await using store = await LocalBuildStore.temporary(environment);
+    await using builder = await Compiler.start(directory, {
+        store,
+        toolchain: async () => Toolchain.workspace(),
+    });
+    const options: PackageBuildOptions = {
+        directory,
+        dependencies: {},
+        links: {},
+        engine: await testEngine(),
+        mode: "release",
+        outputs: { bun: { kind: "module", runtime: "bun" } },
+    };
+    const { build: built } = await builder.build(options);
+
+    // require the building engine or later
+    const { destack, requires } = built.manifest;
+    expect(requires).toEqual({ "@destack/schema": `>=${Version.release(destack)}` });
+
+    // refuse a range without the building engine
+    const older = contents["package.json"]?.replace(">=2026.9.0", "<2026.9.0") ?? "";
+    await files.writeTextFile(join(directory, "package.json"), older);
+    expect(await refusal(builder.build(options))).toEqual([
+        "BAD_REQUEST",
+        "MANIFEST_INVALID",
+        `package '@example/notes' is invalid: requires Destack '<2026.9.0', built with '${destack}'`,
+    ]);
 });
 
 test("retain type-only imports", async () => {
