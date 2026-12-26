@@ -1,5 +1,7 @@
-import { TokenResponse } from "../authentication/index.ts";
+import { CODE_PATH, TokenResponse } from "../authentication/index.ts";
 import { eq } from "@destack/db";
+import { MailError } from "@destack/email/error";
+import type { MailTransport } from "@destack/email/transport";
 import { expect, test } from "@destack/test";
 import { client } from "../object/client.ts";
 import { session } from "../object/session.ts";
@@ -104,4 +106,49 @@ test("sign in by mailed code", async () => {
         400,
         { error: "invalid_grant", error_description: "code is invalid: expired" },
     ]);
+});
+
+/** The failure a sign-in answers when its code did not send. */
+const unavailable = (email: string) => ({
+    code: "SERVICE_UNAVAILABLE",
+    domain: "@destack/account",
+    reason: "MAIL_UNAVAILABLE",
+    message: `sign-in mail to '${email}' is unavailable: its provider refused it`,
+});
+
+test("refuse a sign-in code that did not send", async () => {
+    // open a sign-in whose mail provider refuses every message
+    const mail: MailTransport = {
+        send: async () => {
+            throw MailError.of("PROVIDER_UNREACHABLE", "could not reach SES at 'ses.test'");
+        },
+    };
+    await using fixture = await TestAccount.open({ signIn: { mail } });
+    const browser = fixture.browser();
+    const send = async (email: string, type: string) =>
+        await answered(await browser.fetch(CODE_PATH, { email, type }));
+
+    // refuse alike for a known person and an unknown one
+    expect([
+        await send("member@example.com", "sign-in"),
+        await send("nobody@example.com", "sign-in"),
+    ]).toEqual([
+        [503, unavailable("member@example.com")],
+        [503, unavailable("nobody@example.com")],
+    ]);
+
+    // refuse another kind of code alike, before it looks for the person
+    const other = [
+        400,
+        {
+            code: "BAD_REQUEST",
+            domain: "http",
+            message: "code type 'forget-password' is unknown",
+            reason: "BAD_REQUEST",
+        },
+    ];
+    expect([
+        await send("member@example.com", "forget-password"),
+        await send("nobody@example.com", "forget-password"),
+    ]).toEqual([other, other]);
 });
