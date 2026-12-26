@@ -2407,6 +2407,15 @@ test("refuse a tab a notebook after its access is revoked", async () => {
     const before = (await listed.read()).map((each) => each.name);
     await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
 
+    // refuse a read and a write at the home at once, whatever the tab still shows
+    const { id } = travel;
+    const bob = connect(users.bob);
+    const atOnce = [
+        await refusal(bob.notebook.get({ scope: spaceId, id })),
+        await refusal(bob.notebook.update({ spaceId, id, name: "Mine" })),
+    ];
+    await expect.poll(async () => (await listed.read()).length).toBe(0);
+
     // open the notebook for the first time, noting each value until the home refuses it
     const seen: (readonly [string, boolean])[] = [];
     const opened = tab.notebook.get({ scope: spaceId, id: travel.id }).subscribe();
@@ -2421,14 +2430,15 @@ test("refuse a tab a notebook after its access is revoked", async () => {
         })(),
     );
     await opened.close();
-    await expect.poll(async () => (await listed.read()).length).toBe(0);
     await listed.close();
     await tab.$close();
 
-    expect({ before, seen, refused }).toEqual({
+    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", `notebook '${travel.id}' not found`];
+    expect({ before, atOnce, seen, refused }).toEqual({
         before: ["Travel"],
+        atOnce: [hidden, hidden],
         seen: [],
-        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `notebook '${travel.id}' not found`],
+        refused: hidden,
     });
 });
 

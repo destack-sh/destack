@@ -32,7 +32,7 @@ import { ControlLoop } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Package, definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
-import { canonicalize, Identifier, schema, Uuid } from "@destack/schema";
+import { canonicalize, Identifier, nth, schema, Uuid } from "@destack/schema";
 import {
     Scope,
     type Subscription,
@@ -1874,6 +1874,9 @@ test("follow team grants", async () => {
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 });
 
+/** The changes that leave a stream behind the decisions an evaluation keeps, more than four. */
+const BEHIND = 6;
+
 /** The ways to a task that a person gains while connected and loses while away. */
 const WAYS = ["a share", "a team", "a role in the space"] as const;
 
@@ -1925,48 +1928,227 @@ test("start over once from a record of an earlier release", async () => {
     expect([started, device.resets]).toEqual([2, 2]);
 });
 
+test("take a task back that two teams gave in turn", async () => {
+    // read a task through the red team
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const { red, blue } = await openTeams(served, world);
+    const leaveRed = await red.join();
+    const unshareRed = await red.share();
+    await blue.share();
+    await device.follow();
+
+    // move to the blue team while connected, so that the task stays and the red share ends
+    const leaves: (() => Promise<unknown>)[] = [];
+    await device.follow(async () => {
+        leaves.push(await blue.join());
+        await leaveRed();
+        await unshareRed();
+    });
+    const connected = device.has(served.first);
+
+    // go back to the red team while away
+    await nth(leaves, 0)();
+    await red.join();
+    await device.follow();
+    expect([connected, device.has(served.first)]).toEqual([true, false]);
+});
+
+test("show a task shared with a team that a person left and joined again", async () => {
+    // follow as a member of a team without a task
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const { red } = await openTeams(served, world);
+    const leave = await red.join();
+    await device.follow();
+
+    // leave the team while connected, and share a task with it then
+    await device.follow(async () => {
+        await leave();
+        await red.share();
+    });
+    const connected = device.has(served.first);
+
+    // join it again while away
+    await red.join();
+    await device.follow();
+    expect([connected, device.has(served.first)]).toEqual([false, true]);
+});
+
+test.each(["before", "after"])(
+    "take a task back from a slow device, lost %s it fell behind",
+    async (moment) => {
+        // connect two devices of a person who sees a task through a team
+        const world = testSimulation().environment("test");
+        const served = await serveTasks(world);
+        const stopping = new AbortController();
+        onTestFinished(() => stopping.abort());
+        const { red } = await openTeams(served, world);
+        const leave = await red.join();
+        await red.share();
+        const [slow, fast] = [new TaskDevice(served.store), new TaskDevice(served.store)];
+        const [later, sooner] = [slow.open(stopping.signal), fast.open(stopping.signal)];
+        await slow.read(later);
+        await fast.read(sooner);
+
+        // read a task on both at once, so that they share one evaluation
+        const shared = await served.insert("Shared", users.grace);
+        await Promise.all([slow.read(later, shared), fast.read(sooner, shared)]);
+
+        // leave the team before or after the fast device reads on alone
+        if (moment === "before") {
+            await leave();
+        }
+        for (let index = 0; index < BEHIND; index += 1) {
+            await fast.read(sooner, await served.insert(`Later ${index}`, users.grace));
+        }
+        if (moment === "after") {
+            await leave();
+        }
+
+        // read both to the head, the slow one first
+        await slow.read(later);
+        await fast.read(sooner);
+        expect([slow.has(served.first), fast.has(served.first)]).toEqual([false, false]);
+    },
+);
+
+test("start a slow device over once the log dropped its position", async () => {
+    // connect two devices of a person who sees a task through a team, sharing one evaluation
+    const world = testSimulation().environment("test");
+    const served = await serveTasks(world);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const { red } = await openTeams(served, world);
+    const leave = await red.join();
+    await red.share();
+    const [slow, fast] = [new TaskDevice(served.store), new TaskDevice(served.store)];
+    const [later, sooner] = [slow.open(stopping.signal), fast.open(stopping.signal)];
+    await slow.read(later);
+    await fast.read(sooner);
+    const shared = await served.insert("Shared", users.grace);
+    await Promise.all([slow.read(later, shared), fast.read(sooner, shared)]);
+
+    // leave the team, let the fast device read on alone, and drop the log's changes
+    await leave();
+    for (let index = 0; index < BEHIND; index += 1) {
+        await fast.read(sooner, await served.insert(`Later ${index}`, users.grace));
+    }
+    const now = world.clock.now();
+    await served.database.log.compact(now + 1, now);
+
+    // read on with the slow device, which cannot know the access at its position
+    await slow.read(later);
+    expect([slow.has(served.first), slow.resets]).toEqual([false, 2]);
+});
+
+test("take a task back that is lost as the space changes", async () => {
+    // connect a member of a team that sees a task
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    const { red } = await openTeams(served, world);
+    await red.join();
+    await red.share();
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const pages = device.open(stopping.signal);
+    await device.read(pages);
+
+    // take every membership and change the space's row in one step, before the device reads on
+    await served.database.transaction(async (transaction) => {
+        await transaction
+            .delete(accessRelationship)
+            .where(eq(accessRelationship.relation, "member"));
+        await transaction
+            .update(Scope.table)
+            .set({ cappedAt: 1 })
+            .where(eq(Scope.table.scope, spaceId));
+    });
+    await simulation.idle();
+    await device.read(pages);
+    expect(device.has(served.first)).toBe(false);
+});
+
+/** Open two teams of the space, with ways to join each and to share the first task with it. */
+async function openTeams(
+    served: Awaited<ReturnType<typeof serveTasks>>,
+    world: Environment,
+): Promise<Record<"red" | "blue", Awaited<ReturnType<typeof openTeam>>>> {
+    return { red: await openTeam(served, world), blue: await openTeam(served, world) };
+}
+
+/** Open a team of the space, with a way to join it and to share the first task with it. */
+async function openTeam(
+    { database, execute, first }: Awaited<ReturnType<typeof serveTasks>>,
+    world: Environment,
+) {
+    // insert the team
+    const id = Identifier.create("team", world);
+    const owner = principal.user.reference(Scope.universe.id, users.frank);
+    const now = world.clock.now();
+    const values = { id, scope: spaceId, owner, createdAt: now, updatedAt: now };
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(team.table)
+                .values(Table.completeRow(team.table, Table.values(team.table, values))),
+    );
+
+    // relate to it, returning how to end that
+    const group = team.reference(spaceId, id);
+    const joining = principal.user.reference("universe", users.grace);
+    const object = task.reference(spaceId, first);
+
+    return {
+        join: () => relate(execute, world, { object: group, relation: "member", subject: joining }),
+        share: () =>
+            relate(execute, world, {
+                object,
+                relation: "viewer",
+                subject: { ...group, relation: "member" },
+            }),
+    };
+}
+
+/** Create a relationship, returning how to delete it. */
+async function relate(
+    execute: Awaited<ReturnType<typeof serveTasks>>["execute"],
+    world: Environment,
+    input: Omit<RequestInput<typeof relationship, "create">, "requestId">,
+): Promise<() => Promise<unknown>> {
+    const { id } = await execute(users.frank, relationship, "create", {
+        ...input,
+        requestId: RequestId.create(world),
+    });
+
+    return () =>
+        execute(users.frank, relationship, "delete", { id, requestId: RequestId.create(world) });
+}
+
 /** Prepare a way to the first task for a caller, returning how to give it and take it back. */
 async function openWay(
-    { database, execute, first }: Awaited<ReturnType<typeof serveTasks>>,
+    served: Awaited<ReturnType<typeof serveTasks>>,
     world: Environment,
     way: (typeof WAYS)[number],
 ): Promise<() => Promise<() => Promise<unknown>>> {
+    const { database, execute, first } = served;
     const subject = principal.user.reference("universe", users.grace);
-    const object = task.reference(spaceId, first);
-    const relate = async (
-        input: Omit<RequestInput<typeof relationship, "create">, "requestId">,
-    ) => {
-        const { id } = await execute(users.frank, relationship, "create", {
-            ...input,
-            requestId: RequestId.create(world),
-        });
-
-        return () =>
-            execute(users.frank, relationship, "delete", {
-                id,
-                requestId: RequestId.create(world),
-            });
-    };
     // share the task itself
     if (way === "a share") {
-        return () => relate({ object, relation: "viewer", subject });
+        const object = task.reference(spaceId, first);
+
+        return () => relate(execute, world, { object, relation: "viewer", subject });
     }
     // share it with a team that the person joins
     else if (way === "a team") {
-        const id = Identifier.create("team", world);
-        const owner = principal.user.reference(Scope.universe.id, users.frank);
-        const now = world.clock.now();
-        const values = { id, scope: spaceId, owner, createdAt: now, updatedAt: now };
-        await database.transaction(
-            async (transaction) =>
-                await transaction
-                    .insert(team.table)
-                    .values(Table.completeRow(team.table, Table.values(team.table, values))),
-        );
-        const group = team.reference(spaceId, id);
-        await relate({ object, relation: "viewer", subject: { ...group, relation: "member" } });
+        const { join, share } = await openTeam(served, world);
+        await share();
 
-        return () => relate({ object: group, relation: "member", subject });
+        return join;
     }
     // give a role that reads every task of the space
     else {
@@ -1998,6 +2180,8 @@ class TaskDevice {
     readonly #store: ObjectStore;
     /** The identifiers of its tasks. */
     readonly #tasks: Set<string>;
+    /** The pages of an unfinished run. */
+    readonly #staged: Page[] = [];
     /** The position of its last complete page. */
     #after: Page["position"] | undefined;
     /** The access it recorded. */
@@ -2020,11 +2204,36 @@ class TaskDevice {
         return this.#tasks.has(id);
     }
 
-    /** Connect until a task arrives, doing some work once connected. */
-    async follow(work: (() => Promise<void>) | undefined, until: string): Promise<void> {
+    /** Connect until a task arrives, or the head of the log, doing some work once connected. */
+    async follow(work?: () => Promise<unknown>, until?: string): Promise<void> {
         const stopping = new AbortController();
+        const pages = this.open(stopping.signal);
+        await this.read(pages);
+        await work?.();
+        await this.read(pages, until);
+        stopping.abort();
+    }
+
+    /** Read pages until a task is there, or up to the head of the log. */
+    async read(pages: AsyncGenerator<Page>, until?: string): Promise<void> {
+        // wait until the feed read the head
+        const { feed, database } = this.#store;
+        const { sequence } = await database.log.position();
+        await feed.next(sequence - 1, AbortSignal.timeout(REPLICA_MILLISECONDS));
+
+        // take pages, making the stream publish its position
+        const isRead = () =>
+            this.#staged.length === 0 &&
+            (until === undefined ? (this.#after?.sequence ?? 0) >= sequence : this.has(until));
+        do {
+            feed.beat();
+            this.#take(await nextPage(pages));
+        } while (!isRead());
+    }
+
+    /** Open a stream from the recorded position. */
+    open(signal: AbortSignal): AsyncGenerator<Page> {
         const { environment } = this.#store;
-        const { signal } = stopping;
         const context = userContext(users.grace, spaceId, { environment, signal });
         const subscription = {
             ...this.#store.source.durablePublication.subscription({
@@ -2037,22 +2246,22 @@ class TaskDevice {
             ...(this.#after === undefined ? {} : { after: this.#after }),
             ...(this.access === undefined ? {} : { access: this.access }),
         };
-        let pending = work;
-        for await (const page of this.#store.source.relay(subscription, context)) {
-            this.#take(page);
-            if (page.complete) {
-                await pending?.();
-                pending = undefined;
-                if (this.#tasks.has(until)) {
-                    break;
-                }
-            }
-        }
-        stopping.abort();
+
+        return this.#store.source.relay(subscription, context);
     }
 
-    /** Take a page's tasks, its position and its access. */
+    /** Take a page, applying a run of them at its complete one. */
     #take(page: Page): void {
+        this.#staged.push(page);
+        if (page.complete) {
+            for (const staged of this.#staged.splice(0)) {
+                this.#apply(staged);
+            }
+        }
+    }
+
+    /** Apply a page's tasks, its position and its access. */
+    #apply(page: Page): void {
         // start over on a reset
         if (page.reset) {
             this.#tasks.clear();
