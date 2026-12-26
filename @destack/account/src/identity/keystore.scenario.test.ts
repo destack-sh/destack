@@ -208,6 +208,7 @@ test("sign installation requests", async () => {
     });
     const verified = await verifier.authenticate(present(received, "the sent request"), {
         audience: audience,
+        partition: target,
         now: keystore.environment.clock.now(),
     });
     expect([
