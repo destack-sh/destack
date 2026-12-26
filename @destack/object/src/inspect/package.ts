@@ -12,6 +12,12 @@ import {
 } from "@destack/access";
 import { Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
+import { invitation } from "../access/invitation.ts";
+import { relationship } from "../access/relationship.ts";
+import { comment } from "../comment/comment.ts";
+import { revision } from "../history/revision.ts";
+import { ObjectType } from "../object/object.ts";
+import { preview } from "../preview/preview.ts";
 import type { Package, PackageIdentity } from "../declare/package.ts";
 
 /** The address of the oldest caller release a package serves in its release plans. */
@@ -32,13 +38,21 @@ const ASKED_FOR: Record<(typeof DELEGATORS)[number], string> = {
     user: " for each person",
 };
 
+/** The types that attach themselves to the objects of every package. */
+const ATTACHING: readonly ObjectType[] = [comment, invitation, preview, relationship, revision];
+
 /** Describe a package: its objects, mounts and views. */
 export function describePackage(handle: Package & PackageIdentity): PackageDescription {
     // refuse an object type whose members or traits it cannot serve
     const objects = Object.values(handle.objects);
+    const types = objects.filter((object) => object instanceof ObjectType);
+    const attaching = ATTACHING.filter((type) => !types.some((each) => each.same(type)));
     for (const object of objects) {
         try {
-            object.requireValid();
+            // take the attachments a space adds, as it serves the object with them
+            const composed = ObjectType.compose([...types, ...attaching]);
+            const served = composed[types.findIndex((each) => each === object)] ?? object;
+            served.requireValid();
         } catch (error) {
             const { message } = Failure.of(error);
             throw PackageError.of(
