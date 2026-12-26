@@ -73,7 +73,7 @@ export type Distribution = {
 );
 
 /** A signed release repository on disk, as clients download it. */
-export const SignedRepository = {
+export const ReleaseRepository = {
     read: readRepository,
     create: createRepository,
     write: writeMetadata,

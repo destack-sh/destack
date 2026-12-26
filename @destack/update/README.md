@@ -10,7 +10,7 @@ You update an installed distribution, downloading only the changed files, and pu
 1. **Installs**: describe this computer's installation and the feed it follows with an `Install`.
 2. **Updates**: check, download, stage and activate a newer release in an `Updater`.
 3. **Releases**: identify a version for one target with a `Release`, and its files with a `Manifest`.
-4. **Publishing**: sign and write the feed with `SigningKey`, `TrustedRoot` and `SignedRepository`.
+4. **Publishing**: sign and write the feed with `SigningKey`, `TrustedRoot` and `ReleaseRepository`.
 
 For example, this is how you check for a newer release, stage it, and activate it.
 
@@ -243,15 +243,15 @@ export class SigningKey {
 }
 ```
 
-`TrustedRoot` and `SignedRepository` verify and write the feed's metadata.
+`TrustedRoot` and `ReleaseRepository` verify and write the feed's metadata.
 
-| Verb                                                                                   | What it does                                                   |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `TrustedRoot.create(version, roots, keys, expires, environment)`                       | creates an unsigned root over the public keys                  |
-| `TrustedRoot.verify`, `.authenticate`, `.read`                                         | checks a root or a rotation against both quorums, or reads one |
-| `SignedRepository.create(directory, revision, root, keys, distributions, environment)` | publishes releases, toolchains and installers                  |
-| `SignedRepository.renew(directory, revision, root, keys, targets, environment)`        | signs the existing targets again before they lapse             |
-| `SignedRepository.read`, `.write`                                                      | reads and authenticates the feed, or writes new targets        |
+| Verb                                                                                    | What it does                                                   |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `TrustedRoot.create(version, roots, keys, expires, environment)`                        | creates an unsigned root over the public keys                  |
+| `TrustedRoot.verify`, `.authenticate`, `.read`                                          | checks a root or a rotation against both quorums, or reads one |
+| `ReleaseRepository.create(directory, revision, root, keys, distributions, environment)` | publishes releases, toolchains and installers                  |
+| `ReleaseRepository.renew(directory, revision, root, keys, targets, environment)`        | signs the existing targets again before they lapse             |
+| `ReleaseRepository.read`, `.write`                                                      | reads and authenticates the feed, or writes new targets        |
 
 ## Comparison
 

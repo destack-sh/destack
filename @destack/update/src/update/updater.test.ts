@@ -10,7 +10,7 @@ import type { Update } from "./update.ts";
 import type { StagedRelease } from "../install/installer.ts";
 import { parseObject } from "../publish/json.ts";
 import { Release } from "../release/release.ts";
-import { SignedRepository, SigningKey, TrustedRoot } from "../publish/index.ts";
+import { ReleaseRepository, SigningKey, TrustedRoot } from "../publish/index.ts";
 
 /** Native executable filename the fixture release contains. */
 const COMMAND = testHost().host.os === "win32" ? "destack.exe" : "destack";
@@ -250,7 +250,7 @@ test("retain rotated trust", async () => {
     for (const key of [...rootKeys.slice(0, 2), ...replacement.slice(0, 2)]) {
         await key.sign(repository.root);
     }
-    await SignedRepository.create(
+    await ReleaseRepository.create(
         repository.path,
         2,
         repository.root,
@@ -286,7 +286,10 @@ test("retain rotated trust", async () => {
         }),
     );
     await repository.keys.timestamp.sign(timestamp);
-    await repository.environment.files.writeFile(timestampPath, SignedRepository.encode(timestamp));
+    await repository.environment.files.writeFile(
+        timestampPath,
+        ReleaseRepository.encode(timestamp),
+    );
     {
         await using updater = await Updater.open(options);
         await expect(updater.check()).rejects.toThrow("Final timestamp.json is expired");
@@ -298,7 +301,7 @@ test("retain rotated trust", async () => {
         Metadata.fromJSON(MetadataKind.Timestamp, parseObject(firstTimestamp)).signed,
     );
     await repository.keys.timestamp.sign(rollback);
-    await repository.environment.files.writeFile(timestampPath, SignedRepository.encode(rollback));
+    await repository.environment.files.writeFile(timestampPath, ReleaseRepository.encode(rollback));
     {
         await using updater = await Updater.open(options);
         await expect(updater.check()).rejects.toThrow(
@@ -328,7 +331,7 @@ test("preserve the installed release", async () => {
     }
 
     // a signed release with the wrong executable version must leave the installation unchanged
-    await SignedRepository.create(
+    await ReleaseRepository.create(
         repository.path,
         3,
         repository.root,
@@ -362,7 +365,7 @@ test("preserve the installed release", async () => {
         join(source, "Destack/changed"),
         "changed release contents",
     );
-    await SignedRepository.create(
+    await ReleaseRepository.create(
         repository.path,
         4,
         repository.root,
@@ -390,7 +393,7 @@ test("preserve the installed release", async () => {
     }
 
     // refuse a correctly signed dev build in the feed
-    await SignedRepository.create(
+    await ReleaseRepository.create(
         repository.path,
         5,
         repository.root,

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, onTestFinished, refusal, test } from "@des
 import { Install } from "../distribution/index.ts";
 import { checkForUpdates, distribution, restartToUpdate } from "../object/index.ts";
 import updatePackage from "../package.ts";
-import { SignedRepository, type SigningKey } from "../publish/index.ts";
+import { ReleaseRepository, type SigningKey } from "../publish/index.ts";
 import { Release } from "../release/index.ts";
 import { createRootKey, TestUpdate } from "../test/index.ts";
 import { serveUpdate } from "./server.ts";
@@ -42,7 +42,7 @@ test("stage and offer a release", async () => {
     const installed = new Install({
         home,
         repository: repository.options.repository,
-        root: SignedRepository.encode(repository.root).toString(),
+        root: ReleaseRepository.encode(repository.root).toString(),
         running: new Release("2026.9.0", repository.target),
         executable: join(home, "bin", "destack"),
         applications: join(home, "Applications"),

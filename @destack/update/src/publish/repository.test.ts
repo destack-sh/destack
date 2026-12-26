@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SigningKey } from "./key.ts";
 import { TrustedRoot } from "./root.ts";
 import { parseObject } from "./json.ts";
-import { type Distribution, SignedRepository } from "./repository.ts";
+import { type Distribution, ReleaseRepository } from "./repository.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { COMMIT } from "../test/index.ts";
 
@@ -41,7 +41,7 @@ test("renew freshness", async () => {
     try {
         const archive = join(directory, "archive");
         await world.files.writeTextFile(archive, "distribution");
-        await SignedRepository.create(
+        await ReleaseRepository.create(
             directory,
             1,
             root,
@@ -62,7 +62,7 @@ test("renew freshness", async () => {
             await world.files.readFile(join(directory, "metadata/1.targets.json")),
         );
         const renewal = { snapshot: keys.snapshot, timestamp: keys.timestamp };
-        await SignedRepository.renew(directory, 2, root, renewal, original, world);
+        await ReleaseRepository.renew(directory, 2, root, renewal, original, world);
 
         // preserve signatures, version and bytes while advancing freshness versions
         expect(
@@ -90,7 +90,7 @@ test("renew freshness", async () => {
         reference.verify(original);
 
         // authenticate the complete outgoing graph before allowing publication
-        const verified = await SignedRepository.read(directory, root, world);
+        const verified = await ReleaseRepository.read(directory, root, world);
         expect(verified.timestamp.toJSON()).toEqual(timestamp.toJSON());
         expect(verified.snapshot.toJSON()).toEqual(snapshot.toJSON());
         expect(verified.targets.toJSON()).toEqual(JSON.parse(original.toString("utf8")));
@@ -102,12 +102,12 @@ test("renew freshness", async () => {
             signed.signatures,
         );
         await expect(
-            SignedRepository.renew(
+            ReleaseRepository.renew(
                 directory,
                 3,
                 root,
                 renewal,
-                SignedRepository.encode(changed),
+                ReleaseRepository.encode(changed),
                 world,
             ),
         ).rejects.toThrow("targets was signed by 0/1 keys");
@@ -163,7 +163,7 @@ test("publish toolchain blobs", async () => {
     };
     try {
         // publish the toolchain, then refuse a manifest of other files
-        const targets = await SignedRepository.create(
+        const targets = await ReleaseRepository.create(
             join(directory, "feed"),
             1,
             root,
@@ -176,7 +176,7 @@ test("publish toolchain blobs", async () => {
             [],
         );
         const refused = await refusal(
-            SignedRepository.create(
+            ReleaseRepository.create(
                 join(directory, "refused"),
                 1,
                 root,

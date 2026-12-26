@@ -10,7 +10,7 @@ import { testHost } from "@destack/test/host";
 import { Simulation } from "@destack/environment/simulation";
 import type { UpdaterOptions } from "../update/updater.ts";
 import type { Metadata, Root } from "@tufjs/models";
-import { type ReleaseKeys, SignedRepository, SigningKey, TrustedRoot } from "../publish/index.ts";
+import { type ReleaseKeys, ReleaseRepository, SigningKey, TrustedRoot } from "../publish/index.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** The host the fixture command is built on and runs on, as the updater starts it. */
@@ -91,7 +91,7 @@ export class TestUpdate implements AsyncDisposable {
         this.options = {
             directory: join(directory, "installation"),
             repository: this.listener.url,
-            root: SignedRepository.encode(this.root).toString(),
+            root: ReleaseRepository.encode(this.root).toString(),
             target: this.target,
             environment: this.environment,
         };
@@ -177,7 +177,7 @@ export class TestUpdate implements AsyncDisposable {
         const repository = await TestUpdate.create(directory, rootKeys, simulation);
         try {
             await files.copy(join(fixture, "source"), repository.source);
-            await SignedRepository.create(
+            await ReleaseRepository.create(
                 repository.path,
                 1,
                 repository.root,

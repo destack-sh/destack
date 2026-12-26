@@ -4,7 +4,7 @@ import { testHost } from "@destack/test/host";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test, onTestFinished, refusal } from "@destack/test";
 import { createRootKey, TestUpdate } from "../test/index.ts";
-import { SignedRepository, type SigningKey } from "../publish/index.ts";
+import { ReleaseRepository, type SigningKey } from "../publish/index.ts";
 import { Manifest } from "../manifest/manifest.ts";
 import { Install, type InstallEnvironment } from "./distribution.ts";
 import { testSimulation } from "@destack/object/test";
@@ -35,7 +35,7 @@ test("stage a newer release once", async () => {
     const distribution = new Install({
         home,
         repository: repository.options.repository,
-        root: SignedRepository.encode(repository.root).toString(),
+        root: ReleaseRepository.encode(repository.root).toString(),
         running: new Release("2026.9.0", repository.target),
         executable: join(home, "bin", "destack"),
         applications: join(home, "Applications"),
@@ -80,7 +80,7 @@ test("check a toolchain out once", async () => {
     const distribution = new Install({
         home,
         repository: repository.options.repository,
-        root: SignedRepository.encode(repository.root).toString(),
+        root: ReleaseRepository.encode(repository.root).toString(),
         running: new Release("2026.9.0", repository.target),
         executable: join(resources, "destack"),
         applications: join(home, "Applications"),
