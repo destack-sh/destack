@@ -84,8 +84,10 @@ export interface ScenarioOriginOptions {
     readonly compilers: CompilerPool;
     /** The host environment providing files, HTTP server, clock, process, and telemetry. */
     readonly environment: ScenarioEnvironment;
-    /** Whether to build eagerly and reuse warm compiler bundles across rebuilds. */
+    /** Whether to build before the first request, with warm bundles. */
     readonly isOpen?: boolean;
+    /** Whether to reuse warm compiler bundles across rebuilds. */
+    readonly isWarm?: boolean;
     /** Relative scenario files to include in the scenario page, all scenarios when absent. */
     readonly scenarios?: readonly string[];
     /** Report build phases to a watchdog or logger. */
@@ -147,7 +149,7 @@ export class ScenarioOrigin implements AsyncDisposable {
             options.compilers,
             isOpen,
             workspaces,
-            isOpen,
+            isOpen || options.isWarm === true,
             options.scenarios,
             host,
         );
