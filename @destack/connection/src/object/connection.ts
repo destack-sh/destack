@@ -16,7 +16,7 @@ import { ObjectReference } from "@destack/sync";
 import { Credential, Material } from "../credential/credential.ts";
 import { ConnectionKind, ConnectionSpec } from "../declare/connection.ts";
 import { ConnectionProtocol } from "../declare/protocol.ts";
-import { AccountHandle } from "@destack/account/address";
+import { AccountHandle, UniverseOrigin } from "@destack/account/address";
 import { account, space } from "@destack/account/object";
 import {
     bindable,
@@ -345,6 +345,16 @@ export const Connection = {
     /** Read a connection's refresh condition, absent before the first refresh. */
     authorization(row: Pick<Connection, "conditions">): Condition | undefined {
         return row.conditions[AUTHORIZED_CONDITION];
+    },
+
+    /** Write the page that providers return a person to, at the plain host for a local universe. */
+    redirectUri(universe: string): string {
+        const page = new URL(UniverseOrigin.page("connect"), universe);
+        if (page.hostname.endsWith(".localhost")) {
+            page.hostname = "localhost";
+        }
+
+        return page.href;
     },
 
     /** Report whether a person connected it, instead of a package declaring it. */
