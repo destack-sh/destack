@@ -2483,7 +2483,7 @@ export class ObjectSource {
         subscription: Pick<sync.Subscription, "access">,
     ): Promise<{ readonly access: AccessDigest; readonly isResumed: boolean }> {
         // read the access now, and the one the replica recorded
-        const access = await audience.access(this.store.environment.crypto);
+        const access = await audience.access();
         const recorded =
             subscription.access === undefined ? undefined : AccessDigest.parse(subscription.access);
 
@@ -2492,7 +2492,7 @@ export class ObjectSource {
             : { access, isResumed: false };
     }
 
-    /** Mark a completed page with the access deciding its rows, once for each schema. */
+    /** Mark a completed page with the access that decided its rows, once for each access. */
     async *#decidedBy(
         pages: AsyncIterable<sync.Page>,
         access: AccessDigest,
@@ -2500,11 +2500,15 @@ export class ObjectSource {
         // mark completed pages alone, as a replica records its access with them
         let marked: AccessSchema | undefined;
         let decided = access;
-        for await (const page of pages) {
+        let { caller } = access;
+        for await (const { access: deciding = caller, ...page } of pages) {
+            caller = deciding;
             const { schema: declared } = this.store.authorizer;
-            if (page.complete && declared !== marked) {
+            const isChanged = declared !== marked || caller !== decided.caller;
+            if (page.complete && isChanged) {
                 marked = declared;
-                decided = decided.extend(await declared.rules(this.store.environment.crypto));
+                const rules = await declared.rules(this.store.environment.crypto);
+                decided = new AccessDigest(caller, decided.rules).extend(rules);
                 yield { ...page, access: decided.toString() };
             } else {
                 yield page;

@@ -34,7 +34,7 @@ import {
     type LogPosition,
 } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
-import { canonicalize, Digest, type DigestCrypto, present } from "@destack/schema";
+import { canonicalize, Digest, present } from "@destack/schema";
 import { Journal } from "../audit/journal.ts";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
@@ -85,6 +85,8 @@ export class Follower implements Audience {
 
     /** The key of the caller's access inputs. */
     #key: string | undefined;
+    /** The digest of the caller's access. */
+    #digest: Promise<Digest> | undefined;
     /** The earliest time the caller's access changes by itself. */
     #until: number | undefined;
     /** Where the followed objects live. */
@@ -368,7 +370,12 @@ export class Follower implements Audience {
     }
 
     /** Digest what decides the caller's rows: scope, caller, roles, subjects and chain. */
-    async digest(crypto: DigestCrypto): Promise<Digest> {
+    digest(): Promise<Digest> {
+        // answer the digest until the access changes
+        if (this.#digest !== undefined) {
+            return this.#digest;
+        }
+
         // canonicalize the caller's access as the rows are decided by it
         const access = this.#authorization.access;
         const { actors, groups, grants, linkSecrets } = access.context;
@@ -387,14 +394,17 @@ export class Follower implements Audience {
             chain: access.chainKey,
         });
 
-        return await Digest.of(decided, crypto);
+        // digest it once for this access
+        this.#digest = Digest.of(decided, this.#store.environment.crypto);
+
+        return this.#digest;
     }
 
     /** Read the access deciding the caller's rows now: the caller's own and the types' rules. */
-    async access(crypto: DigestCrypto): Promise<AccessDigest> {
-        const rules = await this.#store.authorizer.schema.rules(crypto);
+    async access(): Promise<AccessDigest> {
+        const rules = await this.#store.authorizer.schema.rules(this.#store.environment.crypto);
 
-        return new AccessDigest(await this.digest(crypto), rules);
+        return new AccessDigest(await this.digest(), rules);
     }
 
     /** Decide which rows the caller may list, under a query's permission too. */
@@ -978,6 +988,7 @@ export class Follower implements Audience {
         // authorize again and reset
         this.#authorization = await this.#reauthorize();
         this.#key = undefined;
+        this.#digest = undefined;
         this.#until = this.#authorization.access.until;
         if (this.#storage !== "durable") {
             this.#decided = await this.#store.database.log.position();
