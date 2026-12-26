@@ -1,3 +1,4 @@
+import { OUTAGE_WAIT } from "@destack/environment";
 import { PermissionReference } from "@destack/access";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
@@ -21,6 +22,7 @@ import {
     ViewErroredContext,
     ViewLoadingContext,
 } from "@destack/view";
+import { Timeout } from "@destack/view/primitives/timer";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
@@ -44,6 +46,12 @@ const appear = style.keyframes({
     from: { opacity: 0 },
     to: { opacity: 1 },
 });
+
+/** The failures a page keeps: of its device, and of a module, which Safari imports only once. */
+const RELOADED_REASONS: ReadonlySet<string> = new Set([
+    "DATABASE_UNAVAILABLE",
+    "MODULE_UNREACHABLE",
+]);
 
 /** The styles of a view's states. */
 const styles = style.create({
@@ -87,6 +95,35 @@ export function PageErrored(properties: ViewErroredProperties): JSX.Element {
     return <Errored {...properties} room="page" />;
 }
 
+/** Show the wait for an app whose server gives no answer yet, saying so once it takes long. */
+export function PageWaiting(): JSX.Element {
+    // tell what it waits for before the person gives up
+    const locale = useLocale();
+    const [isLong, setLong] = createSignal(false, { ownedWrite: true });
+    new Timeout().set(() => setLong(true), OUTAGE_WAIT);
+    const described = ViewState.describe("starting");
+
+    return (
+        <Empty
+            status="complete"
+            data-state="starting"
+            role="status"
+            aria-busy="true"
+            xstyle={[styles.page, styles.starting]}
+        >
+            <EmptyHeader>
+                <EmptyMedia>
+                    <Planet isOrbited xstyle={styles.planet} />
+                </EmptyMedia>
+                <EmptyTitle xstyle={text.title}>{locale().render(described.title)}</EmptyTitle>
+                <EmptyDescription>
+                    {locale().render(isLong() ? t`Waiting for Destack…` : described.description)}
+                </EmptyDescription>
+            </EmptyHeader>
+        </Empty>
+    );
+}
+
 /** Show a failure and the way out of it, in a part of the page, all of it, or the whole view. */
 function Errored(
     properties: ViewErroredProperties & {
@@ -99,6 +136,7 @@ function Errored(
     const environment = useEnvironment();
     const actions = useActions();
     const shown = () => ViewState.of(properties.failure);
+    const isBroken = () => shown() === "failed" && !Failure.isTransient(properties.failure);
     const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
@@ -153,9 +191,9 @@ function Errored(
         }
     };
 
-    // draw again, or load the page again once its device failed, which a page starts once
+    // draw again, or load the page again where only a new page recovers
     const retry = () => {
-        if (properties.failure.reason === "DATABASE_UNAVAILABLE") {
+        if (RELOADED_REASONS.has(properties.failure.reason)) {
             navigation.reload();
         } else {
             properties.retry();
@@ -218,7 +256,7 @@ function Errored(
                     <Button onClick={signIn}>
                         {locale().render(t.context("action")`Sign in`)}
                     </Button>
-                ) : shown() === "outdated" ? (
+                ) : shown() === "outdated" || isBroken() ? (
                     <Button
                         onClick={(event) =>
                             void actions.run(reload, event.currentTarget).catch(reportError)
