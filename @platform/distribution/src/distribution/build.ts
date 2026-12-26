@@ -171,6 +171,9 @@ async function bundleDesktop(
     arguments_.push(
         ...(bundle.tauri === undefined ? ["--no-bundle"] : ["--bundles", bundle.tauri]),
     );
+
+    // compile the crates the lockfile lists
+    arguments_.push("--", "--locked");
     await run(
         environment.process.executable,
         arguments_,
