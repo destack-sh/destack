@@ -467,6 +467,7 @@ const styles = style.create({
         borderBottomWidth: { default: null, [media.maxMd]: 0 },
         display: { default: null, [media.maxMd]: "grid" },
         gap: { default: null, [media.maxMd]: space[3] },
+        height: { default: null, [media.maxMd]: "auto" },
         gridTemplateColumns: {
             default: null,
             [media.maxMd]: "minmax(6.5rem, 0.4fr) minmax(0, 1fr)",
@@ -474,5 +475,6 @@ const styles = style.create({
         overflowWrap: { default: null, [media.maxMd]: "anywhere" },
         paddingBlock: { default: null, [media.maxMd]: space[1] },
         paddingInline: { default: null, [media.maxMd]: space[3] },
+        whiteSpace: { default: null, [media.maxMd]: "normal" },
     },
 });

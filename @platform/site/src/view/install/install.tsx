@@ -209,6 +209,7 @@ const styles = style.create({
         margin: 0,
         padding: 0,
         rowGap: "1rem",
+        maxWidth: "100%",
         width: "min(26rem, calc(100vw - 2rem))",
     },
     item: {

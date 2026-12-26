@@ -3,6 +3,7 @@ import { color, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { present } from "@destack/schema";
 import { Button } from "@destack/ui/button";
+import { touchBar } from "@destack/ui/position";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { For } from "@destack/view";
@@ -113,7 +114,7 @@ export function PlansLabel(properties: {
             stacked="personal plans"
             destacked="organisation plans"
         >
-            <span {...style.attrs(styles.controls)}>
+            <span {...style.attrs(styles.controls, touchBar)}>
                 {/* the currency the prices show in, guessed from the reader's region, and its tax */}
                 <span {...style.attrs(styles.currency)}>
                     in

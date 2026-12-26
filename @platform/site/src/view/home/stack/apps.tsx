@@ -3,6 +3,7 @@ import { Markdown } from "@destack/object/markdown";
 import type { TextBlock } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import type { Hue } from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
@@ -361,7 +362,7 @@ export function View(properties: {
                 </AppHeader>
             </div>
 
-            {/* content, scrolled by the body around it as it ignores the pointer */}
+            {/* Content, inert and scrolled by its body */}
             <div {...style.attrs(styles.body)}>
                 <div inert {...style.attrs(styles.content)}>
                     {properties.children}
@@ -487,7 +488,10 @@ const styles = style.create({
     body: {
         flexGrow: 1,
         minHeight: 0,
-        overflowY: "auto",
+        // scroll the page by touch
+        overflowY: { default: "auto", [media.pointerCoarse]: "hidden" },
+        // clip absolute content
+        position: "relative",
         scrollbarWidth: "thin",
     },
     content: {

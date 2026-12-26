@@ -2,6 +2,7 @@ import type { IconName } from "@destack/icon";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { color, font, stroke, weight } from "@destack/theme/tokens.stylex";
+import { touchBar } from "@destack/ui/position";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@destack/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
 import { Icon } from "@destack/ui/icon";
@@ -113,7 +114,7 @@ export function Tally(properties: { currency: Currency }) {
 
     return (
         <div {...style.attrs(lattice.cards)}>
-            <div data-component="Tally" {...style.attrs(lattice.card, styles.window)}>
+            <div data-component="Tally" {...style.attrs(lattice.card, styles.window, touchBar)}>
                 {/* the window's bar: its lights, its title and the team size */}
                 <div {...style.attrs(styles.bar)}>
                     <TrafficLights />

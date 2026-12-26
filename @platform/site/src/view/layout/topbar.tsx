@@ -4,6 +4,7 @@ import { color, font, stroke, weight, swatch } from "@destack/theme/tokens.style
 import * as style from "@destack/style";
 import { Button } from "@destack/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
+import { touchBar } from "@destack/ui/position";
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@destack/ui/sheet";
 import { createEffect, createMemo, createSignal, onCleanup, useActions } from "@destack/view";
 
@@ -59,7 +60,7 @@ export function TopBar(properties: { readonly path: string }) {
                 <div {...style.attrs(styles.band)}>
                     <div {...style.attrs(lattice.span, styles.bar)}>
                         {/* run the bar: the mark, the pages, then the tools */}
-                        <div {...style.attrs(surface.glass, styles.content)}>
+                        <div {...style.attrs(surface.glass, styles.content, touchBar)}>
                             {/* the mark and the wordmark home */}
                             <span {...style.attrs(styles.brand)}>
                                 <a
@@ -87,7 +88,9 @@ export function TopBar(properties: { readonly path: string }) {
 
                             {/* keep the theme, search, the community, the product and the install at the row's end */}
                             <div {...style.attrs(styles.tools)}>
-                                <LookMenu />
+                                <span {...style.attrs(styles.wide)}>
+                                    <LookMenu />
+                                </span>
                                 <SitePalette />
                                 <SocialLink destination={github} />
                                 <SocialLink destination={discord} />
@@ -142,7 +145,7 @@ export function TopBar(properties: { readonly path: string }) {
                     showCloseButton={false}
                     xstyle={styles.menu}
                 >
-                    <div {...style.attrs(styles.menuHeader)}>
+                    <div {...style.attrs(styles.menuHeader, touchBar)}>
                         <a
                             href={home.href}
                             {...style.attrs(styles.menuBrand)}
@@ -150,14 +153,20 @@ export function TopBar(properties: { readonly path: string }) {
                         >
                             Destack
                         </a>
-                        <SheetClose
-                            render={(attributes) => (
-                                <Button isIconOnly {...attributes} variant="ghost" />
-                            )}
-                            aria-label="Close menu"
-                        >
-                            <Icon icon="x" />
-                        </SheetClose>
+                        <span {...style.attrs(styles.menuTools)}>
+                            {/* Theme on phones */}
+                            <span {...style.attrs(styles.narrow)}>
+                                <LookMenu />
+                            </span>
+                            <SheetClose
+                                render={(attributes) => (
+                                    <Button isIconOnly {...attributes} variant="ghost" />
+                                )}
+                                aria-label="Close menu"
+                            >
+                                <Icon icon="x" />
+                            </SheetClose>
+                        </span>
                     </div>
                     <nav
                         aria-label="Site navigation"
@@ -365,7 +374,18 @@ const styles = style.create({
     },
     // show a link only on phones, where the bar has no room for it
     phone: {
-        display: { default: "none", [media.maxLg]: null },
+        display: { default: "none", [media.maxLg]: "flex" },
+    },
+    // show a tool in the bar, or in the menu on phones
+    wide: {
+        display: { default: "contents", [media.maxMd]: "none" },
+    },
+    narrow: {
+        display: { default: "none", [media.maxMd]: "contents" },
+    },
+    menuTools: {
+        display: "flex",
+        gap: "0.25rem",
     },
     // quiet the legal links below the others
     legal: {
@@ -405,6 +425,7 @@ const styles = style.create({
         borderBottomStyle: "solid",
         borderBottomWidth: stroke.border,
         display: "flex",
+        flexShrink: 0,
         height: measure.bar,
         justifyContent: "space-between",
     },
