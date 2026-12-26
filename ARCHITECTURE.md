@@ -6,12 +6,13 @@ The tables below list what each package does, in its own description, and the pr
 
 ## 01 Application
 
-What users interact with: the desktop, the terminal, and any userland apps.
+What users interact with: the desktop, the terminal, any userland apps, and the components they are built from.
 
 | Package                                              | What it does                                                                               | Prior art                      |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------ |
 | [`@destack/desktop`](@destack/desktop)               | Open Destack apps in desktop windows, with banners, a badge, a tray and a command palette. | Tauri                          |
 | [`@destack/cli`](@destack/cli)                       | Use Destack from the terminal: sign in, install packages and work with a space's objects.  | kubectl, gh                    |
+| [`@destack/ui`](@destack/ui)                         | Build views from accessible Solid components styled with StyleX and themed by the person's theme. | shadcn/ui, Radix, Base UI |
 | [`@destack/template-blank`](@destack/template-blank) | Show an empty page with Destack's mark.                                                    | create-vite's vanilla template |
 
 ## 02 Runtime
@@ -64,7 +65,6 @@ What people see and touch.
 | Package                              | What it does                                                                                      | Prior art                 |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------- |
 | [`@destack/theme`](@destack/theme)   | Theme views with a page, an accent and ten hues, solved for contrast in light and dark.           | Radix Themes, shadcn/ui   |
-| [`@destack/ui`](@destack/ui)         | Build views from accessible Solid components styled with StyleX and themed by the person's theme. | shadcn/ui, Radix, Base UI |
 | [`@destack/view`](@destack/view)     | Build a package's views with Solid, reading and changing its space's objects live.                | Solid                     |
 | [`@destack/shader`](@destack/shader) | Draw fragment shader effects in views, colored by the theme.                                      | Paper Shaders             |
 
