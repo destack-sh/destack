@@ -18,6 +18,9 @@ import { argument, plural, t } from "@destack/locale";
 /** The longest machine name, so `<machine>--<handle>` fits one DNS label: see `HANDLE_LENGTH`. */
 const MACHINE_NAME_LENGTH = 37;
 
+/** The machine's name when its computer's name has no character of a label. */
+const DEFAULT_MACHINE_NAME = "computer";
+
 /** The roles a machine serves: hosting spaces, running placed steps, or both. */
 export const MACHINE_ROLES = ["host", "runner"] as const;
 
@@ -41,7 +44,17 @@ const MANAGED_COLUMNS = ["region", "providerCode", "location"] as const;
 export const MACHINE_SIZES = ["small", "medium", "large", "xlarge"] as const;
 
 /** A machine's name within its account: a DNS label with single hyphens inside, other than `xn`. */
-export const MachineName = Label.schema(MACHINE_NAME_LENGTH);
+export const MachineName = Object.assign(Label.schema(MACHINE_NAME_LENGTH), {
+    /** Make a computer's name, such as `Ada's Mac.local`, a machine's name. */
+    slug(name: string): string {
+        return Label.slug(name, MACHINE_NAME_LENGTH) || DEFAULT_MACHINE_NAME;
+    },
+
+    /** Number a name, cut so that both fit. */
+    numbered(name: string, number: number): string {
+        return `${Label.slug(name, MACHINE_NAME_LENGTH - `-${number}`.length)}-${number}`;
+    },
+});
 
 /** A machine's key and the proof that the machine has its private half. */
 const KeyProof = schema.object({
@@ -486,8 +499,7 @@ export const Machine = {
         // number the name past the taken ones within a DNS label
         let name = preferred;
         for (let number = 2; taken.has(name); number++) {
-            const suffix = `-${number}`;
-            name = `${preferred.slice(0, MACHINE_NAME_LENGTH - suffix.length)}${suffix}`;
+            name = MachineName.numbered(preferred, number);
         }
 
         return name;

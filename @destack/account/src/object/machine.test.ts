@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { Machine } from "./machine.ts";
+import { Machine, MachineName } from "./machine.ts";
 
 test("select standing machines by name, role, runtime, and labels", () => {
     // build a fleet with mixed roles, statuses, runtimes, and labels
@@ -62,4 +62,34 @@ test("select standing machines by name, role, runtime, and labels", () => {
         ["mac-mini"],
         ["cf-eu"],
     ]);
+});
+
+test("make computers' names into machine names", () => {
+    // take a short name, one cut at a hyphen, a long one, and one without a character of a label
+    const names = [
+        "Ada's Mac.local",
+        "Build Server of the Design Team, 4 Av East.local",
+        "sat12-bq145_d3cf4cbb-5a1e-4d8b-93f0-0a1b2c3d4e5f.local",
+        "电脑",
+    ].map((given) => MachineName.slug(given));
+    const numbered = names.map((given) => MachineName.numbered(given, 12));
+    expect({
+        names,
+        numbered,
+        refused: [...names, ...numbered].filter((given) => !MachineName.safeParse(given).success),
+    }).toEqual({
+        names: [
+            "ada-s-mac-local",
+            "build-server-of-the-design-team-4-av",
+            "sat12-bq145-d3cf4cbb-5a1e-4d8b-93f0-0",
+            "computer",
+        ],
+        numbered: [
+            "ada-s-mac-local-12",
+            "build-server-of-the-design-team-4-12",
+            "sat12-bq145-d3cf4cbb-5a1e-4d8b-93f-12",
+            "computer-12",
+        ],
+        refused: [],
+    });
 });
