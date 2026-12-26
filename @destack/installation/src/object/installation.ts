@@ -649,10 +649,13 @@ export const ServingReason = schema.enum([
 /** Why a space does not serve an installation. */
 export type ServingReason = schema.Infer<typeof ServingReason>;
 
-/** What a space serves of an installation: a revision, or why it serves none. */
-export type Serving =
-    | { readonly revisionId: Identifier<"installation-revision"> }
-    | { readonly reason: ServingReason; readonly message: string };
+/** What a space serves of an installation. */
+export interface Serving {
+    /** The revision it serves, null while it serves none. */
+    readonly revisionId: Identifier<"installation-revision"> | null;
+    /** Why it does not serve the revision it targets, null while it does. */
+    readonly refusal: { readonly reason: ServingReason; readonly message: string } | null;
+}
 
 /** How an installation's package presents itself: title, icon, color, main view and places. */
 export interface InstallationPresentation {
@@ -958,8 +961,7 @@ export const Installation = {
         const calls = rows.flatMap((row) => {
             // describe what the space serves of it, and skip one it records already
             const outcome = serving.get(row.id);
-            const served =
-                outcome !== undefined && "revisionId" in outcome ? outcome.revisionId : null;
+            const served = outcome?.revisionId ?? null;
             const report = Installation.served(outcome);
             const isRecorded =
                 (row.current?.id ?? null) === served &&
@@ -1042,10 +1044,10 @@ export const Installation = {
     },
 
     /** Describe a serving outcome as the refusal it is, absent for a served or waiting one. */
-    refusal(installed: Pick<Installation, "desired">, outcome: Serving): Error | undefined {
-        return "revisionId" in outcome || outcome.reason === "WaitingForTypes"
+    refusal(installed: Pick<Installation, "desired">, { refusal }: Serving): Error | undefined {
+        return refusal === null || refusal.reason === "WaitingForTypes"
             ? undefined
-            : Installation.blocked(installed, outcome.message);
+            : Installation.blocked(installed, refusal.message);
     },
 
     /** Report whether a space applied and serves the revision an installation targets. */
@@ -1235,16 +1237,16 @@ export const Installation = {
             return {};
         }
         // decide a served one true
-        else if ("revisionId" in outcome) {
+        else if (outcome.refusal === null) {
             return { decision: { status: "true", reason: SYNCED, message: "" } };
         }
         // wait on the installation's types
-        else if (outcome.reason === "WaitingForTypes") {
-            return { decision: { status: "unknown", ...outcome } };
+        else if (outcome.refusal.reason === "WaitingForTypes") {
+            return { decision: { status: "unknown", ...outcome.refusal } };
         }
         // fail a refused one
         else {
-            return { decision: { status: "false", ...outcome } };
+            return { decision: { status: "false", ...outcome.refusal } };
         }
     },
 
