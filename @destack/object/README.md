@@ -2037,20 +2037,21 @@ Point `presentable({ title })` at that field, so every part reads the object's t
 
 Every text a package declares follows the copy conventions of [`@destack/locale`](../locale#copy).
 
-| Text                | Shape                                    | Write                                        |
-| ------------------- | ---------------------------------------- | -------------------------------------------- |
-| package title       | the app's name                           | "Tasks"                                      |
-| package description | what you do with it, verb first          | "Keep notes."                                |
-| type title          | a noun, plural by the count              | "Task", "Tasks"                              |
-| type description    | what the objects are                     | "A piece of work with a state and an owner." |
-| field label         | the field's name                         | "Due date"                                   |
-| field description   | what it stores, where the label needs it | "When the task is due."                      |
-| choice title        | one word, parallel with its siblings     | "Open", "Done"                               |
-| action title        | a verb, then its object where needed     | "Archive", "Move to…"                        |
-| action summary      | the action with its inputs               | "Move 2 issues to Launch"                    |
-| action description  | what it does, in one sentence            | "Close the selected notes."                  |
-| action category     | one noun                                 | "Edit"                                       |
-| layout title        | a noun phrase                            | "Board by state"                             |
+| Text                    | Shape                                               | Write                                        |
+| ----------------------- | --------------------------------------------------- | -------------------------------------------- |
+| package title           | the name of the app, the service or the file format | "Tasks", "Google", "iCalendar"               |
+| app description         | its main objects                                    | "Tasks, projects and campaigns."             |
+| integration description | its name, then its objects                          | "Google integration for events and email."   |
+| type title              | a noun, plural by the count                         | "Task", "Tasks"                              |
+| type description        | what the objects are                                | "A piece of work with a state and an owner." |
+| field label             | the field's name                                    | "Due date"                                   |
+| field description       | what it stores, where the label needs it            | "When the task is due."                      |
+| choice title            | one word, parallel with its siblings                | "Open", "Done"                               |
+| action title            | a verb, then its object where needed                | "Archive", "Move to…"                        |
+| action summary          | the action with its inputs                          | "Move 2 issues to Launch"                    |
+| action description      | what it does, in one sentence                       | "Close the selected notes."                  |
+| action category         | one noun                                            | "Edit"                                       |
+| layout title            | a noun phrase                                       | "Board by state"                             |
 
 ## Comparison
 
