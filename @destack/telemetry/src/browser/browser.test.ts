@@ -174,6 +174,18 @@ test("export page errors and sessions", async () => {
         page,
     );
     try {
+        // report an abort and reject with it, recording and logging neither
+        const error = new DOMException("the client closed", "AbortError");
+        const isLogged = [
+            page.dispatchEvent(new ErrorEvent("error", { error, cancelable: true })),
+            page.dispatchEvent(
+                Object.assign(new Event("unhandledrejection", { cancelable: true }), {
+                    reason: error,
+                }),
+            ),
+        ];
+        expect(isLogged).toEqual([false, false]);
+
         // fail with an uncaught error and with an unhandled rejection
         page.dispatchEvent(new ErrorEvent("error", { error: new TypeError("note is missing") }));
         const thrown = await exported();

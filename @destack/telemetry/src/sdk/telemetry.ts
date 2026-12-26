@@ -37,6 +37,7 @@ import {
     TraceIdGenerator,
     W3C_PROPAGATOR,
 } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { emitException, exceptionAttributes } from "../scope/index.ts";
 import { OtlpSignal } from "../otlp/index.ts";
 import {
@@ -105,12 +106,17 @@ export interface CaptureScope {
     readonly addEventListener: {
         (
             type: "error",
-            listener: (event: { readonly error: unknown; readonly message: string }) => void,
+            listener: (
+                event: Pick<Event, "preventDefault"> & {
+                    readonly error: unknown;
+                    readonly message: string;
+                },
+            ) => void,
             options: { readonly signal: AbortSignal },
         ): void;
         (
             type: "unhandledrejection",
-            listener: (event: { readonly reason: unknown }) => void,
+            listener: (event: Pick<Event, "preventDefault"> & { readonly reason: unknown }) => void,
             options: { readonly signal: AbortSignal },
         ): void;
     };
@@ -242,23 +248,25 @@ export class Telemetry {
 
     /** Record a scope's uncaught errors and unhandled rejections, exporting each at once. */
     captureFailures(scope: CaptureScope): () => void {
-        // record each failure and export it
-        const onError = (event: { readonly error: unknown; readonly message: string }) => {
-            const error: unknown = event.error;
-            this.capture(error ?? event.message);
-            void this.flush().catch(this.report);
-        };
-        const onRejection = (event: { readonly reason: unknown }) => {
-            const reason: unknown = event.reason;
-            this.capture(reason);
-            void this.flush().catch(this.report);
+        // record each failure and export it, silencing an abort
+        const record = (event: Pick<Event, "preventDefault">, failure: unknown) => {
+            if (Failure.isAbort(failure)) {
+                event.preventDefault();
+            } else {
+                this.capture(failure);
+                void this.flush().catch(this.report);
+            }
         };
 
         // listen for failures until the telemetry shuts down
         const listening = new AbortController();
         const { signal } = listening;
-        scope.addEventListener("error", onError, { signal });
-        scope.addEventListener("unhandledrejection", onRejection, { signal });
+        scope.addEventListener("error", (event) => record(event, event.error ?? event.message), {
+            signal,
+        });
+        scope.addEventListener("unhandledrejection", (event) => record(event, event.reason), {
+            signal,
+        });
 
         return () => listening.abort();
     }
