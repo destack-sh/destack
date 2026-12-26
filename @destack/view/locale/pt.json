@@ -345,6 +345,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Claro"
         },
+        "325g248wujmke": {
+            "source": "Space is offline",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "O espaço está offline"
+        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",
@@ -378,6 +384,11 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Teclado"
+        },
+        "3futugq6ad2ov": {
+            "source": "This page opens once the space is back. If the space runs on your computer, turn the computer on.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Esta página abre assim que o espaço voltar. Se o espaço funciona no teu computador, liga o computador."
         },
         "3hn7e5z24b6o1": {
             "source": "This app could not sign you in.",

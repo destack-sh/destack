@@ -72,3 +72,18 @@ test("read the state of a version mismatch", () => {
         "unsupported",
     ]);
 });
+
+test("read the state of an outage", () => {
+    // lose the page's server, the machine of a space, and a service
+    const failures = [
+        refused("SERVICE_UNAVAILABLE", "FETCH_UNAVAILABLE"),
+        refused("SERVICE_UNAVAILABLE", "MACHINE_UNAVAILABLE"),
+        refused("SERVICE_UNAVAILABLE", "SERVER_UNAVAILABLE"),
+    ];
+
+    expect(failures.map((failure) => ViewState.of(failure))).toEqual([
+        "unreachable",
+        "offline",
+        "unavailable",
+    ]);
+});

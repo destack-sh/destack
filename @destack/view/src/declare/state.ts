@@ -15,6 +15,7 @@ export const LOWEST_ASSURANCE = 1;
 export type ViewState =
     | "starting"
     | "unavailable"
+    | "offline"
     | "unreachable"
     | "not-found"
     | "forbidden"
@@ -38,6 +39,10 @@ const STATES: Readonly<
     unavailable: {
         title: t.context("title")`Unavailable`,
         description: t`Destack should be back in a moment.`,
+    },
+    offline: {
+        title: t.context("title")`Space is offline`,
+        description: t`This page opens once the space is back. If the space runs on your computer, turn the computer on.`,
     },
     unreachable: {
         title: t.context("title")`Cannot reach Destack`,
@@ -210,6 +215,10 @@ export const ViewState = {
             failure.reason === "FETCH_UNAVAILABLE"
         ) {
             return "unreachable";
+        }
+        // the machine the space runs on is off
+        else if (failure.reason === "MACHINE_UNAVAILABLE") {
+            return "offline";
         }
         // a service or a precondition waits on something else
         else if (failure.code === "SERVICE_UNAVAILABLE" || failure.code === "PRECONDITION_FAILED") {

@@ -345,6 +345,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Licht"
         },
+        "325g248wujmke": {
+            "source": "Space is offline",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Space is offline"
+        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",
@@ -378,6 +384,11 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Toetsenbord"
+        },
+        "3futugq6ad2ov": {
+            "source": "This page opens once the space is back. If the space runs on your computer, turn the computer on.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Deze pagina opent zodra de space terug is. Draait de space op je computer, zet de computer dan aan."
         },
         "3hn7e5z24b6o1": {
             "source": "This app could not sign you in.",
