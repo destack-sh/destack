@@ -12,6 +12,16 @@ export const notebooksHome = defineScenario({
     when: [{ publish: "notebooks" }],
 });
 
+/** The owner's home with the notes published. */
+export const notesHome = defineScenario({
+    of: Machine,
+    interaction: machineInteraction,
+    name: "notesHome",
+    from: home,
+    parameters: {},
+    when: [{ publish: "notes" }],
+});
+
 /** The owner's home with the starter published. */
 export const starterHome = defineScenario({
     of: Machine,

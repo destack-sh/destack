@@ -270,6 +270,7 @@
         "@destack/universe": "workspace:*",
         "@example/board": "workspace:*",
         "@types/bun": "1.5.0",
+        "playwright": "1.65.1",
       },
     },
     "@destack/cli/tests/fixture/greeter": {
