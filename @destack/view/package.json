@@ -25,6 +25,7 @@
         "./static/bun": "./src/static/bun.ts",
         "./static/failure": "./src/static/failure.ts",
         "./static/host": "./src/static/host.ts",
+        "./static/schedule": "./src/static/schedule.ts",
         "./runtime": "./src/runtime/runtime.ts",
         "./jsx-runtime": "./src/jsx-runtime/index.ts",
         "./jsx-dev-runtime": "./src/jsx-dev-runtime/index.ts",

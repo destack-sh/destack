@@ -8,6 +8,9 @@ import { VIEW_PACKAGE } from "./plugin.ts";
 /** The modules of a package's islands: its own components in `islands/` directories, as Fresh's. */
 const ISLAND_MODULE = /\/islands\/[^/]+\.[jt]sx(?:\?|$)/u;
 
+/** The constant an island module exports to declare when it hydrates. */
+const HYDRATION_EXPORT = "hydration";
+
 /** Wrap each island module's default export as an island where pages render on the server. */
 export function islandPlugin(directory: string): Plugin {
     return {
@@ -66,9 +69,18 @@ export function wrapIsland(
         source.remove(exported.start, declaration.start);
     }
 
-    // export the component's island
+    // export the component's island, with the moment the module declares
+    const isMomentDeclared = parsed.program.body.some(
+        (statement) =>
+            statement.type === "ExportNamedDeclaration" &&
+            statement.declaration?.type === "VariableDeclaration" &&
+            statement.declaration.declarations.some(
+                ({ id }) => id.type === "Identifier" && id.name === HYDRATION_EXPORT,
+            ),
+    );
+    const options = [name, JSON.stringify(module), ...(isMomentDeclared ? [HYDRATION_EXPORT] : [])];
     source.prepend(`import { island } from "${VIEW_PACKAGE}/static";\n`);
-    source.append(`\nexport default island(${name}, ${JSON.stringify(module)});\n`);
+    source.append(`\nexport default island(${options.join(", ")});\n`);
 
     return {
         code: source.toString(),

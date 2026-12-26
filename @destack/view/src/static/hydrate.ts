@@ -14,7 +14,7 @@ import { IconSprite } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
 import { themeOf } from "@destack/theme/declare";
 import { ViewState } from "../declare/state.ts";
-import { type Component, createComponent } from "solid-js";
+import { type Component, createComponent, flush } from "solid-js";
 import { hydrate, type JSX } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
 import { recordVisits } from "../browser/visit.ts";
@@ -22,7 +22,7 @@ import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import type { IslandProperties } from "./island.tsx";
-import { INTERACTIVE_MARK } from "./mark.ts";
+import type { IslandHydrator } from "./schedule.ts";
 import { TELEMETRY_META } from "../declare/render.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -33,48 +33,85 @@ type PageTelemetry = Awaited<ReturnType<typeof startTelemetry>>;
 /** The island components a page's entry loads, by their package-relative module. */
 export type IslandModules = Readonly<Record<string, () => Promise<Component<JsonObject>>>>;
 
-/** Hydrate each island of a static view's page from its module, leaving the rest as HTML. */
-export async function hydrateIslands(
-    view: {
-        readonly name: string;
-        readonly package: PackageVersion;
-        readonly keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
-    },
-    declared: PageDeclarations,
-    islands: IslandModules,
-    environment: Environment<"workers" | BrowserCapability>,
-): Promise<void> {
-    // load every island's component at once, each root with its module and properties
-    const telemetry = await startPageTelemetry(view, environment);
-    const rendered = Environment.instrument(environment, telemetry);
-    const localization = SOURCE_LOCALIZATION;
-    const theme = themeOf(declared.theme);
-    const icons = new IconLibrary(declared.icons);
-    const roots = [...document.querySelectorAll<HTMLElement>("[data-island]")];
-    const loaded = await Promise.all(roots.map((root) => loadIsland(root, islands)));
+/** The view a page shows, as its build writes it. */
+interface PageView {
+    /** The view's name. */
+    readonly name: string;
+    /** The package of the view. */
+    readonly package: PackageVersion;
+    /** The view's keys over each action's own. */
+    readonly keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
+}
 
-    // run the keys of the actions its islands share, the view's over each action's own
-    const closing = new AbortController();
-    const actions = new ActionRegistry({ keys: view.keys, environment: rendered });
-    actions.listen(closing.signal);
+/** The islands of a static page, hydrated from their modules, the rest staying HTML. */
+export class PageIslands implements IslandHydrator {
+    /** The components by their module. */
+    readonly #modules: IslandModules;
+    /** What every island renders with. */
+    readonly #root: Omit<ViewRootProperties, "children" | "mount">;
+    /** The releases of the page's renderings and listeners. */
+    readonly #disposals: (() => void)[];
 
-    // hydrate each root in document order by the id the server rendered it under, its children kept in its slot
-    const disposals = loaded.map(({ root, Island, properties }) =>
-        hydrateIsland(root, Island, properties, {
-            // TODO #Incomplete: follow the site's build for its islands
-            isOutdated: () => false,
-            package: view.package,
-            environment: rendered,
-            actions,
-            localization: () => localization,
-            theme,
-            sprite: new IconSprite(icons, new IconSpriteDocument(document)),
-        }),
-    );
-    performance.mark(INTERACTIVE_MARK);
+    /** Create the islands of a page. */
+    private constructor(
+        modules: IslandModules,
+        root: Omit<ViewRootProperties, "children" | "mount">,
+        disposals: (() => void)[],
+    ) {
+        this.#modules = modules;
+        this.#root = root;
+        this.#disposals = disposals;
+    }
 
-    // follow the page until it goes
-    followPage(view, telemetry, environment, [...disposals, () => closing.abort()]);
+    /** Start a page's telemetry and the keys of the actions its islands share. */
+    static async open(
+        view: PageView,
+        declared: PageDeclarations,
+        modules: IslandModules,
+        environment: Environment<"workers" | BrowserCapability>,
+    ): Promise<PageIslands> {
+        // record through the page's telemetry
+        const telemetry = await startPageTelemetry(view, environment);
+        const rendered = Environment.instrument(environment, telemetry);
+        const localization = SOURCE_LOCALIZATION;
+        const icons = new IconLibrary(declared.icons);
+
+        // run the keys of the actions its islands share, the view's over each action's own
+        const closing = new AbortController();
+        const actions = new ActionRegistry({ keys: view.keys, environment: rendered });
+        actions.listen(closing.signal);
+
+        // follow the page until it goes
+        const disposals = [() => closing.abort()];
+        followPage(view, telemetry, environment, disposals);
+
+        return new PageIslands(
+            modules,
+            {
+                // TODO #Incomplete: follow the site's build for its islands
+                isOutdated: () => false,
+                package: view.package,
+                environment: rendered,
+                actions,
+                localization: () => localization,
+                theme: themeOf(declared.theme),
+                sprite: new IconSprite(icons, new IconSpriteDocument(document)),
+            },
+            disposals,
+        );
+    }
+
+    /** Hydrate some roots in document order, each by the id the server rendered it under. */
+    async hydrate(roots: readonly HTMLElement[]): Promise<void> {
+        // load every component at once, each root with its properties
+        const loaded = await Promise.all(roots.map((root) => loadIsland(root, this.#modules)));
+
+        // claim the served elements of all, keeping their children in their slots
+        for (const { root, Island, properties } of loaded) {
+            this.#disposals.push(hydrateIsland(root, Island, properties, this.#root));
+        }
+        flush();
+    }
 }
 
 /** Load an island root's component and read its properties, its children in its slot. */
@@ -135,6 +172,7 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
     page: Omit<ViewRootProperties, "children" | "mount">,
 ): () => void {
     const telemetry = TelemetryScope.of(page.package, page.environment.telemetry);
+    reopenHydration();
 
     return hydrate(
         () =>
@@ -150,6 +188,15 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
             onError: ViewState.recorder(telemetry, page.isOutdated),
         },
     );
+}
+
+/** Let Solid claim one more root's elements, as it ends the page's hydration after each round. */
+function reopenHydration(): void {
+    const bootstrap: unknown = Reflect.get(globalThis, "_$HY");
+    if (typeof bootstrap !== "object" || bootstrap === null) {
+        throw ViewError.of("ISLAND_INVALID", "page is invalid: missing hydration script");
+    }
+    Reflect.set(bootstrap, "done", false);
 }
 
 /** Read the hydration id the server rendered an island root under. */

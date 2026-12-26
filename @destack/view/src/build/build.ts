@@ -860,11 +860,16 @@ function entryModule(
         return [
             baseline,
             ...stylesheets,
-            `import { BrowserEnvironment, hydrateIslands } from "${VIEW_PACKAGE}/static/browser";`,
+            `import { Display, IslandSchedule } from "${VIEW_PACKAGE}/static/schedule";`,
             PackageModule.import(compilation.package.id),
             ``,
             `const islands = import.meta.glob(${JSON.stringify(ISLAND_MODULES)}, { import: "default" });`,
-            `await hydrateIslands(${page}, ${declared}, islands, BrowserEnvironment.system);`,
+            `const load = async () => {`,
+            `    const { BrowserEnvironment, PageIslands } = await import("${VIEW_PACKAGE}/static/browser");`,
+            ``,
+            `    return await PageIslands.open(${page}, ${declared}, islands, BrowserEnvironment.system);`,
+            `};`,
+            `new IslandSchedule(load, Display.system).start(new AbortController().signal);`,
             ``,
         ].join("\n");
     }

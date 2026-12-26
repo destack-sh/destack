@@ -34,3 +34,19 @@ test("bind island expressions", () => {
         ``,
     ]);
 });
+
+test("pass the declared hydration", () => {
+    expect(
+        wrapIsland(
+            `export const hydration = "visible";\nexport default function Chart() {}`,
+            "chart.tsx",
+            "/src/islands/chart.tsx",
+        ).code.split("\n"),
+    ).toEqual([
+        `import { island } from "@destack/view/static";`,
+        `export const hydration = "visible";`,
+        `function Chart() {}`,
+        `export default island(Chart, "/src/islands/chart.tsx", hydration);`,
+        ``,
+    ]);
+});

@@ -675,6 +675,24 @@ export const site = defineView({
 });
 ```
 
+An island hydrates once the page is idle or a person presses it, or near the screen where it exports `hydration`.
+The browser opens served content that a button names by `popovertarget` or `command`, even before the island hydrates.
+
+```tsx
+import { createSignal } from "@destack/view";
+import type { IslandHydration } from "@destack/view/static";
+
+/** Hydrate near the screen. */
+export const hydration: IslandHydration = "visible";
+
+/** Count presses. */
+export default function Counter() {
+    const [count, setCount] = createSignal(0);
+
+    return <button onClick={() => setCount(count() + 1)}>{count()}</button>;
+}
+```
+
 ### Edit values with a form
 
 `useForm` edits values, checks them with a schema and passes them to `submit`.

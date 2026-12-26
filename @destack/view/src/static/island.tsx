@@ -1,4 +1,5 @@
 import type { JsonValue } from "@destack/schema";
+import type { IslandHydration } from "./schedule.ts";
 import { type Component, createContext, Hydration, NoHydration, useContext } from "solid-js";
 import { isServer, type JSX } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
@@ -45,6 +46,7 @@ export type IslandProperties<Properties> = {
 export function island<Properties extends IslandProperties<Properties>>(
     Island: Component<Properties>,
     module: string,
+    hydration: IslandHydration = "idle",
 ): Component<Properties> {
     return (properties): JSX.Element => {
         // render the component as it is on a page hydrating whole, or as the browser hydrates its root
@@ -73,6 +75,7 @@ export function island<Properties extends IslandProperties<Properties>>(
                 data-island-id={id}
                 data-island-properties={JSON.stringify(data)}
                 data-island-children={hasChildren ? "" : undefined}
+                data-island-hydration={hydration === "idle" ? undefined : hydration}
                 style={{ display: "contents" }}
             >
                 <Hydration id={id}>

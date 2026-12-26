@@ -129,3 +129,63 @@ test("hydrate around server children", async () => {
         warnings: [],
     });
 });
+
+test("hydrate an island after another", async () => {
+    // hydrate the counter, and the disclosure once Solid ended the page's hydration
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const uninstall = installHydration(container);
+    const page = {
+        isOutdated: () => false,
+        package: PAGE_PACKAGE,
+        environment: testBrowser(),
+        actions: new ActionRegistry(),
+        theme: destackTheme,
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+    };
+    const find = (name: string) =>
+        present(
+            container.querySelector<HTMLElement>(`[data-island="/src/islands/${name}.tsx"]`),
+            `the root of ${name}`,
+        );
+    const counter = find("counter");
+    const disclosure = find("disclosure");
+    const served = disclosure.querySelector("button");
+    const disposeCounter = hydrateIsland(counter, Counter, { start: 3 }, page);
+    flush();
+    await wait(10);
+    const disposeDisclosure = hydrateIsland(
+        disclosure,
+        Disclosure,
+        { label: "More", children: islandSlot(disclosure) },
+        page,
+    );
+    flush();
+    await wait(10);
+
+    // press both
+    present(counter.querySelector("button"), "the counter").click();
+    present(served, "the served button").click();
+    flush();
+    const warnings = [...warn.mock.calls];
+    const observed = {
+        isServed: disclosure.querySelector("button") === served,
+        text: container.textContent,
+        warnings,
+    };
+    warn.mockRestore();
+    disposeDisclosure();
+    disposeCounter();
+    uninstall();
+    container.remove();
+
+    // keep the served button, and answer both presses
+    expect(observed).toEqual({
+        isServed: true,
+        text: "StaticCount: 4More: closed",
+        warnings: [],
+    });
+});
