@@ -6,7 +6,7 @@ import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
 import { ResourceId } from "@destack/resource";
 import { join } from "node:path";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFailed, onTestFinished, refusal, test } from "@destack/test";
 import { Caller, CALLER_HEADER, principal } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
@@ -66,6 +66,14 @@ const server = Bun.serve({
 console.log(JSON.stringify({ format: "${WORKLOAD_FORMAT.tag}" }));
 `;
 
+/** Collect the lines the instances write, printed once the test fails. */
+function outputOf(): (spec: InstanceSpec, line: string) => void {
+    const lines: string[] = [];
+    onTestFailed(() => testHost().process.stderr.writeSync(lines.join("")));
+
+    return (spec, line) => lines.push(`${spec.name}: ${line}\n`);
+}
+
 /** Write a fixture build's authored package.json, which a placed tree reads. */
 function authored(
     name: string,
@@ -94,7 +102,7 @@ test("run an instance as a process", async () => {
         workloadTelemetry: { delay: 5000 },
         url: async () => "http://127.0.0.1:7470/installation",
         universe: async () => "https://destack.test",
-        output: () => {},
+        output: outputOf(),
     });
     onTestFinished(() => runtime.close());
 
@@ -430,7 +438,7 @@ async function openRuns() {
         workloadTelemetry: { delay: 5000 },
         url: async () => "http://127.0.0.1:7470/installation",
         universe: async () => "https://destack.test",
-        output: () => {},
+        output: outputOf(),
     });
     onTestFinished(() => runtime.close());
 
@@ -599,7 +607,7 @@ test("deny undeclared hosts", async () => {
         workloadTelemetry: { delay: 5000 },
         url: async () => "http://127.0.0.1:7470/installation",
         universe: async () => "https://destack.test",
-        output: () => {},
+        output: outputOf(),
     });
     onTestFinished(() => runtime.close());
 
@@ -737,7 +745,7 @@ test("call a shared package's export", async () => {
         workloadTelemetry: { delay: 5000 },
         url: async () => "http://127.0.0.1:7470/installation",
         universe: async () => "https://destack.test",
-        output: () => {},
+        output: outputOf(),
     });
     onTestFinished(() => runtime.close());
     const stored = async (name: string, index: number) => {
@@ -856,7 +864,7 @@ test("load native addons on hosts only", async () => {
         workloadTelemetry: { delay: 5000 },
         url: async () => "http://127.0.0.1:7470/installation",
         universe: async () => "https://destack.test",
-        output: () => {},
+        output: outputOf(),
     });
     onTestFinished(() => runtime.close());
     const sandboxed = await refusal(runtime.run(image, "bun/server.js", "describe", [], {}));
