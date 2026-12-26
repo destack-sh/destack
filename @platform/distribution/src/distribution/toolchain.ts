@@ -50,9 +50,12 @@ export async function buildToolchain(
     version: string,
     environment: Environment<"files" | "process">,
 ): Promise<void> {
-    // copy each package into its place's node_modules, the resources' first
+    // lay out each place's node_modules on its own, as neither resolves from the other
     const { files } = environment;
-    const nodeModules = new NodeModules(files, version);
+    const places: Readonly<Record<PackagePlace, NodeModules>> = {
+        resources: new NodeModules(files, version),
+        toolchain: new NodeModules(files, version),
+    };
 
     // refuse a toolchain missing a package the builds need
     const listed = toolchainPackages(target);
@@ -64,11 +67,8 @@ export async function buildToolchain(
         );
     }
 
-    // order the packages, the resources' first
-    const packages = listed.toSorted(
-        (left, right) => Number(left.place === "toolchain") - Number(right.place === "toolchain"),
-    );
-    for (const entry of packages) {
+    // copy each package into its place
+    for (const entry of listed) {
         // locate the package through its chain of dependents
         const [workspace, ...names] = entry.chain;
         let directory = join(root, workspace ?? "");
@@ -79,13 +79,13 @@ export async function buildToolchain(
         const modules = join(directories[entry.place], "node_modules");
 
         // copy the package with its dependencies
-        await nodeModules.copy(name, directory, modules);
+        await places[entry.place].copy(name, directory, modules);
     }
 
     // copy the engine's packages with their dependencies, which apps on the engine import
     const toolchainModules = join(directories.toolchain, "node_modules");
     for (const [name, directory] of engine) {
-        await nodeModules.copy(name, directory, toolchainModules);
+        await places.toolchain.copy(name, directory, toolchainModules);
     }
 
     // bundle the lint rules into one module
@@ -192,12 +192,11 @@ function toolchainPackages(target: Target): readonly ToolchainPackage[] {
             chain: [build, "typescript", `@typescript/typescript-${os}-${cpu}`],
             place: "toolchain",
         },
-        // the bundler and its binding
-        { chain: [build, "rolldown"], place: "resources" },
-        {
-            chain: [build, "rolldown", `@rolldown/binding-${native}`],
-            place: "resources",
-        },
+        // the bundler and its binding, which the executable and the toolchain's packages both load
+        ...(["resources", "toolchain"] as const).flatMap((place) => [
+            { chain: [build, "rolldown"], place },
+            { chain: [build, "rolldown", `@rolldown/binding-${native}`], place },
+        ]),
         // the vite client files
         { chain: [build, "vite"], place: "toolchain" },
         // the CSS transformer
