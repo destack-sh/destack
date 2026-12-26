@@ -1,4 +1,5 @@
 import type { Environment } from "@destack/environment";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type ResourceBinding, ResourceRecord } from "@destack/resource";
 import type { DatabaseConnector, DatabaseSchema } from "../declare/database.ts";
@@ -36,15 +37,18 @@ export const bunSqliteConnector: DatabaseConnector = {
 };
 
 /** Open a provisioned database file, announcing commits to its other writers on its channel. */
-export function openBunSqlite<Models extends Readonly<Record<string, Model>>>(
+export async function openBunSqlite<Models extends Readonly<Record<string, Model>>>(
     resource: Pick<ResourceRecord | ResourceBinding, "reference">,
     tables: DatabaseSchema<Models> | readonly Table[],
     environment: Environment<"files" | "server">,
     images?: Map<string, Promise<Uint8Array>>,
 ): Promise<SqliteDatabase<BunClient, Models>> {
-    const path = fileURLToPath(ResourceRecord.reference(resource));
+    // take the real directory, as every process names the file's channel by its path
+    const referenced = fileURLToPath(ResourceRecord.reference(resource));
+    const directory = await environment.files.realPath(dirname(referenced));
+    const path = join(directory, basename(referenced));
 
-    return connectBunSqlite(path, tables, {
+    return await connectBunSqlite(path, tables, {
         openChannel: (topic) => socketChannel(channelOf(path, topic), environment),
         environment,
         ...(images === undefined ? {} : { images }),
