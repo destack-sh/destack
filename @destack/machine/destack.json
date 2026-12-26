@@ -11,6 +11,7 @@
         "src/cloudflare/runtime/test/partition.ts",
         "src/cloudflare/graph.ts",
         "src/computer/process/test/ready.ts",
+        "src/computer/process/test/slow.ts",
         "src/computer/process/test/exit.ts"
     ],
     "exports": {

@@ -1,17 +1,26 @@
 import { join } from "node:path";
-import { expect, refusal, test } from "@destack/test";
+import { present } from "@destack/schema";
+import { expect, refusal, test, vi } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import machinePackage from "../../package.ts";
+import { TestComputer } from "../test/computer.ts";
 import { LOCK_FILE } from "./endpoint.ts";
 import { MachineProcess, START_LOCK_FILE } from "./process.ts";
 
 /** A machine program that publishes its endpoint and stays up. */
 const READY = join(import.meta.dirname, "test/ready.ts");
 
+/** A machine program that takes longer to serve than its first caller waits. */
+const SLOW = join(import.meta.dirname, "test/slow.ts");
+
 /** A machine program that exits before it serves. */
 const EXIT = join(import.meta.dirname, "test/exit.ts");
 
 /** How long a test machine may take to start, in milliseconds. */
 const START_MILLISECONDS = 5000;
+
+/** How often to look whether a machine migrates, in milliseconds. */
+const POLL_MILLISECONDS = 20;
 
 /** How long the stopping machine holds its lock, in milliseconds. */
 const STOPPING_MILLISECONDS = 1000;
@@ -87,6 +96,56 @@ test("replace in a home made at start", async () => {
 
     child?.kill();
     await files.remove(temporary, { recursive: true });
+});
+
+test("join a machine that starts longer than its caller waits", async () => {
+    // read the record of a machine of this version
+    const opened = await TestComputer.open();
+    const scope = opened.device.id;
+    const [row] = await opened.connect(machinePackage).computer.findMany({ scope });
+    const { version } = import.meta.destack.package;
+    const record = { ...present(row, "the computer"), version };
+
+    // start a slow machine, and stop waiting for it once it migrates
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const directory = await files.makeTemporaryDirectory("process-");
+    const machine = new MachineProcess(directory, environment);
+    vi.spyOn(machine.loopback, "computer").mockImplementation(async () => {
+        // answer as the fixture serves
+        await machine.loopback.read();
+
+        return record;
+    });
+    const start = (signal: AbortSignal) => machine.start(signal, SLOW, process.executable, false);
+    const waiting = new AbortController();
+    const refused = refusal(start(waiting.signal));
+    const starts = join(directory, "started");
+    while (!(await files.exists(starts))) {
+        await clock.sleep(POLL_MILLISECONDS);
+    }
+    waiting.abort();
+    const first = await refused;
+
+    // start again, and read which processes started
+    await start(clock.timeout(START_MILLISECONDS));
+    const started = await files.readTextFile(starts);
+    const { status } = await machine.loopback.probe(clock.now());
+
+    // expect the second start to join the process of the first
+    const dialog =
+        environment.host.os === "darwin" ? ", or macOS asks for access to its keychain" : "";
+    expect({ first, starts: started.trimEnd().split("\n").length, status }).toEqual({
+        first: [
+            "INTERNAL_SERVER_ERROR",
+            "START_BROKEN",
+            `machine is still starting${dialog}: its log '${machine.log}' ends with 'migrating'`,
+        ],
+        starts: 1,
+        status: "up",
+    });
+
+    await files.remove(directory, { recursive: true });
 });
 
 test("start once a stopping machine lets its lock go", async () => {

@@ -64,6 +64,9 @@ const LOG_FILE = "machine.log";
 /** The version of the program this process runs. */
 const VERSION = import.meta.destack.package.version;
 
+/** How a machine's start stands once its caller stops waiting. */
+type StartOutcome = "serving" | "exited" | "starting";
+
 /** The machine process of a state directory: its launch, its loopback and its stop. */
 export class MachineProcess {
     /** The machine's private state directory. */
@@ -143,9 +146,9 @@ export class MachineProcess {
             return current;
         }
 
-        // recheck once the startup lock is ours
+        // recheck once the startup lock is ours, joining a machine that still starts
         await using _startup = await this.#startup(signal);
-        const running = await this.#running(signal);
+        const running = (await this.#running(signal)) ?? (await this.#join(signal));
 
         // reuse a machine of this version
         if (running?.version === VERSION) {
@@ -322,35 +325,65 @@ export class MachineProcess {
                       ...Release.arguments("machine"),
                   ];
 
-        // start the machine, stopping it when its start fails
+        // start the machine, which goes on starting where its caller stops waiting
         const output = { file: this.log };
-        let child: ReturnType<typeof process.spawn> | undefined;
-        try {
-            await this.#listen(signal, this.log, async () => {
-                // spawn it writing its output to its log, independently of the launching terminal
-                const spawned = process.spawn([executable, ...runArguments], {
-                    isDetached: true,
-                    stdin: "ignore",
-                    stdout: output,
-                    stderr: output,
-                    variables,
-                });
-                child = spawned;
-
-                // end the wait once it exits
-                const exited = new AbortController();
-                void spawned.exited.then(
-                    () => exited.abort(),
-                    (error: unknown) => exited.abort(error),
-                );
-
-                return exited.signal;
+        await this.#listen(signal, this.log, async () => {
+            // spawn it writing its output to its log, independently of the launching terminal
+            const spawned = process.spawn([executable, ...runArguments], {
+                isDetached: true,
+                stdin: "ignore",
+                stdout: output,
+                stderr: output,
+                variables,
             });
-        } catch (error) {
-            // kill it, as one waiting on the system's keychain dialog handles no signal
-            child?.kill("SIGKILL");
-            throw error;
+
+            // end the wait once it exits
+            const exited = new AbortController();
+            void spawned.exited.then(
+                () => exited.abort(),
+                (error: unknown) => exited.abort(error),
+            );
+
+            return exited.signal;
+        });
+    }
+
+    /** Wait for a machine that still starts, returning its record, or for one that stops. */
+    async #join(
+        signal: AbortSignal,
+    ): Promise<Awaited<ReturnType<Loopback["computer"]>> | undefined> {
+        // wait until it serves or lets its lock go
+        const waiting = new AbortController();
+        try {
+            const outcome = await this.#hear(signal, async () => {
+                // end the wait for one that serves since the caller looked
+                const ended = new AbortController();
+                if ((await this.#running(signal)) !== undefined) {
+                    ended.abort();
+                }
+                // end the wait once its lock is free
+                else {
+                    const path = join(this.directory, LOCK_FILE);
+                    const locking = { signal: waiting.signal };
+                    void this.environment.files
+                        .lock(path, "exclusive", locking)
+                        .then((lock) => lock.close())
+                        .then(
+                            () => ended.abort(),
+                            (error: unknown) => ended.abort(error),
+                        );
+                }
+
+                return ended.signal;
+            });
+            if (outcome === "starting") {
+                throw await this.#refuse(outcome, this.log, signal.reason);
+            }
+        } finally {
+            waiting.abort();
         }
+
+        return await this.#running(signal);
     }
 
     /**
@@ -367,6 +400,18 @@ export class MachineProcess {
         await this.createDirectory();
         await this.#awaitStop();
 
+        // start it, refusing one that exits or takes longer than its caller waits
+        const outcome = await this.#hear(signal, start);
+        if (outcome !== "serving") {
+            throw await this.#refuse(outcome, log, signal.reason);
+        }
+    }
+
+    /** Hear how a machine's start goes until it serves, it ends or the caller stops waiting. */
+    async #hear(
+        signal: AbortSignal,
+        start: () => Promise<AbortSignal | undefined>,
+    ): Promise<StartOutcome> {
         // listen at the ready socket in the machine's directory
         const { files, server } = this.environment;
         const path = join(this.directory, READY_SOCKET);
@@ -381,19 +426,26 @@ export class MachineProcess {
         });
 
         // start it, then wait for its notification, its exit or the caller's abort
-        const exited = (await start()) ?? new AbortController().signal;
-        const stopping = AbortSignal.any([signal, exited]);
         try {
+            const exited = (await start()) ?? new AbortController().signal;
+            const stopping = AbortSignal.any([signal, exited]);
             await Promise.race([ready.promise, waitAborted(stopping)]);
-            if (!stopping.aborted) {
-                return;
-            }
+
+            return exited.aborted ? "exited" : stopping.aborted ? "starting" : "serving";
         } finally {
             await listener.stop();
             await files.remove(path, { force: true });
         }
+    }
 
+    /** Describe a start that does not serve, with the last line of the machine's log. */
+    async #refuse(
+        outcome: Exclude<StartOutcome, "serving">,
+        log: string | undefined,
+        cause: unknown,
+    ): Promise<Error> {
         // point at the last line the machine logged, or at the caller's output
+        const { files, host } = this.environment;
         const lines =
             log !== undefined && (await files.exists(log)) ? await files.readTextFile(log) : "";
         const last = lines.trimEnd().split("\n").at(-1) ?? "";
@@ -401,18 +453,14 @@ export class MachineProcess {
             log === undefined ? "read its lines above" : `its log '${log}' ends with '${last}'`;
 
         // name the dialog macOS may show the person meanwhile
-        const dialog =
-            this.environment.host.os === "darwin"
-                ? ", or macOS asks for access to its keychain"
-                : "";
+        const dialog = host.os === "darwin" ? ", or macOS asks for access to its keychain" : "";
 
-        // report a machine that exited or did not answer in time
-        throw MachineError.of(
+        return MachineError.of(
             "START_BROKEN",
-            exited.aborted
+            outcome === "exited"
                 ? `machine exited while starting: ${output}`
-                : `machine did not answer in time${dialog}: ${output}`,
-            { cause: stopping.reason },
+                : `machine is still starting${dialog}: ${output}`,
+            { cause },
         );
     }
 
