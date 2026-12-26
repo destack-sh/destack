@@ -38,8 +38,8 @@ import type { TestTier } from "../config/tier.ts";
 import { Matrix } from "./matrix.ts";
 import { Recording } from "./recording.ts";
 
-/** The milliseconds a step may take: ten times the slowest scenario step, about a second each. */
-export const STEP_LIMIT = 10_000;
+/** The milliseconds a step may take: ten times the slowest one, space.move with three seconds. */
+export const STEP_LIMIT = 30_000;
 
 /** The variable naming a run's baseline, the commit by default. */
 const BASELINE_VARIABLE = "DESTACK_BENCH_BASELINE";
