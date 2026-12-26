@@ -28,19 +28,22 @@ export class Toolchain {
     }
 
     /** Open the engine's resolver: the toolchain's installed engine, else the workspace's. */
-    async engine(files: FileSystem): Promise<Resolver> {
+    async engine(
+        files: FileSystem,
+        versions: Readonly<Record<string, Version>> = {},
+    ): Promise<Resolver> {
         // take the version the toolchain runs its packages at
         const version = this.version ?? import.meta.destack.package.version;
 
         // take the source workspace's engine
         if (this.directory === undefined) {
-            return await Resolver.host(files, version);
+            return await Resolver.host(files, version, versions);
         }
         // take the engine the toolchain installs
         else {
             const installed = await Resolver.installed(join(this.directory, "node_modules"), files);
 
-            return await Resolver.engine(installed, files, version);
+            return await Resolver.engine(installed, files, version, versions);
         }
     }
 
