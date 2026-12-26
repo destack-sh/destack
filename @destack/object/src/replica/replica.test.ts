@@ -18,6 +18,7 @@ import { subjectContext, testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { definePackage, CallError } from "@destack/object";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { Recording } from "@destack/test/scenario";
 import {
     AccessContext,
     accessGrant,
@@ -35,7 +36,14 @@ import {
 import { TestAccess } from "@destack/access/test";
 import { canonicalize, Identifier, nth, present, schema, Uuid } from "@destack/schema";
 import { shapeFollower, STORE_FOLLOWER } from "./follower.ts";
-import { RequestId, Scope, type Page, ReplicaSet, type Subscription } from "@destack/sync";
+import {
+    RequestId,
+    Scope,
+    type Page,
+    ReplicaSet,
+    type Subscription,
+    SyncError,
+} from "@destack/sync";
 import { Feed } from "@destack/sync/dataflow";
 import * as sync from "@destack/sync";
 import {
@@ -670,10 +678,8 @@ test("skip follows at home", async () => {
     await expect.poll(scopes).toEqual([accountId, otherSpaceId]);
 });
 
-test("report and drop refused follows", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
+/** Follow another space's documents from a home, while a document of a machine asks for them. */
+async function followNotes(world: Environment) {
     // store an account and its two spaces at home, and a document of the first space on a machine
     const home = await TestDatabase.create(
         tablesOf({ packages: [{ objects: { document }, tables: [] }], follows: [], tables: [] })
@@ -773,6 +779,24 @@ test("report and drop refused follows", async () => {
         await new ReplicaSet(machine.database).wait(scope, head, controller.signal);
     }
 
+    // ask for the documents no more
+    const drop = () =>
+        machine.database.transaction(
+            async (transaction) =>
+                await transaction
+                    .update(document.table)
+                    .set({ title: "Archived" })
+                    .where(eq(document.table.id, requesting)),
+        );
+
+    return { home, machine, store, take, failures, refusals, closing, controller, drop };
+}
+
+test("report and drop refused follows", async () => {
+    // follow the other space's documents
+    const world = testSimulation().environment("test");
+    const { machine, take, failures, closing, controller, drop } = await followNotes(world);
+
     // refuse the other space's documents at home, reported while a document still asks for them
     const refused = CallError.http("FORBIDDEN", { message: "refused" });
     closing(otherSpaceId).abort(refused);
@@ -785,19 +809,54 @@ test("report and drop refused follows", async () => {
         .toEqual(["refused"]);
 
     // stop asking for them, which drops their replica
-    await machine.database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(document.table)
-                .set({ title: "Archived" })
-                .where(eq(document.table.id, requesting)),
-    );
+    await drop();
     await machine.database.log.waitUntil(
         async () => (await localReplicas(machine.database)) === LOCAL_REPLICAS,
         controller.signal,
     );
     take();
     expect(failures).toEqual(["refused"]);
+});
+
+test("follow a scope once its home learns of it", async () => {
+    // follow the other space's documents
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { home, machine, store, take, failures, refusals, closing, controller } =
+        await followNotes(world);
+
+    // lose the space at its home, which the follow warns of without an exception
+    const refused = SyncError.of("SCOPE_NOT_FOUND", `scope '${otherSpaceId}' not found`);
+    closing(otherSpaceId).abort(refused);
+    const warnings = async () =>
+        (await Recording.read(simulation.telemetry)).logs.filter(
+            (log) =>
+                log.eventName === "destack.replica.failed" &&
+                log.attributes["error.message"] === refused.message,
+        ).length;
+    await expect.poll(warnings).toBe(1);
+
+    // let the home learn of it with a new document, and try again
+    refusals.delete(otherSpaceId);
+    await home.database.transaction(
+        async (transaction) =>
+            await transaction.insert(document.table).values({
+                id: Identifier.create("document", world),
+                scope: otherSpaceId,
+                title: "Later",
+                createdAt: 1,
+                updatedAt: 1,
+            }),
+    );
+    await store.sink.resume(otherSpaceId);
+    const head = await home.database.log.position();
+    await new ReplicaSet(machine.database).wait(otherSpaceId, head, controller.signal);
+    const titles = await machine.database
+        .select({ title: document.table.title })
+        .from(document.table)
+        .where(eq(document.table.scope, otherSpaceId));
+    take();
+    expect({ failures, titles }).toEqual({ failures: [], titles: [{ title: "Later" }] });
 });
 
 test("end waits on dropped shapes", async () => {

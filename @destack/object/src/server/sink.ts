@@ -736,7 +736,12 @@ export class ObjectSink {
                     if (Failure.isRefusal(error)) {
                         this.#refused.set(key, request.subscription);
                     }
-                    throw error;
+
+                    // wait out a scope its home does not know, as it does once it removed the scope
+                    if (!sync.SyncError.is(error, "SCOPE_NOT_FOUND")) {
+                        throw error;
+                    }
+                    await this.#retried(key, request, until, following);
                 }
             } finally {
                 // end the request watch
@@ -781,6 +786,28 @@ export class ObjectSink {
         return database.state.scope.span("destack.replica.request.read", {}, () =>
             database.snapshot().read(replicaRequest).findFirst({ where: { key } }),
         );
+    }
+
+    /** Wait until a request is tried again, or until it is revised or stopped. */
+    async #retried(
+        key: string,
+        request: ReplicaRequest,
+        until: AbortSignal,
+        following: Following,
+    ): Promise<void> {
+        // leave the settling to the store, which refused its waits
+        following.synced();
+
+        // read the request at each change of its row, waiting from before the read to miss none
+        let next: ReplicaRequest | undefined = request;
+        while (!until.aborted && next?.attempts === request.attempts) {
+            const changed = following.changed();
+            next = await this.#read(key);
+            if (next?.attempts === request.attempts) {
+                await Promise.race([changed, waitAborted(until)]);
+            }
+        }
+        this.#refused.delete(key);
     }
 
     /** Watch a followed request: move a reshaped one in place, and revise any other change. */
