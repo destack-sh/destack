@@ -1355,8 +1355,14 @@ test("lease to bound installations", async () => {
     const fixture = await open();
     const id = await createKey(fixture);
     const reference = connection.reference(fixture.scope.id, id);
-    const bridge = principal.installation.reference(fixture.scope.id, "installation-bridge");
-    const other = principal.installation.reference(fixture.scope.id, "installation-other");
+    const bridge = principal.installation.reference(
+        fixture.scope.id,
+        "installation-01996ab0-0000-7000-8000-0000000000b1",
+    );
+    const other = principal.installation.reference(
+        fixture.scope.id,
+        "installation-01996ab0-0000-7000-8000-0000000000b2",
+    );
     const leaseAs = (installation: typeof bridge) =>
         refusal(
             fixture
@@ -1365,7 +1371,7 @@ test("lease to bound installations", async () => {
         );
     const bind = (ids: readonly string[]) => fixture.bind(fixture.scope.id, bridge, ids);
 
-    // refuse before leasing, lease to the bridge alone, and refuse again once reclaimed, hiding the scope from installations not bound
+    // refuse before leasing, lease to the declared bridge alone, and refuse again once reclaimed
     const before = await leaseAs(bridge);
     await bind([id]);
     const leased = [await leaseAs(bridge), await leaseAs(other)];
@@ -1376,5 +1382,20 @@ test("lease to bound installations", async () => {
         before: hidden,
         leased: ["done", hidden],
         reclaimed: hidden,
+    });
+
+    // lease to a granted installation, also once its declarations change, until released
+    const consume = (method: "bindConsumer" | "releaseConsumer") =>
+        fixture.objects.mutate(fixture.context().access(), {
+            id: RequestId.create(fixture.environment),
+            calls: [connection.call(method, { scope: fixture.scope.id, id, consumer: bridge })],
+        });
+    await consume("bindConsumer");
+    await bind([]);
+    const granted = await leaseAs(bridge);
+    await consume("releaseConsumer");
+    expect({ granted, released: await leaseAs(bridge) }).toEqual({
+        granted: "done",
+        released: hidden,
     });
 });

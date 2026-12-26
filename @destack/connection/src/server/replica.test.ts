@@ -294,8 +294,14 @@ test("lease through the primary", async () => {
     const { primary, space, registered } = fixture;
 
     // acquire a client credentials token at the primary and bind the connection to an installation of the space
-    const bound = principal.installation.reference(space.scope.id, "installation-bridge");
-    const other = principal.installation.reference(space.scope.id, "installation-other");
+    const bound = principal.installation.reference(
+        space.scope.id,
+        "installation-01996ab0-0000-7000-8000-0000000000b1",
+    );
+    const other = principal.installation.reference(
+        space.scope.id,
+        "installation-01996ab0-0000-7000-8000-0000000000b2",
+    );
     const reference = await bindAtPrimary(primary, registered, bound);
 
     // lease it from the space to each installation, and create an installation connection in the space

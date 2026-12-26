@@ -1038,7 +1038,7 @@ export class TestConnection {
         return http.fetch(new Request(mount.request, { headers }));
     }
 
-    /** Bind a consumer to exactly some connections of a scope, as the stack's binder installs. */
+    /** Declare an installation bound to exactly some connections, as the stack's binder does. */
     async bind(scope: string, consumer: Subject, ids: readonly string[]): Promise<void> {
         const owner = AccessContext.of(
             Caller.of(principal.user.reference(Scope.universe.id, OWNER)),
@@ -1046,7 +1046,9 @@ export class TestConnection {
         );
         await this.objects.mutate(owner, {
             id: RequestId.create(this.environment),
-            calls: [connection.call("bind", { scope, consumer, ids: [...ids] })],
+            calls: [
+                connection.call("bind", { scope, consumer, packageId: ISSUING.id, ids: [...ids] }),
+            ],
         });
     }
 
@@ -1055,7 +1057,7 @@ export class TestConnection {
         // bind the consuming installation, then lease as it
         const consumer = principal.installation.reference(
             TestConnection.#principal(this.scope).id,
-            "installation-consumer",
+            "installation-01996ab0-0000-7000-8000-0000000000b3",
         );
         await this.bind(reference.scope, consumer, [reference.id]);
 
