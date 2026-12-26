@@ -19,6 +19,7 @@ import {
 } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
+import { releaseFocus } from "../primitives/focus.ts";
 import { Show } from "../solid/flow.ts";
 import {
     type Accessor,
@@ -195,7 +196,11 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                     >
                         {/* Frame on the view's origin */}
                         <iframe
-                            ref={(framing) => frame.attach(framing, closing.signal, log)}
+                            ref={[
+                                (framing: HTMLIFrameElement) =>
+                                    frame.attach(framing, closing.signal, log),
+                                releaseFocus(),
+                            ]}
                             src={shown.location}
                             title={properties.title}
                             allow="clipboard-read; clipboard-write; fullscreen"
