@@ -554,10 +554,11 @@ export class PlatformBuild implements AsyncDisposable {
         return Object.fromEntries(unchanged.filter((each) => each !== undefined));
     }
 
-    /** Derive the version every changed package may take next, after the highest latest release. */
-    static next(latest: ReadonlyMap<string, PackageRelease>, now: number): string {
+    /** Derive the next version of changed packages, after every release and the source. */
+    static next(latest: ReadonlyMap<string, PackageRelease>, source: Version, now: number): string {
         const highest = [...latest.values()]
             .map((each) => each.package.version)
+            .concat(Version.release(source))
             .toSorted((left, right) => Version.compare(right, left))[0];
 
         return Version.after(highest, now);
