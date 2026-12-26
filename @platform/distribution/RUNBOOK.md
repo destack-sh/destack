@@ -7,7 +7,7 @@ Ship Destack: build, sign and publish the desktop, the CLI and the machine as on
 `src/main.ts` runs every distribution command as `<noun> <verb> [arguments]`, which the recipes and the release workflow call.
 
 ```sh
-bun run src/main.ts release prepare              # release: prepare, record
+bun run src/main.ts release prepare              # release: prepare, describe, version, record
 bun run src/main.ts distribution build <target>  # distribution: build, pack, icon, develop, open, install-check
 bun run src/main.ts installer build <name>       # installer: build
 bun run src/main.ts signing sign sign <target>   # signing: sign, credential
@@ -21,13 +21,17 @@ bun run src/main.ts github credential            # github: credential
 `release.yml` releases main once a day when it moved, or now on `bun run release`, as the month's next `vYYYY.M.N`.
 Each step starts after the steps it needs.
 
-1. **Releases**: build the first-party releases.
-2. **Build**: build each platform's distribution from them.
-3. **Sign**: sign the archives, and build the installers.
-4. **Deploy**: deploy production with `@platform/universe`.
-5. **Publish**: publish the archives, installers and feed, once signed and deployed.
-6. **Record**: tag the release, and list the commits since the previous tag in a GitHub Release.
-7. **Verify**: verify the published release and the expiry of its keys.
+1. **Prepare**: number the release, and compare it with the published one.
+2. **Releases**: build the first-party releases.
+3. **Build**: build each platform's distribution from them.
+4. **Sign**: sign the archives, and build the installers.
+5. **Deploy**: deploy production with `@platform/universe`.
+6. **Publish**: publish the archives, installers and feed, once signed and deployed.
+7. **Record**: tag the release, and list the commits since the previous tag in a GitHub Release.
+8. **Verify**: verify the published release and the expiry of its keys.
+
+A release publishes its descriptions as `descriptions.tar.gz`: its declarations, its store connection and its tunnel session.
+`release prepare` compares the next release with them, and refuses one that the published release cannot talk to.
 
 ## Renewal
 

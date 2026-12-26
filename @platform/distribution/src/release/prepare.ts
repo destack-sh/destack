@@ -6,7 +6,9 @@ import { CHECKOUT } from "../distribution/checkout.ts";
 import { readCommit } from "../distribution/distribution.ts";
 import { Installer, PLATFORMS, SIGNERS } from "../distribution/platform.ts";
 import { RepositoryConfiguration } from "../repository/configuration.ts";
+import { DESCRIPTION_PATH } from "../repository/layout.ts";
 import { RepositoryRenewal } from "../repository/renewal.ts";
+import { ReleaseDescription } from "./description.ts";
 
 /** The number of a run of the release workflow, which GitHub counts up from one. */
 const RunNumber = schema
@@ -37,6 +39,14 @@ export async function prepareRelease(environment: Environment<HostCapability>): 
     const commit = await readCommit(CHECKOUT, environment);
     const isBuilding = published === undefined || !published.isBuiltFrom(commit);
     const isPublishingBuild = isPublishing && isBuilding;
+
+    // refuse a release that the published one cannot talk to
+    if (published !== undefined && isBuilding) {
+        const target = published.target(DESCRIPTION_PATH);
+        const description = new ReleaseDescription(published.version);
+        await description.pull(target, configuration, CHECKOUT, environment);
+        await ReleaseDescription.compare(environment);
+    }
 
     // require one signer for the signed platforms, as one job on its runner notarizes them together
     const signed = PLATFORMS.filter(({ signer }) => signer !== undefined);
