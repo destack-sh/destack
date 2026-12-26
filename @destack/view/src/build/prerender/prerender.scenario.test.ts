@@ -270,7 +270,7 @@ test("prerender static pages", async () => {
                 path: "de/404.html",
                 lang: "de",
                 isStandard: true,
-                headings: ["Nicht gefunden"],
+                headings: ["Seite nicht gefunden"],
                 hasPlaceholder: true,
                 stylesheets: [],
                 scripts: [],

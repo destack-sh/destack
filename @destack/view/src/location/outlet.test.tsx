@@ -187,7 +187,7 @@ test("keep the shown route's parameters while the next one loads", async () => {
     });
     await notes.preload();
     const environment = testBrowser();
-    environment.navigation.navigate("https://example.test/folders/drafts");
+    environment.navigation.replace("https://example.test/folders/drafts");
     const { container } = render(() => <ViewContent view={notes} />, { environment });
     const shown = () => container.querySelector("p")?.textContent;
     await expect.poll(shown).toBe("drafts");

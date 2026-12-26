@@ -63,8 +63,8 @@ test("request a refusal on the page in the person's gesture alone", async () => 
     // open the page at a note
     const simulation = testSimulation();
     onTestFinished(() => simulation[Symbol.asyncDispose]());
-    const tab = new BrowserSimulation(simulation).environment("tab");
-    tab.navigation.navigate(`${ROOT}/editor?note=1`);
+    const browser = new BrowserSimulation(simulation, { url: `${ROOT}/editor?note=1` });
+    const tab = browser.environment("tab");
     const authorization = new PageAuthorization(ROOT, "session", tab);
     const refusal = refused("VIEW_GRANT_DENIED", { installation: "tasks" });
 
