@@ -48,6 +48,26 @@ test("read the target release", () => {
     ]);
 });
 
+test("narrow a range to a release or later", () => {
+    const specs = [
+        ">=2026.9.0",
+        "*",
+        "latest",
+        "~2026.12.0",
+        "<2027.1.0",
+        "2026.11.x || 2026.12.x",
+    ];
+
+    expect(specs.map((spec) => Version.narrow(spec, "2026.12.3-dev"))).toEqual([
+        ">=2026.12.3",
+        ">=2026.12.3",
+        ">=2026.12.3",
+        ">=2026.12.0 <2026.13.0-0 >=2026.12.3",
+        "<2027.1.0 >=2026.12.3",
+        ">=2026.11.0 <2026.12.0-0 >=2026.12.3 || >=2026.12.0 <2026.13.0-0 >=2026.12.3",
+    ]);
+});
+
 test("write a month's release by its number", () => {
     expect(Version.at(Date.UTC(2026, 11, 31, 23, 59), 185)).toBe("2026.12.185");
 });
