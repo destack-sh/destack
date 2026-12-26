@@ -10,6 +10,7 @@ import {
     type UniverseLink,
     UniverseOrigin,
 } from "@destack/account/address";
+import { ApprovalRequestEndpoint } from "./approval.ts";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
 import { defineDatabase, defineTable, eq, text } from "@destack/db";
@@ -235,6 +236,8 @@ export class Universe implements AsyncDisposable {
     readonly #verifier: TokenVerifier;
     /** Reads the person a browser session signs in. */
     readonly #authenticator: BetterAuthAuthenticator;
+    /** Answers the approval view's reads and decisions. */
+    readonly #approvals: ApprovalRequestEndpoint;
 
     /** Create a started universe. */
     private constructor(started: {
@@ -268,6 +271,12 @@ export class Universe implements AsyncDisposable {
         this.#send = started.send;
         this.#verifier = started.verifier;
         this.#authenticator = started.authenticator;
+        this.#approvals = new ApprovalRequestEndpoint({
+            origin: started.origin,
+            store: started.store,
+            authenticator: started.authenticator,
+            send: started.send,
+        });
     }
 
     /** Migrate the universe's database to this release, then start its packages over it. */
@@ -624,6 +633,8 @@ export class Universe implements AsyncDisposable {
         const path = UniverseOrigin.path(pathname);
         if (path === "issuer") {
             return this.issuer.fetch(request);
+        } else if (path === "approval") {
+            return this.#approvals.fetch(request);
         } else if (link !== undefined) {
             return this.#open(link, request);
         } else if (object !== undefined) {

@@ -25,6 +25,7 @@
         "@destack/error": "workspace:*",
         "@destack/event": "workspace:*",
         "@destack/identity": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/email": "workspace:*",
         "@destack/mcp": "workspace:*",

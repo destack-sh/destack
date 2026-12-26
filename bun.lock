@@ -1414,6 +1414,7 @@
         "@destack/event": "workspace:*",
         "@destack/finance": "workspace:*",
         "@destack/identity": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/mcp": "workspace:*",
         "@destack/object": "workspace:*",

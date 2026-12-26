@@ -634,8 +634,8 @@ export class TestUniverse implements AsyncDisposable {
     async #approve(url: string, person: TestPerson): Promise<string> {
         // enroll an authenticator the first time, then use the person's own browser, which keeps its sign-in
         const enrolled =
-            this.#authenticators.get(person.id) ?? (await this.#enroll(person, this.#browser()));
-        const browser = this.#browsers.get(person.id) ?? this.#browser();
+            this.#authenticators.get(person.id) ?? (await this.#enroll(person, this.browser()));
+        const browser = this.#browsers.get(person.id) ?? this.browser();
         this.#browsers.set(person.id, browser);
 
         // follow the issuer back to the client, signing in by the mailed and authenticator's codes where asked
@@ -643,7 +643,7 @@ export class TestUniverse implements AsyncDisposable {
             url,
             {
                 email: person.email,
-                code: () => this.#code(),
+                code: () => this.code(),
                 authenticator: () => this.#authenticatorCode(person, enrolled),
             },
             (page) => page.origin !== TEST_ORIGIN,
@@ -655,7 +655,7 @@ export class TestUniverse implements AsyncDisposable {
     /** Enroll a person's authenticator in a browser their code signs in, returning its URI. */
     async #enroll(person: TestPerson, browser: TestBrowser): Promise<string> {
         // sign the browser in by the person's code
-        await browser.signIn(person.email, () => this.#code());
+        await browser.signIn(person.email, () => this.code());
 
         // enable an authenticator and verify the code it showed a step ago
         const enabled = Enrollment.parse(
@@ -671,7 +671,7 @@ export class TestUniverse implements AsyncDisposable {
     }
 
     /** Open a browser on the issuer's pages, reaching the universe over the network. */
-    #browser(): TestBrowser {
+    browser(): TestBrowser {
         return new TestBrowser(
             TEST_UNIVERSE.issuer,
             (request) => this.simulation.network.of(CLIENT_NODE).fetch(request),
@@ -682,7 +682,7 @@ export class TestUniverse implements AsyncDisposable {
     }
 
     /** Read the last code the universe mailed. */
-    async #code(): Promise<string> {
+    async code(): Promise<string> {
         const codes = await this.mail.codes();
 
         return present(codes.at(-1), "a mailed code").otp;
