@@ -1,0 +1,70 @@
+import { ObjectReference } from "@destack/sync";
+import { type Accessor, mapArray, untrack } from "solid-js";
+import { useMount, type ViewMount } from "../page/context.ts";
+import { usePageVisibility } from "../primitives/page-visibility.ts";
+import { createEffect } from "../solid/effect.ts";
+import { type LookupObject, useObjects } from "./lookup.ts";
+import { useActionContext } from "./query.ts";
+import { openTypes } from "./replica.ts";
+
+/**
+ * Mark each unread object a route opens as read, by the method its type presents.
+ *
+ * Each opening marks an object once, so one a person marks unread while it is open stays unread.
+ */
+export function followUnread(objects: Accessor<readonly ObjectReference[]>): void {
+    // follow the opened objects, each until the route leaves it
+    const mounted = useMount();
+    const isVisible = usePageVisibility();
+    const context = useActionContext();
+    const shown = useObjects(objects);
+    const opened = mapArray(
+        shown,
+        (object) => {
+            // decide once the person first sees the page
+            const seen = () => {
+                const isSeen = isVisible();
+
+                return untrack(() => {
+                    const { type, row } = object();
+
+                    return isSeen
+                        ? { type, row, isUnread: type.isUnread(row, context()) }
+                        : undefined;
+                });
+            };
+
+            // leave a scope that cannot open to the route, and a refusal to the replica's log
+            let isDone = false;
+            createEffect(seen, (current) => {
+                if (current !== undefined && !isDone) {
+                    isDone = true;
+                    if (current.isUnread) {
+                        read(untrack(mounted), current).catch(() => undefined);
+                    }
+                }
+            });
+        },
+        { keyed: ({ type, row }) => ObjectReference.key(type.reference(row.scope, row.id)) },
+    );
+    createEffect(opened, () => undefined);
+}
+
+/** Mark an unread object as read, where the person may. */
+async function read(mount: ViewMount, object: LookupObject): Promise<void> {
+    // open the object's scope
+    const { id, scope } = object.row;
+    const reference = object.type.typeReference;
+    const replica = await openTypes(mount, scope, [reference], mount.signal);
+    const type = replica.$type(reference);
+
+    // call the method the type presents, unless the person only reads the object
+    const { unread } = type.presentation;
+    if (unread !== undefined) {
+        const { permission } = type.method(unread.read);
+        const isPermitted = await replica.$check(type, id, permission).read();
+        if (isPermitted) {
+            await replica.$call(type, unread.read, { id });
+        }
+    }
+}

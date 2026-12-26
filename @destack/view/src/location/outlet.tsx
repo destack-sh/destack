@@ -33,6 +33,7 @@ import { useObject, useObjects } from "../scope/lookup.ts";
 import { LayoutCatalog } from "../scope/catalog.ts";
 import { useActionContext } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
+import { followUnread } from "../scope/unread.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The styles of an outlet. */
@@ -116,6 +117,11 @@ export function Outlet<State extends schema.Object>(
             return hosted().filter((object) => ids.has(object.id));
         };
         onBrowser(() => followRoute(found, () => root));
+    }
+
+    // mark the route's objects as read, those of types that say how
+    if (properties.view.objects.some((type) => type.presentation.unread !== undefined)) {
+        onBrowser(() => followUnread(objects));
     }
 
     // keep the path's looked up objects in its entry for the panels
