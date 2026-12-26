@@ -8,8 +8,9 @@ import {
     ObjectTypePool,
     PACKAGE_KIND,
 } from "@destack/object";
-import { NOTIFICATION_KIND } from "@destack/notification/declare";
+import { NOTIFICATION_KIND, NotificationType } from "@destack/notification/declare";
 import { graph, type Kind, PackageVersion } from "@destack/package";
+import { MemoryBuild } from "@destack/package/manifest";
 import { ConnectionKind } from "@destack/connection/declare";
 import { GitStorageKind } from "@destack/git";
 import { MailKind } from "@destack/email/declare";
@@ -66,7 +67,7 @@ const ReleaseLine = schema.object({
 
 test("read the declarations of earlier releases", async () => {
     // read each release's lines
-    const { files } = testHost();
+    const { crypto, files } = testHost();
     const entries = await files.readDirectory(fileURLToPath(RELEASES));
     const releases = entries.filter(({ name }) => name.endsWith(".ndjson.gz"));
     expect(releases).not.toEqual([]);
@@ -79,15 +80,26 @@ test("read the declarations of earlier releases", async () => {
             .split("\n")
             .map((line) => ReleaseLine.parse(JSON.parse(line)));
 
-        // identify the declarations as their build's reader does
-        const declarations = lines.flatMap((line) =>
-            line.declarations.map((each) => ({
-                ...each,
-                description: PackageVersion.identify(each.description, line.package, line.package),
-            })),
+        // read the declarations through a build of each package
+        const read = await Promise.all(
+            lines.map(async (line) => {
+                const build = await MemoryBuild.write(
+                    new Map(),
+                    { package: line.package, role: "library", declarations: line.declarations },
+                    crypto,
+                );
+
+                return [...(await build.declarations()), ...(await build.members())];
+            }),
         );
+        const declarations = read.flat();
         for (const kind of KINDS) {
             kind.select(declarations);
+        }
+
+        // take each notification as a space does
+        for (const { description } of NOTIFICATION_KIND.select(declarations)) {
+            NotificationType.of(description);
         }
 
         // refuse a kind this engine no longer reads
