@@ -71,6 +71,7 @@ async function open() {
     const bucket = await LocalBucket.open(join(directory, "bucket"), "releases", storage);
     onTestFinished(() => bucket[Symbol.asyncDispose]());
     const lost = new Set<string>();
+    const requests: string[] = [];
     const s3 = new S3Server({
         region: "auto",
         environment: storage,
@@ -83,6 +84,8 @@ async function open() {
         fetch: async (request) => {
             const path = new URL(request.url).pathname.slice(1);
             if (path.startsWith("releases")) {
+                requests.push(`${request.method} ${path.replace("releases/", "")}`);
+
                 // confirm the upload of a lost file without storing it
                 const isLost = request.method === "PUT" && lost.has(path.slice("releases/".length));
 
@@ -149,7 +152,7 @@ async function open() {
     const configuration = new RepositoryConfiguration(environment, { root });
     const stored = async () => (await bucket.list()).files.map(({ key }) => key);
 
-    return { directory, environment, configuration, signed, manifest, lost, stored };
+    return { directory, environment, configuration, signed, manifest, lost, requests, stored };
 }
 
 test("publish a toolchain that a person can check out", async () => {
@@ -167,6 +170,25 @@ test("publish a toolchain that a person can check out", async () => {
         ]),
     );
     expect(Object.fromEntries(files)).toEqual(TOOLCHAIN);
+});
+
+test("continue an interrupted upload with the missing blobs alone", async () => {
+    // interrupt a publication by losing one blob
+    const { environment, configuration, signed, manifest, lost, requests } = await open();
+    const { digest } = present(
+        manifest.files.find(({ path }) => path === "lint.js"),
+        "the file",
+    );
+    lost.add(`${BLOBS}${digest}`);
+    await publish(signed, configuration, environment).catch(() => undefined);
+    lost.clear();
+
+    // publish again, asking for no blob one by one
+    requests.length = 0;
+    await publish(signed, configuration, environment);
+    expect(requests.filter((request) => request.includes(BLOBS))).toEqual([
+        `PUT ${BLOBS}${digest}`,
+    ]);
 });
 
 test("refuse a file that nothing references", async () => {

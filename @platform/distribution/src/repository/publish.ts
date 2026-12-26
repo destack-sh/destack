@@ -144,22 +144,20 @@ async function upload(
         revisions.set(path, await bucket.revision(path));
     }
 
-    // upload immutable objects a few at a time, skipping blobs the feed has at their digest
-    const pending = files.filter((file) => !MUTABLE_FILES.includes(file));
+    // upload the immutable objects that the storage lacks, a few at a time
+    const paths = required.size === 0 ? new Set<string>() : await bucket.list();
+    const pending = files.filter((file) => !MUTABLE_FILES.includes(file) && !paths.has(file));
     const uploads: number[] = [];
     const uploader = async (): Promise<void> => {
         for (let path = pending.shift(); path !== undefined; path = pending.shift()) {
-            const isStored = path.startsWith(BLOBS) && (await bucket.revision(path)) !== undefined;
-            if (!isStored) {
-                await bucket.put(
-                    path,
-                    join(directory, path),
-                    contentType(path),
-                    downloadName(path),
-                    true,
-                );
-                uploads.push((await bucket.environment.files.stat(join(directory, path))).size);
-            }
+            await bucket.put(
+                path,
+                join(directory, path),
+                contentType(path),
+                downloadName(path),
+                true,
+            );
+            uploads.push((await bucket.environment.files.stat(join(directory, path))).size);
         }
     };
     const { log, span } = TelemetryScope.of(
