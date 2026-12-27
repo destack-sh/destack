@@ -1,9 +1,12 @@
 import type { OperatingSystem } from "@destack/environment";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { Autostart } from "./autostart.ts";
 import { LaunchAgent } from "./launchd.ts";
 import { SystemdService } from "./systemd.ts";
 import { testSimulation } from "@destack/test/world";
+import { testHost } from "@destack/test/host";
+import { Uuid } from "@destack/schema";
+import { join } from "node:path";
 
 /** A machine directory with native configuration metacharacters. */
 const DIRECTORY = '/tmp/destack & "dev" %state';
@@ -81,3 +84,45 @@ WantedBy=default.target
         supervised: [true, true, false],
     });
 });
+
+test.skipIf(testHost().host.os !== "darwin")(
+    "start a launchd job again right after its stop",
+    async () => {
+        // register a job of its own name whose process needs a second to end
+        const system = testHost();
+        const { files, random, clock } = system;
+        const home = await files.makeTemporaryDirectory("destack-launchd-");
+        onTestFinished(() => files.remove(home, { recursive: true, force: true }));
+        const environment = { ...system, host: { ...system.host, home } };
+        await files.mkdir(join(home, "Library/LaunchAgents"), { recursive: true });
+        const starts = join(home, "starts");
+        const program = join(home, "program");
+        await files.writeTextFile(
+            program,
+            `#!/bin/sh\necho started >> '${starts}'\ntrap 'sleep 1; exit 0' TERM\nwhile :; do sleep 0.1; done\n`,
+            { mode: 0o700 },
+        );
+        const agent = new LaunchAgent(`test.destack.${Uuid.v4(random)}`, home, environment);
+        await agent.install(program, join(home, "temporary"));
+        onTestFinished(() => agent.stop());
+        const count = async () => {
+            const text = (await files.exists(starts)) ? await files.readTextFile(starts) : "";
+
+            return text.split("\n").filter((line) => line !== "").length;
+        };
+
+        // start it, then stop it twice at once and start it without a wait between
+        await agent.start();
+        await expect.poll(count).toBe(1);
+        const stopping = clock.now();
+        await Promise.all([agent.stop(), agent.stop()]);
+        const isWaited = clock.now() - stopping >= 1000;
+        await agent.start();
+
+        // expect a second process, and a stop of a stopped job to do nothing
+        await expect.poll(count).toBe(2);
+        await agent.stop();
+        await agent.stop();
+        expect(isWaited).toBe(true);
+    },
+);
