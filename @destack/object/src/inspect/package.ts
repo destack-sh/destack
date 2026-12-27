@@ -92,7 +92,6 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         description: handle.description,
         icon: handle.icon,
         color: handle.color,
-        ...(handle.category === undefined ? {} : { category: handle.category }),
         ...(handle.since === undefined ? {} : { since: handle.since }),
         objects: Object.fromEntries(
             Object.entries(handle.objects).map(([route, { typeReference }]) => [

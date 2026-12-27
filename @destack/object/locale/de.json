@@ -101,12 +101,6 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "Sich mit {$p0} verbinden"
         },
-        "14xgafaubtc6d": {
-            "source": "Development",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Entwicklung"
-        },
         "14xzgohre84h7": {
             "source": "Change the state of {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -398,12 +392,6 @@
             "source": "Not found in the trash.",
             "locations": ["src/error/error.ts"],
             "translation": "Nicht im Papierkorb gefunden."
-        },
-        "1irvmshwpcx64": {
-            "source": "Writing",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Schreiben"
         },
         "1j5wkioasyh1a": {
             "source": "ends with",
@@ -846,12 +834,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} binden?"
         },
-        "22hsnk1e6zcme": {
-            "source": "Life",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Alltag"
-        },
         "23milrlqum0fq": {
             "source": "is after",
             "context": "option",
@@ -862,12 +844,6 @@
             "source": "The space has no storage left.",
             "locations": ["src/error/error.ts"],
             "translation": "Der Space hat keinen Speicher mehr."
-        },
-        "23urlgmwpjrnt": {
-            "source": "Work",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Arbeit"
         },
         "24oad87v39soc": {
             "source": "Verify",
@@ -1707,12 +1683,6 @@
             "locations": ["src/trait/provisioned.ts"],
             "translation": "Es wartet, bis die Apps, die es verwenden, beendet sind."
         },
-        "38zv04xhzzb0g": {
-            "source": "Communication",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Kommunikation"
-        },
         "390yezidyv8yy": {
             "source": [
                 ".input {$count :number}",
@@ -2398,12 +2368,6 @@
             "locations": ["src/property/property.ts"],
             "translation": "Datum"
         },
-        "degm31ui1u9w": {
-            "source": "Data",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Daten"
-        },
         "do9lexzvgfm0": {
             "source": "{$repeat} on {$days}",
             "locations": ["src/presentation/value.ts"],
@@ -2541,12 +2505,6 @@
             "context": "label",
             "locations": ["src/presentation/heading.ts"],
             "translation": "anonym"
-        },
-        "mgvjs1w4rqfm": {
-            "source": "Design",
-            "context": "option",
-            "locations": ["src/declare/description.ts"],
-            "translation": "Design"
         },
         "mxd7ub8ptdn0": {
             "source": "text field",

@@ -7,7 +7,6 @@ import {
     field,
     LATEST_CHANNEL,
     published,
-    PACKAGE_CATEGORIES,
     PackageDescription,
     presentable,
     searchable,
@@ -55,7 +54,6 @@ export const Candidate = schema.object({
         description: true,
         icon: true,
         color: true,
-        category: true,
     }).nullable(),
 });
 /** A pushed image checked for its release, before the release's transaction. */
@@ -113,11 +111,6 @@ export const packageObject = defineObject(
                 .message()
                 .optional()
                 .labeled(t.context("label")`description`),
-            /** The kind of app its last release declares, absent for another package. */
-            category: field
-                .enum(PACKAGE_CATEGORIES)
-                .optional()
-                .labeled(t.context("label")`category`),
         },
         key: "name",
         indexes: {
@@ -158,7 +151,7 @@ export const packageObject = defineObject(
                 subtitle: "description",
                 icon: true,
                 color: true,
-                properties: ["account", "name", "category"],
+                properties: ["account", "name"],
             }),
             searchable({ text: ["name"], sort: ["name"] }),
             published({ to: "universe", where: { visibility: "public" } }),
@@ -200,7 +193,7 @@ export const packageObject = defineObject(
         advance: method.update({
             permission: "publish",
             visibility: "package",
-            fields: ["vocabulary", "role", "title", "description", "icon", "color", "category"],
+            fields: ["vocabulary", "role", "title", "description", "icon", "color"],
         }),
         update: method.update({ permission: "publish", fields: ["visibility"] }),
     }),

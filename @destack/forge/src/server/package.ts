@@ -289,7 +289,6 @@ async function presentationOf(contents: BuildReader): Promise<Candidate["present
               description: declared.description,
               icon: declared.icon,
               color: declared.color,
-              ...(declared.category === undefined ? {} : { category: declared.category }),
           };
 }
 
