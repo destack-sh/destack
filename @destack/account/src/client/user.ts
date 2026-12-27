@@ -35,6 +35,8 @@ export class UserIdentity implements Credential {
     readonly #tokens: TokenSource;
     /** The environment tokens are reused by. */
     readonly #environment: Environment;
+    /** The proof of the user's client and the origin that takes it, absent elsewhere. */
+    readonly #proof: { readonly origin: string; readonly prove: () => Promise<string> } | undefined;
 
     /** Act as a signed-in user at their issuer through their account tokens. */
     constructor(
@@ -42,12 +44,14 @@ export class UserIdentity implements Credential {
         issuer: Issuer,
         tokens: TokenSource,
         environment: Environment,
+        proof?: { readonly origin: string; readonly prove: () => Promise<string> },
     ) {
-        // keep the user, their issuer, their tokens and the environment
+        // keep the user, their issuer, their tokens, the environment and the proof
         this.userId = userId;
         this.issuer = issuer;
         this.#tokens = tokens;
         this.#environment = environment;
+        this.#proof = proof;
     }
 
     /** Read a refused exchange as an ended session on an invalid grant. */
@@ -69,14 +73,30 @@ export class UserIdentity implements Credential {
         return principal.user.reference(Scope.universe.id, this.userId);
     }
 
-    /** Add the user's token for a package to a request, bound as asked. */
+    /** Act as the user on their own computer, whose machine takes the proof of their client. */
+    on(origin: string, prove: () => Promise<string>): UserIdentity {
+        return new UserIdentity(this.userId, this.issuer, this.#tokens, this.#environment, {
+            origin,
+            prove,
+        });
+    }
+
+    /** Add the user's proof to a request to their computer, else or on a step-up their token. */
     async authorize(
         request: Request,
         audience: PackageId,
         binding: TokenBinding,
         stepUp?: StepUp,
     ): Promise<Request> {
-        return bearer(request, await this.token(audience, binding, stepUp));
+        // answer a step-up with a token, which says when the user authenticated
+        const proof = this.#proof;
+        const isOwn = proof !== undefined && new URL(request.url).origin === proof.origin;
+        const isProof = isOwn && stepUp === undefined;
+
+        return bearer(
+            request,
+            isProof ? await proof.prove() : await this.token(audience, binding, stepUp),
+        );
     }
 
     /** Read the user's token for a package under a binding, answering a step-up. */
