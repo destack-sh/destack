@@ -965,6 +965,30 @@ export function Priority(properties: {
 }
 ```
 
+### Inspect objects
+
+`InspectorPanel` shows the selected objects, or the object or list of the page without a selection.
+Its children replace the default sections.
+
+```tsx
+import { InspectorLinks, InspectorPanel, InspectorProperties } from "@destack/ui/inspector";
+import type { JSX } from "@destack/view";
+
+/** Render the properties and links of the objects. */
+export default function Inspector(): JSX.Element {
+    return (
+        <InspectorPanel>
+            {(objects) => (
+                <>
+                    <InspectorProperties objects={objects()} />
+                    <InspectorLinks objects={objects()} />
+                </>
+            )}
+        </InspectorPanel>
+    );
+}
+```
+
 ### Edit a selection
 
 A small `FieldGroup` lays out the fields densely.
@@ -1159,35 +1183,12 @@ A part marks its state with `data-*` flags, so a stylesheet styles a part by its
 
 ### Panels
 
-The start shows what a thing contains, and the end shows what it is like.
+Put the navigation of an app in the `start` region, and its inspector in the `end` region.
 
-| The page shows         | Start                | End                                  |
-| ---------------------- | -------------------- | ------------------------------------ |
-| a list                 | the app's lists      | the list's facets and its display    |
-| an object              | the object's place   | the object's properties and activity |
-| an object, some picked | the object's content | the properties of the picked objects |
-
-`InspectorPanel` draws the end for the selection, else for the page's object or list.
-Give it your own content for a type, or draw the panel from other parts.
-
-```tsx
-import { InspectorLinks, InspectorPanel, InspectorProperties } from "@destack/ui/inspector";
-import type { JSX } from "@destack/view";
-
-/** Render the properties and links of the objects, without their activity. */
-export default function Inspector(): JSX.Element {
-    return (
-        <InspectorPanel>
-            {(objects) => (
-                <>
-                    <InspectorProperties objects={objects()} />
-                    <InspectorLinks objects={objects()} />
-                </>
-            )}
-        </InspectorPanel>
-    );
-}
-```
+| Page      | `start`                       | `end`                              |
+| --------- | ----------------------------- | ---------------------------------- |
+| a list    | the lists of the app          | `Facet`s and the display options   |
+| an object | the objects around the object | its properties, links and activity |
 
 ### Chrome
 
