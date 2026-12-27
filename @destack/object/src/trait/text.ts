@@ -85,8 +85,11 @@ export type TextProcedures<Object extends ObjectType> = {
         schema.Object<
             TargetFields<Object> &
                 ReplayFields<Object> & {
-                    field: schema.Schema<TextFieldName<Object["fields"]>>;
-                    edits: schema.Schema<TextEdit[]>;
+                    field: schema.Schema<
+                        TextFieldName<Object["fields"]>,
+                        TextFieldName<Object["fields"]>
+                    >;
+                    edits: schema.Schema<TextEdit[], readonly TextEdit[]>;
                 }
         >,
         typeof Undo
@@ -95,9 +98,12 @@ export type TextProcedures<Object extends ObjectType> = {
         schema.Object<
             TargetFields<Object> &
                 ReplayFields<Object> & {
-                    field: schema.Schema<TextFieldName<Object["fields"]>>;
-                    text: schema.Schema<TextSpan[]>;
-                    run: schema.Schema<string>;
+                    field: schema.Schema<
+                        TextFieldName<Object["fields"]>,
+                        TextFieldName<Object["fields"]>
+                    >;
+                    text: schema.Schema<TextSpan[], readonly TextSpan[]>;
+                    run: schema.Schema<string, string>;
                 }
         >,
         typeof Undo
@@ -106,9 +112,12 @@ export type TextProcedures<Object extends ObjectType> = {
         schema.Object<
             TargetFields<Object> &
                 ReplayFields<Object> & {
-                    field: schema.Schema<TextFieldName<Object["fields"]>>;
-                    replacements: schema.Schema<TextReplacement[]>;
-                    run: schema.Schema<string>;
+                    field: schema.Schema<
+                        TextFieldName<Object["fields"]>,
+                        TextFieldName<Object["fields"]>
+                    >;
+                    replacements: schema.Schema<TextReplacement[], readonly TextReplacement[]>;
+                    run: schema.Schema<string, string>;
                 }
         >,
         typeof Undo
@@ -116,8 +125,11 @@ export type TextProcedures<Object extends ObjectType> = {
     contains: Procedure<
         schema.Object<
             TargetFields<Object> & {
-                field: schema.Schema<TextFieldName<Object["fields"]>>;
-                elements: schema.Schema<TextElement[]>;
+                field: schema.Schema<
+                    TextFieldName<Object["fields"]>,
+                    TextFieldName<Object["fields"]>
+                >;
+                elements: schema.Schema<TextElement[], readonly TextElement[]>;
             }
         >,
         typeof Containment
