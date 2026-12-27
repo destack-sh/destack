@@ -14,7 +14,7 @@ import {
     type Updater,
 } from "@destack/update";
 import { verifyApplication } from "@destack/update/apple";
-import type { DistributionRow } from "@destack/update/object";
+import { Distribution, type DistributionRow } from "@destack/update/object";
 import updatePackage from "@destack/update/package";
 import { Terminal } from "../terminal/index.ts";
 import type { CommandEnvironment } from "../command/context.ts";
@@ -26,6 +26,12 @@ const RESTART_TIMEOUT_MILLISECONDS = 60_000;
 
 /** How often to ask whether the machine came back, in milliseconds, one loopback call each. */
 const POLL_MILLISECONDS = 250;
+
+/** How often a download prints its progress: at each tenth. */
+const PROGRESS_STEPS = 10;
+
+/** The bytes of a megabyte. */
+const MEGABYTE = 1e6;
 
 /** This computer's Destack setup in a universe's home: its machine, OS supervision and desktop. */
 export class Setup {
@@ -169,13 +175,18 @@ export class Setup {
             );
         }
 
-        // stage the latest release, reporting a current or staged one
+        // have the machine stage the latest release, and report a current or staged one
         const call = () => ({
             deviceId,
             requestId: RequestId.create(this.environment),
             id: row.id,
         });
-        const staged = await client.distribution.stage(call());
+        await client.distribution.stage(call());
+        const staged = await this.#waitCheck(async () => {
+            const [current] = await client.distribution.findMany({ scope: deviceId });
+
+            return present(current, "this computer's distribution");
+        });
         if (staged.staged === null || options.isStaging) {
             await this.terminal.print(options.json ? JSON.stringify(staged) : render(staged));
 
@@ -190,6 +201,38 @@ export class Setup {
                 ? JSON.stringify({ version: staged.staged })
                 : this.terminal.event("Updated", "done", `Destack to '${staged.staged}'`),
         );
+    }
+
+    /** Follow a check the machine runs until it ends, printing how much arrived. */
+    async #waitCheck(read: () => Promise<DistributionRow>): Promise<DistributionRow> {
+        // read the row until the check ends
+        let printed = 0;
+        let row = await read();
+        while (row.checkStartedAt !== null) {
+            // fail with the reason of a failed check, which the machine repeats
+            const failure = Distribution.failure(row);
+            if (failure !== undefined) {
+                throw CliError.of(
+                    "RELEASE_UNREACHABLE",
+                    `could not update Destack, which this computer tries again: '${failure}'`,
+                );
+            }
+
+            // print each further tenth of the release
+            const { received, total } = row.progress ?? { received: 0, total: 0 };
+            const tenths = total === 0 ? 0 : Math.floor((received * PROGRESS_STEPS) / total);
+            if (tenths > printed) {
+                printed = tenths;
+                const text = `${megabytes(received)} of ${megabytes(total)} MB`;
+                await this.terminal.printDiagnostic(
+                    this.terminal.event("Downloading", "running", text),
+                );
+            }
+            await this.environment.clock.sleep(POLL_MILLISECONDS);
+            row = await read();
+        }
+
+        return row;
     }
 
     /** Activate the staged release of this universe's distribution. */
@@ -578,4 +621,9 @@ function render(row: DistributionRow): string {
     return row.staged === null
         ? `Destack ${row.installed} is up to date.`
         : `Destack ${row.staged} is ready to restart into.`;
+}
+
+/** Write bytes as whole megabytes. */
+function megabytes(bytes: number): string {
+    return String(Math.round(bytes / MEGABYTE));
 }

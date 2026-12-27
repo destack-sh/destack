@@ -61,6 +61,7 @@ export const CliError = defineErrorFamily({
 
         // unreachable
 
+        RELEASE_UNREACHABLE: {},
         RESTART_UNREACHABLE: {},
 
         // broken
