@@ -38,13 +38,8 @@ import { prerender } from "./prerender/index.ts";
 import { stripPlugin } from "./strip.ts";
 import { VIEW_PACKAGE, viewPlugins } from "./plugin.ts";
 import { ViewError } from "../error/error.ts";
-import {
-    VIEW_EXPORT,
-    VIEW_KIND,
-    VIEW_WORKLOAD,
-    ViewDeclaration,
-    ViewEntry,
-} from "../declare/view.ts";
+import { VIEW_EXPORT, VIEW_WORKLOAD, ViewEntry } from "../declare/render.ts";
+import { VIEW_KIND, ViewDeclaration } from "../declare/view.ts";
 
 /** The prefix of the modules the view build generates. */
 const GENERATED = "virtual:@destack/view/";

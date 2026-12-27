@@ -38,12 +38,6 @@ import type { ContextScope } from "./context.ts";
 import { argument, type Localization, Message, select, Shortcut, t } from "@destack/locale";
 import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 
-/** The name of the workload a build derives to render its package's views as their visitors. */
-export const VIEW_WORKLOAD = "view";
-
-/** The export of a server output running its view workload. */
-export const VIEW_EXPORT = `./workload/${VIEW_WORKLOAD}`;
-
 /** The grant's installation. */
 const OWN_INSTALLATION = { placeholder: "installation" };
 
@@ -980,22 +974,6 @@ export function defineView<State extends schema.Object = schema.Object<{}>>(
 
     return view;
 }
-
-/** The module each view's page starts from, which the view build generates. */
-export const ViewEntry = {
-    /** The prefix of the generated modules rendering each view. */
-    prefix: "virtual:@destack/view/view/",
-
-    /** Read the generated module a view's page starts from, by the view's name. */
-    entrypoint(name: string): string {
-        return `${ViewEntry.prefix}${name}`;
-    },
-
-    /** Read the generated module exporting a client view's module, by the view's name. */
-    module(name: string): string {
-        return `${ViewEntry.prefix}${name}/module`;
-    },
-};
 
 /** Read a view's keys by action: each action's bindings, in the order the view lists them. */
 function keysOf(
