@@ -137,6 +137,11 @@ export const Locale = {
 
     /** List the tags to read a message in, nearest first. */
     fallback(tag: LocaleTag, source: LocaleTag): LocaleTag[] {
+        // read the source alone for a tag of its likely region, as en-US of en
+        if (likely(tag) === likely(source) && tag !== source) {
+            return [source];
+        }
+
         // walk up the parents, CLDR's own first, else dropping the last subtag
         const chain: LocaleTag[] = [];
         for (
@@ -199,6 +204,11 @@ function canonicalize(tag: string): string | undefined {
 
         return undefined;
     }
+}
+
+/** Write a tag with its likely script and region, without keywords. */
+function likely(tag: LocaleTag): string {
+    return new Intl.Locale(tag).maximize().baseName;
 }
 
 /** Read a tag's parent: the CLDR parent, else the tag without its last subtag. */

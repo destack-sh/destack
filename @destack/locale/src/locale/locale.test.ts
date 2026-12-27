@@ -21,6 +21,7 @@ test("walk fallback chains", () => {
         Locale.fallback("es-MX", "en"),
         Locale.fallback("zh-TW", "en"),
         Locale.fallback("en-US", "en"),
+        Locale.fallback("en-US-u-fw-mon", "en"),
         Locale.fallback("en", "en"),
     ]).toEqual([
         ["de-AT", "de", "en"],
@@ -28,7 +29,8 @@ test("walk fallback chains", () => {
         ["en-AT", "en-150", "en-001", "en"],
         ["es-MX", "es-419", "es", "en"],
         ["zh-TW", "zh-Hant", "zh", "en"],
-        ["en-US", "en"],
+        ["en"],
+        ["en"],
         ["en"],
     ]);
 });
@@ -39,7 +41,8 @@ test("pick the best tag", () => {
         Locale.negotiate(["pt-BR", "de"], ["de", "pt"]),
         Locale.negotiate(["es-MX"], ["es-419", "es"]),
         Locale.negotiate(["ja"], ["fr", "de"]),
-    ]).toEqual(["de", "pt", "es-419", undefined]);
+        Locale.negotiate(["en-US"], ["de", "en"]),
+    ]).toEqual(["de", "pt", "es-419", undefined, "en"]);
 });
 
 test("parse Accept-Language", () => {
