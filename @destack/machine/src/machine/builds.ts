@@ -648,11 +648,8 @@ export class BuildCache {
         own: readonly ObjectDescription[],
         store: Pick<BuildStore, "image" | "get" | "contents">,
     ): Promise<ObjectDescription[]> {
-        // take the types of the image's builds
-        const { descriptions } = await this.#readImageObjects(image, store);
-        const described = new Map(
-            descriptions.map((each) => [ObjectDescription.key(each), each] as const),
-        );
+        // start from the image's own types
+        const described = new Map<string, ObjectDescription>();
         const types = new Map(own.map((each) => [ObjectDescription.key(each), each] as const));
 
         // add the referenced types until none is missing
@@ -660,8 +657,16 @@ export class BuildCache {
         const read = new Set<PackageId>();
         let found: readonly ObjectDescription[] = own;
         while (found.length > 0) {
-            // read the shipped releases of the other packages
+            // read the types of the image's builds once one is missing
             const missing = pool.missing([...types.values()]);
+            if (missing.length > 0 && described.size === 0) {
+                const { descriptions } = await this.#readImageObjects(image, store);
+                for (const each of descriptions) {
+                    described.set(ObjectDescription.key(each), each);
+                }
+            }
+
+            // read the shipped releases of the other packages
             const packages = new Set(
                 missing
                     .filter((each) => !described.has(ObjectTypeReference.key(each)))

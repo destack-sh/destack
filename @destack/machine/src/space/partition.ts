@@ -1126,13 +1126,14 @@ export class SpacePartition {
     /** Resolve an installation's value of each space setting its build declares, by setting key. */
     async settings(
         connection: DatabaseConnection,
-        reader: BuildReader,
+        declarations: readonly graph.Declaration[],
         installationId: Identifier<"installation">,
     ): Promise<Record<string, JsonValue>> {
         // resolve each space setting the build declares for the installation
         const target = { scope: this.id, installation: installationId };
-        const declared = await Setting.list(reader);
-        const placed = declared.filter((each) => each.definition.scope === "space");
+        const placed = Setting.list(declarations).filter(
+            (each) => each.definition.scope === "space",
+        );
         const resolved = await Promise.all(
             placed.map(async (each): Promise<[string, JsonValue]> => [
                 DeclarationReference.key(each.reference),
@@ -2410,7 +2411,7 @@ export class SpacePartition {
                 () => this.#resources(row, stored.package, caller, trusted, bindings),
             );
             const context = await this.machine.scope.span("destack.space.serve.context", {}, () =>
-                this.#context(row, image, resources, caller, connections),
+                this.#context(row, image, declarations, resources, caller, connections),
             );
             const requested = PackageDescription.grants(stored.package, "install").space ?? {};
             const isGrantRequired = Object.entries(requested).some(
@@ -2446,6 +2447,7 @@ export class SpacePartition {
             const context = await this.#context(
                 row,
                 image,
+                declarations,
                 new ResourceContext(),
                 caller,
                 connections,
@@ -2819,6 +2821,7 @@ export class SpacePartition {
     async #context(
         row: Installation,
         image: Digest,
+        declarations: readonly graph.Declaration[],
         resources: ResourceContext,
         caller: () => Promise<EgressCaller>,
         connections: DisposableStack,
@@ -2853,11 +2856,7 @@ export class SpacePartition {
 
         // describe its build and package, settings, keys rooted in its space's identity, replicas and peers
         const reader = await this.root(row.packageId, image);
-        const description = await machine.scope.span(
-            "destack.space.serve.context.describe",
-            {},
-            () => PackageDescription.of(reader),
-        );
+        const description = PackageDescription.find(declarations);
         const identity = present(
             await machine.scope.span("destack.space.serve.context.keys", {}, () =>
                 this.keystore.deriver(this.database, scope),
@@ -2901,7 +2900,7 @@ export class SpacePartition {
             run: async (...given) => await this.runExport(...given),
             layer: this.machine.builds.layer,
             settings: await machine.scope.span("destack.space.serve.context.settings", {}, () =>
-                this.settings(this.database, reader, id),
+                this.settings(this.database, declarations, id),
             ),
             remote: stack,
             connect: (address, packageId) => {

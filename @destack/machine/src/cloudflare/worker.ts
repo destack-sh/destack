@@ -533,7 +533,6 @@ export class PartitionObject {
         });
 
         // serve the space on the one machine, enrolled by the universe's declaration of it
-        const bundled = await cloud.bundled();
         const machine = new Machine({
             id: cloud.id,
             environment: cloud.environment,
@@ -561,8 +560,8 @@ export class PartitionObject {
             },
             alarm: this.#alarms.alarm(SPACE_PARTY),
             // import in process only the exports the deploy compiled in
-            import: (image, subpath) => WorkerdDistribution.import(bundled, image, subpath),
-            distribution: DistributionManifest.distribution(bundled, "workerd"),
+            import: (image, subpath) => WorkerdDistribution.import(cloud.manifest, image, subpath),
+            distribution: DistributionManifest.distribution(cloud.manifest, "workerd"),
             endpoint: bindings.DESTACK_ORIGIN,
             destack: machinePackage.version,
             authenticate: async (request, audience, partition, resource) => {

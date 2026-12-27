@@ -38,6 +38,7 @@ import { DIRECTORY_PREFIX, directoryConfiguration, directoryWorkload } from "./d
 import { R2Bucket } from "@destack/bucket/cloudflare";
 import { BucketBlobStorage } from "@destack/bucket/blob";
 import { BuildBundle } from "@destack/build/bundle";
+import { DistributionManifest } from "@destack/package";
 import { BuildLayer, type AssetBinding } from "@destack/package/manifest";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import type { DurableObjectWorkloadInstance } from "@destack/object/cloudflare";
@@ -45,6 +46,7 @@ import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
 import { SPACE_RETRY_MILLISECONDS } from "../space/partition.ts";
+import machinePackage from "../package.ts";
 import { MachineError } from "../error/index.ts";
 import { BundleFiles } from "../gateway/file.ts";
 import { OriginView } from "../gateway/view.ts";
@@ -57,10 +59,6 @@ const RELAY_OBJECT = "relay";
 // NOTE #Architecture: module state, read-only and fixed to the Worker version
 /** The releases the Worker version ships, opened once per isolate and read by its space objects. */
 let releases: Promise<BuildLayer> | undefined;
-
-// NOTE #Architecture: module state, read-only and fixed to the Worker version
-/** The bundled workerd distribution manifest, read once per isolate. */
-let bundled: ReturnType<typeof WorkerdDistribution.read> | undefined;
 
 // NOTE #Architecture: module state, shared by the isolate's space objects
 /** The object types images declare, declared once per isolate for its space objects. */
@@ -182,6 +180,8 @@ export class CloudflareMachine {
     readonly verifier: TokenVerifier;
     /** The universe's OAuth issuer. */
     readonly issuer: string;
+    /** The distribution the Worker's bundle ships. */
+    readonly manifest: DistributionManifest;
     /** The files of the platform's bundle the isolate answers. */
     readonly #files: BundleFiles;
 
@@ -189,7 +189,14 @@ export class CloudflareMachine {
     constructor(
         fields: Pick<
             CloudflareMachine,
-            "bindings" | "id" | "keyring" | "identity" | "environment" | "replica" | "issuer"
+            | "bindings"
+            | "id"
+            | "keyring"
+            | "identity"
+            | "environment"
+            | "replica"
+            | "issuer"
+            | "manifest"
         >,
     ) {
         // set the bindings, keys, directory replica and shared verifier
@@ -200,6 +207,7 @@ export class CloudflareMachine {
         this.environment = fields.environment;
         this.replica = fields.replica;
         this.issuer = fields.issuer;
+        this.manifest = fields.manifest;
         this.#files = new BundleFiles(fields.environment);
         this.directory = new Directory(fields.replica.snapshot());
         this.verifier = accountObject.Identity.verifier(
@@ -233,8 +241,17 @@ export class CloudflareMachine {
 
             return source.fetch(request, options);
         };
+
+        // find the build the Worker's code runs from
+        const manifest = await WorkerdDistribution.read();
+        const distribution = DistributionManifest.distribution(manifest, "workerd");
+        const { image } = present(
+            distribution.release(machinePackage.id),
+            "the release of the machine",
+        );
         const environment: Environment = {
             ...system,
+            build: image,
             network: new HttpTransport(
                 { ...source, fetch: send, ...UpgradeSocket.network(send) },
                 system.telemetry,
@@ -252,9 +269,12 @@ export class CloudflareMachine {
             },
             environment,
         );
-        const keyring = await envelope.keyring(bindings.DESTACK_ROOT_KEY, environment);
+        const [keyring, key] = await Promise.all([
+            envelope.keyring(bindings.DESTACK_ROOT_KEY, environment),
+            envelope.open(bindings.DESTACK_MACHINE_KEY),
+        ]);
         const keychain = new MemoryKeychain();
-        await keychain.save(id, await envelope.open(bindings.DESTACK_MACHINE_KEY));
+        await keychain.save(id, key);
         const identity = new MachineKey(id, keychain, environment);
 
         // read the directory from the replica in the machine's object, through a stub per request as the isolate outlives each
@@ -273,6 +293,7 @@ export class CloudflareMachine {
             environment,
             replica,
             issuer: universe.issuer,
+            manifest,
         });
     }
 
@@ -294,18 +315,6 @@ export class CloudflareMachine {
         return this.#files.chunk(request, async () =>
             BuildBundle.platform("browser", await this.releases(), this.environment.crypto),
         );
-    }
-
-    /** Read the bundled workerd distribution once per isolate. */
-    bundled(): ReturnType<typeof WorkerdDistribution.read> {
-        // read once per isolate, forgetting a failed read
-        const reading = bundled ?? WorkerdDistribution.read();
-        bundled = reading;
-        reading.catch(() => {
-            bundled = undefined;
-        });
-
-        return reading;
     }
 
     /** Share the object types images declare between the isolate's space objects. */

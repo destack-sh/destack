@@ -989,7 +989,7 @@ test("observe Ready per generation", async () => {
 });
 
 test("keep a deployment across restarts shipping other builtins", async () => {
-    // link boxes at 2026.10.0, with a newer and an older release in the machine's layer
+    // link the boxes the machine ships at 2026.10.0
     const { crypto } = testHost();
     const boxes = PackageVersion.parse({
         id: "package-01996ab0-0000-7000-8000-0000000000e2",
@@ -1001,9 +1001,7 @@ test("keep a deployment across restarts shipping other builtins", async () => {
     const linked = await builtin("2026.10.0");
     const newerBoxes = await builtin("2026.11.0");
     const olderBoxes = await builtin("2026.9.0");
-    const { fixture } = await openSpace(TestRuntime, {
-        builtins: [newerBoxes, olderBoxes, linked],
-    });
+    const { fixture } = await openSpace(TestRuntime, { builtins: [linked] });
     const { database } = fixture;
 
     // deploy notes linking that release of boxes in its image

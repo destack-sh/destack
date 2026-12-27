@@ -689,7 +689,7 @@ export class InstallationController {
         const required = await served.machine.cache
             .image(image)
             .requiredSettings(async () =>
-                (await Setting.list(reader)).filter(
+                Setting.list(await reader.declarations()).filter(
                     (declared) =>
                         declared.definition.scope === "space" && "required" in declared.definition,
                 ),
@@ -1442,7 +1442,7 @@ export class InstallationController {
 
         // require each space setting without a default it declares
         const placed = { scope: target.scope, installation: target.id };
-        for (const declared of await Setting.list(reader)) {
+        for (const declared of Setting.list(await reader.declarations())) {
             const { definition } = declared;
             if (definition.scope === "space" && "required" in definition) {
                 await SettingValue.resolve(call, declared, placed);
@@ -1830,7 +1830,7 @@ export class InstallationController {
         }
 
         // wait for the space settings its servers read at start
-        const placed = (await Setting.list(build)).filter(
+        const placed = Setting.list(await build.declarations()).filter(
             (declared) => declared.definition.scope === "space",
         );
         const unset = await SettingValue.missing({ read: (table) => call.read(table) }, placed, {

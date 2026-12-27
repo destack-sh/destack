@@ -784,7 +784,7 @@ class InstanceReconciler {
                 .map((entry) => this.#workloadResource(entry)),
             settings: await this.#options.space.settings(
                 this.#reconciliation.database,
-                reader,
+                await reader.declarations(),
                 current.installation.id,
             ),
         };
