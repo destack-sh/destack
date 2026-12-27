@@ -1040,7 +1040,7 @@ export class TextSequence {
             return TextSequence.#restored(piece, part);
         });
 
-        return new TextSequence(TextSequence.#merge(set), this.marks);
+        return new TextSequence(TextSequence.merge(set), this.marks);
     }
 
     /** Move the listed pieces after an element, refusing an element inside them. */
@@ -1062,13 +1062,13 @@ export class TextSequence {
 
         // insert them at the start, else after the anchor
         if (after === undefined) {
-            return new TextSequence(TextSequence.#merge([...moved, ...rest]), this.marks);
+            return new TextSequence(TextSequence.merge([...moved, ...rest]), this.marks);
         }
         const remaining = new TextSequence(rest, this.marks).#cut(after, "after");
         const index = remaining.#find(after);
 
         return new TextSequence(
-            TextSequence.#merge([
+            TextSequence.merge([
                 ...remaining.runs.slice(0, index + 1),
                 ...moved,
                 ...remaining.runs.slice(index + 1),
@@ -1222,7 +1222,7 @@ export class TextSequence {
             cursor += length;
         }
 
-        return TextSequence.#merge(pieces);
+        return TextSequence.merge(pieces);
     }
 
     /** Index each run's pieces by where they start among all elements, tombstones included. */
@@ -1502,7 +1502,7 @@ export class TextSequence {
     }
 
     /** Merge neighboring pieces of one run in the same state. */
-    static #merge(runs: readonly TextRun[]): TextRun[] {
+    static merge(runs: readonly TextRun[]): TextRun[] {
         const merged: TextRun[] = [];
         for (const piece of runs) {
             // extend the previous piece, else start a new one

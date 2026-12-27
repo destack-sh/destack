@@ -49,10 +49,10 @@ export class TextRope {
         this.length = lengths.reduce((sum, length) => sum + length, 0);
     }
 
-    /** Join the chunks into one sequence. */
+    /** Join the chunks into one sequence, and the pieces cut between them. */
     read(): TextSequence {
         return new TextSequence(
-            this.chunks.flatMap((chunk) => chunk.runs),
+            TextSequence.merge(this.chunks.flatMap((chunk) => chunk.runs)),
             this.chunks.flatMap((chunk) => chunk.marks),
         );
     }
@@ -232,20 +232,8 @@ export class TextRope {
             return new TextRope(chunks, lengths);
         }
 
-        // find the chunks containing the named elements
-        const indices = TextSequence.elements(edit).map((element) => this.#require(element));
-        if (indices.length === 0 || TextSequence.isAtStart(edit)) {
-            indices.push(0);
-        }
-        const first = Math.min(...indices);
-        const last = Math.max(...indices);
-
-        // join the span, apply the edit and lay it out
-        const span = this.chunks.slice(first, last + 1);
-        const joined = new TextSequence(
-            span.flatMap((chunk) => chunk.runs),
-            span.flatMap((chunk) => chunk.marks),
-        );
+        // join the chunks it names, apply the edit and lay them out
+        const { first, span, joined } = this.#span(edit);
         const laid = TextRope.layout(
             joined.apply(edit),
             span.slice(1).map((chunk) => TextRope.start(chunk)),
@@ -255,6 +243,43 @@ export class TextRope {
             this.chunks.toSpliced(first, span.length, ...laid),
             this.lengths.toSpliced(first, span.length, ...laid.map((chunk) => chunk.length)),
         );
+    }
+
+    /** Derive the edits undoing one edit from the chunks it names. */
+    inverse(edit: TextEdit): TextEdit[] {
+        // read a deletion or restoration in each of its chunks
+        if ("delete" in edit || "restore" in edit) {
+            const parts = [...this.#split(edit)].toSorted(([left], [right]) => left - right);
+
+            return TextSequence.compact(
+                parts.flatMap(([index, part]) =>
+                    TextSequence.inverse(part, nth(this.chunks, index)),
+                ),
+            );
+        }
+
+        // read any other edit in the chunks it names, and the one before for a move's anchor
+        return TextSequence.inverse(edit, this.#span(edit, 1).joined);
+    }
+
+    /** Join the span of chunks an edit names, with a count of chunks before it. */
+    #span(
+        edit: TextEdit,
+        before = 0,
+    ): {
+        readonly first: number;
+        readonly span: readonly TextSequence[];
+        readonly joined: TextSequence;
+    } {
+        // find the chunks containing the named elements
+        const indices = TextSequence.elements(edit).map((element) => this.#require(element));
+        if (indices.length === 0 || TextSequence.isAtStart(edit)) {
+            indices.push(0);
+        }
+        const first = Math.max(0, Math.min(...indices) - before);
+        const span = this.chunks.slice(first, Math.max(...indices) + 1);
+
+        return { first, span, joined: new TextRope(span).read() };
     }
 
     /** Anchor a mark over a visible range, joining only the chunks around it. */
@@ -387,7 +412,14 @@ export class TextRope {
 
     /** Report whether an insertion repeats elements the text has. */
     isRepeating(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
-        return this.has({ run: insert.run, offset: insert.start });
+        const end = insert.start + TextChange.inserted(insert);
+
+        return this.chunks.some((chunk) => chunk.runsOf(insert.run, insert.start, end).length > 0);
+    }
+
+    /** Report whether an insertion starts its run or continues it after an element the text has. */
+    isContinuing(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
+        return insert.start === 0 || this.has({ run: insert.run, offset: insert.start - 1 });
     }
 
     /** Find the chunk containing an element, none when no chunk contains it. */

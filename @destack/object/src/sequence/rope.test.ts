@@ -102,6 +102,7 @@ test.for([3, 29, 113])(
         }[] = [];
         const ranges: { readonly whole: unknown; readonly split: unknown }[] = [];
         const undone: { readonly text: string; readonly undone: string }[] = [];
+        const undos: { readonly before: unknown; readonly after: unknown }[] = [];
         const versions: TextRope[] = [rope];
         const readings: { readonly whole: unknown; readonly split: unknown }[] = [];
         const settled = new Submission(Promise.resolve(), Promise.resolve());
@@ -198,8 +199,12 @@ test.for([3, 29, 113])(
                 ];
             }
 
-            // apply the edit to the whole text and to the chunks
+            // apply the edit to the whole text and to the chunks, undoing it once in the chunks
             for (const made of edits) {
+                const back = rope
+                    .inverse(made)
+                    .reduce((text, undo) => text.apply(undo), rope.apply(made));
+                undos.push({ before: shown(sequence), after: shown(back.read()) });
                 sequence = sequence.apply(made);
                 rope = rope.apply(made);
             }
@@ -226,6 +231,9 @@ test.for([3, 29, 113])(
         expect(insertions.map(({ split }) => split)).toEqual(insertions.map(({ whole }) => whole));
         expect(ranges.map(({ split }) => split)).toEqual(ranges.map(({ whole }) => whole));
         expect(readings.map(({ split }) => split)).toEqual(readings.map(({ whole }) => whole));
+
+        // undo each edit in the chunks back to the text before it
+        expect(undos.map(({ after }) => after)).toEqual(undos.map(({ before }) => before));
 
         // undo each move back to the text before it
         expect(undone.map((each) => each.undone)).toEqual(undone.map(({ text }) => text));
@@ -301,6 +309,36 @@ test("move a link whose first words are deleted", () => {
         [{ text: "three" }, { text: "two ", marks: { link } }],
         ["b.1"],
     ]);
+});
+
+test("tell a repeated insertion and one with a gap before it", () => {
+    // hold one run in two chunks, and insert at, over, right after and past its end
+    const rope = new TextRope([
+        new TextSequence([{ run: "a", start: 0, text: "one " }]),
+        new TextSequence([{ run: "a", start: 4, text: "two" }]),
+    ]);
+    const told = [0, 6, 7, 8].map((start) => {
+        const insert = { insert: "go", run: "a", start };
+
+        return [rope.isRepeating(insert), rope.isContinuing(insert)];
+    });
+
+    expect(told).toEqual([
+        [true, true],
+        [true, true],
+        [false, true],
+        [false, false],
+    ]);
+});
+
+test("join the pieces of a run cut between chunks", () => {
+    // hold one run in two chunks
+    const rope = new TextRope([
+        new TextSequence([{ run: "a", start: 0, text: "one " }]),
+        new TextSequence([{ run: "a", start: 4, text: "two" }]),
+    ]);
+
+    expect(rope.read().runs).toEqual([{ run: "a", start: 0, text: "one two" }]);
 });
 
 test("refuse unknown elements", () => {
