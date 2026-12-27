@@ -1,4 +1,3 @@
-import { found, zip } from "@destack/schema";
 import {
     and,
     combine,
@@ -19,7 +18,7 @@ import type { DatabaseConnection, Snapshot, WindowRead, RelationView } from "@de
 import type { Node } from "../query/node.ts";
 import { Visibility } from "../query/visibility.ts";
 import { type Audience, Watch } from "../feed/audience.ts";
-import { type Cache, LogCache } from "./cache.ts";
+import { type RunCache, LogCache } from "./cache.ts";
 import type { Filter } from "./filter.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { Patch } from "./sink.ts";
@@ -34,8 +33,8 @@ export class Run {
     readonly database: DatabaseConnection;
     /** The position the run reads at. */
     readonly position: LogPosition;
-    /** The reads and images shared among runs. */
-    readonly #cache: Cache;
+    /** The windows and encodings shared among runs. */
+    readonly #cache: RunCache;
     /** The database as of the position. */
     readonly #snapshot: Snapshot;
     /** Who the dataflow serves. */
@@ -67,19 +66,15 @@ export class Run {
         position: LogPosition,
         audience: Audience,
         changes: readonly Change[] = [],
-        cache: Cache = new LogCache(database),
+        cache: RunCache = new LogCache(database),
         snapshot?: Snapshot,
         base?: Run,
     ) {
-        // read the database, and earlier images through the cache
+        // read the database as of the position
         this.database = database;
         this.position = position;
         this.#cache = cache;
-        this.#snapshot =
-            snapshot ??
-            database.log.at(position, (table, after, upto) =>
-                cache.images(table, after, upto, database),
-            );
+        this.#snapshot = snapshot ?? cache.at(position);
 
         // start with empty state
         this.patch = new Patch();
@@ -241,93 +236,30 @@ export class Run {
 
     /** Read the rows of a table matching each match's values, aligned with the matches. */
     async lookup(table: Table, matches: readonly Row[]): Promise<(readonly Row[])[]> {
-        // key each complete match's read
-        const [first] = matches;
-        if (first === undefined) {
-            return [];
-        }
-        const sequence = this.position.sequence;
-        const columns = Object.keys(first);
-        const named = matches.map((match) => {
-            const tuple = Run.#tuple(table, columns, match);
+        // take the values of each complete match
+        const columns = Object.keys(matches[0] ?? {});
+        const tuples = matches.map((match) => Run.#tuple(table, columns, match));
+        const complete = tuples.filter((tuple) => tuple !== undefined);
 
-            return tuple === undefined
-                ? undefined
-                : { key: Run.#rowsKey(table, columns, tuple), tuple };
-        });
+        // read their rows, none for the others
+        const read = (await this.#snapshot.lookup(table, columns, complete)).values();
 
-        // read the unread matches a batch at a time
-        const missing = new Map<string, Tuple>();
-        for (const entry of named) {
-            if (entry !== undefined && !this.#cache.rows.has(sequence, entry.key)) {
-                missing.set(entry.key, entry.tuple);
-            }
-        }
-        const entries = [...missing];
-        for (let start = 0; start < entries.length; start += BATCH_VALUES) {
-            const batch = entries.slice(start, start + BATCH_VALUES);
-            const grouped = this.#read(
-                table,
-                columns,
-                batch.map(([, tuple]) => tuple),
-            ).then((rows) => {
-                const byKey = new Map<string, Row[]>(batch.map(([key]) => [key, []]));
-                for (const row of rows) {
-                    const tuple = Run.#tuple(table, columns, row);
-                    if (tuple !== undefined) {
-                        byKey.get(Run.#rowsKey(table, columns, tuple))?.push(row);
-                    }
-                }
-
-                return byKey;
-            });
-            for (const [key] of batch) {
-                // handle each shared failure
-                const shared = this.#cache.rows.share(sequence, key, async () =>
-                    found(await grouped, key),
-                );
-                shared.catch(() => undefined);
-            }
-        }
-
-        // answer each match from its read
-        return Promise.all(
-            named.map((entry) =>
-                entry === undefined
-                    ? Promise.resolve([])
-                    : this.#cache.rows.share(sequence, entry.key, () =>
-                          this.#read(table, columns, [entry.tuple]),
-                      ),
-            ),
-        );
+        return tuples.map((tuple) => (tuple === undefined ? [] : (read.next().value ?? [])));
     }
 
     /** Read rows of a table by key, aligned with the keys. */
     async keyed(table: Table, keys: readonly Row[]): Promise<(Row | null)[]> {
-        // read a single-column key as a lookup
-        const [column, ...rest] = table[TABLE].key;
-        if (column !== undefined && rest.length === 0) {
-            const read = await this.lookup(
-                table,
-                keys.map((key) => ({ [column]: Key.value(table, key, column) })),
-            );
-
-            return read.map(([row = null]) => row);
-        }
-
-        // read compound keys one at a time
-        return Promise.all(
+        const columns = table[TABLE].key;
+        const read = await this.lookup(
+            table,
             keys.map((key) =>
-                this.#cache.row.share(
-                    this.position.sequence,
-                    `row:${Key.name(table, key)}`,
-                    async () =>
-                        (await this.#snapshot
-                            .read(table)
-                            .findFirst({ where: Key.where(table, key) })) ?? null,
+                Object.fromEntries(
+                    columns.map((column) => [column, Key.value(table, key, column)]),
                 ),
             ),
         );
+
+        return read.map(([row = null]) => row);
     }
 
     /** Read one row by its key. */
@@ -384,7 +316,7 @@ export class Run {
         // share the window with the moment its decisions expire
         const sequence = this.position.sequence;
         const share = () =>
-            this.#cache.windows.share(sequence, key, async () => ({
+            this.#cache.windows.take(sequence, key, async () => ({
                 rows: await read(),
                 until: await this.#audience.until(),
             }));
@@ -419,7 +351,7 @@ export class Run {
             // share each partition's window
             for (const [index, segment] of batch.entries()) {
                 // handle each shared failure
-                const shared = this.#cache.windows.share(
+                const shared = this.#cache.windows.take(
                     this.position.sequence,
                     read(segment),
                     async () => {
@@ -521,32 +453,10 @@ export class Run {
         return [...rows.values()];
     }
 
-    /** Read a table's rows whose columns have one of some tuples. */
-    #read(table: Table, columns: readonly string[], tuples: readonly Tuple[]): Promise<Row[]> {
-        // read text columns through their prepared statement
-        const definition = table[TABLE];
-        const [single, ...others] = columns;
-        if (columns.every((column) => definition.column(column).definition.kind === "text")) {
-            return this.#snapshot.select(table, columns, tuples);
-        }
-
-        // match other columns in a condition
-        return this.#snapshot.rows(table, {
-            where:
-                single !== undefined && others.length === 0
-                    ? {
-                          [single]: {
-                              in: tuples.flatMap(([value]) => (value === undefined ? [] : [value])),
-                          },
-                      }
-                    : { OR: tuples.map((tuple) => Object.fromEntries(zip(columns, tuple))) },
-        });
-    }
-
     /** Read the rows of a table changed between two sequences, as they were and are. */
     async #changed(table: Table, after: number, upto: number): Promise<Row[]> {
         // take each changed row's image
-        const images = await this.#cache.images(table, after, upto, this.database);
+        const images = await this.#snapshot.images(table, after, upto);
         const rows = [...images.values()].filter((image): image is Row => image !== null);
         const keys = [...images.keys()].map((name) => Key.parse(table, name));
 
@@ -626,11 +536,6 @@ export class Run {
         return values.filter(
             (value): value is Exclude<ColumnValue, null> => value !== null && value !== undefined,
         );
-    }
-
-    /** Key the shared read of a tuple. */
-    static #rowsKey(table: Table, columns: readonly string[], tuple: Tuple): string {
-        return `rows:${table[TABLE].sqlName}.${columns.join(",")}=${JSON.stringify(tuple)}`;
     }
 
     /** Build the key of one partition's shared ordered read, with or without related values. */

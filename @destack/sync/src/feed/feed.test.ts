@@ -286,6 +286,60 @@ test("maintain a scope query", async () => {
     ]);
 });
 
+test("read a table fed late as of an earlier position", async () => {
+    // store a task, and follow notes alone past a position
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const row = {
+        id: "t",
+        scope: "inbox",
+        projectId: null,
+        state: "open" as const,
+        rank: 1,
+        points: null,
+        title: "before",
+        isSecret: false,
+    };
+    await database.transaction((transaction) => transaction.insert(task).values(row).execute());
+    const feed = new Feed(database, [note]);
+    const signal = AbortSignal.timeout(5000);
+    const notes = feed.subscribe({ notes: { table: note, scopes: ["inbox"] } }, undefined, signal);
+    const readUntil = async (isLast: (page: Page) => boolean) => {
+        while (!isLast(await nextValue(notes))) {
+            // read on
+        }
+    };
+    await readUntil((page) => page.complete);
+    const position = await database.log.position();
+
+    // rename the task beside a note, and wait for the note
+    const rename = async (title: string) => {
+        await database.transaction(async (transaction) => {
+            await transaction.update(task).set({ title }).where(eq(task.id, "t"));
+            await transaction.insert(note).values({ ...first, id: title });
+        });
+        await readUntil((page) => page.changes.length > 0);
+    };
+
+    // read the task at the position, by a statement and by its key, before and after feeding tasks
+    const titles = async () => {
+        const at = feed.at(position);
+        const rows = await at.rows(task, { where: { id: "t" } });
+        const looked = await at.lookup(task, ["id"], [["t"]]);
+
+        return [...rows, ...looked.flat()].map(({ title }) => title);
+    };
+    await rename("outside");
+    const outside = await titles();
+    feed.declare([task]);
+    await rename("inside");
+    expect({ outside, inside: await titles(), subscribers: feed.inspect().subscribers }).toEqual({
+        outside: ["before", "before"],
+        inside: ["before", "before"],
+        subscribers: 1,
+    });
+});
+
 test("feed tables declared while reading", async () => {
     // read notes for a caught-up stream, then feed tasks as well
     const simulation = testSimulation({ seed: 1, start: START });

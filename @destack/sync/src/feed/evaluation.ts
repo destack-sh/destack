@@ -753,7 +753,7 @@ export class Evaluation {
 
         // add the rows the changes invalidate, as they stand before the changes and after them
         const changed = new Set(images.keys());
-        const snapshots = [previous, position].map((each) => this.#feed.database.log.at(each));
+        const snapshots = [previous, position].map((each) => this.#feed.at(each));
         const invalidated =
             rows === undefined ? new Map<Table, Condition>() : await rows(snapshots);
         for (const [table, where] of invalidated) {

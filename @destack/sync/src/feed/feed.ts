@@ -1,6 +1,7 @@
 import { nth, found, present } from "@destack/schema";
 import {
     and,
+    Cache,
     Key,
     TABLE,
     type Table,
@@ -14,7 +15,8 @@ import {
     type LogTransaction,
     type Watermark,
 } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import { TelemetryScope } from "@destack/telemetry";
 import { SyncError } from "../error/error.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import type { Encoding } from "../dataflow/sink.ts";
@@ -34,7 +36,7 @@ import type { Upstream } from "../dataflow/upstream.ts";
 import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
 import { PAGE_SIZE } from "../dataflow/selection.ts";
 import { Run } from "../dataflow/run.ts";
-import { Memo, type Cache, type Window } from "../dataflow/cache.ts";
+import { Memo, type RunCache, type Window } from "../dataflow/cache.ts";
 import { Clock, Notify, type Scheduler, Telemetry, abortable } from "@destack/environment";
 
 /** The default count of recent changes a feed stores in memory. */
@@ -49,6 +51,9 @@ const CAPACITY = 100_000;
 /** The recent log sequences whose reads and encodings the memos store for subscribers to share. */
 const MEMO_SEQUENCES = 8;
 
+/** The most characters of rows for lookups: 2,000 rows of 2 KB, 16 MB for 4 spaces. */
+const ROW_CHARACTERS = 4 * 1024 * 1024;
+
 /** The default wait before a caught-up stream repeats its position, in milliseconds. */
 const HEARTBEAT_MILLISECONDS = 10_000;
 
@@ -62,7 +67,7 @@ const SHARED_MILLISECONDS = 300_000;
 const CAPTURE_ROWS = 500;
 
 /** One database's log, read once per commit and served to every subscriber. */
-export class Feed implements Cache {
+export class Feed implements RunCache {
     /** The database whose log the feed reads. */
     readonly database: DatabaseConnection;
     /** The logged tables subscribers may read, more as they are declared. */
@@ -127,12 +132,12 @@ export class Feed implements Cache {
     readonly #shared = new Map<string, SharedDataflow>();
     /** The last use of each shared dataflow, which the next use waits for. */
     readonly #uses = new Map<string, Promise<void>>();
-    /** The shared reads of rows by sequence and key. */
-    readonly rows: Memo<Promise<readonly Row[]>>;
+    /** The snapshots of recent positions, by sequence and epoch. */
+    readonly #snapshots = new Memo<Snapshot>(MEMO_SEQUENCES);
+    /** The rows that lookups of those snapshots read. */
+    readonly #rows: Cache<readonly Row[]>;
     /** The shared ordered windows by sequence and key. */
     readonly windows: Memo<Promise<Window>>;
-    /** The shared reads of single rows by sequence and key. */
-    readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings by sequence and key. */
     readonly encodings: Memo<Encoding>;
 
@@ -164,9 +169,16 @@ export class Feed implements Cache {
 
         // start the rest of the state empty
         this.#shares = new Map<Evaluation, { key: string; readonly streams: Set<Stream> }>();
-        this.rows = new Memo<Promise<readonly Row[]>>(MEMO_SEQUENCES);
+        this.#rows = new Cache({
+            name: "feed_rows",
+            capacity: ROW_CHARACTERS,
+            weigh: Feed.#weigh,
+            scope: TelemetryScope.of(
+                import.meta.destack.package,
+                database.state.environment.telemetry,
+            ),
+        });
         this.windows = new Memo<Promise<Window>>(MEMO_SEQUENCES);
-        this.row = new Memo<Promise<Row | null>>(MEMO_SEQUENCES);
         this.encodings = new Memo<Encoding>(MEMO_SEQUENCES);
 
         // store the logged tables and the limits
@@ -326,7 +338,7 @@ export class Feed implements Cache {
         let changes: RowChange[] = [];
         let isFirst = true;
         for (const query of Object.values(queries)) {
-            for await (const rows of Feed.#rows(database, query)) {
+            for await (const rows of Feed.#capture(database, query)) {
                 // seal the rows
                 const sealed =
                     seal === undefined
@@ -356,7 +368,7 @@ export class Feed implements Cache {
     }
 
     /** Read one query's rows in key order a page at a time. */
-    static async *#rows(
+    static async *#capture(
         database: DatabaseConnection,
         query: Query,
     ): AsyncGenerator<readonly Row[]> {
@@ -754,18 +766,43 @@ export class Feed implements Cache {
         return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
     }
 
-    /** Read a table's row images before their first change between two sequences, by key. */
-    async images(
-        table: Table,
-        after: number,
-        upto: number,
-        reader: DatabaseConnection,
-    ): Promise<ReadonlyMap<string, Row | null>> {
-        // read from the log unless memory has the range
-        if (upto <= after || after < this.#start || this.#sequence < upto) {
-            return await reader.log.images(table, after, upto);
+    /** Read the database as of a position, once for all its readers. */
+    at(position: LogPosition): Snapshot {
+        return this.#snapshots.take(position.sequence, position.epoch, () => {
+            // read the changes since the position from memory, else from the log
+            const logged = this.database.log.memoize();
+
+            const images: Snapshot["images"] = async (table, after, upto) =>
+                upto <= after || this.#sequence < upto || !this.#remembers(table, after)
+                    ? await logged(table, after, upto)
+                    : this.#recent(table, after, upto);
+
+            return this.database.log.at(position, images, this.#rows);
+        });
+    }
+
+    /** Weigh a read in characters: its key's and its rows' values', binary ones in bytes. */
+    static #weigh(this: void, key: string, rows: readonly Row[]): number {
+        // count the key, then each value
+        let size = key.length;
+        for (const value of rows.flatMap((row) => Object.values(row))) {
+            // count binary by its bytes, text and exact integers by their characters
+            if (value instanceof Uint8Array) {
+                size += value.byteLength;
+            } else if (typeof value === "string" || typeof value === "bigint") {
+                size += String(value).length;
+            }
+            // count any other value as JSON
+            else {
+                size += JSON.stringify(value).length;
+            }
         }
 
+        return size;
+    }
+
+    /** Read a table's row images before their first change in memory between two sequences. */
+    #recent(table: Table, after: number, upto: number): ReadonlyMap<string, Row | null> {
         // take each row's first change in the range
         const images = new Map<string, Row | null>();
         for (let index = this.#after(after); index < this.#changes.length; index += 1) {
@@ -1011,6 +1048,11 @@ export class Feed implements Cache {
         }
     }
 
+    /** Decide whether memory has every change of a table after a sequence. */
+    #remembers(table: Table, after: number): boolean {
+        return this.#tables.includes(table) && this.#covers([{ table, scopes: "every" }], after);
+    }
+
     /** Decide whether stored changes cover every watched table after a sequence. */
     #covers(watches: readonly Watch[], sequence: number): boolean {
         return (
@@ -1166,9 +1208,9 @@ export class Feed implements Cache {
             this.#followed = undefined;
             this.#touchedScopes.clear();
             this.#touchedTables.clear();
-            this.rows.clear();
             this.windows.clear();
-            this.row.clear();
+            this.#snapshots.clear();
+            this.#rows.clear();
             this.encodings.clear();
             for (const evaluation of this.#evaluations.values()) {
                 evaluation.disarm();

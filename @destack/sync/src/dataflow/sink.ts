@@ -3,7 +3,7 @@ import { type JsonValue, nth, zip } from "@destack/schema";
 import type { Node } from "../query/node.ts";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import type { Audience } from "../feed/audience.ts";
-import type { Cache } from "./cache.ts";
+import type { RunCache } from "./cache.ts";
 import type { Run, Presence } from "./run.ts";
 import type { Result } from "./tally.ts";
 
@@ -255,7 +255,7 @@ export class Patch {
     async page(
         position: LogPosition,
         audience: Audience,
-        cache: Cache,
+        cache: RunCache,
         record: ViewRecord,
         flags: { readonly reset: boolean; readonly complete: boolean },
     ): Promise<Page> {
@@ -365,9 +365,9 @@ export class Patch {
         decision: Decision,
         concealed: readonly string[],
         position: LogPosition,
-        cache: Cache,
+        cache: RunCache,
     ): Encoding {
-        return cache.encodings.share(
+        return cache.encodings.take(
             position.sequence,
             `encoded:${key}:${decision.operation}:${concealed.join(",")}`,
             () => {

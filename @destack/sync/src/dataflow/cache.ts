@@ -1,5 +1,5 @@
-import type { Row, Table } from "@destack/db";
-import type { DatabaseConnection, Log } from "@destack/db/database";
+import type { LogPosition, Row } from "@destack/db";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import type { Encoding } from "./sink.ts";
 
@@ -19,7 +19,7 @@ export class Memo<Value> {
     }
 
     /** Compute a value once per sequence and key, forgetting a failed read. */
-    share(sequence: number, key: string, compute: () => Value): Value {
+    take(sequence: number, key: string, compute: () => Value): Value {
         // reuse the value of the same sequence and key
         let values = this.#values.get(sequence);
         const known = values?.get(key);
@@ -67,25 +67,16 @@ export class Memo<Value> {
     }
 }
 
-/** The shared reads and row images of runs. */
-export interface Cache {
-    /** The shared reads of rows by lookup. */
-    readonly rows: Memo<Promise<readonly Row[]>>;
+/** The shared reads of runs. */
+export interface RunCache {
     /** The shared ordered windows, with the moment their decisions expire. */
     readonly windows: Memo<Promise<Window>>;
     /** The clock deciding when windows expire. */
     readonly clock: Clock;
-    /** The shared reads of single rows by compound key. */
-    readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings of selected rows. */
     readonly encodings: Memo<Encoding>;
-    /** Read a table's row images before their first change between two sequences, by key. */
-    readonly images: (
-        table: Table,
-        after: number,
-        upto: number,
-        reader: DatabaseConnection,
-    ) => Promise<ReadonlyMap<string, Row | null>>;
+    /** Read the database as of a position. */
+    readonly at: (position: LogPosition) => Snapshot;
 }
 
 /** One partition's ordered rows as an audience decided them, until a moment. */
@@ -96,36 +87,25 @@ export interface Window {
     readonly until: number | undefined;
 }
 
-/** The shared reads of runs, with images from the log. */
-export class LogCache implements Cache {
-    /** The shared reads of rows. */
-    readonly rows: Memo<Promise<readonly Row[]>>;
+/** The shared reads of the runs over a database. */
+export class LogCache implements RunCache {
+    /** The database. */
+    readonly #database: DatabaseConnection;
     /** The shared ordered windows. */
-    readonly windows: Memo<Promise<Window>>;
+    readonly windows = new Memo<Promise<Window>>(1);
     /** The database's clock deciding when windows expire. */
     readonly clock: Clock;
-    /** The shared reads of single rows. */
-    readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings. */
-    readonly encodings: Memo<Encoding>;
-    /** The images of the log's changes, read once. */
-    readonly #images: Log["images"];
+    readonly encodings = new Memo<Encoding>(1);
 
     /** Share the reads of a database's runs. */
     constructor(database: DatabaseConnection) {
-        // start with empty state
-        this.rows = new Memo<Promise<readonly Row[]>>(1);
-        this.windows = new Memo<Promise<Window>>(1);
+        this.#database = database;
         this.clock = database.state.clock;
-        this.row = new Memo<Promise<Row | null>>(1);
-        this.encodings = new Memo<Encoding>(1);
-
-        // read images through the log
-        this.#images = database.log.memoize();
     }
 
-    /** Read images from the log. */
-    images(table: Table, after: number, upto: number): Promise<ReadonlyMap<string, Row | null>> {
-        return this.#images(table, after, upto);
+    /** Read the database as of a position. */
+    at(position: LogPosition): Snapshot {
+        return this.#database.log.at(position);
     }
 }

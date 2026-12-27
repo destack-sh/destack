@@ -129,7 +129,7 @@ export async function count(feed: Feed, query: Query, signal: AbortSignal) {
 A watch yields each value with the log position it reflects, and yields the same value again at a later position after a beat.
 
 ```ts excerpt src/feed/feed.ts
-export class Feed implements Cache {
+export class Feed implements RunCache {
     /** Serve a database's logged tables within the limits. */
     constructor(
         database: DatabaseConnection,
