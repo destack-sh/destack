@@ -350,6 +350,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Disinstallare {$objects} da {$space} ed eliminare i dati?"
         },
+        "398fd57yisprc": {
+            "source": "The app’s new version does not fit the data in this space.",
+            "locations": ["src/error/error.ts"],
+            "translation": "La nuova versione dell’app non è compatibile con i dati di questo spazio."
+        },
         "3ai3qoxih5wfe": {
             "source": [
                 ".input {$count :number}",

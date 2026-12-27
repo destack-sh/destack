@@ -70,6 +70,9 @@ export const InstallationError = defineErrorFamily({
         HOME_BLOCKED: {},
         HOSTNAME_BLOCKED: {},
         INSTALLATION_BLOCKED: { description: t`The app cannot run. Open Apps to check it.` },
+        MIGRATION_BLOCKED: {
+            description: t`The app’s new version does not fit the data in this space.`,
+        },
         OUTPUT_ENTRY_BLOCKED: {},
         PLAN_BLOCKED: { description: t`The app could not be updated.` },
         PROVIDER_BLOCKED: {},

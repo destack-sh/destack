@@ -697,7 +697,13 @@ export type InstallationState = "launchable" | "served";
 /** Why a space does not serve an installation. */
 export const InstallationRefusal = schema.object({
     /** The cause: a refused, failed or waiting one. */
-    reason: schema.enum(["Refused", "WaitingForTypes", "LoadFailed", "StartFailed"]),
+    reason: schema.enum([
+        "Refused",
+        "WaitingForTypes",
+        "LoadFailed",
+        "MigrationFailed",
+        "StartFailed",
+    ]),
     /** The cause in words. */
     message: schema.string(),
 });
@@ -1254,6 +1260,14 @@ export const Installation = {
                 installed.conditions[READY_CONDITION],
                 "a refused installation's serve condition",
             );
+
+            // refuse a release that cannot change the installation's data at once
+            if (served.reason === "MigrationFailed") {
+                return InstallationError.of(
+                    "MIGRATION_BLOCKED",
+                    `cannot serve installation '${installed.name}': ${served.message}`,
+                );
+            }
 
             return InstallationError.of(
                 "SERVING_UNAVAILABLE",
