@@ -217,9 +217,12 @@ export class InstallationFacet {
                     }),
                 );
             }
-            // drain the workload and forget its start
+            // drain the workload and forget its start, skipping a stop of another start
             else if (pathname === WorkloadPath.stop) {
-                await this.#stop();
+                const started = await this.#started();
+                if (started?.workload.start.secret === Bearer.require(request.headers)) {
+                    await this.#stop();
+                }
 
                 return Response.json({});
             }

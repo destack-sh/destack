@@ -398,6 +398,45 @@ test("end a refused stored start", async () => {
     });
 });
 
+test("skip a stop of another start", async () => {
+    // replace a start, then stop the replaced one, as a deployment does
+    const worker = await start();
+    const path = `${SPACE}/${INSTALLATION}`;
+    const [old, current] = [`${SECRET}:old`, `${SECRET}:${INSTALLATION}`];
+    const stop = async (secret: string) => {
+        const response = await worker.dispatchFetch(
+            `https://partition/${path}${WorkloadPath.stop}`,
+            { method: "POST", headers: { authorization: `Bearer ${secret}` } },
+        );
+        await response.arrayBuffer();
+
+        return response.status;
+    };
+    const call = async () => {
+        const response = await worker.dispatchFetch(
+            `https://partition/${path}${PackageMount.path(ECHO_PACKAGE.id)}/open?id=socket-0`,
+        );
+        await response.arrayBuffer();
+
+        return response.status;
+    };
+    await startEcho(worker, path, { installation: INSTALLATION, secret: old });
+    await startEcho(worker, path, { installation: INSTALLATION, secret: current });
+    const replaced = await stop(old);
+    const conversed = await converse(worker, path, "socket-0", ["ping"]);
+
+    // stop the running one
+    const stopped = await stop(current);
+    const refused = await call();
+
+    expect({ replaced, conversed, stopped, refused }).toEqual({
+        replaced: 200,
+        conversed: { protocol: "echo", answers: ["pong"] },
+        stopped: 200,
+        refused: 503,
+    });
+});
+
 test("end a stored start on wake-up", async () => {
     // start the echo workload, set its wake-up a second ahead, then stop the Worker
     const { files, clock } = testHost();

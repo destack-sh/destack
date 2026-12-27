@@ -183,7 +183,10 @@ export class WorkerdRuntime implements Runtime {
         for (const object of objects) {
             await WorkerdRuntime.#requireAnswer(
                 await object.fetch(
-                    new Request(`${INSTANCE_ORIGIN}${WorkloadPath.stop}`, { method: "POST" }),
+                    new Request(`${INSTANCE_ORIGIN}${WorkloadPath.stop}`, {
+                        method: "POST",
+                        headers: { authorization: `Bearer ${running.secret}` },
+                    }),
                 ),
                 `stop ${running.spec.instanceId}`,
             );

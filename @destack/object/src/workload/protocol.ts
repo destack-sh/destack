@@ -40,7 +40,7 @@ export const WORKLOAD_METHODS = {
         body: WorkloadStart,
         answer: schema.union([WorkloadReady, WorkloadRefusal]),
     },
-    /** Drain the workload and forget its start. */
+    /** Drain the workload of the request's secret and forget its start. */
     stop: { from: "host", path: WorkloadPath.stop, body: null, answer: null },
     /** Ring the instance's alarm, with a body the host's runtime defines. */
     alarm: { from: "host", path: WorkloadPath.alarm, body: null, answer: null },
