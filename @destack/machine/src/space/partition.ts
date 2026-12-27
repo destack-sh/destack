@@ -3677,13 +3677,12 @@ export class SpacePartition {
         const { directory, environment } = this.machine;
         const session = this.session(this.machine.credential);
         for (const use of await foldUsage(page, environment.crypto)) {
-            // record the usage at the payer's home, whose seller reads it under the payer's grant
+            // record the usage in the payer's scope at its home, whose seller reads it by grant
             const payer = await session.client(accountPackage).placement.payer({
                 accountId: use.accountId,
                 id: this.id,
             });
-            const home = Account.home(payer);
-            const stack = session.client(installationPackage, { partition: home, url: directory });
+            const stack = session.client(installationPackage, { partition: payer, url: directory });
             await stack.usage.append({ ...use, accountId: payer });
         }
     }
