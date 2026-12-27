@@ -195,13 +195,14 @@ export class BuildStore {
     image(digest: Digest): Promise<BuildImage>;
     /** Report which of some blobs the store has, one flag per digest, its layer's among them. */
     async has(digests: readonly Digest[]): Promise<boolean[]>;
-    /** Write objects files first, recording the manifests and images of each pack once stored. */
-    write(entries: AsyncIterable<TarballEntry>): Promise<void>;
-    /** Pull a root's objects and attachments from another store. */
+    /** Write the objects of an origin, recording the manifests and images once all have arrived. */
+    write(entries: AsyncIterable<TarballEntry>, origin: BuildOrigin): Promise<void>;
+    /** Pull a root's objects and attachments from another store, of an origin that has the root. */
     pull(
         source: Pick<BuildStore, "read" | "attachments">,
         root: Pick<BuildObject, "kind" | "digest">,
         runtimes: readonly Runtime[] | "all",
+        origin: BuildOrigin,
     ): Promise<void>;
     /** Record an image whose blobs the store has, such as a moved space's, its builds first. */
     async record(digest: Digest): Promise<void>;
@@ -235,8 +236,9 @@ A cache key marks each kind of work a store derives, and raising it makes that w
 A `RemoteBuildStore` is a build store another host serves over HTTP, and `RemoteBuildStore.push` writes only the objects it lacks.
 
 ```ts
-import { RemoteBuildStore } from "@destack/build/store";
+import { BuildOrigin, RemoteBuildStore } from "@destack/build/store";
 import type { LocalBuildStore } from "@destack/build";
+import type { PackageId } from "@destack/package";
 import type { Digest } from "@destack/schema";
 
 /** Push a stored image to a forge's build mount, then pull it into another store for Bun. */
@@ -244,6 +246,7 @@ export async function pushThenPull(
     store: LocalBuildStore,
     other: LocalBuildStore,
     digest: Digest,
+    packageId: PackageId,
     url: string,
 ) {
     // push the image's objects the forge lacks
@@ -251,10 +254,12 @@ export async function pushThenPull(
 
     // pull what Bun runs of it into the other store
     const source = new RemoteBuildStore(`${url}image/${digest}/`, fetch);
-    await other.pull(source, { kind: "image", digest }, ["bun"]);
+    const root = { kind: "image", digest } as const;
+    await other.pull(source, root, ["bun"], BuildOrigin.package(packageId));
 }
 ```
 
+A pull or a write takes a `BuildOrigin`, and only the builds of that origin may bring attached files.
 `RemoteBuildStore.open` refuses an image whose bytes do not match its digest.
 
 ```ts excerpt src/store/remote.ts
@@ -268,11 +273,11 @@ export class RemoteBuildStore {
         image: Digest,
         crypto: Environment["crypto"],
     ): Promise<BuildReader>;
-    /** Push images with their attachments. */
+    /** Push images, with the attachments of the builds of their own accounts. */
     async push(
         store: Pick<
             BuildStore,
-            "heads" | "image" | "references" | "read" | "attachments" | "environment"
+            "heads" | "image" | "get" | "references" | "read" | "attachments" | "environment"
         >,
         images: readonly Digest[],
         signal?: AbortSignal,

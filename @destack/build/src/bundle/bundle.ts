@@ -14,6 +14,7 @@ import {
 import { canonicalize, Digest, type DigestCrypto, Format, present, schema } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import { BuildObject } from "../store/object.ts";
+import { BuildOrigin } from "../store/origin.ts";
 import type { BuildStore } from "../store/store.ts";
 
 /** The file name of a chunk. */
@@ -1008,7 +1009,7 @@ export class BuildBundle {
         const written = await Promise.all(
             missing.map(async (digest) => ({ digest, bytes: await this.#bytes(digest) })),
         );
-        await store.write(BuildObject.files(written));
+        await store.write(BuildObject.files(written), BuildOrigin.machine);
         for (const { digest, bytes } of written) {
             sizes.set(digest, bytes.byteLength);
         }

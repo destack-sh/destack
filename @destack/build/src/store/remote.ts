@@ -1,3 +1,4 @@
+import { PackageName } from "@destack/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { Digest, type DigestCrypto, found, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
@@ -8,6 +9,7 @@ import {
     BuildFileCache,
     BuildReader,
     MANIFEST_FORMAT,
+    BuildManifest,
 } from "@destack/package/manifest";
 import { BuildBundle } from "../bundle/bundle.ts";
 import { BuildError } from "../error/index.ts";
@@ -137,11 +139,11 @@ export class RemoteBuildStore {
         await response.body?.cancel();
     }
 
-    /** Push images with their attachments. */
+    /** Push images, with the attachments of the builds of their own accounts. */
     async push(
         store: Pick<
             BuildStore,
-            "heads" | "image" | "references" | "read" | "attachments" | "environment"
+            "heads" | "image" | "get" | "references" | "read" | "attachments" | "environment"
         >,
         images: readonly Digest[],
         signal?: AbortSignal,
@@ -150,13 +152,26 @@ export class RemoteBuildStore {
         const roots = images.map((digest) => ({ kind: "image", digest }) as const);
         const objects = await BuildObject.of(store, roots);
         const subjects = objects.filter((object) => BuildObject.isSubject(object));
+
+        // read the accounts of the images
+        const handleOf = async (build: Digest) => {
+            const manifest = await store.get(build);
+
+            return BuildManifest.isPackage(manifest)
+                ? PackageName.split(manifest.package.name).handle
+                : undefined;
+        };
+        const read = await Promise.all(images.map((digest) => store.image(digest)));
+        const handles = new Set(await Promise.all(read.map(({ root }) => handleOf(root))));
         const attachments = new Map(
             await Promise.all(
                 subjects.map(async ({ kind, digest }) => {
                     // keep non-bundle attachments and only this image's own single-image dynamic bundles
                     const listed = await store.attachments(digest);
                     if (kind !== "image") {
-                        return [digest, listed] as const;
+                        const isIncluded = listed.length > 0 && handles.has(await handleOf(digest));
+
+                        return [digest, isIncluded ? listed : []] as const;
                     }
                     const own = await BuildBundle.ownDirectories(digest, store.environment.crypto);
                     const filtered = listed.filter(

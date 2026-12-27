@@ -1,3 +1,4 @@
+import { BuildOrigin } from "../store/origin.ts";
 import type { Crypto } from "@destack/environment";
 import { PackageId, PackageModule } from "@destack/package";
 import {
@@ -791,7 +792,12 @@ test("serve an app over the platform its layer ships", async () => {
         environment,
         layer: await BuildLayer.open(shipped, environment),
     });
-    await layered.pull(distributor, { kind: "image", digest: appImage }, "all");
+    await layered.pull(
+        distributor,
+        { kind: "image", digest: appImage },
+        "all",
+        BuildOrigin.machine,
+    );
     const bundle = await layered.bundle(appImage, "browser");
 
     // expect the published bundle bound to the shipped platform, its host module re-exporting the view
@@ -919,7 +925,12 @@ test("refuse an app its layer's platform does not host", async () => {
         environment,
         layer: await BuildLayer.open(shipped, environment),
     });
-    await layered.pull(distributor, { kind: "image", digest: appImage }, "all");
+    await layered.pull(
+        distributor,
+        { kind: "image", digest: appImage },
+        "all",
+        BuildOrigin.machine,
+    );
 
     // expect its bundle refused for the name the platform lacks
     await expect(layered.bundle(appImage, "browser")).rejects.toThrow(
@@ -941,7 +952,7 @@ test("refuse bundles of another link or format as unsupported", async () => {
         bytes,
         crypto,
     );
-    await store.write(BuildObject.files([{ digest: old.digest, bytes }]));
+    await store.write(BuildObject.files([{ digest: old.digest, bytes }]), BuildOrigin.machine);
     await store.attach(image, [old]);
 
     // expect the app's dynamic link and the old manifest refused as unsupported

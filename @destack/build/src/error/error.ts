@@ -42,6 +42,9 @@ export const BuildError = defineErrorFamily({
         MEMBER_NOT_FOUND: {},
         STORE_NOT_FOUND: {},
 
+        // denied
+        ORIGIN_DENIED: {},
+
         // conflict
         ATTACHMENT_CONFLICT: {},
         SOURCE_CONFLICT: {},

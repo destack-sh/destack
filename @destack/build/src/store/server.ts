@@ -4,6 +4,7 @@ import { type PackageFile, PackagePath } from "@destack/package/file";
 import { MANIFEST_FORMAT, MANIFEST_PATH } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { BuildStore } from "./store.ts";
+import type { BuildOrigin } from "./origin.ts";
 import { BuildObject } from "./object.ts";
 import { BuildError } from "../error/index.ts";
 
@@ -17,8 +18,8 @@ export const FORMAT_HEADER = "destack-format";
 export interface PackageAccess {
     /** Authorize pulling a build, refusing a request the host does not grant it. */
     readonly pull: (request: Request, digest: Digest) => Promise<void>;
-    /** Authorize a push below an account's handle, absent for a read-only endpoint. */
-    readonly push?: (request: Request, scope: string | undefined) => Promise<void>;
+    /** Authorize a push below a handle and name its origin, absent for a read-only endpoint. */
+    readonly push?: (request: Request, scope: string | undefined) => Promise<BuildOrigin>;
 }
 
 /** Decide whether a request's If-None-Match lists an entity tag, weakly compared. */
@@ -76,7 +77,7 @@ export class BuildStoreServer {
             return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
         }
         const target = UploadTarget.parse(path);
-        await this.#access.push(request, target?.scope);
+        const origin = await this.#access.push(request, target?.scope);
 
         // tell which of the asked objects the store has complete, so an upload resends incomplete ones
         if (target?.kind === "has" && request.method === "POST") {
@@ -87,7 +88,7 @@ export class BuildStoreServer {
         }
         // write a tarball of objects, files first
         else if (target?.kind === "write" && request.method === "POST" && request.body !== null) {
-            await this.#store.write(Tarball.read(request.body));
+            await this.#store.write(Tarball.read(request.body), origin);
 
             return new Response(null, { status: 201 });
         }

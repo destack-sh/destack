@@ -27,6 +27,7 @@ import {
     BuildStoreServer,
     type PackageAccess,
     RemoteBuildStore,
+    BuildOrigin,
 } from "./index.ts";
 import { buildManifest } from "./table.ts";
 
@@ -57,7 +58,10 @@ const MINUTE_MILLISECONDS = 60_000;
 const STRESS_BUILDS = 20;
 
 /** A host granting every pull and every push. */
-const PUSHING: PackageAccess = { pull: async () => {}, push: async () => {} };
+const PUSHING: PackageAccess = {
+    pull: async () => {},
+    push: async () => BuildOrigin.account("example"),
+};
 
 /** A host granting every pull at a read-only endpoint. */
 const PULLING: PackageAccess = { pull: async () => {} };
@@ -401,7 +405,7 @@ test("attach and collect files", async () => {
             bytes,
             environment.crypto,
         );
-        await store.write(BuildObject.files([{ digest: file.digest, bytes }]));
+        await store.write(BuildObject.files([{ digest: file.digest, bytes }]), BuildOrigin.machine);
         await store.attach(manifest, [file]);
 
         return { manifest, file };
@@ -459,7 +463,7 @@ test("read builds through a source", async () => {
         bytes,
         environment.crypto,
     );
-    await source.write(BuildObject.files([{ digest: index.digest, bytes }]));
+    await source.write(BuildObject.files([{ digest: index.digest, bytes }]), BuildOrigin.machine);
     await source.attach(manifest, [index]);
     const store = new BuildStore({ blobs: empty.store.blobs, environment, sources: [source] });
 
@@ -514,7 +518,7 @@ test("pull graphs once", async () => {
                 return;
             }
             const objects = files.map((file) => ({ kind: "file", digest: file.digest }) as const);
-            await local.store.write(forge.store.read(objects));
+            await local.store.write(forge.store.read(objects), BuildOrigin.machine);
             await local.store.attach(digest, files);
         },
     });
@@ -882,7 +886,7 @@ test("serve attachments", async () => {
         bytes,
         environment.crypto,
     );
-    await store.write(BuildObject.files([{ digest: file.digest, bytes }]));
+    await store.write(BuildObject.files([{ digest: file.digest, bytes }]), BuildOrigin.machine);
     await store.attach(manifest, [file]);
 
     // list and read them through a remote store rooted at the build, as a pull of the build does
@@ -916,7 +920,7 @@ test("push and serve an image's attachments", async () => {
         bytes,
         environment.crypto,
     );
-    await source.write(BuildObject.files([{ digest: file.digest, bytes }]));
+    await source.write(BuildObject.files([{ digest: file.digest, bytes }]), BuildOrigin.machine);
     await source.attach(image, [file]);
 
     // push it, then read the attachment back
@@ -948,7 +952,7 @@ test("refuse to read a file outside an image by name", async () => {
         bytes,
         environment.crypto,
     );
-    await store.write(BuildObject.files([{ digest: file.digest, bytes }]));
+    await store.write(BuildObject.files([{ digest: file.digest, bytes }]), BuildOrigin.machine);
 
     // read a stored file the image does not list through the image's remote store
     const serving = (request: Request) =>
@@ -988,7 +992,7 @@ test("push the attachments of an image the server has", async () => {
         bytes,
         environment.crypto,
     );
-    await source.write(BuildObject.files([{ digest: file.digest, bytes }]));
+    await source.write(BuildObject.files([{ digest: file.digest, bytes }]), BuildOrigin.machine);
     await source.attach(image, [file]);
 
     // push the image again, then read the file back
@@ -1031,6 +1035,83 @@ test("refuse mismatched images", async () => {
     ]);
 });
 
+test("attach files to the builds of their origin", async () => {
+    // serve a build with an attached file
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using served = await openStore(join(directory, "served"), environment);
+    const build = await written(SOURCES, environment.crypto);
+    const digest = await served.store.put(build);
+    const root = { kind: "manifest", digest } as const;
+    const bytes = new TextEncoder().encode("a note");
+    const file = await PackageFile.describe("note.txt", "text/plain", bytes, environment.crypto);
+    await served.store.write(
+        BuildObject.files([{ digest: file.digest, bytes }]),
+        BuildOrigin.machine,
+    );
+    await served.store.attach(digest, [file]);
+    const other = PackageId.parse("package-00000000-0000-7000-8000-00000000a0ff");
+    const origins = {
+        package: BuildOrigin.package(ANSWER.id),
+        account: BuildOrigin.account("example"),
+        machine: BuildOrigin.machine,
+        otherPackage: BuildOrigin.package(other),
+        otherAccount: BuildOrigin.account("other"),
+    };
+
+    // send it by an upload and by a pull, to a new store and to one that has the build
+    const outcomes: Record<string, unknown> = {};
+    for (const [name, origin] of Object.entries(origins)) {
+        for (const isKnown of [false, true]) {
+            for (const way of ["write", "pull"] as const) {
+                const path = join(directory, `${name}-${way}-${String(isKnown)}`);
+                await using opened = await openStore(path, environment);
+                const { store } = opened;
+                if (isKnown) {
+                    await store.put(build);
+                }
+                const objects = await BuildObject.of(served.store, [root]);
+                const send = async () =>
+                    way === "pull"
+                        ? await store.pull(served.store, root, "all", origin)
+                        : await store.write(
+                              (async function* () {
+                                  yield* served.store.read([
+                                      ...objects,
+                                      { kind: "file", digest: file.digest },
+                                  ]);
+                                  yield* BuildObject.attachments(
+                                      [{ subject: digest, file }],
+                                      environment.crypto,
+                                  );
+                              })(),
+                              origin,
+                          );
+                const refused = await refusal(send());
+                outcomes[`${name} ${way} ${isKnown ? "known" : "new"}`] = [
+                    Array.isArray(refused) ? refused[1] : refused,
+                    await store.contains(digest),
+                    (await store.attachments(digest)).length,
+                ];
+            }
+        }
+    }
+    const own = ["done", true, 1];
+    const added = ["ORIGIN_DENIED", false, 0];
+    const known = ["ORIGIN_DENIED", true, 0];
+    expect(outcomes).toEqual(
+        Object.fromEntries(
+            Object.keys(origins).flatMap((name) =>
+                ["write", "pull"].flatMap((way) => [
+                    [`${name} ${way} new`, name.startsWith("other") ? added : own],
+                    [`${name} ${way} known`, name.startsWith("other") ? known : own],
+                ]),
+            ),
+        ),
+    );
+});
+
 test("pull in one read per round", async () => {
     // serve a stored build, recording each path read
     await using simulation = testSimulation();
@@ -1054,9 +1135,9 @@ test("pull in one read per round", async () => {
 
     // pull the build twice
     const before = await target.contains(digest);
-    await target.pull(client, root, "all");
+    await target.pull(client, root, "all", BuildOrigin.machine);
     const first = paths.splice(0);
-    await target.pull(client, root, "all");
+    await target.pull(client, root, "all", BuildOrigin.machine);
     expect({
         before,
         after: await target.contains(digest),
@@ -1086,7 +1167,10 @@ test("store an image with its attachments or not at all when a pull ends early",
         ["bundle/one.json", "bundle/two.json"].map(async (path) => {
             const bytes = new TextEncoder().encode(JSON.stringify(path));
             const file = await PackageFile.describe(path, "application/json", bytes, crypto);
-            await source.write(BuildObject.files([{ digest: file.digest, bytes }]));
+            await source.write(
+                BuildObject.files([{ digest: file.digest, bytes }]),
+                BuildOrigin.machine,
+            );
 
             return file;
         }),
@@ -1120,14 +1204,14 @@ test("store an image with its attachments or not at all when a pull ends early",
                 }
             },
         };
-        isEnded = await target.pull(ending, root, "all").then(
+        isEnded = await target.pull(ending, root, "all", BuildOrigin.machine).then(
             () => true,
             () => false,
         );
         seen.push([await target.contains(image), (await target.attachments(image)).length]);
 
         // pull the rest
-        await target.pull(source, root, "all");
+        await target.pull(source, root, "all", BuildOrigin.machine);
         expect([await target.contains(image), await target.attachments(image)]).toEqual([
             true,
             attached,
@@ -1442,7 +1526,7 @@ test("stream large files", async () => {
     await using opened = await openStore(join(directory, "store"), environment);
     const bytes = new Uint8Array(9 * 1024 * 1024).map((_, index) => index % 251);
     const digest = await Digest.of(bytes, environment.crypto);
-    await opened.store.write(BuildObject.files([{ digest, bytes }]));
+    await opened.store.write(BuildObject.files([{ digest, bytes }]), BuildOrigin.machine);
 
     // expect it stored whole under its digest
     const stored = await opened.store.blobs.bytes(digest);
@@ -1596,8 +1680,8 @@ test("pull one output", async () => {
     });
 
     // pull the Bun output twice, the second reading nothing, and read which files arrived
-    await pulled.store.pull(client, root, ["bun"]);
-    await pulled.store.pull(client, root, ["bun"]);
+    await pulled.store.pull(client, root, ["bun"], BuildOrigin.machine);
+    await pulled.store.pull(client, root, ["bun"], BuildOrigin.machine);
     const reader = await pulled.store.contents(digest);
     const files = (await reader.files()).filter((file) => !file.path.startsWith("manifest/"));
     const stored = await pulled.store.has(files.map((file) => file.digest));
@@ -1681,12 +1765,12 @@ test("pull a dependency without the code a bundle links", async () => {
         );
 
     // pull the image for the browser, delete garbage, then pull it for Bun
-    await pulled.store.pull(client, root, ["browser"]);
+    await pulled.store.pull(client, root, ["browser"], BuildOrigin.machine);
     await pulled.store.retain("space", new Set([digest]));
     await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
     await collect(pulled.store);
     const browser = await arrived();
-    await pulled.store.pull(client, root, ["bun"]);
+    await pulled.store.pull(client, root, ["bun"], BuildOrigin.machine);
     expect({
         browser,
         isLoadable: await pulled.store.isLoadable(root, ["browser", "bun"]),
@@ -1727,7 +1811,7 @@ test("record later outputs", async () => {
         const client = new RemoteBuildStore(`https://packages.test${prefix}`, (request) =>
             new BuildStoreServer(served.store, MOUNT, { pull: async () => {} }).fetch(request),
         );
-        await pulled.store.pull(client, root, runtimes);
+        await pulled.store.pull(client, root, runtimes, BuildOrigin.machine);
     };
 
     // pull the first build for the browser, the second for Bun, then the first for Bun
@@ -1827,3 +1911,104 @@ test("list objects from rows", async () => {
 function numberedDigest(index: number): Digest {
     return Digest.parse(index.toString(16).padStart(64, "0"));
 }
+
+test("refuse a pulled file for a build of another origin", async () => {
+    // store a build of another package, and one of the source's own package
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    const directory = await temporary(environment.files);
+    await using source = await openStore(join(directory, "source"), environment);
+    await using target = await openStore(join(directory, "target"), environment);
+    const foreign = await written(SOURCES, crypto);
+    const own = await written(
+        { "src/index.ts": "export const own = 1;\n" },
+        crypto,
+        {},
+        {
+            ...ANSWER,
+            id: PackageId.parse("package-00000000-0000-7000-8000-00000000a0ff"),
+            name: "@other/own",
+        },
+    );
+    const foreignDigest = await source.store.put(foreign);
+    const ownDigest = await source.store.put(own);
+    await target.store.put(foreign);
+    await target.store.put(own);
+
+    // answer a read of the own build's attached file with a file for the other build too
+    const bytes = new TextEncoder().encode("a foreign note");
+    const file = await PackageFile.describe("note.txt", "text/plain", bytes, crypto);
+    await source.store.write(
+        BuildObject.files([{ digest: file.digest, bytes }]),
+        BuildOrigin.machine,
+    );
+    const sending = {
+        attachments: async () => [file],
+        read: async function* (objects: readonly Pick<BuildObject, "kind" | "digest">[]) {
+            yield* source.store.read(objects);
+            yield* source.store.read([{ kind: "manifest", digest: foreignDigest }]);
+            yield* BuildObject.attachments([{ subject: foreignDigest, file }], crypto);
+        },
+    };
+    const outcome = await refusal(
+        target.store.pull(
+            sending,
+            { kind: "manifest", digest: ownDigest },
+            "all",
+            BuildOrigin.package(PackageId.parse("package-00000000-0000-7000-8000-00000000a0ff")),
+        ),
+    );
+    expect([outcome, await target.store.attachments(foreignDigest)]).toEqual([
+        [
+            "FORBIDDEN",
+            "ORIGIN_DENIED",
+            "build of '@example/answer' is forbidden: another origin than 'package-00000000-0000-7000-8000-00000000a0ff'",
+        ],
+        [],
+    ]);
+});
+
+test("verify a manifest before its origin", async () => {
+    // store a build of another package, and forge a manifest of the uploader's under its digest
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    const directory = await temporary(environment.files);
+    await using opened = await openStore(join(directory, "store"), environment);
+    const { store } = opened;
+    const build = await written(SOURCES, crypto);
+    const digest = await build.digest();
+    const forged = { ...build.manifest, package: { ...ANSWER, name: "@other/answer" } };
+    const bytes = new TextEncoder().encode("a note");
+    const file = await PackageFile.describe("note.txt", "text/plain", bytes, crypto);
+
+    // let the true build arrive while the upload is written
+    const placements = store.blobs.placements.bind(store.blobs);
+    store.blobs.placements = async (digests) => {
+        const placed = await placements(digests);
+        if (digests.includes(digest)) {
+            store.blobs.placements = placements;
+            await store.put(build);
+        }
+
+        return placed;
+    };
+    const entries = async function* () {
+        yield TarballEntry.of(
+            BuildObject.path({ kind: "manifest", digest }),
+            new TextEncoder().encode(JSON.stringify(forged)),
+        );
+        yield* BuildObject.files([{ digest: file.digest, bytes }]);
+        yield* BuildObject.attachments([{ subject: digest, file }], crypto);
+    };
+    const outcome = await refusal(store.write(entries(), BuildOrigin.account("other")));
+    expect([outcome, await store.attachments(digest)]).toEqual([
+        [
+            "BAD_REQUEST",
+            "DIGEST_INVALID",
+            `object is invalid: does not match its digest '${digest}'`,
+        ],
+        [],
+    ]);
+});

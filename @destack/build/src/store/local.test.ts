@@ -1,3 +1,4 @@
+import { BuildOrigin } from "./origin.ts";
 import { TEST_START } from "@destack/test/world";
 import type { Crypto } from "@destack/environment";
 import { basename, dirname, join } from "node:path";
@@ -149,7 +150,10 @@ test("reopen one store", async () => {
     const marker = await Digest.of(MARKER, environment.crypto);
     {
         await using store = await LocalBuildStore.open(directory, environment);
-        await store.write(BuildObject.files([{ digest: marker, bytes: MARKER }]));
+        await store.write(
+            BuildObject.files([{ digest: marker, bytes: MARKER }]),
+            BuildOrigin.machine,
+        );
     }
     await using reopened = await LocalBuildStore.open(directory, environment);
 
@@ -242,7 +246,7 @@ test("release every lease when nothing may stay", async () => {
     for (const day of [1, 2, 3]) {
         const bytes = new TextEncoder().encode(`stored ${day}`);
         const digest = await Digest.of(bytes, environment.crypto);
-        await store.write(BuildObject.files([{ digest, bytes }]));
+        await store.write(BuildObject.files([{ digest, bytes }]), BuildOrigin.machine);
         await store.blobs.lease([digest], simulation.clock.now() + day * DAY_MILLISECONDS);
     }
     const leased = await store.blobs.leases(1);
@@ -268,7 +272,7 @@ test("place stored and layered files", async () => {
     const directory = await files.makeTemporaryDirectory("test-stores-");
     await using store = await LocalBuildStore.open(join(directory, "store"), environment);
     const marker = await Digest.of(MARKER, crypto);
-    await store.write(BuildObject.files([{ digest: marker, bytes: MARKER }]));
+    await store.write(BuildObject.files([{ digest: marker, bytes: MARKER }]), BuildOrigin.machine);
     const build = await written("export const answer = 42;", crypto);
     await using distributor = await LocalBuildStore.temporary(environment);
     await distributor.writeLayer(
@@ -573,7 +577,7 @@ test("pull the outputs a runtime loads once a layer is gone", async () => {
         environment,
     });
     const root = { kind: "image" as const, digest: image };
-    await reopened.pull(distributor, root, ["bun"]);
+    await reopened.pull(distributor, root, ["bun"], BuildOrigin.machine);
     expect({
         isLoadable: await reopened.isLoadable(root, ["bun"]),
         outputs: [
@@ -613,7 +617,7 @@ test("pull an image once for each runtime", async () => {
     };
     const pull = async (runtime: "bun" | "workerd") => {
         reads = 0;
-        await store.pull(source, root, [runtime]);
+        await store.pull(source, root, [runtime], BuildOrigin.machine);
 
         return reads;
     };
@@ -673,9 +677,9 @@ test("pull partial layers whole", async () => {
             (error: unknown) => (error instanceof Error ? error.message : String(error)),
         );
     };
-    await layered.pull(distributor, root, ["workerd"]);
+    await layered.pull(distributor, root, ["workerd"], BuildOrigin.machine);
     const shipped = await read();
-    await layered.pull(distributor, root, "all");
+    await layered.pull(distributor, root, "all", BuildOrigin.machine);
     const notes = await (await distributor.contents(release)).file("docs/notes.txt");
     expect([shipped, await read()]).toEqual([
         `file 'docs/notes.txt' of build '${release}' of '@example/answer' not found: blob '${notes.digest}' is missing`,
@@ -1219,8 +1223,14 @@ test("share between opens", async () => {
         first: await Digest.of(bytes.first, environment.crypto),
         second: await Digest.of(bytes.second, environment.crypto),
     };
-    await first.write(BuildObject.files([{ digest: digests.first, bytes: bytes.first }]));
-    await second.write(BuildObject.files([{ digest: digests.second, bytes: bytes.second }]));
+    await first.write(
+        BuildObject.files([{ digest: digests.first, bytes: bytes.first }]),
+        BuildOrigin.machine,
+    );
+    await second.write(
+        BuildObject.files([{ digest: digests.second, bytes: bytes.second }]),
+        BuildOrigin.machine,
+    );
     expect([
         (await second.has([digests.first]))[0],
         (await first.has([digests.second]))[0],
@@ -1239,6 +1249,7 @@ test("retain during concurrent opens", async () => {
     for (const file of distributed) {
         await building.write(
             BuildObject.files([{ digest: file.digest, bytes: await build.load(file.path) }]),
+            BuildOrigin.machine,
         );
     }
 

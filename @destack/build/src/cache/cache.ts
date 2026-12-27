@@ -5,6 +5,7 @@ import type { TransformCache } from "@destack/package/build";
 import { PackageFile } from "@destack/package/file";
 import { BuildStore } from "../store/store.ts";
 import { BuildObject } from "../store/object.ts";
+import { BuildOrigin } from "../store/origin.ts";
 import { buildCache, buildRoot } from "../store/table.ts";
 import { BuildCacheEntry } from "./entry.ts";
 
@@ -138,7 +139,10 @@ export class BuildCache implements TransformCache {
         const { crypto } = this.#store.environment;
         const path = `${FILE_DIRECTORY}/${key}`;
         const file = await PackageFile.describe(path, "application/octet-stream", bytes, crypto);
-        await this.#store.write(BuildObject.files([{ digest: file.digest, bytes }]));
+        await this.#store.write(
+            BuildObject.files([{ digest: file.digest, bytes }]),
+            BuildOrigin.machine,
+        );
         await this.set(key, { kind: "file", file });
     }
 
