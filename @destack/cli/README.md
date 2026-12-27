@@ -9,7 +9,7 @@ You work with a space from the terminal, and every printed line follows the [Con
 
 1. **Accounts**: sign in with `destack login`, and pick a space with `destack switch`.
 2. **Objects**: list, get, create and call objects with a command per type the space installs.
-3. **Apps**: install packages, and apply stacks, in the space.
+3. **Apps**: add apps with `destack install`, and remove them with `destack uninstall`.
 4. **Packages**: make packages with `destack new`, change their dependencies with `destack add`, and publish them with `destack publish`.
 5. **Output**: read JSON and exit codes in scripts.
 
@@ -18,8 +18,8 @@ For example, this is how you sign in, install a package, and work with its objec
 ```sh
 destack login
 destack switch work
-destack installations new --package-id @example/notebooks --name notebooks --wait
-destack notebook new --name Plans
+destack install notebooks
+destack notebook new Plans
 destack notebooks name:Plans --watch
 ```
 
@@ -27,7 +27,7 @@ destack notebooks name:Plans --watch
 
 ### Accounts
 
-`destack login` signs in through the browser, and `destack switch` sets the space later commands act in.
+`destack login` signs in through the browser, or by a code with `--email`, and `destack switch` sets the space later commands act in.
 
 ```sh
 destack login
@@ -35,16 +35,13 @@ destack whoami
 destack switch work
 ```
 
-`destack` without words lists the commands by journey.
+`destack` without words lists the commands to start with, and so does `destack --help`.
 
-| Journey  | Commands                                                                                    |
-| -------- | ------------------------------------------------------------------------------------------- |
-| you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion`                          |
-| spaces   | `switch`, `search`, `batch`                                                                 |
-| apps     | `installations`, `open`                                                                     |
-| share    | `invitations`                                                                               |
-| build    | `new`, `add`, `remove`, `upgrade`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git` |
-| settings | `setting`                                                                                   |
+| Group     | Commands                                           |
+| --------- | -------------------------------------------------- |
+| the space | the apps' commands, `search`, `install`, `undo`    |
+| Package   | `new`, `dev`, `test`, `publish`                    |
+| Account   | `login` or `logout`, `status`, `switch`, `setting` |
 
 ### Objects
 
@@ -65,6 +62,15 @@ A filter takes the words people read, such as `status:todo due:<friday assignee:
 | `destack <noun> <id>`                    | gets one object, by its identifier or its key |
 | `destack <noun> new --<field> <value>`   | creates an object, with a flag per field      |
 | `destack <noun> <id> <method> --<field>` | calls a method, with a flag per input field   |
+
+#### Undo
+
+`undo` takes back your last change from this computer's terminal, unless someone changed the object since.
+
+```sh
+destack notebook plans edit --name 'Plans 2027'
+destack undo
+```
 
 #### Batches
 
@@ -112,9 +118,20 @@ destack space desk can read --as group-01a0f4c2-…
 
 ### Apps
 
+#### Add an app
+
+`install` adds an app by its name or by `@handle/name`, and lists the apps to add without one.
+`uninstall` removes an app, and its data stays in the space.
+
+```sh
+destack install
+destack install notebooks
+destack uninstall notebooks
+```
+
 #### Installations
 
-`installations new` installs a package, and the installation follows the package's latest release.
+`installations new` installs a package under a name of its own, and the installation follows the package's latest release.
 `installation <name> delete` removes the installation's resources, and `database main purge` removes its data.
 
 ```sh
@@ -222,77 +239,68 @@ A script reads a misuse or a missing sign-in from the status.
 
 ### Lines
 
-Each line is an event, a question, a hint, a heading or a record.
-An event, a question and a hint put one word in a gutter of ten characters, so a session's words line up.
+A mark stands in the third column, and everything else starts in the sixth.
+A command ends in one sentence, and a command to run next stands below it.
 
 ```console
-$ destack publish
-  Building  package '@example/notebooks' 3 outputs
- Published  release '@example/notebooks@2026.11.1'
-      next  destack installations new --package-id @example/notebooks
+$ destack notebook new Plans
+  ✓  Plans created   P-1
 
-$ destack notebook plans delete
-         ?  Delete notebook 'plans'? You cannot undo this. yes/no
-   Deleted  notebook 'Plans'
+$ destack notebook plans edit --name 'Plans 2027'
+  ✓  Plans 2027 edited
+     Name   Plans → Plans 2027
+  →  destack undo
 
 $ destack notebook missing
-     error  notebook 'missing' not found
+  ✕  Could not find missing
+     No notebook has this title.
+  →  destack notebooks
 ```
 
-### Records
+### Marks
 
-A table lists the name first and the identifier last, a count closes it, and one object opens with its heading.
+Each mark has one meaning.
+A failure tells what did not happen, then why, then what to run.
 
-```console
-$ destack notebooks
-  TITLE  OWNER  ID
-  Plans  ada    notebook-01a2f04e-7c3b-71d0-9a5e-2f6c8d1b3e90
-  Ideas  grace  notebook-01a31b7a-1d2e-7f40-8c6b-5a9e0d3f7c12
-
-  2 notebooks
-
-$ destack notebook plans
-  Plans  notebook-01a2f04e-7c3b-71d0-9a5e-2f6c8d1b3e90
-
-  owner  ada
-```
+| Mark | Means                     |
+| ---- | ------------------------- |
+| `✓`  | done                      |
+| `◐`  | under way                 |
+| `○`  | waiting, or left as it is |
+| `✕`  | failed                    |
+| `?`  | a question                |
+| `→`  | the command to run next   |
 
 ### Colors
 
-Each treatment has one meaning, and a state is always a word or a glyph too.
+Each treatment has one meaning, and a mark or a word always says the same.
 
 | Treatment | Means                                             |
 | --------- | ------------------------------------------------- |
 | orange    | under way, or where a person acts                 |
-| green     | done, or ready                                    |
+| green     | done                                              |
 | red       | failed                                            |
-| dim       | secondary: identifiers, labels, details and hints |
-| bold      | the heading of one object                         |
+| bold      | the object a sentence is about                    |
+| dim       | labels, details, keys and the command to run next |
 
-### States
+`$NO_COLOR` with any value turns colors and bold off, and quotes then mark the object a sentence is about.
 
-A list marks how each row stands with a dot.
+```sh
+NO_COLOR=1 destack notebooks
+```
 
-| Dot | Means    |
-| --- | -------- |
-| `●` | ready    |
-| `◐` | changing |
-| `○` | off      |
-| `✕` | failed   |
+### Motion
 
-### Wording
+A mark turns while work runs, and a moon turns around the planet during the sign-in.
+`$ACCESSIBLE` with any value lets both stand still, for a screen reader or for less motion.
 
-An event gives its noun and quotes its name, and its word's tense shows how it stands.
-
-```console
-  Building  package '@example/notebooks'
- Published  release '@example/notebooks@2026.11.1'
-     error  cannot run 'delete' on 'notebooks': cannot be undone, so confirm it with --yes
+```sh
+ACCESSIBLE=1 destack login
 ```
 
 ### Programs
 
-A pipe gets the same words without the gutter, the margin and the color; a table's rows come tab-separated without a header, and one object as a line per property with a value.
+A pipe gets the same words without the marks, the margin and the color; a table's rows come tab-separated without a header, and one object as a line per property with a value.
 `--json` writes every stored value.
 
 ```console
