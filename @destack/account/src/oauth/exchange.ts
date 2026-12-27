@@ -33,7 +33,7 @@ import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
 import { ConsentRequest } from "../authentication/request.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import type { Environment } from "@destack/environment";
 import { AccountError } from "../error/error.ts";
 
@@ -127,7 +127,7 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
             );
         }
         const asked = request.data;
-        const audience = PackageResource.package(asked.resource);
+        const audience = TokenResource.package(asked.resource);
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",

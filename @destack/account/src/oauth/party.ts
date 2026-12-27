@@ -4,7 +4,7 @@ import { eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Digest, schema } from "@destack/schema";
 import { OAuthError } from "../authentication/token.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { client, DEVICE_CLIENT_NAME } from "../object/client.ts";
 import { OAUTH_SCOPES, type Application, application } from "../object/application.ts";
 import {
@@ -264,8 +264,8 @@ export class OAuthClient {
         // refuse a resource that is neither a package nor a space MCP endpoint
         const isKnown =
             resource === undefined ||
-            PackageResource.package(resource) !== undefined ||
-            PackageResource.isMcpEndpoint(resource, this.#universe);
+            TokenResource.package(resource) !== undefined ||
+            TokenResource.isMcpEndpoint(resource, this.#universe);
         if (!isKnown) {
             throw OAuthError.of(
                 "TARGET_INVALID",

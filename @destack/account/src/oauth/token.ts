@@ -20,7 +20,7 @@ import { AccountError } from "../error/error.ts";
 import type { OAuthConsent } from "../object/oauth-consent.ts";
 import { User } from "../object/user.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { type Span, TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 
@@ -241,7 +241,7 @@ export class TokenEndpoint {
         const { issuer, environment } = this.#options;
         const now = environment.clock.now();
         const audience =
-            issue.resource === undefined ? undefined : PackageResource.package(issue.resource);
+            issue.resource === undefined ? undefined : TokenResource.package(issue.resource);
         const lasts =
             audience === undefined
                 ? PERSON_TOKEN_MILLISECONDS
@@ -279,8 +279,7 @@ export class TokenEndpoint {
             this.#options.objects.watermark(Scope.universe.id),
         );
         const { credential } = issue.authentication;
-        const isReadOnly =
-            issue.resource !== undefined && PackageResource.isReadOnly(issue.resource);
+        const isReadOnly = issue.resource !== undefined && TokenResource.isReadOnly(issue.resource);
         const authentication = {
             ...issue.authentication,
             credential: {

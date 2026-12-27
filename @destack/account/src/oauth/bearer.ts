@@ -17,7 +17,7 @@ import { user } from "../object/user.ts";
 import accountPackage from "../package.ts";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { FederationVerifier } from "./federation.ts";
 import type { Crypto, Environment } from "@destack/environment";
 
@@ -94,7 +94,7 @@ export function bearerGrant(options: BearerOptions): GrantType {
         }
         const { assertion, resource, partition } = request.data;
         const asked = request.data.expiration_seconds;
-        const audience = PackageResource.package(resource);
+        const audience = TokenResource.package(resource);
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",

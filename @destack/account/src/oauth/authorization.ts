@@ -32,7 +32,7 @@ import {
 import { Client } from "../object/client.ts";
 import { OAuthConsent, oauthConsent } from "../object/oauth-consent.ts";
 import { ClientAuthentication, OAuthClient } from "./party.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { spaceSeparated, TokenEndpoint, type GrantType } from "./token.ts";
 import { Credential } from "../credential/credential.ts";
 
@@ -1072,7 +1072,7 @@ export function codeGrant(
         const authentication = await AccountAuthentication.person(
             database,
             { userId: consent.scope, clientId: party.clientId, sessionId: consented.id },
-            PackageResource.audience(resource, options.universe),
+            TokenResource.audience(resource, options.universe),
             environment.clock.now(),
         );
 

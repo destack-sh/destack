@@ -8,7 +8,7 @@ import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
 import { User } from "../object/user.ts";
 import { ClientAuthentication } from "./party.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { spaceSeparated, type GrantType } from "./token.ts";
 
 /** A refresh request: the token, and narrower scopes or the package (RFC 6749 6). */
@@ -89,7 +89,7 @@ export function refreshGrant(options: RefreshOptions): GrantType {
                 contacts: await User.contacts(database, consent.scope),
             },
             row.expiresAt,
-            PackageResource.audience(resource, options.universe),
+            TokenResource.audience(resource, options.universe),
             environment.clock.now(),
         );
 

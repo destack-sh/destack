@@ -10,7 +10,7 @@ const MCP_READONLY_PATH = "/mcp/readonly";
 const MCP_ENDPOINT_PATHS: ReadonlySet<string> = new Set(["/mcp", MCP_READONLY_PATH]);
 
 /** The packages and MCP endpoints the token endpoint issues tokens for (RFC 8707). */
-export const PackageResource = {
+export const TokenResource = {
     /** Read the package of a resource identifier, absent for any other identifier. */
     package(identifier: string): PackageId | undefined {
         // take the identifier's last segment as the package when its resource is the identifier
@@ -52,13 +52,13 @@ export const PackageResource = {
         // ask for the account package without a resource or for an MCP endpoint
         if (
             identifier === undefined ||
-            (universe !== undefined && PackageResource.isMcpEndpoint(identifier, universe))
+            (universe !== undefined && TokenResource.isMcpEndpoint(identifier, universe))
         ) {
             return accountPackage.id;
         }
 
         // refuse a resource of no package
-        const audience = PackageResource.package(identifier);
+        const audience = TokenResource.package(identifier);
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",

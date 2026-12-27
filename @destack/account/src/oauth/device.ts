@@ -20,7 +20,7 @@ import {
 } from "../object/device-authorization.ts";
 import { OAuthConsent, oauthConsent } from "../object/oauth-consent.ts";
 import { ClientAuthentication, DEVICE_CODE, OAuthClient } from "./party.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { spaceSeparated, type GrantType, TokenEndpoint } from "./token.ts";
 import { Credential } from "../credential/credential.ts";
 import { requireBody, requireOrigin, requireQuery } from "./authorization.ts";
@@ -382,7 +382,7 @@ export function deviceGrant(options: Omit<DeviceOptions, "verification" | "sessi
                 contacts: await User.contacts(database, decision.userId),
             },
             Number.POSITIVE_INFINITY,
-            PackageResource.audience(resource, options.universe),
+            TokenResource.audience(resource, options.universe),
             now,
         );
 

@@ -17,7 +17,7 @@ import { OAuthConsent } from "../object/oauth-consent.ts";
 import { session } from "../object/session.ts";
 import { user } from "../object/user.ts";
 import { ClientAuthentication, EMAIL_CODE } from "./party.ts";
-import { PackageResource } from "./resource.ts";
+import { TokenResource } from "./resource.ts";
 import { OFFLINE_ACCESS, OPENID, type GrantType } from "./token.ts";
 
 /** The refusal of a mailed code, by Better Auth's email OTP error code. */
@@ -81,7 +81,7 @@ export function emailGrant(options: EmailOptions): GrantType {
             options,
         );
         const { email, code, resource } = asked;
-        const audience = PackageResource.package(resource);
+        const audience = TokenResource.package(resource);
         if (audience === undefined) {
             throw OAuthError.of(
                 "TARGET_INVALID",
