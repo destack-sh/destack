@@ -573,8 +573,8 @@ test("sign up by mailed code", async () => {
     expect({ refused, taken, personal, person }).toEqual({
         refused: [
             "BAD_REQUEST",
-            "GRANT_INVALID",
-            `the token endpoint refused the request: invalid_grant: email '${email}' is invalid: unknown, so sign up with a handle`,
+            "REQUEST_INVALID",
+            `the token endpoint refused the request: invalid_request: email '${email}' is invalid: unknown, so sign up with a handle`,
         ],
         taken: [
             "BAD_REQUEST",

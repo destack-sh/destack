@@ -21,10 +21,10 @@ import { TokenResource } from "./resource.ts";
 import { OFFLINE_ACCESS, OPENID, type GrantType } from "./token.ts";
 
 /** The refusal of a mailed code, by Better Auth's email OTP error code. */
-const CODE_REFUSALS: Readonly<Record<string, string>> = {
-    INVALID_OTP: "code is invalid: wrong or spent",
-    OTP_EXPIRED: "code is invalid: expired",
-    TOO_MANY_ATTEMPTS: "code is invalid: too many attempts",
+const CODE_REFUSALS: Readonly<Record<string, () => Error>> = {
+    INVALID_OTP: () => OAuthError.of("GRANT_INVALID", "code is invalid: wrong or spent"),
+    OTP_EXPIRED: () => OAuthError.of("TOKEN_INVALID", "code is invalid: expired"),
+    TOO_MANY_ATTEMPTS: () => OAuthError.of("TOKEN_INVALID", "code is invalid: too many attempts"),
 };
 
 /** The scopes an email code grants: the person's ID token and profile, and a refresh token. */
@@ -94,7 +94,7 @@ export function emailGrant(options: EmailOptions): GrantType {
             // refuse it with the check's reason, else rethrow
             const reason = isAPIError(error) ? error.body?.code : undefined;
             const refusal = reason === undefined ? undefined : CODE_REFUSALS[reason];
-            throw refusal === undefined ? error : OAuthError.of("GRANT_INVALID", refusal);
+            throw refusal === undefined ? error : refusal();
         });
 
         // read the person, or sign a new one up with the request's handle
@@ -112,7 +112,7 @@ export function emailGrant(options: EmailOptions): GrantType {
             .findFirst({ where: { user: { id: person.id }, status: "verified" } });
         if (verified !== undefined) {
             throw OAuthError.of(
-                "GRANT_INVALID",
+                "AUTHENTICATION_INVALID",
                 "grant is invalid: a person with a second factor signs in in the browser",
             );
         }
@@ -199,7 +199,7 @@ async function signUp(
     // refuse a new email without a handle
     if (request.handle === undefined) {
         throw OAuthError.of(
-            "GRANT_INVALID",
+            "REQUEST_INVALID",
             `email '${request.email}' is invalid: unknown, so sign up with a handle`,
         );
     }

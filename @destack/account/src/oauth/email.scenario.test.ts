@@ -104,7 +104,7 @@ test("sign in by mailed code", async () => {
         .where(eq(verification.identifier, "sign-in-otp-ada@example.com"));
     expect(await answered(await redeem(await fixture.code()))).toEqual([
         400,
-        { error: "invalid_grant", error_description: "code is invalid: expired" },
+        { error: "expired_token", error_description: "code is invalid: expired" },
     ]);
 });
 
