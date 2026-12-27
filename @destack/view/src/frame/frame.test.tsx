@@ -41,8 +41,8 @@ import type { FrameBadge } from "./badge.ts";
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
-/** A mutation waiting for its home. */
-const WAITING = "01996ab0-0000-7000-8000-00000000000b";
+/** The outbox of the frame's device. */
+const OUTBOX = "01996ab0-0000-7000-8000-00000000000b";
 
 /** The state of replicas that lost their network. */
 const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailable"));
@@ -275,7 +275,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [], failing: null },
+        push: { waiting: { [OUTBOX]: 1 }, refusals: [], failing: null },
     });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("cover.set", { isCovered: true });
@@ -285,7 +285,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
-        push: { waiting: [], refusals: [], failing: null },
+        push: { waiting: {}, refusals: [], failing: null },
     });
     await frame.dismiss(REFUSED);
 
@@ -311,7 +311,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             items: [item],
             sync: {
                 connection: OFFLINE,
-                push: { waiting: [WAITING], refusals: [], failing: null },
+                push: { waiting: { [OUTBOX]: 1 }, refusals: [], failing: null },
             },
             size: 480,
             isCovered: true,
@@ -918,7 +918,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     const panelApp = connect(panel.element.contentWindow, APP_ORIGIN, panel.closing.signal);
     const told = {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [refused], failing: null },
+        push: { waiting: { [OUTBOX]: 1 }, refusals: [refused], failing: null },
     };
     app.channel.notify("sync.set", told);
     panelApp.channel.notify("sync.set", told);

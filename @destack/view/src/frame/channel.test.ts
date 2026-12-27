@@ -6,8 +6,8 @@ import type { FrameSync } from "./method.ts";
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
-/** A mutation waiting for its home. */
-const WAITING = "01996ab0-0000-7000-8000-00000000000b";
+/** The outbox of the frame's device. */
+const OUTBOX = "01996ab0-0000-7000-8000-00000000000b";
 
 /** The state of replicas that lost their network. */
 const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailable"));
@@ -111,7 +111,7 @@ test("notify and request across a frame's channel", async () => {
     const { shell, frame, synced, dismissed } = openPair((action) => void ran.push(action));
     frame.notify("sync.set", {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [], failing: null },
+        push: { waiting: { [OUTBOX]: 1 }, refusals: [], failing: null },
     });
     const answer = await shell.request("action.run", { action: GO_TO_LINE, input: {} });
     const dismissal = await shell.request("sync.dismiss", { id: REFUSED });
@@ -122,7 +122,7 @@ test("notify and request across a frame's channel", async () => {
         synced: [
             {
                 connection: OFFLINE,
-                push: { waiting: [WAITING], refusals: [], failing: null },
+                push: { waiting: { [OUTBOX]: 1 }, refusals: [], failing: null },
             },
         ],
         dismissal: null,
@@ -154,7 +154,7 @@ test("refuse a notification sent as a request, and a request sent as a notificat
     expect(() =>
         frame.request("sync.set", {
             connection: ObjectConnectionState.online,
-            push: { waiting: [], refusals: [], failing: null },
+            push: { waiting: {}, refusals: [], failing: null },
         }),
     ).toThrow(new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"));
     expect(() => shell.notify("action.run", { action: GO_TO_LINE, input: {} })).toThrow(

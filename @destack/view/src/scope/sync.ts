@@ -65,8 +65,10 @@ export function useSync(): SyncState {
                     .map((frame) => frame.sync()),
             ];
 
-            // take each change once, as the frames of one app share its device's changes
-            const waiting = new Set(all.flatMap((each) => each.push.waiting));
+            // take each outbox and change once, as the frames of one app share its device's
+            const waiting = Object.fromEntries(
+                all.flatMap((each) => Object.entries(each.push.waiting)),
+            );
             const refusals = new Map(
                 all.flatMap((each) => each.push.refusals).map((refusal) => [refusal.id, refusal]),
             );
@@ -75,7 +77,7 @@ export function useSync(): SyncState {
 
             return {
                 connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
-                push: { waiting: [...waiting], refusals: [...refusals.values()], failing },
+                push: { waiting, refusals: [...refusals.values()], failing },
             };
         },
         { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },

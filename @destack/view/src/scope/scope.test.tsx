@@ -12,6 +12,7 @@ import {
     defineObject,
     field,
     ObjectConnectionState,
+    ObjectSync,
     ObjectDescription,
     ObjectError,
     ObjectType,
@@ -189,7 +190,7 @@ function Status() {
 
     return (
         <p>
-            {sync.sync().connection.status} {sync.sync().push.waiting.length}
+            {sync.sync().connection.status} {ObjectSync.waiting(sync.sync())}
         </p>
     );
 }
@@ -291,7 +292,7 @@ test("retry a refused change at once, or once the person returns from confirming
     client.$sync.set({
         ...client.$sync.value,
         push: {
-            waiting: [],
+            waiting: {},
             refusals: [
                 { id, calls: [], error: Failure.of(denied), title: t`Create card`, text: "Apples" },
             ],

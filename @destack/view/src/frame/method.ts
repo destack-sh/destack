@@ -16,7 +16,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 49, oldest: 49 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 50, oldest: 50 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -209,9 +209,7 @@ export type FrameRefusal = schema.Infer<typeof FrameRefusal>;
 /** A frame's sync, with each refused change titled by the app. */
 export const FrameSync = ObjectSync.extend({
     /** The changes the frame pushes to their homes. */
-    push: schema.object({
-        /** The changes waiting for their homes, by identifier. */
-        waiting: schema.array(schema.uuidv7()),
+    push: ObjectSync.shape.push.extend({
         /** The changes their homes refused, until dismissed. */
         refusals: schema.array(FrameRefusal),
         /** The change whose pushes keep failing, which the later ones wait for, null for none. */
