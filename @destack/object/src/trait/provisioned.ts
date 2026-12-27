@@ -20,9 +20,9 @@ import {
     type ScopeIdentityOf,
 } from "../object/object.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
-import type { Condition } from "../object/status.ts";
+import { AWAITING_APPROVAL, type Condition } from "../object/status.ts";
 import type { ObjectTable } from "../object/table.ts";
-import type { ControlledMethodMap } from "./controlled.ts";
+import type { ConditionDeclaration, ControlledMethodMap } from "./controlled.ts";
 import { CONSUMER } from "./bindable.ts";
 import type { SharePermission } from "@destack/access";
 import type { Erasure } from "./trait.ts";
@@ -37,6 +37,17 @@ export const PROVISIONED_CONDITION = "provisioned";
 
 /** The controller provisioning resources, releasing a deleted one. */
 export const PROVISION_CONTROLLER = "provision";
+
+/** The condition of a resource that a provider provisions. */
+const PROVISIONED: ConditionDeclaration = {
+    controller: PROVISION_CONTROLLER,
+    title: t.context("label")`Setup`,
+    reasons: {
+        [AWAITING_APPROVAL]: t`An owner of the space has to approve it.`,
+        [RECREATING]: t`Waiting for the apps that use it to stop.`,
+        InUse: t`Apps still use it.`,
+    },
+};
 
 /** The phases of the consumers that need a desired state. */
 export const STATE_PHASES = ["active", "draining"] as const;
@@ -78,8 +89,8 @@ export interface ProvisionedDefinition<
 > {
     /** The resource kind, whose specification the objects store. */
     readonly kind: Provisioned;
-    /** The conditions the type's own controllers decide, each with its controller. */
-    readonly conditions?: Readonly<Record<string, string>>;
+    /** The conditions the type's own controllers decide, by name. */
+    readonly conditions?: Readonly<Record<string, ConditionDeclaration>>;
     /** The reasons of waiting decisions that only a person ends. */
     readonly stalls?: readonly string[];
     /** The type of the resources' desired states, for a kind with states. */
@@ -233,7 +244,7 @@ export const Provisioned = {
         // provision them, unless their kind is external and the type's own controllers decide them
         const isExternal = provisioned.kind.provisioned.management === "external";
         const conditions = {
-            ...(isExternal ? {} : { [PROVISIONED_CONDITION]: PROVISION_CONTROLLER }),
+            ...(isExternal ? {} : { [PROVISIONED_CONDITION]: PROVISIONED }),
             ...provisioned.conditions,
         };
 
@@ -244,7 +255,7 @@ export const Provisioned = {
                 approval: true,
                 conditions,
                 finalizers: isExternal
-                    ? [...new Set(Object.values(conditions))]
+                    ? [...new Set(Object.values(conditions).map(({ controller }) => controller))]
                     : [PROVISION_CONTROLLER],
                 ...(provisioned.stalls === undefined ? {} : { stalls: provisioned.stalls }),
             },
@@ -408,7 +419,6 @@ const provisionedMethod = new MethodBuilder<ResourceTable<unknown>>();
 const restore = Method.declared(
     provisionedMethod
         .mutation({
-            title: t.context("action")`Restore`,
             permission: "declare",
             visibility: "installation",
         })
@@ -426,7 +436,6 @@ async function writeApproval(
 /** Write the desired states and the approval threshold. */
 const specify = provisionedMethod
     .mutation({
-        title: t.context("action")`Specify`,
         permission: "declare",
         visibility: "installation",
         input: schema.object({

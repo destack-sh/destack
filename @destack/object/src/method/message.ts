@@ -106,6 +106,12 @@ export const KIND_MESSAGES: Readonly<
     },
 };
 
+/** The messages of a list without objects: there are none yet, or none that its filter matches. */
+export const EMPTY_MESSAGES = {
+    none: t`No ${argument("type")} yet`,
+    filter: t`No ${argument("type")} match this filter`,
+} as const satisfies Readonly<Record<string, Message>>;
+
 /** The success of a transition, by the state the objects are in now. */
 export const STATE_SUCCESS: Message = t`${argument("objects")}: ${argument("state")}`;
 
@@ -114,12 +120,15 @@ export const KIND_ALIASES: Readonly<Partial<Record<MessageKind, MessageKind>>> =
     createMany: "create",
     updateMany: "update",
     deleteMany: "delete",
+    replace: "edit",
+    splice: "edit",
 };
 
-/** The kinds whose messages hold under any title: each makes, removes or shares the objects. */
+/** The kinds whose messages hold under any title: each makes, moves, removes or shares objects. */
 export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "create",
     "copy",
+    "move",
     "delete",
     "remove",
     "trash",
@@ -127,6 +136,7 @@ export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "purge",
     "archive",
     "unarchive",
+    "edit",
 ]);
 
 /** The kinds that take objects out of view, whose success a person may undo. */

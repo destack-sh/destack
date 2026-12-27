@@ -1,6 +1,6 @@
 import { AccessError, Manager } from "@destack/access";
 import { schema } from "@destack/schema";
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { MethodBuilder } from "../method/builder.ts";
 import type { ManagedTable } from "./record.ts";
 import { callableTrait } from "./trait.ts";
@@ -23,6 +23,8 @@ export const Declarable = {
     detach: managerMethod
         .mutation({
             title: t.context("action")`Stop syncing`,
+            success: t`${argument("objects")} no longer syncs`,
+            failure: t`Could not stop syncing ${argument("objects")}`,
             icon: "refresh-cw-off",
             permission: "manage",
             input: Detachment,
@@ -61,6 +63,8 @@ export const Declarable = {
     attach: managerMethod
         .mutation({
             title: t.context("action")`Sync again`,
+            success: t`${argument("objects")} syncs again`,
+            failure: t`Could not sync ${argument("objects")} again`,
             icon: "refresh-cw",
             permission: "manage",
             input: Detachment,

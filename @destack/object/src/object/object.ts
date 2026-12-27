@@ -146,6 +146,7 @@ import {
 import { MethodBuilder } from "../method/builder.ts";
 import {
     KIND_ALIASES,
+    EMPTY_MESSAGES,
     KIND_MESSAGES,
     STATE_SUCCESS,
     type MessageKind,
@@ -1644,7 +1645,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return back === undefined
             ? ObjectError.of("OBJECT_BLOCKED", `cannot change ${type} '${id}': ${detail}`)
             : ObjectError.of(
-                  "OBJECT_BLOCKED",
+                  phase === "trashed" ? "TRASH_BLOCKED" : "OBJECT_BLOCKED",
                   `cannot change ${type} '${id}': ${detail}, so call '${back[0]}' first`,
               );
     }
@@ -3893,6 +3894,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
+    /** Whether a change's success reads as its own, its kind's or its state's sentence. */
+    hasSuccess(this: ObjectType, name: string): boolean {
+        return (
+            this.method(name).success !== undefined ||
+            this.transition(name) !== undefined ||
+            KIND_MESSAGES[this.messageKind(name)] !== undefined
+        );
+    }
+
     /** Read the kind of a method's messages, a deletion by where its row goes. */
     messageKind(this: ObjectType, name: string): MessageKind {
         // read a deletion as a move to the trash, or as a removal its key undoes
@@ -3913,6 +3923,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const amount = t`${plural(argument("count"), { one: "", other: "# " })}${argument("type")}`;
 
         return { ...amount, values: { count, type: { ...this.source.title, values: { count } } } };
+    }
+
+    /** Read why a list of the type's objects is empty: none yet, or none its filter matches. */
+    empty(this: ObjectType, reason: keyof typeof EMPTY_MESSAGES): Message {
+        const type = { ...this.source.title, values: { count: 0 } };
+
+        return { ...EMPTY_MESSAGES[reason], values: { type } };
     }
 
     /** Read one object a change takes by its title, in quotes: “Groceries”. */
@@ -5763,24 +5780,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The conditions decided at every generation of its controlled records, by name. */
     get conditions(): readonly string[] {
-        return Object.keys(this.#controlled().conditions);
+        return Object.keys(this.controlled.conditions);
     }
 
     /** Find the condition a controller decides, absent for a controller deciding none. */
     decides(controller: string): string | undefined {
-        const declared = Object.entries(this.#controlled().conditions);
+        const declared = Object.entries(this.controlled.conditions);
 
-        return declared.find(([, decider]) => decider === controller)?.[0];
+        return declared.find(([, each]) => each.controller === controller)?.[0];
     }
 
     /** The conditions that release its deleted controlled records before they go. */
     get finalizers(): readonly string[] {
-        return this.#controlled().finalizers;
+        return this.controlled.finalizers;
     }
 
     /** The reasons of waiting decisions that only a person ends, approval among them. */
     get stalls(): readonly string[] {
-        return this.#controlled().stalls;
+        return this.controlled.stalls;
     }
 
     /** Read how far a controlled record is with its latest change, null where hidden. */
@@ -5800,8 +5817,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Status.cause(status, this.conditions, this.stalls);
     }
 
-    /** Read the conditions, finalizers and stalls once from the controlled trait. */
-    #controlled(): ControlledDeclaration {
+    /** The conditions, finalizers and stalls of the controlled trait, read once. */
+    get controlled(): ControlledDeclaration {
         const declared =
             this.cache.controlled ??
             Controlled.declared(

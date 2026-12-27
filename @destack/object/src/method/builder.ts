@@ -295,8 +295,8 @@ export interface CustomDefinition<
     Visibility extends MethodVisibility = "client",
     Target extends MethodTarget = "object",
 > extends Pick<Method, "icon" | "question" | "description" | "success" | "failure" | "event"> {
-    /** The action as people read it, such as in an audit log. */
-    readonly title: Message;
+    /** The action as people read it, absent for a method people do not run. */
+    readonly title?: Message;
     /** The permission the caller needs on the target. */
     readonly permission: Permission;
     /** Whether the method stays off public routes, run only by the principals' code. */

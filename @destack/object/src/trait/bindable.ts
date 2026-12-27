@@ -143,10 +143,6 @@ export const Bindable = {
 
         return method
             .mutation({
-                title:
-                    action === "bind"
-                        ? t.context("action")`Bind consumer`
-                        : t.context("action")`Release consumer`,
                 permission: BIND,
                 input: ConsumerInput,
                 inverse,

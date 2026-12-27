@@ -1,5 +1,5 @@
 import { boolean, identifier } from "@destack/db";
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { schema, Timing } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { field } from "../field/field.ts";
@@ -121,6 +121,8 @@ export const Templated = {
         return method
             .mutation({
                 title: t.context("action")`New template`,
+                success: t`Template of ${argument("objects")} created`,
+                failure: t`Could not create a template of ${argument("objects")}`,
                 icon: "layout-template",
                 permission,
                 target: "scope",
@@ -137,6 +139,8 @@ export const Templated = {
         return method
             .mutation({
                 title: t.context("action")`Repeat`,
+                success: t`${argument("objects")} now repeats`,
+                failure: t`Could not repeat ${argument("objects")}`,
                 icon: "repeat",
                 permission,
                 isPredicted: false,
@@ -152,6 +156,8 @@ export const Templated = {
         return method
             .mutation({
                 title: t.context("action")`Save as template`,
+                success: t`${argument("objects")} saved as a template`,
+                failure: t`Could not save ${argument("objects")} as a template`,
                 icon: "layout-template",
                 permission,
                 isPredicted: false,

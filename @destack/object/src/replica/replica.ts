@@ -1,3 +1,4 @@
+import { Message } from "@destack/locale";
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { Caller, Explanation } from "@destack/access";
@@ -163,6 +164,8 @@ export type ObjectTypeEntry = schema.Infer<typeof ObjectTypeEntry>;
 export const PackageImplementationDescription = schema.object({
     /** The package. */
     packageId: PackageId,
+    /** The package's description, absent for one that declares none. */
+    description: Message.exactOptional(),
     /** The scope serving it. */
     scope: schema.string(),
     /** The installation serving it, null for a builtin. */

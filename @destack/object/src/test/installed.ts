@@ -39,7 +39,10 @@ export const installation = defineObject(
             reserved: ["replicate", "run"],
         },
         traits: [
-            controlled({ conditions: { installed: "install" }, finalizers: ["install"] }),
+            controlled({
+                conditions: { installed: { controller: "install", title: t`Installed` } },
+                finalizers: ["install"],
+            }),
             propagated({}),
         ],
     },

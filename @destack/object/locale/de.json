@@ -8,6 +8,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "gelöscht"
         },
+        "10jy1jp1t788l": {
+            "source": "Option of {$objects} archived",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option von {$objects} archiviert"
+        },
         "10kuzsucjannj": {
             "source": "{$objects} removed",
             "locations": ["src/method/message.ts"],
@@ -19,10 +24,20 @@
             "locations": ["src/object/object.ts"],
             "translation": "{$type} ändern"
         },
+        "11dk9ks63uq0m": {
+            "source": "Option of {$objects} edited",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option von {$objects} bearbeitet"
+        },
         "11pj8ubh12lm": {
             "source": "kept {$field} over another change",
             "locations": ["src/history/line.ts"],
             "translation": "hat {$field} trotz einer anderen Änderung behalten"
+        },
+        "124qwvptm8eji": {
+            "source": "Could not resolve the thread",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Der Thread konnte nicht erledigt werden"
         },
         "12a74935syoqo": {
             "source": "Splice text",
@@ -150,6 +165,11 @@
             "locations": ["src/comment/comment.ts"],
             "translation": "Antworten"
         },
+        "17ckyu5u20ozq": {
+            "source": "Could not archive the option of {$objects}",
+            "locations": ["src/property/property.ts"],
+            "translation": "Die Option von {$objects} konnte nicht archiviert werden"
+        },
         "17z3uazwb3f3u": {
             "source": "Restore {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -176,12 +196,6 @@
             "source": "{$action}?",
             "locations": ["src/method/message.ts"],
             "translation": "{$action}?"
-        },
-        "1ac3tqw2mxlqv": {
-            "source": "Unfence scope",
-            "context": "action",
-            "locations": ["src/trait/fencing.ts"],
-            "translation": "Bereichsabgrenzung aufheben"
         },
         "1ay1y5e25o9ft": {
             "source": [
@@ -275,6 +289,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} konnte nicht entfernt werden"
         },
+        "1dmwslso409r1": {
+            "source": "Could not add the option to {$objects}",
+            "locations": ["src/property/property.ts"],
+            "translation": "Die Option konnte nicht zu {$objects} hinzugefügt werden"
+        },
         "1dvnsqh9hlv05": {
             "source": "contains",
             "context": "option",
@@ -327,7 +346,7 @@
         },
         "1gkddvrov1msb": {
             "source": "Could not merge {$objects}",
-            "locations": ["src/trait/mergeable.ts"],
+            "locations": ["src/branch/object.ts", "src/trait/mergeable.ts"],
             "translation": "{$objects} konnte nicht zusammengeführt werden"
         },
         "1gphi71ntugct": {
@@ -392,10 +411,20 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "endet mit"
         },
+        "1j85ljeea8t5f": {
+            "source": "Repeat of {$objects} changed",
+            "locations": ["src/template/template.ts", "src/trait/timed.ts"],
+            "translation": "Wiederholung von {$objects} geändert"
+        },
         "1jaden702z90d": {
             "source": "is at least",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist mindestens"
+        },
+        "1jb6tkk625oq4": {
+            "source": "{$objects} discarded",
+            "locations": ["src/branch/object.ts"],
+            "translation": "{$objects} verworfen"
         },
         "1jbmp1vpgkgx4": {
             "source": "Unarchive",
@@ -408,6 +437,11 @@
             "context": "option",
             "locations": ["src/link/link.ts"],
             "translation": "Erwähnt"
+        },
+        "1kg7sx7ccrh0v": {
+            "source": "{$objects} now repeats",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "{$objects} wiederholt sich jetzt"
         },
         "1khfn6ecw7mr9": {
             "source": "Already deleted permanently.",
@@ -442,6 +476,11 @@
             "context": "label",
             "locations": ["src/trait/templated.ts"],
             "translation": "Vorlage"
+        },
+        "1lxgktgjeia0r": {
+            "source": "Could not reopen the thread",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Der Thread konnte nicht wieder geöffnet werden"
         },
         "1m7nmyggnpkwo": {
             "source": "Use your camera",
@@ -497,6 +536,11 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "Die Ordner lesen, die du auswählst"
         },
+        "1oreajdz19wjo": {
+            "source": "Could not merge the changes of {$objects}",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Die Änderungen an {$objects} konnten nicht übernommen werden"
+        },
         "1orpmuzljq6ln": {
             "source": "Change {$field}",
             "context": "action",
@@ -530,12 +574,6 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "nächste Woche"
-        },
-        "1qb0e7vvgpzz7": {
-            "source": "Reserve",
-            "context": "action",
-            "locations": ["src/claim/method.ts"],
-            "translation": "Reservieren"
         },
         "1qe08arm0z73n": {
             "source": "Lookup",
@@ -577,12 +615,6 @@
             "locations": ["src/access/invitation.ts"],
             "translation": "Einladen"
         },
-        "1s56a5qaj35z": {
-            "source": "Confirm",
-            "context": "action",
-            "locations": ["src/claim/method.ts"],
-            "translation": "Bestätigen"
-        },
         "1s5neco3eh4gk": {
             "source": "Related to",
             "context": "option",
@@ -611,11 +643,10 @@
             "locations": ["src/error/error.ts"],
             "translation": "Das muss zuerst jemand genehmigen."
         },
-        "1tvq7mnollipz": {
-            "source": "Observe",
-            "context": "action",
-            "locations": ["src/trait/controlled.ts"],
-            "translation": "Beobachten"
+        "1twovcrtqatmu": {
+            "source": "Could not stop using {$objects} as default",
+            "locations": ["src/template/template.ts"],
+            "translation": "{$objects} konnte nicht als Standard entfernt werden"
         },
         "1u1lzam33y9k9": {
             "source": "New tag",
@@ -657,6 +688,11 @@
                 "src/trait/verifiable.ts"
             ],
             "translation": "bis"
+        },
+        "1ux4dqmldc66b": {
+            "source": "Could not flag {$objects} as outdated",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "{$objects} konnte nicht als veraltet gemeldet werden"
         },
         "1v4i4s3u8ib7t": {
             "source": "Could not move {$objects} to trash",
@@ -741,6 +777,11 @@
             "locations": ["src/favorite/favorite.ts"],
             "translation": "Favorit"
         },
+        "1z1x6e32mbwiy": {
+            "source": "Could not edit the option of {$objects}",
+            "locations": ["src/property/property.ts"],
+            "translation": "Die Option von {$objects} konnte nicht bearbeitet werden"
+        },
         "1z7f3e2f1h5un": {
             "source": "{$objects} created",
             "locations": ["src/method/message.ts"],
@@ -776,12 +817,6 @@
             "source": "{$repeat} until {$date}",
             "locations": ["src/presentation/value.ts"],
             "translation": "{$repeat} bis {$date}"
-        },
-        "224cg0h5hlte6": {
-            "source": "Fence scope",
-            "context": "action",
-            "locations": ["src/trait/fencing.ts"],
-            "translation": "Bereich abgrenzen"
         },
         "225a2o7y4zdsa": {
             "source": "Use and add tags in this space",
@@ -840,6 +875,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Verifizieren"
         },
+        "24zsqp1eba97h": {
+            "source": "Could not discard {$objects}",
+            "locations": ["src/branch/object.ts"],
+            "translation": "{$objects} konnte nicht verworfen werden"
+        },
         "253alzonpites": {
             "source": "See who is in the space",
             "locations": ["src/trait/trait.ts"],
@@ -849,6 +889,11 @@
             "source": "removed {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "hat {$objects} entfernt"
+        },
+        "25k1qtaigs599": {
+            "source": "Changes added to {$objects}",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Änderungen zu {$objects} hinzugefügt"
         },
         "25ocl9gnmzcs8": {
             "source": [
@@ -870,6 +915,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Status von {$objects} geändert"
         },
+        "263tq5iyd72h6": {
+            "source": "Could not stop syncing {$objects}",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "Die Synchronisierung von {$objects} konnte nicht beendet werden"
+        },
         "268sbr30bdo6h": {
             "source": [
                 ".input {$count :number}",
@@ -890,6 +940,12 @@
             "context": "option",
             "locations": ["src/object/object.ts"],
             "translation": "Diese Woche geändert"
+        },
+        "26qqoe0fhnxd1": {
+            "source": "Thread resolved",
+            "context": "label",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Thread erledigt"
         },
         "273q061hxi0os": {
             "source": "duplicated {$objects}",
@@ -969,6 +1025,11 @@
             "locations": ["src/comment/comment.ts"],
             "translation": "Wieder öffnen"
         },
+        "2akoj5bcfxi4p": {
+            "source": "{$objects} verified",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "{$objects} bestätigt"
+        },
         "2args2dasnsos": {
             "source": "{$objects} moved",
             "locations": ["src/method/message.ts"],
@@ -978,12 +1039,6 @@
             "source": [".input {$count :number}", ".match $count", "one {{tag}}", "* {{tags}}"],
             "locations": ["src/tag/tag.ts"],
             "translation": ".input {$count :number} .match $count one {{Tag}} * {{Tags}}"
-        },
-        "2awta3u2lhxez": {
-            "source": "Replace",
-            "context": "action",
-            "locations": ["src/claim/method.ts"],
-            "translation": "Ersetzen"
         },
         "2b4gmusp2pcak": {
             "source": "is on or before",
@@ -1027,6 +1082,11 @@
             "locations": ["src/history/line.ts"],
             "translation": "hat mit {$subject} als {$role} geteilt"
         },
+        "2dzj2ziww3n9a": {
+            "source": "Snooze of {$objects} changed",
+            "locations": ["src/trait/snoozable.ts"],
+            "translation": "Zurückstellung von {$objects} geändert"
+        },
         "2eb1ai2c3hiox": {
             "source": [
                 ".input {$count :number}",
@@ -1048,11 +1108,10 @@
             "locations": ["src/trait/mergeable.ts"],
             "translation": "{$objects} konnte nicht getrennt werden"
         },
-        "2fhragur8e6oq": {
-            "source": "Bind consumer",
-            "context": "action",
-            "locations": ["src/trait/bindable.ts"],
-            "translation": "Verbraucher binden"
+        "2ew8dmr3jmmx2": {
+            "source": "Could not send the reply",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Die Antwort konnte nicht gesendet werden"
         },
         "2fmc41jtfo5pn": {
             "source": "description",
@@ -1076,6 +1135,11 @@
             "source": "created {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "hat {$objects} erstellt"
+        },
+        "2hde6ka1rzdu1": {
+            "source": "{$objects} no longer used as default",
+            "locations": ["src/template/template.ts"],
+            "translation": "{$objects} ist nicht mehr der Standard"
         },
         "2hf0fjo7svwbm": {
             "source": [
@@ -1119,9 +1183,14 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} konnte nicht zurückgesetzt werden"
         },
+        "2j2ug2rcsgqtr": {
+            "source": "{$objects} syncs again",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "{$objects} wird wieder synchronisiert"
+        },
         "2j6atmnooxpst": {
             "source": "{$objects} merged",
-            "locations": ["src/trait/mergeable.ts"],
+            "locations": ["src/branch/object.ts", "src/trait/mergeable.ts"],
             "translation": "{$objects} zusammengeführt"
         },
         "2jchenuomnk4h": {
@@ -1180,11 +1249,10 @@
             "locations": ["src/link/link.ts"],
             "translation": "Verknüpfung hinzufügen"
         },
-        "2kmmoialgwejb": {
-            "source": "Finalize",
-            "context": "action",
-            "locations": ["src/trait/controlled.ts"],
-            "translation": "Abschließen"
+        "2labzzjs9sxe8": {
+            "source": "{$objects} shared",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "{$objects} geteilt"
         },
         "2le7k23jeivry": {
             "source": [".input {$count :number}", ".match $count", "one {{call}}", "* {{calls}}"],
@@ -1279,6 +1347,11 @@
             ],
             "translation": "Name"
         },
+        "2prfir213nj07": {
+            "source": "{$label} takes {$choices}.",
+            "locations": ["src/error/error.ts"],
+            "translation": "{$label} nimmt {$choices}."
+        },
         "2q4nw3owcwd7c": {
             "source": "has any of",
             "locations": ["src/filter/comparison.ts"],
@@ -1325,6 +1398,16 @@
             "context": "label",
             "locations": ["src/comment/comment.ts"],
             "translation": "Kommentar"
+        },
+        "2tg7yy1rl74pw": {
+            "source": "Could not remove access to {$objects}",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Zugriff auf {$objects} konnte nicht entfernt werden"
+        },
+        "2tn4ha410jgeq": {
+            "source": "An owner of the space has to approve it.",
+            "locations": ["src/trait/provisioned.ts"],
+            "translation": "Jemand, dem der Space gehört, muss zustimmen."
         },
         "2tq9aqd5nxsna": {
             "source": "schedule",
@@ -1375,6 +1458,16 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "Sich mit jeder Adresse verbinden"
         },
+        "2wyud24ryytlz": {
+            "source": "Could not add the changes to {$objects}",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Änderungen konnten nicht zu {$objects} hinzugefügt werden"
+        },
+        "2xkjd8y5qp5qx": {
+            "source": "Could not change the snooze of {$objects}",
+            "locations": ["src/trait/snoozable.ts"],
+            "translation": "Die Zurückstellung von {$objects} konnte nicht geändert werden"
+        },
         "2xnst6zffxit": {
             "source": "Remove tag",
             "context": "action",
@@ -1386,6 +1479,11 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "Ziel"
+        },
+        "2yha83axx0kkd": {
+            "source": "Could not invite to {$objects}",
+            "locations": ["src/access/invitation.ts"],
+            "translation": "Einladung zu {$objects} konnte nicht gesendet werden"
         },
         "2yqh0a5elro13": {
             "source": "Place windows on all your screens",
@@ -1428,6 +1526,11 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Als veraltet markieren"
+        },
+        "30r12fss6m1g": {
+            "source": "Could not sync {$objects} again",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "{$objects} konnte nicht wieder synchronisiert werden"
         },
         "30r26w6i9ph9f": {
             "source": "snoozed",
@@ -1477,6 +1580,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "markiert von"
         },
+        "334rr7wv349md": {
+            "source": "Could not move the option of {$objects}",
+            "locations": ["src/property/property.ts"],
+            "translation": "Die Option von {$objects} konnte nicht verschoben werden"
+        },
         "335t9oqmb7klr": {
             "source": "{$objects} bound",
             "locations": ["src/method/message.ts"],
@@ -1486,6 +1594,11 @@
             "source": "is not empty",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist nicht leer"
+        },
+        "33a2ovvs8e31y": {
+            "source": "Access to {$objects} removed",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Zugriff auf {$objects} entfernt"
         },
         "33betf5zwabdi": {
             "source": "updated",
@@ -1498,6 +1611,11 @@
             "context": "label",
             "locations": ["src/presentation/appearance.ts"],
             "translation": "Nicht verfügbar"
+        },
+        "33ojmco5wunin": {
+            "source": "{$objects} saved as a template",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "{$objects} als Vorlage gespeichert"
         },
         "34zp5p7pawyac": {
             "source": "Email",
@@ -1516,6 +1634,11 @@
             "context": "label",
             "locations": ["src/trait/presentable.ts"],
             "translation": "Symbol"
+        },
+        "354sqt7x158ib": {
+            "source": "Verification of {$objects} removed",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Bestätigung von {$objects} entfernt"
         },
         "35yb5n9u4d3vv": {
             "source": "{$permission}, across the account",
@@ -1558,6 +1681,11 @@
             "locations": ["src/trait/mergeable.ts"],
             "translation": "hat ein Duplikat mit {$objects} zusammengeführt"
         },
+        "38lbrnuz861ja": {
+            "source": "Could not verify {$objects}",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "{$objects} konnte nicht bestätigt werden"
+        },
         "38oao4fsv5snd": {
             "source": "Unshare",
             "context": "action",
@@ -1568,6 +1696,16 @@
             "source": "Use your serial ports",
             "locations": ["src/presentation/step.ts"],
             "translation": "Deine seriellen Anschlüsse verwenden"
+        },
+        "38u0lgjreb2gc": {
+            "source": "Could not remove the verification of {$objects}",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "Die Bestätigung von {$objects} konnte nicht entfernt werden"
+        },
+        "38u43uqyzoc70": {
+            "source": "Waiting for the apps that use it to stop.",
+            "locations": ["src/trait/provisioned.ts"],
+            "translation": "Es wartet, bis die Apps, die es verwenden, beendet sind."
         },
         "38zv04xhzzb0g": {
             "source": "Communication",
@@ -1607,6 +1745,11 @@
             "locations": ["src/history/line.ts"],
             "translation": "ist als {$role} beigetreten"
         },
+        "3brlbhlx8otro": {
+            "source": "No {$type} yet",
+            "locations": ["src/method/message.ts"],
+            "translation": "Noch keine {$type}"
+        },
         "3bsfnapmzt83n": {
             "source": "{$permission}, for each person",
             "locations": ["src/presentation/step.ts"],
@@ -1617,11 +1760,15 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "Deinen Bildschirm eingeschaltet lassen"
         },
-        "3cqu7p6gm2u8c": {
-            "source": "Use",
-            "context": "action",
-            "locations": ["src/template/template.ts"],
-            "translation": "Verwenden"
+        "3cfami0dfl74b": {
+            "source": "Could not drop the changes of {$objects}",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Die Änderungen an {$objects} konnten nicht verworfen werden"
+        },
+        "3cv9nfl0xrdws": {
+            "source": "This is in the trash. Restore it first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Das ist im Papierkorb. Stelle es zuerst wieder her."
         },
         "3dffpepdb8b7t": {
             "source": "moved {$objects} to trash",
@@ -1653,6 +1800,11 @@
             "context": "label",
             "locations": ["src/trait/suspendable.ts"],
             "translation": "gesperrt"
+        },
+        "3en014073uq8r": {
+            "source": "Apps still use it.",
+            "locations": ["src/trait/provisioned.ts"],
+            "translation": "Apps verwenden es noch."
         },
         "3f1knjhct0xsu": {
             "source": "{$permission}, everywhere in Destack",
@@ -1707,12 +1859,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} konnte nicht erstellt werden"
         },
-        "3huj5ryprxtja": {
-            "source": "Release",
-            "context": "action",
-            "locations": ["src/claim/method.ts"],
-            "translation": "Freigeben"
-        },
         "3hz4n4qogiki": {
             "source": "Resume",
             "context": "action",
@@ -1744,6 +1890,11 @@
             ],
             "locations": ["src/text/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Textabschnitt}} * {{Textabschnitte}}"
+        },
+        "3i4hhlyc8ynf2": {
+            "source": "Template of {$objects} created",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "Vorlage aus {$objects} erstellt"
         },
         "3iatwq7s2e8gz": {
             "source": "starts with",
@@ -1792,6 +1943,11 @@
             "locations": ["src/access/role.ts"],
             "translation": "Neue Rolle"
         },
+        "3jv03lpmqkf9x": {
+            "source": "No {$type} match this filter",
+            "locations": ["src/method/message.ts"],
+            "translation": "Keine Treffer für diesen Filter: {$type}"
+        },
         "3jx4ur4pri1lg": {
             "source": "changed the state of {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1817,12 +1973,6 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Nachschlagen prüfen"
-        },
-        "3k3fernljvvzc": {
-            "source": "Specify",
-            "context": "action",
-            "locations": ["src/trait/provisioned.ts"],
-            "translation": "Festlegen"
         },
         "3k3hdjatykwov": {
             "source": "Available",
@@ -1946,6 +2096,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Du kannst diese Änderung nicht rückgängig machen."
         },
+        "3s2emj67uweon": {
+            "source": "Invitation to {$objects} sent",
+            "locations": ["src/access/invitation.ts"],
+            "translation": "Einladung zu {$objects} gesendet"
+        },
         "3sdrqb46y2u7p": {
             "source": "Deleted, or no longer shared with you.",
             "locations": ["src/error/error.ts"],
@@ -1966,6 +2121,11 @@
             "context": "action",
             "locations": ["src/trait/move.ts"],
             "translation": "Verschieben"
+        },
+        "3tdfyzuod3bft": {
+            "source": "Could not save {$objects} as a template",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "{$objects} konnte nicht als Vorlage gespeichert werden"
         },
         "3tl32j56kg6zo": {
             "source": "Delete {$objects} forever?",
@@ -2020,7 +2180,7 @@
         "4q4hmvwrjsyx": {
             "source": "Discard",
             "context": "action",
-            "locations": ["src/branch/object.ts", "src/trait/trashable.ts"],
+            "locations": ["src/branch/object.ts"],
             "translation": "Verwerfen"
         },
         "54qfk4hbgdiw": {
@@ -2037,7 +2197,7 @@
         "5eu527w7lqs9": {
             "source": "Restore",
             "context": "action",
-            "locations": ["src/object/object.ts", "src/trait/provisioned.ts"],
+            "locations": ["src/object/object.ts"],
             "translation": "Wiederherstellen"
         },
         "5ijwns8n0md2": {
@@ -2103,6 +2263,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "erstellt"
         },
+        "88y0ajo99vrb": {
+            "source": "{$objects} no longer syncs",
+            "locations": ["src/trait/declarable.ts"],
+            "translation": "{$objects} wird nicht mehr synchronisiert"
+        },
         "8be372or48tv": {
             "source": "{$objects} moved to trash",
             "locations": ["src/method/message.ts"],
@@ -2145,6 +2310,11 @@
             "context": "option",
             "locations": ["src/property/property.ts"],
             "translation": "Kontrollkästchen"
+        },
+        "a0demxo59phx": {
+            "source": "Could not create a template of {$objects}",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "Aus {$objects} konnte keine Vorlage erstellt werden"
         },
         "a80h3v866wl8": {
             "source": "This one",
@@ -2260,6 +2430,17 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: erledigt"
         },
+        "fmycvrblelvs": {
+            "source": "Could not repeat {$objects}",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "{$objects} konnte nicht wiederholt werden"
+        },
+        "fr37jmznqct4": {
+            "source": "Setup",
+            "context": "label",
+            "locations": ["src/trait/provisioned.ts"],
+            "translation": "Einrichtung"
+        },
         "gafkf4pvvfy1": {
             "source": "{$objects} deleted forever",
             "locations": ["src/method/message.ts"],
@@ -2297,10 +2478,21 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} archivieren?"
         },
+        "hmdi7f0nglax": {
+            "source": "Thread reopened",
+            "context": "label",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Thread wieder geöffnet"
+        },
         "hos9k10tjnt9": {
             "source": "the next 7 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "in den nächsten 7 Tagen"
+        },
+        "hr829i5ni7mx": {
+            "source": "{$objects} used as default",
+            "locations": ["src/template/template.ts"],
+            "translation": "{$objects} ist jetzt der Standard"
         },
         "ih5yyut6t7yc": {
             "source": "this week",
@@ -2323,11 +2515,10 @@
             "locations": ["src/access/role.ts"],
             "translation": ".input {$count :number} .match $count one {{Berechtigung}} * {{Berechtigungen}}"
         },
-        "izd41gfxg9u5": {
-            "source": "Approve plan",
-            "context": "action",
-            "locations": ["src/trait/controlled.ts"],
-            "translation": "Plan genehmigen"
+        "isusnwds97td": {
+            "source": "{$objects} flagged as outdated",
+            "locations": ["src/trait/verifiable.ts"],
+            "translation": "{$objects} als veraltet gemeldet"
         },
         "k78i5xinzc4e": {
             "source": "Everyone with access above",
@@ -2335,11 +2526,10 @@
             "locations": ["src/trait/shareable.ts"],
             "translation": "Alle mit Zugriff darüber"
         },
-        "kroqwh3400wa": {
-            "source": "Release consumer",
-            "context": "action",
-            "locations": ["src/trait/bindable.ts"],
-            "translation": "Verbraucher freigeben"
+        "k8mjvamtvk56": {
+            "source": "Could not share {$objects}",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "{$objects} konnte nicht geteilt werden"
         },
         "kzl14yb6rolk": {
             "source": "See who has access and who is invited",
@@ -2351,12 +2541,6 @@
             "context": "label",
             "locations": ["src/presentation/heading.ts"],
             "translation": "anonym"
-        },
-        "lft0lfjvnzoo": {
-            "source": "Rebuild",
-            "context": "action",
-            "locations": ["src/branch/object.ts"],
-            "translation": "Neu aufbauen"
         },
         "mgvjs1w4rqfm": {
             "source": "Design",
@@ -2381,6 +2565,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects}: {$state}"
         },
+        "ni2ya15h1xw3": {
+            "source": "Some changes of {$objects} dropped",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Einige Änderungen an {$objects} verworfen"
+        },
         "no4oz3ygmnbe": {
             "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],
             "locations": ["src/link/link.ts"],
@@ -2400,6 +2589,11 @@
             ],
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{{$repeat}, einmal}} * {{{$repeat}, {$count} Mal}}"
+        },
+        "o00prmtlaxtu": {
+            "source": "Option of {$objects} moved",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option von {$objects} verschoben"
         },
         "o9nzm1oaav0g": {
             "source": "Pick",
@@ -2453,6 +2647,11 @@
             "context": "label",
             "locations": ["src/history/line.ts"],
             "translation": "Kommentator"
+        },
+        "rhvrlptmkkoz": {
+            "source": "Some changes of {$objects} merged",
+            "locations": ["src/branch/object.ts"],
+            "translation": "Einige Änderungen an {$objects} übernommen"
         },
         "s1ius4ccl8o2": {
             "source": "Replace text",
@@ -2521,6 +2720,11 @@
             "locations": ["src/access/ask.ts"],
             "translation": "Rolle"
         },
+        "ve6jnprvtuej": {
+            "source": "Option added to {$objects}",
+            "locations": ["src/property/property.ts"],
+            "translation": "Option zu {$objects} hinzugefügt"
+        },
         "vl62a65k7erz": {
             "source": [
                 ".input {$count :number}",
@@ -2530,6 +2734,12 @@
             ],
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{jeden Monat}} * {{alle {$count} Monate}}"
+        },
+        "voqnm4y6w2hx": {
+            "source": "Reply sent",
+            "context": "label",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Antwort gesendet"
         },
         "vr7c7ev7116f": {
             "source": [
@@ -2567,10 +2777,20 @@
             "locations": ["src/history/line.ts"],
             "translation": "hat die Rolle von {$subject} von {$before} auf {$after} geändert"
         },
+        "zbnj1u8xes03": {
+            "source": "Could not use {$objects} as default",
+            "locations": ["src/template/template.ts"],
+            "translation": "{$objects} konnte nicht als Standard verwendet werden"
+        },
         "zn7nga2bwwen": {
             "source": "{$repeat} from {$first} to {$last}",
             "locations": ["src/presentation/value.ts"],
             "translation": "{$repeat} von {$first} bis {$last}"
+        },
+        "zqclc5xcur80": {
+            "source": "Could not change the repeat of {$objects}",
+            "locations": ["src/template/template.ts", "src/trait/timed.ts"],
+            "translation": "Die Wiederholung von {$objects} konnte nicht geändert werden"
         }
     }
 }

@@ -1,6 +1,5 @@
 import { Duration, present, schema } from "@destack/schema";
 import { type ColumnBuilder, integer, Now, type Row, type SelectRecord, TABLE } from "@destack/db";
-import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineMethod, Method } from "../method/method.ts";
@@ -274,7 +273,6 @@ export const Trashable = {
     discard<const Permission extends string>(permission: Permission) {
         return retainedMethod
             .mutation({
-                title: t.context("action")`Discard`,
                 permission,
                 visibility: "package",
                 output: Empty,

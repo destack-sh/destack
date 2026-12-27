@@ -1,5 +1,5 @@
 import { type JsonCondition, now, TABLE } from "@destack/db";
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { Instant } from "@destack/schema";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
@@ -115,6 +115,8 @@ export const Snoozable = {
         return method
             .mutation({
                 title: t.context("action")`Snooze`,
+                success: t`Snooze of ${argument("objects")} changed`,
+                failure: t`Could not change the snooze of ${argument("objects")}`,
                 icon: "alarm-clock",
                 permission,
                 input: SNOOZE_INPUT,

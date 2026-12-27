@@ -94,16 +94,22 @@ export const comment = defineObject(
         create: method.create({ permission: "comment", fields: ["body", "selection", "thread"] }),
         resolve: method.mutation({
             title: t.context("action")`Resolve`,
+            success: t.context("label")`Thread resolved`,
+            failure: t`Could not resolve the thread`,
             icon: "check",
             permission: "resolve",
         }),
         reopen: method.mutation({
             title: t.context("action")`Reopen`,
+            success: t.context("label")`Thread reopened`,
+            failure: t`Could not reopen the thread`,
             icon: "rotate-ccw",
             permission: "resolve",
         }),
         reply: method.mutation({
             title: t.context("action")`Reply`,
+            success: t.context("label")`Reply sent`,
+            failure: t`Could not send the reply`,
             icon: "reply",
             permission: "comment",
             input: schema.object({

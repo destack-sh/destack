@@ -179,7 +179,7 @@ import type { ResourceControllerOptions } from "./provisioned.ts";
 import { ObjectConnectionState, ObjectRemote, Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
-import { ACTION_KIND } from "../declare/description.ts";
+import { ACTION_KIND, PackageDescription } from "../declare/description.ts";
 import { TrackedHistory } from "./tracked.ts";
 import type { RevisionShare } from "../history/line.ts";
 import { Settlement } from "./settlement.ts";
@@ -1381,11 +1381,14 @@ export class ObjectStore {
         // describe each served package by its build, at its installation or as a builtin
         const served = await Promise.all(
             this.#catalog.served.map(async (entry) => {
+                // read its build and the package it declares
                 const reader = ObjectStore.#build(entry.source);
                 const build = await reader.digest();
+                const declared = await PackageDescription.of(reader);
 
                 return {
                     packageId: entry.package.id,
+                    ...(declared === undefined ? {} : { description: declared.description }),
                     scope: entry.server?.scope ?? this.principal.id,
                     installation:
                         entry.server === undefined

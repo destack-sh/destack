@@ -170,12 +170,11 @@ export class ActionCall {
 
     /** The name of the text input titling the object it creates, absent for one without. */
     get title(): string | undefined {
-        const { presentation } = this.object;
+        // read the inputs only for a creation of titled objects
+        const { title } = this.object.presentation;
 
-        return this.isCreation
-            ? this.inputs.find(
-                  ({ name, type }) => name === presentation.title && type.kind === "text",
-              )?.name
+        return this.isCreation && title !== undefined
+            ? this.inputs.find(({ name, type }) => name === title && type.kind === "text")?.name
             : undefined;
     }
 
@@ -250,13 +249,14 @@ export class ActionCall {
             object,
             method,
             read: () => {
-                // take every input, but no guarded field of a creation,
+                // take every input a template can read, but no guarded field of a creation,
                 //  whose write permission needs the object to exist
                 const inputs = object
                     .inputs(method)
                     .filter(
                         ({ name }) =>
-                            !isCreation || object.fields[name]?.access?.write === undefined,
+                            !Template.isReserved(name) &&
+                            (!isCreation || object.fields[name]?.access?.write === undefined),
                     );
                 const input = Object.fromEntries(
                     inputs.map(({ name }) => [name, new Variable(name)]),

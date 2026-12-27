@@ -90,7 +90,7 @@ const gate = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled({ conditions: { synced: "sync" } })],
+        traits: [controlled({ conditions: { synced: { controller: "sync", title: t`Synced` } } })],
     },
     (method) => ({
         create: method.create({ fields: ["outcome"] }),
@@ -151,7 +151,9 @@ const latch = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled({ conditions: { derived: "derive" } })],
+        traits: [
+            controlled({ conditions: { derived: { controller: "derive", title: t`Derived` } } }),
+        ],
     },
     (method) => ({
         create: method.create({ fields: ["outcome"] }),
@@ -189,7 +191,9 @@ const toggle = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [controlled({ conditions: { derived: "derive" } })],
+        traits: [
+            controlled({ conditions: { derived: { controller: "derive", title: t`Derived` } } }),
+        ],
     },
     (method) => ({ create: method.create({ fields: [] }) }),
 );

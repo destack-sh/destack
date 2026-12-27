@@ -1313,7 +1313,12 @@ const wall = defineObject(
         access: {
             permissions: ["write", "control"],
         },
-        traits: [controlled({ conditions: { removed: "tear" }, finalizers: ["tear"] })],
+        traits: [
+            controlled({
+                conditions: { removed: { controller: "tear", title: t`Removed` } },
+                finalizers: ["tear"],
+            }),
+        ],
     },
     (method) => ({
         create: method.create(),

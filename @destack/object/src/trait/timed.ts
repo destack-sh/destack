@@ -1,4 +1,4 @@
-import { type Localization, t } from "@destack/locale";
+import { argument, type Localization, t } from "@destack/locale";
 import { ObjectReference } from "@destack/sync";
 import {
     Instant,
@@ -167,6 +167,8 @@ function splitMethod<const Permission extends string>(permission: Permission) {
     return method
         .mutation({
             title: t.context("action")`Change repeat`,
+            success: t`Repeat of ${argument("objects")} changed`,
+            failure: t`Could not change the repeat of ${argument("objects")}`,
             icon: "repeat",
             permission,
             isPredicted: false,

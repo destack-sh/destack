@@ -43,7 +43,10 @@ const machine = defineObject(
         },
         traits: [
             controlled({
-                conditions: { scheduled: "place", admitted: "limit" },
+                conditions: {
+                    scheduled: { controller: "place", title: t`Location` },
+                    admitted: { controller: "limit", title: t`Limits` },
+                },
                 finalizers: ["place", "limit"],
             }),
         ],
@@ -584,7 +587,11 @@ const agent = defineObject(
             represents: principal.contact,
             permissions: { read: none(), write: none() },
         },
-        traits: [controlled({ conditions: { reconciled: "reconcile" } })],
+        traits: [
+            controlled({
+                conditions: { reconciled: { controller: "reconcile", title: t`Reconciled` } },
+            }),
+        ],
     },
     (method) => ({ create: method.create() }),
 );
@@ -667,7 +674,10 @@ test("control local objects", async () => {
                 permissions: { write: none() },
             },
             traits: [
-                controlled({ conditions: { reconciled: "reconcile" }, finalizers: ["reconcile"] }),
+                controlled({
+                    conditions: { reconciled: { controller: "reconcile", title: t`Reconciled` } },
+                    finalizers: ["reconcile"],
+                }),
             ],
         },
         (method) => ({

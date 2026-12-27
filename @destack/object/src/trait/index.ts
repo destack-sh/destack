@@ -5,6 +5,7 @@ export { templated, Templated } from "./templated.ts";
 export { trashable, Trashable } from "./trashable.ts";
 export type { ManagedTable } from "./record.ts";
 export {
+    ConditionDeclaration,
     controlled,
     Controlled,
     type ControlledDeclaration,

@@ -5,7 +5,6 @@ import { callableTrait } from "./trait.ts";
 import { schema } from "@destack/schema";
 import type { Table } from "@destack/db";
 import { Scope } from "@destack/sync";
-import { t } from "@destack/locale";
 
 /** The input fencing an object's scope: the machine the scope moves to. */
 const FenceInput = schema.object({
@@ -77,7 +76,6 @@ export const Fencing = {
     ): FenceScopeMethod<Permission> =>
         method
             .mutation({
-                title: t.context("action")`Fence scope`,
                 permission,
                 input: FenceInput,
                 visibility: "installation",
@@ -98,7 +96,6 @@ export const Fencing = {
     ): UnfenceScopeMethod<Permission> =>
         method
             .mutation({
-                title: t.context("action")`Unfence scope`,
                 permission,
                 visibility: "installation",
                 isPredicted: false,

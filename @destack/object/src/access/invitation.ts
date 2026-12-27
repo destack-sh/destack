@@ -53,6 +53,8 @@ export const invitation = defineObject(
             table: typeof accessInvitation;
         }>({
             title: t.context("action")`Invite`,
+            success: t`Invitation to ${argument("objects")} sent`,
+            failure: t`Could not invite to ${argument("objects")}`,
             icon: "mail-plus",
             kind: "custom",
             permission: "grant",

@@ -631,7 +631,7 @@ test("build input from flags", async () => {
     // refuse a value outside the choices
     expect(await refusal(() => flags.parse({ priority: "urgent" }, context))).toEqual([
         "BAD_REQUEST",
-        "FLAG_INVALID",
+        "CHOICE_INVALID",
         "option '--priority' is invalid: takes 'low', 'normal', 'high'",
     ]);
 });
@@ -916,7 +916,7 @@ test("read a written filter as its JSON form", async () => {
     // refuse a choice the field does not have
     expect(await refusal(flags.where("priority:hihg", context))).toEqual([
         "BAD_REQUEST",
-        "FLAG_INVALID",
+        "CHOICE_INVALID",
         "option 'priority' is invalid: takes 'low', 'normal', 'high'",
     ]);
 });

@@ -191,6 +191,8 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Share`,
+            success: t`${argument("objects")} shared`,
+            failure: t`Could not share ${argument("objects")}`,
             icon: "user-plus",
             kind: "custom",
             permission: "grant",
@@ -296,6 +298,8 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Unshare`,
+            success: t`Access to ${argument("objects")} removed`,
+            failure: t`Could not remove access to ${argument("objects")}`,
             icon: "user-minus",
             kind: "custom",
             permission: "grant",

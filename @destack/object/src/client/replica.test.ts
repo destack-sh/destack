@@ -1317,7 +1317,7 @@ test("share move and sync notes", async () => {
         ),
     ).toEqual([
         "PRECONDITION_FAILED",
-        "OBJECT_BLOCKED",
+        "TRASH_BLOCKED",
         `cannot change note '${loose.id}': in the trash, so call 'restore' first`,
     ]);
     expect(
@@ -1330,7 +1330,7 @@ test("share move and sync notes", async () => {
         ),
     ).toEqual([
         "PRECONDITION_FAILED",
-        "OBJECT_BLOCKED",
+        "TRASH_BLOCKED",
         `cannot change note '${loose.id}': in the trash, so call 'restore' first`,
     ]);
 

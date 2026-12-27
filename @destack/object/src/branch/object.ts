@@ -60,6 +60,8 @@ export const branch = defineObject(
         /** Append calls to an open branch as the caller's, and put their rows over the branch's. */
         push: method.mutation({
             title: t.context("action")`Push`,
+            success: t`Changes added to ${argument("objects")}`,
+            failure: t`Could not add the changes to ${argument("objects")}`,
             permission: "push",
             input: schema.object({
                 /** The calls to append, in order. */
@@ -71,6 +73,8 @@ export const branch = defineObject(
         /** Merge an open branch: run its calls in one mutation as their authors and close it. */
         merge: method.mutation({
             title: t.context("action")`Merge`,
+            success: t`${argument("objects")} merged`,
+            failure: t`Could not merge ${argument("objects")}`,
             icon: "git-merge",
             permission: "merge",
         }),
@@ -78,6 +82,8 @@ export const branch = defineObject(
         /** Run some of an open branch's calls on the main line, keeping the rest. */
         pick: method.mutation({
             title: t.context("action")`Pick`,
+            success: t`Some changes of ${argument("objects")} merged`,
+            failure: t`Could not merge the changes of ${argument("objects")}`,
             icon: "cherry",
             permission: "merge",
             input: schema.object({
@@ -88,6 +94,8 @@ export const branch = defineObject(
         /** Drop some of an open branch's calls without running them, keeping the rest. */
         drop: method.mutation({
             title: t.context("action")`Drop`,
+            success: t`Some changes of ${argument("objects")} dropped`,
+            failure: t`Could not drop the changes of ${argument("objects")}`,
             permission: "push",
             input: schema.object({
                 /** The positions of the calls to drop. */
@@ -97,13 +105,14 @@ export const branch = defineObject(
         /** Close an open branch without replaying its calls. */
         discard: method.mutation({
             title: t.context("action")`Discard`,
+            success: t`${argument("objects")} discarded`,
+            failure: t`Could not discard ${argument("objects")}`,
             icon: "trash",
             permission: "discard",
         }),
 
         /** Rebuild an open branch's rows once the main line changed a table they read. */
         rebuild: method.mutation({
-            title: t.context("action")`Rebuild`,
             permission: "rebuild",
             visibility: "package",
         }),

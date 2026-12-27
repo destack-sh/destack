@@ -74,6 +74,15 @@ export const ObjectError = defineErrorFamily({
         EVENT_INVALID: {},
         EXTERNAL_STORES_SPLIT_INVALID: {},
         FILE_INVALID: { description: t`The file is damaged, too large or of another kind.` },
+        CHOICE_INVALID: {
+            data: schema.object({
+                /** The label of what takes the choice. */
+                label: schema.string(),
+                /** The choices in words. */
+                choices: schema.string(),
+            }),
+            description: t`${argument("label")} takes ${argument("choices")}.`,
+        },
         FLAG_INVALID: {},
         FRAME_INVALID: {},
         HOMES_INVALID: {},
@@ -193,6 +202,7 @@ export const ObjectError = defineErrorFamily({
         REQUEST_BLOCKED: {},
         SECRET_BLOCKED: {},
         THREAD_BLOCKED: {},
+        TRASH_BLOCKED: { description: t`This is in the trash. Restore it first.` },
         TRANSITION_BLOCKED: {
             data: TransitionBlock,
             description: t`${argument("title")} cannot move from ${argument("from")} to ${argument("to")}.`,

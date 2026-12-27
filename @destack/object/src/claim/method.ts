@@ -22,7 +22,6 @@ export const claimMethods = {
     /** Reserve an object's names until its write commits. */
     reserve: claimMethod
         .mutation({
-            title: t.context("action")`Reserve`,
             permission: "claim",
             target: "scope",
             input: Claimant.extend(ReservedBy.shape),
@@ -43,7 +42,6 @@ export const claimMethods = {
     /** Settle an object's names once its write committed, releasing those it dropped. */
     confirm: claimMethod
         .mutation({
-            title: t.context("action")`Confirm`,
             permission: "claim",
             target: "scope",
             input: Claimant.extend(ReservedBy.shape),
@@ -64,7 +62,6 @@ export const claimMethods = {
     /** Release an object's names a failed write reserved. */
     release: claimMethod
         .mutation({
-            title: t.context("action")`Release`,
             permission: "claim",
             target: "scope",
             input: Claimant.pick({ objectId: true, owner: true }).extend(ReservedBy.shape),
@@ -83,7 +80,6 @@ export const claimMethods = {
     /** Replace an object's names after a write that reserved none. */
     replace: claimMethod
         .mutation({
-            title: t.context("action")`Replace`,
             permission: "claim",
             target: "scope",
             input: Claimant,

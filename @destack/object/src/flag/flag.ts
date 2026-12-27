@@ -492,6 +492,18 @@ export class Flag {
         return context.me;
     }
 
+    /** Write each choice as a person types it: its value where that is a word, else its title. */
+    static words(choices: readonly FieldChoice[], localization: Localization): string[] {
+        return choices.map(({ value, title }) => {
+            const word = String(value);
+            const read = title === undefined ? word : localization.render(title);
+
+            return wordsOf(read) === wordsOf(word)
+                ? word
+                : read.toLowerCase().replaceAll(/\s+/gu, "-");
+        });
+    }
+
     /** Read a scalar's text: a choice, a number, a yes or no, a day, a duration or text. */
     #scalar(text: string, context: FlagContext): JsonValue {
         // read a choice by its value or its title
@@ -504,10 +516,18 @@ export class Flag {
                         wordsOf(context.localization.render(title)) === wordsOf(text)),
             );
             if (found === undefined) {
-                const titles = choiceTitles(type.choices, context.localization);
+                const { localization } = context;
+                const words = Flag.words(type.choices, localization);
+                const label = localization.render(this.label ?? this.name);
                 throw ObjectError.of(
-                    "FLAG_INVALID",
-                    `option '${context.option(this)}' is invalid: takes '${titles.join("', '")}'`,
+                    "CHOICE_INVALID",
+                    `option '${context.option(this)}' is invalid: takes '${words.join("', '")}'`,
+                    {
+                        data: {
+                            label: localization.capitalize(label),
+                            choices: localization.list(words, { type: "disjunction" }),
+                        },
+                    },
                 );
             }
 

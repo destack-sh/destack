@@ -1,5 +1,5 @@
 import type { ObjectReference } from "@destack/sync";
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { method } from "../method/builder.ts";
@@ -126,6 +126,8 @@ export const Verifiable = {
         return method
             .mutation({
                 title: t.context("action")`Verify`,
+                success: t`${argument("objects")} verified`,
+                failure: t`Could not verify ${argument("objects")}`,
                 icon: "badge-check",
                 permission,
                 input: VERIFY_INPUT,
@@ -155,6 +157,8 @@ export const Verifiable = {
         return method
             .mutation({
                 title: t.context("action")`Unverify`,
+                success: t`Verification of ${argument("objects")} removed`,
+                failure: t`Could not remove the verification of ${argument("objects")}`,
                 icon: "badge-x",
                 permission,
                 where: { verifiedBy: { isNotNull: true } },
@@ -168,6 +172,8 @@ export const Verifiable = {
         return method
             .mutation({
                 title: t.context("action")`Flag as outdated`,
+                success: t`${argument("objects")} flagged as outdated`,
+                failure: t`Could not flag ${argument("objects")} as outdated`,
                 icon: "flag",
                 permission,
                 isPredicted: true,

@@ -12,7 +12,7 @@ import {
 import { Plan, RISKS } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
-import { t } from "@destack/locale";
+import { Message } from "@destack/locale";
 import { Trashable } from "./trashable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
 import { ObjectError } from "../error/error.ts";
@@ -22,6 +22,18 @@ import type { TraitTable } from "../object/table.ts";
 
 /** The conditions of a controlled record, by name. */
 const CONDITIONS = schema.record(schema.string(), Condition);
+
+/** A condition of a type: its controller, its title and the text of its reasons. */
+export const ConditionDeclaration = schema.object({
+    /** The controller deciding it. */
+    controller: schema.string().min(1),
+    /** The title, such as Setup. */
+    title: Message,
+    /** The text of each reason a person may read, by reason. */
+    reasons: schema.record(schema.string().min(1), Message).exactOptional(),
+});
+/** A condition of a type. */
+export type ConditionDeclaration = schema.Infer<typeof ConditionDeclaration>;
 
 /** The method declarations of controlled objects. */
 const controlledMethod = new MethodBuilder<TraitTable<{ readonly controlled: true }>>();
@@ -35,8 +47,8 @@ const approvalMethod = new MethodBuilder<
 const controlledDefinition = schema.union([
     schema.literal(true),
     schema.object({
-        /** The conditions decided at each generation, each with the controller deciding it. */
-        conditions: schema.record(schema.string().min(1), schema.string().min(1)).exactOptional(),
+        /** The conditions decided at each generation, by name. */
+        conditions: schema.record(schema.string().min(1), ConditionDeclaration).exactOptional(),
         /** The deciding controllers that release a deleted record before it goes. */
         finalizers: schema.array(schema.string().min(1)).exactOptional(),
         /** The reasons of waiting decisions that only a person ends. */
@@ -46,10 +58,10 @@ const controlledDefinition = schema.union([
     }),
 ]);
 
-/** A controlled type's conditions with the controllers deciding them, and its finalizers. */
+/** A controlled type's conditions, its finalizers and its stalls. */
 export interface ControlledDeclaration {
-    /** The conditions decided at each generation, each with the controller deciding it. */
-    readonly conditions: Readonly<Record<string, string>>;
+    /** The conditions decided at each generation, by name. */
+    readonly conditions: Readonly<Record<string, ConditionDeclaration>>;
     /** The controllers that release a deleted record before it goes. */
     readonly finalizers: readonly string[];
     /** The reasons of waiting decisions that only a person ends, approval among them. */
@@ -60,8 +72,8 @@ export interface ControlledDeclaration {
 export type ControlledDefinition =
     | true
     | {
-          /** The conditions decided at each generation, each with the controller deciding it. */
-          readonly conditions?: Readonly<Record<string, string>>;
+          /** The conditions decided at each generation, by name. */
+          readonly conditions?: Readonly<Record<string, ConditionDeclaration>>;
           /** The deciding controllers that release a deleted record before it goes. */
           readonly finalizers?: readonly string[];
           /** The reasons of waiting decisions that only a person ends. */
@@ -218,7 +230,7 @@ export const Controlled = {
         return definition !== true && definition.approval === true;
     },
 
-    /** Read a type's declared conditions with their controllers, its finalizers and its stalls. */
+    /** Read a type's declared conditions, its finalizers and its stalls. */
     declared(options: unknown): ControlledDeclaration {
         // read the declaration, none for a bare trait
         const definition = controlledDefinition.parse(options);
@@ -229,7 +241,7 @@ export const Controlled = {
         // refuse a finalizer that decides no condition
         const conditions = definition.conditions ?? {};
         const finalizers = definition.finalizers ?? [];
-        const deciders = new Set(Object.values(conditions));
+        const deciders = new Set(Object.values(conditions).map(({ controller }) => controller));
         const stranger = finalizers.find((finalizer) => !deciders.has(finalizer));
         if (stranger !== undefined) {
             throw new TypeError(`finalizer '${stranger}' must decide one of the conditions`);
@@ -256,7 +268,6 @@ export const Controlled = {
     /** Record a controller's decision on its target's condition at a generation. */
     observe: controlledMethod
         .mutation({
-            title: t.context("action")`Observe`,
             permission: "control",
             isAudited: false,
             input: Report.extend({
@@ -273,7 +284,6 @@ export const Controlled = {
     /** Release a deleted record as one of its finalizers, removing it once all released it. */
     finalize: controlledMethod
         .mutation({
-            title: t.context("action")`Finalize`,
             permission: "control",
             input: schema.object({
                 /** The finalizer releasing the record. */
@@ -313,7 +323,6 @@ export const Controlled = {
     /** Accept a plan digest for the controller to apply once it plans the same steps again. */
     approvePlan: approvalMethod
         .mutation({
-            title: t.context("action")`Approve plan`,
             permission: "approve",
             visibility: "installation",
             input: schema.object({
