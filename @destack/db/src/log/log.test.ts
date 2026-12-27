@@ -449,7 +449,7 @@ test("compact past the window", async () => {
     expect({ compacted, waiting, due }).toEqual({
         compacted: { next: logged + window + 60_000, statements: 2 },
         waiting: { next: logged + window + 60_000, statements: 0 },
-        due: { next: logged + 2 * window + 60_001, statements: 9 },
+        due: { next: logged + 2 * window + 60_001, statements: 8 },
     });
 });
 
@@ -922,7 +922,7 @@ test("place checkpoints at the start", async () => {
     }).toEqual({ checkpoints: ["usage:a", "usage:b"], positions: [3, 0] });
 });
 
-test("move checkpoints past compaction", async () => {
+test("leave checkpoints in place during compaction", async () => {
     const { database, clock } = await open();
     const now = clock.now();
 
@@ -930,14 +930,14 @@ test("move checkpoints past compaction", async () => {
     await database.log.advance(reader("notes"), 0, now + 60_000);
     await database.log.advance({ name: "readings", tables: [reading] }, 0, now + 60_000);
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
-    const head = (await database.log.position()).sequence;
 
-    // compact: the readings' checkpoint moves past the note, the notes' checkpoint holds before it
+    // compact: neither checkpoint is rewritten, and readings still reads from 0
     await database.log.compact(now + 1, now);
     expect([
         await database.log.checkpoint("notes"),
         await database.log.checkpoint("readings"),
-    ]).toEqual([0, head]);
+        (await database.log.read({ tables: [reading], after: 0 })).changes,
+    ]).toEqual([0, 0, []]);
 });
 
 test("compact unread tables", async () => {

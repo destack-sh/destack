@@ -8,7 +8,14 @@ import type { Column } from "../table/column.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
 import { type Cache, SpanPath, abortTrace } from "@destack/environment";
-import { LOG_EPOCH, LOG_CHECKPOINT, LOG_START, LOG_REPLICA, LOG } from "./schema.ts";
+import {
+    LOG_EPOCH,
+    LOG_CHECKPOINT,
+    LOG_START,
+    LOG_REPLICA,
+    LOG,
+    LOG_WINDOW_MILLISECONDS,
+} from "./schema.ts";
 import { describeLog } from "./schema.ts";
 import { readTables } from "../migration/state.ts";
 import { relation } from "../table/namespace.ts";
@@ -1353,30 +1360,21 @@ export class Log {
                 return next;
             }
             isCompacted = true;
-            const maxRemovable = Math.max(...expired.map(({ removable }) => removable));
-
-            // move each unclaimed checkpoint past removable changes outside its tables, unless it lost changes to compaction
-            const checkpoints = sql.relation(LOG_CHECKPOINT);
-            const newest = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > ${maxRemovable})`;
-            await transaction.run(sql`
-                UPDATE ${checkpoints} SET sequence = ${newest}
-                WHERE claim IS NULL AND sequence < ${newest} AND NOT EXISTS (
-                    SELECT 1 FROM ${log} AS entry
-                    WHERE entry.sequence > ${checkpoints}.sequence
-                        AND entry.sequence <= ${newest}
-                        AND ${listed(sql`entry."table"`, sql`${checkpoints}.tables`)}
-                ) AND NOT EXISTS (
-                    SELECT 1 FROM ${starts} AS start
-                    WHERE start.sequence > ${checkpoints}.sequence
-                        AND ${listed(sql`start."table"`, sql`${checkpoints}.tables`)}
-                )
-            `);
-
             // cap each expired table at its removable commit and live checkpoints
+            const checkpoints = sql.relation(LOG_CHECKPOINT);
             const isHeld = sql`expired.retention = 'checkpoint'`;
+            const isUnexpiredByAge = sql`EXISTS (
+                SELECT 1 FROM ${log} AS entry
+                WHERE entry.kind = 'change'
+                    AND entry."table" = expired."table"
+                    AND entry.sequence > checkpoint.sequence
+                    AND entry.sequence <= expired.max_sequence
+                    AND entry.changed_at >= ${now - LOG_WINDOW_MILLISECONDS}
+            )`;
             const held = sql`(
                 SELECT min(checkpoint.sequence) FROM ${checkpoints} AS checkpoint
-                WHERE (checkpoint.expires_at > ${now} OR ${isHeld}) AND ${listed(sql`expired."table"`, sql`checkpoint.tables`)}
+                WHERE (checkpoint.expires_at > ${now} OR (checkpoint.expires_at = 0 AND ${isUnexpiredByAge}) OR ${isHeld})
+                    AND ${listed(sql`expired."table"`, sql`checkpoint.tables`)}
             )`;
             const started = sql`start.sequence`;
             const removable = sql`(SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence > expired.max_sequence)`;
