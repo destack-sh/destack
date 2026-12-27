@@ -303,7 +303,7 @@ export class Desktop implements AsyncDisposable {
         // send the person's telemetry while their session stands, then revoke this computer's client
         const workbench = this.#requireWorkbench();
         await workbench.telemetry.flush();
-        await this.device.signOut(workbench.login);
+        await this.device.signOut(workbench.login.row);
     }
 
     /** Sign the person out and another person in. */
@@ -471,7 +471,9 @@ export class Desktop implements AsyncDisposable {
             try {
                 // open the launch link for the first person shown, or the start link without windows
                 const [record] = computers;
-                const isShown = await this.#replace(this.device.choose(signedIn, chosen), record);
+                const row = this.device.choose(signedIn, chosen);
+                const active = row?.status === "authenticated" ? row : undefined;
+                const isShown = await this.#replace(active, record);
                 const windows = await this.objects.window.findMany();
                 if (isShown && (pending !== undefined || windows.length === 0)) {
                     await this.openLink(pending ?? null);

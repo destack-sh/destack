@@ -87,7 +87,7 @@ test("follow sign-in and sign-out", async () => {
     // sign them out as the CLI does, and see the desktop offer signing in and serve nothing
     const offered = next(isOffered("Sign In…"));
     const cleared = next(isTooltip("Destack"));
-    await device.signOut(await device.signedIn(signedIn.id));
+    await device.signOut(await device.row(signedIn.id));
     await world.simulation.wait(Promise.all([offered, cleared]));
     const signedOutView = view();
 
