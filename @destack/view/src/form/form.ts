@@ -1,5 +1,6 @@
 import { type Localization, t } from "@destack/locale";
 import { ObjectError } from "@destack/object";
+import { Correction } from "@destack/object/error";
 import { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { makePageLeave } from "../location/leave.ts";
@@ -310,7 +311,7 @@ export class FormControl<Values extends object> {
         // explain the refusal as a schema's issue with the value
         const value = validity.valueMissing ? undefined : control.value;
 
-        return explain(issueOf(control), value, locale);
+        return locale.render(Correction.explain(issueOf(control), value));
     }
 
     /** Read the values as edited, cleared ones left out. */
@@ -531,7 +532,9 @@ export class FormControl<Values extends object> {
                 const value = valueAt(held, issue.path);
                 refused.set(
                     pointer,
-                    issue.message === UNWORDED ? explain(issue, value, locale) : issue.message,
+                    issue.message === UNWORDED
+                        ? locale.render(Correction.explain(issue, value))
+                        : issue.message,
                 );
             }
         }
@@ -767,63 +770,5 @@ function issueOf(
     // anything else, such as a pattern
     else {
         return { ...issue, code: "custom" };
-    }
-}
-
-/** Explain a problem a schema reports with a value in the person's language. */
-function explain(problem: schema.Issue, value: unknown, locale: Localization): string {
-    // lengths of text
-    if (problem.code === "too_small" && problem.origin === "string" && problem.minimum === 1) {
-        return locale.render(t`Enter a value`);
-    } else if (problem.code === "too_small" && problem.origin === "string") {
-        return locale.render(t`Enter at least ${String(problem.minimum)} characters`);
-    } else if (problem.code === "too_big" && problem.origin === "string") {
-        return locale.render(t`Enter at most ${String(problem.maximum)} characters`);
-    }
-    // lengths of lists
-    else if (problem.code === "too_small" && problem.origin === "array") {
-        return locale.render(t`Add at least ${String(problem.minimum)}`);
-    } else if (problem.code === "too_big" && problem.origin === "array") {
-        return locale.render(t`Add at most ${String(problem.maximum)}`);
-    }
-    // bounds of numbers
-    else if (problem.code === "too_small" && problem.inclusive === false) {
-        return locale.render(t`Enter more than ${String(problem.minimum)}`);
-    } else if (problem.code === "too_small") {
-        return locale.render(t`Enter ${String(problem.minimum)} or more`);
-    } else if (problem.code === "too_big" && problem.inclusive === false) {
-        return locale.render(t`Enter less than ${String(problem.maximum)}`);
-    } else if (problem.code === "too_big") {
-        return locale.render(t`Enter ${String(problem.maximum)} or less`);
-    } else if (problem.code === "not_multiple_of") {
-        return locale.render(t`Enter a multiple of ${String(problem.divisor)}`);
-    }
-    // formats of text
-    else if (problem.code === "invalid_format" && problem.format === "email") {
-        return locale.render(t`Enter an email address`);
-    } else if (problem.code === "invalid_format" && problem.format === "url") {
-        return locale.render(t`Enter a web address`);
-    } else if (problem.code === "invalid_format" && problem.format === "date") {
-        return locale.render(t`Enter a date`);
-    } else if (problem.code === "invalid_format" && problem.format === "datetime") {
-        return locale.render(t`Enter a date and time`);
-    }
-    // choices, such as a yes
-    else if (problem.code === "invalid_value" && problem.values.every((each) => each === true)) {
-        return locale.render(t`Check this to continue`);
-    } else if (problem.code === "invalid_value" && (value === undefined || value === null)) {
-        return locale.render(t`Choose an option`);
-    }
-    // missing values, kinds of numbers and choices
-    else if (value === undefined || value === null) {
-        return locale.render(t`Enter a value`);
-    } else if (problem.code === "invalid_type" && problem.expected === "int") {
-        return locale.render(t`Enter a whole number`);
-    } else if (problem.code === "invalid_type" && problem.expected === "number") {
-        return locale.render(t`Enter a number`);
-    } else if (problem.code === "invalid_value" || problem.code === "invalid_union") {
-        return locale.render(t`Choose one of the options`);
-    } else {
-        return locale.render(t`Enter a valid value`);
     }
 }

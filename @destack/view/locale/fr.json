@@ -8,11 +8,6 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Récents de la palette de commandes"
         },
-        "1068ek1xjdb5r": {
-            "source": "Enter {$p0} or more",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez {$p0} ou plus"
-        },
         "11s28eql38ehg": {
             "source": "Newsreader",
             "context": "option",
@@ -76,11 +71,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Autorise-la pour ouvrir la page."
         },
-        "1delqrekhmnuk": {
-            "source": "Enter a whole number",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez un nombre entier"
-        },
         "1ex9hvurkq77h": {
             "source": "Accessibility",
             "context": "title",
@@ -98,16 +88,6 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Très petit"
-        },
-        "1hcl0upbwea6d": {
-            "source": "Enter less than {$p0}",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez moins de {$p0}"
-        },
-        "1k4lymtoeig9y": {
-            "source": "Choose an option",
-            "locations": ["src/form/form.ts"],
-            "translation": "Choisissez une option"
         },
         "1kj4z2u7ihmxx": {
             "source": "Contrast",
@@ -137,11 +117,6 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Nouvelle version"
-        },
-        "1n02jj4vv989y": {
-            "source": "Enter an email address",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez une adresse e-mail"
         },
         "1odogy4k5aesq": {
             "source": "Reduced",
@@ -176,11 +151,6 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Cette app a besoin de ton autorisation"
-        },
-        "1x4bmhlbgvb41": {
-            "source": "Enter a value",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez une valeur"
         },
         "1xd63ttq2fx51": {
             "source": "More",
@@ -275,11 +245,6 @@
             "locations": ["src/palette/setting.ts"],
             "translation": "Raccourci de la palette de commandes"
         },
-        "2mrupd410pjq9": {
-            "source": "Enter a number",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez un nombre"
-        },
         "2py48jfgyqkdy": {
             "source": "Layouts",
             "context": "title",
@@ -303,26 +268,11 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Suivant"
         },
-        "2uqi7r1jh0hl2": {
-            "source": "Choose one of the options",
-            "locations": ["src/form/form.ts"],
-            "translation": "Choisissez l’une des options"
-        },
         "2ux2hhr5qibkn": {
             "source": "Undo",
             "context": "action",
             "locations": ["src/declare/action.ts"],
             "translation": "Annuler"
-        },
-        "2v0o8f1r3r4bb": {
-            "source": "Enter a multiple of {$p0}",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez un multiple de {$p0}"
-        },
-        "2wmvxphpizhs6": {
-            "source": "Enter a date and time",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez une date et une heure"
         },
         "2xpiwl2gbl00n": {
             "source": "Sections",
@@ -346,11 +296,6 @@
             "context": "label",
             "locations": ["src/scope/search.ts"],
             "translation": "app"
-        },
-        "3581p3hu7yes1": {
-            "source": "Check this to continue",
-            "locations": ["src/form/form.ts"],
-            "translation": "Coche ceci pour continuer"
         },
         "36ktv3q3vvzhh": {
             "source": "You cannot create {$objects} here.",
@@ -399,11 +344,6 @@
             "locations": ["src/setting/window.ts"],
             "translation": "Les nouvelles fenêtres s’ouvrent sur cette page."
         },
-        "3kfk0m93p3hm0": {
-            "source": "Add at most {$p0}",
-            "locations": ["src/form/form.ts"],
-            "translation": "Ajoutez-en {$p0} au plus"
-        },
         "3kghipctwyov5": {
             "source": "Full",
             "context": "option",
@@ -415,11 +355,6 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "IBM Plex Mono"
-        },
-        "3pzp5i4dxmohz": {
-            "source": "Enter {$p0} or less",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez {$p0} ou moins"
         },
         "3q670aeklsem9": {
             "source": "Layout",
@@ -471,21 +406,6 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Une erreur s’est produite"
-        },
-        "3uzymu9m6axi2": {
-            "source": "Enter a web address",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez une adresse web"
-        },
-        "3voa2c5sr7fi3": {
-            "source": "Enter at most {$p0} characters",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez {$p0} caractères au plus"
-        },
-        "3wwp3ujvyjht": {
-            "source": "Enter at least {$p0} characters",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez au moins {$p0} caractères"
         },
         "57bq7zf5puz0": {
             "source": "Theme default",
@@ -595,11 +515,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Le lien est peut-être erroné, ou la page a été supprimée."
         },
-        "m8xlw1qe8051": {
-            "source": "Enter more than {$p0}",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez plus de {$p0}"
-        },
         "nyo19lzme7kn": {
             "source": "Enter a valid value",
             "locations": ["src/form/form.ts"],
@@ -639,11 +554,6 @@
             "source": "Reload the page to get it.",
             "locations": ["src/declare/state.ts"],
             "translation": "Recharge la page pour l’obtenir."
-        },
-        "rweb7q2g1y90": {
-            "source": "Enter a date",
-            "locations": ["src/form/form.ts"],
-            "translation": "Saisissez une date"
         },
         "sham5pjl6lxt": {
             "source": "Standard",
@@ -704,11 +614,6 @@
             "context": "action",
             "locations": ["src/static/failure.ts"],
             "translation": "Continuer"
-        },
-        "yzidyxnbu7ec": {
-            "source": "Add at least {$p0}",
-            "locations": ["src/form/form.ts"],
-            "translation": "Ajoutez-en au moins {$p0}"
         },
         "zsqkrcgd97b7": {
             "source": [

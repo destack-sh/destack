@@ -2,6 +2,11 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "de",
     "messages": {
+        "1068ek1xjdb5r": {
+            "source": "Enter {$p0} or more",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib {$p0} oder mehr ein"
+        },
         "10flypmtpbhs": {
             "source": "deleted",
             "context": "label",
@@ -272,6 +277,11 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "Sehen, wann du abwesend bist"
         },
+        "1delqrekhmnuk": {
+            "source": "Enter a whole number",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib eine ganze Zahl ein"
+        },
         "1dg6iomp8qqxm": {
             "source": "Untitled",
             "context": "title",
@@ -354,6 +364,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} zurücksetzen?"
         },
+        "1hcl0upbwea6d": {
+            "source": "Enter less than {$p0}",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib weniger als {$p0} ein"
+        },
         "1hg7uq8odxcvc": {
             "source": "Feed",
             "context": "option",
@@ -419,6 +434,11 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Aus dem Archiv holen"
+        },
+        "1k4lymtoeig9y": {
+            "source": "Choose an option",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Wähle eine Option"
         },
         "1kfpi8aoh91r": {
             "source": "Mentions",
@@ -486,6 +506,11 @@
             "context": "action",
             "locations": ["src/trait/timed.ts"],
             "translation": "Wiederholung ändern"
+        },
+        "1n02jj4vv989y": {
+            "source": "Enter an email address",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib eine E-Mail-Adresse ein"
         },
         "1n38pq9e29zc": {
             "source": "{$objects} separated",
@@ -735,6 +760,11 @@
             "source": "The time to restore has passed.",
             "locations": ["src/error/error.ts"],
             "translation": "Die Frist zum Wiederherstellen ist abgelaufen."
+        },
+        "1x4bmhlbgvb41": {
+            "source": "Enter a value",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib einen Wert ein"
         },
         "1x4kp2y3elxpq": {
             "source": "Away",
@@ -1259,6 +1289,11 @@
             "locations": ["src/access/grant.ts"],
             "translation": "Widerrufen"
         },
+        "2mrupd410pjq9": {
+            "source": "Enter a number",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib eine Zahl ein"
+        },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1411,6 +1446,11 @@
             "locations": ["src/trait/text.ts"],
             "translation": "Finden und zeigen, wen und was du erwähnst"
         },
+        "2uqi7r1jh0hl2": {
+            "source": "Choose one of the options",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Wähle eine der Optionen"
+        },
         "2usdb0syea1e5": {
             "source": "kind",
             "context": "label",
@@ -1423,6 +1463,11 @@
             "locations": ["src/trait/undoable.ts"],
             "translation": "Rückgängig machen"
         },
+        "2v0o8f1r3r4bb": {
+            "source": "Enter a multiple of {$p0}",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib ein Vielfaches von {$p0} ein"
+        },
         "2w23srbg3vxom": {
             "source": "requested by",
             "context": "label",
@@ -1433,6 +1478,11 @@
             "source": "Connect to any address",
             "locations": ["src/presentation/step.ts"],
             "translation": "Sich mit jeder Adresse verbinden"
+        },
+        "2wmvxphpizhs6": {
+            "source": "Enter a date and time",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib ein Datum und eine Uhrzeit ein"
         },
         "2wyud24ryytlz": {
             "source": "Could not add the changes to {$objects}",
@@ -1615,6 +1665,11 @@
             "source": "Verification of {$objects} removed",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Bestätigung von {$objects} entfernt"
+        },
+        "3581p3hu7yes1": {
+            "source": "Check this to continue",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Kreuze das an, um fortzufahren"
         },
         "35yb5n9u4d3vv": {
             "source": "{$permission}, across the account",
@@ -1950,6 +2005,11 @@
             "locations": ["src/presence/availability.ts"],
             "translation": "Verfügbar"
         },
+        "3kfk0m93p3hm0": {
+            "source": "Add at most {$p0}",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Füge höchstens {$p0} hinzu"
+        },
         "3kh4blb7tq2qg": {
             "source": "author",
             "context": "label",
@@ -2030,6 +2090,11 @@
             "source": "the last 30 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "in den letzten 30 Tagen"
+        },
+        "3pzp5i4dxmohz": {
+            "source": "Enter {$p0} or less",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib {$p0} oder weniger ein"
         },
         "3q0dsv9p2o262": {
             "source": "edited {$field}",
@@ -2118,11 +2183,21 @@
             "locations": ["src/review/review.ts"],
             "translation": "Bewertung"
         },
+        "3uzymu9m6axi2": {
+            "source": "Enter a web address",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib eine Webadresse ein"
+        },
         "3vh5221dk4av1": {
             "source": "values to take",
             "context": "label",
             "locations": ["src/trait/mergeable.ts"],
             "translation": "zu übernehmende Werte"
+        },
+        "3voa2c5sr7fi3": {
+            "source": "Enter at most {$p0} characters",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib höchstens {$p0} Zeichen ein"
         },
         "3vz7l7mkpnnj2": {
             "source": "Sync again",
@@ -2134,6 +2209,11 @@
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],
             "translation": "in den nächsten 30 Tagen"
+        },
+        "3wwp3ujvyjht": {
+            "source": "Enter at least {$p0} characters",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib mindestens {$p0} Zeichen ein"
         },
         "41a7p27l7tyz": {
             "source": "Resolve",
@@ -2506,6 +2586,11 @@
             "locations": ["src/presentation/heading.ts"],
             "translation": "anonym"
         },
+        "m8xlw1qe8051": {
+            "source": "Enter more than {$p0}",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib mehr als {$p0} ein"
+        },
         "mxd7ub8ptdn0": {
             "source": "text field",
             "context": "label",
@@ -2547,6 +2632,11 @@
             ],
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{{$repeat}, einmal}} * {{{$repeat}, {$count} Mal}}"
+        },
+        "nyo19lzme7kn": {
+            "source": "Enter a valid value",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib einen gültigen Wert ein"
         },
         "o00prmtlaxtu": {
             "source": "Option of {$objects} moved",
@@ -2610,6 +2700,11 @@
             "source": "Some changes of {$objects} merged",
             "locations": ["src/branch/object.ts"],
             "translation": "Einige Änderungen an {$objects} übernommen"
+        },
+        "rweb7q2g1y90": {
+            "source": "Enter a date",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Gib ein Datum ein"
         },
         "s1ius4ccl8o2": {
             "source": "Replace text",
@@ -2729,6 +2824,11 @@
             "source": "is on or after",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ist ab"
+        },
+        "yzidyxnbu7ec": {
+            "source": "Add at least {$p0}",
+            "locations": ["src/error/detail.ts"],
+            "translation": "Füge mindestens {$p0} hinzu"
         },
         "z4889t5fw4uz": {
             "source": "changed {$subject} from {$before} to {$after}",
