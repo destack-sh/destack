@@ -57,12 +57,12 @@ test("read again after a failed read", async () => {
     });
 });
 
-test("drop the least recently used values past 16 MiB", async () => {
-    // derive three values of 6 MiB, using the first again before the third
+test("drop the least recently used values past 4 MiB", async () => {
+    // derive three values of 1.5 MiB, using the first again before the third
     const cache = BuildFileCache.of(testSimulation().telemetry);
     const runs: string[] = [];
     const take = async (name: string) =>
-        await cache.derive(fileOf(name, 6 * 1024 * 1024), "name", async () => {
+        await cache.derive(fileOf(name, 1.5 * 1024 * 1024), "name", async () => {
             runs.push(name);
 
             return name;
