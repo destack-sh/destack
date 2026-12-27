@@ -1,4 +1,5 @@
 import { BuildOrigin } from "../store/origin.ts";
+import { TarballEntry } from "@destack/package/archive";
 import type { Crypto } from "@destack/environment";
 import { PackageId, PackageModule } from "@destack/package";
 import {
@@ -1292,7 +1293,7 @@ test("link a worker and refuse one over the limit", async () => {
         [await worker("export const answer = 42;\n")],
         "static",
     );
-    const modules = await small.modules("@example/worker");
+    const modules = await codeOf(small, "@example/worker");
     const large = new BuildLinker(store, "release").link(
         "workerd",
         [await worker(`export const text = "${"x".repeat(67_108_864)}";\n`)],
@@ -1309,6 +1310,16 @@ test("link a worker and refuse one over the limit", async () => {
             "workload '@example/worker' is invalid: its code of '67108893' bytes exceeds '67108864'",
     });
 });
+
+/** Read the code of an export's modules by file name. */
+async function codeOf(bundle: BuildBundle, key: string): Promise<Map<string, string>> {
+    const modules = new Map<string, string>();
+    for await (const entry of bundle.modules(key)) {
+        modules.set(entry.path, await TarballEntry.text(entry));
+    }
+
+    return modules;
+}
 
 /** Describe a package of one workerd module. */
 function workerFixture(name: string, code: string, imports: readonly string[]): Fixture {
@@ -1392,9 +1403,9 @@ test("keep app device workers out of the views shared chunk", async () => {
     const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
 
     // confirm the device worker never reaches the views' shared UI helper
-    const deviceModules = await linked.modules("@example/app/device");
+    const deviceModules = await codeOf(linked, "@example/app/device");
     const deviceCode = [...deviceModules.values()].join("\n");
-    const viewCode = [...(await linked.modules("@example/app/view/a")).values()].join("\n");
+    const viewCode = [...(await codeOf(linked, "@example/app/view/a")).values()].join("\n");
     expect({
         hasUiInDevice: deviceCode.includes("UI_ONLY_MARKER"),
         hasUiInView: viewCode.includes("UI_ONLY_MARKER"),

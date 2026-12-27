@@ -1,4 +1,5 @@
 import { Catalog } from "@destack/locale";
+import { TarballEntry } from "@destack/package/archive";
 import { OriginPath, PackageId, PackageModule, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
@@ -873,23 +874,23 @@ export class BuildBundle {
         );
     }
 
-    /** Read an export's modules by file name: its chunks and the host modules it imports. */
-    async modules(key: string): Promise<Map<string, string>> {
+    /** Read an export's modules one after another: its own chunk first, then what it imports. */
+    async *modules(key: string): AsyncIterable<TarballEntry> {
         // read the code of each chunk the export imports, from its bundle
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
         const { chunks: reached, host: reachedHost } = this.#reach(exported.chunk, "all");
-        const modules = new Map<string, string>();
         for (const [digest, bundle] of reached) {
-            modules.set(`${digest}.js`, await bundle.code(digest));
+            const { code } = present(bundle.chunks.get(digest), `chunk '${digest}'`);
+            yield TarballEntry.of(`${digest}.js`, await bundle.#blob(code));
         }
 
         // write each host module beside them
+        const encoder = new TextEncoder();
         for (const specifier of reachedHost) {
             const path = BuildBundle.hostModule(specifier);
-            modules.set(path, await this.#host().#hostModule(path, specifier));
+            const code = await this.#host().#hostModule(path, specifier);
+            yield TarballEntry.of(path, encoder.encode(code));
         }
-
-        return modules;
     }
 
     /** Refuse a workload larger than a Worker may be, counting the host modules it imports. */
@@ -905,8 +906,10 @@ export class BuildBundle {
 
         // measure the modules each loads
         for (const key of new Set(keys)) {
-            const modules = await this.modules(key);
-            const bytes = BuildBundle.bytes(modules.values());
+            let bytes = 0;
+            for await (const { size } of this.modules(key)) {
+                bytes += size;
+            }
             if (bytes > WORKER_LIMIT) {
                 throw BuildError.of(
                     "LINK_INVALID",
