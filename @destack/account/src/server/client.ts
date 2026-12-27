@@ -21,6 +21,7 @@ import { Proof, type ProofRequest } from "@destack/identity";
 import { type Client, client } from "../object/client.ts";
 import { key, Key } from "../object/key.ts";
 import { session, type Session } from "../object/session.ts";
+import { SpaceSession, spaceSession } from "../object/space-session.ts";
 import { AccountError } from "../error/error.ts";
 
 /** The longest token lifetime, 366 days in milliseconds so a leap year fits. */
@@ -141,7 +142,24 @@ async function issue(
 async function prove(
     context: MethodCallOf<typeof client, "prove">,
 ): Promise<ResultOf<typeof client, "prove">> {
+    // prove a key of the client
     await requireProof(context, context.input.request);
+
+    // link the person's session at a space, unless a client opened it
+    const { spaceSession: id } = context.input;
+    if (id !== undefined) {
+        const scope = schema.identifier("user").parse(context.target.scope);
+        const rows = await context.read(spaceSession).findMany({
+            where: { scope, id, client: { isNull: true }, revokedAt: { isNull: true } },
+        });
+        const reference = principal.client.reference(Scope.universe.id, context.target.id);
+        await context.mutate(
+            context.self,
+            rows.map((row) =>
+                spaceSession.call("link", { ...spaceSession.target(row), client: reference }),
+            ),
+        );
+    }
 
     return context.update({ lastActiveAt: context.now });
 }
@@ -236,6 +254,9 @@ async function revoke(
         ...sessions.map((row) => session.call("revoke", session.target(row))),
         ...grants.map((row) => grant.call("revoke", grant.target(row))),
     ]);
+
+    // end the sessions at spaces it opened or was bound to
+    await SpaceSession.revoke(context, { client: { id: target.id } });
 
     // end a federated client's publishing under its account's name
     if (target.kind === "federated") {

@@ -11,7 +11,7 @@ import { PackageId } from "@destack/package";
 import { type Identifier, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { Bookmark, BOOKMARK_HEADER, ObjectCollection } from "@destack/object/client";
-import { type PartitionId, Pkce } from "@destack/access/token";
+import { type PartitionId, type PersonCredential, Pkce } from "@destack/access/token";
 import {
     APPROVAL_REQUEST_PATH,
     AUTHENTICATOR_PATH,
@@ -184,8 +184,8 @@ export interface TokenBinding {
     readonly grants?: readonly Identifier<"grant">[];
     /** The grant the calling delegate asks its subject for, refused until a grant gives it. */
     readonly requested?: ConsentRequest;
-    /** The person's session or client the token lives within, refused once it ends. */
-    readonly credential?: Identifier<"session"> | Identifier<"client">;
+    /** The credential of the person the token lives within, refused once it ends. */
+    readonly credential?: PersonCredential;
     /** What the token lets its caller do: read alone, absent for whatever its caller may. */
     readonly access?: "read";
 }

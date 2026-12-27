@@ -3,6 +3,7 @@ import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth
 import type { DatabaseConnection } from "@destack/db/database";
 import { SIGN_OUT_PATH } from "../authentication/path.ts";
 import { session } from "../object/session.ts";
+import { spaceSession } from "../object/space-session.ts";
 import { refusing } from "./refusal.ts";
 
 /** Answer a sign-out with the spaces its session signed in to, which the browser then clears. */
@@ -37,21 +38,24 @@ export function betterAuthSignOut(database: DatabaseConnection): BetterAuthPlugi
                                     return;
                                 }
 
-                                // read the ended session's spaces, none for a browser without one
+                                // read the ended session's origins, none for a browser without one
                                 const ended = context.context.session;
-                                const row =
+                                const rows =
                                     ended === null
-                                        ? undefined
+                                        ? []
                                         : await database
                                               .snapshot()
-                                              .read(session.table)
-                                              .findFirst({
+                                              .read(spaceSession.table)
+                                              .findMany({
                                                   where: {
-                                                      id: session.identifier(ended.session.id),
+                                                      session: {
+                                                          id: session.identifier(ended.session.id),
+                                                      },
                                                   },
                                               });
+                                const origins = rows.flatMap((row) => row.origin ?? []);
 
-                                return context.json({ origins: row?.origins ?? [] });
+                                return context.json({ origins: [...new Set(origins)] });
                             }),
                     ),
                 },

@@ -9,7 +9,7 @@ import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { ObjectStore } from "@destack/object/server";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { OAUTH_ERROR_CODES, OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
@@ -22,6 +22,8 @@ import {
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { Session } from "../object/session.ts";
+import { SpaceSession } from "../object/space-session.ts";
+import { user } from "../object/user.ts";
 import { AccountError } from "../error/error.ts";
 import { AuthorizationCode, authorizationCode } from "../object/authorization-code.ts";
 import {
@@ -837,9 +839,23 @@ export class AuthorizationEndpoint {
             { transaction },
         );
         await this.#spend(stored, transaction);
+
+        // open the person's session at the space of an installation's origin
         if (party.registration.kind === "installation") {
-            const { origin } = party.registration;
-            await Session.addOrigin(this.#options.objects, active, origin, transaction);
+            const { origin, space: address } = party.registration;
+            const view = transaction.view();
+            const visited = await new Directory(view).find(space, address);
+            await SpaceSession.open(
+                objects,
+                view,
+                {
+                    user: user.identifier(active.scope),
+                    space: present(visited, `the space '${address}'`).id,
+                    credential: active.id,
+                    origin,
+                },
+                transaction,
+            );
         }
 
         return this.#location(stored, { code: code.secret });

@@ -4,6 +4,7 @@ import { AccessContext, Caller } from "@destack/access";
 import type { Table } from "@destack/db";
 import { Revocation } from "../credential/revocation.ts";
 import { session, Session } from "./session.ts";
+import { SpaceSession } from "./space-session.ts";
 
 /** Revoke, link and approve sessions. */
 export default defineHandler(session, {
@@ -11,6 +12,9 @@ export default defineHandler(session, {
         // withdraw the target now, refusing one withdrawn before
         Revocation.requireUnrevoked(call.target, call.object.name);
         const revoked = await call.update({ revokedAt: call.now });
+
+        // end the sessions at spaces it opened
+        await SpaceSession.revoke(call, { session: { id: call.target.id } });
 
         // revoke the grants its person gave for this sign-in alone, as the person
         const reader = { read: <Read extends Table>(table: Read) => call.read(table) };

@@ -715,6 +715,16 @@
             "locations": ["src/native/setting.ts"],
             "translation": "Il terminale e l’app desktop agiscono come questo account."
         },
+        "ff3oyg17r5ai": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{space session}}",
+                "* {{space sessions}}"
+            ],
+            "locations": ["src/object/space-session.ts"],
+            "translation": ".input {$count :number} .match $count one {{sessione in uno spazio}} * {{sessioni in spazi}}"
+        },
         "hfv86uk4cm5n": {
             "source": "Check handle",
             "context": "action",

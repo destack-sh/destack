@@ -11,6 +11,7 @@ export * from "./organization.ts";
 export * from "./universe.ts";
 export * from "./user.ts";
 export * from "./space.ts";
+export * from "./space-session.ts";
 export * from "./identity.ts";
 export * from "./operation.ts";
 export * from "./region.ts";

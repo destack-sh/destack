@@ -219,6 +219,8 @@ export const client = defineObject(
                 proof: CompactProof,
                 /** The request the proof authenticates (RFC 9449), absent for possession. */
                 request: ProofRequest.exactOptional(),
+                /** The person's session at a space to link to the client, ending with it. */
+                spaceSession: schema.identifier("space-session").exactOptional(),
             }),
         }),
         /** Link the calling session to a client by a proof of one of its keys. */

@@ -32,6 +32,7 @@ import { placementServer } from "./placement.ts";
 import { claimServer } from "./claim.ts";
 import { regionServer } from "./region.ts";
 import { spaceServer } from "./space.ts";
+import { spaceSessionServer } from "./space-session.ts";
 import { userServer } from "./user.ts";
 
 /** What the universe serves the account package with. */
@@ -72,6 +73,7 @@ export function serveAccount(options: AccountOptions): PackageServer {
             key: keyServer,
             application: applicationServer,
             space: spaceServer(options.installations, options.entitlement),
+            spaceSession: spaceSessionServer,
             domain: domainServer({ resolver: options.resolver, entitlement: options.entitlement }),
             hostname: hostnameServer,
             machine: machineServer(options.universe),

@@ -715,6 +715,16 @@
             "locations": ["src/native/setting.ts"],
             "translation": "Terminal und Desktop-App handeln als dieses Konto."
         },
+        "ff3oyg17r5ai": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{space session}}",
+                "* {{space sessions}}"
+            ],
+            "locations": ["src/object/space-session.ts"],
+            "translation": ".input {$count :number} .match $count one {{Sitzung in einem Space}} * {{Sitzungen in Spaces}}"
+        },
         "hfv86uk4cm5n": {
             "source": "Check handle",
             "context": "action",

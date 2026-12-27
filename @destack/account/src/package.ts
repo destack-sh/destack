@@ -31,6 +31,7 @@ import {
     region,
     session,
     space,
+    spaceSession,
     challenge,
     factor,
     user,
@@ -49,6 +50,7 @@ export default definePackage({
     objects: [
         user,
         session,
+        spaceSession,
         userLogin,
         passkey,
         challenge,

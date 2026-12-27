@@ -14,6 +14,7 @@ import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { COLLABORATOR, space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 import { Client, client } from "../object/client.ts";
+import { SpaceSession } from "../object/space-session.ts";
 import { Recipient } from "../object/recipient.ts";
 import { contactControllers } from "./contact.ts";
 import { accept, invitations } from "./invitation.ts";
@@ -40,14 +41,16 @@ export const userServer: ObjectServer<typeof user> = {
             return Recipient.of(present(person, `the profile of ${id}`), clients);
         },
         membership,
-        // sign the person out on their computers before they are suspended or deleted
+        // sign the person out on their computers and at spaces before they are suspended or deleted
         suspend: async (call, next) => {
             await Client.revoke(call, { scope: call.target.id });
+            await SpaceSession.revoke(call, { scope: call.target.id });
 
             return next();
         },
         delete: async (call, next) => {
             await Client.revoke(call, { scope: call.target.id });
+            await SpaceSession.revoke(call, { scope: call.target.id });
 
             return next();
         },

@@ -17,7 +17,14 @@ import { CallError } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
-import { ANY_PARTITION, Exchange, PartitionId, TokenVerifier } from "@destack/access/token";
+import {
+    ANY_PARTITION,
+    Exchange,
+    PartitionId,
+    PersonCredential,
+    SignInCredential,
+    TokenVerifier,
+} from "@destack/access/token";
 import { Scope, Subject } from "@destack/sync";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { account, type Account } from "../object/account.ts";
@@ -29,6 +36,7 @@ import { User, user } from "../object/user.ts";
 import { Placement } from "../object/placement.ts";
 import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
+import { SpaceSession, spaceSession } from "../object/space-session.ts";
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
 import { ConsentRequest } from "../authentication/request.ts";
@@ -72,10 +80,8 @@ const ExchangeRequest = schema.looseObject({
     partition: PartitionId.exactOptional(),
     /** The person to act as or for, as a subject key. */
     subject: schema.string().min(1).exactOptional(),
-    /** The person's session or client the token ends with. */
-    credential: schema
-        .union([schema.identifier("session"), schema.identifier("client")])
-        .exactOptional(),
+    /** The credential of the person the token ends with. */
+    credential: PersonCredential.exactOptional(),
     /** The grant the installation asks its person for. */
     authorization_details: schema
         .string()
@@ -105,7 +111,7 @@ export interface ExchangeOptions {
     /** The clock, WebCrypto and network to verify tokens with. */
     readonly environment: Environment;
     /** The account objects, which merge the grants a person consents to implicitly. */
-    readonly objects: Pick<ObjectStore, "mutate" | "typeOf">;
+    readonly objects: Pick<ObjectStore, "mutate" | "typeOf" | "as" | "environment">;
 }
 
 /** Exchange a person's, machine's or installation's token for a token of a package (RFC 8693). */
@@ -216,6 +222,9 @@ class TokenExchange {
 
         // grant implicit consent first
         await this.#grantImplicit(verified.caller);
+
+        // open the person's session at the space whose view they ask for
+        await this.#open(verified);
 
         return this.options.database.transaction(async (transaction) => {
             // read the grants
@@ -502,6 +511,30 @@ class TokenExchange {
         });
     }
 
+    /** Open a person's session at the space whose view their own client asks a grant for. */
+    async #open({ caller, credential }: Authentication): Promise<void> {
+        // leave an exchange of anyone but the person's client, or without a view
+        const { partition } = this.asked;
+        const signIn = SignInCredential.safeParse(credential.id);
+        if (
+            !principal.user.is(caller.subject) ||
+            this.requested === undefined ||
+            partition === undefined ||
+            !space.identifies(partition) ||
+            !signIn.success
+        ) {
+            return;
+        }
+
+        // open it
+        const { objects, database } = this.options;
+        await SpaceSession.open(objects, database.snapshot(), {
+            user: user.identifier(caller.subject.id),
+            space: space.identifier(partition),
+            credential: signIn.data,
+        });
+    }
+
     /** Read a delegator's live grants to a delegate. */
     async #live(
         snapshot: Snapshot,
@@ -630,12 +663,27 @@ class TokenExchange {
     /** Read when a person's binding lapses. */
     async #lapse(
         transaction: DatabaseConnection,
-        credential: Identifier<"session"> | Identifier<"client">,
+        credential: PersonCredential,
         person: Subject,
     ): Promise<number> {
         // lapse with the person's session
         if (session.identifies(credential)) {
             return this.#sessionLapse(transaction, session.identifier(credential), person);
+        }
+        // lapse with the person's session at a space
+        else if (spaceSession.identifies(credential)) {
+            const found = await Transaction.reading(transaction)
+                .read(spaceSession.table)
+                .findFirst({ where: { id: spaceSession.identifier(credential) } });
+            const expiresAt = found?.expiresAt ?? Number.POSITIVE_INFINITY;
+            if (found?.scope !== person.id || found.revokedAt !== null || expiresAt <= this.now) {
+                throw AccountError.of(
+                    "SESSION_UNAUTHENTICATED",
+                    "authentication required: the person's session at the space ended",
+                );
+            }
+
+            return expiresAt;
         }
         // refuse a client of a non-person
         else if (!principal.user.is(person)) {

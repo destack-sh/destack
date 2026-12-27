@@ -1,8 +1,8 @@
 import { AccessContext, accessGrant, type AuthenticationAssurance, Caller } from "@destack/access";
 import { and, eq, gt, isNotNull, isNull, or, type SelectRecord, Table } from "@destack/db";
-import type { DatabaseConnection, Snapshot, Transaction } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineAuditAction, defineObject, field, grant } from "@destack/object";
-import { present, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { type Call, type ObjectReference, RequestId } from "@destack/sync";
 import type { ObjectStore } from "@destack/object/server";
 import { client } from "./client.ts";
@@ -57,8 +57,6 @@ export const session = defineObject(
             authenticatedAt: field.time().optional(),
             /** The verified method used in the last authentication ceremony. */
             authenticationMethod: field.enum(AUTHENTICATION_METHODS).optional(),
-            /** The origins of the spaces the browser signed in to, which its sign-out clears. */
-            origins: field.json(schema.array(schema.url())).default([]),
             /** The session expiry time. */
             expiresAt: field.time(),
             /** The time access was revoked. */
@@ -97,8 +95,6 @@ export const session = defineObject(
             permission: "revoke",
         }),
         link: method.update({ visibility: "package", fields: ["client"] }),
-        /** Record the origins of the spaces the browser signed in to. */
-        addOrigin: method.update({ visibility: "package", fields: ["origins"] }),
     }),
 );
 /** A persisted session record. */
@@ -164,34 +160,6 @@ export const Session = {
     /** Refer to a sign-in in its user's scope. */
     reference(signIn: Session): ObjectReference & { readonly id: Session["id"] } {
         return session.reference(signIn.scope, signIn.id);
-    },
-
-    /** Record the origin of a space that a browser signed in to, once for each. */
-    async addOrigin(
-        objects: Pick<ObjectStore, "mutate" | "as" | "environment">,
-        signIn: Session,
-        origin: string,
-        transaction: Transaction,
-    ): Promise<void> {
-        // read the origins as the transaction sees them
-        const found = await transaction
-            .view()
-            .read(session.table)
-            .findFirst({ where: { id: signIn.id } });
-        const { origins } = present(found, `the session ${signIn.id}`);
-
-        // add a new one
-        if (!origins.includes(origin)) {
-            const call = session.call("addOrigin", {
-                ...session.target(signIn),
-                origins: [...origins, origin],
-            });
-            await objects.mutate(
-                objects.as(session),
-                { id: RequestId.create(objects.environment), calls: [call] },
-                { transaction },
-            );
-        }
     },
 
     /** Rate a sign-in's last ceremony from 1 to 3, none before one completed. */
