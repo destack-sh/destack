@@ -45,15 +45,18 @@ function machineIn(release: InstalledRelease): string {
     return join(release.directory, "bin", Release.executable("darwin"));
 }
 
-/** A supervision that runs, recording what it does. */
+/** A supervision that runs a machine, recording what it does. */
 class RunningAutostart extends Autostart {
     /** What the restart did, in order. */
     readonly done: string[];
+    /** End the supervised machine. */
+    readonly end: () => void;
 
-    /** Supervise a home, recording into a list. */
-    constructor(done: string[]) {
+    /** Supervise a home's machine, recording into a list. */
+    constructor(done: string[], end: () => void) {
         super(HOME, "app.destack.machine.test", environment);
         this.done = done;
+        this.end = end;
     }
 
     /** Report the machine supervised. */
@@ -66,9 +69,10 @@ class RunningAutostart extends Autostart {
         this.done.push(`supervise ${executable}`);
     }
 
-    /** Pause the supervision. */
+    /** Pause the supervision, ending its machine as launchd and systemd do. */
     override async stop(): Promise<void> {
         this.done.push("pause");
+        this.end();
     }
 }
 
@@ -113,7 +117,9 @@ class RunningSetup extends Setup {
         const done: string[] = [];
         super({
             home: new MachineHome(new Profile("release"), "https://destack.app", "/home/ada", HOME),
-            autostart: new RunningAutostart(done),
+            autostart: new RunningAutostart(done, () => {
+                this.running = undefined;
+            }),
             desktop: new RunningDesktop(done),
             environment,
         });

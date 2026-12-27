@@ -219,13 +219,16 @@ export class Setup {
         staged: StagedRelease,
         application: string | undefined,
     ): Promise<InstalledRelease> {
-        // stop the supervision and the machine, and wait for the desktop to quit with it
+        // read what runs, as stopping the supervision ends its machine too
         const previous = await updater.current();
         const isDesktop = await this.desktop.isRunning();
+        const isRunning = (await this.version()) !== undefined;
+
+        // stop the supervision and the machine, and wait for the desktop to quit with it
         if (await this.autostart.isRegistered()) {
             await this.autostart.stop();
         }
-        const isRunning = await this.stop();
+        await this.stop();
         if (isDesktop) {
             await this.desktop.untilQuit();
         }
