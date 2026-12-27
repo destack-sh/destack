@@ -6,6 +6,7 @@
     "description": "Parse, compare, patch and merge source code in the browser, in Bun and in workers.",
     "exports": {
         ".": "./src/index.ts",
+        "./difference": "./src/difference/index.ts",
         "./grammar/*": "./src/grammar/language/*.ts"
     },
     "scripts": {
