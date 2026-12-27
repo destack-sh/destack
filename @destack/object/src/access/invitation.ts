@@ -33,6 +33,7 @@ export const invitation = defineObject(
         on: [{ trait: "shareable", by: "grant" }],
         access: {
             represents: access.invitation,
+            attributes: access.invitation.definition.attributes,
             permissions: access.invitation.definition.permissions,
             reserved: present(
                 access.invitation.definition.reserved,

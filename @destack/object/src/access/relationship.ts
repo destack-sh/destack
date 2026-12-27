@@ -67,6 +67,7 @@ export const relationship = defineObject(
         on: [{ trait: "shareable", by: "grant" }],
         access: {
             represents: access.relationship,
+            attributes: access.relationship.definition.attributes,
             permissions: access.relationship.definition.permissions,
             reserved: present(
                 access.relationship.definition.reserved,

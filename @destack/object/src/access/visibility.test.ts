@@ -1,4 +1,4 @@
-import { Contact, principal, Role } from "@destack/access";
+import { AccessContext, Caller, Contact, principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
@@ -66,6 +66,9 @@ const APP = principal.installation.reference(
     SPACE.id,
     "installation-01996ab0-0000-7000-8000-000000000201",
 );
+
+/** The grant of an app. */
+const GRANT = schema.identifier("grant").parse("grant-01996ab0-0000-7000-8000-0000000000cc");
 
 /** The types with access details. */
 const TYPES = { relationship, invitation, accessRequest, branch, revision, grant };
@@ -342,4 +345,32 @@ test("list forty shares in the statements of one", async () => {
 
     // expect equal statement counts
     expect([await count("owner"), await count("viewer")]).toEqual(one);
+});
+
+test("show an app who has access to one object", async () => {
+    // act for the owner as an app with the right to see who has access to one plan
+    const { objects, scope, plans } = await openPlans();
+    await using _objects = objects;
+    const where = { "object-id": plans.private.id };
+    const caller = AccessContext.of(
+        {
+            ...Caller.onBehalfOf(subject("owner"), APP),
+            grants: [GRANT],
+            permissions: [
+                { permission: relationship.permission("read"), scope, where },
+                { permission: invitation.permission("read"), scope, where },
+            ],
+        },
+        objects.clock.now(),
+    );
+
+    // list the shares and the invitations
+    const { store } = objects;
+    const shares = await store.query(caller, relationship.call("list", { scope }));
+    const invitations = await store.query(caller, invitation.call("list", { scope }));
+
+    expect([shares, invitations].map(({ items }) => items.map(({ object }) => object.id))).toEqual([
+        [plans.private.id],
+        [plans.private.id],
+    ]);
 });
