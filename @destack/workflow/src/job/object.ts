@@ -50,7 +50,6 @@ export const job = defineObject(
         }),
         /** Forward a call as the job's actor for the runner, answering it unrecorded. */
         forward: method.mutation({
-            title: t.context("action")`Forward`,
             permission: "end",
             input: schema.object({ call: Call }),
             output: schema.json(),
@@ -58,14 +57,12 @@ export const job = defineObject(
         }),
         /** Record a job's output once, as its runner returned it. */
         complete: method.mutation({
-            title: t.context("action")`Complete`,
             permission: "end",
             input: schema.object({ output: schema.json() }),
             output: schema.object({}),
         }),
         /** Record a job's failure once, as its runner threw it. */
         fail: method.mutation({
-            title: t.context("action")`Fail`,
             permission: "end",
             input: schema.object({ failure: Failure }),
             output: schema.object({}),
@@ -73,6 +70,8 @@ export const job = defineObject(
         /** Cancel an open job, stopping its runner's work. */
         cancel: method.mutation({
             title: t.context("action")`Cancel`,
+            success: t`${argument("objects")} canceled`,
+            failure: t`Could not cancel ${argument("objects")}`,
             icon: "x",
             permission: "write",
             input: schema.object({}),

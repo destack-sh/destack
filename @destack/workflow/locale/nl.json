@@ -23,22 +23,20 @@
             "locations": ["src/server/step.ts"],
             "translation": "Een workflowstap zijn aanroep laten doen"
         },
+        "1v9g0m903zvta": {
+            "source": "{$objects} canceled",
+            "locations": ["src/job/object.ts"],
+            "translation": "{$objects} geannuleerd"
+        },
         "1vy9id49zzyd6": {
             "source": [".input {$count :number}", ".match $count", "one {{run}}", "* {{runs}}"],
             "locations": ["src/workflow/workflow.ts"],
             "translation": ".input {$count :number} .match $count one {{run}} * {{runs}}"
         },
-        "2rpxvv71cfqsa": {
-            "source": "Complete",
-            "context": "action",
+        "246ukd7gays8v": {
+            "source": "Could not cancel {$objects}",
             "locations": ["src/job/object.ts"],
-            "translation": "Voltooien"
-        },
-        "2t59yxdldtkaq": {
-            "source": "Forward",
-            "context": "action",
-            "locations": ["src/job/object.ts"],
-            "translation": "Doorsturen"
+            "translation": "{$objects} kon niet worden geannuleerd"
         },
         "2xqvo17buh3jm": {
             "source": "Workflow",
@@ -51,12 +49,6 @@
             "locations": ["src/job/object.ts"],
             "translation": ".input {$count :number} .match $count one {{job}} * {{jobs}}"
         },
-        "35zkcc6w1rmnp": {
-            "source": "Fail",
-            "context": "action",
-            "locations": ["src/job/object.ts"],
-            "translation": "Mislukken"
-        },
         "399gcgxkoit97": {
             "source": "Run durable functions step by step as objects of the space they run in.",
             "locations": ["src/package.ts"],
@@ -66,6 +58,16 @@
             "source": [".input {$count :number}", ".match $count", "one {{step}}", "* {{steps}}"],
             "locations": ["src/workflow/workflow.ts"],
             "translation": ".input {$count :number} .match $count one {{stap}} * {{stappen}}"
+        },
+        "3tyfguctdcv5q": {
+            "source": "{$objects} started again",
+            "locations": ["src/workflow/workflow.ts"],
+            "translation": "{$objects} opnieuw gestart"
+        },
+        "rsn8rzzcz8lf": {
+            "source": "Could not start {$objects} again",
+            "locations": ["src/workflow/workflow.ts"],
+            "translation": "{$objects} kon niet opnieuw worden gestart"
         },
         "rta0d4ew5vyb": {
             "source": "Cancel",
