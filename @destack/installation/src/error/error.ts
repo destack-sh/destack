@@ -54,6 +54,7 @@ export const InstallationError = defineErrorFamily({
         NETWORK_DENIED: {},
         PARTITION_TOKEN_DENIED: {},
         PERMISSION_DENIED: {},
+        PUSH_DENIED: {},
         SPACE_ONLY_DENIED: {},
 
         // blocked

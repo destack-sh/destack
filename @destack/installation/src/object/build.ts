@@ -210,16 +210,6 @@ export const build = defineObject(
         }),
         cancel: method.update({ fields: [] }),
         update: method.update({ visibility: "package" }),
-        /** Push the succeeded build's files to the forge of its package's account. */
-        push: method.mutation({
-            permission: "push",
-            input: schema.object({
-                /** The account publishing the build's package. */
-                account: AccountReference,
-            }),
-            output: schema.object({ image: Digest }),
-            prepared: schema.object({ image: Digest }),
-        }),
         /** Publish the succeeded build and its unpublished dependencies for the caller. */
         publish: method.mutation({
             title: t.context("action")`Publish`,

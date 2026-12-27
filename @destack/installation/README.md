@@ -117,7 +117,7 @@ import type { AccountReference } from "@destack/account/object";
 import type { Commit, Identifier } from "@destack/schema";
 import type installationPackage from "@destack/installation/package";
 
-/** Build a commit's package for Bun, and push its image to its account's forge. */
+/** Build a commit's package for Bun, and publish it under its account. */
 export async function buildCommit(
     client: ObjectClient<ObjectsOf<typeof installationPackage>>,
     spaceId: Identifier<"space">,
@@ -132,8 +132,8 @@ export async function buildCommit(
         outputs: ["bun"],
     });
 
-    // push the build's image
-    await client.build.push({ spaceId, id: build.id, account });
+    // publish the build's package
+    await client.build.publish({ spaceId, id: build.id, account });
 }
 ```
 
