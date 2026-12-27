@@ -15,7 +15,7 @@ const MAIL = "https://mail.example.org/v1/me";
 
 /** Open an account that is lent for one API. */
 function open(resource: string): SourceAccount {
-    return new SourceAccount({
+    return new SourceAccount("loan", {
         protocol: { kind: "key", header: "authorization" },
         credential: { material: { kind: "key", key: "key-of-ada" } },
         resource,

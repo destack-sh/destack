@@ -1,6 +1,4 @@
 import { abortable, type Clock, Deadline, HttpTransport, type Network } from "@destack/environment";
-import { RequestBody } from "@destack/object";
-import { ObjectError } from "@destack/object/error";
 import { BridgeError } from "../error/error.ts";
 
 /** The scheme of calendar links, which means https. */
@@ -109,7 +107,7 @@ export const PublicFile = {
     },
 };
 
-/** Read a file up to the limit, or a status without its body. */
+/** Answer with a file as a stream, or with a status without its body. */
 async function answer(
     response: Response,
     signal: AbortSignal,
@@ -124,14 +122,36 @@ async function answer(
         return new Response(null, { status: status < OK ? NOT_MODIFIED : status, headers });
     }
 
-    // read the decoded file
-    const bytes = await attempt(
-        RequestBody.bytes(response, "the file at the address", FILE_BYTES),
-        signal,
-        hostname,
+    // refuse a file whose declared length is over the limit
+    const tooLarge = BridgeError.of(
+        "FILE_SIZE_INVALID",
+        `file at '${hostname}' is invalid: larger than ${FILE_BYTES} bytes`,
     );
+    if (Number(response.headers.get("content-length") ?? 0) > FILE_BYTES) {
+        await response.body?.cancel();
+        throw tooLarge;
+    }
 
-    return new Response(bytes, { status, headers });
+    // pass the decoded file on up to the limit
+    const reader = (response.body ?? new Blob([]).stream()).getReader();
+    let size = 0;
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        pull: async (controller) => {
+            const { done, value } = await attempt(reader.read(), signal, hostname);
+            size += value?.byteLength ?? 0;
+            if (done) {
+                controller.close();
+            } else if (size > FILE_BYTES) {
+                await reader.cancel(tooLarge);
+                throw tooLarge;
+            } else {
+                controller.enqueue(value);
+            }
+        },
+        cancel: async (reason) => await reader.cancel(reason),
+    });
+
+    return new Response(body, { status, headers });
 }
 
 /**
@@ -146,15 +166,7 @@ async function attempt<Result>(
 ): Promise<Result> {
     try {
         return await abortable(step, signal);
-    } catch (error) {
-        // refuse a file over the limit
-        if (ObjectError.is(error, "BODY_INVALID")) {
-            throw BridgeError.of(
-                "FILE_SIZE_INVALID",
-                `file at '${hostname}' is invalid: larger than ${FILE_BYTES} bytes`,
-            );
-        }
-
+    } catch {
         throw BridgeError.of("FILE_UNAVAILABLE", `file at '${hostname}' is unavailable`);
     }
 }

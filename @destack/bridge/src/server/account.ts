@@ -8,7 +8,7 @@ import {
     type Network,
 } from "@destack/environment";
 import { Failure } from "@destack/error";
-import type { Call, ObjectReference } from "@destack/sync";
+import { type Call, ObjectReference } from "@destack/sync";
 import type { ProviderRequest } from "../declare/collection.ts";
 import { unavailable } from "./problem.ts";
 
@@ -33,11 +33,14 @@ interface AccountEnvironment {
 
 /** A leased account at a provider. */
 export class SourceAccount {
+    /** The key of its loan. */
+    readonly key: string;
     /** The protocol, the credential and the API. */
     readonly #lease: ConnectionLease;
 
-    /** Create an account from a lease. */
-    constructor(lease: ConnectionLease) {
+    /** Create an account from a lease of a loan. */
+    constructor(key: string, lease: ConnectionLease) {
+        this.key = key;
         this.#lease = lease;
     }
 
@@ -49,7 +52,9 @@ export class SourceAccount {
         // request a lease from the lender's home
         const target = { scope: reference.scope, id: loan.identifier(reference.id) };
         try {
-            return new SourceAccount(await query(loan.call("lease", target)));
+            const lease = await query(loan.call("lease", target));
+
+            return new SourceAccount(ObjectReference.key(reference), lease);
         } catch (error) {
             // map each error to a problem
             const { code, reason } = Failure.of(error);

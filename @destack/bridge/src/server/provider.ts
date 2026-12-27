@@ -5,7 +5,7 @@ import type { Snapshot } from "@destack/db/database";
 import type { Clock, Crypto, Network, Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Installation, installation } from "@destack/installation/object";
-import { type FindResult, type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
+import type { FindResult, MethodCall, MethodCallOf } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
@@ -23,7 +23,6 @@ import {
     Listing,
     type ListInput,
     ProviderRequest,
-    type ProviderResponse,
     type RecordWrite,
     type Write,
 } from "../declare/collection.ts";
@@ -34,9 +33,6 @@ import type { ProviderAppearance, ProviderDescription, source } from "../object/
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
 import { problemOf, unavailable } from "./problem.ts";
-
-/** The maximum response size: 2500 events of about 3 KB. */
-const ANSWER_BYTES = 8 * 1024 * 1024;
 
 /** A minute in milliseconds. */
 const MINUTE = 60_000;
@@ -118,7 +114,14 @@ export class Provider {
 
     /** List one page. */
     async list(input: Omit<ListInput, "address">): Promise<Listing | Busy | Expired> {
-        const answer = await this.#run("list", input);
+        // repeat it once after its isolate ended, as a listing changes nothing at the provider
+        const answer = await this.#run("list", input).catch(async (error: unknown) => {
+            if (!isEnded(error)) {
+                throw error;
+            }
+
+            return await this.#run("list", input);
+        });
 
         return schema.union([Listing, Busy, Expired]).parse(answer);
     }
@@ -181,7 +184,7 @@ export class Provider {
         // send requests and keep their problems, the last status and the last error
         const problems = new Map<number | undefined, SourceProblem | undefined>();
         const last: { host?: string; status?: number; error?: unknown } = {};
-        const fetch = async (sent: JsonObject, signal: AbortSignal): Promise<ProviderResponse> => {
+        const fetch = async (sent: JsonObject, signal: AbortSignal) => {
             // require the account's API and paths, or the host of the address
             const asked = ProviderRequest.parse(sent);
             const { url, headers = {}, method: verb = "GET", body, change } = asked;
@@ -198,6 +201,13 @@ export class Provider {
                 throw last.error;
             }
 
+            // note the problem of a failed request or body
+            const note = (error: unknown) => {
+                const isAway = BridgeError.is(error, "FILE_UNAVAILABLE");
+                problems.set(change, isAway ? "Unreachable" : "Invalid");
+                last.error = error;
+            };
+
             // send the request within the limit
             await this.#pace(signal);
             problems.set(change, "Unreachable");
@@ -213,28 +223,12 @@ export class Provider {
                     : account.fetch(request, this.#environment));
                 const { status } = response;
                 last.status = status;
-                const answered = { status, headers: Object.fromEntries(response.headers) };
-
-                // read the body up to the limit, and answer without one over it
-                const text = await RequestBody.text(response, "the answer", ANSWER_BYTES).catch(
-                    (error: unknown) => {
-                        if (Failure.of(error).reason !== "BODY_INVALID") {
-                            throw error;
-                        }
-
-                        return undefined;
-                    },
-                );
                 problems.set(change, problemOf(status));
 
-                return text === undefined
-                    ? { ...answered, body: "", isTooLarge: true }
-                    : { ...answered, body: text };
+                // pass the response on
+                return new Response(response.body && reportErrors(response.body, note), response);
             } catch (error) {
-                // note the problem
-                const isAway = BridgeError.is(error, "FILE_UNAVAILABLE");
-                problems.set(change, isAway ? "Unreachable" : "Invalid");
-                last.error = error;
+                note(error);
                 throw error;
             }
         };
@@ -259,12 +253,17 @@ export class Provider {
                 { subpath: `./collection/${collection.name}.handler`, name },
                 [{ address, ...input }],
                 { [FETCH]: fetch, [ANSWER]: answer },
+                account?.key ?? address,
             );
         } catch (error) {
             if (failure !== undefined) {
                 throw failure.error;
             }
-            const own = Failure.of(error).code === "NOT_FOUND" ? "Uninstalled" : "Invalid";
+            const own = isEnded(error)
+                ? "Unreachable"
+                : Failure.of(error).code === "NOT_FOUND"
+                  ? "Uninstalled"
+                  : "Invalid";
             const problem = problems.get(undefined) ?? own;
 
             // log the cause without its message, which can have content
@@ -558,4 +557,36 @@ export class Provider {
             )
             .toSorted((one, other) => other.createdAt - one.createdAt)[0];
     }
+}
+
+/** Report whether the isolate of a run ended, by its own run or another one. */
+function isEnded(error: unknown): boolean {
+    const { reason } = Failure.of(BridgeError.is(error) ? error.cause : error);
+
+    return reason === "ISOLATE_UNAVAILABLE";
+}
+
+/** Pass a body on, and report the error that ends it. */
+function reportErrors(
+    body: ReadableStream<Uint8Array<ArrayBuffer>>,
+    report: (error: unknown) => void,
+): ReadableStream<Uint8Array<ArrayBuffer>> {
+    const reader = body.getReader();
+
+    return new ReadableStream({
+        pull: async (controller) => {
+            try {
+                const { done, value } = await reader.read();
+                if (done) {
+                    controller.close();
+                } else {
+                    controller.enqueue(value);
+                }
+            } catch (error) {
+                report(error);
+                throw error;
+            }
+        },
+        cancel: async (reason) => await reader.cancel(reason),
+    });
 }

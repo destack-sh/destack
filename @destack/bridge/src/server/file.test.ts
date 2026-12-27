@@ -265,7 +265,9 @@ test("refuse a file over the limit", async () => {
     });
     const hosts = ["declared.example.org", "endless.example.org", "packed.example.org"];
     expect({
-        refused: await Promise.all(hosts.map((host) => refusal(read(`https://${host}/`)))),
+        refused: await Promise.all(
+            hosts.map((host) => refusal(read(`https://${host}/`).then((answer) => answer.text()))),
+        ),
         isStopped: sent < 32,
         packed: packed.byteLength < 1024 * 1024,
     }).toEqual({
@@ -293,7 +295,9 @@ test("stop at the timeout", async () => {
     });
     const start = simulation.clock.now();
     const hosts = ["silent.example.org", "slow.example.org"];
-    const reads = hosts.map((host) => refusal(read(`https://${host}/`)));
+    const reads = hosts.map((host) =>
+        refusal(read(`https://${host}/`).then((answer) => answer.text())),
+    );
     await simulation.jump(start + 30_000);
     expect(await Promise.all(reads)).toEqual(hosts.map(unavailable));
     silent.resolve(new Response(null));

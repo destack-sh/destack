@@ -15,6 +15,7 @@ import connectionPackage from "@destack/connection/package";
 import { eq, sql, Table, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TaskGroup } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
 import installationPackage from "@destack/installation/package";
 import { Markdown } from "@destack/object/markdown";
@@ -533,10 +534,24 @@ async function run(
         throw new TypeError(`method '${method}' does not exist`);
     }
 
-    return await code(
-        value,
-        async (name, given) => await present(imports[name], `the import ${name}`)(given, signal),
-    );
+    return await code(value, async (name, given) => {
+        const answer = await present(imports[name], `the import ${name}`)(given, signal);
+
+        // read a response as the machine does, without a body over 8 MiB
+        if (!(answer instanceof Response)) {
+            return answer;
+        }
+        const { status, headers } = answer;
+        const body = await answer.text();
+        const isTooLarge = body.length > 8 * 1024 * 1024;
+
+        return {
+            status,
+            headers: Object.fromEntries(headers),
+            body: isTooLarge ? "" : body,
+            ...(isTooLarge ? { isTooLarge } : {}),
+        };
+    });
 }
 
 /** Answer the calls of a lease from the one loan that a person has now. */
@@ -579,6 +594,21 @@ function answersOf(
     };
 }
 
+/** Send a megabyte again and again, or break off after the first. */
+function unended(isTorn: boolean): ReadableStream<Uint8Array<ArrayBuffer>> {
+    let count = 0;
+
+    return new ReadableStream({
+        pull: (controller) => {
+            count += 1;
+            if (isTorn && count > 1) {
+                throw new TypeError("connection lost");
+            }
+            controller.enqueue(new Uint8Array(1024 * 1024).fill(32));
+        },
+    });
+}
+
 /** Open a space with an app, an agenda and a provider. */
 async function open() {
     // serve a file
@@ -589,6 +619,10 @@ async function open() {
         version: number;
         reads: number;
         isInstalled: boolean;
+        /** How many of the next runs lose their isolate. */
+        lost: number;
+        /** Whether the file ends as written, breaks off or never ends. */
+        body: "whole" | "torn" | "large";
         /** How a listing ends. */
         ending: "unseen" | "unknown" | "stuck" | "endless";
     } = {
@@ -597,6 +631,8 @@ async function open() {
         version: 1,
         reads: 0,
         isInstalled: true,
+        lost: 0,
+        body: "whole",
         ending: "unseen",
     };
     simulation.network.server(HOST).http({
@@ -610,8 +646,9 @@ async function open() {
             if (isRead && served.ending !== "stuck") {
                 return new Response(null, { status: 304 });
             }
-            const body =
+            const text =
                 typeof served.items === "string" ? served.items : JSON.stringify(served.items);
+            const body = served.body === "whole" ? text : unended(served.body === "torn");
 
             return new Response(body, {
                 status: served.status,
@@ -877,6 +914,17 @@ async function open() {
                                             "INSTALLATION_NOT_FOUND",
                                             "installation not found",
                                         );
+                                    }
+
+                                    // end the isolate of the run
+                                    if (served.lost > 0) {
+                                        served.lost -= 1;
+                                        throw Failure.error({
+                                            code: "SERVICE_UNAVAILABLE",
+                                            domain: "@destack/machine",
+                                            reason: "ISOLATE_UNAVAILABLE",
+                                            message: "isolate is unavailable: ended",
+                                        });
                                     }
 
                                     return await run(reference, input, imports);
@@ -1190,6 +1238,61 @@ test("report each problem, and keep the objects", async () => {
         ],
         after: { entries: [["Back", NOTES]], guests: [], ...UP_TO_DATE },
     });
+});
+
+test("report a file that fails after its headers", async () => {
+    // read a file, then break it off and exceed the limit
+    const { running, simulation, objects, follow, read, serve } = await open();
+    await using _ = running;
+    await follow();
+    const found = [];
+    for (const body of ["torn", "large"] as const) {
+        const { wait } = await read();
+        await serve({ body }, wait * MINUTE);
+        const { synced, entries } = await read();
+        found.push([...synced, entries.length]);
+    }
+
+    // log the cause of each
+    const logged = simulation.telemetry.logs
+        .filter(({ eventName }) => eventName === "destack.source.failed")
+        .map(({ attributes }) => [
+            attributes["destack.source.problem"],
+            attributes["http.response.status_code"],
+            attributes["error.type"],
+        ]);
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect({ found, logged, captured: captured.map(({ message }) => message) }).toEqual({
+        found: [
+            ["false", "Unreachable", 1],
+            ["false", "Invalid", 1],
+        ],
+        logged: [
+            ["Unreachable", 200, "FILE_UNAVAILABLE"],
+            ["Invalid", 200, "FILE_SIZE_INVALID"],
+        ],
+        captured: ["source is unavailable: 'Invalid'"],
+    });
+});
+
+test("list again after the isolate of a run ended", async () => {
+    // end the isolate once, then for the repeated run too
+    const { running, follow, read, serve } = await open();
+    await using _ = running;
+    await follow();
+    const found = [];
+    for (const [lost, title] of [
+        [1, "First"],
+        [2, "Second"],
+    ] as const) {
+        await serve({ lost, items: [item("new-year", title)] });
+        const { synced, entries } = await read();
+        found.push([...synced, ...entries.map(([name]) => name)]);
+    }
+    expect(found).toEqual([
+        ["true", "Synced", "First"],
+        ["false", "Unreachable", "First"],
+    ]);
 });
 
 test("ask before deleting most entries", async () => {
