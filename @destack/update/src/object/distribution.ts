@@ -47,15 +47,35 @@ export const distribution = defineObject(
                 write: contained(principal.device),
             },
         },
-        traits: [controlled({ conditions: { [STAGED_CONDITION]: STAGE_CONTROLLER } })],
+        traits: [
+            controlled({
+                conditions: {
+                    [STAGED_CONDITION]: {
+                        controller: STAGE_CONTROLLER,
+                        title: t.context("label")`Update`,
+                        reasons: {
+                            REPOSITORY_UNREACHABLE: t`Cannot reach the update server.`,
+                            VERIFICATION_BROKEN: t`The update could not be verified.`,
+                        },
+                    },
+                },
+            }),
+        ],
     },
     (method) => ({
         create: method.create({ visibility: "package" }),
         /** Begin to download and verify the feed's latest release, which the machine does. */
-        stage: method.mutation({ title: t.context("action")`Stage`, permission: "write" }),
+        stage: method.mutation({
+            title: t.context("action")`Stage`,
+            success: t`Checking for updates`,
+            failure: t`Could not check for updates`,
+            permission: "write",
+        }),
         /** Restart the distribution into the staged release. */
         activate: method.mutation({
             title: t.context("action")`Activate`,
+            success: t.context("label")`Update installed`,
+            failure: t`Could not install the update`,
             permission: "write",
             prepared: Version,
         }),

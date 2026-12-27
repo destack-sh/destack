@@ -24,6 +24,17 @@
             "locations": ["src/object/distribution.ts"],
             "translation": "Riavvia per aggiornare"
         },
+        "2j0fdm4gaq5tq": {
+            "source": "Checking for updates",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Ricerca di aggiornamenti"
+        },
+        "2ookt4anqu8ye": {
+            "source": "Update",
+            "context": "label",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Aggiornamento"
+        },
         "31mjwsh93mq7m": {
             "source": [
                 ".input {$count :number}",
@@ -40,10 +51,36 @@
             "locations": ["src/object/distribution.ts"],
             "translation": "Attiva"
         },
+        "i5u7h3psoeki": {
+            "source": "Could not install the update",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Impossibile installare l'aggiornamento"
+        },
+        "ivj4r5jbavjc": {
+            "source": "Update installed",
+            "context": "label",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Aggiornamento installato"
+        },
+        "jm5br9qq34z2": {
+            "source": "Cannot reach the update server.",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Impossibile raggiungere il server degli aggiornamenti."
+        },
+        "lhfn3qwey2n2": {
+            "source": "The update could not be verified.",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Non è stato possibile verificare l’aggiornamento."
+        },
         "o0c3kwx3s6hg": {
             "source": "Check for Updates…",
             "locations": ["src/object/distribution.ts"],
             "translation": "Cerca aggiornamenti…"
+        },
+        "tl41v2580608": {
+            "source": "Could not check for updates",
+            "locations": ["src/object/distribution.ts"],
+            "translation": "Impossibile cercare aggiornamenti"
         }
     }
 }
