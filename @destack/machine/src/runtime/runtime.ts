@@ -27,6 +27,7 @@ import {
     type RunImport,
 } from "@destack/object/workload";
 import { InstallationError } from "@destack/installation/error";
+import { CallError } from "@destack/object/error";
 import { MachineError } from "../error/index.ts";
 
 /** The bytes of an instance's or a call's secret: 256 bits, beyond guessing. */
@@ -458,6 +459,22 @@ export class InstanceRegistry<
         this.#secrets.delete(running.secret);
 
         return true;
+    }
+
+    /** Pass on an instance's answer, forgetting an instance whose workload is gone. */
+    async observe(running: Running, answer: Response): Promise<Response> {
+        // skip every other status without reading its body
+        if (answer.status !== CallError.status("SERVICE_UNAVAILABLE")) {
+            return answer;
+        }
+
+        // record the end of a workload that its host no longer runs
+        const failure = await Failure.read(answer.clone());
+        if (MachineError.is(Failure.error(failure), "WORKLOAD_UNAVAILABLE")) {
+            this.forget(running, { failure });
+        }
+
+        return answer;
     }
 
     /** Report whether an instance runs. */

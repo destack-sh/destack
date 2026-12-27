@@ -5,7 +5,10 @@ import { Digest, schema } from "@destack/schema";
 import { testKeys, testSimulation } from "@destack/object/test";
 import { expect, refusal, test } from "@destack/test";
 import { WORKLOAD_FORMAT } from "@destack/object/workload";
-import { InstanceRegistry, InstanceSpec, WorkloadRequest } from "./runtime.ts";
+import { CallError } from "@destack/object/error";
+import { Failure } from "@destack/error";
+import { MachineError } from "../error/index.ts";
+import { InstanceExit, InstanceRegistry, InstanceSpec, WorkloadRequest } from "./runtime.ts";
 
 /** The image of the instance's build, which the test never reads. */
 const IMAGE = Digest.parse("1".repeat(64));
@@ -147,6 +150,44 @@ test("forget the current instance", async () => {
         registry.forget(second, exit),
         await exited,
     ]).toEqual([false, [second], true, exit]);
+});
+
+test("forget an instance whose workload is gone", async () => {
+    // start an instance, then answer as its workload and as another server
+    const registry = new InstanceRegistry<Running>("test", testSimulation().telemetry);
+    const running = { spec, secret: "first" };
+    await registry.start(spec, async () => running);
+    const isKept: boolean[] = [];
+    for (const answer of [
+        new Response("done"),
+        new Response("overloaded", { status: 503 }),
+        Response.json(MachineError.of("SPACE_UNAVAILABLE", "space is unavailable: starting"), {
+            status: 503,
+        }),
+    ]) {
+        await registry.observe(running, answer);
+        isKept.push(registry.isRunning(spec.instanceId));
+    }
+
+    // answer as a host that runs no workload, passing the answer on
+    const exited = registry.exited(spec.instanceId);
+    const gone = CallError.response(
+        MachineError.of("WORKLOAD_UNAVAILABLE", "workload is unavailable: none runs here"),
+        testSimulation().telemetry,
+    );
+    const passed = await registry.observe(running, gone);
+
+    expect({
+        isKept,
+        isRunning: registry.isRunning(spec.instanceId),
+        exit: InstanceExit.describe(await exited),
+        passed: (await Failure.read(passed)).message,
+    }).toEqual({
+        isKept: [true, true, true],
+        isRunning: false,
+        exit: "the workload failed: workload is unavailable: none runs here",
+        passed: "workload is unavailable: none runs here",
+    });
 });
 
 test("bind own resources by name", async () => {

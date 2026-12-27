@@ -374,10 +374,11 @@ export class WorkerdRuntime implements Runtime {
             partition === undefined || partition === running.spec.scope
                 ? running.object
                 : await this.#partition(running, partition);
-
-        return object.fetch(
+        const answer = await object.fetch(
             WorkloadRequest.forward(INSTANCE_ORIGIN, path, request, running.secret, authentication),
         );
+
+        return await this.#registry.observe(running, answer);
     }
 
     /** Hand an instance's facet a request the machine makes at a path below its origin. */
@@ -387,9 +388,12 @@ export class WorkerdRuntime implements Runtime {
         request: Request,
     ): Promise<Response> {
         // hand the request over at its path with the secret
-        const { secret, object } = this.#registry.require(instanceId);
+        const running = this.#registry.require(instanceId);
+        const answer = await running.object.fetch(
+            WorkloadRequest.forward(INSTANCE_ORIGIN, path, request, running.secret),
+        );
 
-        return object.fetch(WorkloadRequest.forward(INSTANCE_ORIGIN, path, request, secret));
+        return await this.#registry.observe(running, answer);
     }
 
     /** Start the object of a partition below an instance's root once. */
