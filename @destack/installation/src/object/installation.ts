@@ -20,8 +20,7 @@ import {
     self,
     through,
     union,
-    type GrantContext,
-    PermissionSet,
+    type PermissionEntry,
 } from "@destack/access";
 import {
     and,
@@ -931,10 +930,9 @@ export const Installation = {
         return ordered;
     },
 
-    /** Grant a set in the context's scopes and describe each permission as a person reads it. */
+    /** Describe each permission as a person reads it. */
     describe(
-        set: PermissionSet,
-        context: GrantContext,
+        entries: readonly PermissionEntry[],
         objects: readonly ObjectType[],
     ): PermissionPrompt[] {
         // key the known types by their policy: their own, or the principal kind they represent
@@ -961,7 +959,7 @@ export const Installation = {
         };
 
         // describe each by its type's policy, refusing one of a policy no known type keys
-        return PermissionSet.grant(set, context).map(({ within, permission: entry }) => ({
+        return entries.map(({ within, permission: entry }) => ({
             entry,
             within,
             description: present(
