@@ -479,6 +479,84 @@ test("reconcile when time comes due", async () => {
     });
 });
 
+test("set the alarm to the next due key beside a synced follow", async () => {
+    // record a followed job and one due later
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    const { clock } = simulation;
+    const started = clock.now();
+    await write([
+        { id: "followed", status: "pending", dueAt: started },
+        { id: "later", status: "open", dueAt: started + 60_000 },
+    ]);
+
+    // follow the one until stopped, and close the other as it comes due
+    const reconciled: [string, number][] = [];
+    const alarms: (number | null)[] = [];
+    const followed: Controller<typeof job> = {
+        name: "followed",
+        table: job,
+        when: { status: "pending" },
+        follow: async (_rows, { signal, synced }) => {
+            synced();
+            await waitAborted(signal);
+        },
+    };
+    const due: Controller<typeof job> = {
+        name: "due",
+        table: job,
+        when: { status: "open", dueAt: { lte: now } },
+        reconcile: async (rows) => {
+            for (const row of rows) {
+                reconciled.push([row.id, clock.now() - started]);
+                await database.transaction((transaction) =>
+                    transaction
+                        .update(job)
+                        .set({ status: "done" })
+                        .where(eq(job.id, row.id))
+                        .execute(),
+                );
+            }
+        },
+    };
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [], controllers: [followed, due], cursors: [] }],
+        {
+            alarm: {
+                setAlarm: async (at) => {
+                    alarms.push(at - started);
+                },
+                deleteAlarm: async () => {
+                    alarms.push(null);
+                },
+            },
+        },
+    );
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+
+    // set the alarm to the later job once the follow synced, also after its row changed
+    await loop.idle();
+    await database.transaction((transaction) =>
+        transaction
+            .update(job)
+            .set({ dueAt: started + 1 })
+            .where(eq(job.id, "followed"))
+            .execute(),
+    );
+    await loop.idle();
+
+    // close the later job at its time, and clear the alarm once none waits
+    await simulation.jump(started + 60_000);
+    await loop.idle();
+    await tasks.close();
+    expect({ reconciled, alarms }).toEqual({
+        reconciled: [["later", 60_000]],
+        alarms: [0, 60_000, 0, 60_000, null],
+    });
+});
+
 test("reconcile each key once as its time comes due", async () => {
     // record jobs due at different times
     await using simulation = testSimulation();

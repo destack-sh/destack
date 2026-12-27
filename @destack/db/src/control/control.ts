@@ -378,7 +378,7 @@ export class ControlLoop {
     readonly #transientFor: number;
     /** The earliest due time the alarm is set to, absent for none. */
     #alarmed: number | undefined;
-    /** The due time of the key that began the running reconciliations. */
+    /** The due time of the first unsettled key, absent once all settled. */
     #busy: number | undefined;
     /** The callers waiting until no key is due now or unsettled, or the loop fails. */
     #idle: PromiseWithResolvers<void>[] = [];
@@ -2270,8 +2270,9 @@ export class ControlLoop {
                     // let other tasks run before the next key
                     await this.database.state.environment.scheduler.yield();
                 }
-                // set the wake-up due while keys run, or at the next key or wake
+                // set the wake-up due while keys are unsettled, or at the next key or wake
                 else {
+                    this.#busy = this.#unsettled.size === 0 ? undefined : this.#busy;
                     await this.#schedule(this.#busy ?? earliest([next, skipped]));
 
                     // log why positions stay unwritten, once per change of the reasons
@@ -2644,13 +2645,8 @@ export class ControlLoop {
             work.controller.revisions.delete(work.key);
             settle();
 
-            // release the wake-up after the last reconciliation
-            this.#reconciling.delete(reconciling);
-            if (this.#reconciling.size === 0) {
-                this.#busy = undefined;
-            }
-
             // look for more work
+            this.#reconciling.delete(reconciling);
             this.#wake();
         });
         this.#reconciling.add(reconciling);
@@ -2816,6 +2812,7 @@ export class ControlLoop {
                         const watching = new TaskGroup(reconciliation.signal);
                         watching.run((signal) =>
                             this.#stopWhenSettled(
+                                job,
                                 compiled,
                                 key,
                                 {
@@ -2906,18 +2903,28 @@ export class ControlLoop {
 
     /** Stop a follow once a change leaves its key without matching rows. */
     async #stopWhenSettled(
+        job: Job,
         compiled: Compiled,
         key: string,
         reconciliation: Reconciliation,
         stop: AbortController,
     ): Promise<void> {
         while (!reconciliation.signal.aborted) {
+            // read the rows after a change
             await abortable(reconciliation.changed(), reconciliation.signal);
+            const revision = job.revisions.get(key);
             const rows = await this.#rows(compiled, key);
+
+            // stop without a matching row
             if (rows.length === 0) {
                 stop.abort(new Error(`'${compiled.controller.name}' no longer matches '${key}'`));
 
                 return;
+            }
+            // leave the change to the running follow, unless another came meanwhile
+            else if (job.revisions.get(key) === revision) {
+                job.due.delete(key);
+                this.#wake();
             }
         }
     }
