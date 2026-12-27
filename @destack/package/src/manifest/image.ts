@@ -1,10 +1,10 @@
 import type { Crypto } from "@destack/environment";
-import { canonicalize, Digest, present, schema, Version, Format } from "@destack/schema";
+import { canonicalize, Digest, found, present, schema, Version, Format } from "@destack/schema";
 import type { DependencyRelease } from "../definition/dependency.ts";
 import { DependencyName } from "../definition/package.ts";
 import { BuildManifest } from "./manifest.ts";
 import type { BuildReader } from "./reader.ts";
-import type { ImportMap } from "./output.ts";
+import type { ImportMap, PackageOutput } from "./output.ts";
 import type { Runtime } from "../runtime/index.ts";
 import { PackageError } from "../error/error.ts";
 
@@ -355,16 +355,22 @@ export const BuildImage = Object.assign(image, {
         base: string,
         read: (build: Digest) => Promise<BuildReader>,
     ): Promise<ImportMap> {
+        // open each build once, side by side
+        const readings = BuildImage.builds(value).map(
+            async (build) => [build, await read(build)] as const,
+        );
+        const readers = new Map(await Promise.all(readings));
+
         // read the npm units the Destack builds past the root link, by name
         const shared = new Map<string, Map<Digest, string>>();
         for (const build of BuildImage.builds(value)) {
-            const { manifest } = await read(build);
+            const { manifest } = found(readers, build);
             const links =
                 BuildManifest.isPackage(manifest) && build !== value.root
                     ? Object.values(BuildImage.links(value, build))
                     : [];
             for (const unit of links) {
-                const { manifest: linked } = await read(unit);
+                const { manifest: linked } = found(readers, unit);
                 if (!BuildManifest.isPackage(linked)) {
                     const { name, version } = linked.package;
                     shared.set(
@@ -375,56 +381,69 @@ export const BuildImage = Object.assign(image, {
             }
         }
 
-        // map each dependency's exports in its dependent's scope
+        // resolve the imports of each reached build, reading a round of outputs side by side
         const map: ImportMap = { imports: {}, scopes: {} };
-        const visited = new Set<Digest>([value.root]);
-        const pending = [{ digest: value.root, scope: map.imports }];
-        for (const { digest, scope } of pending) {
-            const dependent = await read(digest);
-            const own = dependent.manifest.package.name;
-            for (const output of await dependent.outputs(runtime)) {
-                // take each imported package's build
-                const names = new Set(
-                    Object.values(output.exports).flatMap((exported) =>
-                        exported.imports.map((specifier) => DependencyName.of(specifier)),
-                    ),
-                );
-                const dependencies = [...names].flatMap((name) => {
-                    // take the build itself for its package's name, as a package imports its exports by it
-                    if (name === own) {
-                        return [{ name, manifest: digest }];
-                    }
-
-                    // take a shared unit of an npm package at a version the dependent accepts, so the page loads one copy
-                    const range = dependent.manifest.requires[name];
-                    const unit = [...(shared.get(name) ?? [])].find(
-                        ([, version]) => range !== undefined && Version.meets(version, range),
+        const scopes = new Map<Digest, Record<string, string>>([[value.root, map.imports]]);
+        const outputs = new Map<Digest, readonly PackageOutput[]>();
+        const links: { scope: Record<string, string>; name: string; manifest: Digest }[] = [];
+        let round = [value.root];
+        while (round.length > 0) {
+            // read the round's outputs
+            const opened = round.map(
+                async (build) => [build, await found(readers, build).outputs(runtime)] as const,
+            );
+            round = [];
+            for (const [digest, listed] of await Promise.all(opened)) {
+                outputs.set(digest, listed);
+                const dependent = found(readers, digest);
+                const own = dependent.manifest.package.name;
+                for (const output of listed) {
+                    // take each imported package's build
+                    const names = new Set(
+                        Object.values(output.exports).flatMap((exported) =>
+                            exported.imports.map((specifier) => DependencyName.of(specifier)),
+                        ),
                     );
-                    if (unit !== undefined) {
-                        return [{ name, manifest: unit[0] }];
-                    }
+                    const dependencies = [...names].flatMap((name) => {
+                        // take the build itself for its package's name, as a package imports its exports by it
+                        if (name === own) {
+                            return [{ name, manifest: digest }];
+                        }
 
-                    // take the image's build of a name
-                    const pinned = BuildImage.resolve(value, digest, name);
+                        // take a shared unit of an npm package at a version the dependent accepts, so the page loads one copy
+                        const range = dependent.manifest.requires[name];
+                        const unit = [...(shared.get(name) ?? [])].find(
+                            ([, version]) => range !== undefined && Version.meets(version, range),
+                        );
+                        if (unit !== undefined) {
+                            return [{ name, manifest: unit[0] }];
+                        }
 
-                    return pinned === undefined ? [] : [{ name, manifest: pinned }];
-                });
-                for (const dependency of dependencies) {
-                    // map the dependency's exports to its files below its build's prefix
-                    const { name, manifest } = dependency;
-                    const prefix = `${base}${manifest}/`;
-                    for (const each of await (await read(manifest)).outputs(runtime)) {
-                        for (const [subpath, exported] of Object.entries(each.exports)) {
-                            const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
-                            scope[specifier] = `${prefix}${exported.path}`;
+                        // take the image's build of a name
+                        const pinned = BuildImage.resolve(value, digest, name);
+
+                        return pinned === undefined ? [] : [{ name, manifest: pinned }];
+                    });
+                    for (const { name, manifest } of dependencies) {
+                        // link the dependency in its dependent's scope
+                        links.push({ scope: found(scopes, digest), name, manifest });
+
+                        // reach the dependency once, with a scope of its own
+                        if (!scopes.has(manifest)) {
+                            scopes.set(manifest, (map.scopes[`${base}${manifest}/`] ??= {}));
+                            round.push(manifest);
                         }
                     }
+                }
+            }
+        }
 
-                    // map the dependency's own imports in its scope once
-                    if (!visited.has(manifest)) {
-                        visited.add(manifest);
-                        pending.push({ digest: manifest, scope: (map.scopes[prefix] ??= {}) });
-                    }
+        // map each linked dependency's exports to its files below its build's prefix
+        for (const { scope, name, manifest } of links) {
+            for (const output of found(outputs, manifest)) {
+                for (const [subpath, exported] of Object.entries(output.exports)) {
+                    const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
+                    scope[specifier] = `${base}${manifest}/${exported.path}`;
                 }
             }
         }

@@ -1,4 +1,4 @@
-import { type Digest, present, Version } from "@destack/schema";
+import { type Digest, found, present, Version } from "@destack/schema";
 import { PackageError } from "../error/error.ts";
 import { BuildImage } from "./image.ts";
 import { BuildManifest } from "./manifest.ts";
@@ -24,13 +24,21 @@ export class BuildHost {
         images: readonly BuildImage[],
         read: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildHost> {
+        // read each build once, side by side
+        const digests = new Set(images.flatMap((image) => BuildImage.builds(image)));
+        const manifests = new Map(
+            await Promise.all(
+                [...digests].map(async (build) => [build, await read(build)] as const),
+            ),
+        );
+
         // read each build's links, and take the builtins and root libraries as roots
         const roots: Digest[] = [];
         const links = new Map<Digest, Readonly<Record<string, Digest>>>();
         for (const image of images) {
             for (const build of BuildImage.builds(image)) {
                 links.set(build, BuildImage.links(image, build));
-                const { role } = await read(build);
+                const { role } = found(manifests, build);
                 if (role === "builtin" || (role === "library" && build === image.root)) {
                     roots.push(build);
                 }
@@ -41,7 +49,7 @@ export class BuildHost {
         const builds = new Map<string, Digest>();
         const queue = new Set(roots);
         for (const build of queue) {
-            const manifest = await read(build);
+            const manifest = found(manifests, build);
             if (BuildManifest.isPackage(manifest)) {
                 const { name } = manifest.package;
                 const known = builds.get(name);
@@ -73,11 +81,19 @@ export class BuildHost {
             return BuildImage.at(image, image.root);
         }
 
+        // read the image's builds side by side
+        const manifests = new Map(
+            await Promise.all(
+                BuildImage.builds(image).map(async (build) => [build, await read(build)] as const),
+            ),
+        );
+
         // link each build to the host's builds
         const builds: Record<Digest, Readonly<Record<string, Digest>>> = { ...image.builds };
         const pending = BuildImage.builds(image);
         for (const digest of pending) {
-            const manifest = await read(digest);
+            // read a host's build as the links bring it in
+            const manifest = manifests.get(digest) ?? (await read(digest));
             const own: Record<string, Digest> = {};
             for (const [name, link] of Object.entries(
                 present(builds[digest], `the links of build '${digest}'`),

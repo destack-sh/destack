@@ -239,7 +239,9 @@ export class BuildLayer {
     readonly digest: Digest | undefined;
     /** The parsed lists of the layer's builds, shared by every reader of them. */
     readonly lists = new BuildListCache();
-    /** The parsed manifests of the layer's builds, each read once. */
+    /** The manifests' bytes of the layer's builds, each read once. */
+    readonly #builds = new Map<Digest, Promise<Uint8Array<ArrayBuffer>>>();
+    /** The parsed manifests of the layer's builds, each parsed once. */
     readonly #manifests = new Map<Digest, Promise<BuildManifest>>();
     /** The values derived from the layer's files, by the file's digest, then by deriver. */
     readonly #derived = new Map<Digest, WeakMap<object, Promise<unknown>>>();
@@ -461,14 +463,26 @@ export class BuildLayer {
 
     /** Read the host of the builtins the layer ships, which links an app's images to them. */
     host(): Promise<BuildHost> {
-        // index the shipped images once
+        // take the host read before
+        if (this.#host !== undefined) {
+            return this.#host;
+        }
+
+        // take the shipped images and the layer's manifests
         const shipped = this.#index.releases.map((release) =>
             present(this.image(release), `the layer's image '${release}'`),
         );
         const manifest = (digest: Digest) =>
             present(this.manifest(digest), `the layer's build '${digest}'`);
 
-        return (this.#host ??= BuildHost.of(shipped, manifest));
+        // index them once, forgetting a failed read
+        const reading = BuildHost.of(shipped, manifest);
+        this.#host = reading;
+        reading.catch(() => {
+            this.#host = undefined;
+        });
+
+        return reading;
     }
 
     /** List a shipped image's attached files. */
@@ -621,7 +635,7 @@ export class BuildLayer {
         if (known !== undefined) {
             return known;
         }
-        const reading = this.#read(digest).then((bytes) => BuildManifest.deserialize(bytes));
+        const reading = this.#build(digest).then((bytes) => BuildManifest.deserialize(bytes));
         this.#manifests.set(digest, reading);
         reading.catch(() => this.#manifests.delete(digest));
 
@@ -663,7 +677,7 @@ export class BuildLayer {
         if (image !== undefined) {
             return Promise.resolve(BuildImage.serialize(image));
         } else if (this.hasBuild(digest)) {
-            return this.#read(digest);
+            return this.#build(digest);
         } else if (located !== undefined) {
             return this.#read(located.digest);
         } else {
@@ -692,7 +706,7 @@ export class BuildLayer {
         // open the build through its manifest
         const source = present(this.#source, "the files of an empty layer");
         const crypto = source.kind === "directory" ? source.environment.crypto : source.crypto;
-        const stored = this.hasBuild(digest) ? this.#read(digest) : undefined;
+        const stored = this.hasBuild(digest) ? this.#build(digest) : undefined;
         const reader: BuildReader = new BuildReader(
             await present(stored, `the layered build ${digest}`),
             async (path, signal) => {
@@ -714,6 +728,22 @@ export class BuildLayer {
         );
 
         return reader;
+    }
+
+    /** Read the bytes of a build's manifest once, forgetting a failed read. */
+    #build(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
+        // take the read before
+        const known = this.#builds.get(digest);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // start one
+        const reading = this.#read(digest);
+        this.#builds.set(digest, reading);
+        reading.catch(() => this.#builds.delete(digest));
+
+        return reading;
     }
 
     /** Read a blob below the layer whole, by its digest. */
