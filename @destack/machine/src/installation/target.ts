@@ -601,7 +601,7 @@ export class InstallationTarget {
         image: Digest,
         options: Pick<RevisionOptions, "space" | "blobs">,
     ): Promise<InstallationRevisionSpec> {
-        // describe the immutable image once per machine, then store its blobs in this space
+        // describe the immutable image, together with other spaces, then store its blobs in this space
         const described = await options.space.machine.cache.image(image).revision(async () => {
             // read the image's root and the builds of the installable packages the root requires
             const { scope } = options.space.machine;
@@ -628,7 +628,7 @@ export class InstallationTarget {
             // take the release and declarations the next upgrade plans from
             const { crypto } = options.space.machine.environment;
             const read = await scope.span("destack.installation.describe.declarations", {}, () =>
-                options.space.machine.cache.image(image).declarations(reader),
+                reader.declarations(),
             );
             const declarations = await BlobUpload.json(read, crypto);
 

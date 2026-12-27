@@ -23,7 +23,6 @@ import { PackageServer } from "@destack/object/server";
 import { Workload } from "@destack/object/workload";
 import {
     Distribution,
-    type graph,
     type PackageBuild,
     PackageId,
     PackageName,
@@ -78,11 +77,9 @@ interface BuildImageObjects {
 class BuildImageEntry {
     /** The image's non-builtin object descriptions and root package, loaded once. */
     #objects: Promise<BuildImageObjects> | undefined;
-    /** The image's root build declarations, loaded once. */
-    #declarations: Promise<graph.Declaration[]> | undefined;
     /** The image's required space settings, loaded once. */
     #requiredSettings: Promise<readonly Setting[]> | undefined;
-    /** The image's revision spec, computed once. */
+    /** The image's revision spec while it is described, as it has the blobs' bytes. */
     #revision: Promise<BuildImageRevision> | undefined;
     /** The image's installable dependencies, resolved once. */
     #dependencies: Promise<PackageBuild[]> | undefined;
@@ -105,16 +102,6 @@ class BuildImageEntry {
         return this.#objects;
     }
 
-    /** Load the image's root build declarations once. */
-    declarations(reader: BuildReader): Promise<graph.Declaration[]> {
-        this.#declarations ??= reader.declarations().catch((error: unknown) => {
-            this.#declarations = undefined;
-            throw error;
-        });
-
-        return this.#declarations;
-    }
-
     /** Load the image's required space settings once. */
     requiredSettings(read: () => Promise<readonly Setting[]>): Promise<readonly Setting[]> {
         this.#requiredSettings ??= read().catch((error: unknown) => {
@@ -125,11 +112,10 @@ class BuildImageEntry {
         return this.#requiredSettings;
     }
 
-    /** Describe the image's revision once. */
+    /** Describe the image's revision, joining a description in flight. */
     revision(describe: () => Promise<BuildImageRevision>): Promise<BuildImageRevision> {
-        this.#revision ??= describe().catch((error: unknown) => {
+        this.#revision ??= describe().finally(() => {
             this.#revision = undefined;
-            throw error;
         });
 
         return this.#revision;

@@ -703,7 +703,7 @@ export class InstallationController {
                 return true;
             }
         }
-        const declarations = await served.machine.cache.image(image).declarations(reader);
+        const declarations = await reader.declarations();
 
         return !(await binder.isCurrent(snapshot, row, revision, declarations));
     }
@@ -1401,8 +1401,7 @@ export class InstallationController {
         return await this.#span("current", async () => {
             // read what the build declares
             const root = await this.#options.space.root(this.#target.packageId, chosen.image);
-            const { cache } = this.#options.space.machine;
-            const declarations = await cache.image(chosen.image).declarations(root);
+            const declarations = await root.declarations();
 
             return this.#options.binder.isCurrent(reader, this.#target, targeted, declarations);
         });

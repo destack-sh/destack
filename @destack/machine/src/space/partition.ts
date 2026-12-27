@@ -2284,9 +2284,7 @@ export class SpacePartition {
                         if (reader === undefined) {
                             return [];
                         }
-                        const declarations = await this.machine.cache
-                            .image(image)
-                            .declarations(reader);
+                        const declarations = await reader.declarations();
 
                         return [[revision.id, { image, declarations }] as const];
                     } catch (error) {
