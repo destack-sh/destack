@@ -16,9 +16,9 @@ import { Address } from "@destack/object";
 /** The refusal to open a window where no desktop is installed. */
 const UNOPENED = t`Could not open “${argument("target")}”`;
 
-/** Open a link or an address in a desktop window or the browser. */
+/** Open a link or an address, else the space, in a desktop window or the browser. */
 export const openCommand: CommandBody = {
-    arguments: [{ name: "target", usage: "link|address" }],
+    arguments: [{ name: "target", default: "", usage: "link|address" }],
     isJson: true,
     options: {
         view: {
@@ -28,8 +28,13 @@ export const openCommand: CommandBody = {
         browser: { type: "boolean", description: "Use the browser" },
     },
     async run({ arguments: { target: given }, options, isJson: json }, context) {
+        // take the space without a target
+        const target =
+            given === ""
+                ? await context.spaceAddress(await context.requireSpace())
+                : present(given, "the target argument");
+
         // read the link of this profile's desktop, else an address
-        const target = present(given, "the target argument");
         const links = Link.of(Profile.current(context.environment));
         const view = CommandOption.string(options["view"], "view");
         const linked = links.parse(target);

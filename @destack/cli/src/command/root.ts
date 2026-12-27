@@ -137,7 +137,7 @@ const COMMANDS = {
 
     // the desktop, this distribution and its completion
     open: {
-        description: "Open a link or an object",
+        description: "Open the space, a link or an object",
         load: async (context) =>
             (await context.module(() => import("../device/open.ts"))).openCommand,
     },

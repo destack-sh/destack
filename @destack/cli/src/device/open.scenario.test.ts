@@ -47,6 +47,19 @@ test("open a link", async () => {
     });
 });
 
+test("open the space without a target", async () => {
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+
+    // open the space the terminal acts in while a desktop runs
+    await using desktop = await new DesktopLock(
+        terminal.device.home,
+        terminal.computer.environment,
+    ).acquire();
+    const answered = await output(terminal, ["--space", "home", "open"]);
+    expect(answered).toBe(`${JSON.stringify({ link: `destack-local:@${world.owner.handle}` })}\n`);
+});
+
 test("open an object", async () => {
     // create a card in the board installed in the owner's home
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });

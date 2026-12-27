@@ -70,12 +70,12 @@ test("print version and usage errors", async () => {
             ],
         },
         {
-            arguments: ["open"],
+            arguments: ["uninstall"],
             code: 2,
             output: [],
             error: [
-                "error  command 'destack open' is invalid: missing 'link|address'",
-                "next  destack open --help",
+                "error  command 'destack uninstall' is invalid: missing 'app'",
+                "next  destack uninstall --help",
             ],
         },
         {
@@ -99,15 +99,6 @@ test("print version and usage errors", async () => {
                         causes: [],
                     },
                 }),
-            ],
-        },
-        {
-            arguments: ["open"],
-            code: 2,
-            output: [],
-            error: [
-                "error  command 'destack open' is invalid: missing 'link|address'",
-                "next  destack open --help",
             ],
         },
         {
