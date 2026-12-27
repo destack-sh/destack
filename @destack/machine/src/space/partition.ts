@@ -3275,14 +3275,12 @@ export class SpacePartition {
             return;
         }
 
-        // read the placement, reported once at its current epoch
-        const { placement, status } = present(
-            await this.machine.directory.placement(this.id),
-            `the placement of ${this.id}`,
-        );
-        if (status === "serving") {
+        // read the placement, reported once at its current epoch, leaving a space that lost it
+        const placed = await this.machine.directory.placement(this.id);
+        if (placed === undefined || placed.status === "serving") {
             return;
         }
+        const { placement } = placed;
 
         // report it at the placement's epoch
         await this.machine.scope.span("destack.space.serve.report", {}, () =>
