@@ -81,9 +81,8 @@ test("paint swatches by depth", () => {
 });
 
 test("read an empty NO_COLOR as unset", () => {
-    const line = (variables: Readonly<Record<string, string>>) =>
-        open(true, variables).line("done", PUBLISHED);
-
-    expect(line({ NO_COLOR: "" })).toBe(line({}));
-    expect(line({ NO_COLOR: "1" })).toBe("  ✓  “Notes” published");
+    expect(open(true, { NO_COLOR: "" }).line("done", PUBLISHED)).toBe(
+        open(true, {}).line("done", PUBLISHED),
+    );
+    expect(open(true, { NO_COLOR: "1" }).line("done", PUBLISHED)).toBe("  ✓  “Notes” published");
 });
