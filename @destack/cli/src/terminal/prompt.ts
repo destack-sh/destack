@@ -99,9 +99,13 @@ export class Prompt implements AsyncDisposable {
 
     /** Ask for a line on a terminal, or read the next piped one, refusing the end of input. */
     async ask(question: Message | string): Promise<string> {
-        // refuse input that ended before the answer
-        const asked = this.#terminal.localization.render(question);
-        const answer = await this.#answer(`${asked}: `);
+        // mark the question for a person, and refuse input that ended before the answer
+        const { isInteractive, localization } = this.#terminal;
+        const asked = localization.render(question);
+        const shown = isInteractive
+            ? `${this.#terminal.line("question", asked)}${GAP}`
+            : `${asked}: `;
+        const answer = await this.#answer(shown);
         if (answer === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",

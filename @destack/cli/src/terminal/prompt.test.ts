@@ -39,6 +39,17 @@ test("read piped answers", async () => {
     });
 });
 
+test("mark a question", async () => {
+    // type an answer on a terminal
+    const input = { terminal: TerminalSize.VT100, stdin: "Ada\n" };
+    const running = TestCli.process({ NO_COLOR: "1" }, testHost(), input);
+    const { prompt } = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
+    const name = await prompt.ask("Name");
+    const asked = running.stderr.chunks.map((chunk) => new TextDecoder().decode(chunk));
+
+    expect({ name, asked }).toEqual({ name: "Ada", asked: ["  ?  Name   "] });
+});
+
 test("cancel on dispose", async () => {
     // ask on an input that never sends a line
     const readable = new ReadableStream<Uint8Array>();
