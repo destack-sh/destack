@@ -141,11 +141,13 @@ async function outcomeOf(call: PromiseLike<unknown>): Promise<string> {
     }
 }
 
-test("answer every method without the fields hidden from the caller", async () => {
-    const { objects, scope, access, alice, bob } = await serveReports();
-    await using _objects = objects;
-
+/** Write a report twice, a duplicate and a reply, and tell what each method answers a person. */
+async function callReports(
+    served: Awaited<ReturnType<typeof serveReports>>,
+    person: "alice" | "bob",
+) {
     // write a report twice, and a duplicate, each with a secret
+    const { objects, scope, access, alice } = served;
     const secret = { findings: [{ text: "zinc" }], budget: "zinc" };
     const first = await alice.report.create({ scope, title: "First", ...secret });
     const at = await objects.database.log.position();
@@ -162,50 +164,53 @@ test("answer every method without the fields hidden from the caller", async () =
         { from: 0, to: 0, insert: "a" },
         { run: "c", offset: 0 },
     );
-    const outcomes = async (user: Identifier<"user">, client: typeof alice) => {
-        const query = async (type: typeof textChunk | typeof textNode) =>
-            await objects.store.query(access(user), type.call("list", type.in(scope)));
-        const duplicate = report.reference(scope, other.id);
-        const calls = {
-            get: () => client.report.get(target),
-            list: () => client.report.findMany({ scope }),
-            included: () => client.reply.findMany({ scope, with: { report: true } }),
-            update: () => client.report.update({ ...target, title: "First" }),
-            copy: () => client.report.copy({ ...target, title: "Copy" }),
-            contains: () =>
-                client.report.contains({ ...written, elements: [{ run: "a", offset: 0 }] }),
-            edit: () => client.report.edit({ ...written, edits: insert }),
-            splice: () =>
-                client.report.splice({
-                    ...written,
-                    replacements: [{ text: [{ text: "b" }] }],
-                    run: "d",
-                }),
-            replace: () => client.report.replace({ ...written, text: latest, run: "e" }),
-            revert: () => client.report.revert({ ...target, at }),
-            merge: () => client.report.merge({ ...target, duplicate }),
-            delete: () => client.report.delete(target),
-            restore: () => client.report.restore(target),
-            revisions: () => client.revision.findMany({ scope }),
-            chunks: () => query(textChunk),
-        };
-        const told: Record<string, string> = {};
-        for (const [name, call] of Object.entries(calls)) {
-            told[name] = await outcomeOf(call());
-        }
-
-        return told;
+    const client = served[person];
+    const query = async (type: typeof textChunk | typeof textNode) =>
+        await objects.store.query(access(users[person]), type.call("list", type.in(scope)));
+    const duplicate = report.reference(scope, other.id);
+    const calls = {
+        get: () => client.report.get(target),
+        list: () => client.report.findMany({ scope }),
+        included: () => client.reply.findMany({ scope, with: { report: true } }),
+        update: () => client.report.update({ ...target, title: "First" }),
+        copy: () => client.report.copy({ ...target, title: "Copy" }),
+        contains: () => client.report.contains({ ...written, elements: [{ run: "a", offset: 0 }] }),
+        edit: () => client.report.edit({ ...written, edits: insert }),
+        splice: () =>
+            client.report.splice({
+                ...written,
+                replacements: [{ text: [{ text: "b" }] }],
+                run: "d",
+            }),
+        replace: () => client.report.replace({ ...written, text: latest, run: "e" }),
+        revert: () => client.report.revert({ ...target, at }),
+        merge: () => client.report.merge({ ...target, duplicate }),
+        delete: () => client.report.delete(target),
+        restore: () => client.report.restore(target),
+        revisions: () => client.revision.findMany({ scope }),
+        chunks: () => query(textChunk),
     };
-    const forBob = await outcomes(users.bob, bob);
-    const { findings, verdict } = await alice.report.get(target);
-    const forAlice = await outcomes(users.alice, alice);
+    const answers: Record<string, string> = {};
+    for (const [name, call] of Object.entries(calls)) {
+        answers[name] = await outcomeOf(call());
+    }
 
-    // expect the secret and the verdict as alice left them, shown to alice alone
+    return { target, answers };
+}
+
+test("answer every method without the fields hidden from the caller", async () => {
+    // call each method as bob, then read the report as alice
+    const served = await serveReports();
+    await using _objects = served.objects;
+    const { target, answers } = await callReports(served, "bob");
+    const { findings, verdict } = await served.alice.report.get(target);
+
+    // expect the secret and the verdict as alice left them
     const denied = "field 'findings' is forbidden: not readable";
-    expect({ findings, verdict, forBob, forAlice }).toEqual({
-        findings: latest,
+    expect({ findings, verdict, answers }).toEqual({
+        findings: [{ text: "zinc zinc" }],
         verdict: [{ text: "Pass" }],
-        forBob: {
+        answers: {
             get: "left out",
             list: "left out",
             included: "left out",
@@ -222,27 +227,10 @@ test("answer every method without the fields hidden from the caller", async () =
             revisions: "left out",
             chunks: "left out",
         },
-        forAlice: {
-            get: "shown",
-            list: "shown",
-            included: "shown",
-            update: "shown",
-            copy: "shown",
-            contains: "left out",
-            edit: "left out",
-            splice: "left out",
-            replace: "shown",
-            revert: "shown",
-            merge: "shown",
-            delete: "left out",
-            restore: "shown",
-            revisions: "left out",
-            chunks: "shown",
-        },
     });
 
     // expect no method but these uncalled, which answer the caller's own report, a filtered one or none
-    const called = new Set(Object.keys(forBob));
+    const called = new Set(Object.keys(answers));
     expect(Object.keys(report.methods).filter((name) => !called.has(name))).toEqual([
         "create",
         "purge",
@@ -252,6 +240,32 @@ test("answer every method without the fields hidden from the caller", async () =
         "attach",
         "undo",
     ]);
+});
+
+test("answer every method with the fields its caller reads", async () => {
+    // call each method as alice
+    const served = await serveReports();
+    await using _objects = served.objects;
+    const { answers } = await callReports(served, "alice");
+
+    // expect the secret from each method that answers the report
+    expect(answers).toEqual({
+        get: "shown",
+        list: "shown",
+        included: "shown",
+        update: "shown",
+        copy: "shown",
+        contains: "left out",
+        edit: "left out",
+        splice: "left out",
+        replace: "shown",
+        revert: "shown",
+        merge: "shown",
+        delete: "left out",
+        restore: "shown",
+        revisions: "left out",
+        chunks: "shown",
+    });
 });
 
 /** Search four reports as a person, with or without their secrets. */
