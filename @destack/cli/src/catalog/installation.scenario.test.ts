@@ -81,9 +81,13 @@ test("install, update and place an app", async () => {
     const below = await placement();
     const missing = await run(["installation", "notebooks", "update", "--parent", "journal"]);
 
+    // leave out the wait that a read before the controller's first answer prints
+    const unanswered = "Waiting  installation 'notebooks': not yet 'deployed'\n";
+    const output = installing.output.replace(unanswered, "");
+
     // install once the home serves the revision, show no notebooks then the created one, and log its call and its history
     expect({
-        installing: [installing.code, installing.output, installing.error],
+        installing: [installing.code, output, installing.error],
         again: [again.code, again.error],
         renamed: [renamed.code, renamed.error],
         pinned: [pinned.code, pinned.output, pinned.error],
