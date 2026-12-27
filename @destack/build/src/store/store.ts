@@ -1107,9 +1107,20 @@ export class BuildStore<
 
     /** Link the builtins an image leaves to its host, from the layer the store ships. */
     async host(image: BuildImage): Promise<BuildImage> {
-        const host = await this.layer.host();
+        // read the shipped builds
+        const host = await this.scope.span("destack.build.host", {}, async (span) => {
+            const opened = await this.layer.host();
+            span.setAttributes({ "destack.build.count": opened.links.size });
 
-        return await host.link(image, (digest) => this.get(digest));
+            return opened;
+        });
+
+        // link the image to them
+        const builds = { "destack.build.count": BuildImage.builds(image).length };
+
+        return await this.scope.span("destack.build.host.link", builds, () =>
+            host.link(image, (digest) => this.get(digest)),
+        );
     }
 
     /** Read a stored image's blob once, since an image is immutable, recorded or not. */

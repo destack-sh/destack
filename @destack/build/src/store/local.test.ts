@@ -789,6 +789,94 @@ test("read cloud layers by digest", async () => {
     });
 });
 
+test("read each file of a cloud layer once to map an image", async () => {
+    // ship a library in a cloud layer, and store an app requiring it
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    const library = await store.put(
+        await written("export const answer = 42;", crypto, { ...LIBRARY, role: "library" }),
+    );
+    const app = await store.put(
+        await written("export const answer = 43;", crypto, ANSWER, { [LIBRARY.name]: "2026.9.0" }),
+    );
+    const distribution = join(directory, "distribution");
+    await store.writeLayer([await imageAlone(store, library)], [], distribution, "cloud");
+    const image = BuildImage.of(app, { [app]: { [LIBRARY.name]: library }, [library]: {} });
+
+    // open the layer through assets listing the blobs they answer
+    const fetched: string[] = [];
+    const fetch = async (input: string) => {
+        const { pathname } = new URL(input);
+        if (pathname.startsWith(`/${LAYER_BLOBS}/`)) {
+            fetched.push(basename(pathname));
+        }
+
+        return new Response(await testHost().files.readFile(join(distribution, pathname)));
+    };
+    const path = join(directory, "layered");
+    await using layered = await LocalBuildStore.of({
+        blobs: store.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment,
+        layer: await BuildLayer.assets({ fetch }, crypto),
+    });
+
+    // link the image and map its modules twice
+    for (let round = 0; round < 2; round += 1) {
+        const hosted = await layered.host(image);
+        await BuildImage.imports(hosted, "bun", "/", (digest) => layered.contents(digest));
+    }
+
+    // expect the library's manifest and the list of its exports, each read once
+    const { manifest } = await store.contents(library);
+    const exported = present(manifest.lists.exports["bun"], "the list of exports");
+    expect(fetched).toEqual([library, exported.digest]);
+});
+
+test("read the host of a layer again after a failed read", async () => {
+    // ship a library in a cloud layer
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    const library = await store.put(
+        await written("export const answer = 42;", crypto, { ...LIBRARY, role: "library" }),
+    );
+    const distribution = join(directory, "distribution");
+    await store.writeLayer([await imageAlone(store, library)], [], distribution, "cloud");
+
+    // open it through assets that fail the first read of a blob
+    let failures = 1;
+    const fetch = async (input: string) => {
+        const { pathname } = new URL(input);
+        if (pathname.startsWith(`/${LAYER_BLOBS}/`) && failures > 0) {
+            failures -= 1;
+
+            return new Response(null, { status: 503 });
+        }
+
+        return new Response(await files.readFile(join(distribution, pathname)));
+    };
+    const layer = await BuildLayer.assets({ fetch }, crypto);
+
+    // refuse the failed read, then read the host
+    const refused = await refusal(layer.host());
+    const { builds } = await layer.host();
+    expect({ refused, builds }).toEqual({
+        refused: [
+            "INTERNAL_SERVER_ERROR",
+            "LAYER_FILE_BROKEN",
+            `the layer has no file '${LAYER_BLOBS}/${library}': its assets answered 503`,
+        ],
+        builds: new Map([[LIBRARY.name, library]]),
+    });
+});
+
 test("link closures only", async () => {
     // store an app requiring a library it runs with
     const simulation = testSimulation();
