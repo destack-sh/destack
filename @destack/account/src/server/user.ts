@@ -13,7 +13,7 @@ import { Account, account } from "../object/account.ts";
 import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { COLLABORATOR, space } from "../object/space.ts";
 import { user } from "../object/user.ts";
-import { client } from "../object/client.ts";
+import { Client, client } from "../object/client.ts";
 import { Recipient } from "../object/recipient.ts";
 import { contactControllers } from "./contact.ts";
 import { accept, invitations } from "./invitation.ts";
@@ -40,6 +40,17 @@ export const userServer: ObjectServer<typeof user> = {
             return Recipient.of(present(person, `the profile of ${id}`), clients);
         },
         membership,
+        // sign the person out on their computers before they are suspended or deleted
+        suspend: async (call, next) => {
+            await Client.revoke(call, { scope: call.target.id });
+
+            return next();
+        },
+        delete: async (call, next) => {
+            await Client.revoke(call, { scope: call.target.id });
+
+            return next();
+        },
     },
 };
 

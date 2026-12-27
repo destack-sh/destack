@@ -4,6 +4,7 @@ import { Proof, type PublicKey } from "@destack/identity";
 import type { SelectRecord } from "@destack/db";
 import { Endpoint, endpoint } from "../object/endpoint.ts";
 import type { UniverseOrigin } from "../address/address.ts";
+import { Client } from "../object/client.ts";
 import { key, Key } from "../object/key.ts";
 import { machine, Machine } from "../object/machine.ts";
 import { Region, region } from "../object/region.ts";
@@ -117,13 +118,16 @@ async function relay(
     return context.target;
 }
 
-/** Delete a machine, revoking its keys and its endpoint. */
+/** Delete a machine, revoking its keys, its endpoint and the clients of its people. */
 async function remove(
     context: MethodCallOf<typeof machine, "delete">,
     next: NextOf<typeof machine, "delete">,
 ): Promise<ResultOf<typeof machine, "delete">> {
     // end the machine's keys
     await invokeKeys(context, context.target.id, "revoke");
+
+    // sign its people out
+    await Client.revoke(context, { machine: { id: context.target.id } });
 
     // delete the machine with its endpoint
     const published = await context

@@ -294,6 +294,7 @@ test("issue and revoke a token client", async () => {
         scope: owner.id,
         name: "agent",
         kind: "token",
+        machine: null,
         platform: null,
         platformVersion: null,
         architecture: null,

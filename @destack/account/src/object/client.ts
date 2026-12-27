@@ -1,10 +1,26 @@
-import { AccessContext, Caller, GrantPermission, none, principal, through } from "@destack/access";
+import {
+    AccessContext,
+    Caller,
+    GrantPermission,
+    none,
+    principal,
+    relation,
+    through,
+    union,
+} from "@destack/access";
 import type { SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Transaction } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import { RequestId, Scope } from "@destack/sync";
-import { defineObject, field, propagated } from "@destack/object";
-import { Digest, Instant, schema } from "@destack/schema";
+import {
+    defineObject,
+    EVERY_SCOPE,
+    field,
+    type MethodCall,
+    propagated,
+    type Shape,
+} from "@destack/object";
+import { Digest, type Identifier, Instant, schema } from "@destack/schema";
 import { CompactProof, ProofRequest } from "@destack/identity";
 import { key } from "./key.ts";
 import { Platform, PLATFORMS } from "./platform.ts";
@@ -66,6 +82,8 @@ export const client = defineObject(
             model: field.string().optional(),
             /** The version of the Destack program that registered the client. */
             version: field.string().optional(),
+            /** The computer whose people the client signs in, absent for any other client. */
+            machine: field.reference(principal.machine).optional(),
             /** The SHA-256 digest of a token's secret, absent for a client with keys. */
             digest: field.string(Digest).sensitive("deterministic").optional(),
             /** The OIDC issuer vouching for a federated client, such as GitHub Actions'. */
@@ -81,6 +99,7 @@ export const client = defineObject(
         },
         constraints: {
             scope: { kind: "index", on: ["scope"] },
+            machine: { kind: "index", on: ["machine"] },
             digest: { kind: "unique", on: ["digest"] },
             token: {
                 kind: "check",
@@ -121,9 +140,10 @@ export const client = defineObject(
         },
         access: {
             represents: principal.client,
+            relations: { machine: { subjects: [principal.machine] } },
             permissions: {
                 read: MANAGERS,
-                list: MANAGERS,
+                list: union(MANAGERS, relation("machine")),
                 manage: MANAGERS,
                 declare: none(),
                 create: none(),
@@ -135,6 +155,7 @@ export const client = defineObject(
                 revoke: MANAGERS,
             },
             elevated: { issue: sudo },
+            suspended: ["list"],
         },
         traits: [propagated({})],
     },
@@ -179,7 +200,15 @@ export const client = defineObject(
             isPredicted: false,
         }),
         update: method.update({
-            fields: ["name", "platform", "platformVersion", "architecture", "model", "version"],
+            fields: [
+                "name",
+                "platform",
+                "platformVersion",
+                "architecture",
+                "model",
+                "version",
+                "machine",
+            ],
         }),
         /** Prove the caller holds one of the client's keys, recording its proven contact. */
         prove: method.mutation({
@@ -231,6 +260,30 @@ export type Client = SelectRecord<typeof client.table>;
 
 /** The reads and registrations of clients. */
 export const Client = {
+    /** The clients that sign people in on a machine, which the machine follows. */
+    shape(machineId: Identifier<"machine">): Shape {
+        return {
+            scope: Scope.universe.id,
+            queries: [client.query({ scope: EVERY_SCOPE, where: { machine: { id: machineId } } })],
+        };
+    },
+
+    /** Revoke the computers' clients of a person or a machine, signing people out there. */
+    async revoke(
+        context: Pick<MethodCall, "read" | "mutate" | "self">,
+        where:
+            | { readonly scope: Identifier<"user"> }
+            | { readonly machine: { readonly id: Identifier<"machine"> } },
+    ): Promise<void> {
+        const rows = await context.read(client).findMany({
+            where: { AND: [where, { machine: { isNotNull: true }, revokedAt: { isNull: true } }] },
+        });
+        await context.mutate(
+            context.self,
+            rows.map((row) => client.call("revoke", client.target(row))),
+        );
+    },
+
     /** Report whether a client may sign in: a client identifier no person withdrew. */
     async isAdmissible(database: DatabaseConnection, clientId: string): Promise<boolean> {
         // refuse an identifier of anything but a client

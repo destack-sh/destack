@@ -1,17 +1,33 @@
+import { FOLLOWER_REVISION } from "@destack/sync/test";
 import accountPackage from "../package.ts";
 import objectPackage from "@destack/object/package";
-import { AccessContext, Caller } from "@destack/access";
+import { AccessContext, Caller, principal } from "@destack/access";
 import { eq } from "@destack/db";
+import { Shape } from "@destack/object";
 import { present } from "@destack/schema";
-import { Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
 import { MachineKey } from "../client/index.ts";
-import { account, key, Key, Machine, machine, Placement } from "../object/index.ts";
+import { account, Client, client, key, Key, Machine, machine, Placement } from "../object/index.ts";
 import { TestAccount, type TestPerson, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
 
 /** A year and a day, past every key's lifetime, in milliseconds. */
 const PAST_LIFETIME = 366 * 24 * 60 * 60 * 1000;
+
+/** Reference an enrolled machine as a principal. */
+function referenceOf(enrolled: MachineKey) {
+    return principal.machine.reference(Scope.universe.id, enrolled.machineId);
+}
+
+/** Record the machine that a person's client signs them in on, or none. */
+async function move(person: TestPerson, to: MachineKey | null): Promise<void> {
+    await person.client(accountPackage).client.update({
+        scope: person.id,
+        id: person.clientId,
+        machine: to === null ? null : referenceOf(to),
+    });
+}
 
 /** Read the name an enrolled machine took in its account. */
 async function nameOf(owner: TestPerson, accountId: string, enrolled: MachineKey): Promise<string> {
@@ -106,6 +122,65 @@ test("number machine names", async () => {
         "desktop",
         again.machineId,
     ]);
+});
+
+test("show a machine its people's clients until their revocation", async () => {
+    // sign two people in at one machine and a third at another
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const guest = await fixture.signIn(STRANGER_EMAIL);
+    const other = await fixture.signIn("other@example.com");
+    const { id: accountId } = await fixture.createAccount(owner);
+    const deleted = await fixture.enroll(accountId, owner, { name: "laptop" });
+    const kept = await fixture.enroll(accountId, owner, { name: "desktop" });
+    await move(owner, deleted);
+    await move(guest, deleted);
+    await move(other, kept);
+
+    // refuse to move a client to another machine or to none
+    const moved = [await refusal(move(owner, kept)), await refusal(move(owner, null))];
+
+    // follow the clients as the first machine, and delete it while the stream is open
+    const stopping = new AbortController();
+    const shape = Shape.subscription([Client.shape(deleted.machineId)], [client], {
+        target: deleted.machineId,
+    });
+    const pages = await fixture
+        .as(deleted)
+        .connect(accountPackage)
+        .store.stream({ ...shape, revision: FOLLOWER_REVISION }, { signal: stopping.signal });
+    const followed: unknown[] = [];
+    const revoked: unknown[] = [];
+    let isDeleted = false;
+    for await (const page of pages) {
+        for (const { row } of page.changes) {
+            (row["revokedAt"] === null ? followed : revoked).push(row["id"]);
+        }
+        if (page.complete && !isDeleted) {
+            isDeleted = true;
+            await owner.client(accountPackage).machine.delete({ accountId, id: deleted.machineId });
+        } else if (revoked.length === 2) {
+            break;
+        }
+    }
+    stopping.abort();
+
+    // expect both people's clients, then their revocations, and the third client as it is
+    const refused = [
+        "FORBIDDEN",
+        "CLIENT_DENIED",
+        `client '${owner.clientId}' is forbidden: belongs to another machine`,
+    ];
+    const people = new Set([owner.clientId, guest.clientId]);
+    const stays = await other
+        .client(accountPackage)
+        .client.get({ scope: other.id, id: other.clientId });
+    expect({
+        moved,
+        followed: new Set(followed),
+        revoked: new Set(revoked),
+        other: stays.revokedAt,
+    }).toEqual({ moved: [refused, refused], followed: people, revoked: people, other: null });
 });
 
 test("operate a machine", async () => {

@@ -4,6 +4,7 @@ import {
     type MethodCall,
     type MethodCallOf,
     type NextOf,
+    type ObjectReconciliation,
     type ObjectServer,
     type ResultOf,
     SCOPE_READ,
@@ -14,7 +15,7 @@ import { Placement } from "../object/placement.ts";
 import { Account, account } from "../object/account.ts";
 import { type RelatedFields, StoreRelationship } from "./relationship.ts";
 import { organization } from "../object/organization.ts";
-import { OAuthConsent } from "../object/oauth-consent.ts";
+import { oauthConsent, OAuthConsent } from "../object/oauth-consent.ts";
 import { Revocation } from "../credential/revocation.ts";
 import { Proof, type ProofRequest } from "@destack/identity";
 import { type Client, client } from "../object/client.ts";
@@ -27,7 +28,15 @@ const LIFETIME_MILLISECONDS = 366 * 24 * 60 * 60 * 1000;
 
 /** Serve clients. */
 export const clientServer: ObjectServer<typeof client> = {
-    methods: { create, trust, declare: trust, issue, prove, link, subscribe, revoke },
+    methods: { create, trust, declare: trust, issue, update, prove, link, subscribe, revoke },
+    controllers: [
+        {
+            name: "revoke",
+            when: { machine: { isNotNull: true }, revokedAt: { isNull: true } },
+            reads: [{ table: oauthConsent.table, fields: ["clientId"], on: { id: "clientId" } }],
+            reconcile: requireConsent,
+        },
+    ],
 };
 
 /** Register a client as active now, linking a calling session that runs on no client yet. */
@@ -58,6 +67,24 @@ async function create(
     }
 
     return created;
+}
+
+/** Update a client's details, refusing to move it to another computer. */
+async function update(
+    context: MethodCallOf<typeof client, "update">,
+    next: NextOf<typeof client, "update">,
+): Promise<ResultOf<typeof client, "update">> {
+    // refuse another machine
+    const { target, input } = context;
+    const isMoved = input.machine !== undefined && input.machine?.id !== target.machine?.id;
+    if (target.machine !== null && isMoved) {
+        throw AccountError.of(
+            "CLIENT_DENIED",
+            `client '${target.id}' is forbidden: belongs to another machine`,
+        );
+    }
+
+    return next();
 }
 
 /** Add a federated client of an account, a publisher of the account while it stands. */
@@ -216,6 +243,24 @@ async function revoke(
     }
 
     return context.update({ revokedAt: context.now });
+}
+
+/** Revoke the computers' clients whose person withdrew their consent. */
+async function requireConsent({
+    rows,
+    database,
+    mutate,
+}: ObjectReconciliation<typeof client>): Promise<void> {
+    // find the clients without a consent
+    const consents = await database
+        .snapshot()
+        .read(oauthConsent.table)
+        .findMany({ where: { clientId: { in: rows.map((row) => row.id) } } });
+    const consented = new Set(consents.map((consent) => consent.clientId));
+    const refused = rows.filter((row) => !consented.has(row.id));
+
+    // revoke them
+    await mutate(refused.map((row) => client.call("revoke", client.target(row))));
 }
 
 /** Read the session a call authenticated with, and refuse a call without one. */
