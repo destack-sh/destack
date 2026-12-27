@@ -30,7 +30,7 @@ import { PartitionId } from "@destack/access/token";
 import { PackageId } from "@destack/package";
 import { PEOPLE_PATH } from "../device/credential.ts";
 import { type Identifier, present, schema } from "@destack/schema";
-import { RequestId, Scope } from "@destack/sync";
+import { type Publisher, RequestId, Scope, SyncError } from "@destack/sync";
 import { Machine } from "../../machine/index.ts";
 import { MachineError } from "../../error/index.ts";
 import { computer, type MachineEnrollment } from "../device/object/index.ts";
@@ -92,6 +92,8 @@ export class ComputerServer {
         readonly device: (store: ObjectStore) => void;
         readonly machine: (store: ObjectStore) => void;
     };
+    /** Whether the universe refuses the machine's key, whose follows it retries. */
+    #isRefused = false;
 
     /** Serve the machine package on a computer. */
     constructor(
@@ -235,15 +237,27 @@ export class ComputerServer {
             machine,
             // follow the machine's chain above it once enrolled
             chain: () => this.machine.chain(),
-            publisher: (scope) => this.machine.publisher(scope),
+            publisher: (scope) => this.#publisher(scope),
         });
         this.receive.machine(store);
 
-        // receive the machine's scope, run the steps placed here and expire unused builds
+        // receive the machine's scope, end revoked logins, run placed steps and expire unused builds
         const control = () => [
             {
                 controllers: [
                     ScopeReceiver.controller(store, machine),
+                    {
+                        name: "destack.login.end",
+                        table: accountObject.client.table,
+                        when: { revokedAt: { isNotNull: true } },
+                        reconcile: async (rows: readonly { readonly id: string }[]) => {
+                            for (const { id } of rows) {
+                                await this.device.credential.end(
+                                    accountObject.client.identifier(id),
+                                );
+                            }
+                        },
+                    },
                     ...this.runner.controllers(store),
                     checkouts.controller(store),
                     this.build.compilers.store.cache.controller(),
@@ -254,6 +268,36 @@ export class ComputerServer {
         ];
 
         return { packages: store.packages, store, control };
+    }
+
+    /** Publish a scope to the machine, refreshing the logins once its key is refused. */
+    #publisher(scope: string): Publisher {
+        // read the machine's publisher, and note each change of the refusal
+        const followed = this.machine.publisher(scope);
+        const refuse = async (isRefused: boolean) => {
+            if (isRefused && !this.#isRefused) {
+                await this.device.credential.refresh();
+            }
+            this.#isRefused = isRefused;
+        };
+
+        return {
+            ...followed,
+            stream: async function* (subscription, signal) {
+                try {
+                    for await (const page of followed.stream(subscription, signal)) {
+                        await refuse(false);
+                        yield page;
+                    }
+                } catch (error) {
+                    // refresh the logins, whose end a deleted machine does not receive
+                    if (SyncError.is(error, "FOLLOWER_UNAUTHENTICATED")) {
+                        await refuse(true);
+                    }
+                    throw error;
+                }
+            },
+        };
     }
 
     /** Serve the computer's record in its device, beside this package's local objects. */
@@ -281,10 +325,17 @@ export class ComputerServer {
 
         return defineServer(machinePackage, {
             objects: { checkout: checkouts.checkout() },
-            follows: [...Machine.follows, ...(hasJobs ? [job] : []), installation],
+            follows: [
+                ...Machine.follows,
+                accountObject.client,
+                ...(hasJobs ? [job] : []),
+                installation,
+            ],
             shapes: [
                 // follow the directory, the identities and this machine's placements
                 ...Machine.shapes(id),
+                // follow the clients of the people signed in here
+                accountObject.Client.shape(id),
                 // follow the jobs placed on this machine and the installations selecting its checkouts
                 ...MachineRunner.shapes(id, hasJobs),
                 ...CheckoutServer.shapes(id),
@@ -304,8 +355,22 @@ export class ComputerServer {
         if (!loginId.success) {
             throw MachineError.of("TARGET_INVALID", `'${pathname}' is invalid: missing login`);
         }
-        const login = await this.device.signedIn(loginId.data);
         const [kind] = target;
+
+        // forget the person signed out by a program of this computer, their login ended or not
+        if (kind === "forget" && request.method === "POST") {
+            const { client } = schema
+                .object({ client: schema.identifier("client") })
+                .parse(await request.json());
+            const signedOut = principal.client.reference(Scope.universe.id, client);
+            await this.device.forget({
+                ...(await this.device.row(loginId.data)),
+                client: signedOut,
+            });
+
+            return Response.json({});
+        }
+        const login = await this.device.signedIn(loginId.data);
 
         // answer the person's account or package token for this computer's programs
         if (kind === "token") {
@@ -335,19 +400,16 @@ export class ComputerServer {
         else if (kind === "proof") {
             return Response.json({ proof: await login.prove() });
         }
-        // forget the person signed out by a program of this computer
-        else if (kind === "forget" && request.method === "POST") {
-            const { client } = schema
-                .object({ client: schema.identifier("client") })
-                .parse(await request.json());
-            const signedOut = principal.client.reference(Scope.universe.id, client);
-            await this.device.forget({ ...login.row, client: signedOut });
-
-            return Response.json({});
-        }
         // forward anything else to its target
         else {
-            return this.device.forward(await this.session(loginId.data), request, target);
+            const { client } = login.row;
+            const clientId = accountObject.client.identifier(client.id);
+            const revocation = await this.device.credential.revocation(clientId);
+            const signals = [request.signal, ...(revocation === undefined ? [] : [revocation])];
+            const signal = AbortSignal.any(signals);
+            const session = await this.session(loginId.data);
+
+            return this.device.forward(session, new Request(request, { signal }), target);
         }
     }
 

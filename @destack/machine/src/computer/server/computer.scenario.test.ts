@@ -18,10 +18,10 @@ import { Identifier, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
 import observabilityPackage from "@destack/observability/package";
 import { ObjectCollection } from "@destack/object/client";
-import { expect, refusal, test } from "@destack/test";
+import { expect, type Refusal, refusal, test } from "@destack/test";
 import { checkout } from "../checkout/index.ts";
 import { Authenticator } from "../device/authentication/index.ts";
-import { SESSIONS } from "@destack/account/native";
+import { CLIENT_KEYS, ClientKey, currentLogin, type Login } from "@destack/account/native";
 import installationPackage from "@destack/installation/package";
 import machinePackage from "../../package.ts";
 import { ComputerServer } from "./computer.ts";
@@ -36,6 +36,84 @@ import * as scenarios from "../../scenario/home.ts";
 
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../../tests/fixture/start/", import.meta.url));
+
+/** The ways an account ends a login. */
+const LOGIN_ENDS = ["client", "consent", "suspend", "delete"] as const;
+
+/** How long a change at the universe takes to a computer: 2 s, far above one page. */
+const ARRIVAL_MILLISECONDS = 2000;
+
+/** How long a computer stays without a network: ten minutes, ten tokens. */
+const OFFLINE_MILLISECONDS = 10 * TOKEN_LIFETIME_MILLISECONDS;
+
+/** The refusal of a proof for an ended login. */
+const SIGNED_OUT: Refusal = [
+    "UNAUTHORIZED",
+    "SIGN_IN_UNAUTHENTICATED",
+    "authentication required: signed out",
+];
+
+/** The reason of a lost connection in a world without a machine for the region. */
+const UNSERVED = "CONNECTION_UNAVAILABLE";
+
+/** End a login in the account of the world's owner. */
+async function endLogin(
+    world: TestWorld,
+    row: Login["row"],
+    end: (typeof LOGIN_ENDS)[number],
+): Promise<void> {
+    const { owner, universe } = world;
+    const account = owner.client(accountPackage);
+    const scope = owner.id;
+
+    // revoke the login's client
+    if (end === "client") {
+        await account.client.revoke({
+            scope,
+            id: accountObject.client.identifier(row.client.id),
+        });
+    }
+    // revoke the consent that the login's refresh token rests on
+    else if (end === "consent") {
+        const consent = await account.oauthConsent.findFirst({
+            scope,
+            where: { clientId: row.client.id },
+        });
+        await account.oauthConsent.revoke({
+            userId: scope,
+            id: present(consent, "the consent").id,
+        });
+    }
+    // suspend the person as an operator
+    else if (end === "suspend") {
+        const operator = await universe.elevate(await universe.operator());
+        await operator.client(accountPackage).user.suspend({ id: scope });
+    }
+    // delete the person
+    else {
+        const elevated = await universe.elevate(owner);
+        await elevated.client(accountPackage).user.delete({ id: scope });
+    }
+}
+
+/** Prove a login's client to its computer with the stored key, "done" once accepted. */
+async function proved(computer: TestComputer, row: Login["row"]): Promise<Refusal> {
+    const keychain = present(computer.keychains.get(CLIENT_KEYS), "the keychain of client keys");
+    const keys = new ClientKey(keychain, computer.environment);
+    const proof = await keys.prove(accountObject.client.identifier(row.client.id));
+    const request = new Request("http://127.0.0.1/status", {
+        headers: { authorization: `Bearer ${proof}` },
+    });
+
+    return refusal(computer.computer.authenticator.authenticate(request, machinePackage.id));
+}
+
+/** Take the reasons of the failures a computer's world captured, each once. */
+function reasonsOf(computer: TestComputer): string[] {
+    const reasons = computer.takeRefusals().map((refused) => refused[1]);
+
+    return [...new Set(reasons)];
+}
 
 /** Connect to the stack package of a space at its machine as a person signed in on a computer. */
 async function stackOf(
@@ -210,9 +288,9 @@ test("authenticate owner calls", async () => {
         await asked({ origin: "http://127.0.0.1:3000" }),
     ];
 
-    // sign the owner in, then forget every stored session
+    // sign the owner in, then cut the computer off from the account
     const signedIn = await computer.signIn(OWNER_EMAIL);
-    computer.keychain(SESSIONS).secrets.clear();
+    computer.world.simulation.network.isolate(computer.node);
     const registration = schema.identifier("client").parse(signedIn.client.id);
     const proof = await device.credential.prove(await device.signedIn(signedIn.id));
 
@@ -224,13 +302,15 @@ test("authenticate owner calls", async () => {
     const { verifiedAt } = present(authentication, "the person's authentication").credential;
     const owner = principal.user.reference(Scope.universe.id, computer.world.owner.id);
 
-    // accept the owner's direct call alone, and the person's client by its proof, reading no session
+    // accept the owner's direct call alone, and the person's client by its proof, asking no account
     const refused = [
         "UNAUTHORIZED",
         "ORIGIN_UNAUTHENTICATED",
         "authentication required: the credential is not accepted from this origin",
     ];
-    expect({ owner: [local, remote, browser], client: authentication }).toEqual({
+    const { revocation, ...client } = present(authentication, "the person's authentication");
+    expect({ owner: [local, remote, browser], client, isRevoked: revocation?.aborted }).toEqual({
+        isRevoked: false,
         owner: ["done", refused, refused],
         // the person, contained in this computer's device
         client: {
@@ -706,5 +786,220 @@ test("consent to work for the machine's operators", async () => {
         stranger: `work in space '${elsewhere}' is forbidden: user '${stranger.scope}/${stranger.id}' cannot operate machine '${machine.id}'`,
         served: "allowed",
         captured: [],
+    });
+});
+
+test("end a login that the account ended", async () => {
+    // sign the owner in on an enrolled computer, then end their login in the account in every way
+    const outcomes: Record<string, unknown> = {};
+    for (const end of LOGIN_ENDS) {
+        const computer = await TestComputer.open();
+        const row = await computer.signIn(OWNER_EMAIL);
+        await computer.enroll(row, computer.world.owner.account);
+        const before = await proved(computer, row);
+        await endLogin(computer.world, row, end);
+
+        // wait for the end to arrive
+        await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
+        outcomes[end] = {
+            before,
+            after: await proved(computer, row),
+            login: (await computer.computer.device.login())?.id,
+            captured: reasonsOf(computer),
+        };
+    }
+
+    // refuse the computer's own proof of every ended login
+    const ended = { before: "done", after: SIGNED_OUT, login: undefined, captured: [] };
+    expect(outcomes).toEqual({ client: ended, consent: ended, suspend: ended, delete: ended });
+});
+
+test("sign a deleted computer's people out", async () => {
+    // enroll the owner's computer, then delete it in the account
+    const computer = await TestComputer.open();
+    const { owner } = computer.world;
+    const row = await computer.signIn(OWNER_EMAIL);
+    await computer.enroll(row, owner.account);
+    const before = await proved(computer, row);
+    await owner.client(accountPackage).machine.delete({
+        accountId: owner.account,
+        id: computer.machine.id,
+    });
+    await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
+
+    expect({
+        before,
+        after: await proved(computer, row),
+        login: await computer.computer.device.login(),
+        captured: reasonsOf(computer),
+    }).toEqual({ before: "done", after: SIGNED_OUT, login: undefined, captured: [] });
+});
+
+test("end the replicas of an ended login", async () => {
+    // follow the home's installations at their own computer as the owner
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { owner, simulation } = world;
+    const row = present(await home.device.login(), "the owner's login");
+    const session = await home.device.session(row.id);
+    const space = `@${owner.handle}`;
+    await using stack = new AsyncDisposableStack();
+    const replica = await home.device.open(session, { space }, { installation }, stack);
+    const watched = replica.installation.findMany({}).watch(new AbortController().signal);
+    const listed = await simulation.wait(watched.next());
+    const followed = present(listed.done === true ? undefined : listed.value[0], "an installation");
+
+    // label an installation from another computer, before and after the login ends
+    const laptop = await TestComputer.open({ world });
+    const signedIn = await laptop.signIn(OWNER_EMAIL);
+    await laptop.enroll(signedIn, owner.account);
+    const service = await stackOf(laptop, signedIn.id, owner.home);
+    const label = async (step: string) => {
+        await service.installation.update({
+            scope: owner.home,
+            id: followed.id,
+            labels: { step },
+        });
+        await simulation.sleep(ARRIVAL_MILLISECONDS);
+    };
+    const read = () => replica.installation.findFirst({ where: { id: followed.id } });
+    await label("before");
+    const before = (await read())?.labels;
+    await endLogin(world, row, "client");
+    await simulation.sleep(ARRIVAL_MILLISECONDS);
+    await label("after");
+    const after = await refusal(read());
+    world.telemetry.take();
+
+    // refuse the replica's reads at the end of the login
+    expect({ before, after }).toEqual({
+        before: { step: "before" },
+        after: [
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the login ended",
+        ],
+    });
+});
+
+test("end a login while the computer is off", async () => {
+    // stop the owner's computer, then revoke its client or delete the computer in the account
+    const outcomes: Record<string, unknown> = {};
+    for (const end of ["client", "computer"] as const) {
+        const computer = await TestComputer.open();
+        const { owner, simulation } = computer.world;
+        const row = await computer.signIn(OWNER_EMAIL);
+        await computer.enroll(row, owner.account);
+        const { id } = computer.machine;
+        await computer.close();
+        await (end === "client"
+            ? endLogin(computer.world, row, end)
+            : owner.client(accountPackage).machine.delete({ accountId: owner.account, id }));
+
+        // start the computer again, which receives the revocation or the refusal of its key
+        const restarted = await computer.restart();
+        await simulation.sleep(ARRIVAL_MILLISECONDS);
+        outcomes[end] = {
+            after: await proved(restarted, row),
+            login: (await restarted.computer.device.login())?.id,
+        };
+        restarted.takeRefusals();
+    }
+
+    const ended = { after: SIGNED_OUT, login: undefined };
+    expect(outcomes).toEqual({ client: ended, computer: ended });
+});
+
+test("keep the logins of a disabled computer", async () => {
+    // enroll the owner's computer, then disable it in the account past its token
+    const computer = await TestComputer.open();
+    const { owner, simulation } = computer.world;
+    const row = await computer.signIn(OWNER_EMAIL);
+    await computer.enroll(row, owner.account);
+    await owner.client(accountPackage).machine.disable({
+        accountId: owner.account,
+        id: computer.machine.id,
+    });
+    await simulation.sleep(OFFLINE_MILLISECONDS);
+
+    // expect the login to stand while the universe refuses the computer's key
+    const after = await proved(computer, row);
+    const login = await computer.computer.device.login();
+    computer.takeRefusals();
+    expect({ after, login: login?.id }).toEqual({ after: "done", login: row.id });
+});
+
+test("end a login once the network returns", async () => {
+    // cut the owner's computer off, then revoke its client in the account
+    const computer = await TestComputer.open();
+    const { network } = computer.world.simulation;
+    const row = await computer.signIn(OWNER_EMAIL);
+    await computer.enroll(row, computer.world.owner.account);
+    network.isolate(computer.node);
+    await endLogin(computer.world, row, "client");
+    await computer.world.simulation.sleep(OFFLINE_MILLISECONDS);
+    const offline = await proved(computer, row);
+
+    // connect it again, which resumes the follow
+    network.rejoin(computer.node);
+    await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
+
+    expect({
+        offline,
+        after: await proved(computer, row),
+        captured: reasonsOf(computer),
+    }).toEqual({ offline: "done", after: SIGNED_OUT, captured: [UNSERVED] });
+});
+
+test("sign out of a login the account ended", async () => {
+    // revoke the client of a computer that is not enrolled, which does not learn of it
+    const computer = await TestComputer.open();
+    const { device } = computer.computer;
+    const row = await computer.signIn(OWNER_EMAIL);
+    await endLogin(computer.world, row, "client");
+    const before = await device.login();
+
+    // sign out with the token still cached, and with a refused one
+    await device.signOut(row);
+    const cached = await (await device.local()).login.findMany();
+    const again = await computer.signIn(OWNER_EMAIL);
+    await endLogin(computer.world, again, "client");
+    await computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    await device.signOut(again);
+
+    expect({
+        before: before?.id,
+        cached,
+        refused: await (await device.local()).login.findMany(),
+    }).toEqual({ before: row.id, cached: [], refused: [] });
+});
+
+test("sign in again after a login ended", async () => {
+    // end the login that the owner chose, in the account
+    const computer = await TestComputer.open();
+    const { device } = computer.computer;
+    const row = await computer.signIn(OWNER_EMAIL);
+    await computer.enroll(row, computer.world.owner.account);
+    await device.set(currentLogin, row.id);
+    await endLogin(computer.world, row, "client");
+    await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
+    const ended = [await device.login(), await proved(computer, row)];
+
+    // sign them in again on a new client
+    const again = await computer.signIn(OWNER_EMAIL);
+    await computer.world.simulation.sleep(2 * TOKEN_LIFETIME_MILLISECONDS);
+
+    expect({
+        ended,
+        isSame: again.id === row.id,
+        after: await proved(computer, again),
+        login: (await device.login())?.id,
+        captured: reasonsOf(computer),
+    }).toEqual({
+        ended: [undefined, SIGNED_OUT],
+        isSame: true,
+        after: "done",
+        login: row.id,
+        captured: [UNSERVED],
     });
 });

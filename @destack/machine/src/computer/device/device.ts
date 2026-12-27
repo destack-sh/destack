@@ -280,6 +280,7 @@ export class ComputerDevice<
                         keys: new ClientKey(keychain(CLIENT_KEYS), environment),
                         logins: local,
                         environment,
+                        machine: () => opened.#machine(),
                         client: ComputerDevice.#registration(environment),
                     }),
                 { ...file, local },
@@ -347,6 +348,16 @@ export class ComputerDevice<
         const opened = file ?? (await ComputerDevice.#file(options.home, environment));
 
         return new ComputerDevice(options, opened, credential);
+    }
+
+    /** Read the machine that recorded its process in the device's database. */
+    async #machine(): Promise<Identifier<"machine">> {
+        const [recorded] = await this.database
+            .select({ id: computer.table.machineId })
+            .from(computer.table)
+            .where(eq(computer.table.scope, this.id));
+
+        return schema.identifier("machine").parse(present(recorded, "the machine's record").id);
     }
 
     /** Describe the client a sign-in here registers, with its system when Client Hints list it. */
@@ -655,17 +666,33 @@ export class ComputerDevice<
         );
     }
 
-    /** Sign a person out on this computer, revoking this computer's client and their session. */
-    async signOut(login: Login): Promise<void> {
-        // revoke the client the person's sign-in registered, which ends its sessions there
-        const { default: accountPackage } = await import("@destack/account/package");
-        await login.session.client(accountPackage).client.revoke({
-            scope: schema.identifier("user").parse(login.row.subject.id),
-            id: schema.identifier("client").parse(login.row.client.id),
-        });
+    /** Sign a person out on this computer, whether or not their login ended elsewhere before. */
+    async signOut(row: Login["row"]): Promise<void> {
+        // revoke the client of a login that has not ended
+        if (row.status === "authenticated") {
+            await this.#revoke(await this.signedIn(row.id));
+        }
 
         // forget the person here
-        await this.forget(login.row);
+        await this.forget(row);
+    }
+
+    /** Revoke the client of a login, which ends its sessions, unless it was revoked elsewhere. */
+    async #revoke(login: Login): Promise<void> {
+        const { default: accountPackage } = await import("@destack/account/package");
+        const accounts = login.session.client(accountPackage);
+        try {
+            await accounts.client.revoke({
+                scope: schema.identifier("user").parse(login.row.subject.id),
+                id: schema.identifier("client").parse(login.row.client.id),
+            });
+        } catch (error) {
+            // take a revoked client and its refused token as the end asked for
+            const { reason } = Failure.of(error);
+            if (reason !== "CREDENTIAL_BLOCKED" && reason !== "SESSION_UNAUTHENTICATED") {
+                throw error;
+            }
+        }
     }
 
     /** Forget a person here: their login setting, discoveries, session and login. */
@@ -707,8 +734,15 @@ export class ComputerDevice<
         return this.issuer.regions();
     }
 
-    /** Read the person this computer acts as. */
+    /** Read the login of the person this computer acts as, absent once it ended. */
     async login(): Promise<Login["row"] | undefined> {
+        const row = await this.person();
+
+        return row?.status === "authenticated" ? row : undefined;
+    }
+
+    /** Read the login of the person this computer acts as, one that ended included. */
+    async person(): Promise<Login["row"] | undefined> {
         // read signed-in logins and the login setting directly from the device database
         const [signedIn, values] = await Promise.all([
             this.database
@@ -733,18 +767,19 @@ export class ComputerDevice<
         );
     }
 
-    /** Pick the person this computer acts as among those signed in, as the login setting says. */
+    /** Pick the login this computer acts as by its setting, else one that has not ended. */
     choose(
-        signedIn: readonly Login["row"][],
+        logins: readonly Login["row"][],
         values: readonly SelectRecord<typeof deviceSetting.table>[],
     ): Login["row"] | undefined {
         // resolve the login setting from this device's values
         const chosen = currentLogin.resolve({ scope: this.id }, [], [this.id], values).value;
-        const [first, other] = signedIn;
+        const active = logins.filter((item) => item.status === "authenticated");
+        const [first, other] = active;
 
-        // take the signed-in person the setting names
+        // take the person the setting names
         if (chosen !== null) {
-            const found = signedIn.find((item) => item.id === chosen);
+            const found = logins.find((item) => item.id === chosen);
             if (found === undefined) {
                 throw MachineError.of(
                     "LOGIN_BLOCKED",
@@ -761,9 +796,9 @@ export class ComputerDevice<
                 "cannot pick a person: several people are signed in, so choose one with the login setting",
             );
         }
-        // take the one person signed in, none without one
+        // take the one person signed in, else a login that ended
         else {
-            return first;
+            return first ?? logins[0];
         }
     }
 
@@ -920,7 +955,7 @@ export class ComputerDevice<
     /** Read a signed-in person's login, acting through the session in the keychain. */
     async signedIn(loginId: Identifier<"login">): Promise<Login> {
         return new Login(
-            await this.#login(loginId),
+            await this.row(loginId),
             this.credential,
             this.#fetch,
             this.environment,
@@ -1385,8 +1420,8 @@ export class ComputerDevice<
         await this.database[Symbol.asyncDispose]();
     }
 
-    /** Read a signed-in person's login, refusing one signed out. */
-    async #login(loginId: Identifier<"login">): Promise<Login["row"]> {
+    /** Read a login's row, one that ended included, refusing one signed out. */
+    async row(loginId: Identifier<"login">): Promise<Login["row"]> {
         const [signedIn] = await this.database
             .select()
             .from(native.login.table)

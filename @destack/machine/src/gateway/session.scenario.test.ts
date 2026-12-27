@@ -291,7 +291,7 @@ test("load a revoked session's page as a visitor", async () => {
     const before = await load();
 
     // sign out at the universe
-    await device.signOut(await device.signedIn(opened.login));
+    await device.signOut(await device.row(opened.login));
     await opened.computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
     const after = await load();
     const [delay, target] = header(after, "refresh").split("; url=");

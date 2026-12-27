@@ -39,7 +39,7 @@ export class Authenticator {
     /** The owner's credential, published in the endpoint file. */
     readonly token: string;
     /** The device's credential, which verifies a signed-in person's own client. */
-    readonly #credential: Pick<NativeClient, "verify">;
+    readonly #credential: Pick<NativeClient, "verify" | "revocation">;
     /** The device whose logins name the people signed in here. */
     readonly #device: { readonly id: string; readonly database: DatabaseConnection };
     /** This machine as a principal. */
@@ -59,7 +59,7 @@ export class Authenticator {
         device: {
             readonly id: string;
             readonly database: DatabaseConnection;
-            readonly credential: Pick<NativeClient, "verify">;
+            readonly credential: Pick<NativeClient, "verify" | "revocation">;
         },
         machine: Pick<Machine, "verify" | "requirePeerActive" | "space">,
         environment: Pick<Environment, "clock" | "random" | "crypto">,
@@ -138,6 +138,7 @@ export class Authenticator {
             );
         }
         const clientId = schema.identifier("client").parse(await this.#credential.verify(token));
+        const revocation = await this.#credential.revocation(clientId);
         const person = await this.#person(clientId);
 
         // act as the person inside the device, bound to the partition the call targets
@@ -154,6 +155,7 @@ export class Authenticator {
                 verifiedAt: now,
                 expiresAt: now + TOKEN_LIFETIME_MILLISECONDS,
             },
+            ...(revocation === undefined ? {} : { revocation }),
         };
     }
 
@@ -213,7 +215,14 @@ export class Authenticator {
             await this.#machine.requirePeerActive(verified, request.signal);
         }
 
-        return verified;
+        // refuse a client revoked here, and end the calls of one revoked later
+        const client = schema.identifier("client").safeParse(credential.client);
+        const revocation = client.success
+            ? await this.#credential.revocation(client.data)
+            : undefined;
+        revocation?.throwIfAborted();
+
+        return revocation === undefined ? verified : { ...verified, revocation };
     }
 
     /** Authorize a call to the machine's own packages, their own procedures to the owner alone. */

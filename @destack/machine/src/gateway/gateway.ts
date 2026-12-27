@@ -871,7 +871,12 @@ export class Gateway {
         // forward a plain request with its caller, an upgrade without one
         const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
         const forwarded = isUpgrade ? undefined : caller.authentication;
-        const answer = await runtime.fetch(instanceId, path, request, forwarded, caller.partition);
+        const revocation = forwarded?.revocation;
+        const sent =
+            revocation === undefined
+                ? request
+                : new Request(request, { signal: AbortSignal.any([request.signal, revocation]) });
+        const answer = await runtime.fetch(instanceId, path, sent, forwarded, caller.partition);
 
         // pass on an answer accepting no socket
         if (!answer.headers.has(SOCKET_HEADER)) {

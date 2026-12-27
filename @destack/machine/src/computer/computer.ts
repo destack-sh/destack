@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
 import type { Toolchain } from "@destack/package/toolchain";
 import { distribution } from "@destack/update/object";
-import { MachineRole } from "@destack/account/object";
+import { client, MachineRole } from "@destack/account/object";
 import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
@@ -213,8 +213,8 @@ export class Computer implements AsyncDisposable {
             // index the machine's build store beside its objects
             tables: LOCAL_BUILD_STORE_TABLES,
         }),
-        // replicate the universe's directory, placed jobs and installations selecting checkouts
-        replicated: [job.table, installation.table, ...Machine.replicated],
+        // replicate the directory, people's clients, placed jobs and installations selecting checkouts
+        replicated: [client.table, job.table, installation.table, ...Machine.replicated],
     });
 
     /** The machine serving its spaces while enrolled. */
