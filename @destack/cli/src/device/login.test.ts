@@ -19,17 +19,29 @@ function environment(variables: Readonly<Record<string, string>> = {}) {
 test("ask region and name", async () => {
     // answer each question in turn, recording it
     const asked: string[] = [];
-    const prompt = answering(asked, "eu", "Bea");
+    const prompt = answering(asked, "us", "Bea");
 
-    // sign Bea up by her handle
-    const signUp = await new SignInPrompt({ handle: "bea" }, prompt, environment()).signUp(regions);
+    // sign Bea up by her handle in one of two regions
+    const signUp = await new SignInPrompt({ handle: "bea" }, prompt, environment()).signUp(
+        async () => [...(await regions()), { code: "us", name: "America" }],
+    );
 
     // take the time zone and locale this terminal runs in
     const { timeZone, locale } = environment();
     expect({ signUp, asked }).toEqual({
-        signUp: { name: "Bea", handle: "bea", regionId: "eu", timeZone, locale },
-        asked: ["Region: eu (Europe)", "Name"],
+        signUp: { name: "Bea", handle: "bea", regionId: "us", timeZone, locale },
+        asked: ["Region: eu (Europe), us (America)", "Name"],
     });
+});
+
+test("take the only region", async () => {
+    // answer each question in turn, recording it
+    const asked: string[] = [];
+    const prompt = answering(asked, "Bea");
+
+    // sign Bea up by her handle
+    const signUp = await new SignInPrompt({ handle: "bea" }, prompt, environment()).signUp(regions);
+    expect({ regionId: signUp?.regionId, asked }).toEqual({ regionId: "eu", asked: ["Name"] });
 });
 
 test("refuse invalid sign-ups", async () => {

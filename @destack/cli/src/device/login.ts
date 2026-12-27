@@ -109,11 +109,17 @@ export class SignInPrompt {
         return { name, handle, regionId, timeZone, locale };
     }
 
-    /** Ask for one of the regions, by its code where no person answers with keys. */
+    /** Take the only region, else ask for one, by its code where no person answers with keys. */
     async #region(
         regions: readonly Pick<Region, "code" | "name">[],
         listed: string,
     ): Promise<string> {
+        // take the only one
+        const [only, ...others] = regions;
+        if (only !== undefined && others.length === 0) {
+            return only.code;
+        }
+
         // offer each by its name and code
         const choices = regions.map(({ code, name }) => ({
             value: code,
