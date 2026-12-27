@@ -842,3 +842,16 @@ test("read brackets in time that grows with their number", () => {
 
     expect(outlineOf(Markdown.parse(text))).toEqual([paragraph({ text })]);
 });
+
+test("roundtrip prices beside formulas", () => {
+    const blocks = Markdown.parse("From $5 and $6, with $a+b$ for $7");
+
+    expect(outlineOf(blocks)).toEqual([
+        paragraph(
+            { text: "From $5 and $6, with " },
+            { node: { type: "math", value: "a+b" } },
+            { text: " for $7" },
+        ),
+    ]);
+    expect(Markdown.stringify(blocks)).toBe("From \\$5 and \\$6, with $a+b$ for \\$7");
+});

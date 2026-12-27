@@ -179,14 +179,25 @@ function parseInlineMath(context: InlineContext, next: number, position: number)
     // close at the first closing dollar sign, skipping escaped characters
     for (let at = position + 1; at < context.end; at += 1) {
         const character = context.char(at);
+        // skip an escaped character
         if (character === BACKSLASH) {
             at += 1;
-        } else if (
+        }
+        // end the formula
+        else if (
             character === DOLLAR &&
             !isSpace(context.char(at - 1)) &&
             !isDigit(context.char(at + 1))
         ) {
             return context.addElement(context.elt("InlineMath", position, at + 1));
+        }
+        // skip a price such as `$5 and $6`
+        else if (
+            character === DOLLAR &&
+            isSpace(context.char(at - 1)) &&
+            !isSpace(context.char(at + 1))
+        ) {
+            return -1;
         }
     }
 
