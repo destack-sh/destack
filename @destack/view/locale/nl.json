@@ -48,6 +48,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Zijbalken openen op de grootte die je hebt ingesteld."
         },
+        "16jmhjmipit31": {
+            "source": "This app cannot open its data",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Deze app kan de gegevens niet openen"
+        },
         "18sz0n3ogbc40": {
             "source": "Regular",
             "context": "option",
@@ -350,6 +356,11 @@
             "source": "You cannot create {$objects} here.",
             "locations": ["src/page/action.ts"],
             "translation": "Je kunt hier geen {$objects} maken."
+        },
+        "3a8ohpjcstu2c": {
+            "source": "The new version does not fit the data in this space. The data stays as it was.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "De nieuwe versie past niet bij de gegevens in deze ruimte. De gegevens blijven zoals ze waren."
         },
         "3buvqbckmz6q1": {
             "source": "Reduced stops animations.",

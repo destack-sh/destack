@@ -23,6 +23,7 @@ export type ViewState =
     | "ungranted"
     | "outdated"
     | "unsupported"
+    | "incompatible"
     | "failed";
 
 /** A refusal for a missing view grant, read for the installation it names. */
@@ -71,6 +72,10 @@ const STATES: Readonly<
     unsupported: {
         title: t.context("title")`This app needs an update`,
         description: t`The app was made for an older version of Destack.`,
+    },
+    incompatible: {
+        title: t.context("title")`This app cannot open its data`,
+        description: t`The new version does not fit the data in this space. The data stays as it was.`,
     },
     failed: {
         title: t.context("title")`Something went wrong`,
@@ -204,6 +209,10 @@ export const ViewState = {
             failure.reason === "BUNDLE_UNSUPPORTED"
         ) {
             return "unsupported";
+        }
+        // the app's new release cannot change the space's data
+        else if (failure.reason === "MIGRATION_BLOCKED") {
+            return "incompatible";
         }
         // an unavailable service names when to retry
         else if (failure.code === "SERVICE_UNAVAILABLE" && failure.retryAfter !== undefined) {

@@ -48,6 +48,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Las barras laterales se abren con el tamaño que elegiste."
         },
+        "16jmhjmipit31": {
+            "source": "This app cannot open its data",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Esta app no puede abrir sus datos"
+        },
         "18sz0n3ogbc40": {
             "source": "Regular",
             "context": "option",
@@ -350,6 +356,11 @@
             "source": "You cannot create {$objects} here.",
             "locations": ["src/page/action.ts"],
             "translation": "Aquí no puedes crear {$objects}."
+        },
+        "3a8ohpjcstu2c": {
+            "source": "The new version does not fit the data in this space. The data stays as it was.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "La nueva versión no es compatible con los datos de este espacio. Los datos siguen como estaban."
         },
         "3buvqbckmz6q1": {
             "source": "Reduced stops animations.",

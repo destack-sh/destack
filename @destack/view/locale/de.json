@@ -48,6 +48,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Seitenleisten öffnen sich in der Größe, die du festgelegt hast."
         },
+        "16jmhjmipit31": {
+            "source": "This app cannot open its data",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Diese App kann ihre Daten nicht öffnen"
+        },
         "18sz0n3ogbc40": {
             "source": "Regular",
             "context": "option",
@@ -350,6 +356,11 @@
             "source": "You cannot create {$objects} here.",
             "locations": ["src/page/action.ts"],
             "translation": "Du kannst hier keine {$objects} erstellen."
+        },
+        "3a8ohpjcstu2c": {
+            "source": "The new version does not fit the data in this space. The data stays as it was.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Die neue Version passt nicht zu den Daten in diesem Space. Die Daten bleiben, wie sie waren."
         },
         "3buvqbckmz6q1": {
             "source": "Reduced stops animations.",
