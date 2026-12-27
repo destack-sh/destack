@@ -18,6 +18,9 @@ const RUNTIME_FILES: ReadonlySet<string> = new Set([
     "@stylexswc/rs-compiler",
 ]);
 
+/** The directories a package has in a checkout alone: its dependencies and its tests' output. */
+const CHECKOUT_DIRECTORIES: ReadonlySet<string> = new Set(["node_modules", ".destack"]);
+
 /** The variable that names the native library rolldown loads. */
 const ROLLDOWN_VARIABLE = "process.env.NAPI_RS_NATIVE_LIBRARY_PATH";
 
@@ -326,12 +329,12 @@ async function releasePackage(
     await files.writeTextFile(path, JSON.stringify({ ...manifest, version }));
 }
 
-/** Copy a directory's files, following links, without node_modules. */
+/** Copy a directory's files, following links, without what a checkout installs or writes. */
 async function copyTree(source: string, destination: string, files: FileSystem): Promise<void> {
     // create the directory and list its entries
     await files.mkdir(destination, { recursive: true });
     const entries = await files.readDirectory(source);
-    const copied = entries.filter((entry) => basename(entry.name) !== "node_modules");
+    const copied = entries.filter((entry) => !CHECKOUT_DIRECTORIES.has(basename(entry.name)));
 
     // copy each entry
     for (const entry of copied) {
