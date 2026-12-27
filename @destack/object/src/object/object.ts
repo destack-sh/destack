@@ -90,6 +90,7 @@ import {
     Identifier,
     type JsonObject,
     type TimeScale,
+    type MergePatch,
     JsonValue,
     canonicalize,
     mapValues,
@@ -7876,6 +7877,19 @@ export type PatchedFieldName<Fields extends Readonly<Record<string, Field>>> = {
             : never
         : never;
 }[keyof Fields & string];
+
+/** The patch of a field's value: a kind's members for a variant, a merge patch for JSON. */
+export type FieldPatch<Fields extends Readonly<Record<string, Field>>, Name, Value> =
+    Name extends PatchedFieldName<Fields>
+        ? Fields[Name] extends Field<infer Configuration>
+            ? [Configuration["value"]] extends [never]
+                ? KindPatch<NonNullable<Value>> | Extract<Value, null>
+                : MergePatch<NonNullable<Value>> | Extract<Value, null>
+            : never
+        : Value;
+
+/** The patch of a variant's value: that of any one of its kinds. */
+type KindPatch<Value> = Value extends unknown ? MergePatch<Value> : never;
 
 /** The values of the rollup fields: a count always, another measure absent without objects. */
 export type RollupValues<Fields extends Readonly<Record<string, Field>>> = {

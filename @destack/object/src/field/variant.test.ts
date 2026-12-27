@@ -483,3 +483,22 @@ test("take a nested variant's patch of another kind", () => {
 
     expect(parsed.success ? "taken" : parsed.error.issues).toEqual("taken");
 });
+
+test("diff a variant by its members, and another kind whole", () => {
+    // draw a path that ends free, one that ends on a note, and a box
+    const { form } = shape.fields;
+    const free = { kind: "path", points: [1, 2], end: { kind: "free", point: { x: 5, y: 5 } } };
+    const moved = { ...free, end: { kind: "free", point: { x: 5, y: 9 } } };
+    const bound = { ...free, end: { kind: "bound", note: "note-1", anchor: { x: 0, y: 1 } } };
+    const box = { kind: "box", geo: "ellipse" };
+    const changes = [moved, bound, box].map((after) => ({ after, patch: form.diff(free, after) }));
+
+    // patch the moved point alone, and rebuild each form from its patch
+    expect({
+        patches: changes.map(({ patch }) => patch),
+        rebuilt: changes.map(({ patch }) => form.merge(free, patch)),
+    }).toEqual({
+        patches: [{ end: { point: { y: 9 } } }, { end: bound.end }, box],
+        rebuilt: [moved, bound, box],
+    });
+});

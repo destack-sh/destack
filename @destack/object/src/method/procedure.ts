@@ -9,14 +9,7 @@ import {
     type TableCondition,
 } from "@destack/db";
 import { ObjectReference, Scope, RequestId } from "@destack/sync";
-import {
-    type Identifier,
-    type JsonValue,
-    mapValues,
-    type MergePatch,
-    present,
-    schema,
-} from "@destack/schema";
+import { type Identifier, type JsonValue, mapValues, present, schema } from "@destack/schema";
 import { PackageVersion } from "@destack/package";
 import { ROLLUP_SCALAR } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
@@ -31,7 +24,7 @@ import type {
     ObjectType,
     SensitiveField,
     RollupValues,
-    PatchedFieldName,
+    FieldPatch,
     TextFieldName,
     UpdateField,
     CreateField,
@@ -723,9 +716,7 @@ export type ColumnFields<
         schema.Schema<
             JsonOf<Exclude<Row[Key], undefined>>,
             IsPartial extends true
-                ? Key extends PatchedFieldName<Object["fields"]>
-                    ? MergePatch<Accepted<JsonOf<Exclude<Row[Key], undefined>>>>
-                    : Accepted<JsonOf<Exclude<Row[Key], undefined>>>
+                ? FieldPatch<Object["fields"], Key, Accepted<JsonOf<Exclude<Row[Key], undefined>>>>
                 : Accepted<JsonOf<Exclude<Row[Key], undefined>>>
         >
     >;

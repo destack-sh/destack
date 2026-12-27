@@ -432,7 +432,7 @@ export const Property = {
 
         return {
             properties: PropertyValues.parse(
-                MergePatch.apply(Property.defaults(properties), given),
+                MergePatch.apply(PropertyValues, Property.defaults(properties), given),
             ),
         };
     },

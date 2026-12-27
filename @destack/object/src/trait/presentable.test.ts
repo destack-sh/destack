@@ -69,7 +69,7 @@ const board = defineObject(
     },
     (method) => ({
         create: method.create({ fields: ["name", "icon", "color", "cover"] }),
-        update: method.update({ fields: ["cover"] }),
+        update: method.update({ fields: ["icon", "cover"] }),
     }),
 );
 
@@ -170,6 +170,23 @@ function declare(definition: Record<string, unknown>) {
             }),
         );
 }
+
+test("replace an icon by one of another kind", async () => {
+    // create a board with an emoji, and give it an icon of the set
+    const world = testSimulation().environment("test");
+    const { store } = await openBoards(world);
+    const caller = userContext(users.frank, spaceId, { environment: world }).access();
+    const mutate = async (call: ReturnType<typeof board.call>) =>
+        await store.mutate(caller, { id: RequestId.create(world), calls: [call] });
+    const [created] = await mutate(
+        board.call("create", { spaceId, name: "Roadmap", icon: { emoji: "🗺️" } }),
+    );
+    const id = schema.looseObject({ id: schema.string() }).parse(created).id;
+    const [updated] = await mutate(board.call("update", { spaceId, id, icon: { icon: "flag" } }));
+
+    // find the icon alone
+    expect(schema.jsonObject().parse(updated)["icon"]).toEqual({ icon: "flag" });
+});
 
 test("patch a cover in", async () => {
     // create a board and an image

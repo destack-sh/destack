@@ -102,7 +102,7 @@ test("end on an unknown field that the schema itself adds", () => {
 function rewritten(validator: schema.Schema<JsonValue>, stored: JsonValue, changed: JsonValue) {
     const read = skipUnknown(validator, stored);
 
-    return MergePatch.apply(stored, MergePatch.diff(read, changed));
+    return MergePatch.apply(validator, stored, MergePatch.diff(validator, read, changed));
 }
 
 test("keep skipped fields in merged objects and lose them in arrays", () => {

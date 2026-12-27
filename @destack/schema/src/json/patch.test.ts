@@ -4,11 +4,17 @@ import { JsonValue } from "./json.ts";
 import { MergePatch } from "./patch.ts";
 import { toJsonSchema } from "./schema.ts";
 
+/** The seed the drawn schemas come from. */
+const GENERATOR_SEED = 20_261_227;
+
 /** A branch of a tree. */
 interface Branch {
     /** The branches below it. */
     readonly children: readonly Branch[];
 }
+
+/** Any JSON that merges at each level the examples have, a scalar or an array in its place too. */
+const NESTED = z.record(z.string(), z.record(z.string(), z.record(z.string(), z.json())));
 
 /** RFC 7396's Appendix A examples, keys written out: the original, the patch and the result. */
 const EXAMPLES: readonly (readonly [JsonValue, JsonValue, JsonValue])[] = [
@@ -34,7 +40,7 @@ const EXAMPLES: readonly (readonly [JsonValue, JsonValue, JsonValue])[] = [
 ];
 
 test("apply the RFC's merge patches", () => {
-    expect(EXAMPLES.map(([target, patch]) => MergePatch.apply(target, patch))).toEqual(
+    expect(EXAMPLES.map(([target, patch]) => MergePatch.apply(NESTED, target, patch))).toEqual(
         EXAMPLES.map(([, , result]) => result),
     );
 });
@@ -42,7 +48,7 @@ test("apply the RFC's merge patches", () => {
 test("take patches of an object schema, null removing a member", () => {
     // patch a record of numbers and an object with a required member
     const record = MergePatch.schema(z.record(z.string(), z.number()));
-    const object = MergePatch.schema(z.strictObject({ title: z.string(), size: z.number() }));
+    const box = MergePatch.schema(z.strictObject({ title: z.string(), size: z.number() }));
 
     // take partial patches and removals, refuse wrong values, and patch no scalar schema
     expect({
@@ -50,7 +56,7 @@ test("take patches of an object schema, null removing a member", () => {
             (patch) => record?.safeParse(patch).success,
         ),
         object: [{ size: 2 }, { title: null }, { other: 1 }, { size: "x" }].map(
-            (patch) => object?.safeParse(patch).success,
+            (patch) => box?.safeParse(patch).success,
         ),
         scalar: MergePatch.schema(z.string()),
     }).toEqual({
@@ -87,22 +93,38 @@ test("describe two fields patching one recursive schema together", () => {
     });
 });
 
-test("take patches of a union of objects, one turning into another", () => {
-    // patch a tree whose node is a leaf or a split of nodes
+test("replace a union's value whole", () => {
+    // patch an icon that is an emoji or a file, and a tree whose node is a leaf or a split of nodes
+    const icon = z.strictObject({
+        icon: z.union([
+            z.strictObject({ emoji: z.string() }),
+            z.strictObject({ file: z.string() }),
+        ]),
+    });
     type Node = { kind: "leaf"; id: string } | { kind: "split"; children: Node[] };
     const leaf = z.strictObject({ kind: z.literal("leaf"), id: z.string() });
     const node: z.ZodType<Node> = z.lazy(() =>
         z.union([leaf, z.strictObject({ kind: z.literal("split"), children: z.array(node) })]),
     );
-    const tree = MergePatch.schema(z.strictObject({ root: node.exactOptional() }));
+    const tree = z.strictObject({ root: node.exactOptional() });
 
-    // take a leaf turned into a split and a renamed leaf, refuse a member of neither
-    const split = { kind: "split", children: [{ kind: "leaf", id: "a" }], id: null };
-    expect(
-        [{ root: split }, { root: { id: "b" } }, { root: { other: 1 } }].map(
-            (patch) => tree?.safeParse(patch).success,
+    // turn a leaf into a split, and refuse a part of a leaf
+    const split: { root: Node } = {
+        root: { kind: "split", children: [{ kind: "leaf", id: "a" }] },
+    };
+    expect({
+        icon: MergePatch.apply(icon, { icon: { emoji: "🗺️" } }, { icon: { file: "map.png" } }),
+        tree: MergePatch.apply(tree, { root: { kind: "leaf", id: "a" } }, split),
+        diff: MergePatch.diff(tree, { root: { kind: "leaf", id: "a" } }, split),
+        taken: [split, { root: null }, { root: { id: "b" } }].map(
+            (patch) => MergePatch.schema(tree)?.safeParse(patch).success,
         ),
-    ).toEqual([true, true, false]);
+    }).toEqual({
+        icon: { icon: { file: "map.png" } },
+        tree: split,
+        diff: split,
+        taken: [true, true, false],
+    });
 });
 
 test("replace a discriminated union's value whole", () => {
@@ -138,26 +160,61 @@ test("replace an atomic object whole", () => {
     ).toEqual([true, true, false]);
 });
 
-test("diff a value into the patch that rebuilds it", () => {
-    // turn a leaf into a split: drop its keys, take the shared kind's change, and leave the rest
-    const before: JsonValue = { root: { kind: "leaf", id: "a", items: [1] }, active: "a" };
-    const after: JsonValue = { root: { kind: "split", children: [], sizes: [] }, active: "a" };
-    const patch = MergePatch.diff(before, after);
+test("diff an example's value into the patch that rebuilds it", () => {
+    const examples = EXAMPLES.filter(([, , result]) => !hasNull(result));
 
-    // check each RFC example's diff rebuilds its result, the leaf into split one included
-    const rebuilt = EXAMPLES.filter(([, , result]) => !hasNull(result)).map(
-        ([original, , result]) => MergePatch.apply(original, MergePatch.diff(original, result)),
-    );
+    expect(
+        examples.map(([original, , result]) =>
+            MergePatch.apply(
+                NESTED,
+                original,
+                MergePatch.diff<JsonValue>(NESTED, original, result),
+            ),
+        ),
+    ).toEqual(examples.map(([, , result]) => result));
+});
 
-    expect({ patch, applied: MergePatch.apply(before, patch), rebuilt }).toEqual({
-        patch: { root: { kind: "split", id: null, items: null, children: [], sizes: [] } },
-        applied: after,
-        rebuilt: EXAMPLES.filter(([, , result]) => !hasNull(result)).map(([, , result]) => result),
-    });
+test("rebuild any value of any schema from its diff", () => {
+    // draw schemas, and two values of each
+    const random = seeded(GENERATOR_SEED);
+    const wrong = Array.from({ length: 2000 }, () => {
+        const { schema, value } = drawn(random, 4);
+        const [before, after] = [value(), value()];
+        const patch = MergePatch.diff(schema, before, after);
+
+        // require a patch its schema takes, which rebuilds the value
+        const applied = MergePatch.apply(schema, before, patch);
+        const isRight =
+            JsonValue.equals(applied, after) &&
+            schema.safeParse(applied).success &&
+            (MergePatch.schema(schema) ?? schema).safeParse(patch).success;
+
+        return isRight ? [] : [{ before, after, patch, applied }];
+    }).flat();
+
+    expect(wrong).toEqual([]);
+});
+
+test("miss only required members after any patch of any value", () => {
+    // draw a value and the patch between two others of its schema
+    const random = seeded(GENERATOR_SEED + 1);
+    const wrong = Array.from({ length: 2000 }, () => {
+        const { schema, value } = drawn(random, 4);
+        const [target, patch] = [value(), MergePatch.diff(schema, value(), value())];
+
+        // find the issues of a member that is there
+        const applied = MergePatch.apply(schema, target, patch);
+        const issues = schema.safeParse(applied).error?.issues ?? [];
+        const isRight = issues.every(({ path }) => at(applied, path) === undefined);
+
+        return isRight ? [] : [{ target, patch, applied }];
+    }).flat();
+
+    expect(wrong).toEqual([]);
 });
 
 test("refuse to diff a null into an object", () => {
-    expect(() => MergePatch.diff({ alpha: "b" }, { alpha: null })).toThrow(
+    expect(() => MergePatch.diff<JsonValue>(NESTED, { alpha: "b" }, { alpha: null })).toThrow(
         new TypeError("a merge patch cannot set 'alpha' to null"),
     );
 });
@@ -171,4 +228,110 @@ function hasNull(value: JsonValue): boolean {
           : [];
 
     return values.some((each) => each === null || hasNull(each));
+}
+
+/** Read the value at a path, absent where the path ends early. */
+function at(value: JsonValue, path: readonly PropertyKey[]): JsonValue | undefined {
+    return path.reduce<JsonValue | undefined>((found, key) => {
+        if (found === undefined || (!JsonValue.isArray(found) && !JsonValue.isObject(found))) {
+            return undefined;
+        } else {
+            return JsonValue.isArray(found) ? found[Number(key)] : found[String(key)];
+        }
+    }, value);
+}
+
+/** A drawn schema, and how to draw its values. */
+interface Drawn {
+    /** The schema. */
+    readonly schema: z.ZodType<JsonValue>;
+    /** Draw a value of the schema. */
+    readonly value: () => JsonValue;
+}
+
+/** Draw a schema of up to some levels. */
+function drawn(random: () => number, levels: number): Drawn {
+    // draw a number, alone at the last level
+    const kind = levels === 0 ? 0 : Math.floor(random() * 7);
+    if (kind === 0) {
+        return { schema: z.number(), value: () => Math.floor(random() * 3) };
+    }
+    // draw an array
+    else if (kind === 1) {
+        const each = drawn(random, levels - 1);
+
+        return {
+            schema: z.array(each.schema),
+            value: () => Array.from({ length: Math.floor(random() * 3) }, () => each.value()),
+        };
+    }
+    // draw a record of a few keys
+    else if (kind === 2) {
+        const each = drawn(random, levels - 1);
+
+        return {
+            schema: z.record(z.string(), each.schema),
+            value: () =>
+                Object.fromEntries(
+                    ["a", "b", "c"]
+                        .filter(() => random() < 0.5)
+                        .map((key): [string, JsonValue] => [key, each.value()]),
+                ),
+        };
+    }
+    // draw a plain union of two objects
+    else if (kind === 3) {
+        const options = [objectOf(random, levels, "left"), objectOf(random, levels, "right")];
+
+        return {
+            schema: z.union(options.map((option) => option.schema)),
+            value: () =>
+                (options[Math.floor(random() * options.length)] ?? options[0])?.value() ?? 0,
+        };
+    }
+    // draw an object behind a lazy schema
+    else if (kind === 4) {
+        const { schema, value } = objectOf(random, levels, "lazy");
+
+        return { schema: z.lazy(() => schema), value };
+    }
+    // draw an object that patches replace whole
+    else if (kind === 5) {
+        const { schema, value } = objectOf(random, levels, "atomic");
+
+        return { schema: schema.meta({ atomic: true }), value };
+    }
+    // draw an object
+    else {
+        return objectOf(random, levels, "object");
+    }
+}
+
+/** Draw an object of a kind, one member required and one optional. */
+function objectOf(random: () => number, levels: number, kind: string): Drawn {
+    const [first, second] = [drawn(random, levels - 1), drawn(random, levels - 1)];
+
+    return {
+        schema: z.strictObject({
+            kind: z.literal(kind),
+            first: first.schema,
+            second: second.schema.exactOptional(),
+        }),
+        value: () => ({
+            kind,
+            first: first.value(),
+            ...(random() < 0.5 ? { second: second.value() } : {}),
+        }),
+    };
+}
+
+/** Draw numbers in [0, 1) from a seed, as a 32-bit linear congruential generator does. */
+function seeded(seed: number): () => number {
+    let state = seed >>> 0;
+
+    return () => {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+
+        return state / 2 ** 32;
+    };
 }

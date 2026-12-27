@@ -6,45 +6,48 @@ import { JsonValue } from "./json.ts";
 /** The patch of each schema a build reached, which recursive schemas return to. */
 type Patches = Map<z.core.$ZodType, z.ZodType>;
 
-/** JSON Merge Patch (RFC 7396): a change to a JSON value where objects merge and null removes. */
-export type MergePatch<Value> = Value extends readonly unknown[]
-    ? Value
-    : Value extends object
-      ? { readonly [Key in keyof Value]?: MergePatch<Value[Key]> | null }
-      : Value;
+/** A schema whose values a patch merges into. */
+type Merged = z.core.$ZodObject | z.core.$ZodRecord;
 
-/** JSON Merge Patch (RFC 7396): a change to a JSON value where objects merge and null removes. */
+/** Whether a type is a union of several. */
+type IsUnion<Union, Whole = Union> = Union extends unknown
+    ? [Whole] extends [Union]
+        ? false
+        : true
+    : never;
+
+/**
+ * JSON Merge Patch (RFC 7396): a change to a JSON value.
+ *
+ * Objects and records merge, null removes a key, and any other value replaces, a union's included.
+ */
+export type MergePatch<Value> =
+    true extends IsUnion<Value>
+        ? Value
+        : Value extends readonly unknown[]
+          ? Value
+          : Value extends object
+            ? { readonly [Key in keyof Value]?: MergePatch<Exclude<Value[Key], undefined>> | null }
+            : Value;
+
+/** JSON Merge Patch (RFC 7396): a change to a JSON value, merged as the value's schema says. */
 export const MergePatch = {
-    /** Apply a patch to a value: objects merge key by key, null removes a key, others replace. */
-    apply(target: JsonValue, patch: JsonValue): JsonValue {
-        // replace with anything but an object
-        if (!JsonValue.isObject(patch)) {
-            return patch;
-        }
-
-        // merge each key into the target's object, or into an empty one
-        const merged: Record<string, JsonValue> = Object.fromEntries(
-            JsonValue.isObject(target) ? JsonValue.entries(target) : [],
-        );
-        for (const [key, value] of JsonValue.entries(patch)) {
-            // remove a key set to null, and merge any other value into the key's
-            if (value === null) {
-                delete merged[key];
-            } else {
-                merged[key] = MergePatch.apply(merged[key] ?? null, value);
-            }
-        }
-
-        return merged;
+    /** Apply a patch to a value of a schema, replacing each value that is no object or record. */
+    apply(of: z.ZodType, target: JsonValue, patch: JsonValue): JsonValue {
+        return applyTo(of, target, patch);
     },
 
-    /** Build the patch that turns one value into another, refusing a null inside an object. */
-    diff<Value extends JsonValue>(before: Value, after: Value): MergePatch<Value> {
+    /** Build the patch that turns one value into another, refusing a null in a merged object. */
+    diff<Value>(
+        of: z.ZodType<Value>,
+        before: Value & JsonValue,
+        after: Value & JsonValue,
+    ): MergePatch<Value> {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the patch of a value is shaped as MergePatch of its type
-        return diffOf(before, after) as MergePatch<Value>;
+        return diffOf(of, before, after) as MergePatch<Value>;
     },
 
-    /** Build the schema of an object's or a record's patches, none for a schema of other values. */
+    /** Build the schema of a schema's patches, none for values a patch replaces whole. */
     schema(of: z.ZodType): z.ZodType<JsonValue> | undefined {
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the patch of a JSON field's schema takes JSON
         return patchOf(of, new Map()) as z.ZodType<JsonValue> | undefined;
@@ -69,59 +72,66 @@ function patchOf(definition: z.core.$ZodType, patches: Patches): z.ZodType | und
         z.lazy(() => present(patch, "a recursive schema's patch")),
     );
 
-    // patch a record's values, a union's objects as one object, or an object's members
+    // patch a record's values, or an object's members, closed where the object is
     if (target instanceof z.core.$ZodRecord) {
         const { keyType, valueType } = target._zod.def;
-        patch = z.partialRecord(keyType, member(valueType, patches).unwrap());
-    } else if (target instanceof z.core.$ZodUnion) {
-        patch = objectPatch(target._zod.def.options.map(resolved), patches);
+        patch = z.partialRecord(keyType, member(valueType, patches));
     } else {
-        patch = objectPatch([target], patches);
+        const { shape, catchall } = target._zod.def;
+        const members = mapValues(shape, (each: z.core.$ZodType) =>
+            member(each, patches).exactOptional(),
+        );
+        patch =
+            catchall === undefined
+                ? z.object(members)
+                : catchall instanceof z.core.$ZodNever
+                  ? z.strictObject(members)
+                  : z.object(members).catchall(member(catchall, patches));
     }
 
     return patch;
 }
 
-/** Build the patch of one object with the members of each object, closed if each is. */
-function objectPatch(objects: readonly z.core.$ZodType[], patches: Patches): z.ZodType {
-    // gather each member's schemas across the objects
-    const members = new Map<string, z.core.$ZodType[]>();
-    for (const object of objects) {
-        const { shape } = objectOf(object)._zod.def;
-        for (const [name, each] of Object.entries<z.core.$ZodType>(shape)) {
-            members.set(name, [...(members.get(name) ?? []), each]);
+/** Build the patch of an object's or a record's member: null to remove it, else its value's. */
+function member(definition: z.core.$ZodType, patches: Patches): z.ZodUnion {
+    const value = unwrapped(definition);
+
+    return z.union([patchOf(value, patches) ?? value, z.null()]);
+}
+
+/** Read the schema of an object's or a record's member, none for an unknown one. */
+function memberOf(definition: Merged, key: string): z.core.$ZodType | undefined {
+    const { def } = definition._zod;
+
+    return def.type === "record" ? def.valueType : (def.shape[key] ?? def.catchall);
+}
+
+/** Apply a patch to a value of a schema, absent for a value no schema describes. */
+function applyTo(
+    definition: z.core.$ZodType | undefined,
+    target: JsonValue,
+    patch: JsonValue,
+): JsonValue {
+    // replace a value that is one, and anything by other than an object
+    const merged = definition === undefined ? undefined : resolved(unwrapped(definition));
+    if (merged === undefined || !isMerged(merged) || !JsonValue.isObject(patch)) {
+        return patch;
+    }
+
+    // merge each key into the target's object, or into an empty one
+    const values: Record<string, JsonValue> = Object.fromEntries(
+        JsonValue.isObject(target) ? JsonValue.entries(target) : [],
+    );
+    for (const [key, value] of JsonValue.entries(patch)) {
+        // remove a key set to null, and merge any other value into the key's
+        if (value === null) {
+            delete values[key];
+        } else {
+            values[key] = applyTo(memberOf(merged, key), values[key] ?? null, value);
         }
     }
 
-    // take a member of one object, else any of its schemas
-    const shape = mapValues(Object.fromEntries(members), (each: z.core.$ZodType[]) => {
-        const [only] = each;
-        const schema =
-            each.length === 1 && only !== undefined ? only : z.union(each.map(unwrapped));
-
-        return member(schema, patches);
-    });
-    // close it where each object is, and take other members where an object does
-    const catchalls = objects.map((object) => objectOf(object)._zod.def.catchall);
-    const isClosed = catchalls.every((catchall) => catchall instanceof z.core.$ZodNever);
-    const open = catchalls.find(
-        (catchall) => catchall !== undefined && !(catchall instanceof z.core.$ZodNever),
-    );
-
-    return isClosed
-        ? z.strictObject(shape)
-        : open === undefined
-          ? z.object(shape)
-          : z.object(shape).catchall(member(open, patches).unwrap());
-}
-
-/** Build a member's patch: absent to leave it, null to remove it, its patch or a whole value. */
-function member(definition: z.core.$ZodType, patches: Patches): z.ZodExactOptional<z.ZodType> {
-    // patch an object member, and replace any other whole
-    const inner = unwrapped(definition);
-    const value = patchOf(inner, patches) ?? inner;
-
-    return z.union([value, z.null()]).exactOptional();
+    return values;
 }
 
 /** Read the schema a lazy schema builds. */
@@ -138,44 +148,31 @@ function unwrapped(definition: z.core.$ZodType): z.core.$ZodType {
         : definition;
 }
 
-/** Report whether patches merge into a schema's values: objects, records, plain object unions. */
-function isMerged(definition: z.core.$ZodType): boolean {
-    // replace an atomic value whole
-    if (z.globalRegistry.get(definition)?.["atomic"] === true) {
-        return false;
-    }
-
+/** Report whether patches merge into a schema's values: objects and records, except atomic ones. */
+function isMerged(definition: z.core.$ZodType): definition is Merged {
     return (
-        definition instanceof z.core.$ZodObject ||
-        definition instanceof z.core.$ZodRecord ||
-        (definition instanceof z.core.$ZodUnion &&
-            !(definition instanceof z.core.$ZodDiscriminatedUnion) &&
-            definition._zod.def.options.every(
-                (option) => resolved(option) instanceof z.core.$ZodObject,
-            ))
+        (definition instanceof z.core.$ZodObject || definition instanceof z.core.$ZodRecord) &&
+        z.globalRegistry.get(definition)?.["atomic"] !== true
     );
 }
 
-/** Read a schema as an object, which a merged union's options all are. */
-function objectOf(definition: z.core.$ZodType): z.core.$ZodObject {
-    if (!(definition instanceof z.core.$ZodObject)) {
-        throw new TypeError("a merged union's option is not an object");
-    }
-
-    return definition;
-}
-
-/** Build the patch that turns one JSON value into another. */
-function diffOf(before: JsonValue, after: JsonValue): JsonValue {
-    // replace anything but an object turning into an object
-    if (!JsonValue.isObject(before) || !JsonValue.isObject(after)) {
+/** Build the patch that turns one value of a schema into another. */
+function diffOf(
+    definition: z.core.$ZodType | undefined,
+    before: JsonValue,
+    after: JsonValue,
+): JsonValue {
+    // replace a value that is one, and anything by other than an object
+    const merged = definition === undefined ? undefined : resolved(unwrapped(definition));
+    if (merged === undefined || !isMerged(merged) || !JsonValue.isObject(after)) {
         return after;
     }
 
     // remove the keys that go, and patch the keys that change
     const patch: Record<string, JsonValue> = {};
-    for (const key of Object.keys(before)) {
-        if (!(key in after)) {
+    const was = JsonValue.isObject(before) ? before : {};
+    for (const [key] of JsonValue.entries(was)) {
+        if (after[key] === undefined) {
             patch[key] = null;
         }
     }
@@ -184,11 +181,9 @@ function diffOf(before: JsonValue, after: JsonValue): JsonValue {
         if (value === null) {
             throw new TypeError(`a merge patch cannot set '${key}' to null`);
         }
-        const was = before[key];
-        if (was === undefined) {
-            patch[key] = value;
-        } else if (JSON.stringify(was) !== JSON.stringify(value)) {
-            patch[key] = diffOf(was, value);
+        const old = was[key];
+        if (old === undefined || !JsonValue.equals(old, value)) {
+            patch[key] = diffOf(memberOf(merged, key), old ?? null, value);
         }
     }
 

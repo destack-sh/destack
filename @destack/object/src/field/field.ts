@@ -352,7 +352,9 @@ export type FieldSource =
       }
     | {
           readonly builder: "json";
-          readonly arguments: readonly [schema.Schema] | readonly [schema.Schema, JsonOptions];
+          readonly arguments:
+              | readonly [schema.Schema<JsonValue>]
+              | readonly [schema.Schema<JsonValue>, JsonOptions];
       }
     | { readonly builder: "file"; readonly arguments: readonly [ObjectFileLimits] }
     | {
@@ -1059,7 +1061,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly referenced: string | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
-    /** The schema of the field's merge patches once built, null for a field of no JSON object. */
+    /** The schema of the field's merge patches once built, null for values writes replace whole. */
     #patch: schema.Schema<JsonValue> | null | undefined;
     /** The field's choices as plain data once read, null for a field without choices. */
     #choices: readonly FieldChoice[] | null | undefined;
@@ -1459,36 +1461,29 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.#patch ?? undefined;
     }
 
-    /** Apply a merge patch to a stored value by member, replacing a variant of another kind. */
+    /**
+     * Apply a merge patch to a stored value by member, replacing a variant of another kind.
+     *
+     * A variant of the same kind merges, as each member is a column and the stored kind is known.
+     * A union in a JSON field is one value, which a patch replaces whole.
+     */
     merge(stored: JsonValue, patch: JsonValue): JsonValue {
         // merge a JSON object by its patch
         const { source } = this;
         if (source.builder === "json") {
-            return MergePatch.apply(stored, patch);
+            return MergePatch.apply(source.arguments[0], stored, patch);
         }
         // replace a value without members whole
-        else if (
-            (source.builder !== "struct" && source.builder !== "variant") ||
-            !JsonValue.isObject(stored) ||
-            !JsonValue.isObject(patch)
-        ) {
+        else if (!JsonValue.isObject(stored) || !JsonValue.isObject(patch)) {
             return patch;
         }
 
-        // read the stored kind's members, none for a patch of another kind
-        const kind = patch[VARIANT_TAG] ?? stored[VARIANT_TAG];
-        const members =
-            source.builder === "struct"
-                ? source.arguments[0]
-                : typeof kind === "string" && kind === stored[VARIANT_TAG]
-                  ? source.arguments[0][kind]?.members
-                  : undefined;
-
         // start another kind from the given members
+        const members = this.#membersOf(stored, patch);
         if (members === undefined) {
-            return Object.fromEntries(
-                JsonValue.entries(patch).filter(([, value]) => value !== null),
-            );
+            return source.builder === "variant"
+                ? Object.fromEntries(JsonValue.entries(patch).filter(([, value]) => value !== null))
+                : patch;
         }
 
         // merge each given member
@@ -1504,6 +1499,54 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         }
 
         return merged;
+    }
+
+    /** Build the merge patch that turns a stored value into another. */
+    diff(before: JsonValue, after: JsonValue): JsonValue {
+        // compare a JSON object by its schema
+        const { source } = this;
+        if (source.builder === "json") {
+            return MergePatch.diff(source.arguments[0], before, after);
+        }
+
+        // write a value without members and another kind whole
+        const isObject = JsonValue.isObject(before) && JsonValue.isObject(after);
+        const members = isObject ? this.#membersOf(before, after) : undefined;
+        if (!isObject || members === undefined) {
+            return after;
+        }
+
+        // remove the members that go, and patch those that change
+        const removed = JsonValue.entries(before)
+            .filter(([name]) => after[name] === undefined)
+            .map(([name]): [string, JsonValue] => [name, null]);
+        const changed = JsonValue.entries(after)
+            .filter(([name, value]) => !JsonValue.equals(before[name], value))
+            .map(([name, value]): [string, JsonValue] => [
+                name,
+                members[name]?.diff(before[name] ?? null, value) ?? value,
+            ]);
+
+        return Object.fromEntries([...removed, ...changed]);
+    }
+
+    /** Read the members two values share, none for two kinds and for a value without members. */
+    #membersOf(stored: JsonObject, value: JsonObject): FieldMembers | undefined {
+        // take a struct's members
+        const { source } = this;
+        if (source.builder === "struct") {
+            return source.arguments[0];
+        }
+        // take the kind's members where both are of it
+        else if (source.builder === "variant") {
+            const kind = value[VARIANT_TAG] ?? stored[VARIANT_TAG];
+
+            return typeof kind === "string" && kind === stored[VARIANT_TAG]
+                ? source.arguments[0][kind]?.members
+                : undefined;
+        } else {
+            return undefined;
+        }
     }
 
     /** List the issues of a JSON value the field does not take, at a path. */

@@ -16,7 +16,7 @@ import {
     type ValuesOf,
     type ValueType,
 } from "@destack/object";
-import { type JsonObject, JsonValue, MergePatch, present, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { HUES, SwatchName } from "@destack/style";
@@ -544,8 +544,7 @@ function ObjectPropertyInput(
         return { ...input.type, members };
     });
 
-    // write a patched field as a diff, any other field whole
-    const isMerged = (): boolean => properties.object.fields[properties.name]?.patch !== undefined;
+    // write a change
     const { clock } = useEnvironment();
     const set = (value: JsonValue | undefined) => {
         // give each object that takes another kind of period the days it had
@@ -568,16 +567,13 @@ function ObjectPropertyInput(
             return;
         }
 
-        // write the value over every object, another kind of a variant whole
+        // write what changed of the value over every object
         const before = shared().value;
-        const { type: taken } = properties.input;
-        const isKind =
-            taken.kind !== "variant" ||
-            JsonValue.object(before ?? {})[taken.tag] === JsonValue.object(value ?? {})[taken.tag];
+        const field = object.fields[name];
         const written =
-            value === undefined || before === undefined || !isMerged() || !isKind
+            value === undefined || before === undefined || field === undefined
                 ? (value ?? null)
-                : MergePatch.diff(before, value);
+                : field.diff(before, value);
 
         return actions.start(properties.object.setter(properties.name), element() ?? null, {
             [properties.name]: written,

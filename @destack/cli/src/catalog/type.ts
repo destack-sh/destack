@@ -323,7 +323,11 @@ export class DiscoveryType {
         const saved = rows.find((row) => row["title"] === title);
         if (saved !== undefined) {
             const id = present(saved["id"], "a saved layout's id");
-            const change = MergePatch.diff(Layout.stored.parse(saved["layout"]), stored);
+            const change = MergePatch.diff(
+                Layout.stored,
+                Layout.stored.parse(saved["layout"]),
+                stored,
+            );
             await remote.run(layout, "update", { id, title, layout: change });
 
             return;

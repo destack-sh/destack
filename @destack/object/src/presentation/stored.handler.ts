@@ -12,6 +12,7 @@ export default defineHandler(layout, {
             // check the stored layout as the update patches it
             const { target, input } = call;
             const patched = MergePatch.apply(
+                Layout.stored,
                 JsonValue.of(target.layout),
                 JsonValue.of(input.layout ?? {}),
             );

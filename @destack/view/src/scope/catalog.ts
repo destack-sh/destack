@@ -233,7 +233,11 @@ export class LayoutCatalog {
                 : this.#client.layout.update({
                       id: row.id,
                       title,
-                      layout: MergePatch.diff(Layout.stored.parse(row.layout), shown),
+                      layout: MergePatch.diff(
+                          Layout.stored,
+                          Layout.stored.parse(row.layout),
+                          shown,
+                      ),
                   });
 
         // drop the person's own, answered once the home took both
