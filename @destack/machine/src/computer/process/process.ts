@@ -424,7 +424,14 @@ export class MachineProcess {
 
             return value === undefined ? [] : [[name, value] as const];
         });
-        const variables = { DESTACK_DIRECTORY: this.directory, ...Object.fromEntries(passed) };
+        const variables = {
+            DESTACK_DIRECTORY: this.directory,
+            // run source at the version of its caller
+            ...(program === undefined
+                ? {}
+                : { DESTACK_VERSION: import.meta.destack.package.version }),
+            ...Object.fromEntries(passed),
+        };
         const runArguments =
             program === undefined
                 ? Release.arguments("machine")

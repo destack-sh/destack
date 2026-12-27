@@ -112,7 +112,10 @@ test("replace in a home made at start", async () => {
         child = process.spawn([process.executable, "run", READY], {
             isDetached: true,
             stdin: "ignore",
-            variables: { DESTACK_DIRECTORY: directory },
+            variables: {
+                DESTACK_DIRECTORY: directory,
+                DESTACK_VERSION: import.meta.destack.package.version,
+            },
         });
 
         return undefined;
@@ -272,7 +275,10 @@ test("replace once a launching client lets the startup lock go", async () => {
                 child = process.spawn([process.executable, "run", READY], {
                     isDetached: true,
                     stdin: "ignore",
-                    variables: { DESTACK_DIRECTORY: directory },
+                    variables: {
+                        DESTACK_DIRECTORY: directory,
+                        DESTACK_VERSION: import.meta.destack.package.version,
+                    },
                 });
 
                 return undefined;
