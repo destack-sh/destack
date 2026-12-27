@@ -9,7 +9,7 @@ import { TestObjectStore } from "@destack/object/test";
 import { PackageId } from "@destack/package";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { Provider } from "./provider.ts";
+import { type LoanAccount, Provider } from "./provider.ts";
 
 /** The person who lends an account. */
 const ADA = principal.user.reference(
@@ -43,6 +43,12 @@ const CALENDAR = "installation-01996ab0-0000-7000-8000-0000000000aa";
 
 /** Another app of the space. */
 const TIDY = "installation-01996ab0-0000-7000-8000-0000000000ab";
+
+/** The account, by the provider's identifier. */
+const ACCOUNT: LoanAccount = { subject: "1", title: "ada@example.org" };
+
+/** An earlier loan of the account, which ended. */
+const ENDED = "loan-01996ab0-0000-7000-8000-000000000440";
 
 /** The lease of the account. */
 const LEASE = {
@@ -120,7 +126,7 @@ test("lease an account for its person, app and bridge only", async () => {
                 }),
                 object: installation.reference(scope, BRIDGE),
                 scopes: ["mail"],
-                title: "ada@example.org",
+                ...ACCOUNT,
                 checkedAt: now,
             }),
         );
@@ -128,14 +134,20 @@ test("lease an account for its person, app and bridge only", async () => {
 
     // lease it with each change
     const borrower = AccessContext.of(Caller.of(app(BRIDGE)), now);
-    const lease = async (caller: Caller, packageId = MAIL) =>
+    const lease = async (
+        caller: Caller,
+        packageId = MAIL,
+        from: string = id,
+        known: LoanAccount | null = null,
+    ) =>
         await refusal(
             Provider.lease(
-                loan.reference(scope, id),
+                loan.reference(scope, from),
                 {
                     personId: caller.subject.id,
                     allows: (each: ObjectReference) => Provider.isFrom(caller, each),
                     collection: { packageId, name: "message" },
+                    known,
                 },
                 {
                     query: (call) => store.query(borrower, call),
@@ -151,6 +163,11 @@ test("lease an account for its person, app and bridge only", async () => {
         through: await lease({ ...Caller.of(ADA), actors: [app(CALENDAR), app(TIDY)] }),
         bob: await lease(Caller.onBehalfOf(BOB, app(CALENDAR))),
         files: await lease(Caller.onBehalfOf(ADA, app(CALENDAR)), FILES),
+        // go on with it after the end of an earlier loan of the same account
+        again: await lease(Caller.of(ADA), MAIL, ENDED, { ...ACCOUNT, title: "Ada" }),
+        other: await lease(Caller.of(ADA), MAIL, ENDED, { ...ACCOUNT, subject: "2" }),
+        unread: await lease(Caller.of(ADA), MAIL, ENDED),
+        stranger: await lease(Caller.of(BOB), MAIL, ENDED, ACCOUNT),
     }).toEqual({
         calendar: "done",
         person: "done",
@@ -159,5 +176,9 @@ test("lease an account for its person, app and bridge only", async () => {
         through: problem("Unauthorized"),
         bob: problem("Forbidden"),
         files: problem("Forbidden"),
+        again: "done",
+        other: problem("Unauthorized"),
+        unread: problem("Unauthorized"),
+        stranger: problem("Unauthorized"),
     });
 });

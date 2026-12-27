@@ -1,11 +1,11 @@
 import { Caller, principal } from "@destack/access";
 import { Account } from "@destack/account/object";
-import { loan } from "@destack/connection/object";
+import { type Loan, loan } from "@destack/connection/object";
 import type { Snapshot } from "@destack/db/database";
 import type { Clock, Crypto, Network, Telemetry } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type Installation, installation } from "@destack/installation/object";
-import { type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
+import { type FindResult, type MethodCall, type MethodCallOf, RequestBody } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
@@ -74,6 +74,9 @@ interface InstallationReader {
     /** The space. */
     readonly scope: string;
 }
+
+/** Who a lent account is. */
+export type LoanAccount = Pick<Loan, "subject" | "title">;
 
 /** A provider, opened for one address. */
 export class Provider {
@@ -464,6 +467,8 @@ export class Provider {
             readonly allows: (app: ObjectReference) => boolean;
             /** The collection. */
             readonly collection: DeclarationReference;
+            /** The account that a source reads, null before its first lease. */
+            readonly known: LoanAccount | null;
         },
         context: {
             /** Query as the installation that borrows the account. */
@@ -471,14 +476,26 @@ export class Provider {
             /** Read rows of the space. */
             readonly read: Snapshot["read"];
         },
-    ): Promise<{ readonly account: SourceAccount; readonly title: string }> {
-        // read the loan
+    ): Promise<{
+        readonly account: SourceAccount;
+        /** Who the account is. */
+        readonly lent: LoanAccount;
+        /** The loan, another one once the person connected the account again. */
+        readonly loan: ObjectReference;
+    }> {
+        // read the loan, else the one that the person made for the same account since
         const { query, read } = context;
         const target = { scope: reference.scope, id: loan.identifier(reference.id) };
-        const lent = await query(loan.call("get", target)).catch((error: unknown) => {
-            throw Failure.of(error).code === "NOT_FOUND"
-                ? unavailable("Unauthorized", error)
-                : error;
+        const lent = await query(loan.call("get", target)).catch(async (error: unknown) => {
+            if (Failure.of(error).code !== "NOT_FOUND") {
+                throw error;
+            }
+            const again = await Provider.#lentAgain(reference.scope, options, context);
+            if (again === undefined) {
+                throw unavailable("Unauthorized", error);
+            }
+
+            return again;
         });
 
         // refuse loans of other people or bridges
@@ -496,6 +513,49 @@ export class Provider {
             throw unavailable("Unauthorized");
         }
 
-        return { account: await SourceAccount.lease(reference, query), title: lent.title };
+        // lease it
+        const found = loan.reference(lent.scope, lent.id);
+
+        return {
+            account: await SourceAccount.lease(found, query),
+            lent: { subject: lent.subject, title: lent.title },
+            loan: found,
+        };
+    }
+
+    /** Report whether two are one account, by the provider's identifier, else by the title. */
+    static isSame(one: LoanAccount, other: LoanAccount): boolean {
+        return one.subject === null && other.subject === null
+            ? one.title === other.title
+            : one.subject === other.subject;
+    }
+
+    /** Find the newest loan of the same account for the same person, app and bridge. */
+    static async #lentAgain(
+        home: string,
+        { personId, allows, collection, known }: Parameters<typeof Provider.lease>[1],
+        { query, read }: Parameters<typeof Provider.lease>[2],
+    ): Promise<FindResult<typeof loan, typeof loan> | undefined> {
+        // skip a source that never read its account
+        if (known === null) {
+            return undefined;
+        }
+
+        // list the loans in the person's home, and the installations of the bridge
+        const { items } = await query(loan.call("list", { scope: home }));
+        const where = { packageId: collection.packageId };
+        const bridges = await read(installation.table).findMany({ where });
+        const ids = new Set<string>(bridges.map(({ id }) => id));
+
+        // take the newest of the same account
+        return items
+            .filter(
+                (each) =>
+                    Provider.isSame(known, each) &&
+                    each.person.id === personId &&
+                    ids.has(each.object.id) &&
+                    allows(each.installation),
+            )
+            .toSorted((one, other) => other.createdAt - one.createdAt)[0];
     }
 }

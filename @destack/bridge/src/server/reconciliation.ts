@@ -1,4 +1,5 @@
 import { AccessContext, Grant, type Manager, principal } from "@destack/access";
+import { loan } from "@destack/connection/object";
 import { and, eq, inArray, isNotNull, type Row, Table } from "@destack/db";
 import type { Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
@@ -80,6 +81,8 @@ type SourceFields = Partial<
         | "isCreatable"
         | "refusals"
         | "title"
+        | "subject"
+        | "loan"
         | "provider"
         | "readAt"
         | "dueAt"
@@ -795,26 +798,31 @@ export class SourceReconciliation {
         const caller = this.store.as(source, this.now);
         const read: Snapshot["read"] = (table) => this.store.database.snapshot().read(table);
         const app = await Provider.app({ read, scope: this.row.scope }, this.row.definition);
-        const { account, title } = await this.#environment.lease(
+        const { subject, title } = this.row;
+        const known = title === null ? null : { subject, title };
+        const leased = await this.#environment.lease(
             lent,
             {
                 personId: delegator.id,
                 allows: (each) => app !== undefined && Subject.same(each, app),
                 collection,
+                known,
             },
             { query: (call) => this.store.query(caller, call), read },
         );
 
-        // store the account's name
-        if (this.row.title === null) {
-            await this.#observe(undefined, { title });
-        }
         // refuse another account
-        else if (this.row.title !== title) {
+        if (known !== null && !Provider.isSame(known, leased.lent)) {
             throw unavailable("Unauthorized");
         }
 
-        return new Provider(this.#environment, collection, address, account, declaration);
+        // store who the account is, and go on with a new loan of it
+        const id = loan.identifier(leased.loan.id);
+        if (id !== lent.id || title !== leased.lent.title) {
+            await this.#observe(undefined, { ...leased.lent, loan: { ...leased.loan, id } });
+        }
+
+        return new Provider(this.#environment, collection, address, leased.account, declaration);
     }
 
     /** Store a problem, and wait longer after each failure. */

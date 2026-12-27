@@ -121,6 +121,7 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                             personId,
                             allows: (app) => Provider.isFrom(call.caller, app),
                             collection,
+                            known: null,
                         },
                         {
                             query: (request) => call.query(call.self, request),

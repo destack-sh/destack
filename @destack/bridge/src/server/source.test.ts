@@ -22,6 +22,7 @@ import objectPackage from "@destack/object/package";
 import { argument, plural, t } from "@destack/locale";
 import {
     authored,
+    CallError,
     comment,
     defineObject,
     field,
@@ -61,9 +62,8 @@ import {
 import { source, record } from "../object/index.ts";
 import bridgePackage from "../package.ts";
 import { defineRecord, RecordKey } from "../record/index.ts";
-import { BridgeError } from "../error/error.ts";
-import { SourceAccount } from "./account.ts";
 import { controlSource } from "./control.ts";
+import { Provider } from "./provider.ts";
 import recordHandler from "../object/record.handler.ts";
 import sourceHandler from "../object/source.handler.ts";
 import { sourceServer } from "./source.ts";
@@ -365,6 +365,12 @@ const HOME = Account.home(Account.personal(ADA));
 /** The loan of Ada's account. */
 const LOAN = loan.reference(HOME, "loan-01996ab0-0000-7000-8000-000000000441");
 
+/** The loan of the same account, connected again. */
+const NEW_LOAN = loan.reference(HOME, "loan-01996ab0-0000-7000-8000-000000000451");
+
+/** The loan of another account. */
+const OTHER_LOAN = loan.reference(HOME, "loan-01996ab0-0000-7000-8000-000000000452");
+
 /** One byte more than the server reads of an answer. */
 const HUGE_BYTES = 8 * 1024 * 1024 + 1;
 
@@ -497,11 +503,11 @@ const itemHandler = items.handle({
 const agendaPackage = Package.of(agenda.package, { objects: [agenda, entry, guest] });
 
 /** The account of each lease. */
-const ACCOUNT = new SourceAccount({
-    protocol: { kind: "key", header: "authorization" },
-    credential: { material: { kind: "key", key: "key-of-ada" } },
+const LEASE = {
+    protocol: { kind: "key" as const, header: "authorization" },
+    credential: { material: { kind: "key" as const, key: "key-of-ada" } },
     resource: API,
-});
+};
 
 /** Build an item. */
 const item = (key: string, title: string, given: Partial<Item & { notes: string }> = {}): Item => ({
@@ -531,6 +537,46 @@ async function run(
         value,
         async (name, given) => await present(imports[name], `the import ${name}`)(given, signal),
     );
+}
+
+/** Answer the calls of a lease from the one loan that a person has now. */
+function answersOf(
+    personId: string | undefined,
+    now: () => {
+        readonly isTaken: boolean;
+        readonly loan: ObjectReference;
+        readonly app: ObjectReference;
+        readonly account: string;
+        readonly subject: string | null;
+    },
+) {
+    return async <Result>(call: Call<Result>): Promise<Result> => {
+        // describe the loan
+        const { isTaken, loan: lent, app, account: title, subject } = now();
+        const row = {
+            ...lent,
+            title,
+            subject,
+            createdAt: 0,
+            person: { id: personId },
+            installation: app,
+            object: installation.reference(SPACE.id, BRIDGE),
+        };
+
+        // answer the call
+        const isFound = !isTaken && call.input["id"] === lent.id;
+        const answers: Readonly<Record<string, unknown>> = {
+            list: { items: isTaken ? [] : [row] },
+            ...(isFound ? { get: row, lease: LEASE } : {}),
+        };
+        const answer = answers[call.method];
+        if (answer === undefined) {
+            throw CallError.missing("loan", JSON.stringify(call.input["id"]));
+        }
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each answer has the shape of its method
+        return (await Promise.resolve(answer)) as Result;
+    };
 }
 
 /** Open a space with an app, an agenda and a provider. */
@@ -583,12 +629,16 @@ async function open() {
         writes: number;
         /** Whether the loan ended. */
         isTaken: boolean;
+        /** The loan of the account. */
+        loan: ObjectReference;
         /** Whether the person may only read. */
         isReadonly: boolean;
         /** Whether each listing is over the limit of an answer. */
         isHuge: boolean;
         /** The title of the account. */
         account: string;
+        /** The provider's identifier of the account, null for none. */
+        subject: string | null;
         /** The app that the account is lent for. */
         app: ObjectReference;
         /** The requests over the limit. */
@@ -611,9 +661,11 @@ async function open() {
         answers: 0,
         writes: 0,
         isTaken: false,
+        loan: LOAN,
         isReadonly: false,
         isHuge: false,
         account: "ada@example.org",
+        subject: null,
         app: installation.reference(SPACE.id, APP),
         limited: "nothing",
         gone: "unseen",
@@ -814,19 +866,11 @@ async function open() {
                                 clock,
                                 crypto,
                                 telemetry,
-                                lease: async (_reference, { allows }) => {
-                                    if (!allows(lost.app) || lost.isTaken) {
-                                        throw BridgeError.of(
-                                            "SOURCE_UNAVAILABLE",
-                                            "source is unavailable: 'Unauthorized'",
-                                            {
-                                                data: { problem: "Unauthorized" },
-                                            },
-                                        );
-                                    }
-
-                                    return { account: ACCOUNT, title: lost.account };
-                                },
+                                lease: async (reference, options, { read }) =>
+                                    await Provider.lease(reference, options, {
+                                        read,
+                                        query: answersOf(options.personId, () => lost),
+                                    }),
                                 run: async (_packageId, reference, input, imports) => {
                                     if (!served.isInstalled) {
                                         throw InstallationError.of(
@@ -3125,6 +3169,51 @@ test("accept a new loan of the same account only", async () => {
         gone: { ...waiting, there: ["One", "Two"], synced: "Unauthorized" },
         other: { ...waiting, there: [], synced: "Unauthorized" },
         again: { ...waiting, there: ["First", "Three", "Two"], synced: "Synced" },
+    });
+});
+
+test("go on with an account that a person connects again", async () => {
+    // synchronize an item, then disconnect the account
+    const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
+    await using _ = running;
+    const given = { version: 1, isLocked: false };
+    api.set("a", { key: "a", values: { title: "One", notes: "" }, ...given });
+    lost.subject = "1";
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const { source: sources } = ada.client(bridgePackage);
+    const [before] = await entries.findMany({ scope });
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const read = async () => {
+        await sources.refresh({ spaceId: scope, id });
+        await settle();
+        const { conditions, loan: lent } = nth(await sources.findMany({ scope }), 0);
+
+        return {
+            entries: (await entries.findMany({ scope })).map((each) => [each.id, each.title]),
+            synced: conditions["synced"]?.reason,
+            loan: lent?.id,
+        };
+    };
+    lost.isTaken = true;
+    const gone = await read();
+
+    // change the item, then connect another account of the same name, and the renamed one again
+    api.set("a", {
+        key: "a",
+        values: { title: "One there", notes: "" },
+        version: 2,
+        isLocked: false,
+    });
+    await simulation.jump(simulation.clock.now() + HOUR);
+    Object.assign(lost, { isTaken: false, loan: OTHER_LOAN, subject: "2" });
+    const other = await read();
+    Object.assign(lost, { loan: NEW_LOAN, subject: "1", account: "ada@example.com" });
+    const again = await read();
+    expect({ gone, other, again }).toEqual({
+        gone: { entries: [[before?.id, "One"]], synced: "Unauthorized", loan: LOAN.id },
+        other: { entries: [[before?.id, "One"]], synced: "Unauthorized", loan: LOAN.id },
+        again: { entries: [[before?.id, "One there"]], synced: "Synced", loan: NEW_LOAN.id },
     });
 });
 

@@ -143,6 +143,8 @@ export const source = defineObject(
                 .string(schema.string().min(1))
                 .optional()
                 .labeled(t.context("label")`source`),
+            /** The provider's identifier of the account, absent where it gives none. */
+            subject: field.string(schema.string().min(1)).optional().hidden(),
             /** The appearance of the provider, absent before its bridge. */
             provider: field.json(ProviderAppearance).optional().hidden(),
             /** The person who follows. */
