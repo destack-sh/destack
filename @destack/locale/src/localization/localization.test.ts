@@ -165,6 +165,26 @@ test("render a translation's text around its argument places", () => {
     ]);
 });
 
+test("render a translation's message values as arguments with their text", () => {
+    // write the label in its own language, as an argument the reader can style
+    const label = t.withModule(NOTES)`Priority`;
+    const title = t.withModule(MAIL)`Change ${argument("field")}`;
+    const catalogs: Catalog[] = [
+        { package: NOTES.package.id, locale: "de", messages: { [label.id]: "Priorität" } },
+        { package: MAIL.package.id, locale: "de", messages: { [title.id]: "{$field} ändern" } },
+    ];
+
+    expect(
+        Localization.of("de", catalogs, { timeZone: "UTC" }).renderToParts({
+            ...title,
+            values: { field: label },
+        }),
+    ).toEqual([
+        { kind: "argument", name: "field", text: "Priorität" },
+        { kind: "text", text: " ändern" },
+    ]);
+});
+
 test("capitalize a nested message that starts the sentence", () => {
     // start the French success with the type, and the English one after its verb
     const task = t.withModule(NOTES)`${plural(argument("count"), { one: "task", other: "tasks" })}`;

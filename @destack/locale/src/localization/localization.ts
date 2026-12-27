@@ -73,11 +73,16 @@ export interface RelativeFormat {
     readonly precision?: Intl.RelativeTimeFormatUnitSingular;
 }
 
-/** The arguments a message's reader supplies, none for a message without any. */
 /** A piece of a rendered message: its text, or the place of one of its arguments. */
 export type MessagePart =
     | { readonly kind: "text"; readonly text: string }
-    | { readonly kind: "argument"; readonly name: string };
+    | {
+          readonly kind: "argument";
+          /** The argument's name. */
+          readonly name: string;
+          /** The text of the message it renders as, absent for a place its reader fills. */
+          readonly text?: string;
+      };
 
 /** The arguments a message renders with, none for a message without arguments. */
 export type RenderArguments<Names extends string> = [Names] extends [never]
@@ -103,7 +108,7 @@ export interface Localization {
         ...rest: RenderArguments<Names>
     ) => string;
 
-    /** Render a message as text and the places of its arguments, which a head fills. */
+    /** Render a message as text and its arguments: those that are messages, and places to fill. */
     readonly renderToParts: (message: Message) => readonly MessagePart[];
 
     /** Write a number. */
@@ -312,7 +317,7 @@ export const Localization = {
                     ? message
                     : write(message, supplied, (text) => capitalize(text, tag, graphemes())),
             renderToParts: (message) => {
-                // read the nearest translation with every argument a place, and the message's own values as text
+                // read the nearest translation with each message value a phrase and each open argument a place
                 const [compiled, , text] = translation(message);
                 const values: Record<string, unknown> = Object.fromEntries(
                     Object.entries(message.values).map(([name, value]) => {
@@ -324,7 +329,10 @@ export const Localization = {
                         return [
                             name,
                             inner?.success === true
-                                ? write(inner.data, undefined, (each) => each)
+                                ? new Phrase(
+                                      name,
+                                      write(inner.data, undefined, (each) => each),
+                                  )
                                 : value,
                         ];
                     }),
@@ -437,7 +445,7 @@ function placed(compiled: MessageFormat, values: Readonly<Record<string, unknown
         );
     }
 
-    // write each part as text, an argument's place as its name, joining neighbouring text
+    // write each part as text, a phrase or a place as its argument, joining neighbouring text
     const pieces: MessagePart[] = [];
     for (const part of parts) {
         const piece: MessagePart | undefined =
@@ -445,7 +453,9 @@ function placed(compiled: MessageFormat, values: Readonly<Record<string, unknown
                 ? undefined
                 : part.type === "unknown" && part.value instanceof Place
                   ? { kind: "argument", name: part.value.name }
-                  : { kind: "text", text: textOf(part) };
+                  : part.type === "unknown" && part.value instanceof Phrase
+                    ? { kind: "argument", name: part.value.name, text: part.value.text }
+                    : { kind: "text", text: textOf(part) };
         const last = pieces.at(-1);
         if (piece?.kind === "text" && last?.kind === "text") {
             pieces[pieces.length - 1] = { kind: "text", text: last.text + piece.text };
