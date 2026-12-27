@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, sep } from "node:path";
-import type { Architecture, Environment, FileSystem } from "@destack/environment";
-import { Install, Manifest } from "@destack/update";
+import type { Environment, FileSystem } from "@destack/environment";
+import { Install, Manifest, TOOLCHAIN_MANIFEST } from "@destack/update";
 import { Release } from "@destack/update/release";
 import type { Target } from "@destack/update/release";
 import { schema } from "@destack/schema";
@@ -11,13 +11,15 @@ import MagicString from "magic-string";
 import { Platform } from "./platform.ts";
 import { run } from "./command.ts";
 
-/** The packages reading their own files at run time, by their copies' place. */
-const RUNTIME_FILES: ReadonlyMap<string, PackagePlace> = new Map([
-    ["rolldown", "resources"],
-    ["vite", "toolchain"],
-    ["lightningcss", "toolchain"],
-    ["@stylexswc/rs-compiler", "toolchain"],
+/** The packages reading their own files at run time, from their copies in the toolchain. */
+const RUNTIME_FILES: ReadonlySet<string> = new Set([
+    "vite",
+    "lightningcss",
+    "@stylexswc/rs-compiler",
 ]);
+
+/** The variable that names the native library rolldown loads. */
+const ROLLDOWN_VARIABLE = "process.env.NAPI_RS_NATIVE_LIBRARY_PATH";
 
 /** The expression reading the toolchain directory, refusing a missing one. */
 const TOOLCHAIN_EXPRESSION = `(process.env.DESTACK_TOOLCHAIN ?? (() => { throw new Error("DESTACK_TOOLCHAIN is not set"); })())`;
@@ -30,36 +32,35 @@ const BuildManifest = schema
     })
     .strip();
 
-/** Where a package goes: the resources or the toolchain. */
-type PackagePlace = "resources" | "toolchain";
+/** Find rolldown's native library for a platform where a checkout installs it. */
+export async function locateRolldown(
+    root: string,
+    platform: Platform,
+    files: FileSystem,
+): Promise<string> {
+    const rolldown = await locate("rolldown", join(root, "@destack/build"), files);
+    const binding = await locate(`@rolldown/binding-${nativeSuffix(platform)}`, rolldown, files);
 
-/** A package the compiler reads at run time. */
-interface ToolchainPackage {
-    /** The chain of packages from the workspace package to this one. */
-    readonly chain: readonly string[];
-    /** Where the package goes. */
-    readonly place: PackagePlace;
+    return join(binding, rolldownLibrary(platform));
 }
 
-/** Lay out the resources' packages, the compiler's packages and the lint rules. */
+/** Lay out the compiler's packages, the engine's and the lint rules in a toolchain. */
 export async function buildToolchain(
     root: string,
     target: Target,
-    directories: Readonly<Record<PackagePlace, string>>,
+    toolchain: string,
     engine: ReadonlyMap<string, string>,
     version: string,
     environment: Environment<"files" | "process">,
 ): Promise<void> {
-    // lay out each place's node_modules on its own, as neither resolves from the other
+    // lay out the toolchain's node_modules
     const { files } = environment;
-    const places: Readonly<Record<PackagePlace, NodeModules>> = {
-        resources: new NodeModules(files, version),
-        toolchain: new NodeModules(files, version),
-    };
+    const installed = new NodeModules(files, version);
+    const modules = join(toolchain, "node_modules");
 
     // refuse a toolchain missing a package the builds need
     const listed = toolchainPackages(target);
-    const shipped = new Set([...listed.flatMap((entry) => entry.chain), ...engine.keys()]);
+    const shipped = new Set([...listed.flat(), ...engine.keys()]);
     const missing = [...TOOLCHAIN_PACKAGES].filter((name) => !shipped.has(name));
     if (missing.length > 0) {
         throw new Error(
@@ -68,24 +69,22 @@ export async function buildToolchain(
     }
 
     // copy each package into its place
-    for (const entry of listed) {
+    for (const chain of listed) {
         // locate the package through its chain of dependents
-        const [workspace, ...names] = entry.chain;
+        const [workspace, ...names] = chain;
         let directory = join(root, workspace ?? "");
         for (const name of names) {
             directory = await locate(name, directory, files);
         }
         const name = names.at(-1) ?? "";
-        const modules = join(directories[entry.place], "node_modules");
 
         // copy the package with its dependencies
-        await places[entry.place].copy(name, directory, modules);
+        await installed.copy(name, directory, modules);
     }
 
     // copy the engine's packages with their dependencies, which apps on the engine import
-    const toolchainModules = join(directories.toolchain, "node_modules");
     for (const [name, directory] of engine) {
-        await places.toolchain.copy(name, directory, toolchainModules);
+        await installed.copy(name, directory, modules);
     }
 
     // bundle the lint rules into one module
@@ -95,7 +94,7 @@ export async function buildToolchain(
             "build",
             join(root, "@destack/check/src/lint/index.ts"),
             "--target=bun",
-            `--outfile=${join(directories.toolchain, "lint.js")}`,
+            `--outfile=${join(toolchain, "lint.js")}`,
         ],
         environment,
     );
@@ -105,13 +104,12 @@ export async function buildToolchain(
 export async function writeToolchainManifest(
     toolchain: string,
     resources: string,
-    architecture: Architecture,
     environment: Environment<"files">,
 ): Promise<void> {
     // read the toolchain's files and the earlier manifest
     const { files } = environment;
     const read = await Manifest.read(toolchain, environment);
-    const path = join(resources, Install.toolchainManifest(architecture));
+    const path = join(resources, TOOLCHAIN_MANIFEST);
     const written = (await files.exists(path))
         ? Manifest.parse(await files.readTextFile(path))
         : read;
@@ -120,36 +118,44 @@ export async function writeToolchainManifest(
     await files.writeTextFile(path, read.withModesOf(written).encode());
 }
 
-/** Point modules reading their own files at run time to their copies. */
+/** Point modules reading their own files at run time to their copies or libraries. */
 export function toolchainPlugin(target: Target, files: FileSystem): Bun.BunPlugin {
-    // locate the resources from the target's installed executable
-    const { bundle } = Platform.of(target);
+    // locate rolldown's library from the target's installed executable
+    const platform = Platform.of(target);
+    const { bundle } = platform;
     const executable = join(
         "/",
         bundle.application,
         bundle.helpers,
         Release.executable(Release.system(target)),
     );
-    const resources = relative(dirname(executable), Install.resources(executable));
+    const libraries = relative(dirname(executable), Install.libraries(executable));
+    const library = JSON.stringify(join(libraries, rolldownLibrary(platform)));
+    const located = `Bun.fileURLToPath(new URL(${library}, Bun.pathToFileURL(process.execPath)))`;
 
     return {
         name: "destack-executable-toolchain",
         setup(build) {
             build.onLoad({ filter: /[\\/]node_modules[\\/].+\.[cm]?js$/u }, async ({ path }) => {
-                // skip packages that read no files of their own
+                // load rolldown's native library from beside the executable
                 const installed = installation(path);
-                const place =
-                    installed === undefined ? undefined : RUNTIME_FILES.get(installed.name);
-                if (installed === undefined || place === undefined) {
+                if (installed?.name === "rolldown") {
+                    const source = await files.readTextFile(path);
+
+                    return {
+                        contents: source.replaceAll(ROLLDOWN_VARIABLE, located),
+                        loader: "js",
+                    };
+                }
+
+                // skip packages that read no files of their own
+                if (installed === undefined || !RUNTIME_FILES.has(installed.name)) {
                     return;
                 }
 
                 // locate the module's copy
                 const copy = `node_modules/${installed.name}/${installed.path}`;
-                const url =
-                    place === "resources"
-                        ? `new URL(${JSON.stringify(join(resources, copy))}, Bun.pathToFileURL(process.execPath)).href`
-                        : `Bun.pathToFileURL(${TOOLCHAIN_EXPRESSION} + ${JSON.stringify(`/${copy}`)}).href`;
+                const url = `Bun.pathToFileURL(${TOOLCHAIN_EXPRESSION} + ${JSON.stringify(`/${copy}`)}).href`;
                 const source = await files.readTextFile(path);
 
                 // require from the copy in a CommonJS module
@@ -175,12 +181,24 @@ export function toolchainPlugin(target: Target, files: FileSystem): Bun.BunPlugi
     };
 }
 
-/** List the packages the compiler reads at run time for a target. */
-function toolchainPackages(target: Target): readonly ToolchainPackage[] {
-    // name the target's platform
-    const { system: os, architecture: cpu } = Platform.of(target);
+/** Name the file of rolldown's native library for a platform. */
+function rolldownLibrary(platform: Platform): string {
+    return `rolldown-binding.${nativeSuffix(platform)}.node`;
+}
+
+/** Read the suffix of a platform's native npm packages, such as `linux-x64-gnu`. */
+function nativeSuffix({ target, system, architecture }: Platform): string {
     const abi = /-(gnu|msvc)$/u.exec(target)?.[1];
-    const native = `${os}-${cpu}${abi === undefined ? "" : `-${abi}`}`;
+
+    return `${system}-${architecture}${abi === undefined ? "" : `-${abi}`}`;
+}
+
+/** List the packages the compiler reads at run time for a target, each by its dependents. */
+function toolchainPackages(target: Target): readonly (readonly string[])[] {
+    // name the target's platform
+    const platform = Platform.of(target);
+    const { system: os, architecture: cpu } = platform;
+    const native = nativeSuffix(platform);
     const build = "@destack/build";
     const check = "@destack/check";
     const view = "@destack/view";
@@ -188,69 +206,35 @@ function toolchainPackages(target: Target): readonly ToolchainPackage[] {
 
     return [
         // the TypeScript compiler
-        {
-            chain: [build, "typescript", `@typescript/typescript-${os}-${cpu}`],
-            place: "toolchain",
-        },
-        // the bundler and its binding, which the executable and the toolchain's packages both load
-        ...(["resources", "toolchain"] as const).flatMap((place) => [
-            { chain: [build, "rolldown"], place },
-            { chain: [build, "rolldown", `@rolldown/binding-${native}`], place },
-        ]),
+        [build, "typescript", `@typescript/typescript-${os}-${cpu}`],
+        // the bundler and its binding, which the toolchain's packages load
+        [build, "rolldown"],
+        [build, "rolldown", `@rolldown/binding-${native}`],
         // the vite client files
-        { chain: [build, "vite"], place: "toolchain" },
+        [build, "vite"],
         // the CSS transformer
-        {
-            chain: [build, "vite", "lightningcss", `lightningcss-${native}`],
-            place: "toolchain",
-        },
+        [build, "vite", "lightningcss", `lightningcss-${native}`],
 
         // the style compiler
-        { chain: [style, "@stylexswc/rs-compiler"], place: "toolchain" },
-        {
-            chain: [style, "@stylexswc/rs-compiler", `@stylexswc/rs-compiler-${native}`],
-            place: "toolchain",
-        },
+        [style, "@stylexswc/rs-compiler"],
+        [style, "@stylexswc/rs-compiler", `@stylexswc/rs-compiler-${native}`],
 
         // the view compiler and the image renderer
-        { chain: [view, "@solidjs/vite-plugin"], place: "toolchain" },
-        {
-            chain: [
-                view,
-                "@solidjs/vite-plugin",
-                "@solidjs/compiler",
-                `@solidjs/compiler-${native}`,
-            ],
-            place: "toolchain",
-        },
-        { chain: [view, "sharp"], place: "toolchain" },
-        {
-            chain: [view, "sharp", `@img/sharp-${os}-${cpu}`],
-            place: "toolchain",
-        },
-        {
-            chain: [view, "sharp", `@img/sharp-${os}-${cpu}`, `@img/sharp-libvips-${os}-${cpu}`],
-            place: "toolchain",
-        },
+        [view, "@solidjs/vite-plugin"],
+        [view, "@solidjs/vite-plugin", "@solidjs/compiler", `@solidjs/compiler-${native}`],
+        [view, "sharp"],
+        [view, "sharp", `@img/sharp-${os}-${cpu}`],
+        [view, "sharp", `@img/sharp-${os}-${cpu}`, `@img/sharp-libvips-${os}-${cpu}`],
 
         // the runtime declarations
-        { chain: [build, "@types/bun"], place: "toolchain" },
-        {
-            chain: [build, "@cloudflare/workers-types"],
-            place: "toolchain",
-        },
+        [build, "@types/bun"],
+        [build, "@cloudflare/workers-types"],
 
         // the linter and the formatter
-        { chain: [check, "oxlint"], place: "toolchain" },
-        {
-            chain: [check, "oxlint", `@oxlint/binding-${native}`],
-            place: "toolchain",
-        },
-        { chain: [check, "oxfmt"], place: "toolchain" },
-        {
-            chain: [check, "oxfmt", `@oxfmt/binding-${native}`],
-            place: "toolchain",
-        },
+        [check, "oxlint"],
+        [check, "oxlint", `@oxlint/binding-${native}`],
+        [check, "oxfmt"],
+        [check, "oxfmt", `@oxfmt/binding-${native}`],
     ];
 }
 

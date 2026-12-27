@@ -138,7 +138,7 @@ async function open() {
     const manifest = await Manifest.read(toolchain, environment);
     const release = await write("release", {
         ...RELEASE,
-        [`${RESOURCES}/toolchain-arm64.json`]: manifest.encode(),
+        [`${RESOURCES}/toolchain.json`]: manifest.encode(),
     });
 
     // sign both

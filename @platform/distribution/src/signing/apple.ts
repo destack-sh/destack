@@ -55,11 +55,10 @@ export class MacSigning implements Signer {
 
     /** Sign each nested executable and native package before signing its containing application. */
     async sign(application: string): Promise<void> {
-        // sign the commands, the native code of the packages they load and the desktop before the outer bundle
+        // sign the commands, the libraries they load and the desktop before the outer bundle
         const helpers = join(application, APPLE_BUNDLE.helpers);
         await this.executables(helpers, true);
-        const resources = Install.resources(join(helpers, "destack"));
-        await this.signNative(join(resources, "node_modules"));
+        await this.signNative(Install.libraries(join(helpers, "destack")));
         await this.executables(join(application, dirname(APPLE_BUNDLE.executable)), false);
         await this.signFile(application, false);
     }

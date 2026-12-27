@@ -14,6 +14,7 @@ import type { Environment, HostCapability } from "@destack/environment";
 import {
     buildExecutable,
     buildToolchain,
+    locateRolldown,
     writeToolchainManifest,
     Platform,
     readWorkspace,
@@ -133,7 +134,7 @@ async function compileExecutable(
     await buildToolchain(
         CHECKOUT,
         platform.target,
-        { resources: bin, toolchain: join(directory, TOOLCHAIN_DIRECTORY) },
+        join(directory, TOOLCHAIN_DIRECTORY),
         engine,
         version,
         environment,
@@ -230,14 +231,20 @@ async function placeExecutable(
     await files.mkdir(helpers, { recursive: true });
     await files.mkdir(resources, { recursive: true });
 
-    // move the packages the executable loads and the first-party releases into the resources
-    for (const each of ["node_modules", DISTRIBUTION_DIRECTORY]) {
+    // move the first-party releases into the resources
+    for (const each of [DISTRIBUTION_DIRECTORY]) {
         await files.rename(join(bin, each), join(resources, each));
     }
 
+    // copy rolldown's native library where the executable loads it
+    const library = await locateRolldown(CHECKOUT, platform, files);
+    const libraries = Install.libraries(join(helpers, name));
+    await files.mkdir(libraries, { recursive: true });
+    await files.copyFile(library, join(libraries, basename(library)));
+
     // list the toolchain beside the application in its resources
     const toolchain = join(directory, TOOLCHAIN_DIRECTORY);
-    await writeToolchainManifest(toolchain, resources, platform.architecture, environment);
+    await writeToolchainManifest(toolchain, resources, environment);
 
     // move the executable the desktop starts into the helpers, linked from bin
     await files.rename(join(bin, name), join(helpers, name));

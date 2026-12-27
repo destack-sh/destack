@@ -45,7 +45,6 @@ export const Signer = {
         await writeToolchainManifest(
             toolchain,
             Install.resources(join(helpers, "destack")),
-            platform.architecture,
             environment,
         );
 
