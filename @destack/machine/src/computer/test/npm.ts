@@ -204,7 +204,8 @@ export class NpmMirror {
                 );
             }
         })();
-        const bytes = await Tarball.gzip(entries, compression);
+        const archive = new Response(Tarball.gzip(entries, compression));
+        const bytes = new Uint8Array(await archive.arrayBuffer());
 
         // hash it as npm's subresource integrity
         const digest = new Uint8Array(await crypto.digest("SHA-512", bytes));

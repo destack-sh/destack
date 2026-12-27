@@ -158,7 +158,7 @@ async function prepare(
         }),
     );
 
-    // copy up all checked images and their builds once, and store every npm tarball in one batch
+    // copy up all checked images and their builds once
     const copies = new Map<
         string,
         { readonly kind: "image" | "manifest"; readonly digest: Digest }
@@ -172,23 +172,22 @@ async function prepare(
     if (copies.size > 0) {
         await store.copyUp([...copies.values()]);
     }
-    if (checked.length > 0) {
-        await store.blobs.put(
-            checked.map(({ tarball, tarballBytes }) => ({
-                digest: tarball,
-                size: tarballBytes.byteLength,
-                open: async () =>
-                    (async function* () {
-                        yield tarballBytes;
-                    })(),
-            })),
-        );
+
+    // archive one package after another for npm clients, so only one reads its files ahead
+    const publications: Publication[] = [];
+    for (const { image, publication } of checked) {
+        const { digest, listed } = await NpmTarball.write(store, image, context.environment);
+        const { release: candidate } = publication;
+        publications.push({
+            ...publication,
+            release: { ...candidate, npm: listed, tarball: digest },
+        });
     }
 
-    return checked.map(({ publication }) => publication);
+    return publications;
 }
 
-/** Check one package's image and pack its npm tarball before the publish's transaction. */
+/** Check one package's image before the publish's transaction. */
 async function check(
     context: MethodCallOf<typeof packageObject, "publish", readonly Publication[] | undefined>,
     store: BuildStore,
@@ -199,9 +198,9 @@ async function check(
 ): Promise<{
     readonly image: Digest;
     readonly builds: readonly Digest[];
-    readonly tarball: Digest;
-    readonly tarballBytes: Uint8Array<ArrayBuffer>;
-    readonly publication: Publication;
+    readonly publication: Omit<Publication, "release"> & {
+        readonly release: Omit<Publication["release"], "npm" | "tarball">;
+    };
 }> {
     // read the image's root build
     const { account, commit } = context.input;
@@ -254,22 +253,18 @@ async function check(
         taken.image !== image &&
         (await store.image(taken.image)).root === read.root;
 
-    // pack the tarball npm clients download once and read the package's metadata
-    const [{ bytes, listed }, packageFile, declarations, presentation] = await Promise.all([
-        NpmTarball.pack(store, image, context.environment),
+    // read the package's metadata
+    const [packageFile, declarations, presentation] = await Promise.all([
         contents.load(PACKAGE_FILE),
         contents.declarations(),
         presentationOf(contents),
     ]);
-    const tarball = await Digest.of(bytes, context.environment.crypto);
     const authored = PackageAccess.parse(JSON.parse(new TextDecoder().decode(packageFile)));
     const access = authored.publishConfig?.access;
 
     return {
         image,
         builds: BuildImage.builds(read),
-        tarball,
-        tarballBytes: bytes,
         publication: {
             package: { id, name, version },
             ...(access === undefined ? {} : { visibility: NPM_ACCESS[access] }),
@@ -279,8 +274,6 @@ async function check(
                 version,
                 role: contents.manifest.role,
                 declarations,
-                npm: listed,
-                tarball,
                 presentation,
             },
         },

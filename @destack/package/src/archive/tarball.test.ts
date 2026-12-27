@@ -143,8 +143,10 @@ test("gzip equal entries to equal bytes", async () => {
     // gzip the same entries of several chunks at once, on the host's gzip streams
     const { compression } = testHost();
     const [first, gzipped] = await Promise.all([
-        Tarball.gzip(modules(), compression),
-        Promise.all(Array.from({ length: GZIP_RUNS }, () => Tarball.gzip(modules(), compression))),
+        read(Tarball.gzip(modules(), compression)),
+        Promise.all(
+            Array.from({ length: GZIP_RUNS }, () => read(Tarball.gzip(modules(), compression))),
+        ),
     ]);
 
     // read the archive back out of the first
