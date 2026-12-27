@@ -5,8 +5,6 @@ import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
 import { ViewError } from "../error/error.ts";
-import { isServer } from "../solid/component.ts";
-import { untrack } from "../solid/reactive.ts";
 
 /** The lowest assurance: one factor. */
 export const LOWEST_ASSURANCE = 1;
@@ -94,7 +92,7 @@ export const ViewState = {
     report(error: unknown): Failure {
         // report an unexpected failure in a browser
         const failure = Failure.of(error);
-        if (!isServer && ViewState.of(failure) === "failed") {
+        if ("document" in globalThis && ViewState.of(failure) === "failed") {
             globalThis.reportError(error);
         }
 
@@ -143,7 +141,7 @@ export const ViewState = {
     recorder(telemetry: TelemetryScope, isOutdated: () => boolean): (thrown: unknown) => void {
         return (thrown) => {
             if (!Failure.isAbort(thrown)) {
-                ViewState.record(ViewState.error(thrown, untrack(isOutdated)), telemetry);
+                ViewState.record(ViewState.error(thrown, isOutdated()), telemetry);
             }
         };
     },
