@@ -1094,7 +1094,7 @@ export class Follower implements Audience {
 
     /** Read the database as of the position that decides, else as of the page's. */
     #snapshot(position: LogPosition): Snapshot {
-        return this.#store.database.log.at(this.#decided ?? position);
+        return this.#store.feed.at(this.#decided ?? position);
     }
 }
 

@@ -5010,7 +5010,7 @@ export class ObjectStore {
         };
 
         // resolve its access, reading the scopes its principal's row places it inside unless given
-        const snapshot = at === undefined ? transaction.view() : this.database.log.at(at);
+        const snapshot = at === undefined ? transaction.view() : this.feed.at(at);
         const reader =
             within === undefined
                 ? (view: Snapshot) => this.source.within(caller.subject, view)

@@ -1938,8 +1938,8 @@ test("follow team grants", async () => {
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 });
 
-/** The changes that leave a stream behind the decisions an evaluation keeps, more than four. */
-const BEHIND = 6;
+/** The changes that leave a stream behind the positions a feed keeps, more than eight. */
+const BEHIND = 10;
 
 /** The ways to a task that a person gains while connected and loses while away. */
 const WAYS = ["a share", "a team", "a role in the space"] as const;
