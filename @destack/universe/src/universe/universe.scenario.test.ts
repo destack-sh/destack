@@ -277,11 +277,7 @@ test("forward Git requests", async () => {
             [200, "refs", null],
             [200, "refs", null],
             [200, "refs", null],
-            [
-                401,
-                "the token endpoint refused the request: invalid_request: invalid access token",
-                challenge,
-            ],
+            [401, "invalid access token", challenge],
             [401, "sign in", challenge],
             [404, "", null],
         ],
@@ -515,7 +511,7 @@ test("forward several MCP calls to a space", async () => {
         })
         .parse(await response.json());
 
-    // forward the calls unchanged, and answer the space's results
+    // forward the calls unchanged, and answer an older computer's results without messages
     expect([received, result.content[0].text]).toEqual([
         [
             {
@@ -523,7 +519,7 @@ test("forward several MCP calls to a space", async () => {
                 body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: parameters },
             },
         ],
-        JSON.stringify(answer),
+        JSON.stringify({ ...answer, messages: [] }),
     ]);
 });
 

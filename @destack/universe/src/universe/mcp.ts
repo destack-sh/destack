@@ -8,8 +8,8 @@ import {
     MCP_PACKAGE_ID,
     type McpBackend,
     type McpCallInput,
-    type McpCallsInput,
-    type McpCallsResult,
+    type McpChangeInput,
+    type McpChangeResult,
     type McpDescribeInput,
     type McpFindInput,
     type McpGetInput,
@@ -52,13 +52,18 @@ const TOOL_REPLY = schema.looseObject({
     content: schema.tuple([schema.looseObject({ text: schema.string() })]),
 });
 
-/** The answer of a space's `destroy` tool. */
-const CALL_REPLY = schema.object({ request: schema.string(), result: schema.json() });
+/** The answer of a space's `destroy` tool, without a message from an older computer. */
+const CALL_REPLY = schema.object({
+    request: schema.string(),
+    result: schema.json(),
+    message: schema.string().nullable().default(null),
+});
 
-/** The answer of a space's `call` tool given several calls. */
+/** The answer of a space's `call` tool given several calls, without messages from an older one. */
 const CALLS_REPLY = schema.object({
     request: schema.string(),
     results: schema.array(schema.json()),
+    messages: schema.array(schema.string()).default([]),
 });
 
 /** Minimal MCP `resources/read` result shape returned by a space's `/mcp` endpoint. */
@@ -230,7 +235,7 @@ export class UniverseMcpBackend implements McpBackend {
     }
 
     /** Run mutating object methods as one change in the target space. */
-    async call({ space: targetSpace, calls }: McpCallsInput): Promise<McpCallsResult> {
+    async call({ space: targetSpace, calls }: McpChangeInput): Promise<McpChangeResult> {
         const written = calls.map(({ object, method, id, input, as: name }) => ({
             object,
             method,
@@ -243,12 +248,12 @@ export class UniverseMcpBackend implements McpBackend {
     }
 
     /** Run one method that removes an object for good in the target space. */
-    async destroy({ space: targetSpace, ...call }: McpCallInput): Promise<McpCallsResult> {
-        const { request, result } = CALL_REPLY.parse(
+    async destroy({ space: targetSpace, ...call }: McpCallInput): Promise<McpChangeResult> {
+        const { request, result, message } = CALL_REPLY.parse(
             await this.#forwardTool("destroy", call, targetSpace),
         );
 
-        return { request, results: [result] };
+        return { request, results: [result], messages: message === null ? [] : [message] };
     }
 
     /** Read one `destack://<space>/<package>/<object>/<id>` resource from its space's machine. */
