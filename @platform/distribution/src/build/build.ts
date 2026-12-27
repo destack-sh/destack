@@ -362,31 +362,12 @@ export class PlatformBuild implements AsyncDisposable {
             "platform.release.publish",
             {},
             async (span) => {
-                // reuse each handle's located forge between the unchanged check and publishing
-                const forges = new Map<string, Forge>();
-                const forge = async (handle: string): Promise<Forge> => {
-                    let located = forges.get(handle);
-                    if (located === undefined) {
-                        located = await openForge(session, handle, environment);
-                        forges.set(handle, located);
-                    }
-
-                    return located;
-                };
-
-                // leave the forges as they are while every package's latest release holds its content
-                if (await this.#isReleased(forge)) {
-                    span.setAttribute("platform.release.unchanged", true);
-
-                    return false;
-                }
-
                 // push each handle's unreleased images
                 const names = PlatformBuild.#order(this.releases);
                 const pushed = await Promise.all(
                     [...PlatformBuild.#byHandle(names)].map(async ([handle, own]) => {
                         // find the images without a release
-                        const located = await forge(handle);
+                        const located = await openForge(session, handle, environment);
                         const { registry, home, url, fetch } = located;
                         const items = await registry.release.findMany({
                             scope: home,
@@ -437,62 +418,6 @@ export class PlatformBuild implements AsyncDisposable {
             },
             { level: "info" },
         );
-    }
-
-    /** Report whether every package's latest release holds its built content, as stored here. */
-    async #isReleased(forge: (handle: string) => Promise<Forge>): Promise<boolean> {
-        const { environment } = this.store;
-        for (const [handle, names] of PlatformBuild.#byHandle(this.releases.keys())) {
-            // read the release each package's latest channel follows, in two queries
-            const { registry, home } = await forge(handle);
-            const packages = names.map((name) => ({
-                name,
-                id: BuildManifest.package(found(this.releases, name).manifest).id,
-            }));
-            const ids = packages.map((each) => each.id);
-            const channels = await registry.channel.findMany({
-                scope: home,
-                where: { parent: { id: { in: ids } }, name: LATEST_CHANNEL },
-                limit: ids.length,
-            });
-            const latest =
-                channels.length === 0
-                    ? []
-                    : await registry.release.findMany({
-                          scope: home,
-                          where: { id: { in: channels.map((channel) => channel.release.id) } },
-                          limit: channels.length,
-                      });
-            PlatformBuild.#log(environment, "platform.release.read", handle, {
-                "platform.release.count": latest.length,
-            });
-
-            // refuse a package without a latest release stored here
-            const released = new Map(latest.map((release) => [release.parent.id, release.image]));
-            const images = [...released.values()].map((digest) => ({
-                kind: "image" as const,
-                digest,
-            }));
-            const isStored = (await this.store.complete(images)).every(Boolean);
-            if (released.size !== names.length || !isStored) {
-                return false;
-            }
-
-            // compare each package's released content with its built content
-            const compared = await Promise.all(
-                packages.map(async ({ name, id }) => {
-                    const held = await this.store.identify(found(released, id));
-                    const current = await this.store.identify(found(this.images, name));
-
-                    return held === current;
-                }),
-            );
-            if (!compared.every(Boolean)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /** Read each package's latest release on its forge, in two batched queries per handle. */
@@ -805,9 +730,6 @@ export class PlatformBuild implements AsyncDisposable {
         await files.rename(written, manifest);
     }
 }
-
-/** A handle's located forge: its registry client, home space, owner, URL and bound fetch. */
-type Forge = Awaited<ReturnType<typeof openForge>>;
 
 /** Open the forge of a handle's account at the machine serving its home, as the session. */
 async function openForge(session: Session, handle: string, environment: Environment) {
