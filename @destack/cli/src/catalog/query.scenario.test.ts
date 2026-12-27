@@ -301,6 +301,10 @@ test("change several objects at once, and undo each change", async () => {
     // name no undo for a creation that has no delete
     const more = { object: "archive:card", method: "create", input: { title: "Extra" } };
     const lasting = await line(terminal, ["batch", "--input", JSON.stringify(more)], true);
+
+    // offer no undo for a batch with such a creation after an edit
+    const both = [{ object: "remark", method: "update", id, input: { body: "Free" } }, more];
+    const mixed = await line(terminal, ["batch", "--input", JSON.stringify(both)], true);
     expect({
         batch: [batch.code, batch.error],
         created,
@@ -311,6 +315,7 @@ test("change several objects at once, and undo each change", async () => {
         changed,
         batched: [costs, reverted.code, reverted.error],
         lasting: [lasting.code, lasting.output.includes(" undo --request ")],
+        mixed: [mixed.code, mixed.output.includes(" undo --request ")],
         undone: [undone.code, undone.error],
         restored,
     }).toEqual({
@@ -329,6 +334,7 @@ test("change several objects at once, and undo each change", async () => {
         changed: "Ship it",
         batched: ["Costs", 0, ""],
         lasting: [0, false],
+        mixed: [0, false],
         undone: [0, ""],
         restored: "Price it",
     });

@@ -110,9 +110,11 @@ export const batchCommand: CommandBody = {
         );
         await terminal.print(lines.join("\n"));
 
-        // tell a person how to take them back, where the first object's type can
-        const { object, method, noun, heading } = nth(changes, 0);
-        const isUndoable = heading.id !== undefined && noun?.isUndoable(method) === true;
+        // tell a person how to take them back, where undo takes back every call
+        const { object, heading } = nth(changes, 0);
+        const isUndoable =
+            heading.id !== undefined &&
+            changes.every(({ noun, method }) => noun?.isUndoable(method) === true);
         if (terminal.isTerminal && isUndoable) {
             const undo = `destack ${object} ${heading.id} undo --request ${requestId}`;
             await terminal.print(terminal.hint("undo", undo));

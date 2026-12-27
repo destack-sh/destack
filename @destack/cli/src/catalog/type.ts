@@ -199,14 +199,13 @@ export class DiscoveryType {
         return this.#builtRelations;
     }
 
-    /** Whether the type's undo takes a method's call back, a creation by its delete. */
+    /** Whether the type's undo takes a method's call back. */
     isUndoable(method: string): boolean {
-        // take back a creation by deleting what it made
-        const { methods } = this.type;
-        const { kind, inverse } = this.type.method(method);
-        const isInverted = kind !== "create" || methods["delete"] !== undefined;
-
-        return methods["undo"] !== undefined && inverse !== undefined && isInverted;
+        return (
+            this.type.methods["undo"] !== undefined &&
+            this.type.isUndoable(method) &&
+            !this.type.isDestructive(method)
+        );
     }
 
     /** Draw what a call of a batch did to an object, by its title and the identifier people use. */
