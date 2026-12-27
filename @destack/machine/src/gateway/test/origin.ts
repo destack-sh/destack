@@ -5,7 +5,13 @@ import { type Crypto, type Environment, WebSocketUpgrade } from "@destack/enviro
 import { KeyPair, Proof, PROOF_HEADER, type ProofRequest } from "@destack/identity";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import accountPackage from "@destack/account/package";
-import { APPROVING, TestBrowser, type TestPerson } from "@destack/account/test";
+import {
+    APPROVING,
+    authenticatorCode,
+    Enrollment,
+    TestBrowser,
+    type TestPerson,
+} from "@destack/account/test";
 import { space } from "@destack/account/object";
 import {
     type PermissionReference,
@@ -20,6 +26,7 @@ import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/
 import type { ComputerDevice } from "../../computer/device/index.ts";
 import {
     defineObject,
+    type ObjectType,
     field,
     definePackage,
     Bookmark,
@@ -37,12 +44,12 @@ import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { Scope } from "@destack/sync";
-import { Identifier, nth, present, schema } from "@destack/schema";
+import { Identifier, type JsonObject, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
-import { expect } from "@destack/test";
+import { expect, refusal } from "@destack/test";
 import viewPackage from "@destack/view/destack.json" with { type: "json" };
 import { OWNER_EMAIL, TestComputer } from "../../computer/test/index.ts";
 import { TestViewBuild } from "./view.ts";
@@ -748,26 +755,45 @@ export async function openPage(served: Served, address: Address) {
         return listener.fetch(new Request(request, { headers }));
     };
 
-    // connect from the page to its space's store, the upgrade sent like the page's other requests
-    const host = present(computer.machine.hibernation, "the computer's sockets");
-    const connect = (
-        scope: string,
-        options: {
-            readonly send?: typeof fetch;
-            readonly bookmark?: Bookmark;
-            readonly mount?: string;
-        } = {},
-    ) =>
-        ObjectConnection.open({
-            scope,
-            url: ObjectConnection.url(`${origin}${options.mount ?? ScopePath.of(scope)}`),
-            websocket: (url, protocols) =>
-                host.open(options.send ?? fetch, WebSocketUpgrade.to(url, protocols)),
-            ...(options.bookmark === undefined ? {} : { bookmark: options.bookmark }),
-            environment: device.environment,
-        });
+    // connect from the page to its space's store
+    const connect = (scope: string, options: PageConnection = {}) =>
+        connectPage(served, { origin, fetch }, scope, options);
 
     return { session, signedIn, grant, launched, exchanged, cookie, origin, fetch, connect };
+}
+
+/** How a page connects to a store. */
+interface PageConnection {
+    /** Send the upgrade another way than the page's requests. */
+    readonly send?: (request: Request) => Promise<Response>;
+    /** The positions the page read so far. */
+    readonly bookmark?: Bookmark;
+    /** The path of the store, the scope's own by default. */
+    readonly mount?: string;
+}
+
+/** Connect from a page to a scope's store, the upgrade sent like the page's other requests. */
+export function connectPage(
+    { computer }: Served,
+    page: {
+        /** The page's origin. */
+        readonly origin: string;
+        /** Send a request as the page. */
+        readonly fetch: (request: Request) => Promise<Response>;
+    },
+    scope: string,
+    options: PageConnection = {},
+) {
+    const host = present(computer.machine.hibernation, "the computer's sockets");
+
+    return ObjectConnection.open({
+        scope,
+        url: ObjectConnection.url(`${page.origin}${options.mount ?? ScopePath.of(scope)}`),
+        websocket: (url, protocols) =>
+            host.open(options.send ?? page.fetch, WebSocketUpgrade.to(url, protocols)),
+        ...(options.bookmark === undefined ? {} : { bookmark: options.bookmark }),
+        environment: computer.device.environment,
+    });
 }
 
 /** Describe the refusal an origin answers with in its JSON body. */
@@ -853,7 +879,10 @@ export async function bindClient(
     return client;
 }
 
-/** A person's browser at a space's Home, signed in through the issuer's pages. */
+/** The most redirects a page load follows, as browsers do. */
+const REDIRECTS = 20;
+
+/** A person's browser at a space's Home and its apps, signed in through the issuer's pages. */
 export class TestVisit {
     /** The browser, with its session at the issuer. */
     readonly browser: TestBrowser;
@@ -861,14 +890,20 @@ export class TestVisit {
     readonly origin: string;
     /** The space Home serves. */
     readonly #served: Served;
-    /** The session cookie of the space's origin. */
-    #cookie = "";
+    /** The person's email address. */
+    readonly #email: string;
+    /** The cookies of each of the space's origins, by origin and name. */
+    readonly #cookies = new Map<string, Map<string, string>>();
+    /** The URI of the authenticator the person enrolled, absent before. */
+    #authenticator: string | undefined;
 
-    /** Describe a browser at a space's origin. */
-    constructor(served: Served, browser: TestBrowser, origin: string) {
+    /** Describe a person's browser at a space's origin. */
+    constructor(served: Served, browser: TestBrowser, origin: string, email: string) {
+        // store the browser, the space and the person
         this.#served = served;
         this.browser = browser;
         this.origin = origin;
+        this.#email = email;
     }
 
     /** Open a space's Home in a new browser of a person. */
@@ -883,41 +918,79 @@ export class TestVisit {
             environment,
             simulation,
         );
-        const visit = new TestVisit(served, browser, await spaceOriginOf(served));
-        await visit.signIn(email);
+        const visit = new TestVisit(served, browser, await spaceOriginOf(served), email);
+        await visit.navigate(`${visit.origin}/`);
 
         return visit;
     }
 
-    /** Sign in by a mailed code, then at the space. */
-    async signIn(email: string): Promise<void> {
-        // sign the browser in at the issuer
-        const { mail } = this.#served.computer.world.universe;
-        await this.browser.signIn(
-            email,
-            async () => present((await mail.codes()).at(-1), "the mailed code").otp,
+    /** Enroll an authenticator in the browser's session. */
+    async enroll(): Promise<void> {
+        // enable it, and verify the code it showed a step ago
+        const enabled = Enrollment.parse(
+            await (await this.browser.fetch("/two-factor/enable", {})).json(),
         );
-
-        // load Home, which signs the browser in at the space
-        const listener = this.#served.computer.computer;
-        const started = await listener.fetch(new Request(`${this.origin}/`, { headers: DOCUMENT }));
-        const granted = await this.browser.navigate(header(started, "location"));
-        const landed = await listener.fetch(
-            new Request(header(granted, "location"), {
-                headers: { cookie: firstCookie(started), ...DOCUMENT },
-            }),
-        );
-        this.#cookie = firstCookie(landed);
+        this.#authenticator = enabled.totpURI;
+        await this.browser.fetch("/two-factor/verify-totp", { code: await this.#factor(-1) });
     }
 
-    /** Send a request from the space's own origin with its cookie. */
-    readonly fetch = (request: Request): Promise<Response> => {
-        // attach the session cookie and same-origin header
-        const headers = new Headers(request.headers);
-        headers.set("cookie", this.#cookie);
-        headers.set("sec-fetch-site", "same-origin");
+    /** Load a page, following each redirect and answering the issuer's pages. */
+    async navigate(address: string): Promise<void> {
+        // load each page the answers lead to
+        let next: string | undefined = address;
+        for (let passed = 0; next !== undefined; passed += 1) {
+            // refuse a page that never loads
+            if (passed >= REDIRECTS) {
+                throw new TypeError(`the page redirected more than ${String(REDIRECTS)} times`);
+            }
 
-        return this.#served.computer.computer.fetch(new Request(request, { headers }));
+            // sign in and consent at the issuer until it returns to the space
+            if (new URL(next).origin === TEST_UNIVERSE.origin) {
+                next = await this.browser.authorize(
+                    next,
+                    {
+                        email: this.#email,
+                        code: () => this.#code(),
+                        authenticator: () => this.#factor(),
+                    },
+                    ({ origin }) => origin !== TEST_UNIVERSE.origin,
+                );
+            }
+            // follow a page of the space
+            else {
+                const answer: Response = await this.fetch(new Request(next, { headers: DOCUMENT }));
+                await answer.body?.cancel();
+                next = TestVisit.#next(answer, next);
+            }
+        }
+    }
+
+    /** Send a request from its own origin with the origin's cookies, storing the answer's. */
+    readonly fetch = async (request: Request): Promise<Response> => {
+        // attach the origin's cookies and the same-origin header
+        const { origin } = new URL(request.url);
+        const cookies = this.#cookies.get(origin) ?? new Map<string, string>();
+        const headers = new Headers(request.headers);
+        headers.set("cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
+        headers.set("sec-fetch-site", "same-origin");
+        const answer = await this.#served.computer.computer.fetch(
+            new Request(request, { headers }),
+        );
+
+        // store the cookies it sets and forget the ones it clears
+        for (const cookie of answer.headers.getSetCookie()) {
+            const [assignment = "", ...attributes] = cookie.split(";");
+            const [name = "", ...value] = assignment.split("=");
+            const isCleared = attributes.some((each) => /^\s*max-age=0$/iu.test(each));
+            if (isCleared) {
+                cookies.delete(name);
+            } else {
+                cookies.set(name, value.join("="));
+            }
+        }
+        this.#cookies.set(origin, cookies);
+
+        return answer;
     };
 
     /** Load Home before and after an end, once the space received it. */
@@ -933,18 +1006,59 @@ export class TestVisit {
     /** Load Home again: "open" while signed in, else where the page goes or why it fails. */
     async load(): Promise<string> {
         // load it as a document
-        const answer = await this.fetch(new Request(`${this.origin}/`, { headers: DOCUMENT }));
+        const address = `${this.origin}/`;
+        const answer = await this.fetch(new Request(address, { headers: DOCUMENT }));
         await answer.body?.cancel();
-        const next = answer.headers.get("refresh")?.split("; url=")[1];
+        const next = TestVisit.#next(answer, address);
 
         // read where it goes, else its refusal
         if (next !== undefined) {
             return new URL(next).pathname;
-        } else if (answer.status === 302) {
-            return new URL(header(answer, "location")).pathname;
         } else {
             return answer.ok ? "open" : `failed ${String(answer.status)}`;
         }
+    }
+
+    /** Run a call of a scope from a page's origin, "done" or why it is refused. */
+    async run(
+        origin: string,
+        scope: string,
+        type: ObjectType,
+        name: string,
+        input: JsonObject,
+    ): Promise<string> {
+        const page = { origin, fetch: this.fetch };
+        const refused = await refusal(
+            connectPage(this.#served, page, scope).run(type, name, input),
+        );
+
+        return typeof refused === "string" ? refused : refused[1];
+    }
+
+    /** Read the page an answer sends the browser to, absent for a page that loads. */
+    static #next(answer: Response, address: string): string | undefined {
+        const next =
+            answer.headers.get("location") ?? answer.headers.get("refresh")?.split("; url=")[1];
+
+        return next === undefined ? undefined : new URL(next, address).href;
+    }
+
+    /** Read the code the issuer mailed last. */
+    async #code(): Promise<string> {
+        const { mail } = this.#served.computer.world.universe;
+
+        return present((await mail.codes()).at(-1), "the mailed code").otp;
+    }
+
+    /** Read the code the person's authenticator shows some steps from now. */
+    #factor(steps = 0): Promise<string> {
+        const { environment } = this.#served.computer.world.universe;
+
+        return authenticatorCode(
+            present(this.#authenticator, "the person's authenticator"),
+            environment,
+            steps,
+        );
     }
 }
 

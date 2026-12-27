@@ -2,6 +2,7 @@ import type { ConsentRequest } from "@destack/account/authentication";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { KeyPair, Proof, PROOF_HEADER } from "@destack/identity";
+import { sudo } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
 import { user } from "@destack/account/object";
 import { accessGrant, ANONYMOUS, type Authentication } from "@destack/access";
@@ -13,7 +14,7 @@ import { RequestId } from "@destack/sync";
 import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
@@ -55,9 +56,19 @@ import {
     launch,
     TestHome,
     TestVisit,
+    connectPage,
+    delegatedTasksPackage,
+    originOf,
+    tasksBuild,
     bindClient,
 } from "./test/origin.ts";
 import { OWNER_EMAIL } from "../computer/test/index.ts";
+
+/** How often a follow receives a page: every ten seconds, as the feed's heartbeat. */
+const HEARTBEAT_MILLISECONDS = 10_000;
+
+/** How long a space trusts the rows it follows without a page: three heartbeats. */
+const LAG_MILLISECONDS = 3 * HEARTBEAT_MILLISECONDS;
 
 /** A sign-in's state in its cookie name. */
 const STATE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
@@ -207,7 +218,7 @@ test("end a page with its browser's sign-in", async () => {
     const out = await first.end(() => first.browser.issuer.signOut());
 
     // sign in again, then sign the others out from a browser that stays signed in
-    await first.signIn(OWNER_EMAIL);
+    await first.navigate(`${first.origin}/`);
     const other = await TestVisit.open(served, OWNER_EMAIL);
     const others = await first.end(async () => {
         const sessions = await other.browser.objects.session.findMany({
@@ -233,7 +244,7 @@ test("end a page with its client, its grant and its person", async () => {
     // open Home in browsers of its owner, one bound to a client, and of a visitor
     const served = await openHome();
     const { computer, spaceId } = served;
-    const { owner, universe, telemetry } = computer.world;
+    const { owner, universe } = computer.world;
     const { database } = await computer.machine.space(spaceId);
     const account = owner.client(accountPackage);
     const bound = await TestVisit.open(served, OWNER_EMAIL);
@@ -265,7 +276,6 @@ test("end a page with its client, its grant and its person", async () => {
         .findMany({
             where: { scope: guest.id },
         });
-    telemetry.take();
 
     const ended = ["open", "/oauth/oauth2/authorize"];
     expect({ client, grant, suspend, left }).toEqual({
@@ -273,6 +283,26 @@ test("end a page with its client, its grant and its person", async () => {
         grant: ended,
         suspend: ended,
         left: [],
+    });
+});
+
+test("end a page's connection after its sign-in", async () => {
+    // connect Home to its space, then sign out
+    const served = await openHome();
+    const { simulation } = served.computer.world;
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    const connection = connectPage(served, visit, served.spaceId);
+    const list = () => connection.run(stackObject.installation, "list", {});
+    const before = await refusal(list());
+    await visit.browser.issuer.signOut();
+    await simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    expect({ before, after: await refusal(list()) }).toEqual({
+        before: "done",
+        after: [
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the person's grant or sign-in ended",
+        ],
     });
 });
 
@@ -284,7 +314,9 @@ test("ask the universe about a person once the space lost it", async () => {
     const visit = await TestVisit.open(served, OWNER_EMAIL);
     network.isolate(computer.node);
     const soon = await visit.load();
-    await computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    await computer.world.simulation.sleep(LAG_MILLISECONDS - HEARTBEAT_MILLISECONDS - 1);
+    const within = await visit.load();
+    await computer.world.simulation.sleep(HEARTBEAT_MILLISECONDS + 1);
     const late = await visit.load();
 
     // connect it again
@@ -292,19 +324,69 @@ test("ask the universe about a person once the space lost it", async () => {
     await computer.world.simulation.sleep(ARRIVAL_MILLISECONDS);
     const again = await visit.load();
     computer.takeRefusals();
-    expect({ soon, late, again }).toEqual({ soon: "open", late: "failed 503", again: "open" });
+    expect({ soon, within, late, again }).toEqual({
+        soon: "open",
+        within: "open",
+        late: "failed 503",
+        again: "open",
+    });
+});
+
+test("require the sign-in's assurance of a page's calls", async () => {
+    // open an organization's Home and an app its owner lets act with every permission in the space
+    const home = await openHome();
+    const { computer } = home;
+    const { owner, simulation } = computer.world;
+    const { payer: accountId } = await owner.client(accountPackage).organization.create({
+        name: "Acme",
+        handle: "acme",
+        regionId: "eu",
+    });
+    const spaceId = accountObject.Account.home(accountId);
+    const served = { ...home, spaceId, address: "@acme" };
+    const build = await tasksBuild(computer.environment.crypto, delegatedTasksPackage);
+    const { id } = await install(served, build, "tasks");
+    const visit = await TestVisit.open(served, OWNER_EMAIL);
+    await visit.enroll();
+    const app = await originOf(served, "tasks");
+    await visit.navigate(`${app}${OriginPath.request}?installation=tasks&return=/board`);
+
+    // delete the app with its data from its page, and the space from Home
+    const purge = () =>
+        visit.run(app, spaceId, stackObject.installation, "purge", { scope: spaceId, id });
+    const remove = () =>
+        visit.run(visit.origin, accountId, accountObject.space, "delete", {
+            accountId,
+            id: spaceId,
+        });
+
+    // call once the sign-in is older than the calls accept
+    await simulation.sleep(sudo.maxAge);
+    const before = { delete: await remove(), purge: await purge() };
+
+    // sign in freshly as each refusal asks, then call again
+    const asked = new URLSearchParams({
+        assurance: String(sudo.assurance),
+        "max-age": String(sudo.maxAge),
+        return: "/board",
+    });
+    await visit.navigate(`${app}${OriginPath.request}?${asked.toString()}`);
+    const after = { purge: await purge(), delete: await remove() };
+    expect({ before, after }).toEqual({
+        before: { delete: "ASSURANCE_UNAUTHENTICATED", purge: "ASSURANCE_UNAUTHENTICATED" },
+        after: { purge: "done", delete: "done" },
+    });
 });
 
 test("refuse a page of a suspended account", async () => {
     // open Home, then suspend the person whose account the space belongs to
     const served = await openHome();
-    const { owner, universe, telemetry } = served.computer.world;
+    const { owner, universe } = served.computer.world;
     const visit = await TestVisit.open(served, OWNER_EMAIL);
     const operator = await universe.elevate(await universe.operator());
     const suspended = await visit.end(() =>
         operator.client(accountPackage).user.suspend({ id: owner.id }),
     );
-    telemetry.take();
     expect(suspended).toEqual(["open", "failed 404"]);
 });
 

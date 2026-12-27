@@ -58,15 +58,7 @@ import {
 } from "@destack/access/token";
 import { and, Bucket, eq } from "@destack/db";
 import { Stack } from "@destack/package/stack";
-import {
-    Authentication,
-    Caller,
-    CALLER_HEADER,
-    Contact,
-    Grant,
-    KEY_ASSURANCE,
-    principal,
-} from "@destack/access";
+import { Authentication, Caller, CALLER_HEADER, Contact, Grant, principal } from "@destack/access";
 import {
     BearerProtocol,
     copyRequest,
@@ -230,8 +222,21 @@ export class Gateway {
         const { clock } = space.machine;
 
         return {
-            exchange: (acting, asked, target) =>
-                exchanged.token(canonicalize({ acting, asked, target }), clock.now(), () =>
+            exchange: async (acting, asked, target) => {
+                // exchange again once the person signed in again
+                const { credential, subject } = asked;
+                const session =
+                    credential !== undefined && accountObject.spaceSession.identifies(credential)
+                        ? await accountObject.SpaceSession.find(space.database.snapshot(), {
+                              user: accountObject.user.identifier(subject.id),
+                              space: space.id,
+                              credential,
+                          })
+                        : undefined;
+                const assurance = session?.assurance ?? null;
+                const key = canonicalize({ acting, asked, target, assurance });
+
+                return await exchanged.token(key, clock.now(), () =>
                     space.identityOf(acting).exchange(target.audience, {
                         subject: asked.subject,
                         ...(target.scope === undefined ? {} : { partition: target.scope }),
@@ -239,7 +244,8 @@ export class Gateway {
                         ...(asked.credential === undefined ? {} : { credential: asked.credential }),
                         ...(target.access === undefined ? {} : { access: target.access }),
                     }),
-                ),
+                );
+            },
             verify: (token, target) =>
                 space.machine.verifier.verify(token, {
                     audience: target.audience,
@@ -1691,7 +1697,7 @@ export class Gateway {
                 scope: id,
                 verifiedAt: now,
                 expiresAt,
-                assurance: { level: KEY_ASSURANCE, authenticatedAt: now },
+                ...(session.assurance === null ? {} : { assurance: session.assurance }),
                 ...(target.access === undefined ? {} : { access: target.access }),
             },
         };

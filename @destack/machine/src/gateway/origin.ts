@@ -1112,8 +1112,11 @@ export class Origin {
         // redeem the issuer's code at Home
         const page = await this.#page(request, url, found, mount);
         let claims: PersonGrant;
+        let authenticatedAt: number | undefined;
         if (page.mount.kind === "space") {
-            const { session, person } = await this.#redeem(url, code, attempt.verifier);
+            const redeemed = await this.#redeem(url, code, attempt.verifier);
+            const { session, person } = redeemed;
+            authenticatedAt = redeemed.authenticatedAt;
             const view = { space: await this.#address(), installation: found.name, path: "/" };
             try {
                 claims = await this.#grant(view, session, person, attempt.requested);
@@ -1149,7 +1152,7 @@ export class Origin {
         }
 
         // set the session cookie and send the person on
-        const session = await this.#sign(claims);
+        const session = await this.#sign(claims, authenticatedAt);
 
         return new Response(null, {
             status: 303,
@@ -1167,7 +1170,11 @@ export class Origin {
         url: URL,
         code: string,
         verifier: string,
-    ): Promise<{ readonly session: Session; readonly person: VisitorPerson }> {
+    ): Promise<{
+        readonly session: Session;
+        readonly person: VisitorPerson;
+        readonly authenticatedAt?: number;
+    }> {
         // redeem the code for the person's account token
         const issuer = this.#issuer();
         const redirect = new URL(OriginPath.callback, url.origin).href;
@@ -1199,8 +1206,13 @@ export class Origin {
             grants: [],
             credential: PersonCredential.parse(verified.credential.id),
         };
+        const { assurance } = verified.credential;
 
-        return { session, person };
+        return {
+            session,
+            person,
+            ...(assurance === undefined ? {} : { authenticatedAt: assurance.authenticatedAt }),
+        };
     }
     /** Call the issuer of the machine's universe through the machine's network. */
     #issuer(): Issuer {
@@ -1257,10 +1269,10 @@ export class Origin {
     }
 
     /** Sign the origin's session for a person's grant. */
-    async #sign(claims: PersonGrant): Promise<string> {
+    async #sign(claims: PersonGrant, authenticatedAt?: number): Promise<string> {
         // wait for the person's profile, their grant and their session at the space
         await this.#profile(claims.sub);
-        const credential = await this.#arrived(claims);
+        const credential = await this.#arrived(claims, authenticatedAt);
 
         // sign the session
         const now = Math.floor(this.#space.machine.clock.now() / 1000);
@@ -1272,12 +1284,11 @@ export class Origin {
         });
     }
 
-    /** Wait for a person's grant and their session at the space, within the request's deadline. */
-    async #arrived({
-        sub,
-        credential,
-        grant,
-    }: PersonGrant): Promise<accountObject.SpaceSession["id"]> {
+    /** Wait for a person's grant and their session at the space of a sign-in since a time. */
+    async #arrived(
+        { sub, credential, grant }: PersonGrant,
+        authenticatedAt: number | undefined,
+    ): Promise<accountObject.SpaceSession["id"]> {
         // wait as long as the request may
         const { database, id, machine } = this.#space;
         const deadline = Deadline.request(
@@ -1288,12 +1299,15 @@ export class Origin {
         // read both at each commit
         const opened = { user: sub, space: id, credential };
         const read = async () => {
+            // read the grant and the session, waiting for one of the latest sign-in
             const snapshot = database.snapshot();
             const given = await Grant.read(snapshot, grant);
+            const row = await accountObject.SpaceSession.find(snapshot, opened);
+            const since = row?.assurance?.authenticatedAt;
+            const isRecent =
+                authenticatedAt === undefined || (since !== undefined && since >= authenticatedAt);
 
-            return given === undefined
-                ? undefined
-                : await accountObject.SpaceSession.find(snapshot, opened);
+            return given !== undefined && isRecent ? row : undefined;
         };
         await database.log.waitUntil(async () => (await read()) !== undefined, deadline.signal, {
             tables: [accessGrant, accountObject.spaceSession.table],
