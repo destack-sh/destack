@@ -212,33 +212,16 @@ export class WorkerdRuntime implements Runtime {
         return this.#scope.span(
             "destack.runtime.modules",
             { "destack.build.image": identified.image },
-            async (span) => {
-                // read the workload's chunks
+            async () => {
+                // stream the workload's chunks as a tarball
                 const bundle = await this.#bundle(identified.image);
                 const { entrypoint } = InstanceSpec.entry(identified);
                 const key = WorkerdRuntime.#key(identified.build.manifest, entrypoint);
-                const modules = await bundle.modules(key);
 
-                // count them and their characters
-                const sources = [...modules.values()];
-                span.setAttribute("destack.runtime.modules.count", sources.length);
-                span.setAttribute(
-                    "destack.runtime.modules.characters",
-                    sources.reduce((total, source) => total + source.length, 0),
-                );
-
-                return Tarball.stream(WorkerdRuntime.#entries(modules));
+                return Tarball.stream(bundle.modules(key));
             },
             { level: "info" },
         );
-    }
-
-    /** Encode modules as entries of an archive, one at a time. */
-    static async *#entries(modules: ReadonlyMap<string, string>): AsyncGenerator<TarballEntry> {
-        const encoder = new TextEncoder();
-        for (const [name, source] of modules) {
-            yield TarballEntry.of(name, encoder.encode(source));
-        }
     }
 
     /** Read an instance's main module. */
@@ -277,7 +260,10 @@ export class WorkerdRuntime implements Runtime {
 
         // call it with its chunks
         const bundle = await this.#bundle(image);
-        const modules = await bundle.modules(WorkerdRuntime.#key(root.manifest, subpath));
+        const modules = new Map<string, string>();
+        for await (const entry of bundle.modules(WorkerdRuntime.#key(root.manifest, subpath))) {
+            modules.set(entry.path, await TarballEntry.text(entry));
+        }
         const main = present([...modules.keys()][0], `module '${path}'`);
 
         return await this.runModule({ modules, main, path }, name, input, imports);
