@@ -61,6 +61,8 @@ export class Graph {
     readonly #unions = new Map<string, PermissionUnion>();
     /** The types listed so far, by permission. */
     readonly #types = new Map<string, readonly RuleType[]>();
+    /** The bounding types listed so far, by permission. */
+    readonly #bounds = new Map<string, readonly RuleType[]>();
 
     /** Follow the rules of a schema. */
     constructor(schema: AccessSchema) {
@@ -181,9 +183,23 @@ export class Graph {
 
     /** List the types that the rule of a permission reads, its own first. */
     types(permission: PermissionReference): readonly RuleType[] {
+        return this.#listed(permission, this.#types, (rule) => Graph.leaves(rule));
+    }
+
+    /** List the types that the rule of a permission needs to find every row it may allow. */
+    bounds(permission: PermissionReference): readonly RuleType[] {
+        return this.#listed(permission, this.#bounds, (rule) => Graph.bounds(rule));
+    }
+
+    /** List the types that some leaves of a permission's rule read, its own first. */
+    #listed(
+        permission: PermissionReference,
+        cache: Map<string, readonly RuleType[]>,
+        leavesOf: (rule: AccessExpression) => readonly AccessExpression[],
+    ): readonly RuleType[] {
         // reuse the types listed before
         const start = PermissionReference.key(permission);
-        const known = this.#types.get(start);
+        const known = cache.get(start);
         if (known !== undefined) {
             return known;
         }
@@ -227,7 +243,7 @@ export class Graph {
             // take its leaves and arrows
             const type = add(mapping);
             type.permissions.push(next);
-            for (const leaf of Graph.leaves(this.#schema.expression(next))) {
+            for (const leaf of leavesOf(this.#schema.expression(next))) {
                 if (leaf.kind === "permission") {
                     pending.push({ ...next, name: leaf.name });
                 } else if (leaf.kind === "relation" || leaf.kind === "resource") {
@@ -240,7 +256,7 @@ export class Graph {
             }
         }
         const listed = [...types].map(([mapping, type]) => ({ mapping, ...type }));
-        this.#types.set(start, listed);
+        cache.set(start, listed);
 
         return listed;
     }
@@ -272,6 +288,27 @@ export class Graph {
             const { include, exclude } = expression;
 
             return [include, exclude].flatMap((each) => Graph.leaves(each));
+        } else {
+            return [expression];
+        }
+    }
+
+    /** List the leaves that allow whatever an expression allows, or more. */
+    static bounds(expression: AccessExpression): readonly AccessExpression[] {
+        // take every branch of a union
+        if (expression.kind === "union") {
+            return expression.expressions.flatMap((each) => Graph.bounds(each));
+        }
+        // take the branch of an intersection with relations of the object alone, else all
+        else if (expression.kind === "intersection") {
+            const branches = expression.expressions.map((each) => Graph.bounds(each));
+            const own = branches.find((leaves) => leaves.every(({ kind }) => kind === "relation"));
+
+            return own ?? branches.flat();
+        }
+        // take what an exclusion includes
+        else if (expression.kind === "exclusion") {
+            return Graph.bounds(expression.include);
         } else {
             return [expression];
         }

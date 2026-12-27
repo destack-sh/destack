@@ -153,10 +153,11 @@ export class Lookup {
 
         // add the rows below the caller's shares
         if (extent === "some") {
+            const bounds = schema.graph.bounds(permission);
             const own =
                 conditions.length > 0
-                    ? this.#isBelow(types, mapping, row)
-                    : this.#isAmong(types, mapping, row);
+                    ? this.#isBelow(bounds, mapping, row)
+                    : this.#isAmong(bounds, mapping, row);
             conditions.push(sql`(${inScopes([...scopes])} AND ${own})`);
         }
         const grant = this.#grant(permission, types, mapping, row, extent, isHome);

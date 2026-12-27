@@ -5,6 +5,7 @@ import {
     defineTable,
     eq,
     integer,
+    render,
     sql,
     Table,
     TABLE,
@@ -102,6 +103,24 @@ const link = new Policy(module1.package, {
     reserved: ["read"],
 });
 
+/** Notices about any object, read by their recipient. */
+const notice = new Policy(module1.package, {
+    name: "notice",
+    relations: {
+        parent: { subjects: [], open: true, grantedBy: null },
+        recipient: { subjects: [principal.user], grantedBy: null },
+        editor: { subjects: SUBJECTS, grantedBy: null },
+    },
+    permissions: {
+        read: intersection(relation("recipient"), through("parent", "read")),
+        write: intersection(
+            through("parent", "write"),
+            union(relation("recipient"), relation("editor")),
+        ),
+    },
+    reserved: ["read", "write"],
+});
+
 /** Tasks in a folder, read by their assignee. */
 const task = new Policy(module1.package, {
     ...SHARED,
@@ -125,6 +144,7 @@ const task = new Policy(module1.package, {
     },
     contributes: [
         { policy: remark, relation: "parent" },
+        { policy: notice, relation: "parent" },
         { policy: link, relation: "parent" },
         { policy: link, relation: "target" },
     ],
@@ -198,6 +218,7 @@ const tables = {
     result: rowsOf("result"),
     remark: rowsOf("remark"),
     link: rowsOf("link"),
+    notice: rowsOf("notice"),
 };
 
 /** The tables that the database stores. */
@@ -264,6 +285,14 @@ const mappings: TableMapping[] = [
         relations: { parent: open("parent"), target: open("target") },
     },
     {
+        policy: notice,
+        table: tables.notice,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: { parent: open("parent"), recipient: { ...PERSON, column: "author" } },
+    },
+    {
         policy: visit,
         table: rowsOf("visit"),
         id: "id",
@@ -285,6 +314,8 @@ const PERMISSIONS = [
     remark.permission("read"),
     remark.permission("write"),
     link.permission("read"),
+    notice.permission("read"),
+    notice.permission("write"),
 ];
 
 /** Draw numbers from a seeded sequence. */
@@ -373,6 +404,11 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
             .values(
                 positions.map((position) => ({ ...row("remark", position), ...any("parent") })),
             );
+        await database
+            .insert(tables.notice)
+            .values(
+                positions.map((position) => ({ ...row("notice", position), ...any("parent") })),
+            );
         await database.insert(tables.link).values(
             positions.map((position) => ({
                 ...row("link", position),
@@ -404,8 +440,15 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
                 return { object: target, role: pick([VIEWER_ROLE.id, EDITOR_ROLE.id]) };
             }
             // relate a guest or an editor
-            else if (kind < 0.85) {
+            else if (kind < 0.75) {
                 return { object: target, relation: pick(["guest", "editor"]) };
+            }
+            // relate an editor of a notice
+            else if (kind < 0.85) {
+                return {
+                    object: notice.reference("personal", `notice-${Math.floor(draw() * ROWS)}`),
+                    relation: "editor",
+                };
             }
             // relate the folder of a result's runner
             else {
@@ -446,7 +489,7 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
 
         // decide each type's rows as one caller, with or without a limited grant
         const authorizer = new Authorizer(
-            [space, group, folder, task, result, remark, link, visit],
+            [space, group, folder, task, result, remark, link, notice, visit],
             mappings,
             { tables: new Set(stored) },
         );
@@ -539,3 +582,40 @@ test.each(Array.from({ length: MODELS }, (_, model) => model))(
         expect({ missing, extra }).toEqual({ missing: [], extra: [] });
     },
 );
+
+test("find an intersection by its relation alone", async () => {
+    // open an empty space
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const definition = defineDatabase({ name: "lookup", tables: stored });
+    const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const snapshot = database.snapshot();
+    await new TestAccess(database, environment).replicateScope(
+        space.reference(Scope.universe.id, "personal"),
+        space,
+    );
+
+    // write the statement for a notice's recipient, with few and with all types in the space
+    const statement = async (policies: readonly Policy[]) => {
+        const known = mappings.filter(({ policy }) => policies.includes(policy));
+        const authorizer = new Authorizer([space, ...policies], known, { tables: new Set(stored) });
+        const context = AccessContext.of(Caller.of(nth(PEOPLE, 0)), NOW);
+        const access = await authorizer.resolve(snapshot, "personal", context);
+        const permission = notice.permission("read");
+        const candidates = await authorizer.candidates(snapshot, [permission], access, "some");
+
+        const { text: written, tables: read } = render(candidates, database.dialect);
+
+        return { written, read };
+    };
+    const few = await statement([group, folder, task, remark, link, notice]);
+    const all = await statement([group, folder, task, result, remark, link, notice, visit]);
+
+    // expect the same statement, which reads the notices and the shares alone
+    expect(all).toEqual({
+        written: few.written,
+        read: ["destack__access__lookup_notice", "destack__access__relationship"],
+    });
+});
