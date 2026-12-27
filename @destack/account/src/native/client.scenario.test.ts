@@ -16,7 +16,7 @@ import { TestAccount, TestBrowser, ISSUER, ORIGIN, type TestPerson } from "../te
 import { Issuer } from "../client/issuer.ts";
 import { ClientKey } from "./client-key.ts";
 import { login, Login } from "./login.ts";
-import { NativeClient } from "./client.ts";
+import { NativeClient, type NativeClientOptions } from "./client.ts";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { worldTelemetry } from "@destack/object/test";
 
@@ -25,6 +25,9 @@ const NOW = 1_767_225_600_000;
 
 /** The native device the fixtures sign people in on. */
 const DEVICE = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-0000000000e1");
+
+/** The machine of the native device. */
+const MACHINE = schema.identifier("machine").parse("machine-01996ab0-0000-7000-8000-0000000000e2");
 
 /** The native device as the creator of its logins. */
 const WRITER = principal.device.reference(Scope.universe.id, DEVICE);
@@ -108,21 +111,23 @@ async function native(accounts: TestAccount, step: () => Promise<void> = async (
     };
     const issuer = new Issuer(ISSUER, fetch, laptop, new Bookmark());
     const sessions = new MemoryKeychain();
-    const nativeClient = new NativeClient({
+    const options: NativeClientOptions = {
         issuer,
         sessions,
         keys: new ClientKey(new MemoryKeychain(), laptop),
         logins,
         environment: laptop,
+        machine: async () => MACHINE,
         client: {
             name: "laptop",
             platform: "macOS",
             architecture: "arm64",
             version: "2026.9.0",
         },
-    });
+    };
+    const nativeClient = new NativeClient(options);
 
-    return { nativeClient, issuer, logins, sessions, network, laptop };
+    return { nativeClient, options, issuer, logins, sessions, network, laptop };
 }
 
 test("step up with every enrolled factor", async () => {
@@ -199,7 +204,7 @@ test("end a refused login", async () => {
     // sign a person in through the browser, then store a refresh token the issuer does not know
     await using accounts = await TestAccount.open();
     const { browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, sessions, network, laptop } = await native(accounts);
+    const { nativeClient, logins, sessions, network, laptop } = await native(accounts);
     const row = await nativeClient.browser(async (url) => {
         await network.fetch(new Request(await consent(ownerBrowser, url)));
     });
@@ -212,25 +217,56 @@ test("end a refused login", async () => {
     );
     await sessions.save(row.client.id, "unknown-refresh-token");
 
-    // refuse the refresh as signed out, and forget the refresh token
+    // refuse the refresh as signed out, forget the refresh token, and end the login with its proofs
+    const ended = [
+        "UNAUTHORIZED",
+        "SESSION_UNAUTHENTICATED",
+        "authentication required: the login ended",
+    ];
     expect({
         refused: await refusal(nativeClient.issue(signedIn)),
         session: await sessions.load(row.client.id),
+        status: (await logins.login.findFirst({ where: { id: row.id } }))?.status,
+        proof: await refusal(nativeClient.prove(signedIn)),
     }).toEqual({
-        refused: [
-            "UNAUTHORIZED",
-            "SESSION_UNAUTHENTICATED",
-            "authentication required: the login ended",
-        ],
+        refused: ended,
         session: undefined,
+        status: "reauthentication",
+        proof: ended,
     });
+});
+
+test("read the revocation of an ended login after a restart", async () => {
+    // sign a person in, revoke the login's client as the person, and refresh the logins
+    await using accounts = await TestAccount.open();
+    const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
+    const { nativeClient, options, network } = await native(accounts);
+    const row = await nativeClient.browser(async (url) => {
+        await network.fetch(new Request(await consent(ownerBrowser, url)));
+    });
+    const clientId = client.identifier(row.client.id);
+    const before = (await nativeClient.revocation(clientId))?.aborted;
+    await owner.client(accountPackage).client.revoke({ scope: owner.id, id: clientId });
+    await nativeClient.refresh();
+
+    // start another native client on the same logins, and ask for a client elsewhere too
+    const restarted = new NativeClient(options);
+    const elsewhere = schema
+        .identifier("client")
+        .parse("client-01996ab0-0000-7000-8000-0000000000e3");
+    expect({
+        before,
+        after: (await nativeClient.revocation(clientId))?.aborted,
+        restarted: (await restarted.revocation(clientId))?.aborted,
+        elsewhere: await restarted.revocation(elsewhere),
+    }).toEqual({ before: false, after: true, restarted: true, elsewhere: undefined });
 });
 
 test("end a revoked client's login", async () => {
     // sign a person in through the browser, then revoke the login's client as the person
     await using accounts = await TestAccount.open();
     const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, sessions, network, laptop } = await native(accounts);
+    const { nativeClient, logins, sessions, network, laptop } = await native(accounts);
     const row = await nativeClient.browser(async (url) => {
         await network.fetch(new Request(await consent(ownerBrowser, url)));
     });
@@ -246,10 +282,11 @@ test("end a revoked client's login", async () => {
         id: client.identifier(row.client.id),
     });
 
-    // refuse the refresh as signed out, and forget the refresh token
+    // refuse the refresh as signed out, forget the refresh token and end the login
     expect({
         refused: await refusal(nativeClient.issue(signedIn)),
         session: await sessions.load(row.client.id),
+        status: (await logins.login.findFirst({ where: { id: row.id } }))?.status,
     }).toEqual({
         refused: [
             "UNAUTHORIZED",
@@ -257,6 +294,7 @@ test("end a revoked client's login", async () => {
             "authentication required: the login ended",
         ],
         session: undefined,
+        status: "reauthentication",
     });
 });
 

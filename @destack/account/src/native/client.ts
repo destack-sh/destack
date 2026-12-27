@@ -2,7 +2,7 @@ import { principal, type StepUp } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
 import { Identifier, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { abortable } from "@destack/environment";
+import { abortable, Once } from "@destack/environment";
 import { client, type ClientRegistration } from "../object/client.ts";
 import {
     DEVICE_SCOPES,
@@ -52,6 +52,8 @@ export interface NativeClientOptions {
     readonly logins: LoginClient;
     /** The clock sign-ins are timed by and the server their redirects listen on. */
     readonly environment: Environment<"server">;
+    /** Read the computer's machine, whose removal ends its logins. */
+    readonly machine: () => Promise<Identifier<"machine">>;
     /** What the client a sign-in registers in the person's account reports about itself. */
     readonly client: Omit<ClientRegistration, "id"> & {
         /** The processor architecture, such as arm64. */
@@ -87,6 +89,8 @@ export class NativeClient implements LoginCredential {
     readonly #scope: TelemetryScope;
     /** The access tokens of each login, by login. */
     readonly #tokens = new Map<string, TokenCache>();
+    /** The revocation of each client that signs in here, by client, read from the logins once. */
+    readonly #revocations = new Once<Map<string, AbortController>>();
 
     /** Sign people in with an issuer, the keychain's refresh tokens and the client's logins. */
     constructor(options: NativeClientOptions) {
@@ -277,7 +281,7 @@ export class NativeClient implements LoginCredential {
             return await this.#refresh(signedIn);
         }
         // refuse a signed-out person
-        else if (renewed === undefined) {
+        else if (clientId === undefined || renewed === undefined) {
             throw AccountError.of(
                 "SESSION_UNAUTHENTICATED",
                 "authentication required: the person signed out",
@@ -285,12 +289,83 @@ export class NativeClient implements LoginCredential {
         }
         // end the login, as OAuth clients sign out on invalid_grant and invalid_client
         else {
-            throw AccountError.of(
-                "SESSION_UNAUTHENTICATED",
-                "authentication required: the login ended",
-                { cause: renewed },
-            );
+            await this.end(clientId);
+            throw NativeClient.#refusal(renewed);
         }
+    }
+
+    /** Refresh every login here, which ends each one the issuer refuses. */
+    async refresh(): Promise<void> {
+        const { issuer, logins } = this.#options;
+        const rows = await logins.login.findMany({ where: { status: "authenticated" } });
+        for (const row of rows) {
+            const clientId = client.identifier(row.client.id);
+            if (typeof (await this.#renew(issuer, clientId)) !== "string") {
+                await this.end(clientId);
+            }
+        }
+    }
+
+    /** End the login of a client here that the issuer revoked, unless another sign-in took it. */
+    async end(clientId: Identifier<"client">): Promise<void> {
+        // find the client's login
+        const { logins, sessions } = this.#options;
+        const row = await logins.login.findFirst({ where: { client: { id: clientId } } });
+        if (row === undefined || row.status !== "authenticated") {
+            return;
+        }
+
+        // wait for a sign-in of the person
+        await using _lock = await sessions.lock(row.subject.id);
+
+        // end the login of the client alone
+        if ((await this.#clientOf(row)) === clientId) {
+            await logins.login.update({ id: row.id, status: "reauthentication" });
+            this.#tokens.get(row.id)?.clear();
+            await this.#revoke(clientId);
+        }
+    }
+
+    /** Read the signal that aborts once a client is revoked here, absent for a client elsewhere. */
+    async revocation(clientId: Identifier<"client">): Promise<AbortSignal | undefined> {
+        const revocations = await this.#load();
+
+        return revocations.get(clientId)?.signal;
+    }
+
+    /** Revoke a client here, ending the calls and streams of its login. */
+    async #revoke(clientId: Identifier<"client">): Promise<void> {
+        const revocations = await this.#load();
+        revocations.get(clientId)?.abort(NativeClient.#refusal());
+    }
+
+    /** Read the revocation of each client here, aborted for a login that ended. */
+    #load(): Promise<Map<string, AbortController>> {
+        return this.#revocations.get(async () => {
+            // read the logins, which this client alone writes
+            const rows = await this.#options.logins.login.findMany();
+
+            return new Map(
+                rows.map((row) => {
+                    // abort the revocation of a login that ended
+                    const revocation = new AbortController();
+                    if (row.status !== "authenticated") {
+                        revocation.abort(NativeClient.#refusal());
+                    }
+
+                    return [row.client.id, revocation] as const;
+                }),
+            );
+        });
+    }
+
+    /** Build the refusal of a login that ended. */
+    static #refusal(cause?: Error): Error {
+        return AccountError.of(
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the login ended",
+            ...(cause === undefined ? [] : [{ cause }]),
+        );
     }
 
     /** Renew a client's tokens, or return the refusal that ends it, absent without a token. */
@@ -308,10 +383,8 @@ export class NativeClient implements LoginCredential {
 
         // refresh, failing on anything but a refusal that ends the login
         const refreshed = await issuer.refresh(clientId, refreshToken).catch((error: unknown) => {
-            for (const code of ENDING_REFUSALS) {
-                if (OAuthError.is(error, code)) {
-                    return error;
-                }
+            if (isEnding(error)) {
+                return error;
             }
             throw error;
         });
@@ -332,15 +405,20 @@ export class NativeClient implements LoginCredential {
     /** Prove a login's client with its private key. */
     async prove(person: Login): Promise<string> {
         // refuse a signed-out person
-        const clientId = await this.#clientOf(person.row);
-        if (clientId === undefined) {
+        const { keys, logins } = this.#options;
+        const current = await logins.login.findFirst({ where: { id: person.row.id } });
+        if (current === undefined) {
             throw AccountError.of(
                 "SESSION_UNAUTHENTICATED",
                 "authentication required: the person signed out",
             );
         }
+        // refuse a login that ended
+        else if (current.status !== "authenticated") {
+            throw NativeClient.#refusal();
+        }
 
-        return await this.#options.keys.prove(clientId);
+        return await keys.prove(client.identifier(current.client.id));
     }
 
     /** Verify a proof of a client this computer registered, returning the client. */
@@ -358,6 +436,7 @@ export class NativeClient implements LoginCredential {
         const clientId = client.identifier(current.client.id);
         await sessions.remove(clientId);
         await keys.forget(clientId);
+        await this.#revoke(clientId);
 
         // remove the login, unless another sign-in took it
         if ((await this.#clientOf(current)) === clientId) {
@@ -403,6 +482,10 @@ export class NativeClient implements LoginCredential {
         await sessions.save(clientId, TokenSet.refreshToken(tokens));
         await keys.generate(clientId);
 
+        // let the client be revoked
+        const revocations = await this.#load();
+        revocations.set(clientId, new AbortController());
+
         // give the login the client, and forget the access tokens of an earlier one
         const existing = await logins.login.findFirst({
             where: { issuer: person.issuer, subject: person.subject },
@@ -421,6 +504,7 @@ export class NativeClient implements LoginCredential {
             const withdrawn = client.identifier(existing.client.id);
             await sessions.remove(withdrawn);
             await keys.forget(withdrawn);
+            await this.#revoke(withdrawn);
             await this.#withdraw(accounts, sub, withdrawn).catch((error: unknown) => {
                 this.#scope.captureException(error, { level: "error" });
             });
@@ -443,6 +527,7 @@ export class NativeClient implements LoginCredential {
             ...(described.platform === undefined ? {} : { platform: described.platform }),
             architecture: described.architecture,
             version: described.version,
+            machine: principal.machine.reference(Scope.universe.id, await this.#options.machine()),
         });
     }
 
@@ -484,6 +569,11 @@ export class NativeClient implements LoginCredential {
 
         return row;
     }
+}
+
+/** Report whether an issuer's refusal ends a login. */
+function isEnding(error: unknown): error is Error {
+    return ENDING_REFUSALS.some((code) => OAuthError.is(error, code));
 }
 
 /** A browser returning to the loopback redirect, answered once its sign-in settles. */
