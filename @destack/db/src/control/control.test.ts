@@ -479,6 +479,50 @@ test("reconcile when time comes due", async () => {
     });
 });
 
+test("set the alarm once every controller is listed", async () => {
+    // record a job due later
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    const started = simulation.clock.now();
+    await write([{ id: "later", status: "open", dueAt: started + 60_000 }]);
+
+    // list it before a projection that reads its keys in several steps and is due at once
+    const alarms: (number | null)[] = [];
+    const later: Controller<typeof job> = {
+        name: "later",
+        table: job,
+        when: { status: "open", dueAt: { lte: now } },
+        reconcile: async () => {},
+    };
+    const scopes: Projection = {
+        name: "scopes",
+        key: "scope",
+        reads: [{ table: job, fields: ["scope"], on: { scope: "scope" } }],
+        all: Array.from({ length: 8 }, () => ({ table: job, column: "scope" })),
+        result: "process",
+        project: async () => {},
+    };
+    const loop = new ControlLoop(
+        database,
+        [{ projections: [scopes], controllers: [later], cursors: [] }],
+        {
+            alarm: {
+                setAlarm: async (at) => {
+                    alarms.push(at - started);
+                },
+                deleteAlarm: async () => {
+                    alarms.push(null);
+                },
+            },
+        },
+    );
+    running(loop);
+
+    // set the alarm to the projection's key first, then to the later job
+    await loop.idle();
+    expect(alarms).toEqual([0, 60_000]);
+});
+
 test("set the alarm to the next due key beside a synced follow", async () => {
     // record a followed job and one due later
     await using simulation = testSimulation();

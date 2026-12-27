@@ -2273,7 +2273,11 @@ export class ControlLoop {
                 // set the wake-up due while keys are unsettled, or at the next key or wake
                 else {
                     this.#busy = this.#unsettled.size === 0 ? undefined : this.#busy;
-                    await this.#schedule(this.#busy ?? earliest([next, skipped]));
+
+                    // leave the wake-up until every controller is listed, as an earlier key may follow
+                    if (this.#isListed) {
+                        await this.#schedule(this.#busy ?? earliest([next, skipped]));
+                    }
 
                     // log why positions stay unwritten, once per change of the reasons
                     this.#logDeferred();
