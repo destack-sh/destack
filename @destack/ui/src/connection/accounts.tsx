@@ -46,7 +46,7 @@ import { Label } from "../label/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { type ConnectionChoice, useConnectionDialog } from "./dialog.tsx";
 import { useConnectionRequest } from "./request.ts";
-import { useProviderAppearance } from "./source.tsx";
+import { accountOf, useProviderAppearance } from "./source.tsx";
 
 /** The styles of the accounts. */
 const styles = style.create({
@@ -537,7 +537,7 @@ function ConnectionProviders(): JSX.Element {
     );
 }
 
-/** Report whether a choice is among the sources that an app follows. */
+/** Report whether a choice is among the sources that an app follows, whose account is there. */
 function isAmong(
     { reference }: SourceType,
     { address, collection }: ConnectionChoice,
@@ -545,6 +545,7 @@ function isAmong(
 ): boolean {
     return sources.some(
         (each) =>
+            accountOf(each) === undefined &&
             each.address === address &&
             DeclarationReference.key(each.definition) === DeclarationReference.key(reference) &&
             DeclarationReference.key(each.collection) === DeclarationReference.key(collection),

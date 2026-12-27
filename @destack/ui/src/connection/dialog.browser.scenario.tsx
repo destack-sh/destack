@@ -10,6 +10,7 @@ import {
     connectFeed,
     CONNECTED_BRIDGE,
     EMPTY_BRIDGE,
+    ENTRIES,
     EXPIRED_BRIDGE,
     feed,
     FEEDS,
@@ -368,31 +369,54 @@ export const sourceFollow = defineScenario({
     ],
 });
 
+/** Offer a feed again whose account the person connected again. */
+export const sourceReturning = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceReturning",
+    parameters: {},
+    render: () => <Outlet view={reader} />,
+    when: [
+        ...bridge(CONNECTED_BRIDGE),
+        { click: OPEN, then: [{ count: { role: "checkbox", within: DIALOG }, is: 3 }] },
+        ...refused("news", "News", ENTRIES),
+        { wait: 0, then: [{ count: { text: "Added", within: DIALOG }, is: 0 }] },
+        {
+            click: { role: "checkbox", name: "Releases" },
+            then: [{ count: { role: "button", name: "Add 2 feeds" }, is: 1 }],
+        },
+        {
+            click: { role: "checkbox", name: "News" },
+            then: [{ count: { role: "button", name: "Add 3 feeds" }, is: 1 }],
+        },
+    ],
+});
+
 /** Follow a feed whose account refuses the bridge. */
-function refused(address: string) {
+function refused(name: string, address = name, collection = { ...FEEDS, packageId: BRIDGE }) {
     return [
-        { call: "feed.create", as: "owner", input: { name: address }, bind: address },
+        { call: "feed.create", as: "owner", input: { name: address }, bind: name },
         {
             call: "source.follow",
             as: "owner",
             input: {
                 definition: feedSource.reference,
-                collection: { ...FEEDS, packageId: BRIDGE },
+                collection,
                 address,
                 parent: {
                     packageId: feed.package.id,
                     type: feed.name,
-                    scope: `$${address}.scope`,
-                    id: `$${address}`,
+                    scope: `$${name}.scope`,
+                    id: `$${name}`,
                 },
             },
-            bind: `${address}Source`,
+            bind: `${name}Source`,
         },
         {
             call: "source.observe",
             input: {
-                id: `$${address}Source`,
-                observedGeneration: `$${address}Source.generation`,
+                id: `$${name}Source`,
+                observedGeneration: `$${name}Source.generation`,
                 condition: SYNCED_CONDITION,
                 fields: { title: "team@example.org" },
                 decision: { status: "false", reason: "Unauthorized", message: "" },
