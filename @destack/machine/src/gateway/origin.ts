@@ -2466,13 +2466,20 @@ export class Origin {
         const actor = this.#actor(page);
         const credential: Credential = {
             authorize: async (request, audience, { partition }) => {
+                // exchange the token for the package and the space
                 const scope =
                     partition === undefined
                         ? {}
                         : { scope: schema.identifier("space").parse(partition) };
                 const token = await this.#gateway.exchange(actor, person, { audience, ...scope });
+                const authorized = bearer(request, token);
 
-                return bearer(request, token);
+                // present the links the person opened the page by to the page's own space
+                return partition === this.#space.id
+                    ? copyRequest(authorized, {
+                          headers: OriginSigner.linked(authorized.headers, page.linkSecrets),
+                      })
+                    : authorized;
             },
         };
 
