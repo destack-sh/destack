@@ -1,6 +1,8 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import type { Environment } from "@destack/environment";
 import { AccountError } from "../error/error.ts";
+import { EmailCode } from "./code.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import { claimTable } from "@destack/object";
@@ -41,6 +43,8 @@ const SignUpValues = SignUpPerson.extend({
 const CodeSignIn = schema.looseObject({
     /** The email the code went to. */
     email: schema.string(),
+    /** The code. */
+    otp: schema.string(),
     /** The handle of a sign-up, absent for a sign-in. */
     handle: schema.string().exactOptional(),
 });
@@ -54,7 +58,10 @@ export const SignUp = Object.assign(SignUpValues, {
     person: SignUpPerson,
 
     /** Answer what a sign-up asks before the person exists: handles and regions. */
-    plugin(database: DatabaseConnection): BetterAuthPlugin {
+    plugin(
+        database: DatabaseConnection,
+        environment: Pick<Environment, "clock" | "crypto">,
+    ): BetterAuthPlugin {
         return {
             id: "destack-sign-up",
             hooks: {
@@ -69,11 +76,15 @@ export const SignUp = Object.assign(SignUpValues, {
                                 return;
                             }
 
-                            // refuse a sign-in of an email nobody has
-                            const person = await context.context.internalAdapter.findUserByEmail(
-                                asked.data.email,
+                            // refuse the right code of an email nobody has, leaving any other to the endpoint
+                            const { internalAdapter } = context.context;
+                            const person = await internalAdapter.findUserByEmail(asked.data.email);
+                            const isLive = await EmailCode.isLive(
+                                asked.data,
+                                (identifier) => internalAdapter.findVerificationValue(identifier),
+                                environment,
                             );
-                            if (person === null) {
+                            if (person === null && isLive) {
                                 throw BetterAuthRefusal.answer(
                                     AccountError.of(
                                         "SIGN_UP_REQUIRED",

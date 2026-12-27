@@ -2,8 +2,8 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Bucket } from "@destack/db";
-import type { Clock } from "@destack/environment";
-import { schema } from "@destack/schema";
+import type { Clock, Environment } from "@destack/environment";
+import { Digest, type DigestCrypto, schema } from "@destack/schema";
 import { CODE_PATH, CODE_SIGN_IN_PATH } from "../authentication/path.ts";
 import { AccountError } from "../error/error.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
@@ -13,6 +13,9 @@ const EMAIL_RATE = { rate: { count: 3, every: 60_000 }, burst: 3 } as const;
 
 /** The codes one network sends, and its tries: 20 a minute each, for an office on one address. */
 export const NETWORK_RATE = { window: 60, max: 20 } as const;
+
+/** The wrong tries a code takes before it ends, Better Auth's own number. */
+export const CODE_TRIES = 3;
 
 /** The paths that send and enter a code. */
 const PATHS: ReadonlySet<string> = new Set([CODE_PATH, CODE_SIGN_IN_PATH]);
@@ -38,6 +41,32 @@ const CodeRequest = schema.looseObject({
 
 /** The mailed codes people sign in with. */
 export const EmailCode = {
+    /** Digest a code as Better Auth stores it. */
+    async digest(code: string, crypto: DigestCrypto): Promise<string> {
+        return await Digest.of(code, crypto);
+    },
+
+    /** Report whether a code is the live one mailed to an email, leaving it to be used. */
+    async isLive(
+        { email, otp }: { readonly email: string; readonly otp: string },
+        find: (
+            identifier: string,
+        ) => Promise<{ readonly value: string; readonly expiresAt: Date } | null>,
+        environment: Pick<Environment, "clock" | "crypto">,
+    ): Promise<boolean> {
+        // read the stored digest beside its count of tries
+        const stored = await find(`sign-in-otp-${email.toLowerCase()}`);
+        if (stored === null || stored.expiresAt.getTime() <= environment.clock.now()) {
+            return false;
+        }
+        const [digest, tries = "0"] = stored.value.split(":");
+
+        return (
+            Number(tries) < CODE_TRIES &&
+            digest === (await EmailCode.digest(otp, environment.crypto))
+        );
+    },
+
     /** Limit the codes and tries of an email, and refuse a code that did not send. */
     plugin(database: DatabaseConnection, clock: Pick<Clock, "now">): BetterAuthPlugin {
         return {

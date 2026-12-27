@@ -4,7 +4,14 @@ import { HOME_INSTALLATION } from "../object/account.ts";
 import { oauthConsent } from "../object/oauth-consent.ts";
 import { accessGrant, type Permission, principal } from "@destack/access";
 import { setting } from "@destack/setting/object";
-import { Identifier, present, schema, type JsonObject, type JsonValue } from "@destack/schema";
+import {
+    Digest,
+    Identifier,
+    present,
+    schema,
+    type JsonObject,
+    type JsonValue,
+} from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Subject } from "@destack/sync";
 import { and, eq, isNull } from "@destack/db";
@@ -1010,14 +1017,9 @@ test("sign up and out by code", async () => {
         Object.fromEntries(link.searchParams),
     ]).toEqual([[200, { success: true }], EMAIL, `${ORIGIN}/sign-up`, { email: EMAIL, code: otp }]);
 
-    // store the SHA-256 digest of the code in base64url beside its attempts alone
-    const digest = await fixture.environment.crypto.digest(
-        "SHA-256",
-        new TextEncoder().encode(otp),
-    );
-    expect(single(await database.select().from(verification)).value).toBe(
-        `${new Uint8Array(digest).toBase64({ alphabet: "base64url", omitPadding: true })}:0`,
-    );
+    // store the digest of the code beside its attempts alone
+    const digest = await Digest.of(otp, fixture.environment.crypto);
+    expect(single(await database.select().from(verification)).value).toBe(`${digest}:0`);
 
     // sign up with the code once, refusing its replay
     const signUp = {
@@ -1253,6 +1255,48 @@ test("prove an email by mailed code", async () => {
     });
 });
 
+test("answer tries the same for new and known emails", async () => {
+    // mail a code to a known email and to a new one, a minute after the sign-up
+    await using fixture = await TestAccount.open();
+    const { person: known } = await fixture.signInBrowser("ada@example.com");
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
+    const answers: Record<string, unknown> = {};
+    for (const [name, email] of Object.entries({ known: known.email, new: "new@example.com" })) {
+        const browser = fixture.browser();
+        await browser.fetch("/email-otp/send-verification-otp", { email, type: "sign-in" });
+        const right = await fixture.code();
+        const enter = async (otp: string) =>
+            (await refused(await browser.fetch("/sign-in/email-otp", { email, otp })))[1];
+
+        // try three wrong codes, then the right one at once and a minute later
+        const wrong = [await enter("1"), await enter("2"), await enter("3")];
+        const atOnce = await enter(right);
+        await fixture.simulation.jump(fixture.clock.now() + 60_000);
+        answers[name] = [...wrong, atOnce, await enter(right)];
+    }
+
+    // expect each try counted, and the code ended
+    const expected = [
+        "CODE_UNAUTHENTICATED",
+        "CODE_UNAUTHENTICATED",
+        "CODE_UNAUTHENTICATED",
+        "CODE_RATE_EXHAUSTED",
+        "CODE_ATTEMPTS_EXHAUSTED",
+    ];
+    expect(answers).toEqual({ known: expected, new: expected });
+});
+
+/** The answer to a wrong code, whoever has the email. */
+const WRONG_CODE = [
+    401,
+    {
+        code: "UNAUTHORIZED",
+        domain: "@destack/account",
+        reason: "CODE_UNAUTHENTICATED",
+        message: "authentication required: the code is wrong",
+    },
+];
+
 test("send unknown emails to sign-up", async () => {
     // mail a code to a new email, and sign in with it as a sign-in, not a sign-up, carries it
     await using fixture = await TestAccount.open();
@@ -1264,12 +1308,34 @@ test("send unknown emails to sign-up", async () => {
         await browser.fetch("/sign-in/email-otp", { email, otp }),
     );
 
+    // enter a wrong code for the new email and for a known one, and none was mailed to a third
+    const { person: known } = await fixture.signInBrowser("ada@example.com");
+    await browser.fetch("/email-otp/send-verification-otp", {
+        email: known.email,
+        type: "sign-in",
+    });
+    const wrong = [];
+    for (const each of [email, known.email, "nobody@example.com"]) {
+        const answer = await browser.fetch("/sign-in/email-otp", { email: each, otp: "wrong" });
+        wrong.push(await answered(answer));
+    }
+
+    // sign in with the right code again, which no refusal used up
+    const again = await browser.fetch("/sign-in/email-otp", { email, otp });
+
     // expect the sign-in refused toward sign-up, and nobody created with the email
     const created = await fixture.database
         .snapshot()
         .read(user.table)
         .findFirst({ where: { email } });
-    expect({ refused: refusedAuthentication, created }).toEqual({
+    expect({
+        refused: refusedAuthentication,
+        created,
+        wrong,
+        again: (await refused(again))[1],
+    }).toEqual({
+        wrong: [WRONG_CODE, WRONG_CODE, WRONG_CODE],
+        again: "SIGN_UP_REQUIRED",
         refused: [
             400,
             {

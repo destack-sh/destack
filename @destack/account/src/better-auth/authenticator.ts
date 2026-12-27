@@ -31,7 +31,7 @@ import { AuthorizationServer } from "../oauth/server.ts";
 import { Session, type UserSession } from "../object/session.ts";
 import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
-import { CODE_ROUTES, EmailCode, NETWORK_RATE } from "./code.ts";
+import { CODE_ROUTES, CODE_TRIES, EmailCode, NETWORK_RATE } from "./code.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import {
@@ -612,8 +612,9 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
     return [
         passkeys(options),
         SignInProvider.plugin(options.providers, options.objects.environment),
-        SignUp.plugin(options.database),
+        // count a try before anything reads its code
         EmailCode.plugin(options.database, options.objects.environment.clock),
+        SignUp.plugin(options.database, options.objects.environment),
         HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
         betterAuthSecondFactor({
             challengeUri: pages.secondFactor.href,
@@ -621,7 +622,10 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
             environment: options.objects.environment,
         }),
         emailOTP({
-            storeOTP: "hashed",
+            storeOTP: {
+                hash: (code) => EmailCode.digest(code, options.objects.environment.crypto),
+            },
+            allowedAttempts: CODE_TRIES,
             otpLength: CODE_DIGITS,
             generateOTP: () =>
                 Random.int(options.objects.environment.random, 10 ** CODE_DIGITS)
