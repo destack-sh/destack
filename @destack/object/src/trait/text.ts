@@ -17,6 +17,7 @@ import {
 } from "../sequence/index.ts";
 import {
     intersection,
+    OWN_OBJECT,
     permission,
     PRESENT,
     relationship,
@@ -166,7 +167,15 @@ export const text: TraitBehavior<TextDefinition> = {
                       reason: t`Find and show who and what you mention`,
                       on: "install",
                       grants: {
-                          user: { space: [PRESENT, relationship.permission("read")] },
+                          user: {
+                              space: [
+                                  PRESENT,
+                                  {
+                                      permission: relationship.permission("read"),
+                                      where: OWN_OBJECT,
+                                  },
+                              ],
+                          },
                       },
                   },
                   MEMBERS_CAPABILITY,

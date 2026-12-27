@@ -1,5 +1,12 @@
 import { testIdentity } from "../test/index.ts";
-import { invitation, Permission, principal, PRESENT, relationship } from "@destack/access";
+import {
+    invitation,
+    OWN_OBJECT,
+    Permission,
+    principal,
+    PRESENT,
+    relationship,
+} from "@destack/access";
 import { PackageVersion, PackageId } from "@destack/package";
 import { ObjectTypeReference } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
@@ -237,13 +244,25 @@ test("ask the capabilities the types need", async () => {
             reason: t`See who has access and who is invited`,
             on: "install",
             grants: {
-                user: { space: [relationship.permission("read"), invitation.permission("read")] },
+                user: {
+                    space: [
+                        { permission: relationship.permission("read"), where: OWN_OBJECT },
+                        { permission: invitation.permission("read"), where: OWN_OBJECT },
+                    ],
+                },
             },
         },
         mentions: {
             reason: t`Find and show who and what you mention`,
             on: "install",
-            grants: { user: { space: [PRESENT, relationship.permission("read")] } },
+            grants: {
+                user: {
+                    space: [
+                        PRESENT,
+                        { permission: relationship.permission("read"), where: OWN_OBJECT },
+                    ],
+                },
+            },
         },
         members: {
             reason: t`See who is in the space`,

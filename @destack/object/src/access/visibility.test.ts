@@ -1,9 +1,17 @@
-import { AccessContext, Caller, Contact, principal, Role } from "@destack/access";
+import {
+    AccessContext,
+    Caller,
+    Contact,
+    OWN_OBJECT,
+    PermissionSet,
+    principal,
+    Role,
+} from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { Identifier, schema } from "@destack/schema";
-import { Scope, type Subject } from "@destack/sync";
+import { Identifier, present, schema } from "@destack/schema";
+import { RequestId, Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
@@ -11,6 +19,7 @@ import { branch } from "../branch/object.ts";
 import { revision } from "../history/revision.ts";
 import { defineObject, definePackage, field, shareable, tracked } from "../index.ts";
 import objectPackage from "../package.ts";
+import { Follower } from "../server/follower.ts";
 import { testIdentity, TestObjectStore } from "../test/index.ts";
 import { accessRequest } from "./ask.ts";
 import { grant } from "./grant.ts";
@@ -239,6 +248,157 @@ test("show who has access to those who may share", async () => {
         `scope '${scope}' not found`,
     ]);
     expect(Object.values(TYPES).filter((type) => type.isSearchable)).toEqual([]);
+});
+
+test("show an app who has access to its own objects", async () => {
+    // act for the owner as an app, with the rights a package's types ask for
+    const { objects, scope, plans } = await openPlans();
+    await using _objects = objects;
+    const { store } = objects;
+    const requests = (["read", "open", "withdraw", "decide"] as const).map((name) => ({
+        permission: accessRequest.permission(name),
+        where: OWN_OBJECT,
+    }));
+    const sharing = present(plansPackage.capabilities["sharing"]?.grants?.user, "the sharing");
+    const actAs = (packageId: string, rights = plan.permissionSet) => {
+        const context = {
+            space: scope,
+            home: [],
+            account: undefined,
+            installation: APP.id,
+            package: packageId,
+        };
+        const entries = [sharing, { space: requests }, rights].flatMap((set) =>
+            PermissionSet.grant(set, context),
+        );
+
+        return AccessContext.of(
+            {
+                ...Caller.onBehalfOf(subject("owner"), APP),
+                grants: [GRANT],
+                permissions: entries.map(({ permission }) => permission),
+            },
+            objects.clock.now(),
+        );
+    };
+
+    // list as the app of the plans and as an app of another package
+    const listed = async (caller: AccessContext) => {
+        const answers = [
+            await store.query(caller, relationship.call("list", { scope })),
+            await store.query(caller, invitation.call("list", { scope })),
+            await store.query(caller, accessRequest.call("list", { scope })),
+        ];
+
+        return answers.map(({ items }) => items.map(({ object }) => object.id));
+    };
+    const app = actAs(PLANS.id);
+    const shared = [plans.open.id, plans.private.id];
+    expect({ own: await listed(app), other: await listed(actAs(objectPackage.id)) }).toEqual({
+        own: [shared, shared, [plans.private.id]],
+        other: [[], [], []],
+    });
+
+    // follow the shares live as either app until the first complete page
+    const followed = async (caller: AccessContext) => {
+        const stopping = new AbortController();
+        const pages = store.feed.subscribe(
+            {
+                shares: { table: relationship.table, scopes: [scope] },
+                invitations: { table: invitation.table, scopes: [scope] },
+                requests: { table: accessRequest.table, scopes: [scope] },
+            },
+            undefined,
+            stopping.signal,
+            { audience: await Follower.of(store, scope, caller) },
+        );
+        const received: unknown[] = [];
+        for await (const page of pages) {
+            received.push(...page.changes.map(({ row }) => row["objectId"]));
+            if (page.complete) {
+                break;
+            }
+        }
+        stopping.abort();
+
+        return received;
+    };
+    expect({ own: await followed(app), other: await followed(actAs(objectPackage.id)) }).toEqual({
+        own: [...shared, ...shared, plans.private.id],
+        other: [],
+    });
+
+    // list who reads a plan as its app, and as an app without a right on it
+    const readers = async (caller: AccessContext) => {
+        const object = plans.private;
+        const type = principal.user.typeReference;
+        const checked = relationship.call("checkLookup", { scope, object });
+        const lookup = relationship.call("lookup", { scope, object, permission: "read", type });
+        const { isAllowed } = await store.query(caller, checked);
+        const { items } = await store.query(caller, lookup);
+
+        return { isAllowed, items };
+    };
+    expect({
+        own: await readers(app),
+        other: await refusal(readers(actAs(objectPackage.id, {}))),
+    }).toEqual({
+        own: { isAllowed: true, items: [subject("owner"), subject("listed")] },
+        other: [
+            "FORBIDDEN",
+            "LOOKUP_DENIED",
+            "lookup of 'read' on plan is forbidden: needs 'share' on plan",
+        ],
+    });
+
+    // check, share and ask as the app: its own object, then the space
+    const check = async (object: Subject) =>
+        await refusal(
+            store.query(
+                app,
+                relationship.call("check", {
+                    scope,
+                    object,
+                    permission: "read",
+                    subject: subject("owner"),
+                }),
+            ),
+        );
+    const share = async (object: Subject) =>
+        await refusal(
+            store.mutate(app, {
+                id: RequestId.create(objects.environment),
+                calls: [
+                    relationship.call("create", {
+                        object,
+                        role: Role.VIEWER,
+                        subject: subject("editor"),
+                    }),
+                ],
+            }),
+        );
+    const id = Identifier.create("access-request", objects.environment);
+    const ask = async (object: Subject) =>
+        await refusal(
+            store.mutate(app, {
+                id: RequestId.create(objects.environment),
+                calls: [accessRequest.call("create", { scope, id, object, role: Role.VIEWER })],
+            }),
+        );
+    expect({
+        own: [await check(plans.private), await share(plans.private), await ask(plans.private)],
+        space: [await share(SPACE), await ask(SPACE)],
+    }).toEqual({
+        own: ["done", "done", "done"],
+        space: [
+            ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${scope}' not found`],
+            [
+                "FORBIDDEN",
+                "GRANT_DENIED",
+                `'open' on access-request '${id}' is forbidden: outside grant '${GRANT}'`,
+            ],
+        ],
+    });
 });
 
 test("show which apps a space approved to its owner and the app", async () => {

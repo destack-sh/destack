@@ -105,8 +105,14 @@ const shareableTrait: TraitBehavior<ShareableOptions> = {
             grants: {
                 user: {
                     space: [
-                        access.relationship.permission("read"),
-                        access.invitation.permission("read"),
+                        {
+                            permission: access.relationship.permission("read"),
+                            where: access.OWN_OBJECT,
+                        },
+                        {
+                            permission: access.invitation.permission("read"),
+                            where: access.OWN_OBJECT,
+                        },
                     ],
                 },
             },

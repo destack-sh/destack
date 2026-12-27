@@ -15,7 +15,7 @@ import { Hue } from "@destack/style";
 import { Capability, MAIN_CAPABILITY, MountPath, type PackageCategory } from "./description.ts";
 import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
-import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/access";
+import { GrantDeclaration, OWN_OBJECT, type PermissionSet, type Policy } from "@destack/access";
 import { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
@@ -419,9 +419,10 @@ function capabilitiesOf(
     const isRequested = Object.values(objects).some(
         (object) => object instanceof ObjectType && Shareable.of(object.declared) !== undefined,
     );
-    const asking = (["read", "open", "withdraw", "decide"] as const).map((name) =>
-        accessRequest.permission(name),
-    );
+    const asking = (["read", "open", "withdraw", "decide"] as const).map((name) => ({
+        permission: accessRequest.permission(name),
+        where: OWN_OBJECT,
+    }));
     const requests = views.length > 0 && isRequested ? [{ user: { space: asking } }] : [];
 
     // merge them with the main grants and each view's permissions
