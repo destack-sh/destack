@@ -16,9 +16,8 @@ import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
     WILDCARD,
-    GrantDeclaration,
+    type PermissionEntry,
     PermissionReference,
-    PermissionSet,
     principal,
     PRESENT,
 } from "@destack/access";
@@ -34,14 +33,15 @@ import {
     type ResultOf,
     SYNCED,
 } from "@destack/object";
-import { ConsentRequest, NORMAL_PERMISSIONS } from "@destack/account/authentication";
-import { Account, account, HOME_INSTALLATION, Space, space } from "@destack/account/object";
+import type { PermissionPrompt } from "@destack/account/authentication";
+import { account, HOME_INSTALLATION, Space, space, user } from "@destack/account/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { InstallationController } from "./controller.ts";
 import { Rollout } from "./rollout.ts";
 import type { TokenIssuer } from "@destack/access/token";
 import { InstallationError } from "@destack/installation/error";
 import { InstallationTarget, type RevisionOptions } from "./target.ts";
+import { PermissionRequest } from "./request.ts";
 
 /** The options a machine serves installations with. */
 export interface InstallationOptions extends RevisionOptions {
@@ -364,79 +364,22 @@ function machineOf(source: InstallationSource) {
     return machine === undefined ? null : principal.machine.reference(Scope.universe.id, machine);
 }
 
-/** Read where a package asks a permission of a person, on install or on use. */
-function askedOf(
-    target: Installation,
-    declared: PackageDescription | undefined,
-    permission: PermissionReference,
-): PermissionSet {
-    // keep the permission where the package asks it
-    const key = PermissionReference.key(permission);
-    const set =
-        GrantDeclaration.merge([
-            PackageDescription.grants(declared, "install"),
-            PackageDescription.grants(declared, "use"),
-        ]).user ?? {};
-    const asked = PermissionSet.only(set, permission);
-    if (Object.keys(asked).length === 0) {
-        throw InstallationError.of(
-            "PERMISSION_DENIED",
-            `permission '${key}' is forbidden: never asked by '${target.name}'`,
-        );
-    }
-
-    return asked;
-}
-
-/** Describe the permissions an installation requests of its opener, in the scopes they place. */
-async function requested(
+/** Describe permissions an installation asks of its opener, refusing one its type never reads. */
+function describe(
     context: MethodCallOf<typeof installation, "open">,
-    target: Installation,
-    asked: PermissionSet,
+    { installation: target, home, person }: PermissionRequest,
+    asked: readonly PermissionEntry[],
+    placed: Space,
     options: Pick<InstallationOptions, "known">,
-) {
-    // derive the opening person's home
-    const opener = present(context.caller.subject, `the person opening ${target.name}`);
-    if (!principal.user.is(opener)) {
-        throw InstallationError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
-    }
-    const home = Account.home(Account.personal(opener.id));
-
-    // ask as Home in another account's space for the space, and for what every page reads
-    const placed = await Space.read(context, target.scope);
-    const isOwn = placed.scope === Account.personal(opener.id);
-    const isGuest = !isOwn && target.name === HOME_INSTALLATION;
-    const set = isGuest ? { ...NORMAL_PERMISSIONS, space: asked.space ?? [] } : asked;
-    const granted = PermissionSet.grant(set, {
-        space: target.scope,
-        home: [opener.id, home],
-        account: placed.scope,
-        installation: target.id,
-        package: target.packageId,
-    });
-
-    // ask with everything in the space for the space itself, a row of its account
-    const itself = isGuest && asked.space === WILDCARD ? ConsentRequest.onSpace(placed) : [];
-    const wanted = [
-        ...granted,
-        ...itself.map((permission) => ({ within: "account" as const, permission })),
-    ];
-
-    // leave out what only an installation in the opener's own account may have
-    const delegate = principal.installation.reference(target.scope, target.id);
-    const permissions = Installation.describe(wanted, [
-        ...context.objects,
-        ...options.known,
-    ]).filter(
-        ({ entry, within }) =>
-            isOwn || !ConsentRequest.isPersonal({ delegate, account: placed.scope }, entry, within),
-    );
+): PermissionPrompt[] {
+    // describe each as its type does
+    const permissions = Installation.describe(asked, [...context.objects, ...options.known]);
 
     // refuse a permission in a scope its type never reads through, except the wildcard and PRESENT
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
         [home, principal.space.typeReference],
-        [opener.id, principal.user.typeReference],
+        [person, principal.user.typeReference],
         [placed.scope, account.typeReference],
     ]);
     const scoped = permissions.flatMap(({ entry, within }) => {
@@ -465,7 +408,7 @@ async function requested(
         }
     }
 
-    return { home, permissions };
+    return permissions;
 }
 
 /** Open a view the installation's served revision declares at a location, in the opener's home. */
@@ -501,20 +444,26 @@ async function open(
         );
     }
 
-    // describe what the opening person grants the installation on install
-    const declared = await PackageDescription.of(reader);
-    const install = PackageDescription.grants(declared, "install").user ?? {};
-    const asked: PermissionSet =
-        target.trust === "trusted" ? { ...install, space: WILDCARD } : install;
-    const { home, permissions } = await requested(context, target, asked, options);
+    // require a person, whose home the view opens in
+    const opener = present(context.caller.subject, `the person opening ${target.name}`);
+    if (!principal.user.is(opener)) {
+        throw InstallationError.of("HOME_REQUIRED", `home of '${Subject.key(opener)}' is required`);
+    }
 
-    // describe the calls' requests
-    const further = await Promise.all(
-        context.input.requested.map(async (permission) => {
-            const set = askedOf(target, declared, permission);
-
-            return (await requested(context, target, set, options)).permissions;
-        }),
+    // describe what they grant the installation on install, and what its pages' calls request
+    const placed = await Space.read(context, target.scope);
+    const request = new PermissionRequest(
+        target,
+        await PackageDescription.of(reader),
+        user.identifier(opener.id),
+        placed,
+    );
+    const asked = [
+        request.install(),
+        ...context.input.requested.map((permission) => request.permission(permission)),
+    ];
+    const permissions = asked.flatMap((entries) =>
+        describe(context, request, entries, placed, options),
     );
 
     return {
@@ -526,7 +475,7 @@ async function open(
         ...(target.title === null ? {} : { title: Message.parse(target.title) }),
         description: mounted,
         path,
-        home,
-        permissions: [...permissions, ...further.flat()],
+        home: request.home,
+        permissions,
     };
 }
