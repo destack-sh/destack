@@ -91,6 +91,14 @@ export interface Checkpoint {
     readonly jobs: Readonly<schema.Infer<typeof CHECKPOINT_JOBS>>;
 }
 
+/** A checkpoint's sequence and JSON state. */
+export interface CheckpointState {
+    /** The log sequence the checkpoint is at. */
+    readonly sequence: number;
+    /** The JSON state stored beside the sequence. */
+    readonly state: JsonObject;
+}
+
 /** A cursor's claimed page: where it ends, and when it was claimed. */
 export interface LogClaim {
     /** The log sequence the page ends at. */
@@ -1108,13 +1116,29 @@ export class Log {
     }
 
     /** Place a cursor's checkpoint at a sequence, ending its claim, retaining changes a while. */
-    async advance(cursor: LogCursor, sequence: number, expiresAt: number): Promise<void> {
+    async advance(
+        cursor: LogCursor,
+        sequence: number,
+        expiresAt: number,
+        state?: JsonObject,
+    ): Promise<void> {
         const table = sql.relation(LOG_CHECKPOINT);
-        await this.database.run(sql`
-            INSERT INTO ${table} (name, sequence, expires_at, tables)
-            VALUES (${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)})
-            ON CONFLICT (name) DO UPDATE SET sequence = excluded.sequence, expires_at = excluded.expires_at, tables = excluded.tables, claim = NULL, claimed_at = NULL
-        `);
+        // keep the stored wakes when no state is given
+        if (state === undefined) {
+            await this.database.run(sql`
+                INSERT INTO ${table} (name, sequence, expires_at, tables)
+                VALUES (${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)})
+                ON CONFLICT (name) DO UPDATE SET sequence = excluded.sequence, expires_at = excluded.expires_at, tables = excluded.tables, claim = NULL, claimed_at = NULL
+            `);
+        }
+        // write the state alongside the sequence
+        else {
+            await this.database.run(sql`
+                INSERT INTO ${table} (name, sequence, expires_at, tables, wakes)
+                VALUES (${cursor.name}, ${sequence}, ${expiresAt}, ${LogCursor.tables(cursor)}, ${JSON.stringify(state)})
+                ON CONFLICT (name) DO UPDATE SET sequence = excluded.sequence, expires_at = excluded.expires_at, tables = excluded.tables, wakes = excluded.wakes, claim = NULL, claimed_at = NULL
+            `);
+        }
     }
 
     /** Place a cursor's checkpoint at its tables' oldest retained change unless placed. */
@@ -1250,8 +1274,10 @@ export class Log {
         `);
     }
 
-    /** Read several checkpoints by name in one statement: their sequences and jobs. */
-    async checkpointed(names: readonly string[]): Promise<Map<string, Checkpoint>> {
+    /** Read several checkpoints by name in one statement: their sequences, tables and jobs. */
+    async checkpointed(
+        names: readonly string[],
+    ): Promise<Map<string, Checkpoint & { readonly tables: readonly string[] }>> {
         // answer no names without a statement
         if (names.length === 0) {
             return new Map();
@@ -1261,7 +1287,7 @@ export class Log {
             sql`, `,
         );
         const rows = await this.database.all(
-            sql`SELECT name, sequence, wakes FROM ${sql.relation(LOG_CHECKPOINT)} WHERE name IN (${named})`,
+            sql`SELECT name, sequence, tables, wakes FROM ${sql.relation(LOG_CHECKPOINT)} WHERE name IN (${named})`,
         );
 
         return new Map(
@@ -1269,6 +1295,9 @@ export class Log {
                 LogColumn.text(row["name"]),
                 {
                     sequence: LogColumn.integer(row["sequence"]),
+                    tables: schema
+                        .array(schema.string())
+                        .parse(JSON.parse(LogColumn.text(row["tables"]))),
                     jobs: CHECKPOINT_JOBS.parse(JSON.parse(LogColumn.text(row["wakes"]))),
                 },
             ]),
