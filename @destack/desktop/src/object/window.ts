@@ -58,7 +58,12 @@ export const window = defineObject(
         },
         traits: [
             controlled({
-                conditions: { [VISIBLE_CONDITION]: SHOW_CONTROLLER },
+                conditions: {
+                    [VISIBLE_CONDITION]: {
+                        controller: SHOW_CONTROLLER,
+                        title: t.context("label")`Window`,
+                    },
+                },
                 finalizers: [SHOW_CONTROLLER],
             }),
         ],
@@ -67,7 +72,12 @@ export const window = defineObject(
         /** Open a window at a link, where its bounds place it, a view's unless a palette. */
         open: method.create({ fields: ["link", "kind", "bounds"] }),
         /** Ask the desktop to bring the window into focus. */
-        focus: method.mutation({ title: t.context("action")`Focus`, permission: "write" }),
+        focus: method.mutation({
+            title: t.context("action")`Focus`,
+            success: t`${argument("objects")} moved to the front`,
+            failure: t`Could not move ${argument("objects")} to the front`,
+            permission: "write",
+        }),
         /** Move or resize the window. */
         place: method.update({ fields: ["bounds"] }),
         /** Close the window. */

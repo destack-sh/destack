@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614c-76c0-bfd8-6a08282d26f0",
     "locale": "nl",
     "messages": {
+        "1063rx7ci9lzj": {
+            "source": "Could not move {$objects} to the front",
+            "locations": ["src/object/window.ts"],
+            "translation": "{$objects} kon niet naar voren worden gehaald"
+        },
         "19gaglgvpe3kz": {
             "source": "New Window",
             "context": "action",
@@ -127,6 +132,11 @@
             "locations": ["src/workload/desktop.ts"],
             "translation": "Destack kon niet naar updates zoeken"
         },
+        "3e6dp60y4hzkx": {
+            "source": "{$objects} moved to the front",
+            "locations": ["src/object/window.ts"],
+            "translation": "{$objects} naar voren gehaald"
+        },
         "3v7m0uzd0xc": {
             "source": "Cannot open this link",
             "locations": ["src/workload/workbench.ts"],
@@ -148,6 +158,12 @@
             "context": "option",
             "locations": ["src/server/tray.ts"],
             "translation": "Gepauzeerd"
+        },
+        "ea8qb0rbagvr": {
+            "source": "Window",
+            "context": "label",
+            "locations": ["src/object/window.ts"],
+            "translation": "Venster"
         },
         "jd09vxyr5j44": {
             "source": "Cancel Sign-In",
