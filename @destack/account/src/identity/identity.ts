@@ -122,8 +122,8 @@ export class Identity implements Credential, Signer {
         return bearer(request, accessToken);
     }
 
-    /** Act for a caller under the grant the subject asks, exchanging tokens (RFC 8693). */
-    onBehalfOf(caller: ExchangeSubject, requested: ConsentRequest): Credential {
+    /** Act for a caller under their grant, asking for the requested one if any (RFC 8693). */
+    onBehalfOf(caller: ExchangeSubject, requested?: ConsentRequest): Credential {
         return {
             authorize: async (request, audience, binding) => {
                 // exchange for the caller's token in the call's space, if any
@@ -135,7 +135,7 @@ export class Identity implements Credential, Signer {
                         ? {}
                         : { partition: schema.identifier("space").parse(spaceId) }),
                     ...(caller.grants.length === 0 ? {} : { grants: caller.grants }),
-                    requested,
+                    ...(requested === undefined ? {} : { requested }),
                 });
 
                 return bearer(request, token);
