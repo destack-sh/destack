@@ -83,7 +83,7 @@ const CHILDREN_TITLES: Readonly<Record<ObjectChildren, Message>> = {
 /** The value HTML gives a select's option of none, here no sub-grouping or no slicing. */
 const NONE = "";
 
-/** The most displays in one row, one of each kind a type of tasks offers. */
+/** The displays in one row of the popover, one of each kind a type of tasks offers. */
 const DISPLAY_COLUMNS = 5;
 
 /** The styles of a layout's display options. */
@@ -102,13 +102,11 @@ const styles = style.create({
         marginBlockEnd: { default: null, ":empty": `calc(-1 * ${stroke.border})` },
         paddingInline: space[4],
     },
-    displays: {
+    displays: (columns: string) => ({
         display: "grid",
         gap: space[1],
         width: "100%",
-    },
-    columns: (count: number) => ({
-        gridTemplateColumns: `repeat(${String(count)}, minmax(0, 1fr))`,
+        gridTemplateColumns: columns,
     }),
     // a tile with its icon above its title
     tile: {
@@ -147,7 +145,8 @@ const styles = style.create({
         flexBasis: "100%",
     },
     choice: {
-        flexBasis: "40%",
+        // end every choice on one line, each as wide as the others
+        inlineSize: "50%",
         flexShrink: 0,
         height: size[1],
         borderRadius: radius[4],
@@ -292,49 +291,30 @@ export function ObjectLayoutOptionsGroup(properties: {
     );
 }
 
-/** Key a display, a calendar by its field, as a type may have several. */
-function keyOf(display: ObjectDisplay): string {
-    return display.kind === "calendar" ? `calendar:${display.by}` : display.kind;
-}
-
 /** Render the choice of display, among those the type's fields derive. */
 export function ObjectLayoutOptionsDisplay(): JSX.Element {
-    // title calendars by their fields where the type has several
+    // offer a board where a field groups the objects
     const locale = useLocale();
     const options = useOptions();
     const relations = useRelations();
-    const isCalendars = () =>
-        options.object.displays.filter((display) => display.kind === "calendar").length > 1;
-
-    // title a calendar by its field where the type has several
-    const titleOf = (display: ObjectDisplay) =>
-        display.kind === "calendar" && isCalendars() ? (
-            <ObjectFieldLabel object={options.object} name={display.by} />
-        ) : (
-            locale().render(ObjectDisplay.titles[display.kind])
-        );
-
-    // offer a board where a field groups the objects
     const grouping = () => options.object.groupings({}, relations())[0]?.name;
+
+    // list the displays with their kinds
     const displays = () =>
         options.object.displays.filter(
             (display) => display.kind !== "board" || grouping() !== undefined,
         );
+    const kinds = () => [...new Set(displays().map(({ kind }) => kind))];
 
-    // fill one row, or two even ones
-    const columns = () => {
-        const { length } = displays();
-
-        return length > DISPLAY_COLUMNS ? Math.ceil(length / 2) : length;
-    };
-
-    // show a display, a board by the first grouping without one
-    const show = (key: string) => {
+    // show the first display of a kind, a board by the first grouping without one
+    const show = (kind: string) => {
         // find the display
         const display = present(
-            displays().find((each) => keyOf(each) === key),
-            `the display '${key}'`,
+            displays().find((each) => each.kind === kind),
+            `the display '${kind}'`,
         );
+
+        // group a board
         const by = grouping();
         const hasGroups = Layout.values(options.layout).length > 0;
 
@@ -344,23 +324,97 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
     };
 
     return (
-        <ToggleGroup
-            size="sm"
-            aria-label={locale().render(t.context("label")`Layout`)}
-            value={keyOf(options.layout.display)}
-            disallowEmptySelection
-            onValueChange={show}
-            xstyle={[styles.displays, styles.columns(columns())]}
-        >
-            <For each={displays()}>
-                {(display) => (
-                    <ToggleGroupItem value={keyOf(display)} xstyle={styles.tile}>
-                        <Icon icon={ICONS[display.kind]} />
-                        <span {...style.attrs(styles.tileTitle)}>{titleOf(display)}</span>
-                    </ToggleGroupItem>
-                )}
-            </For>
-        </ToggleGroup>
+        <>
+            <ToggleGroup
+                size="sm"
+                aria-label={locale().render(t.context("label")`Layout`)}
+                value={options.layout.display.kind}
+                disallowEmptySelection
+                onValueChange={show}
+                xstyle={styles.displays(tileColumns(kinds().length))}
+            >
+                <For each={kinds()}>
+                    {(kind) => (
+                        <ToggleGroupItem value={kind} xstyle={styles.tile}>
+                            <Icon icon={ICONS[kind]} />
+                            <span {...style.attrs(styles.tileTitle)}>
+                                {locale().render(ObjectDisplay.titles[kind])}
+                            </span>
+                        </ToggleGroupItem>
+                    )}
+                </For>
+            </ToggleGroup>
+            <ObjectLayoutOptionsDate />
+        </>
+    );
+}
+
+/** Lay tiles out in one row where all their titles fit, else in two even rows. */
+function tileColumns(count: number): string {
+    // measure one row, and the width a tile has in each case
+    const row = `(${String(count)} * (1.5 * ${size[3]} + ${space[1]}) - ${space[1]})`;
+    const single = tileWidth(count);
+    const double = tileWidth(count > 3 ? Math.ceil(count / 2) : count);
+
+    // grow the difference past both widths, so that the clamp picks one of them
+    return `repeat(auto-fit, minmax(clamp(${single}, (${row} - 100%) * 999, ${double}), 1fr))`;
+}
+
+/** Divide a row among its tiles, a pixel less each so that rounding does not wrap one. */
+function tileWidth(count: number): string {
+    return `((100% + ${space[1]}) / ${String(count)} - ${space[1]} - 1px)`;
+}
+
+/** Render the choice of a calendar's date, where the type has several. */
+function ObjectLayoutOptionsDate(): JSX.Element {
+    // read the options
+    const locale = useLocale();
+    const options = useOptions();
+
+    // find the shown calendar among several
+    const calendars = () => options.object.displays.filter((each) => each.kind === "calendar");
+    const current = () => {
+        const { display } = options.layout;
+
+        return display.kind === "calendar" && calendars().length > 1 ? display : undefined;
+    };
+
+    return (
+        <Show when={current()}>
+            {(calendar) => (
+                <Field orientation="horizontal" xstyle={styles.row}>
+                    <FieldLabel xstyle={styles.label}>
+                        {locale().render(t.context("label")`Date`)}
+                    </FieldLabel>
+                    <Select
+                        size="sm"
+                        xstyle={styles.choice}
+                        value={calendar().by}
+                        onValueChange={(by) =>
+                            options.arrange({
+                                display: present(
+                                    calendars().find((each) => each.by === by),
+                                    `the calendar by '${by}'`,
+                                ),
+                            })
+                        }
+                    >
+                        <SelectTrigger>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <For each={calendars()}>
+                                {({ by }) => (
+                                    <SelectItem value={by}>
+                                        <ObjectFieldLabel object={options.object} name={by} />
+                                    </SelectItem>
+                                )}
+                            </For>
+                        </SelectContent>
+                    </Select>
+                </Field>
+            )}
+        </Show>
     );
 }
 
@@ -422,7 +476,7 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
                     <SelectContent>
                         <Show when={options.layout.display.kind !== "board"}>
                             <SelectItem value={NONE}>
-                                {locale().render(t.context("option")`No grouping`)}
+                                {locale().render(t.context("option")`None`)}
                             </SelectItem>
                         </Show>
                         <For each={[...options.object.groupings({}, relations()), ...times()]}>
@@ -526,7 +580,7 @@ export function ObjectLayoutOptionsSubgrouping(): JSX.Element {
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value={NONE}>
-                                {locale().render(t.context("option")`No grouping`)}
+                                {locale().render(t.context("option")`None`)}
                             </SelectItem>
                             <For each={groupings()}>
                                 {(grouping) => (
@@ -568,7 +622,7 @@ export function ObjectLayoutOptionsFacet(): JSX.Element {
                 </SelectTrigger>
                 <SelectContent>
                     <SelectItem value={NONE}>
-                        {locale().render(t.context("option")`No facet`)}
+                        {locale().render(t.context("option")`None`)}
                     </SelectItem>
                     <For each={options.object.groupings({}, relations())}>
                         {(grouping) => (
@@ -607,28 +661,29 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
                 <FieldLabel xstyle={styles.label}>
                     {locale().render(t.context("label")`Ordering`)}
                 </FieldLabel>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={ordering() === undefined}
-                    aria-label={locale().render(
-                        direction() === "asc"
-                            ? t.context("option")`Ascending`
-                            : t.context("option")`Descending`,
-                    )}
-                    onClick={() => {
-                        const [name] = present(ordering(), "the layout's order");
-                        sort({ [name]: direction() === "asc" ? "desc" : "asc" });
-                    }}
-                >
-                    <Icon
-                        icon={
+                <Show when={ordering() !== undefined}>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={locale().render(
                             direction() === "asc"
-                                ? "arrow-up-narrow-wide"
-                                : "arrow-down-wide-narrow"
-                        }
-                    />
-                </Button>
+                                ? t.context("option")`Ascending`
+                                : t.context("option")`Descending`,
+                        )}
+                        onClick={() => {
+                            const [name] = present(ordering(), "the layout's order");
+                            sort({ [name]: direction() === "asc" ? "desc" : "asc" });
+                        }}
+                    >
+                        <Icon
+                            icon={
+                                direction() === "asc"
+                                    ? "arrow-up-narrow-wide"
+                                    : "arrow-down-wide-narrow"
+                            }
+                        />
+                    </Button>
+                </Show>
             </div>
             <Select
                 size="sm"
@@ -643,7 +698,7 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
                     <SelectItem value={NONE}>
                         {locale().render(
                             options.object.ordering === undefined
-                                ? t.context("option")`No ordering`
+                                ? t.context("option")`None`
                                 : t.context("option")`Manual`,
                         )}
                     </SelectItem>

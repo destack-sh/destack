@@ -15,19 +15,17 @@ export const objectLayoutOptionsBoard = defineScenario({
         {
             click: {
                 role: "option",
-                name: "No grouping",
+                name: "None",
                 within: { role: "combobox", name: "Grouping" },
             },
-            then: [
-                { texts: { css: "[data-slot=select-value]" }, is: ["No grouping", "No ordering"] },
-            ],
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["None", "None"] }],
         },
         {
             click: { role: "radio", name: "Board" },
             then: [
                 { count: { css: "[role=radio][aria-checked=true]" }, is: 1 },
                 { text: { css: "[role=radio][aria-checked=true]" }, is: "Board" },
-                { texts: { css: "[data-slot=select-value]" }, is: ["Priority", "No ordering"] },
+                { texts: { css: "[data-slot=select-value]" }, is: ["Priority", "None"] },
             ],
         },
     ],
@@ -54,10 +52,10 @@ export const objectLayoutOptionsOrdering = defineScenario({
         {
             click: {
                 role: "option",
-                name: "No ordering",
+                name: "None",
                 within: { role: "combobox", name: "Ordering" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "No ordering"] }],
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "None"] }],
         },
     ],
 });
@@ -95,7 +93,7 @@ export const objectLayoutOptionsPeriod = defineScenario({
                 name: "Priority",
                 within: { role: "combobox", name: "Ordering" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["No grouping", "Priority"] }],
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["None", "Priority"] }],
         },
     ],
 });
