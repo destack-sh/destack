@@ -828,6 +828,12 @@
             "locations": ["src/object/hostname.ts"],
             "translation": ".input {$count :number} .match $count one {{hostnaam}} * {{hostnamen}}"
         },
+        "uqaxu1k93yih": {
+            "source": "Manage everything in the account: members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "Alles in het account beheren: leden, ruimtes, apps en facturering"
+        },
         "v2w60ogtlb6b": {
             "source": "role",
             "context": "label",
