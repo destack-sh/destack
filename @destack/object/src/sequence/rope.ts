@@ -1,8 +1,9 @@
-import { JsonValue, nth, present } from "@destack/schema";
+import { type Change, compare } from "@destack/code/difference";
+import { canonicalize, JsonValue, nth, present } from "@destack/schema";
 import { ObjectError } from "../error/error.ts";
 import type { TextAnchor } from "./anchor.ts";
 import { isPairHalf, TextChange, type TextEdit } from "./edit.ts";
-import { type TextElement, TextNode, type TextRun } from "./element.ts";
+import { NODE_CHARACTER, type TextElement, TextNode, type TextRun } from "./element.ts";
 import type { TextLine } from "./block.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
 import type { TextExpand, TextSchema } from "./schema.ts";
@@ -10,6 +11,12 @@ import { TextSequence } from "./sequence.ts";
 
 /** The most characters per chunk: a keystroke syncs one ~1 KiB row, 1 MB is ~2,000 rows. */
 export const CHUNK_CHARACTERS = 512;
+
+/** A word, a stretch of space, or a single mark. */
+const WORD = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
+
+/** A character of a word. */
+const LETTER = /[\p{L}\p{N}_]/u;
 
 /** The last whitespace of a text, where a chunk may end between words. */
 const LAST_SPACE = /\s(?=\S*$)/u;
@@ -80,42 +87,29 @@ export class TextRope {
         return edits;
     }
 
-    /** Build the edits that turn the visible text into spans, writing new elements into one run. */
+    /** Build the edits that turn the visible text into spans, keeping every passage both have. */
     replace(spans: readonly TextSpan[], schema: TextSchema, run: string): TextEdit[] {
-        // keep the elements both texts start and end with
+        // write each stretch the texts differ in, the new elements in order into the run
         const current = elementsOf(this.read().spans(schema));
         const target = elementsOf(spans);
-        const shortest = Math.min(current.length, target.length);
-        let prefix = 0;
-        while (prefix < shortest && isSameElement(current[prefix], target[prefix])) {
-            prefix += 1;
-        }
-        let suffix = 0;
-        while (
-            suffix < shortest - prefix &&
-            isSameElement(current[current.length - 1 - suffix], target[target.length - 1 - suffix])
-        ) {
-            suffix += 1;
-        }
+        const content: TextEdit[] = [];
+        let start = 0;
+        for (const { before, after } of changesOf(current, target)) {
+            // delete the current stretch, and insert the first of the target's in its place
+            const [first = "", ...rest] = insertsOf(target.slice(after.start, after.end));
+            content.push(
+                ...this.change(
+                    { from: before.start, to: before.end, insert: first },
+                    { run, offset: start },
+                ),
+            );
+            start += TextChange.inserted({ insert: first });
 
-        // keep each surrogate pair whole inside the change
-        if (prefix > 0 && isPairHalf(current[prefix - 1]?.value, "high")) {
-            prefix -= 1;
-        }
-        if (suffix > 0 && isPairHalf(current[current.length - suffix]?.value, "low")) {
-            suffix -= 1;
-        }
-
-        // delete the current middle, and insert the target's stretches in order into the run
-        const [first = "", ...rest] = insertsOf(target.slice(prefix, target.length - suffix));
-        const content = this.change(
-            { from: prefix, to: current.length - suffix, insert: first },
-            { run, offset: 0 },
-        );
-        let start = TextChange.inserted({ insert: first });
-        for (const insert of rest) {
-            content.push({ insert, run, start, after: { run, offset: start - 1 } });
-            start += TextChange.inserted({ insert });
+            // insert the others one after another
+            for (const insert of rest) {
+                content.push({ insert, run, start, after: { run, offset: start - 1 } });
+                start += TextChange.inserted({ insert });
+            }
         }
 
         // mark each stretch whose marks differ from the target's, null clearing a type
@@ -756,6 +750,98 @@ function elementsOf(spans: readonly TextSpan[]): SpanElement[] {
             ? span.text.split("").map((value) => ({ value, marks: span.marks ?? {} }))
             : [{ value: span.node, marks: {} }],
     );
+}
+
+/** Find the stretches two texts differ in, word by word. */
+function changesOf(current: readonly SpanElement[], target: readonly SpanElement[]): Change[] {
+    // number each distinct word and node
+    const numbers = new Map<string, number>();
+    const [olds, news] = [wordsOf(current, numbers), wordsOf(target, numbers)];
+
+    // place each change among the elements, joining those with neither a word nor a node between
+    const changes: Change[] = [];
+    for (const { before, after } of compare(olds.words, news.words)) {
+        const change = {
+            before: { start: nth(olds.starts, before.start), end: nth(olds.starts, before.end) },
+            after: { start: nth(news.starts, after.start), end: nth(news.starts, after.end) },
+        };
+        const last = changes.at(-1);
+        const isJoined =
+            last !== undefined &&
+            current
+                .slice(last.before.end, change.before.start)
+                .every(({ value }) => typeof value === "string" && !LETTER.test(value));
+        if (last !== undefined && isJoined) {
+            changes[changes.length - 1] = {
+                before: { start: last.before.start, end: change.before.end },
+                after: { start: last.after.start, end: change.after.end },
+            };
+        } else {
+            changes.push(change);
+        }
+    }
+
+    return changes.map((change) => trim(change, current, target));
+}
+
+/** Split elements into words, stretches of space, single marks and nodes, each by its number. */
+function wordsOf(
+    elements: readonly SpanElement[],
+    numbers: Map<string, number>,
+): { readonly words: Int32Array; readonly starts: readonly number[] } {
+    // write each node as one character, to split all at once
+    const text = elements
+        .map(({ value }) => (typeof value === "string" ? value : NODE_CHARACTER))
+        .join("");
+    const words: number[] = [];
+    const starts: number[] = [];
+    for (const { 0: word, index } of text.matchAll(WORD)) {
+        const { value } = nth(elements, index);
+        const key = typeof value === "string" ? word : `node ${canonicalize(value)}`;
+        const number = numbers.get(key) ?? numbers.size;
+        numbers.set(key, number);
+        words.push(number);
+        starts.push(index);
+    }
+
+    return { words: Int32Array.from(words), starts: [...starts, elements.length] };
+}
+
+/** Leave the elements out of a change that both its sides start and end with. */
+function trim(
+    { before, after }: Change,
+    current: readonly SpanElement[],
+    target: readonly SpanElement[],
+): Change {
+    // count the elements both start with, then those both end with
+    const shortest = Math.min(before.end - before.start, after.end - after.start);
+    let prefix = 0;
+    while (
+        prefix < shortest &&
+        isSameElement(current[before.start + prefix], target[after.start + prefix])
+    ) {
+        prefix += 1;
+    }
+    let suffix = 0;
+    while (
+        suffix < shortest - prefix &&
+        isSameElement(current[before.end - 1 - suffix], target[after.end - 1 - suffix])
+    ) {
+        suffix += 1;
+    }
+
+    // keep each surrogate pair whole inside the change
+    if (prefix > 0 && isPairHalf(current[before.start + prefix - 1]?.value, "high")) {
+        prefix -= 1;
+    }
+    if (suffix > 0 && isPairHalf(current[before.end - suffix]?.value, "low")) {
+        suffix -= 1;
+    }
+
+    return {
+        before: { start: before.start + prefix, end: before.end - suffix },
+        after: { start: after.start + prefix, end: after.end - suffix },
+    };
 }
 
 /** Find where a text has a passage from an index on, whatever its marks, -1 for nowhere. */

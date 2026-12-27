@@ -965,6 +965,7 @@
       "name": "@destack/object",
       "dependencies": {
         "@destack/access": "workspace:*",
+        "@destack/code": "workspace:*",
         "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",

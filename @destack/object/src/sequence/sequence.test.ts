@@ -43,7 +43,7 @@ interface Party {
 
 /** Draw a pseudo-random number from a seed, the same sequence every run. */
 function random(seed: { value: number }): number {
-    seed.value = (seed.value * 1_103_515_245 + 12_345) % 2_147_483_648;
+    seed.value = (Math.imul(seed.value, 1_103_515_245) + 12_345) & 2_147_483_647;
 
     return seed.value / 2_147_483_648;
 }

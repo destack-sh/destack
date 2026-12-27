@@ -27,7 +27,7 @@ const VERSION_EDITS = 40;
 
 /** Draw a pseudo-random number from a seed, the same sequence every run. */
 function random(seed: { value: number }): number {
-    seed.value = (seed.value * 1_103_515_245 + 12_345) % 2_147_483_648;
+    seed.value = (Math.imul(seed.value, 1_103_515_245) + 12_345) & 2_147_483_647;
 
     return seed.value / 2_147_483_648;
 }
@@ -445,6 +445,75 @@ test("replace a text by its new spans with the fewest edits", () => {
         [],
     ]);
 });
+
+test("keep the passages between two changes of a replacement", () => {
+    // change a word in the first and the last of three paragraphs
+    const paragraph = { node: { type: "paragraph", value: null, depth: 0 } };
+    const spansOf = (first: string, last: string) => [
+        paragraph,
+        { text: `plan the ${first} for all` },
+        paragraph,
+        { text: "pack light", marks: { bold: true } },
+        paragraph,
+        { text: `leave at ${last}` },
+    ];
+    const text = new TextRope()
+        .replace(spansOf("trip", "noon"), SCHEMA, "a")
+        .reduce((sequence, change) => sequence.apply(change), new TextRope());
+    const edits = text.replace(spansOf("walk", "eight"), SCHEMA, "b");
+
+    // expect the two words alone to change
+    expect(edits).toEqual([
+        { delete: [{ run: "a", start: 10, text: 4 }] },
+        { insert: "walk", run: "b", start: 0, after: { run: "a", offset: 9 } },
+        { delete: [{ run: "a", start: 43, text: 4 }] },
+        { insert: "eight", run: "b", start: 4, after: { run: "a", offset: 42 } },
+    ]);
+    expect(
+        edits
+            .reduce((sequence, change) => sequence.apply(change), text)
+            .read()
+            .spans(SCHEMA),
+    ).toEqual(spansOf("walk", "eight"));
+});
+
+test("replace any text by any other", () => {
+    // draw texts of a few words, marks and nodes, the same every run
+    const seed = { value: 1 };
+    const words = ["go", "on ", " ", "a", "😀", "😃", ", ", "walk", "\n"];
+    const nodes = [
+        { node: { type: "paragraph", value: null, depth: 0 } },
+        { node: { type: "mention", value: "ada" } },
+        { node: { type: "mention", value: "ben" } },
+    ];
+    const draw = (): TextSpan[] =>
+        Array.from({ length: below(seed, 12) }, () =>
+            below(seed, 4) === 0
+                ? nth(nodes, below(seed, nodes.length))
+                : {
+                      text: nth(words, below(seed, words.length)),
+                      ...(below(seed, 4) === 0 ? { marks: { bold: true } } : {}),
+                  },
+        );
+
+    // replace each by the next, and expect it to read as the next
+    let text = new TextRope();
+    for (let round = 0; round < 300; round += 1) {
+        const spans = draw();
+        const next = text
+            .replace(spans, SCHEMA, `r${String(round)}`)
+            .reduce((sequence, change) => sequence.apply(change), text);
+        expect(charactersOf(next.read().spans(SCHEMA))).toEqual(charactersOf(spans));
+        text = next;
+    }
+});
+
+/** List the characters and nodes of spans, each character with its marks. */
+function charactersOf(spans: readonly TextSpan[]): unknown[] {
+    return spans.flatMap((span): unknown[] =>
+        "text" in span ? Array.from(span.text, (text) => [text, span.marks ?? {}]) : [span.node],
+    );
+}
 
 /** Splice spans into a text. */
 function spliced(
