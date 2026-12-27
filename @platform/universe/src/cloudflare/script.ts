@@ -405,6 +405,7 @@ export class WorkerScript {
                 DESTACK_MACHINE_ID: region.machine.id,
                 DESTACK_ORIGIN: this.deployment.machineOrigin(region),
                 DESTACK_SPACE_DOMAIN: this.#spaceDomain(region),
+                DESTACK_PUBLISHERS: JSON.stringify([PLATFORM.handle, ...PLATFORM.publishers]),
                 DESTACK_PEERS: JSON.stringify(
                     Object.fromEntries(
                         peers.flatMap(({ binding, hosts }) => hosts.map((host) => [host, binding])),
