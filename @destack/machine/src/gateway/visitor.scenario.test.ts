@@ -77,7 +77,7 @@ function connectVisitor(served: Served, page: Page, scope: string) {
     });
 }
 
-/** Follow a scope as a caller, reading the subjects of its relationships and its own roles. */
+/** Follow a scope as a caller, reading its relationships and its own roles. */
 async function followAccess(served: Served, page: Page, scope: string, caller: Subject) {
     // open the caller's device in the scope
     const { environment } = served.computer;
@@ -105,15 +105,15 @@ async function followAccess(served: Served, page: Page, scope: string, caller: S
         await device.$close();
     });
 
-    // read the subjects of the relationships, and the roles beside the universe's
+    // read each relationship's object type and subject, and the roles beside the universe's
     const followed = device.relationship.findMany({}).subscribe();
     await followed.ready;
     const roles = await local.database.select().from(accessRole);
 
     return {
-        subjects: (await followed.read())
-            .map(({ subject }) => (principal.installation.is(subject) ? "app" : subject.id))
-            .toSorted(),
+        shares: (await followed.read())
+            .map(({ object, subject }) => [object.type, subject.id])
+            .toSorted((left, right) => left.join(" ").localeCompare(right.join(" "))),
         roles: roles.filter((role) => role.scope !== Scope.universe.id).map((role) => role.name),
     };
 }
@@ -156,12 +156,16 @@ async function openShares(isPublic: boolean) {
     return { home, page, reader, object };
 }
 
-test("show a visitor of a public article the share with anyone alone", async () => {
+test("show a visitor of a public article the shares with anyone", async () => {
+    // follow the space as a visitor
     const { home, page } = await openShares(true);
-    const { subjects } = await followAccess(home, page, home.spaceId, ANONYMOUS);
+    const { shares } = await followAccess(home, page, home.spaceId, ANONYMOUS);
 
-    // expect the article's share and the guest of its app
-    expect(subjects).toEqual(["*", "*"]);
+    // expect the article's share, and the guest of its app
+    expect(shares).toEqual([
+        ["article", "*"],
+        ["installation", "*"],
+    ]);
 });
 
 test("show a visitor of a home space none of its members", async () => {
@@ -172,7 +176,7 @@ test("show a visitor of a home space none of its members", async () => {
     const outside = await followAccess(home, page, owner.account, ANONYMOUS);
 
     // expect the guests alone, whom anyone is among
-    expect([inside.subjects, outside.subjects]).toEqual([[], ["*"]]);
+    expect([inside.shares, outside.shares]).toEqual([[], [["space", "*"]]]);
 });
 
 test("refuse a visitor's lookup of a public article's readers", async () => {
@@ -204,14 +208,17 @@ test("show a visitor none of a space's own roles", async () => {
     expect([atHome.roles, atWork.roles]).toEqual([[], []]);
 });
 
-test("show a reader of an article their own share", async () => {
+test("show a reader of an article their own shares", async () => {
     // follow the space as the reader
     const { home, reader } = await openShares(false);
     const page = await openArticles({ ...home, login: reader.id });
-    const { subjects } = await followAccess(home, page, home.spaceId, reader.subject);
+    const { shares } = await followAccess(home, page, home.spaceId, reader.subject);
 
-    // expect the reader's own share, them as the app's guest, and the role of the app they read it in
-    expect(subjects).toEqual(["app", reader.subject.id, reader.subject.id]);
+    // expect the article's share, and the guest of its app
+    expect(shares).toEqual([
+        ["article", reader.subject.id],
+        ["installation", reader.subject.id],
+    ]);
 });
 
 /** Read the names of the installations of a home space as a signed-in person. */
