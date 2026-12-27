@@ -23,6 +23,4 @@ export const WorkloadPath = {
     build: `${ROOT}/build`,
     /** Call an address through the host as the installation, each below by its address. */
     egress: `${ROOT}/egress`,
-    /** Call an import of a run from its export. */
-    import: `${ROOT}/import`,
 } as const;
