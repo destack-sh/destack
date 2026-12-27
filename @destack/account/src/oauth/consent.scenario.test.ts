@@ -1,11 +1,17 @@
 import objectPackage from "@destack/object/package";
-import { accessGrant, type Permission, principal } from "@destack/access";
+import {
+    accessGrant,
+    AuthorizationDetail,
+    type GrantPermission,
+    type Permission,
+    principal,
+} from "@destack/access";
 import { eq } from "@destack/db";
 import { Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, single, test } from "@destack/test";
 import { GRANT_DETAIL, type ConsentRequest } from "../authentication/index.ts";
-import { account, client, session, user } from "../object/index.ts";
+import { account, client, session, space, user } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { ACCESS_TOKEN_TYPE, PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
 import { Credential } from "../credential/index.ts";
@@ -22,10 +28,10 @@ const RFC_8291_KEY =
 const RFC_8291_AUTH = "BTBZMqHH6r4Tts7J_aSIgg";
 
 test("act under a person's grant", async () => {
-    // store the owner's browser with a push subscription, and an installation of their space with an identity
+    // store the owner's browser with a push subscription, and an installation of their home with an identity
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
-    const { spaceId, machine } = await fixture.createSpace(owner);
+    const { spaceId, machine } = await fixture.personalHome(owner);
     await fixture.startIdentity(spaceId, machine);
     const browser = await owner.client(accountPackage).client.create({
         scope: owner.id,
@@ -292,7 +298,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
 
     // grant within the shared space, ask consent outside it or unbound, and refuse a forged session
     await asDelegate([inbox, shared.spaceId], shared.spaceId, "space");
-    const outside = await refusal(asDelegate([inbox, shared.spaceId], owner.id, "account"));
+    const outside = await refusal(asDelegate([inbox, shared.spaceId], shared.accountId, "account"));
     const unbound = await refusal(
         asDelegate([stranger, shared.spaceId], shared.spaceId, "space", null),
     );
@@ -347,6 +353,76 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
     });
 });
 
+test("act for a person on the account of its space alone", async () => {
+    // start the identity of a shared account's space, beside another account's
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const shared = await fixture.createSpace(owner);
+    const other = await fixture.createSpace(owner);
+    await fixture.startIdentity(shared.spaceId, shared.machine);
+    const delegate = principal.space.reference(Scope.universe.id, shared.spaceId);
+
+    // name its account, then another one and what is the owner's, by itself and in its scope
+    const publish = { permission: account.permission("publish"), objectId: shared.accountId };
+    const personal = [
+        { permission: user.permission("follow"), objectId: owner.id },
+        { permission: account.permission("publish"), objectId: other.accountId },
+        { permission: account.permission("publish"), objectId: owner.account },
+        { permission: space.permission("read"), objectId: owner.home },
+        { permission: client.permission("read"), scope: owner.id, objectId: "client-1" },
+        { permission: space.permission("read"), scope: owner.account, objectId: owner.home },
+        { permission: client.permission("read"), scope: owner.home, objectId: "client-1" },
+    ];
+
+    // ask the owner for each within their session
+    const [signedIn] = await fixture.storage.database
+        .select({ id: session.table.id })
+        .from(session.table)
+        .where(eq(session.table.userId, owner.id));
+    const credential = present(signedIn, "the owner's session").id;
+    const exchange = async (entries: readonly GrantPermission[]) => {
+        const description = {
+            package: accountPackage.id,
+            id: "permission.object",
+            source: "Use one object",
+            values: {},
+        };
+        const requested: ConsentRequest = {
+            type: GRANT_DETAIL,
+            delegate,
+            package: "@example/app",
+            packageId: accountPackage.id,
+            space: "@example",
+            permissions: entries.map((entry) => ({ entry, within: "account", description })),
+        };
+
+        return await fixture
+            .identityOf(delegate)
+            .exchange(accountPackage.id, { subject: owner.subject, credential, requested });
+    };
+    const asked = await Promise.all(
+        [publish, ...personal].map(async (entry) => (await refusal(exchange([entry])))[1]),
+    );
+
+    // redeem a grant of all of them that the owner's own client gave
+    await owner.client(objectPackage).grant.create({
+        scope: owner.id,
+        delegate,
+        permissions: [publish, ...personal],
+    });
+    const token = await fixture
+        .identityOf(delegate)
+        .exchange(accountPackage.id, { subject: owner.subject });
+
+    const details = present(TestJwt.claims(token).authorization_details, "the token's limit");
+    const permissions = details.flatMap((detail) => AuthorizationDetail.permissions(detail));
+
+    expect({ asked, permissions }).toEqual({
+        asked: ["CONSENT_REQUIRED", ...personal.map(() => "CLIENT_INVALID")],
+        permissions: [publish],
+    });
+});
+
 test("act as Home without a question in the person's own account alone", async () => {
     // start the identities of the owner's home and of a shared account's space
     await using fixture = await TestAccount.open();
@@ -395,9 +471,9 @@ test("act as Home without a question in the person's own account alone", async (
         strangerInShared: await open(stranger, shared.spaceId),
     }).toEqual({
         home: "done",
-        shared: "CONSENT_REQUIRED",
-        strangerAtHome: "CONSENT_REQUIRED",
-        strangerInShared: "CONSENT_REQUIRED",
+        shared: "CLIENT_INVALID",
+        strangerAtHome: "CLIENT_INVALID",
+        strangerInShared: "CLIENT_INVALID",
     });
 });
 

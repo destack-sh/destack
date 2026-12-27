@@ -2,7 +2,14 @@ import { ObjectCollection } from "@destack/object/client";
 import { PackageMount } from "@destack/object";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { oauthConsent } from "../object/oauth-consent.ts";
-import { accessGrant, type Permission, principal } from "@destack/access";
+import {
+    accessGrant,
+    type Grant,
+    type GrantPermission,
+    type Permission,
+    principal,
+    WILDCARD,
+} from "@destack/access";
 import { setting } from "@destack/setting/object";
 import {
     Digest,
@@ -13,11 +20,13 @@ import {
     type JsonValue,
 } from "@destack/schema";
 import { PackageId } from "@destack/package";
-import { Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import { and, eq, isNull } from "@destack/db";
 import { expect, single, test } from "@destack/test";
-import { HOME_LOCATION_PATH, TokenResponse, verification } from "./index.ts";
+import { ConsentRequest, HOME_LOCATION_PATH, TokenResponse, verification } from "./index.ts";
 import accountPackage from "../package.ts";
+import objectPackage from "@destack/object/package";
+import settingPackage from "@destack/setting/package";
 import {
     Account,
     DEVICE_CLIENT_NAME,
@@ -29,6 +38,7 @@ import {
     factor,
     passkey,
     userLogin,
+    space,
 } from "../object/index.ts";
 import { InstallationOrigin } from "../address/index.ts";
 import {
@@ -48,7 +58,7 @@ import {
 } from "../test/index.ts";
 import { DeviceGrant, Redirect } from "../test/fixture.ts";
 import { Failure } from "@destack/error";
-import { AuditCaller } from "@destack/object";
+import { AuditCaller, type ObjectType, relationship } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 import { user } from "../object/user.ts";
 import { Ciphertext } from "@destack/identity";
@@ -727,6 +737,172 @@ test("refuse a grant to another delegate", async () => {
     ]);
 });
 
+test("grant personal permissions in the person's own account alone", async () => {
+    // sign a guest in beside the owner of the space with notes
+    await using fixture = await TestAccount.open();
+    const { owner, notes, push, ask } = await grantAsker(fixture);
+    const { person: guest, browser } = await fixture.signInBrowser("gus@example.com");
+    const everything = { permission: WILDCARD, scope: guest.id } as const;
+    const rows = {
+        permission: setting.permission("write"),
+        scope: guest.id,
+        where: { installation: notes.id },
+    };
+
+    const { scope: team } = present(
+        await fixture.database
+            .snapshot()
+            .read(space.table)
+            .findFirst({ where: { id: space.identifier(notes.scope) } }),
+        "the space with notes",
+    );
+    const [itself] = ConsentRequest.onSpace({ scope: team, id: notes.scope });
+
+    // ask the guest for everything in their home, for their sessions, for the rows of notes and for its space
+    const outcome = async (entry: GrantPermission) => {
+        const pushed = schema
+            .looseObject({ request_uri: schema.string() })
+            .parse(await (await push(browser, entry)).json());
+        const query = new URLSearchParams({ request_uri: pushed.request_uri });
+        const reviewed = await browser.fetch(`${AUTHORIZATION_REQUESTS}?${query}`);
+        const decided = await browser.fetch(AUTHORIZATION_REQUESTS, {
+            requestUri: pushed.request_uri,
+            decision: "approve",
+        });
+
+        return [reviewed.status, decided.status];
+    };
+    const asked = {
+        everything: await outcome(everything),
+        sessions: await outcome({ permission: session.permission("read"), scope: guest.id }),
+        rows: (await ask(browser, rows)).pathname,
+        space: (await ask(browser, itself)).pathname,
+    };
+
+    // redeem grants of everything that the guest and the owner gave to notes with their own clients
+    const grants = [guest.id, owner.id].map(
+        (person): Pick<Grant, "delegator" | "delegate" | "permissions"> => ({
+            delegator: principal.user.reference(Scope.universe.id, person),
+            delegate: notes,
+            permissions: [
+                { permission: WILDCARD, scope: person },
+                { ...rows, scope: person },
+            ],
+        }),
+    );
+    const snapshot = fixture.database.snapshot();
+    const own = await Promise.all(grants.map((grant) => ConsentRequest.limit([grant], snapshot)));
+
+    // redeem the guest's grant to an app of their own, which acts through notes
+    const { spaceId: home } = await fixture.personalHome(guest);
+    const app = principal.installation.reference(
+        home,
+        Identifier.create("installation", fixture.environment),
+    );
+    const [given] = grants;
+    const everywhere = present(given, "the guest's grant");
+    const chain = await ConsentRequest.limit(
+        [
+            { ...everywhere, delegate: app },
+            { ...everywhere, delegator: app },
+        ],
+        snapshot,
+    );
+
+    // expect the guest's grant without everything, and the owner's whole
+    expect({
+        asked,
+        own: own.flat().map(({ permissions }) => permissions),
+        chain: chain.map(({ permissions }) => permissions),
+    }).toEqual({
+        asked: {
+            everything: [403, 403],
+            sessions: [403, 403],
+            rows: "/consent",
+            space: "/consent",
+        },
+        own: [
+            [rows],
+            [
+                { permission: WILDCARD, scope: owner.id },
+                { ...rows, scope: owner.id },
+            ],
+        ],
+        chain: [[everything, rows], [rows]],
+    });
+});
+
+test("leave a person's home and accounts to their own account's installations", () => {
+    // ask as an installation of another account for each permission of the types that decide access
+    const delegate = principal.installation.reference(
+        "space-01996ab0-0000-7000-8000-000000000001",
+        "installation-01996ab0-0000-7000-8000-000000000002",
+    );
+    const team = "account-01996ab0-0000-7000-8000-000000000003";
+    const detail = { delegate, account: team };
+    const allowed = (within: "home" | "universe" | "space") =>
+        new Set(
+            [accountPackage, objectPackage, settingPackage]
+                .flatMap((handle) => Object.values<ObjectType>(handle.objects))
+                .flatMap(({ policy }) => {
+                    const { packageId, name: type, permissions } = policy.definition;
+
+                    return Object.keys(permissions).flatMap((name) => {
+                        const entry = { permission: { packageId, type, name } };
+                        const isPersonal = ConsentRequest.isPersonal(detail, entry, within);
+
+                        return isPersonal ? [] : [`${type}.${name}`];
+                    });
+                }),
+        );
+    const write = setting.permission("write");
+    const rows = [
+        { installation: delegate.id },
+        { "package-id": NOTES_PACKAGE },
+        { "package-id": accountPackage.id },
+    ].map((where) => ConsentRequest.isPersonal(detail, { permission: write, where }, "home"));
+
+    // ask to manage the account of its space, and the guest's own account, space and team
+    const manage = account.permission("manage");
+    const guest = Account.personal("user-01996ab0-0000-7000-8000-000000000004");
+    const accounts = [
+        team,
+        guest,
+        "space-01996ab0-0000-7000-8000-000000000005",
+        "account-01996ab0-0000-7000-8000-000000000006",
+    ].map((scope) => ConsentRequest.isPersonal(detail, { permission: manage, scope }, "account"));
+
+    // ask for the space itself, as an object of the guest too, then for another space of its account and
+    //  for all who have access at the guest's
+    const itself = ConsentRequest.onSpace({ scope: team, id: delegate.scope });
+    const elsewhere = ConsentRequest.onSpace({ scope: guest, id: delegate.scope });
+    const beside = ConsentRequest.onSpace({
+        scope: team,
+        id: "space-01996ab0-0000-7000-8000-000000000005",
+    });
+    const access = { permission: relationship.permission("read"), scope: guest };
+    const spaces = [...itself, ...elsewhere, ...beside, access].map((entry) =>
+        ConsentRequest.isPersonal(detail, entry, "account"),
+    );
+
+    // expect what every page gets, whatever a type declares, and the installation's own rows
+    expect({
+        home: [...allowed("home")].toSorted(),
+        universe: [...allowed("universe")].toSorted(),
+        space: allowed("space").has("account.manage"),
+        rows,
+        accounts,
+        spaces,
+    }).toEqual({
+        home: ["setting.read"],
+        universe: ["user.read"],
+        space: true,
+        rows: [false, true, true],
+        accounts: [false, true, true, true],
+        spaces: [false, false, false, true, true, true, true, false, false, true],
+    });
+});
+
 /** Start asking the owner for a grant as an origin. */
 async function grantAsker(
     fixture: TestAccount,
@@ -787,7 +963,7 @@ async function grantAsker(
             await browser.fetch(`/oauth2/authorize?${new URLSearchParams(parameters)}`),
         ),
     );
-    const push = async (asking: TestBrowser) => {
+    const push = async (asking: TestBrowser, entry: GrantPermission = asked) => {
         const signed = await fixture.identityOf(signer).request(ISSUER, {
             ...parameters,
             authorization_details: [
@@ -798,7 +974,7 @@ async function grantAsker(
                     package: "@example/notes",
                     packageId: NOTES_PACKAGE,
                     space: `@${owner.handle}`,
-                    permissions: [{ entry: asked, within: "home", description }],
+                    permissions: [{ entry, within: "home", description }],
                 },
             ],
         });
@@ -808,11 +984,11 @@ async function grantAsker(
             new URLSearchParams({ client_id: origin, request: signed }),
         );
     };
-    const ask = async (asking: TestBrowser) => {
+    const ask = async (asking: TestBrowser, entry: GrantPermission = asked) => {
         // push the signed request, then send the browser with its reference
         const pushed = schema
             .object({ request_uri: schema.string(), expires_in: schema.literal(600) })
-            .parse(await (await push(asking)).json());
+            .parse(await (await push(asking, entry)).json());
         const query = new URLSearchParams({ client_id: origin, request_uri: pushed.request_uri });
 
         return new URL(TestBrowser.location(await asking.fetch(`/oauth2/authorize?${query}`)));

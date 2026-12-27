@@ -233,6 +233,11 @@ export class AuthorizationEndpoint {
             );
         }
 
+        // refuse a grant that the delegate may not have
+        if (request.grant !== null) {
+            await this.#due(request.grant, session, []);
+        }
+
         // refuse approving for this sign-in alone a request with no grant, or one merging into a standing grant
         const standing =
             request.grant === null

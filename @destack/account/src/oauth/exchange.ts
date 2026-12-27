@@ -219,9 +219,10 @@ class TokenExchange {
 
         return this.options.database.transaction(async (transaction) => {
             // read the grants
-            const granted = await this.#grants(transaction, verified.caller).catch(
+            const chain = await this.#grants(transaction, verified.caller).catch(
                 TokenExchange.#refuse,
             );
+            const granted = await ConsentRequest.limit(chain, transaction.snapshot());
             const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
             const { credential } = this.asked;
             const boundEnds =

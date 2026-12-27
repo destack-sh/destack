@@ -17,14 +17,22 @@ import { setting } from "@destack/setting/object";
 import {
     ApprovalReview,
     grant,
+    invitation,
     ObjectDescription,
     type ObjectType,
+    relationship,
     StepText,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Snapshot, Transaction } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
-import { type ObjectTypeReference, RequestId, Scope, Subject } from "@destack/sync";
+import {
+    type ObjectReference,
+    type ObjectTypeReference,
+    RequestId,
+    Scope,
+    Subject,
+} from "@destack/sync";
 import { HandleAvailability } from "../address/handle.ts";
 import { AccountError } from "../error/error.ts";
 import { Account, HOME_INSTALLATION } from "../object/account.ts";
@@ -61,7 +69,7 @@ export const PermissionPrompt = schema.object({
 export type PermissionPrompt = schema.Infer<typeof PermissionPrompt>;
 
 /** The permissions every page gets without consent. */
-export const NORMAL_PERMISSIONS: Readonly<Record<PermissionScope, readonly Permission[]>> = {
+export const NORMAL_PERMISSIONS: Readonly<Record<PermissionScope, Permission[]>> = {
     space: [],
     account: [],
     home: [setting.permission("read")],
@@ -123,9 +131,113 @@ export const ConsentRequest = Object.assign(consentRequest, {
                 "delegate is forbidden: only a space and its installations ask a person",
             );
         }
+
+        // refuse what only an installation in the person's own account may have
         const isOwn = found.scope === Account.personal(person);
+        ConsentRequest.require(request, person, found.scope);
 
         return ConsentRequest.consent(request, { person, isOwn, find: context.find });
+    },
+
+    /** Refuse a request outside the person's own account for what only their own apps may have. */
+    require(request: ConsentRequest, person: string, account: string): void {
+        const { delegate, permissions } = request;
+        const personal = permissions.find(({ entry }) =>
+            ConsentRequest.isPersonal(
+                { delegate, account },
+                entry,
+                scopeOf(entry, delegate, person),
+            ),
+        );
+        if (account !== Account.personal(person) && personal !== undefined) {
+            throw AccountError.of(
+                "PERSONAL_PERMISSION_DENIED",
+                `permission '${GrantPermission.name(personal.entry.permission)}' is forbidden: only for an installation in the person's own account`,
+            );
+        }
+    },
+
+    /**
+     * Report whether only an installation in the person's own account may have a permission.
+     *
+     * Another space states its package itself, and an identifier that no one guesses.
+     */
+    isPersonal(
+        { delegate, account }: Pick<ConsentRequest, "delegate"> & { readonly account: string },
+        entry: GrantPermission,
+        within: PermissionScope,
+    ): boolean {
+        // leave the installation's own space with the space itself, and in its account all but everything
+        const { permission, where } = entry;
+        if (within === "space" || isOnSpace(entry, delegate, account)) {
+            return false;
+        } else if (permission === WILDCARD || permission === PRESENT) {
+            return true;
+        }
+
+        // leave the account by its scope or itself, the rows of the installation, and what every page gets
+        const isAccount = (entry.scope ?? entry.objectId) === account;
+        const isOwnRows =
+            within !== "account" &&
+            where !== undefined &&
+            canonicalize(where) === canonicalize({ installation: delegate.id });
+
+        return !(isAccount || isOwnRows || isNormal(permission, within));
+    },
+
+    /** List what Home asks on its space itself: everything, and who has access. */
+    onSpace(itself: Pick<ObjectReference, "scope" | "id">): GrantPermission[] {
+        const { scope, id } = itself;
+        const where = { "object-id": id };
+
+        return [
+            { permission: WILDCARD, scope, objectId: id },
+            { permission: relationship.permission("read"), scope, where },
+            { permission: invitation.permission("read"), scope, where },
+        ];
+    },
+
+    /**
+     * Leave the personal permissions out of a chain of grants, outside the person's own account.
+     *
+     * A person's own client grants what a server asks, which may be the machine of any space.
+     */
+    async limit<Each extends Pick<Grant, "delegator" | "delegate" | "permissions">>(
+        chain: readonly Each[],
+        snapshot: Pick<Snapshot, "read">,
+    ): Promise<Each[]> {
+        // take a chain that no person starts whole
+        const person = chain[0]?.delegator;
+        if (person === undefined || !principal.user.is(person)) {
+            return [...chain];
+        }
+
+        return await Promise.all(
+            chain.map(async (each) => {
+                // take a delegate without a space whole, and one in the person's own account
+                const spaceId = schema.identifier("space").safeParse(Grant.spaceId(each.delegate));
+                const found = spaceId.success
+                    ? await snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
+                    : undefined;
+                if (!spaceId.success || found?.scope === Account.personal(person.id)) {
+                    return each;
+                }
+
+                // leave them out of any other link, and everything of a deleted space
+                const { delegate } = each;
+                const permissions = each.permissions.filter(
+                    (entry) =>
+                        found !== undefined &&
+                        !ConsentRequest.isPersonal(
+                            { delegate, account: found.scope },
+                            entry,
+                            scopeOf(entry, delegate, person.id),
+                        ),
+                );
+
+                return { ...each, permissions };
+            }),
+        );
     },
 
     /** Read what a request needs a person's consent for, as each permission's type describes it. */
@@ -195,7 +307,7 @@ export const ConsentRequest = Object.assign(consentRequest, {
 
     /** Report whether a permission has a person's implicit consent. */
     isImplicit(
-        request: Pick<ConsentRequest, "delegate" | "packageId">,
+        request: Pick<ConsentRequest, "delegate" | "packageId" | "installation">,
         entry: GrantPermission,
         context: { readonly person: string; readonly isOwn: boolean },
     ): boolean {
@@ -203,6 +315,10 @@ export const ConsentRequest = Object.assign(consentRequest, {
         const within = scopeOf(entry, request.delegate, context.person);
         if (within === "space") {
             return true;
+        }
+        // consent to Home on the space itself, no other installation
+        else if (isOnSpace(entry, request.delegate, entry.scope)) {
+            return request.installation === HOME_INSTALLATION;
         }
         // consent to the app's own rows in the person's own account
         else if (entry.where !== undefined) {
@@ -219,18 +335,37 @@ export const ConsentRequest = Object.assign(consentRequest, {
             const { permission } = entry;
 
             return (
-                permission !== WILDCARD &&
-                permission !== PRESENT &&
-                NORMAL_PERMISSIONS[within].some(
-                    (normal) =>
-                        PermissionReference.key(normal) === PermissionReference.key(permission),
-                )
+                permission !== WILDCARD && permission !== PRESENT && isNormal(permission, within)
             );
         }
     },
 });
 /** The grant a delegate asks a person for, as an authorization request. */
 export type ConsentRequest = schema.Infer<typeof consentRequest>;
+
+/** Report whether every page gets a permission without consent. */
+function isNormal(permission: PermissionReference, within: PermissionScope): boolean {
+    const key = PermissionReference.key(permission);
+
+    return NORMAL_PERMISSIONS[within].some((normal) => PermissionReference.key(normal) === key);
+}
+
+/** Report whether a permission is one that Home asks on the delegate's space in an account. */
+function isOnSpace(
+    entry: GrantPermission,
+    delegate: Subject,
+    account: string | undefined,
+): boolean {
+    const spaceId = Grant.spaceId(delegate);
+
+    return (
+        spaceId !== null &&
+        account !== undefined &&
+        ConsentRequest.onSpace({ scope: account, id: spaceId }).some(
+            (each) => canonicalize(each) === canonicalize(entry),
+        )
+    );
+}
 
 /** Describe a permission as its type does, one of an unknown type by its name. */
 function describe(

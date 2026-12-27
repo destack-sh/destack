@@ -103,6 +103,7 @@ export const AccountError = defineErrorFamily({
         MACHINE_MANAGED_DENIED: {},
         ORIGIN_DENIED: {},
         PARTITION_DENIED: {},
+        PERSONAL_PERMISSION_DENIED: {},
         REAUTHENTICATION_DENIED: {},
         SESSION_DENIED: {},
         UNIVERSE_PERMISSIONS_DENIED: {},
