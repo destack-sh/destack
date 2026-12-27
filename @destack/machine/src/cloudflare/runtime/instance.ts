@@ -43,27 +43,43 @@ export const DurableObjectInstanceStart = schema.object({
 /** A start of an instance's workload. */
 export type DurableObjectInstanceStart = schema.Infer<typeof DurableObjectInstanceStart>;
 
-/** The loader of a workload's code into an isolate of its own. */
+/** The code of an isolate with what it may reach. */
+export interface WorkerCode {
+    /** The date of the runtime's behavior. */
+    readonly compatibilityDate: string;
+    /** The flags of the runtime's behavior. */
+    readonly compatibilityFlags: readonly string[];
+    /** The name of the module exporting the entrypoint. */
+    readonly mainModule: string;
+    /** The JavaScript of each module, by name. */
+    readonly modules: Readonly<Record<string, { readonly js: string }>>;
+    /** The bindings of the code. */
+    readonly env: Readonly<Record<string, unknown>>;
+    /** The receiver of the code's requests, null to refuse them. */
+    readonly globalOutbound: {
+        readonly fetch: (request: Request) => Promise<Response>;
+    } | null;
+    /** The limits of each request, the plan's own when absent. */
+    readonly limits?: {
+        /** The most CPU time in milliseconds. */
+        readonly cpuMs: number;
+    };
+}
+
+/** An isolate of loaded code. */
+export interface WorkerIsolate {
+    /** Read a Durable Object class the code exports. */
+    readonly getDurableObjectClass: (name: string) => unknown;
+    /** Read the code's default entrypoint. */
+    readonly getEntrypoint: () => { readonly fetch: (request: Request) => Promise<Response> };
+}
+
+/** The loader of code into isolates of its own. */
 export interface WorkerLoader {
     /** Load code under a name once, reusing its isolate while it lives. */
-    readonly get: (
-        name: string,
-        code: () => Promise<{
-            readonly compatibilityDate: string;
-            readonly compatibilityFlags: readonly string[];
-            readonly mainModule: string;
-            readonly modules: Readonly<Record<string, { readonly js: string }>>;
-            readonly env: Readonly<Record<string, unknown>>;
-            readonly globalOutbound: {
-                readonly fetch: (request: Request) => Promise<Response>;
-            } | null;
-        }>,
-    ) => {
-        /** Read a Durable Object class the code exports. */
-        readonly getDurableObjectClass: (name: string) => unknown;
-        /** Read the code's default entrypoint. */
-        readonly getEntrypoint: () => { readonly fetch: (request: Request) => Promise<Response> };
-    };
+    readonly get: (name: string, code: () => Promise<WorkerCode>) => WorkerIsolate;
+    /** Load code into a new isolate, which goes once unused. */
+    readonly load: (code: WorkerCode) => WorkerIsolate;
 }
 
 /** The state of an instance's object. */
@@ -552,7 +568,7 @@ export class InstallationFacet {
     }
 
     /** Load a start's workload code into an isolate of its own. */
-    #load(started: DurableObjectInstanceStart): ReturnType<WorkerLoader["get"]> {
+    #load(started: DurableObjectInstanceStart): WorkerIsolate {
         // key the isolate by the instance, its code read through the space serving the build
         const bindings = this.#bindings;
         const self = bindings.PARTITION.get(this.#state.id);

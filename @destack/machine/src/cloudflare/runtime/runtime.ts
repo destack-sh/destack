@@ -37,6 +37,9 @@ const WORKERD_RUNTIME = "workerd";
 /** The name of the module that a run's isolate starts from. */
 const RUN_MODULE = "destack-run.js";
 
+/** The most CPU time of one run: ten times the second that parsing its 64 MiB of answers takes. */
+const RUN_CPU_MILLISECONDS = 10_000;
+
 /** The origin that an isolate calls its host at. */
 const HOST_ORIGIN = "https://host";
 
@@ -305,7 +308,7 @@ export class WorkerdRuntime implements Runtime {
 
         // load the module with one that runs its export
         const run = new ExportRun(this.#random.bytes(SECRET_BYTES).toHex(), name, imports);
-        const isolate = this.#loader.get(run.id, async () => ({
+        const isolate = this.#loader.load({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
             compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
             mainModule: RUN_MODULE,
@@ -315,7 +318,8 @@ export class WorkerdRuntime implements Runtime {
             },
             env: {},
             globalOutbound: outbound,
-        }));
+            limits: { cpuMs: RUN_CPU_MILLISECONDS },
+        });
 
         // run the export, ending it at the deadline or a limit
         this.#runs.set(run.id, run);
