@@ -13,8 +13,14 @@ const GROUPS: readonly CommandGroup[] = [
 const COMMANDS = {
     // the person and the space the terminal acts in
     login: {
-        description: "Sign in",
+        description: "Sign in or sign up",
         isSignedIn: false,
+        load: async (context) =>
+            (await context.module(() => import("../device/login.ts"))).loginCommand,
+    },
+    signup: {
+        description: "Sign up",
+        isHidden: true,
         load: async (context) =>
             (await context.module(() => import("../device/login.ts"))).loginCommand,
     },

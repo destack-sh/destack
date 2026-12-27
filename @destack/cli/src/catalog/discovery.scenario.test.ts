@@ -101,7 +101,7 @@ test("list the commands on a computer nobody signed in on", async () => {
             `     Destack   ${version}   Not signed in`,
             "",
             "     Account",
-            "     login     Sign in",
+            "     login     Sign in or sign up",
             "     status    Show your account and computer",
             "     setting   Change settings",
             "",

@@ -75,7 +75,23 @@ test("print version and usage errors", async () => {
             output: [],
             error: [
                 "error  command 'destack uninstall' is invalid: missing 'app'",
-                "next  destack uninstall --help",
+                "next  destack installations",
+            ],
+        },
+        {
+            arguments: ["uninstall", "tasks", "--ye"],
+            code: 2,
+            output: [],
+            error: [
+                "error  command 'destack uninstall' is invalid: does not support '--ye', so use '--yes'",
+            ],
+        },
+        {
+            arguments: ["signup", "--mail", "ada@example.org"],
+            code: 2,
+            output: [],
+            error: [
+                "error  command 'destack signup' is invalid: does not support '--mail', so use '--email'",
             ],
         },
         {

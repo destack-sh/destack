@@ -412,7 +412,7 @@ export const installCommand: CommandBody = {
 
 /** Remove an app from the space, which keeps its data. */
 export const uninstallCommand: CommandBody = {
-    arguments: [{ name: "app" }],
+    arguments: [{ name: "app", list: "destack installations" }],
     options: YES_OPTION,
     isJson: true,
     async run({ arguments: { app = "" }, options, rest, isJson }, context) {

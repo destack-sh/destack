@@ -132,6 +132,8 @@ export interface CommandArgument {
     readonly usage?: string;
     /** The value of an omitted argument, absent for a required one. */
     readonly default?: string;
+    /** The command that lists its values, absent for none. */
+    readonly list?: string;
     /** List the values completion offers. */
     readonly complete?: (context: CommandContext, start: string) => Promise<readonly string[]>;
     /** Whether the argument is a directory the shell completes. */
@@ -198,12 +200,8 @@ export class CommandTree {
             ...Object.keys(command.commands ?? {}),
             ...((await command.names?.(this.context)) ?? []),
         ];
-        const bound = Math.min(SUGGESTION_DISTANCE, Math.floor(word.length / 2));
-        const near = words
-            .map((each) => ({ each, edits: distance(each, word) }))
-            .filter(({ edits }) => edits <= bound);
 
-        return near.toSorted((one, other) => one.edits - other.edits)[0]?.each;
+        return nearest(word, words);
     }
 
     /** Find and load a command's subcommand of a word: a named or resolved one, or its target's. */
@@ -434,7 +432,7 @@ export class CommandTree {
                 throw CliError.of(
                     "ARGUMENT_INVALID",
                     `command '${typed}' is invalid: missing '${argument.usage ?? argument.name}'`,
-                    help,
+                    argument.list === undefined ? help : { data: { next: argument.list } },
                 );
             }
             values[argument.name] = value;
@@ -497,12 +495,17 @@ export class CommandTree {
                 word.startsWith("-") && word !== STDIN_VALUE && Number.isNaN(Number(word)),
         );
         for (const [index, word] of options) {
-            // refuse an option the command lacks
+            // refuse an option the command lacks, with the one it may mean
             const name = word.startsWith("--") ? word.slice(2).split("=")[0] : undefined;
             if (name === undefined || !Object.hasOwn(declared, name)) {
+                const typed = path.join(" ");
+                const option = word.split("=")[0];
+                const near = name === undefined ? undefined : nearest(name, Object.keys(declared));
                 throw CliError.of(
                     "USAGE_INVALID",
-                    `command '${path.join(" ")}' is invalid: does not support '${word.split("=")[0]}'`,
+                    near === undefined
+                        ? `command '${typed}' is invalid: does not support '${option}'`
+                        : `command '${typed}' is invalid: does not support '${option}', so use '--${near}'`,
                 );
             }
             // refuse a string option whose next word starts with a dash, standard input aside
@@ -941,6 +944,26 @@ export const CommandOption = {
         return value;
     },
 };
+
+/** Find the word that another one may mean: one it begins, else the nearest within a few edits. */
+function nearest(word: string, words: readonly string[]): string | undefined {
+    // take the shortest word that goes on after a dash
+    const [longer] = words
+        .filter((each) => each.startsWith(`${word}-`))
+        .toSorted((one, other) => one.length - other.length);
+    if (longer !== undefined) {
+        return longer;
+    }
+
+    // take the one with the fewest edits
+    const bound = Math.min(SUGGESTION_DISTANCE, Math.floor(word.length / 2));
+    const near = words
+        .map((each) => ({ each, edits: distance(each, word) }))
+        .filter(({ edits }) => edits <= bound)
+        .toSorted((one, other) => one.edits - other.edits);
+
+    return near[0]?.each;
+}
 
 /** Count the edits between two words: a substitution as two, a swap of neighbors as one. */
 function distance(left: string, right: string): number {
