@@ -25,6 +25,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Desktop"
         },
+        "1i7i40raa1d9d": {
+            "source": "This computer tries again by itself.",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Deze computer probeert het vanzelf opnieuw."
+        },
         "1ixmavakm5vnw": {
             "source": "Settings…",
             "context": "action",
@@ -116,6 +121,11 @@
             "context": "option",
             "locations": ["src/workload/desktop.ts"],
             "translation": "Inloggen…"
+        },
+        "344cxmn8o4sgh": {
+            "source": "Destack could not check for updates",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Destack kon niet naar updates zoeken"
         },
         "3v7m0uzd0xc": {
             "source": "Cannot open this link",

@@ -1,8 +1,11 @@
 import { OWNER_EMAIL, TestComputer } from "@destack/machine/computer/test";
 import accountPackage from "@destack/account/package";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { Profile } from "@destack/update/release";
+import { join } from "node:path";
+import { Install } from "@destack/update";
+import { Profile, Release } from "@destack/update/release";
+import { createRootKey, TestUpdate } from "@destack/update/test";
 import { Link } from "../link/index.ts";
 import { openShell } from "../test/index.ts";
 import { Desktop } from "./desktop.ts";
@@ -167,5 +170,64 @@ test("follow sign-in and sign-out", async () => {
             "shortcut.unregister",
             "profile.remove",
         ],
+    });
+});
+
+test("notify of a failed check for updates", async () => {
+    // run a computer whose feed refuses every request
+    const world = await TestWorld.open();
+    const { files } = world.simulation.environment("files");
+    const home = await files.makeTemporaryDirectory("destack-distribution-");
+    onTestFinished(() => files.remove(home, { recursive: true, force: true }));
+    const keys = await Promise.all(
+        Array.from({ length: 3 }, () => createRootKey(testHost().crypto)),
+    );
+    await using fixture = await TestUpdate.create(home, keys, world.simulation);
+    const refusing = world.simulation.network.server("refusing").http({
+        hostname: "127.0.0.1",
+        fetch: () => new Response(null, { status: 404 }),
+    });
+    onTestFinished(() => refusing.stop(true));
+    const installed = new Install({
+        home,
+        repository: refusing.url,
+        root: fixture.options.root,
+        running: new Release("2026.9.0", "x86_64-unknown-linux-gnu"),
+        executable: join(home, "bin", "destack"),
+        applications: join(home, "Applications"),
+        profile: new Profile("release"),
+        environment: fixture.environment,
+    });
+    const computer = await TestComputer.open({
+        world,
+        localObjects: DESKTOP_OBJECTS,
+        distribution: { distribution: installed, activate: () => {} },
+    });
+
+    // open the desktop, and choose the check in its menu
+    const { shell, next, emit, close } = openShell();
+    const environment = { ...computer.environment, process: testHost().process };
+    const link = Link.of(new Profile("local"));
+    const offered = next(isOffered("Check for Updates…"));
+    const desktop = await Desktop.open(computer.device, shell, link, environment);
+    const running = desktop.run(undefined);
+    await world.simulation.wait(offered);
+    const told = next(isAction("banner.show"));
+    emit({ action: "menu.chosen", item: "update.stage" });
+    const banner = await world.simulation.wait(told);
+
+    // stop the desktop
+    close();
+    await world.simulation.wait(running);
+    await desktop[Symbol.asyncDispose]();
+    world.telemetry.take();
+
+    expect(banner).toEqual({
+        action: "banner.show",
+        id: "notice.failure",
+        title: "Destack could not check for updates",
+        body: "This computer tries again by itself.",
+        interruption: "active",
+        actions: [],
     });
 });

@@ -5,7 +5,13 @@ import { LineExporter } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
 import { currentLogin, type Login } from "@destack/account/native";
 import { MachineProcess, START_TIMEOUT_MILLISECONDS } from "@destack/machine/computer";
-import { checkForUpdates, distribution, restartToUpdate } from "@destack/update/object";
+import {
+    checkForUpdates,
+    Distribution,
+    distribution,
+    type DistributionRow,
+    restartToUpdate,
+} from "@destack/update/object";
 import { Profile } from "@destack/update/release";
 import { computer, ComputerDevice } from "@destack/machine/device";
 import { Subscription } from "@destack/object/client";
@@ -492,20 +498,41 @@ export class Desktop implements AsyncDisposable {
             this.#distributions,
             this.#distributions.distribution.findFirst().watch(signal),
             [
-                { action: checkForUpdates, after: (id) => this.#tellCurrent(id) },
+                { action: checkForUpdates, after: (id) => this.#notifyCheck(id) },
                 { action: restartToUpdate },
             ],
         );
     }
 
-    /** Tell the person the installed release is the latest once a check staged none. */
-    async #tellCurrent(id: string): Promise<void> {
-        const checked = await this.#distributions.distribution.findFirst({
-            where: { id: schema.identifier("distribution").parse(id) },
-        });
+    /** Notify the person of the result of their check, unless it staged a release. */
+    async #notifyCheck(id: string): Promise<void> {
+        // wait until the machine's check ends, or a try of it fails
+        const checks = this.#distributions.distribution
+            .findFirst({ where: { id: schema.identifier("distribution").parse(id) } })
+            .watch(this.#stopping.signal);
+        let checked: DistributionRow | undefined;
+        for await (const current of checks) {
+            checked = current;
+            const isRunning = current !== undefined && current.checkStartedAt !== null;
+            if (!isRunning || Distribution.failure(current) !== undefined) {
+                break;
+            }
+        }
+
+        // notify of a check without a release, as the menu offers one
         if (checked === undefined) {
             throw DesktopError.of("DISTRIBUTION_NOT_FOUND", `distribution '${id}' not found`);
-        } else if (checked.staged === null) {
+        }
+        // notify of a failed check
+        else if (checked.checkStartedAt !== null) {
+            await this.notify(
+                "failure",
+                this.localization.render(t`Destack could not check for updates`),
+                this.localization.render(t`This computer tries again by itself.`),
+            );
+        }
+        // notify of a current release
+        else if (checked.status === "current") {
             await this.notify(
                 "current",
                 this.localization.render(t`Destack is up to date`),
