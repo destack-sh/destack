@@ -1,6 +1,16 @@
-import type { JSX } from "@destack/view";
+import { type JSX, lazy, Loading } from "@destack/view";
 
-/** Render the start view's heading. */
+/** The note, a module of its own. */
+const Note = lazy(() => import("./islands/note.tsx"));
+
+/** Render the start view's heading and the note. */
 export default function App(): JSX.Element {
-    return <h1>Hello</h1>;
+    return (
+        <>
+            <h1>Hello</h1>
+            <Loading fallback={null}>
+                <Note />
+            </Loading>
+        </>
+    );
 }

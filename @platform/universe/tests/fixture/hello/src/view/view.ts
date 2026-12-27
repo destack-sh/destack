@@ -1,12 +1,12 @@
 import { t } from "@destack/locale";
 import { defineView } from "@destack/view/declare";
 
-/** The page opened at the root: a heading. */
+/** The page opened at the root: a heading and a note. */
 export const start = defineView({
     name: "start",
     title: t.context("title")`Start`,
     categories: ["main"],
-    audience: "person",
+    audience: "anyone",
     component: () => import("./app.tsx"),
 });
 

@@ -1,4 +1,5 @@
 import { type Environment, type HostCapability, type Listener, Pipe } from "@destack/environment";
+import { HOME_SPACE } from "@destack/account/object";
 import { Command } from "@destack/machine/process";
 import { SpaceMount } from "@destack/object";
 import { LocalTransport } from "@destack/email/local";
@@ -6,6 +7,7 @@ import { present, schema } from "@destack/schema";
 import { Manifest } from "@destack/update";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium, type Page } from "playwright";
 import { LOOPBACK } from "../deployment/deployment.ts";
 import { LocalUniverse } from "./local.ts";
 
@@ -14,6 +16,21 @@ const HELLO = fileURLToPath(new URL("../../tests/fixture/hello", import.meta.url
 
 /** What the app's server answers. */
 const GREETING = "hello from the server";
+
+/** The name the app is installed by. */
+const INSTALLATION = "hello";
+
+/** The paths of the app's views: one the browser renders, and one the build renders. */
+const VIEW_PATHS = ["/", "/about/"];
+
+/** What the note of each view shows once the browser runs it. */
+const NOTE = "Shown by the browser";
+
+/** The width the note's own style gives it, in pixels. */
+const NOTE_WIDTH = 123;
+
+/** How long a view may take to show its note, in milliseconds. */
+const VIEW_MILLISECONDS = 30_000;
 
 /** How long one command may run, in milliseconds: two minutes, the toolchain's fetch in it. */
 const COMMAND_MILLISECONDS = 120_000;
@@ -160,7 +177,7 @@ class Person {
         };
     }
 
-    /** Sign in, restart the machine as updates do, then publish an app and call its server. */
+    /** Sign in, restart the machine as updates do, then publish an app and use it. */
     async use(): Promise<void> {
         // sign in to a new space
         await this.signIn();
@@ -173,9 +190,10 @@ class Person {
             await this.requireServing();
         }
 
-        // publish an app and call it
+        // publish an app, call its server and open its views
         await this.publish();
         await this.greet();
+        await this.open();
     }
 
     /** Sign up with a mailed code. */
@@ -273,7 +291,7 @@ class Person {
             "--package-id",
             "hello",
             "--name",
-            "hello",
+            INSTALLATION,
             "--wait",
         ]);
 
@@ -283,6 +301,56 @@ class Person {
         const said: unknown = JSON.parse(await this.run(["greeting", id, "say", "--json"]));
         if (said !== GREETING) {
             throw new Error(`the app's server answered ${JSON.stringify(said)}`);
+        }
+    }
+
+    /** Open the installed app's views in a browser. */
+    async open(): Promise<void> {
+        // address the app in the person's home, which the universe's machine serves
+        const { universe } = this.universe.deployment;
+        const origin = universe.installation(
+            { name: INSTALLATION, space: HOME_SPACE, handle: this.handle },
+            universe.origin,
+        );
+
+        // open each view in a page of its own
+        await using browser = await chromium.launch();
+        for (const path of VIEW_PATHS) {
+            const { href } = new URL(path, origin);
+            this.universe.print("check", `open ${href}`);
+            await using page = await browser.newPage();
+            await this.#view(page, href);
+        }
+    }
+
+    /** Open a view until it shows its note in the note's style, refusing any error of the page. */
+    async #view(page: Page, href: string): Promise<void> {
+        // collect the page's errors
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(String(error)));
+        page.on("console", (message) => {
+            if (message.type() === "error") {
+                errors.push(`${message.text()} ${message.location().url}`);
+            }
+        });
+
+        // wait for the note
+        const note = page.getByText(NOTE);
+        try {
+            await page.goto(href, { timeout: VIEW_MILLISECONDS });
+            await note.waitFor({ timeout: VIEW_MILLISECONDS });
+        } catch (cause) {
+            throw new Error(`view '${href}' does not show its note:\n${errors.join("\n")}`, {
+                cause,
+            });
+        }
+
+        // refuse a note without its style, and an error the note does not need
+        const box = await note.boundingBox();
+        if (box?.width !== NOTE_WIDTH) {
+            throw new Error(`view '${href}' shows its note without its style`);
+        } else if (errors.length > 0) {
+            throw new Error(`view '${href}' logged errors:\n${errors.join("\n")}`);
         }
     }
 
