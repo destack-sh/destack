@@ -33,7 +33,7 @@ import { canonicalize, type JsonValue, nth, schema } from "@destack/schema";
 import { EventError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { eventSegment } from "../archive/catalog.ts";
-import { EventArchive } from "../archive/archive.ts";
+import { DeletedSegment, EventArchive, type EventSelection } from "../archive/archive.ts";
 import {
     type Event,
     type EventKeyFields,
@@ -484,7 +484,8 @@ export class EventStore {
         EventFilter.check(kind, filter, [...group, ...(measure === undefined ? [] : [measure])]);
 
         // refuse a quantile of a kind recording no distributions
-        const series = new SeriesFold(request, EventFilter.range(filter).from);
+        const { from } = EventFilter.range(filter);
+        const series = new SeriesFold(request, from);
         const isQuantile = Fold.isQuantile(fold);
         if (isQuantile && kind.distribution === undefined) {
             throw EventError.of(
@@ -498,32 +499,41 @@ export class EventStore {
 
         // fold the hot events in SQL and the flushed ones in turn
         if (fold !== "last" && fold !== "unique" && !isQuantile) {
-            const { hot, flushed } = await this.#snapshot(
+            const match = EventFilter.match(kind, filter);
+            const isLogged = kind.buffer === "log";
+            return await this.#snapshot(
                 kind,
                 filter,
-                undefined,
-                "ascending",
-                async () =>
-                    kind.buffer === "log"
-                        ? { rows: [], events: await this.#logged(kind, filter) }
-                        : { rows: await this.#hotSeries(kind, filter, series), events: [] },
-            );
-            for (const row of hot.rows) {
-                series.add(row.keys, row.start ?? series.stepStart(0), row.fold);
-            }
+                {},
+                async () => {
+                    // fold a table's events in SQL, and read a log's
+                    const rows = isLogged ? [] : await this.#hotSeries(kind, filter, series);
+                    const events = isLogged ? await this.#logged(kind, filter) : [];
 
-            // fold the hot events over the flushed ones
-            const match = EventFilter.match(kind, filter);
-            const shadowed = new Set(hot.events.map((event) => event.id));
-            const selected = hot.events.filter((event) => match(event));
-            const unshadowed = flushed.filter((event) => !shadowed.has(event.id));
-            [...selected, ...unshadowed].forEach((event) => {
-                series.addEvent({
-                    time: event.time,
-                    keys: EventFilter.flatten(kind, event),
-                    distribution: undefined,
-                });
-            });
+                    return { rows, events, shadowed: new Set(events.map((event) => event.id)) };
+                },
+                async (hot, flushed) => {
+                    // start with the hot events
+                    const whole = new SeriesFold(request, from);
+                    const add = (event: Event) =>
+                        whole.addEvent({
+                            time: event.time,
+                            keys: EventFilter.flatten(kind, event),
+                            distribution: undefined,
+                        });
+                    for (const row of hot.rows) {
+                        whole.add(row.keys, row.start ?? whole.stepStart(0), row.fold);
+                    }
+                    hot.events.filter((event) => match(event)).forEach(add);
+
+                    // fold the flushed events they leave as each segment arrives
+                    for await (const events of flushed) {
+                        events.filter((event) => !hot.shadowed.has(event.id)).forEach(add);
+                    }
+
+                    return whole.close();
+                },
+            );
         }
         // fold each opened event the filter selects, with its distribution
         else {
@@ -756,45 +766,58 @@ export class EventStore {
         order: EventOrder,
     ): Promise<Event[]> {
         // read both sides of one catalog state
-        const { hot, flushed } = await this.#snapshot(kind, filter, after, order, () =>
-            this.#hot(kind, filter, after, limit, order),
+        const page = { after, order, limit };
+        const { hot, flushed } = await this.#snapshot(
+            kind,
+            filter,
+            page,
+            () => this.#hot(kind, filter, after, limit, order),
+            async (read, events) => ({
+                hot: read,
+                flushed: (await Array.fromAsync(events)).flat(),
+            }),
         );
 
         // merge the hot images over the flushed ones in page order
-        const seen = new Set<string>();
         const direction = order === "ascending" ? 1 : -1;
         const unshadowed = flushed.filter((event) => !hot.shadowed.has(event.id));
 
         return [...hot.events, ...unshadowed]
             .toSorted((left, right) => direction * EventCursor.compare(left, right))
-            .filter((event) => {
-                // take the first of each identity
-                const isNew = !seen.has(event.id);
-                seen.add(event.id);
-
-                return isNew;
-            })
             .slice(0, limit);
     }
 
     /** Read hot and flushed events of one consistent catalog state. */
-    async #snapshot<Hot>(
+    async #snapshot<Hot extends { readonly shadowed: ReadonlySet<string> }, Result>(
         kind: EventKind,
         filter: EventFilter,
-        after: EventCursor | undefined,
-        order: EventOrder,
+        { after, order = "ascending", limit }: EventSelection,
         read: () => Promise<Hot>,
-    ): Promise<{ readonly hot: Hot; readonly flushed: Event[] }> {
+        merge: (hot: Hot, flushed: AsyncIterable<readonly Event[]>) => Promise<Result>,
+    ): Promise<Result> {
         // read the catalog, the hot events and the catalog again, until both catalog reads agree
         for (let attempt = 1; attempt <= SNAPSHOT_ATTEMPTS; attempt += 1) {
             const before = await this.#archive.choose(kind, filter, after, order);
             const hot = await read();
             const current = await this.#archive.choose(kind, filter, after, order);
-            const flushed = sameSegments(before, current)
-                ? await this.#archive.decode(kind, current, filter, after, order)
-                : undefined;
-            if (flushed !== undefined) {
-                return { hot, flushed };
+
+            // read again once the catalog changed
+            if (!sameSegments(before, current)) {
+                continue;
+            }
+
+            // merge as many flushed events more as hot ones may replace, unless a segment is deleted
+            const flushed = this.#archive.decode(kind, current, filter, {
+                after,
+                order,
+                limit: limit === undefined ? undefined : limit + hot.shadowed.size,
+            });
+            try {
+                return await merge(hot, flushed);
+            } catch (error) {
+                if (!(error instanceof DeletedSegment)) {
+                    throw error;
+                }
             }
         }
 
@@ -846,7 +869,10 @@ export class EventStore {
             .orderBy(direction(table.time), direction(table.id))
             .limit(limit);
 
-        return { events: rows.map((row) => kind.event(row)), shadowed: new Set() };
+        // let each hot event replace its flushed copy
+        const events = rows.map((row) => kind.event(row));
+
+        return { events, shadowed: new Set(events.map((event) => event.id)) };
     }
 
     /** Read the latest image of each hot event in the log in a filter's scopes. */

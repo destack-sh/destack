@@ -108,7 +108,7 @@ export type Delivery = schema.Infer<typeof Delivery>;
 export const FlushPolicy = schema.object({
     /** The longest an event stays hot, in milliseconds. */
     maxAge: schema.number().int().positive(),
-    /** The most hot events a scope stores of the kind. */
+    /** The most events of a segment, which takes about 6 KB of memory for each as it is written. */
     maxRows: schema.number().int().positive(),
 });
 /** When a scope's hot events flush into a segment. */

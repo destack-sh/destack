@@ -37,15 +37,36 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** The events one pruning statement deletes, far below every dialect's bound on parameters. */
 const PRUNE_BATCH = 500;
 
+/** The most rows decoded at once: 24 MB at 6 KB an event, of an isolate's 128 MB. */
+const DECODED_ROWS = 4000;
+
 /** The share of rows below which an unlocked segment is compacted with its neighbours. */
 const SMALL_SHARE = 0.5;
 
 /** The failure to read a segment's blob a collection deleted after a read chose it. */
-class DeletedSegment extends Error {
+export class DeletedSegment extends Error {
     /** Create the failure for the deleted blob. */
     constructor(digest: string) {
         super(`segment blob ${digest} was deleted`);
     }
+}
+
+/** A segment's decoded events. */
+interface DecodedSegment {
+    /** The segment, whose flush time orders the images of one event. */
+    readonly segment: Pick<ChosenSegment, "flushedAt">;
+    /** The events. */
+    readonly events: readonly Event[];
+}
+
+/** The events of a filter that a read takes. */
+export interface EventSelection {
+    /** The event the read starts after, absent from the start. */
+    readonly after?: EventCursor | undefined;
+    /** The order of time, ascending by default. */
+    readonly order?: EventOrder;
+    /** The most events, every one by default. */
+    readonly limit?: number | undefined;
 }
 
 /** Where a store writes segments. */
@@ -318,74 +339,103 @@ export class EventArchive {
         // choose the segments that may have it
         const filter = { scopes: [scope], where: { id } } as const;
         const chosen = await this.choose(kind, filter, undefined, "ascending", database);
-        const events = present(
-            await this.decode(kind, chosen, filter, undefined, "ascending", database),
-            `the segments holding event ${id}`,
-        );
+        const events = this.decode(kind, chosen, filter, { limit: 1 }, database);
 
-        return events.find((event) => event.id === id);
+        return (await Array.fromAsync(events)).flat().at(0);
     }
 
-    /** Decode the selected events of chosen segments, absent once one was compacted away. */
-    decode(
+    /** Decode the events of chosen segments in page order, some segments at a time. */
+    async *decode(
         kind: EventKind,
         segments: readonly ChosenSegment[],
         filter: EventFilter,
-        after: EventCursor | undefined,
-        order: EventOrder = "ascending",
+        { after, order = "ascending", limit = Infinity }: EventSelection = {},
         database: DatabaseConnection = this.#database,
-    ): Promise<Event[] | undefined> {
-        return this.#scope.span("destack.event.decode", { "destack.event.kind": kind.key }, () =>
-            this.#decode(kind, segments, filter, after, order, database),
+    ): AsyncGenerator<readonly Event[]> {
+        // batch the segments by the end a page starts from
+        const direction = order === "ascending" ? 1 : -1;
+        const start = ({ from, to }: ChosenSegment) => (order === "ascending" ? from : to);
+        const ordered = segments.toSorted(
+            (left, right) => direction * (start(left) - start(right)),
         );
+        const batches = EventArchive.#batches(ordered, Math.min(limit, DECODED_ROWS));
+
+        // decode whole scopes of a kind that updates its events, as an older image may match alone
+        const decoding = kind.buffer === "log" ? { scopes: filter.scopes } : filter;
+        const match = EventFilter.match(kind, filter);
+        let pending: DecodedSegment[] = [];
+        let room = limit;
+        for (const [index, batch] of batches.entries()) {
+            const decoded = await this.#decodeBatch(kind, batch, decoding, database);
+            pending.push(...decoded);
+
+            // take the events before the next batch, whose images are all decoded
+            const next = batches[index + 1]?.[0];
+            const isBefore = (event: Event) =>
+                next === undefined || direction * (start(next) - event.time) > 0;
+            const page = EventArchive.#latest(pending)
+                .filter(isBefore)
+                .filter((event) => EventCursor.isPast(event, after, order) && match(event))
+                .toSorted((one, other) => direction * EventCursor.compare(one, other))
+                .slice(0, room);
+            yield page;
+
+            // stop after a full page, else store the images a later segment may replace
+            room -= page.length;
+            if (room === 0) {
+                return;
+            }
+            pending = pending
+                .map(({ segment, events }) => ({
+                    segment,
+                    events: events.filter((event) => !isBefore(event)),
+                }))
+                .filter(({ events }) => events.length > 0);
+        }
     }
 
-    /** Decode each segment, then take the events past the cursor the filter selects. */
-    async #decode(
-        kind: EventKind,
-        segments: readonly ChosenSegment[],
-        filter: EventFilter,
-        after: EventCursor | undefined,
-        order: EventOrder,
-        database: DatabaseConnection,
-    ): Promise<Event[] | undefined> {
-        // decode each segment
-        const decoding = kind.buffer === "log" ? { scopes: filter.scopes } : filter;
-        const decoded = await Promise.all(
-            segments.map((segment) =>
-                SegmentFile.decode(
-                    kind,
-                    segment.scope,
-                    this.#file(segment.digest, segment.bytes, database),
-                    decoding,
-                ).catch((error: unknown) => {
-                    if (error instanceof DeletedSegment) {
-                        return undefined;
-                    }
-                    throw error;
-                }),
-            ),
-        );
-        if (decoded.some((events) => events === undefined)) {
-            return undefined;
+    /** Group segments in order into batches of at most some rows, or of one segment. */
+    static #batches(segments: readonly ChosenSegment[], most: number): ChosenSegment[][] {
+        // open the first batch at the first segment
+        const batches: ChosenSegment[][] = [];
+        let rows = Infinity;
+        for (const segment of segments) {
+            // start a batch once the last is full
+            rows += segment.rows;
+            if (rows > most) {
+                batches.push([]);
+                rows = segment.rows;
+            }
+            batches.at(-1)?.push(segment);
         }
 
-        // take the latest flushed image of each selected event
-        const match = EventFilter.match(kind, filter);
-        const latest = EventArchive.#latest(
-            segments.map((segment, index) => ({ segment, events: decoded[index] ?? [] })),
-        );
+        return batches;
+    }
 
-        return latest.filter((event) => EventCursor.isPast(event, after, order) && match(event));
+    /** Decode a batch of segments at once, failing once a collection deleted one. */
+    #decodeBatch(
+        kind: EventKind,
+        segments: readonly ChosenSegment[],
+        filter: EventFilter,
+        database: DatabaseConnection,
+    ): Promise<DecodedSegment[]> {
+        return this.#scope.span(
+            "destack.event.decode",
+            { "destack.event.kind": kind.key, "destack.event.segments": segments.length },
+            () =>
+                Promise.all(
+                    segments.map(async (segment) => {
+                        const file = this.#file(segment.digest, segment.bytes, database);
+                        const events = await SegmentFile.decode(kind, segment.scope, file, filter);
+
+                        return { segment, events };
+                    }),
+                ),
+        );
     }
 
     /** Take each event's image from the segment flushed last. */
-    static #latest(
-        decoded: readonly {
-            readonly segment: Pick<ChosenSegment, "flushedAt">;
-            readonly events: readonly Event[];
-        }[],
-    ): Event[] {
+    static #latest(decoded: readonly DecodedSegment[]): Event[] {
         // replace each event's image by the ones of later flushes
         const latest = new Map<string, Event>();
         for (const { events } of decoded.toSorted(

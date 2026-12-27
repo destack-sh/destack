@@ -13,14 +13,16 @@ import {
     type JsonCondition,
 } from "@destack/db";
 import { PackageVersion } from "@destack/package";
-import { present, schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { EventArchive } from "./archive.ts";
+import { DeletedSegment, EventArchive } from "./archive.ts";
 import { eventSegment } from "./catalog.ts";
 import {
     EventKind,
     eventColumns,
+    type EventCursor,
     type EventFilter,
+    type EventOrder,
     Histogram,
     OUT_OF_ORDER_MILLISECONDS,
     type Series,
@@ -971,6 +973,61 @@ test("compact and expire segments", async () => {
     ]).toEqual([[2, 1], ["r1", "r2", "r3"], 0, 0, []]);
 });
 
+test("decode the segments of a page alone", async () => {
+    // flush twelve readings into segments of three, two of them at one minute
+    const fixture = await open();
+    const { store, blobs, simulation } = fixture;
+    const minutes = [1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    for (const [index, minute] of minutes.entries()) {
+        await store.append(reading, [measured(`r${String(index + 10)}`, minute, "db.bytes", 1)]);
+    }
+    await simulation.run(TEST_START + 80 * MINUTE);
+    const environment = simulation.environment("archive");
+    const archive = new EventArchive({ blobs, environment });
+    const filter: EventFilter = { scopes: ["space-1"] };
+    const chosen = await archive.choose(reading, filter, undefined, "ascending");
+    const all = minutes.map((_, index) => `r${String(index + 10)}`);
+
+    // read every page size in both orders, page by page
+    const read = async (order: EventOrder, limit: number) => {
+        const ids: string[] = [];
+        let after: EventCursor | undefined;
+        do {
+            const page = await store.query(reading, filter, {
+                order,
+                limit,
+                ...(after === undefined ? {} : { after }),
+            });
+            ids.push(...page.events.map((event) => event.id));
+            after = page.cursor;
+        } while (after !== undefined);
+
+        return ids;
+    };
+    for (const limit of all.keys()) {
+        expect([await read("ascending", limit + 1), await read("descending", limit + 1)]).toEqual([
+            all,
+            all.toReversed(),
+        ]);
+    }
+
+    // count the segments whose blobs a page of two reads
+    const placed: string[] = [];
+    const placements = blobs.placements.bind(blobs);
+    blobs.placements = (digests, database) => {
+        placed.push(...digests);
+
+        return placements(digests, database);
+    };
+    const page = { order: "descending", limit: 2 } as const;
+    const latest = await Array.fromAsync(archive.decode(reading, chosen, filter, page));
+    expect({
+        latest: latest.flat().map((event) => event.id),
+        segments: chosen.length,
+        decoded: placed.length,
+    }).toEqual({ latest: ["r21", "r20"], segments: 4, decoded: 1 });
+});
+
 test("read collected segments as deleted", async () => {
     // flush three readings into one segment, and choose it before it expires
     const fixture = await open();
@@ -987,9 +1044,11 @@ test("read collected segments as deleted", async () => {
 
     // decode the chosen segment as its pack goes
     const decoded: unknown[] = [];
+    const digest = nth(chosen, 0).digest;
     const remove = blobs.storage.delete.bind(blobs.storage);
     blobs.storage.delete = async (pack) => {
-        decoded.push(await archive.decode(reading, chosen, filter, undefined));
+        const read = Array.fromAsync(archive.decode(reading, chosen, filter));
+        decoded.push(await read.catch((error: unknown) => error));
         await remove(pack);
     };
 
@@ -998,7 +1057,10 @@ test("read collected segments as deleted", async () => {
     await simulation.run(TEST_START + 2 * DAY + 61 * MINUTE);
 
     // find the segment deleted, since its blob row goes before its pack
-    expect({ chosen: chosen.length, decoded }).toEqual({ chosen: 1, decoded: [undefined] });
+    expect({ chosen: chosen.length, decoded }).toEqual({
+        chosen: 1,
+        decoded: [new DeletedSegment(digest)],
+    });
 });
 
 test("drop expired locked events", async () => {
