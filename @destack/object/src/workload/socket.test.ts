@@ -11,6 +11,7 @@ import {
     SocketMessage,
 } from "./socket.ts";
 import { testSimulation } from "@destack/test/world";
+import { authenticateUser } from "../test/fixture.ts";
 
 /** The instance of the test's socket. */
 const INSTANCE = "instance-test";
@@ -340,6 +341,55 @@ test("close a socket its voucher refuses", async () => {
     expect([code, delivered]).toEqual([
         [1008, "the session no longer vouches: open anew"],
         ["PUT /.destack/workload/socket/socket-1", "DELETE /.destack/workload/socket/socket-1"],
+    ]);
+});
+
+test("close a vouched socket once its caller's credential is revoked", async () => {
+    // hibernate a socket the host vouches for as a person until their session is revoked
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const delivered: string[] = [];
+    const host = new HibernationHost(async (_instanceId, path, request) => {
+        delivered.push(`${request.method} ${path}`);
+
+        return new Response(null, { status: 204 });
+    }, simulation.environment("host").telemetry);
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    const revoking = new AbortController();
+    const person = authenticateUser("alice", simulation.clock.now());
+    host.vouch(accepted, "http://host.test/", async () => ({
+        ...person,
+        revocation: revoking.signal,
+    }));
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+
+    // send two calls, then revoke the session without another
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const closed = new Promise<[number, string]>((resolve) => {
+        socket.addEventListener("close", (event) => resolve([event.code, event.reason]));
+    });
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
+    socket.send(JSON.stringify({ ["i"]: "1", ["p"]: { ["h"]: {} } }));
+    socket.send(JSON.stringify({ ["i"]: "2", ["p"]: { ["h"]: {} } }));
+    await simulation.until(() => delivered.length === 3);
+    revoking.abort();
+
+    // close with policy after both calls
+    const code = await closed;
+    await simulation.until(() => delivered.length === 4);
+    const path = "/.destack/workload/socket/socket-1";
+    expect([code, delivered]).toEqual([
+        [1008, "the session no longer vouches: open anew"],
+        [`PUT ${path}`, `POST ${path}`, `POST ${path}`, `DELETE ${path}`],
     ]);
 });
 

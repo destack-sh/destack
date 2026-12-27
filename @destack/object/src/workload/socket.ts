@@ -37,6 +37,9 @@ const TEXT_TYPE = "text/plain;charset=utf-8";
 /** The status of an upgrade's answer that switches to the WebSocket (RFC 6455 4.2.2). */
 const SWITCHING_STATUS = 101;
 
+/** The reason that closes a vouched socket whose session ended. */
+const SESSION_ENDED = "the session no longer vouches: open anew";
+
 /** A hibernated socket as a host describes it: its identifier and the value stored beside it. */
 export const SocketDescription = schema.object({
     /** The socket's identifier, unique among the instance's hibernated sockets. */
@@ -435,6 +438,8 @@ export class HibernationHost {
     readonly #vouching = new Map<string, Vouching>();
     /** The vouchers of accepted sockets, by the attachment each socket keeps until it closes. */
     readonly #vouchers = new WeakMap<HostSocketAttachment, Vouching>();
+    /** The stop of waiting for the revocation of each vouched socket's caller, by attachment. */
+    readonly #waits = new WeakMap<HostSocketAttachment, AbortController>();
 
     /** Hibernate sockets, delivering their events to their instances, captures on a telemetry. */
     constructor(deliver: SocketDelivery | SocketHandler, telemetry: Environment["telemetry"]) {
@@ -828,14 +833,35 @@ export class HibernationHost {
             return message;
         }
         try {
-            return CallFrame.forward(message, await vouching.voucher(call));
+            const authentication = await vouching.voucher(call);
+            this.#closeAt(socket, authentication?.revocation);
+
+            return CallFrame.forward(message, authentication);
         }
         // close a socket whose session no longer vouches, which its client opens again as it is now
         catch (error) {
             CallError.report(error, this.#telemetry);
-            socket.close(WebSocketClosure.policy, "the session no longer vouches: open anew");
+            socket.close(WebSocketClosure.policy, SESSION_ENDED);
 
             return undefined;
+        }
+    }
+
+    /** Close a socket once its latest caller's credential is revoked. */
+    #closeAt(socket: HostSocket, revocation: AbortSignal | undefined): void {
+        // stop waiting for the caller of an earlier call
+        this.#waits.get(socket.attachment)?.abort();
+        if (revocation === undefined) {
+            return;
+        }
+
+        // close the socket at the revocation, unless it closes before
+        const waiting = new AbortController();
+        this.#waits.set(socket.attachment, waiting);
+        const close = () => socket.close(WebSocketClosure.policy, SESSION_ENDED);
+        revocation.addEventListener("abort", close, { once: true, signal: waiting.signal });
+        if (revocation.aborted) {
+            close();
         }
     }
 
@@ -845,6 +871,7 @@ export class HibernationHost {
         const isKept = this.#isKept(socket);
         const { instance, acceptance } = socket.attachment;
         this.#hibernated.get(instance)?.delete(acceptance.id);
+        this.#waits.get(socket.attachment)?.abort();
         if (!isKept) {
             return;
         }

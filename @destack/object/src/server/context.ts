@@ -113,9 +113,11 @@ export class RequestContext {
         this.credential = this.credential.bind(this);
         this.access = this.access.bind(this);
 
-        // end the signal on a close, the deadline, a lapse or a drain
+        // end the signal on a close, a revocation, the deadline, a lapse or a drain
+        const revocation = authentication?.revocation;
         this.drain = AbortSignal.any([
             this.request.signal,
+            ...(revocation === undefined ? [] : [revocation]),
             ...(options.drain === undefined ? [] : [options.drain]),
         ]);
         this.signal = AbortSignal.any([

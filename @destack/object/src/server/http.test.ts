@@ -196,6 +196,59 @@ test.for([
     },
 );
 
+test("end a stream once its caller's credential is revoked", async () => {
+    // serve a stream that waits for its end
+    const simulation = testSimulation();
+    const { clock } = simulation;
+    const server = simulation.environment("server");
+    const revoking = new AbortController();
+    const procedures = {
+        watch: Procedure.of({
+            package: PackageVersion.of(fixturePackage),
+            authentication: "identity",
+            permission: { principals: [principal.user] },
+            audit: false,
+        })
+            .route({ method: "GET", path: "/watch" })
+            .output(eventIterator(schema.number())),
+    };
+    const implementation = implement(procedures).$context<RequestContext>();
+    await using serving = Server.start({
+        environment: server,
+        ...hosting,
+        health: new Health("revoked", server.telemetry),
+        drainTimeout: 1000,
+        authenticate: async () => ({
+            ...authenticateUser("alice", clock.now()),
+            revocation: revoking.signal,
+        }),
+        authorizeMachine: async () => {},
+        router: implementation.router({
+            watch: implementation.watch.handler(async function* ({ context }) {
+                yield 1;
+                await new Promise((resolve) => {
+                    context.drain.addEventListener("abort", resolve, { once: true });
+                });
+            }),
+        }),
+    });
+    const client = createClient(
+        { router: procedures },
+        { url: "https://test.local", headers: {}, fetch: (request) => serving.fetch(request) },
+        server,
+    );
+
+    // revoke the credential once the first value arrived, long before it expires
+    const values: number[] = [];
+    const since = clock.now();
+    for await (const value of await client.watch()) {
+        values.push(value);
+        revoking.abort();
+    }
+
+    expect({ values, elapsed: clock.now() - since }).toEqual({ values: [1], elapsed: 0 });
+});
+
 test("drain streams before stopping", async () => {
     const world = testSimulation().environment("test");
     // declare health and an open stream
