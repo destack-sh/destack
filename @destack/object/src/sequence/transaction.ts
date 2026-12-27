@@ -102,6 +102,7 @@ export class TextTransaction {
         // replace the mark over the first stretch, keeping its order
         const expand = TextTransaction.#expand(mark);
         const edits: TextEdit[] = [
+            { unmark: [mark] },
             { mark: { ...mark, ...this.#rope.range(first.from, first.to, expand) } },
         ];
 

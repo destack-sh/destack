@@ -276,6 +276,31 @@ test("rewrite only named chunks", () => {
     });
 });
 
+test("move a link whose first words are deleted", () => {
+    // link the first two of three chunks, delete the first and move the second to the end
+    const chunks = [
+        new TextSequence([{ run: "a", start: 0, text: "one " }]),
+        new TextSequence([{ run: "a", start: 4, text: "two " }]),
+        new TextSequence([{ run: "a", start: 8, text: "three" }]),
+    ];
+    const transaction = new TextTransaction(new TextRope(chunks), {
+        run: "b",
+        offset: 0,
+        marks: 0,
+    });
+    const link = { href: "https://example.com" };
+    transaction.mark(0, 8, TextType.link, link);
+    transaction.change({ from: 0, to: 4, insert: "" });
+    transaction.move(0, 4, 9);
+
+    // check the link moves with its words, and stays one mark
+    const moved = transaction.rope.read();
+    expect([moved.spans(SCHEMA), moved.marks.map(({ id }) => id)]).toEqual([
+        [{ text: "three" }, { text: "two ", marks: { link } }],
+        ["b.1"],
+    ]);
+});
+
 test("refuse unknown elements", () => {
     const rope = new TextRope([new TextSequence([{ run: "a", start: 0, text: "one" }])]);
     expect(() => rope.apply({ delete: [{ run: "b.1", start: 0, text: 1 }] })).toThrow(
